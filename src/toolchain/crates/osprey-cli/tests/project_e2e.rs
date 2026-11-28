@@ -425,24 +425,14 @@ fn the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes() -> Test
     refused(
         &daw(
             &binary,
-            &[
-                "src/studio/tracks/elise-motif.json",
-                &folder,
-                "x",
-                "4",
-            ],
+            &["src/studio/tracks/elise-motif.json", &folder, "x", "4"],
         ),
         "usage: daw",
     );
     refused(
         &daw(
             &binary,
-            &[
-                "src/studio/tracks/elise-motif.json",
-                &folder,
-                "0",
-                "-4",
-            ],
+            &["src/studio/tracks/elise-motif.json", &folder, "0", "-4"],
         ),
         "usage: daw",
     );
@@ -602,12 +592,7 @@ fn assert_late_note_pickup(binary: &Path, folder: &Path) -> TestResult {
 fn assert_rendered_excerpt(binary: &Path, folder: &str) -> TestResult {
     let written = daw(
         binary,
-        &[
-            "src/studio/tracks/elise-motif.json",
-            folder,
-            "0",
-            "1",
-        ],
+        &["src/studio/tracks/elise-motif.json", folder, "0", "1"],
     );
     assert_eq!(
         written.code,
