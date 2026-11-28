@@ -20,7 +20,10 @@ for name in "$@"; do
         git -C "$dir" reset --quiet --hard FETCH_HEAD
     fi
     if [ ! -f "$dir/paths" ]; then
-        bash "$dir/scripts/osprey-toolchain.sh"
+        # Its released toolchain's @osprey packages, which the package workspace builds on. The
+        # Windows release ships none and osprey-toolchain.sh cannot lay it there
+        # (Nimblesite/osprey-packages#3); the Windows canary runs only the package frontend.
+        case "$(uname -s)" in MINGW* | MSYS*) ;; *) bash "$dir/scripts/osprey-toolchain.sh" ;; esac
         # Perception's projects read the package manager core at its pre-split path.
         if [ -d "$dir/src/manager" ]; then
             rm -rf "$root/src/osprey/packages/manager"

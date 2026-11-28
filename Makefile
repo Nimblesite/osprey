@@ -40,8 +40,10 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
+# Windows has no released toolchain packages to lay (see scripts/ci/downstream.sh), and its canary
+# needs none: TOOLCHAIN= drops that prerequisite there.
 _canaries:
-	$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN))
+	$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)
 	$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1
 
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
