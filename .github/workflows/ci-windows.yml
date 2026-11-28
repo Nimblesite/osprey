@@ -141,22 +141,6 @@ jobs:
         with:
           name: osprey-windows
 
-      # The split repositories' canaries on Windows [REPO-SPLIT-CANARY]: the main branches of
-      # Nimblesite/osprey-packages (fixtures, the package frontend, the consumer flow against
-      # sample-registry) and Nimblesite/perception (the synth journeys and the song renderer), each
-      # running its own `make canary` with this build's compiler, as Linux and macOS do.
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-      - name: Both canaries
-        shell: msys2 {0}
-        run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
-
       # fiber_showcase exercises spawn/await/yield/channels/select — i.e. the
       # winpthreads-backed fiber runtime. The feature omnibus covers lists/maps/
       # strings/pattern-matching. Neither uses HTTP, so both are valid core
@@ -191,6 +175,37 @@ jobs:
         run: |
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
+
+  # The split repositories' canaries on Windows [REPO-SPLIT-CANARY]: the main branches of
+  # Nimblesite/osprey-packages (the package frontend) and Nimblesite/perception (the synth journeys
+  # and the song renderer), each running its own `make canary` with this build's compiler, as Linux
+  # and macOS do. They take about seven minutes, so they run beside the corpora, not before them.
+  windows-canaries:
+    name: Windows Canaries
+    needs: [changes, windows-build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-windows-msys2
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-windows
+
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-packages
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
+      - name: Both canaries
+        shell: msys2 {0}
+        run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
 
   # [TYPES-DISCIPLINE-REFERENCE] Every reference discipline through the whole seam on
   # Windows: each checker built by osprey.exe and spawned through cmd.exe, the

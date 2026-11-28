@@ -286,7 +286,7 @@ test('the Windows build job saves its cargo cache straight after the build, and 
   assert.ok(restore >= 0 && compile > restore && save > compile && upload > save, `restore ${restore}, build ${compile}, save ${save}, upload ${upload}`)
   assert.match(build, /if: steps\.cargo-cache\.outputs\.cache-hit != 'true'/)
   assert.doesNotMatch(build, /name: Core language assertion corpus/)
-  for (const name of ['windows-core', 'windows-disciplines']) {
+  for (const name of ['windows-core', 'windows-canaries', 'windows-disciplines']) {
     const tests = job(name, '.github/workflows/ci-windows.yml')
     assert.match(tests, /needs: \[changes, windows-build\]/, name)
     assert.match(tests, /uses: actions\/download-artifact@/, name)
@@ -294,4 +294,6 @@ test('the Windows build job saves its cargo cache straight after the build, and 
   }
   assert.match(job('windows-core', '.github/workflows/ci-windows.yml'), /name: Core language assertion corpus/)
   assert.match(job('windows-disciplines', '.github/workflows/ci-windows.yml'), /make _test_disciplines DISCIPLINE_WASM=0/)
+  assert.match(job('windows-canaries', '.github/workflows/ci-windows.yml'), /run: make _canaries /)
+  assert.doesNotMatch(job('windows-core', '.github/workflows/ci-windows.yml'), /make _canaries/)
 })
