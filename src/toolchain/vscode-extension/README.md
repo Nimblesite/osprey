@@ -68,6 +68,7 @@ Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey 
 
 - **Language server:** errors across the whole repo, hover, go to definition, references, completion and formatting, from the compiler itself.
 - **Tests:** run, cover, profile or debug any case from the Testing view. Skipped tests get flagged, never hidden.
+- **Modules view:** every project in the workspace, named by its package (or its folder) with its summary beside it and its manifest on hover. Expand one for its namespaces, modules and members from the compiler, its source files and its dependencies with what verification found. The title bar sorts (alphabetical, source order, kind) and filters by name.
 - **Hunt for bugs:** KLEE searches for inputs that break your program and marks them in the source. [Details](https://www.ospreylang.dev/docs/hunt/).
 - **Packages:** add and remove packages from the Command Palette. Until the hosted registry launches, they come from an unverified local one. [Walkthrough](https://www.ospreylang.dev/docs/packages-in-vscode/).
 

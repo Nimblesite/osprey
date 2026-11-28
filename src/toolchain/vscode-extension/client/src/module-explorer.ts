@@ -1,18 +1,18 @@
 // The Module Explorer [EDITOR-MODULE-EXPLORER]: each workspace project's code tree
 // (namespace, module, member) and sources from the compiler's checked source graph, and its dependencies
-// and verification findings from the Osprey package client. Nothing here resolves names or reads a manifest, and
-// a failed source shows its failure, never an empty tree.
+// and verification findings from the Osprey package client. Nothing here resolves names; a manifest is read only
+// to name and describe its project (module-projects.ts), and a failed source shows its failure, never an empty tree.
 import { execFile } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import {
-  commands, EventEmitter, MarkdownString, Position, RelativePattern, Selection, ThemeColor, ThemeIcon, TreeItem,
+  commands, EventEmitter, MarkdownString, Position, Selection, ThemeColor, ThemeIcon, TreeItem,
   TreeItemCollapsibleState, Uri, window, workspace,
 } from "vscode";
 import type { Event, ExtensionContext, Hover, TreeDataProvider } from "vscode";
 import type { FrontendRunner } from "./package-commands";
-import { MANIFEST_FILE } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
+import { describeProject, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
 export const MODULE_EXPLORER_VIEW = "osprey.moduleExplorer";
@@ -60,6 +60,8 @@ export interface ModuleNode {
   readonly projectRoot?: string;
   /** The declaration kind of a code element. */
   readonly kind?: string;
+  /** The file a source row stands for, so the file-icon theme draws it. */
+  readonly resource?: string;
 }
 
 /** A workspace project's root node, whose children load from the compiler and package client. */
@@ -95,11 +97,19 @@ function stateNode(parent: ModuleNode, key: string, label: string, detail: strin
   return { id: `${parent.id}/${key}`, parent, label, description: detail, tooltip: detail, icon };
 }
 
-function fileNode(parent: ModuleNode, root: string, file: string): ModuleNode {
+/** A source row: its file name, its folder from the workspace beside it, and the icon theme's icon. */
+function fileNode(parent: ModuleNode, file: string): ModuleNode {
   return {
-    id: `${parent.id}/${file}`, parent, label: path.relative(root, file),
-    icon: "file-code", location: { file, line: 1, column: 0 },
+    id: `${parent.id}/${file}`, parent, label: path.basename(file), description: workspace.asRelativePath(path.dirname(file), false),
+    resource: file, location: { file, line: 1, column: 0 },
   };
+}
+
+/** The Sources group: the project's own files first, then shared roots, with their count. */
+function sourcesNode(project: ModuleNode, root: string, files: readonly string[]): ModuleNode {
+  const description = `${files.length} ${files.length === 1 ? "file" : "files"}`;
+  return attach({ id: `${project.id}/sources`, parent: project, label: "Sources", icon: "files", description }, (self) =>
+    orderSources(root, files).map((file) => fileNode(self, file)));
 }
 
 /** Codicon and theme colour per declaration kind, as the editor's outline colours symbols. */
@@ -230,8 +240,7 @@ export function projectChildren(
         : graph.ok.declarations.length
           ? declarationNodes(self, graph.ok.declarations)
           : [stateNode(self, "empty", "No declarations", "The compiler found none in this project.", "info")]),
-    attach(group("sources", "Sources", "files"), (self) =>
-      [...graph.ok.sources].sort().map((file) => fileNode(self, root, file))),
+    sourcesNode(project, root, graph.ok.sources),
     dependencies,
   ];
 }
@@ -316,8 +325,9 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     const item = new TreeItem(node.label, expandable ? TreeItemCollapsibleState.Collapsed : TreeItemCollapsibleState.None);
     item.id = node.id;
     item.description = node.description;
-    item.tooltip = hoversInEditor(node) ? undefined : node.tooltip;
+    item.tooltip = hoversInEditor(node) ? undefined : isProject(node) && node.tooltip ? new MarkdownString(node.tooltip) : node.tooltip;
     item.iconPath = node.icon ? new ThemeIcon(node.icon, node.color ? new ThemeColor(node.color) : undefined) : undefined;
+    item.resourceUri = node.resource ? Uri.file(node.resource) : undefined;
     item.contextValue = node.projectRoot ? "ospreyProject" : undefined;
     item.command = node.location
       ? { command: OPEN_SOURCE_COMMAND, title: "Open", arguments: [node.location] }
@@ -333,8 +343,9 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
 
   async getChildren(node?: ModuleNode): Promise<ModuleNode[]> {
     if (!node) {
-      return (await this.deps.projectRoots()).map((root) =>
-        ({ id: root, label: path.basename(root), projectRoot: root, icon: "project", description: root }));
+      const projects = (await this.deps.projectRoots()).map((root): ProjectNode =>
+        ({ id: root, projectRoot: root, icon: "project", ...describeProject(root) }));
+      return sortProjects(projects, this.sortOrder);
     }
     if (!isProject(node)) {
       const shown = arrange(node.children ?? [], this.sortOrder, this.filterText);
@@ -355,8 +366,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
       const files = await this.deps.plainSources(root);
       return [
         stateNode(project, "untrusted", "Analysis needs a trusted workspace", "Trust this workspace to let the compiler analyse it.", "shield"),
-        attach({ id: `${project.id}/sources`, parent: project, label: "Sources", icon: "files" }, (self) =>
-          [...files].sort().map((file) => fileNode(self, root, file))),
+        sourcesNode(project, root, files),
       ];
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
@@ -404,14 +414,6 @@ export function clientPackageGraph(frontend: FrontendRunner): (root: string) => 
   };
 }
 
-const SOURCE_GLOB = "**/*.{osp,ospml,py}";
-const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
-
-async function plainSources(root: string): Promise<string[]> {
-  const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
-  return files.map((file) => file.fsPath);
-}
-
 function isWithin(root: string, file: string): boolean {
   const relative = path.relative(root, file);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
@@ -425,18 +427,6 @@ export function isContained(file: string, roots: readonly string[]): boolean {
   } catch {
     return false;
   }
-}
-
-/** A manifest is a project when it has a `[project]` table; a discipline-only package has none. */
-const PROJECT_TABLE = /^\s*\[project\]\s*(#.*)?$/m;
-
-async function workspaceProjects(): Promise<string[]> {
-  const manifests = await workspace.findFiles(`**/${MANIFEST_FILE}`, GENERATED_GLOB);
-  const texts = await Promise.all(manifests.map((manifest) => workspace.fs.readFile(manifest)));
-  return manifests.flatMap((manifest, index) => {
-    const text = texts[index];
-    return text !== undefined && PROJECT_TABLE.test(Buffer.from(text).toString("utf8")) ? [path.dirname(manifest.fsPath)] : [];
-  }).sort();
 }
 
 /** Open a source at its position, refusing anything outside `roots`. */
