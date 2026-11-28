@@ -54,6 +54,10 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 **Moved, verified** against pre-split `main` (edea7658c): osprey-packages holds all 377 files its `paths` own, and Perception all 186 (now 188 with the two tools). None is still tracked here. The only content changes are the split's own edits: the registry contract test, Perception's Pages path prefix and each repo's new make file.
 
+### Light Orchestra becomes Perception Studio's controller [REPO-SPLIT-ORCHESTRA]
+
+`@osprey/synth` moved to Perception (`src/synth`), so Light Orchestra (`src/osprey/examples/pocket_orchestra`, its Swift host `src/toolchain/hosts/swift/orchestra` and its macOS tests) moves there too. Light Orchestra stops being a separate app. Its phone controller becomes a controller for Perception Studio, and Studio takes over its capabilities: QR invites, authenticated WebSocket sessions, multitouch ribbons, per-controller instruments and effects, and silencing every note. Until it moves, nothing in ospreylang changes Light Orchestra. When it moves, ospreylang deletes the app's files, its Makefile targets, its `test-apple` matrix row and the orchestra assertions in `ci-scope.test.mjs`, `preflight.test.mjs` and `package-consumers.test.mjs`.
+
 ## Canary tests ospreylang keeps [REPO-SPLIT-CANARY]
 
 Each split repo has **one** `make canary` target holding its major end-to-end tests. Ospreylang calls it (`make _canaries`) and never copies its recipe.
@@ -95,4 +99,5 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [ ] Bump each split repo's `osprey-version` to the first release without the moved files, so its workspace stops carrying ospreylang's old copies; Perception then names `Nimblesite/osprey-packages` in `requires` again for `bytes.osp` and `sha256.osp`, read keyless now that it is public
 - [x] Give each split repo the three CI phases, with its own `coverage-thresholds.json` and coverage gate (osprey-packages 91.1%, Perception 85.4%, merged by `scripts/coverage.mjs` over the repo's own files)
 - [x] Run `_check_programs` over each split repo's programs in its own CI (the Build job narrows the index to the repo's `paths`)
+- [ ] Move Light Orchestra to Perception, make its phone controller a Perception Studio controller with Studio holding its capabilities, then delete it here ([REPO-SPLIT-ORCHESTRA])
 - [ ] Check each Native gate condition ([REPO-SPLIT-NATIVE-GATE]), then repeat these steps for `Nimblesite/osprey-native`, whose canary also runs `perception`'s `make canary`
