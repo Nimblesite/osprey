@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import * as sinon from "sinon";
 import * as vscode from "vscode";
 import {
   clientPackageGraph, compilerSourceGraph, isContained, ModuleExplorerProvider, openSource, parsePackageGraph,
@@ -12,6 +13,15 @@ import { extensionRoot, present, resolveBuiltOsprey, uriPath, writeStubExecutabl
 import { activateWithServer, connectEditorBrowser } from "./profiler-kit";
 
 const labels = (nodes: readonly ModuleNode[]) => nodes.map((node) => node.label);
+
+/** Make `folder` the workspace folder of everything under it, as a single-folder workspace is. */
+function stubWorkspaceFolder(folder: vscode.WorkspaceFolder): () => void {
+  const owner = sinon.stub(vscode.workspace, "getWorkspaceFolder").callsFake((uri: vscode.Uri) =>
+    (path.relative(folder.uri.fsPath, uri.fsPath).startsWith("..") ? undefined : folder));
+  const relative = sinon.stub(vscode.workspace, "asRelativePath").callsFake((target: vscode.Uri | string) =>
+    path.relative(folder.uri.fsPath, typeof target === "string" ? target : target.fsPath).split(path.sep).join("/"));
+  return () => { owner.restore(); relative.restore(); };
+}
 
 function project(files: Record<string, string>): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "osprey-modules-")));
@@ -225,7 +235,15 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       assert.strictEqual((resolved.tooltip as vscode.MarkdownString | undefined)?.value, expected, scope.label);
     }
 
-    assert.deepStrictEqual(labels(await tree.getChildren(sources)), [path.join("src", "main.ospml"), path.join("src", "more.osp"), path.join("src", "sub", "deep.osp")]);
+    // A source row is its file name, its folder beside it and the icon theme's icon for its type (#445).
+    const sourceRows = await tree.getChildren(sources);
+    assert.deepStrictEqual(labels(sourceRows), ["main.ospml", "more.osp", "deep.osp"]);
+    assert.strictEqual(sources.description, "3 files");
+    for (const row of sourceRows) {
+      const item = tree.getTreeItem(row);
+      assert.deepStrictEqual([item.resourceUri?.fsPath, item.iconPath], [row.location?.file, undefined], `${row.label} takes the theme's file icon`);
+      assert.strictEqual(row.description, vscode.workspace.asRelativePath(path.dirname(row.location?.file ?? ""), false));
+    }
     assert.deepStrictEqual(labels(await tree.getChildren(dependencies)), ["No lock file", "@org/left", "@org/right"]);
     assert.strictEqual((await tree.sourceNode(path.join(root, "src", "more.osp")))?.parent, sources);
 
@@ -249,6 +267,58 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
     // Windows holds the just-closed editor's file for a moment.
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+
+  // #445: thirty projects called `tests` must read apart, sort, show their own files first without `../`,
+  // and hover their manifest.
+  test("projects are named, described, sorted and hovered from their manifests; sources read as files", async () => {
+    const workspaceRoot = project({
+      "core/src/shared.osp": "namespace core;\n\nfn one() = 1\n",
+      "core/osprey.toml": '[project]\nname = "core"\nsource_roots = ["src"]\n',
+      "cli/tests/osprey.toml": '[project]\nname = "tests"\nsource_roots = ["src", "../../core/src"]\nentry = "src/main.osp"\n',
+      "cli/tests/src/main.osp": "namespace cli_tests;\n\nprint(\"cli\")\n",
+      "cli/tests/src/a_tests.osp": "namespace cli_tests;\n\nfn two() = 2\n",
+      "api/tests/osprey.toml": '[project]\nname = "tests"\nsource_roots = ["src"]\n',
+      "api/tests/src/main.osp": "namespace api_tests;\n\nfn three() = 3\n",
+      "report/osprey.toml": '[project]\nname = "report"\nsource_roots = ["src"]\nentry = "src/main.osp"\n\n' +
+        '[package]\nname = "@demo/report"\nversion = "1.2.0"\nsummary = "Reports for the sample registry" # shown beside it\n\n' +
+        '[dependencies]\n"@osprey/json" = "1"\nfs = { path = "../fs" }\n\n[system.python]\ncapability = "python/interop"\n',
+      "report/src/main.osp": "namespace report;\n\nfn four() = 4\n",
+    });
+    const folder = { uri: vscode.Uri.file(workspaceRoot), name: "packages", index: 0 } satisfies vscode.WorkspaceFolder;
+    const restore = stubWorkspaceFolder(folder);
+    try {
+      const roots = ["report", "cli/tests", "core", "api/tests"].map((dir) => path.join(workspaceRoot, dir));
+      const tree = provider(roots, []);
+      const projects = await tree.getChildren();
+      assert.deepStrictEqual(labels(projects), ["@demo/report", "api/tests", "cli/tests", "core"], "alphabetical by name, every name unique");
+      assert.deepStrictEqual(projects.map((node) => node.description), ["Reports for the sample registry", undefined, undefined, undefined],
+        "a summary describes its project; a path label needs no description, and no row shows an absolute path");
+      tree.sortOrder = "source";
+      assert.deepStrictEqual(labels(await tree.getChildren()), ["api/tests", "cli/tests", "core", "@demo/report"], "Source order is path order");
+      tree.sortOrder = "alphabetical";
+
+      const report = present(projects[0], "the report project");
+      const hover = tree.getTreeItem(report).tooltip;
+      assert.ok(hover instanceof vscode.MarkdownString, "a project hovers as Markdown");
+      for (const line of ["**@demo/report** 1.2.0", "Reports for the sample registry", "Manifest: `report/osprey.toml`", "Entry: `src/main.osp`",
+        "Source roots: `src`", "Dependencies: `@osprey/json`, `fs`", "Capabilities: `python/interop`"]) {
+        assert.ok(hover.value.includes(line), `the hover shows ${line}: ${hover.value}`);
+      }
+      const bare = tree.getTreeItem(present(projects[3], "the core project")).tooltip as vscode.MarkdownString;
+      assert.ok(bare.value.includes("Dependencies: none") && !bare.value.includes("Entry:"), bare.value);
+
+      const cli = present(projects[2], "the cli tests project");
+      const sources = present((await tree.getChildren(cli)).find((group) => group.label === "Sources"), "the cli Sources group");
+      const rows = await tree.getChildren(sources);
+      assert.deepStrictEqual(labels(rows), ["a_tests.osp", "main.osp", "shared.osp"], "own sources first, then the shared root");
+      assert.deepStrictEqual(rows.map((row) => row.description), ["cli/tests/src", "cli/tests/src", "core/src"]);
+      assert.ok(rows.every((row) => !row.label.includes("..") && !row.description?.includes("..")), "no source reads as ../");
+      assert.strictEqual(sources.description, "3 files");
+    } finally {
+      restore();
+      fs.rmSync(workspaceRoot, { recursive: true, force: true });
+    }
   });
 
   test("failures show as failures, never as an empty project", async () => {
@@ -284,6 +354,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const shown = await untrusted.getChildren(only);
     assert.deepStrictEqual(labels(shown), ["Analysis needs a trusted workspace", "Sources"]);
     assert.deepStrictEqual(labels(await untrusted.getChildren(shown[1])), ["a.osp", "b.osp"]);
+    assert.strictEqual(present(shown[1], "the untrusted Sources group").description, "2 files");
     assert.strictEqual(ran, false);
     const bare: ModuleNode = { id: "/project/bare", label: "bare" };
     const leaf = untrusted.getTreeItem(bare);

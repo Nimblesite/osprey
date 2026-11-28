@@ -1,0 +1,147 @@
+// How the Module Explorer names, describes and orders a project and its sources [EDITOR-MODULE-EXPLORER]:
+// from the manifest's own `[package]` and `[project]` keys, so thirty projects called `tests` read apart.
+// The manifest is read for display only; the code tree still comes from the compiler. Project discovery
+// (which manifests are projects) lives here too.
+import * as fs from "fs";
+import * as path from "path";
+import { RelativePattern, Uri, workspace } from "vscode";
+import type { SortOrder } from "./module-arrange";
+import { MANIFEST_FILE } from "./package-commands";
+
+/** What a project row shows of its `osprey.toml`. */
+export interface ManifestSummary {
+  readonly packageName?: string;
+  readonly summary?: string;
+  readonly version?: string;
+  readonly entry?: string;
+  readonly sourceRoots: readonly string[];
+  readonly dependencies: readonly string[];
+  readonly capabilities: readonly string[];
+}
+
+const TABLE = /^\s*\[([^\]]+)\]\s*(#.*)?$/;
+const PAIR = /^\s*("?)([^"=\s]+)\1\s*=\s*(.+?)\s*(#[^"]*)?$/;
+const QUOTED = /"((?:[^"\\]|\\.)*)"/g;
+
+/** The quoted strings in a TOML value: one for a string, each item for an inline array. */
+function strings(value: string): string[] {
+  return [...value.matchAll(QUOTED)].map((match) => match[1] ?? "");
+}
+
+/** The keys a project row needs, read from a manifest's tables; anything else is ignored. */
+export function readManifest(text: string): ManifestSummary {
+  const found: Record<string, string[]> = {};
+  const dependencies: string[] = [];
+  const capabilities: string[] = [];
+  let table = "";
+  for (const line of text.split(/\r?\n/)) {
+    const header = TABLE.exec(line);
+    if (header) {
+      table = (header[1] ?? "").trim();
+      continue;
+    }
+    const pair = PAIR.exec(line);
+    if (!pair) continue;
+    const [, , key = "", value = ""] = pair;
+    if (table === "dependencies") dependencies.push(key);
+    else if (key === "capability") capabilities.push(...strings(value));
+    else found[`${table}.${key}`] ??= strings(value);
+  }
+  const first = (key: string) => found[key]?.[0] || undefined;
+  return {
+    packageName: first("package.name"),
+    summary: first("package.summary") ?? first("package.description") ?? first("project.description"),
+    version: first("package.version") ?? first("project.version"),
+    entry: first("project.entry"),
+    sourceRoots: found["project.source_roots"] ?? [],
+    dependencies,
+    capabilities,
+  };
+}
+
+/** A project row: its label, the greyed text beside it and its hover. */
+export interface ProjectRow {
+  readonly label: string;
+  readonly description?: string;
+  readonly tooltip: string;
+}
+
+/**
+ * The row for the project at `root`, `relative` being its directory from the workspace folder ("" for the
+ * folder itself). The package name names it, else that directory, else the folder's own name.
+ */
+export function projectRow(root: string, relative: string, manifest: ManifestSummary): ProjectRow {
+  const where = relative || path.basename(root);
+  const label = manifest.packageName ?? where;
+  const description = manifest.summary ?? (label === where ? undefined : where);
+  const lines = [
+    `**${label}**${manifest.version ? ` ${manifest.version}` : ""}`,
+    manifest.summary,
+    `Manifest: \`${path.join(where, "osprey.toml")}\``,
+    manifest.entry && `Entry: \`${manifest.entry}\``,
+    manifest.sourceRoots.length ? `Source roots: ${manifest.sourceRoots.map((root) => `\`${root}\``).join(", ")}` : undefined,
+    `Dependencies: ${manifest.dependencies.length ? manifest.dependencies.map((name) => `\`${name}\``).join(", ") : "none"}`,
+    manifest.capabilities.length ? `Capabilities: ${manifest.capabilities.map((name) => `\`${name}\``).join(", ")}` : undefined,
+  ];
+  return { label, description, tooltip: lines.filter((line): line is string => !!line).join("\n\n") };
+}
+
+/** Projects by label then path; Source order is the workspace's own path order. */
+export function sortProjects<T extends { readonly label: string; readonly projectRoot: string }>(
+  projects: readonly T[], order: SortOrder,
+): T[] {
+  const byPath = (a: T, b: T) => a.projectRoot.localeCompare(b.projectRoot);
+  return [...projects].sort(order === "source" ? byPath : (a, b) => a.label.localeCompare(b.label) || byPath(a, b));
+}
+
+function within(root: string, file: string): boolean {
+  const relative = path.relative(root, file);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+/** The project's own sources first, then those its manifest reaches outside it, each by path. */
+export function orderSources(root: string, files: readonly string[]): string[] {
+  const own = files.filter((file) => within(root, file)).sort();
+  return [...own, ...files.filter((file) => !within(root, file)).sort()];
+}
+
+/** `root` from its workspace folder; "" when it is the folder itself or in none. */
+function workspaceDirectory(root: string): string {
+  const folder = workspace.getWorkspaceFolder(Uri.file(root));
+  return folder ? path.relative(folder.uri.fsPath, root).split(path.sep).join("/") : "";
+}
+
+function manifestText(root: string): string {
+  try {
+    return fs.readFileSync(path.join(root, MANIFEST_FILE), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** The row for the project at `root`, from its manifest and where it sits in the workspace. */
+export function describeProject(root: string): ProjectRow {
+  return projectRow(root, workspaceDirectory(root), readManifest(manifestText(root)));
+}
+
+const SOURCE_GLOB = "**/*.{osp,ospml,py}";
+const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
+
+/** Files found without running anything, for an untrusted workspace. */
+export async function plainSources(root: string): Promise<string[]> {
+  const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
+  return files.map((file) => file.fsPath);
+}
+
+/** A manifest is a project when it has a `[project]` table; a discipline-only package has none. */
+const PROJECT_TABLE = /^\s*\[project\]\s*(#.*)?$/m;
+
+/** Every workspace manifest with a `[project]` table, by directory. */
+export async function workspaceProjects(): Promise<string[]> {
+  const manifests = await workspace.findFiles(`**/${MANIFEST_FILE}`, GENERATED_GLOB);
+  const texts = await Promise.all(manifests.map((manifest) => workspace.fs.readFile(manifest)));
+  return manifests.flatMap((manifest, index) => {
+    const text = texts[index];
+    return text !== undefined && PROJECT_TABLE.test(Buffer.from(text).toString("utf8")) ? [path.dirname(manifest.fsPath)] : [];
+  }).sort();
+}
