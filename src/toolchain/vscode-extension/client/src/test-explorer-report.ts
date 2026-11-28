@@ -2,6 +2,7 @@
 // writes outcomes through, the coverage sink layered on it, where a run writes
 // its coverage JSON, and the detailed per-line view.
 
+import { createHash } from "crypto";
 import { promises as fs } from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -9,9 +10,13 @@ import * as vscode from "vscode";
 import { coverageFiles } from "./coverage-files";
 import { coverageCounts, parseCoverageJson, type LineHits } from "./test-explorer-runs";
 
-/** Where one file's coverage report lands (unique per file, per session). */
+/**
+ * Where one suite's coverage report lands (unique per suite, per session):
+ * every project suite is an `osprey.toml`, so its whole path names it.
+ */
 export function coverageJsonPath(uri: vscode.Uri): string {
-  const stem = path.basename(uri.fsPath).replace(/[^A-Za-z0-9_.-]/g, "_");
+  const digest = createHash("sha256").update(uri.fsPath).digest("hex").slice(0, 12);
+  const stem = `${digest}-${path.basename(uri.fsPath).replace(/[^A-Za-z0-9_.-]/g, "_")}`;
   return path.join(os.tmpdir(), `osprey-cov-${process.pid}-${stem}.json`);
 }
 
