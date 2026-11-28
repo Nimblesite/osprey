@@ -218,6 +218,19 @@ fn doc_comments_reach_hover_for_every_declaration_kind() {
     assert!(doc_for(src, "double").is_some_and(|d| d.contains("Doubles the input.")));
     assert!(doc_for(src, "Tier").is_some_and(|d| d.contains("A performance tier.")));
     assert!(doc_for(src, "Console").is_some_and(|d| d.contains("Emits a line.")));
+    // A written row keeps each effect's type arguments, in order, in both the
+    // outline and the signature ([EFFECTS-GENERIC-ROWS]); a bare effect
+    // stays bare.
+    let rows = "fn act() ! [Log, State<int>, Cache<string, int>] = 1\n";
+    let json = symbols_json(&crate::test_support::parsed(rows));
+    crate::testkit::contents(
+        &json,
+        &[
+            "\"declaredEffectRow\":\"![Log, State<int>, Cache<string, int>]\"",
+            " ![Log, State<int>, Cache<string, int>]\"",
+        ],
+        &["Log<", "State<>"],
+    );
 }
 
 #[path = "more_tests.rs"]
