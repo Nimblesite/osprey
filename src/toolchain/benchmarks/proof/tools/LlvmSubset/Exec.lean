@@ -18,9 +18,30 @@ def Ty.bits : Ty → Nat
   | .int bits => bits
   | _ => 64
 
+/-- `env.lookup id`, asking `Nat.beq` directly. The kernel answers that on
+    two numerals in one step; `==` reaches it through `Nat.decEq`, a proof
+    carried per comparison ([IR-LEAN-FORCE]). -/
+def lookupReg (id : Nat) : Env → Option Val
+  | [] => none
+  | cell :: rest => match Nat.beq id cell.1 with
+    | true => some cell.2
+    | false => lookupReg id rest
+
+theorem lookupReg_eq (id : Nat) (env : Env) : lookupReg id env = env.lookup id := by
+  induction env with
+  | nil => rfl
+  | cons cell rest ih =>
+    obtain ⟨key, v⟩ := cell
+    have asked : Nat.beq id key = (id == key) := by
+      cases answer : Nat.beq id key
+      · exact (beq_false_of_ne (Nat.ne_of_beq_eq_false answer)).symm
+      · exact (beq_iff_eq.mpr (Nat.eq_of_beq_eq_true answer)).symm
+    simp only [lookupReg, List.lookup, asked, ih]
+    cases id == key <;> rfl
+
 /-- The value a register holds. -/
 def evalOp (env : Env) (id : Nat) : Except Fault Val :=
-  match env.lookup id with
+  match lookupReg id env with
   | some v => .ok v
   | none => .error .undefinedRegister
 
@@ -218,8 +239,60 @@ def callAt (callFn : CallFn) (values : List Val) : Val → M Val
   | .int index => if index < 0 then fault .badPointer else callFn index.toNat values
   | .ptr _ _ => fault .badPointer
 
+/-- `env` with `dst` bound to the value `found`, when there is one. -/
+def bound (env : Env) (dst : Nat) : Except Fault Val → Except Fault Env
+  | .ok v => .ok ((dst, v) :: env)
+  | .error e => .error e
+
+/-- `op` of the values two registers hold. -/
+def ofTwo (env : Env) (left right : Nat) (op : Val → Val → Except Fault Val) : Except Fault Val := do
+  let a ← evalOp env left
+  let b ← evalOp env right
+  op a b
+
+def selected (env : Env) (condition whenTrue whenFalse : Nat) : Except Fault Val := do
+  let c ← evalOp env condition
+  evalOp env (if c = Val.int 0 then whenFalse else whenTrue)
+
+def offsetOf (env : Env) (ty : Ty) (base : Nat) (indices : List Index) : Except Fault Val := do
+  let p ← evalOp env base
+  let at' ← evalIndices env indices
+  gep ty p at'
+
+/-- An instruction that only computes: the registers after it. Each case is
+    one small definition, because the kernel copies the whole body of every
+    definition it opens ([IR-LEAN-FORCE]). -/
+def execPure (env : Env) : Instr → Except Fault Env
+  | .const dst v => .ok ((dst, .int v) :: env)
+  | .gep dst ty base indices => bound env dst (offsetOf env ty base indices)
+  | .cast dst op source value target => bound env dst (cast op source target <$> evalOp env value)
+  | .bin dst op ty left right => bound env dst (ofTwo env left right (binary op ty.bits))
+  | .icmp dst pred ty left right => bound env dst (ofTwo env left right (compare pred ty.bits))
+  | .select dst condition whenTrue whenFalse => bound env dst (selected env condition whenTrue whenFalse)
+  | _ => .error .unsupported
+
+/-- `env` with a call's answer bound, when the call names a register for it. -/
+def answered (env : Env) (v : Val) : Option Nat → Env
+  | some dst => (dst, v) :: env
+  | none => env
+
+def execCall (callFn : CallFn) (fuel : Nat) (env : Env) (dst : Option Nat) (args : List Nat) :
+    Callee → M Env
+  | .reg id => do
+    let target ← liftM (evalOp env id)
+    let values ← liftM (evalAll env args)
+    let v ← callAt callFn values target
+    pure (answered env v dst)
+  | .fn index => do
+    let values ← liftM (evalAll env args)
+    let v ← callFn index values
+    pure (answered env v dst)
+  | .ext name => do
+    let values ← liftM (evalAll env args)
+    let v ← callExt fuel name values
+    pure (answered env v dst)
+
 def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
-  | .const dst v => pure ((dst, .int v) :: env)
   | .alloca dst ty => do
     let b ← allocBlk false ty.size 0 [] .raw
     pure ((dst, .ptr b 0) :: env)
@@ -232,62 +305,34 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
     let p ← liftM (evalOp env pointer)
     let v ← loadAt ty p
     pure ((dst, v) :: env)
-  | .gep dst ty base indices => do
-    let v ← liftM (do
-      let p ← evalOp env base
-      let at' ← evalIndices env indices
-      gep ty p at')
-    pure ((dst, v) :: env)
-  | .cast dst op source value target => do
-    let v ← liftM (evalOp env value)
-    pure ((dst, cast op source target v) :: env)
-  | .bin dst op ty left right => do
-    let v ← liftM (do
-      let a ← evalOp env left
-      let b ← evalOp env right
-      binary op ty.bits a b)
-    pure ((dst, v) :: env)
-  | .icmp dst pred ty left right => do
-    let v ← liftM (do
-      let a ← evalOp env left
-      let b ← evalOp env right
-      compare pred ty.bits a b)
-    pure ((dst, v) :: env)
-  | .select dst condition whenTrue whenFalse => do
-    let v ← liftM (do
-      let c ← evalOp env condition
-      evalOp env (if c = Val.int 0 then whenFalse else whenTrue))
-    pure ((dst, v) :: env)
   | .atomicrmw dst op ty pointer operand => do
     let p ← liftM (evalOp env pointer)
     let by' ← liftM (evalOp env operand)
     let found ← rmwAt op ty p by'
     pure ((dst, found) :: env)
-  | .call dst (.reg id) args => do
-    let target ← liftM (evalOp env id)
-    let values ← liftM (evalAll env args)
-    let v ← callAt callFn values target
-    pure (match dst with
-      | some dst => (dst, v) :: env
-      | none => env)
-  | .call dst (.fn index) args => do
-    let values ← liftM (evalAll env args)
-    let v ← callFn index values
-    pure (match dst with
-      | some dst => (dst, v) :: env
-      | none => env)
-  | .call dst (.ext name) args => do
-    let values ← liftM (evalAll env args)
-    let v ← callExt fuel name values
-    pure (match dst with
-      | some dst => (dst, v) :: env
-      | none => env)
+  | .call dst callee args => execCall callFn fuel env dst args callee
+  | instr => liftM (execPure env instr)
 
+/-- Whether `instr` can change the state. One that cannot hands on the state
+    it was given, which is already data ([IR-LEAN-FORCE]). -/
+def Instr.changesState : Instr → Bool
+  | .const .. | .gep .. | .cast .. | .bin .. | .icmp .. | .select .. => false
+  | _ => true
+
+/-- An instruction that cannot change the state is exactly one that only
+    computes, so leaving its state unsettled leaves nothing pending. -/
+theorem execInstr_computes (callFn : CallFn) (fuel : Nat) (env : Env) (instr : Instr)
+    (kept : instr.changesState = false) :
+    execInstr callFn fuel env instr = liftM (execPure env instr) := by
+  cases instr <;> first | rfl | cases kept
+
+/-- The registers are data on entry ([`runBlocks`]) and an instruction binds
+    at most one more, so that one is all there is to force. -/
 def execBody (callFn : CallFn) (fuel : Nat) : List Instr → Env → M Env
   | [], env => pure env
-  | instr :: rest, env => forceCells env fun env => do
-    let env ← settled (execInstr callFn fuel env instr)
-    execBody callFn fuel rest env
+  | instr :: rest, env => do
+    let env ← settledWhen instr.changesState (execInstr callFn fuel env instr)
+    forcePrefix 1 env fun env => execBody callFn fuel rest env
 
 /-- The block a branch enters and the registers it enters with: the target's
     parameters bound to the arguments, every argument read before any binds. -/
@@ -312,7 +357,7 @@ def leave (f : Func) (env : Env) : Term → Except Fault (Val ⊕ (Block × Env)
 
 def runBlocks (callFn : CallFn) (fuel : Nat) (f : Func) : Nat → Block → Env → M Val
   | 0, _, _ => fault .fuel
-  | steps + 1, block, env => do
+  | steps + 1, block, env => forcePrefix block.params.length env fun env => do
     let env ← execBody callFn fuel block.body env
     let next ← liftM (leave f env block.term)
     match next with

@@ -4,7 +4,10 @@
    kernel that does not share work evaluates it twice, and a state that is
    still "the previous state, changed" then costs twice as much at every step.
    Each function here rebuilds a value from its constructors, so what the next
-   step receives is data, not a pending computation. Every one is the
+   step receives is data, not a pending computation. A step rebuilds only what
+   it could have changed: the registers it bound, and the state when the
+   instruction can reach it. Rebuilding everything at every instruction cost
+   more kernel work than the instructions themselves. Every one is the
    identity (`force*_eq`), so the meaning of a run is unchanged; only the
    kernel's work is. List payloads and integers are left alone: in a theorem
    they are variables, and a variable has no constructor to rebuild from. -/
@@ -32,6 +35,13 @@ def forceCells : List (Nat × Val) → (List (Nat × Val) → β) → β
   | [], k => k []
   | (key, v) :: rest, k =>
     forceNat key fun key => forceVal v fun v => forceCells rest fun rest => k ((key, v) :: rest)
+
+/-- The first `count` cells: what one step put in front of registers that
+    were already data. -/
+def forcePrefix : Nat → List (Nat × Val) → (List (Nat × Val) → β) → β
+  | count + 1, (key, v) :: rest, k =>
+    forceVal v fun v => forcePrefix count rest fun rest => k ((key, v) :: rest)
+  | _, cells, k => k cells
 
 def forceObj (obj : Obj) (k : Obj → β) : β :=
   match obj with
@@ -89,6 +99,16 @@ theorem forceCells_eq (cells : List (Nat × Val)) :
   | nil => intro k; rfl
   | cons head rest ih => intro k; cases head; simp [forceCells, forceNat_eq, forceVal_eq, ih]
 
+theorem forcePrefix_eq (count : Nat) :
+    ∀ (cells : List (Nat × Val)) (k : List (Nat × Val) → β), forcePrefix count cells k = k cells := by
+  induction count with
+  | zero => intro cells k; simp [forcePrefix]
+  | succ n ih =>
+    intro cells k
+    cases cells with
+    | nil => simp [forcePrefix]
+    | cons head rest => cases head; simp [forcePrefix, forceVal_eq, ih]
+
 theorem forceObj_eq (obj : Obj) (k : Obj → β) : forceObj obj k = k obj := by
   cases obj <;> simp [forceObj, forceBool_eq]
 
@@ -129,6 +149,18 @@ theorem settled_eq {α : Type} (m : M α) : settled m = m := by
 theorem Preserves.settled {α : Type} {m : M α} (kept : Preserves m) :
     Preserves (settled m) := by
   rw [settled_eq]
+  exact kept
+
+/-- `m`, settled when it can have changed the state. -/
+def settledWhen {α : Type} (changes : Bool) (m : M α) : M α :=
+  if changes then settled m else m
+
+theorem settledWhen_eq {α : Type} (changes : Bool) (m : M α) : settledWhen changes m = m := by
+  cases changes <;> simp [settledWhen, settled_eq]
+
+theorem Preserves.settledWhen {α : Type} {m : M α} (changes : Bool) (kept : Preserves m) :
+    Preserves (settledWhen changes m) := by
+  rw [settledWhen_eq]
   exact kept
 
 end LlvmSubset

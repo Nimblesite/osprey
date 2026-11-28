@@ -23,6 +23,7 @@ macro "preserve" : tactic => `(tactic| repeat (first
   | with_reducible exact killBlk_preserves _
   | with_reducible apply_assumption
   | with_reducible apply Preserves.settled
+  | with_reducible apply Preserves.settledWhen
   | with_reducible apply Preserves.bind
   | intro _))
 
@@ -94,13 +95,19 @@ theorem callAt_preserves (callFn : CallFn) (called : ∀ index args, Preserves (
     (values : List Val) (target : Val) : Preserves (callAt callFn values target) := by
   cases target <;> (unfold callAt; preserve)
 
+theorem execCall_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
+    (fuel : Nat) (env : Env) (dst : Option Nat) (args : List Nat) (callee : Callee) :
+    Preserves (execCall callFn fuel env dst args callee) := by
+  have external := callExt_preserves
+  have indirect := callAt_preserves callFn called
+  unfold execCall; preserve
+
 theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (env : Env) (instr : Instr) : Preserves (execInstr callFn fuel env instr) := by
   have loaded := loadAt_preserves
   have stored := storeAt_preserves
-  have external := callExt_preserves
   have atomic := rmwAt_preserves
-  have indirect := callAt_preserves callFn called
+  have calls := execCall_preserves callFn called fuel
   unfold execInstr; preserve
 
 theorem execBody_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
@@ -108,7 +115,7 @@ theorem execBody_preserves (callFn : CallFn) (called : ∀ index args, Preserves
   have one := execInstr_preserves callFn called fuel
   induction body with
   | nil => intro env; unfold execBody; preserve
-  | cons instr rest ih => intro env; unfold execBody; rw [forceCells_eq]; preserve
+  | cons instr rest ih => intro env; unfold execBody; simp only [forcePrefix_eq]; preserve
 
 theorem runBlocks_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (f : Func) (steps : Nat) :
@@ -116,7 +123,7 @@ theorem runBlocks_preserves (callFn : CallFn) (called : ∀ index args, Preserve
   have body := execBody_preserves callFn called fuel
   induction steps with
   | zero => intro block env; unfold runBlocks; preserve
-  | succ n ih => intro block env; unfold runBlocks; preserve
+  | succ n ih => intro block env; unfold runBlocks; rw [forcePrefix_eq]; preserve
 
 theorem runFn_preserves (m : Module) (fuel : Nat) :
     ∀ index args, Preserves (runFn m fuel index args) := by
