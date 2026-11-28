@@ -39,14 +39,14 @@
       ]
     },
     "synth": {
-      "source": "src/osprey/examples/daw",
-      "name": "Prism Synth",
-      "description": "Edit patches and play songs on the Prism timeline.",
+      "source": "src/studio",
+      "name": "Perception Studio",
+      "description": "Edit patches and play songs on the Perception Studio timeline.",
       "capabilities": [],
       "files": [
         "self-test.json",
-        "../../packages/signal_flow/signal_flow.machine.json",
-        "../../packages/signal_flow/skins"
+        "../osprey/packages/signal_flow/signal_flow.machine.json",
+        "../osprey/packages/signal_flow/skins"
       ],
       "helpers": [
         {

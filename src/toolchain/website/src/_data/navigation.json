@@ -160,11 +160,11 @@
       ]
     },
     {
-      "title": "Synth",
+      "title": "Perception",
       "items": [
         {
-          "text": "Audio synthesis",
-          "url": "/docs/audio-synthesis/"
+          "text": "Perception",
+          "url": "/docs/perception/"
         }
       ]
     },
@@ -172,12 +172,8 @@
       "title": "Packages",
       "items": [
         {
-          "text": "Package manager",
+          "text": "Osprey Packages",
           "url": "/docs/package-manager/"
-        },
-        {
-          "text": "Packages in VS Code",
-          "url": "/docs/packages-in-vscode/"
         },
         {
           "text": "@osprey/json API",
@@ -185,7 +181,7 @@
         },
         {
           "text": "Package specification",
-          "url": "/spec/0029-packagemanagement/"
+          "url": "https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/0029-PackageManagement.md"
         }
       ]
     },
@@ -286,7 +282,7 @@
           "url": "/docs/python/flavor/"
         },
         {
-          "text": "Package Manager",
+          "text": "Osprey Packages",
           "url": "/docs/package-manager/"
         },
         {

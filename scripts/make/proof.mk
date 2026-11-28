@@ -46,8 +46,8 @@ _test_disciplines_passthrough:
 	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	@$(MKDIR) target/disciplines
-	./$(BIN) src/osprey/examples/disciplines/roundtrip --target=wasm32 --compile -o target/disciplines/roundtrip.wasm >/dev/null 2>&1
-	node scripts/wasm/wasm-smoke.mjs target/disciplines/roundtrip.wasm src/osprey/examples/disciplines/roundtrip/expectedoutput
+	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/roundtrip --target=wasm32 --compile -o target/disciplines/roundtrip.wasm >/dev/null 2>&1)
+	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/roundtrip.wasm src/osprey/examples/disciplines/roundtrip/expectedoutput)
 	@echo "==> [disciplines] the same program under hm alone (marker removed)..."
 	@rm -rf target/disciplines/roundtrip-hm && $(MKDIR) target/disciplines/roundtrip-hm/src
 	@cp src/osprey/examples/disciplines/roundtrip/src/main.ospml src/osprey/examples/disciplines/roundtrip/src/numbers.ospml target/disciplines/roundtrip-hm/src/
@@ -130,6 +130,17 @@ _conformance-ownership:
 # kernel's `natAddCommBad` fixture makes. Forged at test time, never committed.
 LEAN_TAMPER = sed 's/"name":235,"type":730,"value":817/"name":235,"type":730,"value":730/' src/osprey/examples/proof/kernel/exports/nat_add_comm.ndjson > target/disciplines/lean_roundtrip/tampered.ndjson
 
+# DISCIPLINE_WASM=0 leaves out the wasm32 leg, for the Windows and macOS jobs, whose runners
+# carry no WASI sysroot; Linux CI runs every leg ([TYPES-DISCIPLINE-REFERENCE]).
+DISCIPLINE_WASM ?= 1
+
+# The compiler names a file by its native path: C:\...\x.ospml on Windows. The
+# goldens hold it relative and with `/`, so the checkout root goes in either form
+# and the separators before the line's first `:` become `/`. A Windows checkout
+# may give the golden CRLF ends where the compiler's stderr has LF.
+CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
+CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
+
 # discipline_roundtrip: one reference discipline proved through the whole seam
 # (checker build, protocol, erasure, signature ascription), not just its
 # checker. $(1) is the package, $(2) its round-trip program, $(3) the module the
@@ -145,8 +156,8 @@ define discipline_roundtrip
 	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
 	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
 	@$(MKDIR) target/disciplines
-	./$(BIN) src/osprey/examples/disciplines/$(2) --target=wasm32 --compile -o target/disciplines/$(1).wasm >/dev/null 2>&1
-	node scripts/wasm/wasm-smoke.mjs target/disciplines/$(1).wasm src/osprey/examples/disciplines/$(2)/expectedoutput
+	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/$(2) --target=wasm32 --compile -o target/disciplines/$(1).wasm >/dev/null 2>&1)
+	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/$(1).wasm src/osprey/examples/disciplines/$(2)/expectedoutput)
 	@echo "==> [disciplines] $(1): the rejected variant is refused..."
 	@$(RM) target/disciplines/$(2)
 	cp -R src/osprey/examples/disciplines/$(2) target/disciplines/$(2)
@@ -155,7 +166,7 @@ define discipline_roundtrip
 	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
 	$(if $(4),$(4),@true)
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(1)-rejected.txt 2>&1; test $$? -ne 0
-	sed -e "s|$(CURDIR)/||g" target/disciplines/$(1)-rejected.txt | diff - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
+	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
 	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
@@ -216,12 +227,10 @@ _test_proof_unicode:
 
 .PHONY: _test_proof_ci $(PROOF_BATCH_TARGETS) $(PROOF_CORPUS_TARGETS)
 
-# [SYNTH-DSP-PROOFS] [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-DEADLOCK] Check the current source
-# exports with the Osprey kernel: every theorem must PASS with no axioms.
-.PHONY: _test_synthesis_proofs
-SYNTHESIS_THEOREMS := weightedOverlapAdd travelingWavePropagation additivePeriod overlapNormalizationNecessary interpolatorFactor interpolatorEndpoints interpolatorConstant zeroPulseIndices hannEndpoints
-SYNTHESIS_THEOREMS += allpassMagnitude allpassRecurrence antiderivativeAverage antiderivativeOffset antiderivativeConstantCurve hannQuarterEnergy hannEighthEnergy
-SYNTHESIS_THEOREMS += radixTwoSplit radixTwoUpper realBinConjugate binAdditive binHomogeneous
+# [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-DEADLOCK] Check the current source exports with the
+# Osprey kernel: every theorem must PASS with no axioms. The synthesis proofs moved to Perception
+# with the synth sources they prove ([SYNTH-DSP-PROOFS], [REPO-SPLIT]).
+.PHONY: _test_fiber_proofs
 FIBER_LIFETIME_THEOREMS := run_valid freed_iff freed_is_final spawn_then_both_release dead_list_conserves drained_releases_each_once
 FIBER_LIFETIME_THEOREMS += channel_then_handle_release share_is_acquire free_is_release free_last_iff
 # The FiberLifetime mutants: each edit breaks a claim, and its mark proves it applied.
@@ -237,8 +246,8 @@ FIBER_DEADLOCK_THEOREMS := step_keeps_known step_keeps_live step_keeps_stuck stu
 FIBER_WAKE_EDIT := s/: Runs w g → Reach w g c → w.waits f c →/: Runs w g → w.waits f c →/
 FIBER_WAKE_MARK := : Runs w g → w.waits f c →
 
-_test_synthesis_proofs: $(PROOF_BATCH_TARGETS)
-	$(MAKE) _check_synthesis_proofs
+_test_fiber_proofs: $(PROOF_BATCH_TARGETS)
+	$(MAKE) _check_fiber_proofs
 
 # $(call kernel_check_theorems,<Lean module>,<theorem names>): every theorem
 # replays in the Osprey kernel built for gc, arc and wasm32, with no axioms.
@@ -268,13 +277,11 @@ define kernel_rejects_mutant
 	@echo "REJECTED $(1) $(2) mutant ($(5))"
 endef
 
-.PHONY: _check_synthesis_proofs
-_check_synthesis_proofs:
-	$(call kernel_check_theorems,Synthesis,$(SYNTHESIS_THEOREMS))
+.PHONY: _check_fiber_proofs
+_check_fiber_proofs:
 	$(call kernel_check_theorems,FiberLifetime,$(FIBER_LIFETIME_THEOREMS))
 	$(call kernel_rejects_mutant,FiberLifetime,leak,$(FIBER_LEAK_EDIT),$(FIBER_LEAK_MARK),the last release keeps the fiber - #359)
 	$(call kernel_rejects_mutant,FiberLifetime,lost,$(FIBER_LOST_EDIT),$(FIBER_LOST_MARK),a drain loses the handles it took)
 	$(call kernel_rejects_mutant,FiberLifetime,early,$(FIBER_EARLY_EDIT),$(FIBER_EARLY_MARK),a shared handle is freed under its last sharer)
 	$(call kernel_check_theorems,FiberDeadlock,$(FIBER_DEADLOCK_THEOREMS))
 	$(call kernel_rejects_mutant,FiberDeadlock,wake,$(FIBER_WAKE_EDIT),$(FIBER_WAKE_MARK),a fiber wakes a waiter on a channel it cannot name)
-	@bash scripts/proof/production-fft.sh

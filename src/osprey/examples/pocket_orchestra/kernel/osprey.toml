@@ -1,6 +1,6 @@
 [project]
 name = "orchestra-kernel"
-source_roots = ["main.ospml", "../src", "../../../packages/synth/src"]
+source_roots = ["main.ospml", "../src", "../../../../synth/src"]
 default_namespace = "orchestra"
 entry = "main.ospml"
 
