@@ -91,18 +91,39 @@ impl TestCase {
 /// undocumented suite is unchanged ([TESTING-DOC]).
 #[must_use]
 pub fn tests_json(program: &Program) -> String {
-    let rendered: Vec<String> = collect_tests(program).iter().map(case_json).collect();
+    tests_json_located(program, |_| None)
+}
+
+/// [`tests_json`] for a project suite, whose program is its sources flattened
+/// into one line space: `locate` maps a case's position back to the source
+/// that wrote it, which each entry carries as `file` at that file's own line
+/// ([TESTING-PROJECT-SUITE]).
+#[must_use]
+pub fn tests_json_located(
+    program: &Program,
+    locate: impl Fn(Position) -> Option<(String, u32, u32)>,
+) -> String {
+    let rendered: Vec<String> = collect_tests(program)
+        .iter()
+        .map(|case| case_json(case, &locate))
+        .collect();
     format!("[{}]", rendered.join(","))
 }
 
-fn case_json(case: &TestCase) -> String {
-    let (line, column) = case
-        .position
-        .map_or((1, 1), |p| (p.line, p.column.saturating_add(1)));
+fn case_json(case: &TestCase, locate: &impl Fn(Position) -> Option<(String, u32, u32)>) -> String {
+    let source = case.position.and_then(locate);
+    let (line, column) = match (&source, case.position) {
+        (Some((_, line, column)), _) => (*line, column.saturating_add(1)),
+        (None, Some(p)) => (p.line, p.column.saturating_add(1)),
+        (None, None) => (1, 1),
+    };
     let mut out = format!(
         "{{\"name\":{},\"line\":{line},\"column\":{column}",
         json_str(&case.name)
     );
+    if let Some((file, _, _)) = &source {
+        let _ = write!(out, ",\"file\":{}", json_str(file));
+    }
     push_field(&mut out, "summary", case.summary());
     push_field(&mut out, "doc", &case.markdown());
     out.push('}');

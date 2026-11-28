@@ -298,6 +298,7 @@ fn owned_suite_project() -> (PathBuf, PathBuf) {
     );
     let _ = write_in(&root.join("src"), "names.osp", OWNED_NAMES);
     let tests = root.join("tests");
+    let _ = std::fs::remove_file(tests.join("other.test.osp"));
     let _ = write_in(&tests, "osprey.toml", "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\n");
     let _ = write_in(
         &tests,
@@ -347,6 +348,29 @@ fn a_test_file_in_a_project_lists_and_runs_against_the_project() {
     let whole = test_dir(&root.join("tests"));
     assert_eq!(whole.code, Some(1), "{}", whole.stdout);
     assert!(whole.stderr.contains("is ambiguous"), "{}", whole.stderr);
+    // With an entry the directory is one project suite whose cases each name
+    // the source that wrote them, at that file's own line
+    // ([TESTING-PROJECT-SUITE]), so an editor can place them.
+    let tests = root.join("tests");
+    let _ = std::fs::remove_file(tests.join("other.test.osp"));
+    let _ = write_in(&tests, "osprey.toml", "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\nentry = \"domain.test.osp\"\n");
+    let project = run_file(&tests, &["--list-tests"]);
+    assert_eq!(project.code, Some(0), "{}", project.stderr);
+    let suite_file = |line: u32, name: &str| {
+        let wanted = format!("\"name\":\"{name}\",\"line\":{line},\"column\":1,\"file\":");
+        let entry = project
+            .stdout
+            .split('{')
+            .find(|entry| entry.starts_with(&wanted));
+        assert!(
+            entry.is_some_and(|entry| entry.contains("domain.test.osp\"")),
+            "{name} at line {line}: {}",
+            project.stdout
+        );
+    };
+    suite_file(5, "titles prefix the id");
+    suite_file(6, "titles keep the id");
+    assert!(!project.stdout.contains("\"line\":0"), "{}", project.stdout);
     let _ = std::fs::remove_dir_all(root);
 }
 

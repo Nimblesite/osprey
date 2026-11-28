@@ -191,7 +191,7 @@ fn missing_positions_default_to_line_one() {
         skip: None,
     };
     assert_eq!(
-        case_json(&case),
+        case_json(&case, &|_| None),
         "{\"name\":\"anon\",\"line\":1,\"column\":1}"
     );
 }
