@@ -80,9 +80,20 @@ fn merge_hits(merged: &mut LineHits, hits: LineHits) {
 /// way, so every hit landed on the wrong file and line (#381).
 fn attribute_lines(suite: &Path, hits: LineHits) -> BTreeMap<String, LineHits> {
     let compiled = std::fs::canonicalize(suite).unwrap_or_else(|_| suite.to_path_buf());
-    let project = compiled
+    // A suite named by its manifest is the same project as its directory.
+    let root = if compiled
+        .file_name()
+        .is_some_and(|name| name == "osprey.toml")
+    {
+        compiled
+            .parent()
+            .map_or_else(|| compiled.clone(), Path::to_path_buf)
+    } else {
+        compiled
+    };
+    let project = root
         .is_dir()
-        .then(|| osprey_project::load_and_assemble(&compiled).ok())
+        .then(|| osprey_project::load_and_assemble(&root).ok())
         .flatten();
     let mut files = BTreeMap::<String, LineHits>::new();
     for (line, count) in hits {
