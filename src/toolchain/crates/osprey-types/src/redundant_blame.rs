@@ -8,12 +8,14 @@
 //! source-order search.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use osprey_ast::stmt_meta::statement_position;
 use osprey_ast::{Position, Program, Stmt};
 
 use super::proofs::{member_key, ErasureMemo};
+use super::search::MAX_PROOF_WORKERS;
 use super::{equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
 use crate::redundant_sites::{erase, Site};
 
@@ -148,14 +150,35 @@ impl Trials<'_> {
             .collect()
     }
 
-    /// Greedy in source order within a declaration, then checked jointly.
-    /// When checking a single Agent project, concurrent full inference trials
-    /// consumed more CPU and took longer than running them in order.
+    /// Greedy in source order within a declaration, then checked jointly. Each
+    /// group is judged against `accepted` alone, so groups are independent and
+    /// share up to [`MAX_PROOF_WORKERS`] judges, each taking the next group.
     fn decide(&self, accepted: &[usize], suspects: &[usize]) -> Vec<usize> {
+        let groups = self.grouped(suspects);
+        let decided: Vec<OnceLock<Vec<usize>>> = groups.iter().map(|_| OnceLock::new()).collect();
+        let next = AtomicUsize::new(0);
+        let workers = super::judges()
+            .min(MAX_PROOF_WORKERS)
+            .min(groups.len())
+            .max(1);
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let _ = scope.spawn(|| loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
+                        break;
+                    };
+                    let _ = slot.set(self.decide_group(accepted, group));
+                });
+            }
+        });
         let mut chosen = accepted.to_vec();
-        for group in self.grouped(suspects) {
-            chosen.extend(self.decide_group(accepted, &group));
-        }
+        chosen.extend(
+            decided
+                .into_iter()
+                .filter_map(OnceLock::into_inner)
+                .flatten(),
+        );
         chosen
     }
 
