@@ -21,6 +21,7 @@ import {
 import {
   makeDiscovery,
   makeDiscoveryQueue,
+  PROJECT_SUITE_GLOB,
   fileItems,
   isBuildOutput,
   isTestFile,
@@ -1428,6 +1429,67 @@ suite("Osprey Test Explorer", () => {
       // per-leaf invocations, so its TAP line never appears in the output.
       assert.ok(!sink.output.includes("bad math"));
       assert.strictEqual(sink.ofKind("started").length, 1);
+    });
+
+    // [TESTING-PROJECT-SUITE] [TESTING-VSCODE] (#442): a workspace whose suites
+    // are projects (an `osprey.toml` whose program registers cases written in
+    // its modules) fills the tree beside `*.test.osp` files, runs whole or one
+    // case at a time, covers each source, and follows edits.
+    test("project suites join the tree, run, filter, cover, and follow edits", async function () {
+      const osprey = requireCompiler(this, compiler, 120000);
+      const root = path.join(fixtures.path, "projects");
+      const manifest = writeInto(path.join(root, "suite"), "osprey.toml",
+        '[project]\nname = "suite"\nsource_roots = ["src"]\ndefault_namespace = "suite"\nentry = "src/main.osp"\n');
+      const cases = (extra: string) => "namespace suite;\n\nmodule MathTests {\n    /// Registers the arithmetic cases.\n" +
+        `    export fn run() = {\n        test("math: adds", fn() => expect(1 + 1, 2))\n${extra}    }\n}\n`;
+      const math = writeInto(path.join(root, "suite", "src"), "math_tests.osp",
+        cases('        test("math: wrong", fn() => expect(1, 2))\n'));
+      const main = writeInto(path.join(root, "suite", "src"), "main.osp",
+        'namespace suite;\n\nMathTests::run()\ntest("main: entry case", fn() => expect(3, 3))\n');
+      const library = writeInto(path.join(root, "library"), "osprey.toml",
+        '[project]\nname = "library"\nsource_roots = ["src"]\ndefault_namespace = "library"\n');
+      writeInto(path.join(root, "library", "src"), "words.osp", "namespace library;\n\nfn shout(word) = word\n");
+      const controller = newController();
+      const discovery = makeDiscovery(controller, () => osprey, (glob) =>
+        Promise.resolve(glob === PROJECT_SUITE_GLOB ? [manifest, library] : [passUri]));
+      await discovery.rescan();
+
+      const suite = present(fileItems(controller.items).find((item) => item.id === fileTestId(manifest.toString())), "the project suite");
+      assert.strictEqual(suite.error, undefined);
+      assert.ok(fileItems(controller.items).some((item) => item.id === fileTestId(passUri.toString())), "file suites stay beside projects");
+      assert.ok(!fileItems(controller.items).some((item) => item.uri?.fsPath === library.fsPath), "a manifest with no cases is no suite");
+      const placed = (name: string) => {
+        const leaf = requiredLeaf(suite, manifest, name);
+        return [leaf.uri?.fsPath, leaf.range?.start.line];
+      };
+      assert.deepStrictEqual(placed("math: adds"), [math.fsPath, 5], "a case sits in its own source at its own line");
+      assert.deepStrictEqual(placed("math: wrong"), [math.fsPath, 6], "a block's last case keeps its own line");
+      assert.deepStrictEqual(placed("main: entry case"), [main.fsPath, 3]);
+      assert.strictEqual(suite.children.size, 3);
+
+      const whole = await runItems(controller, [suite]);
+      const id = (name: string) => leafTestId(manifest.toString(), name);
+      assert.deepStrictEqual(idsOf(whole, "passed").sort(), [id("main: entry case"), id("math: adds")]);
+      assert.deepStrictEqual(idsOf(whole, "failed"), [id("math: wrong")]);
+      assert.strictEqual(whole.ofKind("errored").length, 0, whole.output);
+
+      const one = await runItems(controller, [requiredLeaf(suite, manifest, "math: adds")]);
+      assert.deepStrictEqual(idsOf(one, "passed"), [id("math: adds")]);
+      assert.ok(one.output.includes("ok 1 - math: adds"), one.output);
+      assert.ok(!one.output.includes("math: wrong") && !one.output.includes("main: entry case"), one.output);
+
+      const covered = await runItems(controller, [suite], COVERAGE_RUN);
+      assert.deepStrictEqual([...covered.coverage.keys()].sort(), [main.fsPath, math.fsPath].sort(), "each source is covered on its own");
+      assert.ok((covered.coverage.get(math.fsPath)?.get(6) ?? 0) > 0, "math: adds ran on math_tests.osp's own line 6");
+
+      fs.writeFileSync(math.fsPath, cases(""));
+      await discovery.changed(math);
+      assert.deepStrictEqual([...suite.children].map(([, leaf]) => leaf.label).sort(), ["main: entry case", "math: adds"]);
+      fs.writeFileSync(math.fsPath, "namespace suite;\n\nmodule MathTests {\n    export fn run() = 0\n}\n");
+      fs.writeFileSync(main.fsPath, "namespace suite;\n\nMathTests::run()\n");
+      await discovery.changed(main);
+      assert.ok(!fileItems(controller.items).some((item) => item.id === suite.id), "a project that lists no case leaves the tree");
+      fs.rmSync(root, { recursive: true, force: true });
     });
 
     test("a stray assertion failure outside any test marks the file failed", async function () {

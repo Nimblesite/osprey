@@ -1,7 +1,8 @@
-// The Test Explorer item tree ([TESTING-VSCODE]): one item per test file and
-// directory, leaves from `--list-tests`, their docs, and workspace discovery
-// through a bounded queue and file watchers.
+// The Test Explorer item tree ([TESTING-VSCODE]): one item per test file,
+// project suite and directory, leaves from `--list-tests`, their docs, and
+// workspace discovery through a bounded queue and file watchers.
 
+import { editorPath } from "./coverage-files";
 import { claimedFlavorFile } from "./flavor-documents";
 import { existsSync } from "fs";
 import * as os from "os";
@@ -21,6 +22,8 @@ import { dropSkipWarnings } from "./test-explorer-skips";
 
 /** The discovery glob — all source flavors ([TESTING-FILE-CONVENTION]). */
 export const TEST_FILE_GLOB = "**/*.test.{osp,ospml,py,ts}";
+/** Project suites: a manifest whose program registers cases ([TESTING-PROJECT-SUITE]). */
+export const PROJECT_SUITE_GLOB = "**/osprey.toml";
 export const DIRECTORY_ID_PREFIX = "osprey-test-directory:";
 
 /** A test file's Explorer label: workspace-relative path, or basename outside one. */
@@ -93,13 +96,20 @@ export function documentedTestIds(): string[] {
   return [...testDocs.keys()];
 }
 
+/** Where a case was written: its own source for a project suite, else the suite file. */
+function caseSource(suite: vscode.Uri, test: DiscoveredTest): vscode.Uri {
+  return test.file === undefined
+    ? suite
+    : vscode.Uri.file(editorPath(path.dirname(suite.fsPath), test.file));
+}
+
 function makeLeafItem(
   controller: vscode.TestController,
   uri: vscode.Uri,
   test: DiscoveredTest,
 ): vscode.TestItem {
   const id = leafTestId(uri.toString(), test.name);
-  const leaf = controller.createTestItem(id, test.name, uri);
+  const leaf = controller.createTestItem(id, test.name, caseSource(uri, test));
   const start = testRangeStart(test);
   leaf.range = new vscode.Range(
     start.line,
@@ -160,6 +170,15 @@ export async function refreshTestFile(
   token?: vscode.CancellationToken,
 ): Promise<vscode.TestItem> {
   const item = getOrCreateFileItem(controller, uri);
+  applyDiscovery(controller, item, uri, await listCases(uri, compiler, token));
+  return item;
+}
+
+async function listCases(
+  uri: vscode.Uri,
+  compiler: string,
+  token?: vscode.CancellationToken,
+): Promise<TestListParse> {
   const result = await runCompiler(
     compiler,
     [uri.fsPath, "--list-tests"],
@@ -167,8 +186,64 @@ export async function refreshTestFile(
     process.env,
     token,
   );
-  applyDiscovery(controller, item, uri, discoveryOutcome(result));
+  return discoveryOutcome(result);
+}
+
+/**
+ * (Re-)discover one project suite from its `osprey.toml` ([TESTING-PROJECT-SUITE]).
+ * Only a manifest whose program registers cases joins the tree; a case written
+ * in a test file stays under that file's own item. A suite already in the tree
+ * shows a failed listing as its error, and leaves once it lists no case.
+ */
+async function refreshProjectSuite(
+  controller: vscode.TestController,
+  uri: vscode.Uri,
+  compiler: string,
+  token?: vscode.CancellationToken,
+): Promise<vscode.TestItem | undefined> {
+  const listed = await listCases(uri, compiler, token);
+  const outcome: TestListParse = listed.ok
+    ? { ok: true, tests: listed.tests.filter((test) => !isTestFile(caseSource(uri, test))) }
+    : listed;
+  const known = fileItems(controller.items).some((item) => item.id === fileTestId(uri.toString()));
+  if (outcome.ok ? outcome.tests.length === 0 : !known) {
+    removeTestFile(controller, uri);
+    return undefined;
+  }
+  const item = getOrCreateFileItem(controller, uri);
+  applyDiscovery(controller, item, uri, outcome);
   return item;
+}
+
+/** Whether `uri` is a project manifest the tree may list as a suite. */
+function isProjectSuite(uri: vscode.Uri): boolean {
+  return path.basename(uri.fsPath) === "osprey.toml";
+}
+
+/** A test file or a project suite. */
+function isSuite(uri: vscode.Uri): boolean {
+  return isTestFile(uri) || isProjectSuite(uri);
+}
+
+/** Discovery for whichever kind of suite `uri` names. */
+export function refreshSuite(
+  controller: vscode.TestController,
+  uri: vscode.Uri,
+  compiler: string,
+  token?: vscode.CancellationToken,
+): Promise<vscode.TestItem | undefined> {
+  return isProjectSuite(uri)
+    ? refreshProjectSuite(controller, uri, compiler, token)
+    : refreshTestFile(controller, uri, compiler, token);
+}
+
+/**
+ * The suite a run of `item` compiles: a case's file or project, else the item
+ * itself. A project suite's case lives in its own source, so its uri is not
+ * the program to run.
+ */
+export function suiteUri(item: vscode.TestItem): vscode.Uri | undefined {
+  return item.parent?.uri ?? item.uri;
 }
 
 /** Drop a deleted test file's item from the tree, and its skip warnings. */
@@ -319,16 +394,15 @@ export async function scanWorkspaceTestFiles(
   findFiles: (glob: string) => Thenable<vscode.Uri[]> = (glob) =>
     vscode.workspace.findFiles(glob, BUILD_OUTPUT_GLOB),
 ): Promise<void> {
-  const uris = (await findFiles(TEST_FILE_GLOB)).filter(
-    (uri) => !isBuildOutput(uri) && isTestFile(uri),
-  );
+  const lists = await Promise.all([findFiles(TEST_FILE_GLOB), findFiles(PROJECT_SUITE_GLOB)]);
+  const uris = lists.flat().filter((uri) => !isBuildOutput(uri) && isSuite(uri));
   const found = new Set(uris.map((uri) => fileTestId(uri.toString())));
   for (const item of fileItems(controller.items)) {
     // A file the watcher added mid-scan is absent from `found` but on disk.
     if (
       !found.has(item.id) &&
       item.uri !== undefined &&
-      (!existsSync(item.uri.fsPath) || !isTestFile(item.uri))
+      (!existsSync(item.uri.fsPath) || !isSuite(item.uri))
     ) {
       removeTestFile(controller, item.uri);
     }
@@ -383,10 +457,12 @@ export function makeDiscovery(
 } {
   // A file deleted while its discovery waited in the queue stays out of the tree.
   const schedule = makeDiscoveryQueue((uri) =>
-    existsSync(uri.fsPath) && isTestFile(uri)
-      ? refreshTestFile(controller, uri, resolveCompiler())
+    existsSync(uri.fsPath) && isSuite(uri)
+      ? refreshSuite(controller, uri, resolveCompiler())
       : Promise.resolve(removeTestFile(controller, uri)),
   );
+  // A project suite reads sources from any root its manifest names, so every
+  // project suite re-lists on a source change.
   const project = (uri: vscode.Uri): Promise<void> => {
     const root = projectRootOf(uri);
     return schedule(
@@ -394,7 +470,7 @@ export function makeDiscovery(
         .map((item) => item.uri)
         .filter(
           (file): file is vscode.Uri =>
-            file !== undefined && projectRootOf(file) === root,
+            file !== undefined && (isProjectSuite(file) || projectRootOf(file) === root),
         ),
     );
   };

@@ -25,6 +25,12 @@ export interface DiscoveredTest {
    * ([TESTING-DOC], [DOC-EXPORT]).
    */
   readonly doc?: string;
+  /**
+   * The source that wrote the case, for a project suite whose program is its
+   * sources flattened into one line space; `line` and `column` are then that
+   * file's own. Absent for a file suite ([TESTING-PROJECT-SUITE]).
+   */
+  readonly file?: string;
 }
 
 /** The outcome of parsing a `--list-tests` invocation. */
@@ -92,6 +98,7 @@ function isDiscoveredTest(value: unknown): value is DiscoveredTest {
     column?: unknown;
     summary?: unknown;
     doc?: unknown;
+    file?: unknown;
   };
   return (
     typeof value === "object" &&
@@ -100,7 +107,8 @@ function isDiscoveredTest(value: unknown): value is DiscoveredTest {
     typeof record.line === "number" &&
     typeof record.column === "number" &&
     isOptionalString(record.summary) &&
-    isOptionalString(record.doc)
+    isOptionalString(record.doc) &&
+    isOptionalString(record.file)
   );
 }
 
