@@ -117,9 +117,19 @@ pub(super) fn dispatch(cli: &Cli, input: &CompilationInput) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        "--list-tests" => print_metadata(&osprey_lsp::tests_json(input.program())),
+        "--list-tests" => print_metadata(&list_tests(input)),
         "--llvm" | "--run" | "--compile" => dispatch_codegen(cli, input),
         _ => print_metadata(&format!("{:#?}", input.program())),
+    }
+}
+
+/// `--list-tests` ([TESTING-LIST]): a project suite's cases name the source
+/// that wrote each one, at that file's own line ([TESTING-PROJECT-SUITE]).
+fn list_tests(input: &CompilationInput) -> String {
+    if input.is_project() {
+        osprey_lsp::tests_json_located(input.program(), |position| Some(input.location(position)))
+    } else {
+        osprey_lsp::tests_json(input.program())
     }
 }
 
