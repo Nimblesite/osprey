@@ -158,6 +158,29 @@ fn a_project_suite_reports_coverage_for_each_source_file() {
     // on line 11, never runs. Flattened lines would land past the entry's.
     assert_eq!(file_lines(&report, "calc.ospml"), vec![(7, 1), (11, 0)]);
     assert_eq!(file_lines(&report, "main.ospml"), vec![(5, 1)]);
+
+    // The suite named by its manifest, as the editor's Test Explorer names it,
+    // reports the same rows against the same sources, never `osprey.toml`.
+    let (code, stdout, stderr) = osprey_test(&[
+        root.join("osprey.toml").to_string_lossy().as_ref(),
+        "--coverage-json",
+        root.join("cov.json").to_string_lossy().as_ref(),
+    ]);
+    assert_eq!(code, Some(0), "stdout={stdout}\nstderr={stderr}");
+    let by_manifest = coverage_report(&root).expect("valid coverage json");
+    assert_eq!(
+        file_lines(&by_manifest, "calc.ospml"),
+        vec![(7, 1), (11, 0)]
+    );
+    assert_eq!(file_lines(&by_manifest, "main.ospml"), vec![(5, 1)]);
+    let files = by_manifest
+        .get("files")
+        .and_then(serde_json::Value::as_object)
+        .expect("files object");
+    assert!(
+        !files.keys().any(|path| path.ends_with("osprey.toml")),
+        "{by_manifest}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

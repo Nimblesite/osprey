@@ -54,6 +54,22 @@ fn finds_tests_in_main_blocks_and_ml_modules() {
     ));
     let names: Vec<&str> = in_main.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["in main"]);
+    // A block's trailing `test` call is its value, not a statement: it still
+    // lists on its own line, not the enclosing function's ([TESTING-LIST]).
+    let lines = |src: &str| -> Vec<(String, Option<u32>)> {
+        collect_tests(&program(src))
+            .into_iter()
+            .map(|c| (c.name, c.position.map(|p| p.line)))
+            .collect()
+    };
+    assert_eq!(
+        lines("fn main() = {\n    test(\"in main\", fn() => expect(1, 1))\n}\n"),
+        [(String::from("in main"), Some(2))]
+    );
+    assert_eq!(
+        lines("module M {\n    export fn run() = {\n        test(\"first\", fn() => expect(1, 1))\n        test(\"middle\", fn() => expect(2, 2))\n        test(\"last\", fn() => expect(3, 3))\n    }\n}\nM::run()\n"),
+        [(String::from("first"), Some(3)), (String::from("middle"), Some(4)), (String::from("last"), Some(5))]
+    );
 
     let in_module = collect_tests(&ml_program(
         "namespace demo\n\nmodule Cases\n    run () =\n        test \"inside module\" (\\() => check \"x\" 1 1)\n",

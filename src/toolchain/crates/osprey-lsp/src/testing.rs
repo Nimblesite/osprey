@@ -246,7 +246,7 @@ fn walk_value(
         } => {
             walk_stmts(statements, pos, out);
             if let Some(v) = value {
-                walk_value(v, pos, None, out);
+                walk_value(v, trailing_position(v).or(pos), None, out);
             }
         }
         Expr::Lambda { body, position, .. } => walk_value(body, position.or(pos), None, out),
@@ -273,6 +273,19 @@ fn walk_value(
             }
         }
         _ => {}
+    }
+}
+
+/// A block's trailing value is no statement, so it records no position: a
+/// `test` call there takes its body's, which stands on the call's own line,
+/// rather than the enclosing function's ([TESTING-LIST]).
+fn trailing_position(value: &Expr) -> Option<Position> {
+    match value {
+        Expr::Call { arguments, .. } => arguments.iter().find_map(|argument| match argument {
+            Expr::Lambda { position, .. } => *position,
+            _ => None,
+        }),
+        _ => None,
     }
 }
 
