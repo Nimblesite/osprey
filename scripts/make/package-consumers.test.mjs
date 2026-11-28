@@ -6,8 +6,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 
 const consumers = (name) =>
-  execFileSync('node', ['scripts/make/package-consumers.mjs', '--list', name], { encoding: 'utf8' }).trim().split('
-')
+  execFileSync('node', ['scripts/make/package-consumers.mjs', '--list', name], { encoding: 'utf8' }).trim().split('\n')
 
 test('consumers are the projects whose source roots include the package source, never the package', () => {
   const json = consumers('json')
