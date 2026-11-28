@@ -20,7 +20,7 @@ for name in "$@"; do
         git -C "$dir" reset --quiet --hard FETCH_HEAD
     fi
     if [ ! -f "$dir/paths" ]; then
-        make -C "$dir" toolchain
+        make -C "$dir" target/osprey/.release
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
     fi
