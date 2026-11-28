@@ -10,13 +10,6 @@ include Makefile
 
 .PHONY: package-coverage package-checks package-coverage-record
 
-.PHONY: json
-## json: Run @osprey/json's journeys with source coverage, then compile every project built on json
-##       (the apps here and Perception's laid studio, test and render projects).
-json:
-	python3 scripts/packages/package_coverage.py --collect --compiler $(BIN) --package json --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
-	node scripts/make/package-consumers.mjs $(BIN) json
-
 ## package-coverage: per-package source coverage — collect, then gate all 24.
 ##                   Reruns each src/osprey/packages/<name>/tests suite with `osprey test
 ##                   --coverage-json` and enforces every threshold under

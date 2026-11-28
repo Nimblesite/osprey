@@ -221,7 +221,10 @@ test("the docs index shows the Prism DAW under Build applications, not under pro
 // in Safari and Chromium, and every stylesheet and script URL must name the
 // exact bytes it serves, so a browser can never pair new HTML with old CSS.
 const { createHash } = require("node:crypto");
-const DOC_PAGES = require("../src/_data/navigation.json").docs.flatMap((section) => section.items.map((item) => item.url));
+// Every menu link in order; a link may leave the site, such as the package manager's spec in its own
+// repository. DOC_PAGES are the site pages among them, each opened below.
+const DOC_LINKS = require("../src/_data/navigation.json").docs.flatMap((section) => section.items.map((item) => item.url));
+const DOC_PAGES = DOC_LINKS.filter((url) => url.startsWith("/"));
 // Full-screen tools in the documentation menu use their own page layout; on a
 // phone they reach the documentation through the site menu's Docs link.
 const STANDALONE = ["/wasm/", "/playground/"];
@@ -269,7 +272,7 @@ test.describe("mobile documentation menu", () => {
         await expect(menu).toHaveAttribute("open", "");
         const open = await snapshot();
         expect(open.sections, `${at} lists every section`).toEqual(DOC_SECTIONS);
-        expect(open.hrefs, `${at} lists every page in order`).toEqual(DOC_PAGES);
+        expect(open.hrefs, `${at} lists every page in order`).toEqual(DOC_LINKS);
         expect([open.current, open.currentShown], `${at} marks and shows the current page in its open section`).toEqual(["page", true]);
         await summary.click();
         await expect(menu).not.toHaveAttribute("open", "");

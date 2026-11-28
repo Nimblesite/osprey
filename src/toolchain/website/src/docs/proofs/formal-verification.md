@@ -183,7 +183,7 @@ The same checkers are now used at the frontier of mathematics. OpenAI published 
 | IR to Lean | [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src), [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), [LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
 | Audio proofs | [synth_proof.rs](https://github.com/Nimblesite/perception/blob/main/src/toolchain/crates/osprey-syntax/examples/synth_proof.rs), [Synthesis.lean](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/Synthesis.lean), [ProductionSpectral.lean.in](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in), [ProductionWaveshaper.lean.in](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in), [production-fft.sh](https://github.com/Nimblesite/perception/blob/main/scripts/proof/production-fft.sh) |
 
-To run the proofs yourself, use `make _test_ownership_proof` and `make _test_fiber_proofs` here, and `make _synth-proofs` in [Perception](https://github.com/Nimblesite/perception) for the audio proofs.
+To run the proofs yourself, use `make _test_ownership_proof` and `make _test_fiber_proofs`.
 
 ## Read more
 

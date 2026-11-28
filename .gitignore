@@ -12,10 +12,10 @@
 # The split repositories' main branches (target/downstream) and Perception's files laid over this
 # checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
 /target/downstream/
+/src/osprey/packages/manager/
 /src/studio/
 /src/synth/
 /src/toolchain/hosts/synth_vst/
-/src/osprey/packages/ferroui/docs
 /scripts/make/daw-profile.sh
 /scripts/make/daw-video.sh
 /scripts/make/daw-playback-rate.mjs
@@ -27,7 +27,11 @@
 /src/toolchain/crates/osprey-syntax/examples/synth_proof.rs
 /src/toolchain/crates/osprey-syntax/examples/synth_proof/
 /src/toolchain/benchmarks/proof/tools/Synthesis.lean
-/src/toolchain/benchmarks/proof/tools/Production*.lean.in
+/src/toolchain/benchmarks/proof/tools/ProductionFft.lean.in
+/src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in
+/src/toolchain/benchmarks/proof/tools/ProductionTransform.lean.in
+/src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in
+/src/osprey/packages/ferroui/docs
 
 # Coverage and test reports
 coverage/

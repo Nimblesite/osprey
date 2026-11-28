@@ -361,6 +361,11 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # The pocket orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
+      - name: Lay Perception (Nimblesite/perception)
+        uses: ./.github/actions/downstream
+        with:
+          name: perception
       - name: Every Osprey program compiles
         run: make _check_programs
 
@@ -493,13 +498,13 @@ jobs:
           name: perception
       - name: Both canaries
         run: make _canaries
-      # Every project built on @osprey/json, Perception's laid studio, test and render projects included,
-      # so a package change that breaks Perception fails here, as it did before the split (bb930140d).
-      # [PKG-CONSUMERS-BUILD]
+      # Every project built on @osprey/signal_flow, Perception Studio and its test project included, so a
+      # package change that breaks Perception fails here. Studio's sources also take json, native and
+      # graphics, whose tracked consumers `_check_programs` compiles. [PKG-CONSUMERS-BUILD]
       - name: Laid projects consume this repository's packages
         run: |
           node --test scripts/make/package-consumers.test.mjs
-          node scripts/make/package-consumers.mjs target/release/osprey json
+          node scripts/make/package-consumers.mjs target/release/osprey signal_flow
 
   test-packages:
     name: "Tests: package source coverage"
@@ -842,7 +847,7 @@ jobs:
       - name: Full proof acceptance and Lean speed gate
         run: make -j3 _test_proof_ci
 
-      - name: Fiber lifetime and deadlock proofs, with their rejected mutants
+      - name: Verify the fiber lifetime and deadlock proofs
         run: make _check_fiber_proofs
 
   test-c-runtime:
@@ -1604,7 +1609,8 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: osprey-packages
-      - if: ${{ matrix.part == 'Perception' }}
+      # The orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
+      - if: ${{ matrix.part == 'Perception' || matrix.part == 'Light Orchestra' }}
         uses: ./.github/actions/downstream
         with:
           name: perception
