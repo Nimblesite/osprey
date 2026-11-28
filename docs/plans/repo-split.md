@@ -69,7 +69,7 @@ Each split repo has **one** `make canary` target holding its major end-to-end te
 
 ospreylang CI runs, on every build, from each split repo's `main`:
 
-- `test-canary` (Linux): both canaries, the package-consumers contract, and every project built on `@osprey/synth`, the laid daw included.
+- `test-canary` (Linux): both canaries, the package-consumers contract, and every project built on `@osprey/json`, the laid studio included.
 - `test-apple`'s Perception part: both canaries on macOS, so the GPUI smoke runs.
 - `ci-windows`: both canaries on Windows (`make _canaries` under MSYS2).
 - `winui`: Prism's `synth.dll` built and self-tested on Windows with the other apps.

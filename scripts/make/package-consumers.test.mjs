@@ -10,17 +10,19 @@ const make = (...args) => execFileSync('make', ['-n', ...args], { encoding: 'utf
 const consumers = (name) =>
   execFileSync('node', ['scripts/make/package-consumers.mjs', '--list', name], { encoding: 'utf8' }).trim().split('\n')
 
-test('the synth package target compiles every consumer of the synth source', () => {
-  const plan = make('-C', 'src/osprey/packages', 'synth')
-  assert.match(plan, /package_coverage\.py --collect .*--package synth/, 'the suite still runs')
-  assert.match(plan, /package-consumers\.mjs .*synth/, 'then every consumer compiles')
+test('the json package target compiles every consumer of the json source', () => {
+  const plan = make('-C', 'src/osprey/packages', 'json')
+  assert.match(plan, /package_coverage\.py --collect .*--package json/, 'the suite still runs')
+  assert.match(plan, /package-consumers\.mjs .*json/, 'then every consumer compiles')
 })
 
 test('consumers are the projects whose source roots include the package source, never the package', () => {
-  const synth = consumers('synth')
-  assert.ok(synth.includes('src/osprey/examples/pocket_orchestra/kernel'), `the orchestra kernel consumes synth: ${synth}`)
-  assert.ok(!synth.some((dir) => dir.startsWith('src/osprey/packages/synth')), 'the package is not its own consumer')
-  assert.deepEqual(synth, [...new Set(synth)].sort(), 'each consumer once, in order')
+  const json = consumers('json')
+  for (const dir of ['src/osprey/examples/tally', 'src/osprey/examples/storage/test', 'src/osprey/workbench']) {
+    assert.ok(json.includes(dir), `${dir} consumes json: ${json}`)
+  }
+  assert.ok(!json.some((dir) => dir.startsWith('src/osprey/packages/json')), 'the package is not its own consumer')
+  assert.deepEqual(json, [...new Set(json)].sort(), 'each consumer once, in order')
 })
 
 test('the projects of a laid split repository consume the package too', { skip: !existsSync('target/downstream/perception/.git') && 'Perception is not laid: run make downstream' }, () => {

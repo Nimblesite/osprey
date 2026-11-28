@@ -19,10 +19,15 @@
 /scripts/make/daw-profile.sh
 /scripts/make/daw-video.sh
 /scripts/make/daw-playback-rate.mjs
-/src/toolchain/targets/macos/tests/prism-icon.sh
+/src/toolchain/targets/macos/tests/studio-icon.sh
 /scripts/make/perception.mk
 /scripts/make/daw-clicks.swift
 /scripts/make/sample-attribution.py
+/scripts/proof/production-fft.sh
+/src/toolchain/crates/osprey-syntax/examples/synth_proof.rs
+/src/toolchain/crates/osprey-syntax/examples/synth_proof/
+/src/toolchain/benchmarks/proof/tools/Synthesis.lean
+/src/toolchain/benchmarks/proof/tools/Production*.lean.in
 
 # Coverage and test reports
 coverage/

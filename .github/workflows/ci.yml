@@ -493,13 +493,13 @@ jobs:
           name: perception
       - name: Both canaries
         run: make _canaries
-      # Every project built on @osprey/synth, the laid daw, its test and render projects included, so a
-      # package change that breaks Perception fails here, as it did before the split (bb930140d). The
-      # daw's sources also take signal_flow, json, native and graphics. [PKG-CONSUMERS-BUILD]
+      # Every project built on @osprey/json, Perception's laid studio, test and render projects included,
+      # so a package change that breaks Perception fails here, as it did before the split (bb930140d).
+      # [PKG-CONSUMERS-BUILD]
       - name: Laid projects consume this repository's packages
         run: |
           node --test scripts/make/package-consumers.test.mjs
-          node scripts/make/package-consumers.mjs target/release/osprey synth
+          node scripts/make/package-consumers.mjs target/release/osprey json
 
   test-packages:
     name: "Tests: package source coverage"
