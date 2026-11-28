@@ -1,7 +1,6 @@
 // The web client is static files (make _bank-web builds them) served apart from the Talon server
 // they call; both Playwright configs serve them the same way. Each config gets fresh loopback ports.
 const { execFileSync } = require('node:child_process');
-const { expect } = require('@playwright/test');
 const { mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
@@ -42,8 +41,10 @@ const webClient = {
 // Every control pauses while the application answers an event ([UI-HOST-MORPH]); a step that
 // acts before the answer lands can press a button the pause then swallows. A ledger reply still in
 // flight (a transfer refetches accounts and activity) becomes such an event when it lands, so
-// acting waits for both: no request outstanding and no event being answered.
+// acting waits for both: no request outstanding and no event being answered. Playwright loads here,
+// not at the top: ledger.js shares this file in plain Node, where it is not installed.
 function tracked(page) {
+  const { expect } = require('@playwright/test');
   let inFlight = 0;
   const settle = () => { inFlight -= 1; };
   page.on('request', () => { inFlight += 1; });
