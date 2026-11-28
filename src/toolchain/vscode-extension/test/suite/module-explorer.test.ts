@@ -406,7 +406,9 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     };
 
     // Two projects in one workspace answer independently.
-    const [one, two] = await tree.getChildren();
+    const roots = await tree.getChildren();
+    const one = roots.find((node) => node.projectRoot === first);
+    const two = roots.find((node) => node.projectRoot === second);
     assert.ok(one && two, "both projects");
     assert.deepStrictEqual(labels(await dependencies(one)), ["No lock file"]);
     assert.deepStrictEqual(labels(await dependencies(two)), ["No lock file", "@org/other"]);
