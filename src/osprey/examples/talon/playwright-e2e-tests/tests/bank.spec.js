@@ -2,7 +2,12 @@
 // Osprey's web host from the WebAssembly build of the same app Android and iOS run. Every control
 // is found by its accessible role and name, as a person with a screen reader would find it.
 const { test, expect } = require('@playwright/test');
-const { API, WEB, useApi } = require('../web-client');
+const { API, WEB, tracked, useApi } = require('../web-client');
+
+// Each page's idle wait ([UI-HOST-MORPH]): a control pressed while the app answers an event is paused
+// and swallows the press, so every act waits for no request in flight and no event being answered.
+const idleOf = new WeakMap();
+const idle = (page) => idleOf.get(page)();
 
 test.describe.configure({ mode: 'serial' });
 
@@ -49,6 +54,7 @@ function collectPageErrors(page) {
 
 async function openApp(page) {
   await useApi(page);
+  idleOf.set(page, tracked(page));
   await page.goto('/');
   await expect(page).toHaveTitle('Talon Bank');
   await expectCurrentPage(page, 'Overview');
@@ -65,6 +71,7 @@ async function expectCurrentPage(page, name) {
 }
 
 async function goToPage(page, name) {
+  await idle(page);
   await navigation(page, name).click();
   await expectCurrentPage(page, name);
 }
@@ -73,6 +80,7 @@ async function noticed(page, words) {
   const message = page.getByText(words, { exact: true });
   const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true });
   await expect(message).toBeVisible();
+  await idle(page);
   await dismiss.click();
   await expect(dismiss).toHaveCount(0);
   await expect(message).toHaveCount(0);
@@ -84,6 +92,7 @@ async function moveMoney(page, mode, fields) {
   for (const [label, value] of fields.choose ?? []) await page.getByRole('combobox', { name: label }).selectOption(value);
   await page.getByRole('textbox', { name: 'Amount' }).fill(fields.amount);
   await page.getByRole('textbox', { name: 'Description' }).fill(fields.note ?? '');
+  await idle(page);
   await page.getByRole('button', { name: fields.confirm }).click();
 }
 
