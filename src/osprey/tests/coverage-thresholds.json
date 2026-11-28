@@ -463,10 +463,6 @@
         "language": "osprey",
         "threshold": 100.0
       },
-      "synth": {
-        "language": "osprey",
-        "threshold": 92.5
-      },
       "express": {
         "threshold": 96.0,
         "language": "osprey"

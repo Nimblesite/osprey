@@ -787,14 +787,6 @@
       "review": "Original Osprey typed editor SDK; no copied third-party implementation or data.",
       "source_notices": {}
     },
-    "synth": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey synthesis implementation extracted from the project-owned Prism demo; no third-party source or data.",
-      "source_notices": {}
-    },
     "xdsl": {
       "license": "MIT AND Apache-2.0 WITH LLVM-exception",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
