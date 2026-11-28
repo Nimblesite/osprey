@@ -101,7 +101,7 @@ Researchers have shown before that memory handling can be proved: John Reynolds 
 
 ## Audio synthesis: proved today
 
-Audio is where Osprey's proofs have gone furthest. [Prism](/docs/audio-synthesis/), the music studio app written in Osprey, makes its sound with the [synth package](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/synth/src). A computer stores sound as a long list of numbers called **samples**, tens of thousands per second. Every effect in Prism is code that turns one list of samples into another, and the proofs show that this code does what the audio textbooks say.
+Audio is where Osprey's proofs have gone furthest. [Prism](/docs/perception/), the music studio app written in Osprey, makes its sound with the [synth package](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/synth/src). A computer stores sound as a long list of numbers called **samples**, tens of thousands per second. Every effect in Prism is code that turns one list of samples into another, and the proofs show that this code does what the audio textbooks say.
 
 ### A worked example: the pan dial
 
@@ -145,7 +145,7 @@ These proofs follow two standard textbooks: Julius O. Smith's [Spectral Audio Si
 
 {{ capture("/assets/images/native/prism-spectral.webp", "Prism track patch: a phase operator and additive partials feed Spectral processor 2, set to morph, then an FDN reverb", "Prism's spectral processor, built on the FFT whose recombination is proved.", 3072, 1780) }}
 
-One limit matters. The proofs treat numbers as exact, but computers round numbers very slightly. Measuring how much that rounding can matter is separate work that is still open. [The full list of audio proofs](/spec/synthdsp/) gives the textbook source for each proof, what it assumes and what it leaves out.
+One limit matters. The proofs treat numbers as exact, but computers round numbers very slightly. Measuring how much that rounding can matter is separate work that is still open. [The full list of audio proofs](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/Synth.md) gives the textbook source for each proof, what it assumes and what it leaves out.
 
 ## Where it is going: the whole compiler and runtime
 
