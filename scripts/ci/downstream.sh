@@ -21,6 +21,11 @@ for name in "$@"; do
     fi
     if [ ! -f "$dir/paths" ]; then
         bash "$dir/scripts/osprey-toolchain.sh"
+        # Perception's projects read the package manager core at its pre-split path.
+        if [ -d "$dir/src/manager" ]; then
+            rm -rf "$root/src/osprey/packages/manager"
+            cp -R "$dir/src/manager" "$root/src/osprey/packages/manager"
+        fi
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
     fi

@@ -1615,7 +1615,8 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: osprey-packages
-      - if: ${{ matrix.part == 'Perception' }}
+      # The orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
+      - if: ${{ matrix.part == 'Perception' || matrix.part == 'Light Orchestra' }}
         uses: ./.github/actions/downstream
         with:
           name: perception
