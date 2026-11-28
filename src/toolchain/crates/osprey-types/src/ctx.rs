@@ -25,6 +25,11 @@ type RecordTemplate = (Vec<String>, Vec<(String, String)>);
 pub(crate) struct InferCtx {
     subst: Vec<Option<Type>>,
     bound: usize,
+    /// Which context this is, so an index built against another one is rebuilt.
+    id: CtxId,
+    /// Every variable in the order a unification bound it. A reader that has
+    /// seen a prefix learns what was bound since from the rest.
+    bound_log: Vec<VarId>,
     /// Type-constructor name → declared per-parameter variance, consulted by
     /// assignability so `Source<out T>` matches covariantly. Implements
     /// [TYPE-VARIANCE-ASSIGN].
@@ -41,7 +46,28 @@ pub(crate) struct InferCtx {
     literals: Vec<Option<Numeric>>,
 }
 
+/// A process-unique context identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CtxId(u64);
+
+impl Default for CtxId {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
 impl InferCtx {
+    /// This context's identity and the variables unification has bound, oldest first.
+    pub(crate) fn bindings_made(&self) -> (CtxId, &[VarId]) {
+        (self.id, &self.bound_log)
+    }
+
+    /// Whether `id` has a binding.
+    pub(crate) fn is_bound(&self, id: VarId) -> bool {
+        self.binding(id).is_some()
+    }
+
     /// Create an empty context with no allocated type variables.
     pub(crate) fn new() -> InferCtx {
         InferCtx::default()
@@ -415,7 +441,10 @@ impl InferCtx {
     pub(crate) fn bind(&mut self, id: VarId, t: Type) {
         let idx = usize::try_from(id).unwrap_or(usize::MAX);
         if let Some(slot) = self.subst.get_mut(idx) {
-            self.bound += usize::from(slot.is_none());
+            if slot.is_none() {
+                self.bound += 1;
+                self.bound_log.push(id);
+            }
             *slot = Some(t);
         }
     }
@@ -478,34 +507,41 @@ impl InferCtx {
 
     /// Collect the free (unbound) variables of `t` into `out`.
     pub(crate) fn free_vars(&self, t: &Type, out: &mut BTreeSet<VarId>) {
+        self.free_vars_where(t, &|_| true, out);
+    }
+
+    /// The free variables of `t` that `keep` accepts, collected into `out`. A
+    /// caller asking about a few variables pays no insertion for the rest.
+    pub(crate) fn free_vars_where(
+        &self,
+        t: &Type,
+        keep: &dyn Fn(VarId) -> bool,
+        out: &mut BTreeSet<VarId>,
+    ) {
         #[cfg(test)]
         FREE_VAR_VISITS.with(|count| count.set(count.get() + 1));
         match t {
             Type::Var(v) => match self.binding(*v) {
-                Some(bound) => self.free_vars(bound, out),
-                None => {
+                Some(bound) => self.free_vars_where(bound, keep, out),
+                None if keep(*v) => {
                     let _ = out.insert(*v);
                 }
+                None => {}
             },
             Type::Fun { params, ret } => {
                 for p in params {
-                    self.free_vars(p, out);
+                    self.free_vars_where(p, keep, out);
                 }
-                self.free_vars(ret, out);
+                self.free_vars_where(ret, keep, out);
             }
-            Type::Con { args, .. } => {
+            Type::Con { args, .. } | Type::Union { variants: args, .. } => {
                 for a in args {
-                    self.free_vars(a, out);
+                    self.free_vars_where(a, keep, out);
                 }
             }
             Type::Record { fields, .. } => {
                 for v in fields.values() {
-                    self.free_vars(v, out);
-                }
-            }
-            Type::Union { variants, .. } => {
-                for v in variants {
-                    self.free_vars(v, out);
+                    self.free_vars_where(v, keep, out);
                 }
             }
         }

@@ -17,7 +17,7 @@ impl Checker {
     /// MOVES into the scheme.
     pub(super) fn generalize_with_obligations(&mut self, env: &TypeEnv, ty: &Type) -> Scheme {
         self.resolve_field_uses();
-        let (mut scheme, external) = generalize(&mut self.ctx, env, ty);
+        let (mut scheme, external) = generalize(&mut self.ctx, env, ty, &self.builtin_uses);
         if scheme.vars.is_empty() {
             return scheme;
         }

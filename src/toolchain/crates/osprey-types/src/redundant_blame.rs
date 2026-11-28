@@ -207,7 +207,7 @@ impl Trials<'_> {
                 .chain(std::iter::once(&site))
                 .copied()
                 .collect();
-            if self.judge(&trial).is_ok() {
+            if self.judge_adding(&trial, Some(site)).is_ok() {
                 kept.push(site);
             }
         }
@@ -218,16 +218,28 @@ impl Trials<'_> {
     /// final: without an open handler the skipped effect proof cannot move a
     /// type, and with one the full oracle answers instead.
     fn judge(&self, chosen: &[usize]) -> Result<(), Arc<Blame>> {
+        self.judge_adding(chosen, None)
+    }
+
+    /// [`Self::judge`] of a set that held before `added` joined it. The rest
+    /// left every signature as it was, so the trial can stop as soon as the
+    /// signature of `added`'s owner is solved and differs.
+    fn judge_adding(&self, chosen: &[usize], added: Option<usize>) -> Result<(), Arc<Blame>> {
         let members = member_key(self.written, chosen);
         self.verdicts.compute(&members, || {
-            self.judge_new(chosen, &members).map_err(Arc::new)
+            self.judge_new(chosen, &members, added).map_err(Arc::new)
         })
     }
 
-    fn judge_new(&self, chosen: &[usize], members: &[usize]) -> Result<(), Blame> {
+    fn judge_new(
+        &self,
+        chosen: &[usize],
+        members: &[usize],
+        added: Option<usize>,
+    ) -> Result<(), Blame> {
         let erasing: BTreeSet<usize> = members.iter().copied().collect();
         let candidate = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
-        let probe = self.signature_probe(chosen);
+        let probe = self.signature_probe(chosen, added);
         let trial = tried(&candidate, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),
             functions: BTreeSet::new(),
@@ -250,11 +262,17 @@ impl Trials<'_> {
         Err(blame_labels(&base.types, &other.types))
     }
 
-    fn signature_probe(&self, chosen: &[usize]) -> Option<(&str, &crate::ty::Type)> {
-        let [index] = chosen else {
-            return None;
+    fn signature_probe(
+        &self,
+        chosen: &[usize],
+        added: Option<usize>,
+    ) -> Option<(&str, &crate::ty::Type)> {
+        let index = match (chosen, added) {
+            ([index], _) => *index,
+            (_, Some(added)) => added,
+            _ => return None,
         };
-        let owner = self.written.get(*index)?.slot.owner()?;
+        let owner = self.written.get(index)?.slot.owner()?;
         let expected = self.baseline.snapshot.types.get(&format!("fn {owner}"))?;
         (!crate::ty::has_type_var(expected)).then_some((owner, expected))
     }
