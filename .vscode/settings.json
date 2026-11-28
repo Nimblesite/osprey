@@ -30,7 +30,7 @@
   "osprey.diagnostics.exclude": [
     "**/failscompilation/**",
     "**/sample-registry/**",
-    "**/packages/manager/e2e/consumer/**",
+    "**/packages/manager/cli/e2e/consumer/**",
     "**/fixtures/manifests/**",
     "**/osprey-types/src/prelude/errors.osp"
   ],

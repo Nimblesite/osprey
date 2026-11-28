@@ -19,11 +19,11 @@ tags: [algebraic-effects, handlers, applications, testing]
 
 ## A real example: the package manager's file system
 
-The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/host/src/host.osp`](https://nimblesite.github.io/osprey-packages/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
+The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/core/host/host.osp`](https://nimblesite.github.io/osprey-packages/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
 
 ```osprey
 // The file-system effect from the package manager's host boundary
-// (src/osprey/packages/manager/host/src/host.osp), trimmed to two operations.
+// (src/osprey/packages/manager/core/host/host.osp), trimmed to two operations.
 effect Files {
     read: fn(string) -> Result<string, string>
     write: fn(string, string) -> Result<int, string>
@@ -108,7 +108,7 @@ not ok 1 - a full disk rolls the manifest back
 
 ## A real test from the package manager
 
-The package manager's CLI tests never touch a real disk, process or terminal. Read [`dispatch_tests.osp`](https://github.com/Nimblesite/osprey-packages/blob/main/src/osprey/packages/manager/cli/tests/src/dispatch_tests.osp) in the [package manager](https://nimblesite.github.io/osprey-packages/)'s repository. Its `healthyFiles` and `brokenFiles` are two stubs for the same `Host::Files` effect shown above. Its `doctorBroken` runs the real `osprey-pkg doctor` command against a host where every file write and process fails, then checks that the report names each failure.
+The package manager's CLI tests never touch a real disk, process or terminal. Read [`dispatch_tests.osp`](https://github.com/Nimblesite/osprey-packages/blob/main/src/manager/cli/tests/src/dispatch_tests.osp) in the [package manager](https://nimblesite.github.io/osprey-packages/)'s repository. Its `healthyFiles` and `brokenFiles` are two stubs for the same `Host::Files` effect shown above. Its `doctorBroken` runs the real `osprey-pkg doctor` command against a host where every file write and process fails, then checks that the report names each failure.
 
 `osprey-pkg doctor` performs `Host::Files.write` and `Host::Process.run` just as it does in production. The nested calls install one test handler per effect (`Files`, `Process`, `Tree`, `Web`) around it. In an osprey-packages workspace (its `make workspace`), run the suite with:
 
@@ -227,7 +227,7 @@ Each test double is a small class with one method per operation. `install` is or
 
 ```osprey-ml
 // The file-system effect from the package manager's host boundary
-// (src/osprey/packages/manager/host/src/host.osp), trimmed to two operations.
+// (src/osprey/packages/manager/core/host/host.osp), trimmed to two operations.
 effect Files
     read : string => Result<string, string>
     write : (string, string) => Result<int, string>
