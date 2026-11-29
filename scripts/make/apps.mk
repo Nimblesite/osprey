@@ -252,14 +252,11 @@ _ui-test: _runtime
 .PHONY: _gpui-test _gpui-smoke 
 
 _gpui-test: _runtime_macos _runtime
-	python3 src/toolchain/hosts/gpui/dependencies.py
-	python3 src/toolchain/hosts/gpui/dependencies_test.py
 	$(COMPILER_BUILD)
 	for suite in src/osprey/packages/native/tests src/osprey/packages/signal_flow/tests src/osprey/examples/gpui/flock/test src/osprey/examples/gpui/painting/test; do \
 		$(BIN) test $$suite || exit 1; \
 	done
 	$(MAKE) _gpui-smoke _gpui-self-test
-	cd src/toolchain/hosts/gpui && cargo test --release && cargo clippy --release -- -D warnings
 
 # Compile every app's archive once for the smoke and self-test targets.
 .PHONY: _gpui-apps

@@ -6,7 +6,6 @@ import json
 import shlex
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -149,36 +148,7 @@ def corpus_jobs(target, override=None):
         capture_output=True, text=True, check=False,
     )
 
-def swift_packaging_result(root):
-    host = root / "src/toolchain/hosts/swift"
-    host.mkdir(parents=True)
-    launcher = host / "run.sh"
-    shutil.copyfile(ROOT / "src/toolchain/hosts/swift/run.sh", launcher)
-    compiler = root / "src" / "toolchain" / "compiler"
-    compiler.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CAPTURE\"\n"
-                        "echo 'compile error sentinel' >&2\nexit 37\n")
-    compiler.chmod(0o755)
-    return subprocess.run(
-        ["bash", str(launcher), "--build"], timeout=10,
-        env=dict(os.environ, OSPREY_BIN=str(compiler),
-                 OSPREY_SWIFT_APP=str(root / "app with spaces"),
-                 CAPTURE=str(root / "arguments")), capture_output=True, text=True,
-    )
-
 class BuildFragments(unittest.TestCase):
-    def test_swift_packaging_skips_advice_and_preserves_compile_errors(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            result = swift_packaging_result(root)
-            host, app = root / "src/toolchain/hosts/swift", root / "app with spaces"
-            self.assertEqual(result.returncode, 37, result.stderr)
-            self.assertIn("compile error sentinel", result.stderr)
-            self.assertEqual((root / "arguments").read_text().splitlines(), [
-                str(app), "--compile", "--target=macos", "--memory=arc", "--quiet",
-                "--no-warnings", "-o", str(host / "build/app/libOspreyApp.a"),
-            ])
-            self.assertFalse((host / "build/app with spaces.app").exists())
-
     def test_task_panels_list_every_public_target_and_no_variable(self):
         # Tracked fragments only: a split repository's laid perception.mk is its own [REPO-SPLIT-CANARY].
         tracked = subprocess.run(["git", "ls-files", "scripts/make/*.mk"], cwd=ROOT, capture_output=True, text=True, check=True)

@@ -294,7 +294,7 @@ try {
 async function verifyDeviceRecovery() {
   const fixture = `${out}/device-recovery`
   await mkdir(fixture, { recursive: true })
-  const audio = await readFile('src/toolchain/hosts/swift/orchestra/Audio.swift', 'utf8')
+  const audio = await readFile('src/osprey/examples/pocket_orchestra/host/Audio.swift', 'utf8')
   await writeFile(`${fixture}/Audio.swift`, audio + `
     extension OrchestraAudio {
       var holdsTimingActivityForTest: Bool { timingActivity != nil }
@@ -454,11 +454,11 @@ async function verifySoundPalette() {
     check(recording.renderedFrames == 12000 * 128, "synthesis continues after recording completes")
     print("PASS: four instruments, four audible expressions, feedback tails, bounded PCM and effect clearing")
   `)
-  runNativeFixture(fixture, 'src/toolchain/hosts/swift/orchestra/Audio.swift', 20000)
+  runNativeFixture(fixture, 'src/osprey/examples/pocket_orchestra/host/Audio.swift', 20000)
 }
 
 function runNativeFixture(fixture, audioSource, timeout) {
-  const host = 'src/toolchain/hosts/swift/orchestra'
+  const host = 'src/osprey/examples/pocket_orchestra/host'
   execFileSync('swiftc', ['-O', '-warnings-as-errors', '-import-objc-header', `${out}/bridge.h`,
     `${host}/AudioModels.swift`, `${host}/Effects.swift`, audioSource, `${fixture}/main.swift`,
     `${out}/audio_ring.o`, `${out}/libOrchestraKernel.a`, 'src/toolchain/compiler/bin/libosprey_runtime_macos_arc.a',

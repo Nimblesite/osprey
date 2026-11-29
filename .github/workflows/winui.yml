@@ -152,13 +152,6 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # PowerShell, not MSYS2: the MSYS2 runtime enables the backup privilege, which reads folders
-      # their ACLs deny and so would skip the walk's unreadable-folder case.
-      - name: Host tests
-        working-directory: src/toolchain/hosts/winui
-        shell: pwsh
-        run: dotnet test --project OspreyHost.Tests
-
       # Native AOT links with Visual Studio's C++ tools, which it finds through vswhere.
       - name: Native AOT publish
         working-directory: src/toolchain/hosts/winui

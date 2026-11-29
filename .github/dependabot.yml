@@ -22,7 +22,6 @@ updates:
       - "/src/toolchain/webcompiler"
       - "/src/toolchain/website"
       - "/src/toolchain/tree-sitter-osprey"
-      - "/src/toolchain/hosts/web"
       - "/src/osprey/examples/talon/playwright-e2e-tests"
     target-branch: "dependabot-upgrades"
     schedule:
@@ -55,7 +54,6 @@ updates:
   - package-ecosystem: gradle
     directories:
       - "/src/osprey/examples/mobile/android"
-      - "/src/toolchain/hosts/android"
     target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly

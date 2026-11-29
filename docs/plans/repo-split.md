@@ -56,7 +56,7 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 ### Light Orchestra becomes Perception Studio's controller [REPO-SPLIT-ORCHESTRA]
 
-`@osprey/synth` moved to Perception (`src/synth`), so Light Orchestra (`src/osprey/examples/pocket_orchestra`, its Swift host `src/toolchain/hosts/swift/orchestra` and its macOS tests) moves there too. Light Orchestra stops being a separate app. Its phone controller becomes a controller for Perception Studio, and Studio takes over its capabilities: QR invites, authenticated WebSocket sessions, multitouch ribbons, per-controller instruments and effects, and silencing every note. Until it moves, nothing in ospreylang changes Light Orchestra. When it moves, ospreylang deletes the app's files, its Makefile targets, its `test-apple` matrix row and the orchestra assertions in `ci-scope.test.mjs`, `preflight.test.mjs` and `package-consumers.test.mjs`.
+`@osprey/synth` moved to Perception (`src/synth`), so Light Orchestra (`src/osprey/examples/pocket_orchestra`, its Swift host `src/osprey/examples/pocket_orchestra/host` and its macOS tests) moves there too. Light Orchestra stops being a separate app. Its phone controller becomes a controller for Perception Studio, and Studio takes over its capabilities: QR invites, authenticated WebSocket sessions, multitouch ribbons, per-controller instruments and effects, and silencing every note. Until it moves, nothing in ospreylang changes Light Orchestra. When it moves, ospreylang deletes the app's files, its Makefile targets, its `test-apple` matrix row and the orchestra assertions in `ci-scope.test.mjs`, `preflight.test.mjs` and `package-consumers.test.mjs`.
 
 ## Canary tests ospreylang keeps [REPO-SPLIT-CANARY]
 

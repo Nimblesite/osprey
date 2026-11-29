@@ -1,5 +1,5 @@
 // [ORCHESTRA-ENGINE] Isolation is required to race the producer against the device callback under sanitizers.
-#include "../../../hosts/swift/orchestra/audio_ring.h"
+#include "../../../../osprey/examples/pocket_orchestra/host/audio_ring.h"
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>

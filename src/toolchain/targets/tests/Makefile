@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank bank-app casting cleanarch cms flock inbox painting python-app-ports qwen qwen-pull-headless signal-flow storage tally web-host workbench workbench-proof-assets
+.PHONY: agent bank bank-app casting cleanarch cms flock inbox painting python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
 
 ## agent: Osprey Agent's turn logic and its real update path, with scripted completions.
 agent: _runtime
@@ -43,11 +43,10 @@ casting:
 casting-mobile-build:
 	bash $(ROOT)/src/osprey/examples/casting/mobile-build.sh $(or $(TARGET),ios-sim)
 
-## casting-mobile-tools: The unfinished mobile apps' tool and bridge regressions, which CI does not run.
+## casting-mobile-tools: The unfinished mobile apps' tool regressions, which CI does not run.
 .PHONY: casting-mobile-tools
 casting-mobile-tools:
 	python3 $(ROOT)/src/osprey/examples/casting/test_mobile_tools.py
-	cargo test --manifest-path $(ROOT)/src/toolchain/hosts/gpui/Cargo.toml --features mobile-bridge-tests adapters::mobile
 
 ## casting-mobile-transport: Exercise the native Cast TLS transport against a real loopback receiver.
 .PHONY: casting-mobile-transport
@@ -101,13 +100,6 @@ tally:
 ## pocket-orchestra: Shared ensemble session journeys: admission, touch ownership and expiry.
 pocket-orchestra:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/pocket_orchestra/test
-
-## web-host: The browser host's suites with no browser (WASI imports, capabilities, bridge, session,
-##           entry), failing under 95% line, branch or function coverage.
-web-host:
-	node $(ROOT)/src/toolchain/vscode-extension/scripts/generate-native-abi.mjs
-	npm ci --prefix $(ROOT)/src/toolchain/hosts/web --no-audit --no-fund
-	npm test --prefix $(ROOT)/src/toolchain/hosts/web
 
 ## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
 workbench: build

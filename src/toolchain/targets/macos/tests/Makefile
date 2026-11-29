@@ -25,19 +25,19 @@ script_signal-flow := src/osprey/packages/signal_flow/app
 .PHONY: pocket-orchestra pocket-orchestra-headless
 ## pocket-orchestra-headless: Real native orchestra server and phone browser journeys, capturing PCM without an audio device.
 pocket-orchestra-headless: _pocket-orchestra-ring
-	bash src/toolchain/hosts/swift/orchestra/build.sh
+	bash src/osprey/examples/pocket_orchestra/host/build.sh
 	node src/toolchain/targets/macos/tests/pocket-orchestra.mjs
 
 ## pocket-orchestra: The same controller journeys with the native window, visible browsers and the Mac's audio device.
 pocket-orchestra: _pocket-orchestra-ring
-	bash src/toolchain/hosts/swift/orchestra/build.sh
+	bash src/osprey/examples/pocket_orchestra/host/build.sh
 	ORCHESTRA_DEVICE_TEST=1 node src/toolchain/targets/macos/tests/pocket-orchestra.mjs
 
 # _pocket-orchestra-ring: Race the audio producer/callback under memory and undefined-behaviour sanitizers.
 .PHONY: _pocket-orchestra-ring
 _pocket-orchestra-ring:
 	@mkdir -p target/orchestra
-	clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g src/toolchain/targets/macos/tests/orchestra-ring.c src/toolchain/hosts/swift/orchestra/audio_ring.c -o target/orchestra/ring-test
+	clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g src/toolchain/targets/macos/tests/orchestra-ring.c src/osprey/examples/pocket_orchestra/host/audio_ring.c -o target/orchestra/ring-test
 	python3 -c 'import subprocess; subprocess.run(["target/orchestra/ring-test"], check=True, timeout=20)'
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
@@ -94,8 +94,6 @@ storage-headless: _runtime_macos
 agent-headless: _runtime_macos
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/agent/self-test.sh
-	# The Agent's archive is linked, so the suites that drive the real Workbench run under `workbench`.
-	swift test --package-path src/toolchain/hosts/swift --skip WorkbenchLayout
 
 ## agent-live: Osprey Agent in a real window with real DeepSeek calls, checked by acceptance tests the
 ##             agent never sees and an LLM judge. Spends tokens; the key is DEEPSEEKKEY in .env.

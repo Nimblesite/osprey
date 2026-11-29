@@ -84,10 +84,6 @@ jobs:
       - name: Every desktop app's self-test in a real window
         run: make -o _gpui-apps _gpui-self-test GPUI_WINDOW=
 
-      - name: Host clippy
-        working-directory: src/toolchain/hosts/gpui
-        run: cargo clippy --release -- -D warnings
-
       - name: Mac archive and host string ownership
         run: bash scripts/mobile/test-macos.sh
         env:
@@ -184,12 +180,6 @@ jobs:
 
       - name: Every desktop app's headless self-test
         run: make -o _gpui-apps _gpui-self-test
-
-      - name: Host tests and clippy
-        working-directory: src/toolchain/hosts/gpui
-        run: |
-          cargo test --release
-          cargo clippy --release -- -D warnings
 
   windows:
     name: GPUI host (windows-latest)

@@ -175,12 +175,12 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   // COMPILER_BUILD compiles only osprey-cli, or with OSPREY_PREBUILT (CI) checks the downloaded binary.
   assert.match(readFileSync('scripts/make/config.mk', 'utf8'), /^COMPILER_BUILD = \$\(if \$\(OSPREY_PREBUILT\),test -x \$\(BIN\),cargo build --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli\)$/m)
   assert.match(recipe, /^\tOSPREY_BIN="\$\(CURDIR\)\/\$\(BIN\)" OSPREY_SWIFT_APP=src\/osprey\/workbench bash src\/toolchain\/hosts\/swift\/view\.sh --open-check$/m)
-  // Every Swift test runs once: the Workbench suites but the memory soak, the soak in its own part,
-  // and the rest under agent-headless.
+  // The Workbench's Swift suites run once: all but the memory soak, then the soak in its own part. The
+  // host's own suites are Osprey Native's, run in its CI [REPO-SPLIT].
   assert.match(recipe, /^WORKBENCH_SOAK = WorkbenchLayoutTests\/testActualApplicationImportDispatchAndCancellationMemoryPlateau\$\$$/m)
   assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter WorkbenchLayout --skip '\$\(WORKBENCH_SOAK\)'$/m)
   assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter '\$\(WORKBENCH_SOAK\)'$/m)
-  assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --skip WorkbenchLayout$/m)
+  assert.doesNotMatch(recipe, /--skip WorkbenchLayout/)
   // The gate's Workbench parts are the only places those recipes run, so a windowed host can never slip into CI.
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_memory$/m)
@@ -205,9 +205,6 @@ test('unfinished mobile casting stays out of every CI path', () => {
     assert.doesNotMatch(readFileSync(join('.github/workflows', name), 'utf8'), unfinished, name)
   }
   assert.doesNotMatch(readFileSync('scripts/mobile/test-mobile-tools.py', 'utf8'), /src\/osprey\/examples\/casting|src\/toolchain\/targets\/ios\/tests/)
-  const adapters = readFileSync('src/toolchain/hosts/gpui/src/adapters.rs', 'utf8')
-  assert.match(adapters, /feature = "mobile-bridge-tests"/)
-  assert.doesNotMatch(adapters, /target_os = "android", test\)/)
 })
 
 test('the coverage gate only compares collected reports and never builds or tests', () => {
