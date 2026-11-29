@@ -34,24 +34,13 @@
 // NO ALLOWLIST, deliberately. A gate you can turn off is not a gate. When this
 // fails, the fix is to call the item or delete it, never to exempt it.
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { basename, join, extname, resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CRATES_ROOT = join(REPO_ROOT, "src", "toolchain", "crates") + sep;
-
-// Directories that never hold hand-written product source.
-const SKIP_DIRS = new Set([
-  "target",
-  "node_modules",
-  ".git",
-  "_site",
-  "out",
-  ".vscode-test",
-  "coverage",
-  "test-results",
-]);
 
 // Only these can NAME a Rust item. Rust is obvious; C is here because an
 // `extern "C"` declaration's real user is the C definition it links to, and
@@ -128,15 +117,14 @@ function withoutComments(text, rust) {
   return parts.join("") + text.slice(cursor);
 }
 
-const walk = (dir, out = []) => {
-  for (const entry of readdirSync(dir)) {
-    if (SKIP_DIRS.has(entry)) continue;
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) walk(path, out);
-    else out.push(path);
-  }
-  return out;
-};
+// The repository's own files, tracked or new, never ignored ones: a gitignored lay of a split-out
+// repository (Osprey Native's hosts and package) would otherwise name items this repository's CI
+// checkout cannot see, passing locally what CI fails.
+const sources = () =>
+  execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 1 << 28 })
+    .split("\0")
+    .filter(Boolean)
+    .map(name => join(REPO_ROOT, name));
 
 const hasTestPath = (path) =>
   path.includes("/tests/") ||
@@ -187,7 +175,7 @@ const testMask = (lines) => {
 };
 
 const files = new Map();
-for (const path of walk(REPO_ROOT)) {
+for (const path of sources()) {
   if (!REFERENCE_EXTS.has(extname(path))) continue;
   let text;
   try {
