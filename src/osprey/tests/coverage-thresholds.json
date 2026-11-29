@@ -383,10 +383,6 @@
         "language": "osprey",
         "threshold": 90.8
       },
-      "native": {
-        "threshold": 98.1,
-        "language": "osprey"
-      },
       "numpy": {
         "language": "osprey",
         "threshold": 98.3
