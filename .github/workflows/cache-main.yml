@@ -4,8 +4,8 @@ name: Seed main's caches
 # merge ref, and a new PR can restore only its own caches or main's. Main had none, so each new PR
 # built cold: PR #452's GPUI host (ubuntu-latest) spent its whole 20 minutes compiling and was
 # cancelled. This job builds the slow Linux caches once per merge, under main, where every PR can
-# restore them. Linux only: it is where the cold builds outrun their job budgets, at a tenth of a
-# Mac minute's price.
+# restore them: Linux and the Mac, whose cold GPUI builds outrun their 20-minute budgets (PR #453's
+# Mac job was cancelled the same way). Windows' cold builds fit its 25 minutes, so it is not seeded.
 on:
   push:
     branches: [main]
@@ -53,6 +53,47 @@ jobs:
         run: |
           cargo build --release
           cargo test --release --no-run
+          cargo clippy --release -- -D warnings
+
+      - name: Save GPUI host
+        if: steps.gpui-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: src/toolchain/hosts/gpui/target
+          key: ${{ steps.gpui-cache.outputs.cache-primary-key }}
+
+  macos:
+    name: Seed macOS caches
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Saves the cargo registry cache under main in its post step.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey Compiler
+        uses: ./.github/actions/setup-osprey-compiler
+
+      - name: Mac app-library runtime
+        run: make _runtime_macos
+
+      - name: Restore GPUI host
+        id: gpui-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: src/toolchain/hosts/gpui/target
+          key: ${{ runner.os }}-gpui-host-${{ hashFiles('src/toolchain/hosts/gpui/Cargo.lock', 'src/toolchain/hosts/gpui/rust-toolchain*') }}
+
+      # What gpui.yml's Mac job compiles: the release host and its clippy pass.
+      - name: Build the GPUI host
+        if: steps.gpui-cache.outputs.cache-hit != 'true'
+        working-directory: src/toolchain/hosts/gpui
+        run: |
+          cargo build --release
           cargo clippy --release -- -D warnings
 
       - name: Save GPUI host
