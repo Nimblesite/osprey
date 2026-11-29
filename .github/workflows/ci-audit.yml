@@ -15,11 +15,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Install the pinned vulnerability scanner
         env:
           GH_TOKEN: ${{ github.token }}

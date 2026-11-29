@@ -49,8 +49,6 @@ _canaries:
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit
 audit:
-	python3 src/toolchain/hosts/gpui/dependencies.py
-	python3 src/toolchain/hosts/gpui/dependencies_test.py
 	osv-scanner scan source --recursive --all-vulns --config=src/toolchain/osv-scanner.toml .
 
 ## test: Fail-fast tests + coverage + per-project threshold enforcement.
