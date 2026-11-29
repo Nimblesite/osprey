@@ -101,51 +101,9 @@ Researchers have shown before that memory handling can be proved: John Reynolds 
 
 ## Audio synthesis: proved today
 
-Audio is where Osprey's proofs have gone furthest. [Prism](/docs/perception/), the music studio app written in Osprey, makes its sound with the [synth package](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/synth/src). A computer stores sound as a long list of numbers called **samples**, tens of thousands per second. Every effect in Prism is code that turns one list of samples into another, and the proofs show that this code does what the audio textbooks say.
+Audio is where Osprey's proofs have gone furthest. [Perception](/docs/perception/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships: the equal-power pan law, mixing, the FFT, overlap-add slicing and antialiased waveshaping. Lean must also reject a deliberately broken copy of each. The worked examples and the full list of proofs are on the [Perception website](https://nimblesite.github.io/perception/).
 
-### A worked example: the pan dial
-
-A pan dial moves a sound between the left and right speakers. Prism's pan comes from [arrange_math.ospml](https://nimblesite.github.io/perception/):
-
-```ospml
-export panLeft pan = cos (0.7853981633974483 * (pan + 1.0))
-export panRight pan = sin (0.7853981633974483 * (pan + 1.0))
-```
-
-The code turns the dial position (from −1 for full left to 1 for full right) into an angle. The left speaker gets the cosine of that angle and the right speaker gets the sine. The promise is that turning the dial moves the sound without making it louder or quieter. How loud a channel sounds depends on the **square** of its level, so the two squares must always add up to one:
-
-```text
-panLeft(pan)² + panRight(pan)² = 1      at every position of the dial
-```
-
-This is true because of a fact about circles, known since Pythagoras: for any angle, cosine squared plus sine squared equals one. Here is the theorem, simplified for reading ([full version](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in)):
-
-```lean
-theorem panEqualPower (pan : α)
-    (pythagoras : ∀ θ, cos θ * cos θ + sin θ * sin θ = 1) :
-    panLeft pan * panLeft pan + panRight pan * panRight pan = 1
-```
-
-Line by line: for any dial position `pan`, assuming the circle fact holds for every angle `θ`, the left power plus the right power equals one. The `panLeft` and `panRight` in this theorem are not copies. [synth_proof.rs](https://github.com/Nimblesite/perception/blob/main/src/toolchain/crates/osprey-syntax/examples/synth_proof.rs) reads them out of the shipped Osprey file each time the proofs run.
-
-To break it on purpose, [production-fft.sh](https://github.com/Nimblesite/perception/blob/main/scripts/proof/production-fft.sh) changes the last digit of the right channel's constant. The two speakers then use slightly different angles, the loudness drifts as the dial turns, and the proof fails, as it must.
-
-{{ capture("/assets/images/native/prism-mix-bus.webp", "Prism Mix page: tracks routed to group buses, a kick-keyed compressor, the Space reverb and Master", "Prism's Mix page. Mixing tracks together and the pan law are both proved against the Osprey source that runs here.", 1400, 914) }}
-
-### What else is proved
-
-- **Mixing adds.** Sending two tracks into one mix at given levels gives exactly the level-weighted sum of the two, in either order.
-- **The frequency splitter is right.** An FFT (fast Fourier transform) is the standard method for splitting a sound into its frequencies, like the bars on a graphic equaliser. It is fast because it repeatedly splits the job in half. The proofs show that Prism's FFT puts each half back together into the right frequencies.
-- **Slices rejoin without a seam.** Some effects work on a long sound in short, overlapping slices. The proofs show the slices rebuild the original sound exactly when their overlap weights add up to one, and only then.
-- **Distortion stays clean.** A waveshaper bends the shape of a sound wave to add warmth or grit. Done naively, it adds harsh false tones called aliasing. Prism's fix averages the bend between neighbouring samples, and the proof shows it computes that true average.
-
-{{ capture("/assets/images/native/prism-waveshaper.webp", "Prism track patch: an exciter, strike comb and waveguide string feed Waveshaper 4, whose inspector shows curve, drive, bias, output level and antiderivative antialiasing", "Prism's waveshaper with antialiasing switched on. The averaging it uses is proved against its Osprey source.", 2304, 1504) }}
-
-These proofs follow two standard textbooks: Julius O. Smith's [Spectral Audio Signal Processing](https://ccrma.stanford.edu/~jos/sasp/) and Miller Puckette's [Theory and Technique of Electronic Music](http://msp.ucsd.edu/techniques.htm). Osprey's own kernel checks each proof three ways: with garbage collection, with reference counting (two ways a program can manage memory) and as WebAssembly, the format browsers run. The checks make 51 deliberate edits to the audio source, and each edit must break the proof it targets.
-
-{{ capture("/assets/images/native/prism-spectral.webp", "Prism track patch: a phase operator and additive partials feed Spectral processor 2, set to morph, then an FDN reverb", "Prism's spectral processor, built on the FFT whose recombination is proved.", 3072, 1780) }}
-
-One limit matters. The proofs treat numbers as exact, but computers round numbers very slightly. Measuring how much that rounding can matter is separate work that is still open. [The full list of audio proofs](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/Synth.md) gives the textbook source for each proof, what it assumes and what it leaves out.
+{{ capture("/assets/images/native/prism-mix-bus.webp", "Perception Mix page: tracks routed to group buses, a kick-keyed compressor, the Space reverb and Master", "Perception's Mix page. Mixing tracks together and the pan law are both proved against the Osprey source that runs here.", 1400, 914) }}
 
 ## Where it is going: the whole compiler and runtime
 
@@ -172,6 +130,8 @@ The [IR to Lean specification](/spec/irtolean/) states each theorem and what it 
 The same checkers are now used at the frontier of mathematics. OpenAI published its solution to a Navier-Stokes problem, about the equations of how water and air flow, together with a Lean version of the proof. Mathlib, Lean's shared library of checked mathematics, states the Riemann hypothesis exactly, so a future proof of it could be checked by machine. Osprey's kernel already checks selected Lean results: see [the Mathlib port](/docs/mathlib-port/) and [the Navier-Stokes film](/docs/proofs/videos/navier-stokes-proof/).
 
 {{ capture("/assets/images/guides/mathlib-check.png", "Recorded Mathlib tutorial: inspect a real check and its result; the Mathlib port guide distinguishes imported certificates from independent operation.", "Recorded Mathlib tutorial: Osprey's kernel checks a real Mathlib result and shows the outcome.", 1920, 1080) }}
+
+{{ capture("/assets/images/guides/mathlib-library.png", "Recorded Mathlib tutorial: browse the library and retain the displayed assumptions and verification context.", "Osprey's Mathlib library view: each imported result keeps its assumptions and where it was checked.", 1920, 1080) }}
 
 ## The code doing it
 

@@ -1,6 +1,6 @@
 # Writing about Osprey Native
 
-This brief governs every word about **Osprey Native** (`@osprey/native`): its standalone website, README, docs, demos, talks, and posts. It is written to travel cleanly when Osprey Native is broken out of the Osprey repository. Pair it with the [Osprey Native design system](../../src/toolchain/osprey-native-website/design_system.md) and the [Osprey messaging guide](osprey.md).
+This brief governs every word about **Osprey Native** (`@osprey/native`): its standalone website, README, docs, demos, talks, and posts. It is written to travel cleanly when Osprey Native is broken out of the Osprey repository. Pair it with the [Osprey Native design system](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/osprey-native-website/design_system.md) and the [Osprey messaging guide](osprey.md).
 
 ## The answer
 

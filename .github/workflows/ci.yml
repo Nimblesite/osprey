@@ -120,6 +120,11 @@ jobs:
         with:
           lfs: true
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -352,6 +357,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -385,6 +395,11 @@ jobs:
         shard: [packages, workbench, rest]
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -479,6 +494,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -514,6 +534,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -908,6 +933,11 @@ jobs:
       # `pretest` compiles the extension, which copies its icon from this
       # LFS-stored logo; packaging also requires the README GIFs and the workbench
       # assets/lessons media it stages verbatim. Refuse pointers.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Fetch extension icon, README media and workbench assets
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**,src/osprey/workbench/assets/**,src/osprey/workbench/lessons/media/**"
       - uses: actions/setup-node@v7
@@ -1237,6 +1267,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # scripts/mobile/goldens.test.mjs and the Talon browser journey decode LFS-stored goldens; a pointer is not a picture.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Fetch the Android phone and Talon browser goldens
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**,src/osprey/examples/talon/app/goldens/web/linux/**"
       - uses: actions/setup-node@v7
@@ -1344,6 +1379,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # The phone goldens are LFS-stored; a pointer would reach scripts/mobile/goldens.mjs as a picture.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Fetch the Android phone goldens
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**"
 
@@ -1455,6 +1495,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@1.100.0
@@ -1561,6 +1606,11 @@ jobs:
         with:
           lfs: true
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install jq
         run: command -v jq >/dev/null || brew install jq
 
@@ -1651,6 +1701,11 @@ jobs:
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/download-artifact@v8
         with:
           pattern: coverage-rust-*
@@ -1716,6 +1771,11 @@ jobs:
         with:
           lfs: true
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/download-artifact@v8
         with:
           name: osprey-macos

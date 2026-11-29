@@ -8,7 +8,7 @@ eleventyComputed:
 tags: [tutorials, video, ui-testing, accessibility, ai-agents]
 ---
 
-Learn to test an Osprey app the way a screen reader or an AI agent uses it: by the role and label of each control. This tutorial reads [`@osprey/uitest`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/uitest) and [`@osprey/native`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/native), then the [casting player's tests](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/casting/test).
+Learn to test an Osprey app the way a screen reader or an AI agent uses it: by the role and label of each control. This tutorial reads [`@osprey/uitest`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/uitest) and [`@osprey/native`](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/packages/native), then the [casting player's tests](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/casting/test).
 
 {% videoPlayer video %}
 

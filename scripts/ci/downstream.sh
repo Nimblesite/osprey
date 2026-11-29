@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Brings the split repositories' main branches into target/downstream/<name> [REPO-SPLIT-CANARY].
 # osprey-packages builds there with its own Makefile (BIN=<this compiler>), so it only gets its
-# released toolchain's packages. A repository with a `paths` file (perception) is also laid over this
+# released toolchain's packages. A repository with a `paths` file (osprey-native, perception) is also laid over this
 # checkout, each file at the path it had before the split; those paths are gitignored here. Only CI
 # tests read them: the canaries, the compiler-side tests that build their programs and the checks
 # that the package manager still builds on each platform.
@@ -10,7 +10,7 @@
 # main is cloned, or fetched and reset when the clone exists.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-[ "$#" -gt 0 ] || set -- osprey-packages perception
+[ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"
     if [ ! -e "$dir/.git" ]; then

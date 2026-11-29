@@ -13,7 +13,7 @@ const WATCH = "/docs/tutorials/swift-interop/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/osprey-native/agent/", "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/tutorials/rust-ui-framework-without-rust/", "/docs/osprey-native/bridge/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/osprey-native/agent/", "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/tutorials/rust-ui-framework-without-rust/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -324,27 +324,20 @@ test("video duration metadata matches the delivered media", async ({ page }) => 
   }
 });
 
-for (const width of [390, 1440]) test(`Osprey Native shows real apps and plays the agent film at ${width}px`, async ({ page }) => {
+for (const width of [390, 1440]) test(`the Osprey Native page is a slim pointer to its own website at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/docs/osprey-native/");
   const article = page.locator("article");
-  await expect(article).toContainText("macOS · Windows · iOS · Android · Web");
-  const player = article.locator('[data-video="agent-native"] video');
-  await expect(player).toBeVisible();
-  await player.evaluate(video => video.play());
-  await expect.poll(() => player.evaluate(video => video.currentTime)).toBeGreaterThan(0.5);
-  await expect(player.locator('track[kind="captions"]')).toHaveAttribute("src", /agent-native.en.vtt$/);
-  expect(await player.evaluate(video => video.duration)).toBeGreaterThan(60);
-  const images = article.locator("img");
-  expect(await images.count()).toBeGreaterThanOrEqual(10);
-  for (const image of await images.all()) {
-    await image.scrollIntoViewIfNeeded();
-    expect(await image.evaluate(async el => { await el.decode(); return el.naturalWidth; })).toBeGreaterThan(0);
-    await expect(image).toHaveAttribute("alt", /\S/);
-  }
+  await expect(article.locator("h1")).toContainText("Osprey Native");
+  const site = article.locator('a[href="https://nimblesite.github.io/osprey-native/"]');
+  await expect(site).toBeVisible();
+  await expect(site).toContainText("Osprey Native website");
+  await expect(article.locator('a[href^="https://github.com/Nimblesite/osprey-native"]')).toHaveCount(1);
+  await expect(article.locator("video")).toHaveCount(0);
+  await expect(article.locator("img")).toHaveCount(0);
+  await expect(article.locator('a[href="/docs/osprey-native/agent/"]')).toHaveCount(1);
+  expect((await article.innerText()).length).toBeLessThan(1500);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await page.screenshot({ path: `/tmp/osprey-native-${width}-review.png` });
 });
 
 test("the documentation home opens on every platform's path, not a single-platform film", async ({ page }) => {

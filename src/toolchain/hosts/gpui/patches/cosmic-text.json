@@ -1,3 +1,0 @@
-[
-{"file": "Cargo.toml", "before": ["[dependencies.fontdb]\nversion = \"0.23\"\n"], "after": ["[dependencies.fontdb]\nversion = \"0.24\"\n"]}
-]

@@ -43,6 +43,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # The apps' skins are LFS pictures; without them a window's sprites are pointer text.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Pull the apps' LFS pictures
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/toolchain/hosts/**,src/osprey/packages/**"
 
@@ -113,6 +118,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # The apps' skins are LFS pictures; without them a window's sprites are pointer text.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Pull the apps' LFS pictures
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/toolchain/hosts/**,src/osprey/packages/**"
 
@@ -133,6 +143,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # The apps' skins are LFS pictures; without them a window's sprites are pointer text.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Pull the apps' LFS pictures
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/toolchain/hosts/**,src/osprey/packages/**"
 
@@ -186,6 +201,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # The apps' skins are LFS pictures; without them a window's sprites are pointer text.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Pull the apps' LFS pictures
         run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/toolchain/hosts/**,src/osprey/packages/**"
 

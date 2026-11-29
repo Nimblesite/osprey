@@ -1,6 +1,6 @@
 # Osprey Native and its hosts [NATIVE-HOSTS]
 
-**Status:** five hosts run in this repository, all over the one shared-frame boundary ([0053](0053-NativeSharedViews.md)): the GPUI desktop host on macOS and Android ([0046](../platforms/0046-GpuiDesktopHost.md)), the SwiftUI host on macOS and iOS ([`src/toolchain/hosts/swift`](../../../src/toolchain/hosts/swift/README.md)), the Android host ([`src/toolchain/hosts/android`](../../../src/toolchain/hosts/android/README.md)), the WinUI host on Windows ([0048](../platforms/0048-WinUiHost.md)) and the VS Code webview host ([`src/toolchain/vscode-extension/client/src/osprey-ui`](../../../src/toolchain/vscode-extension/client/src/osprey-ui)). There is no other boundary in the code. The host conformance suite in [NATIVE-HOSTS-CONFORMANCE] does not exist yet; [plan 0037](../../plans/0037-osprey-native.md) delivers it.
+**Status:** five hosts run in this repository, all over the one shared-frame boundary ([0053](0053-NativeSharedViews.md)): the GPUI desktop host on macOS and Android ([0046](../platforms/0046-GpuiDesktopHost.md)), the SwiftUI host on macOS and iOS ([`src/toolchain/hosts/swift`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/swift/README.md)), the Android host ([`src/toolchain/hosts/android`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/android/README.md)), the WinUI host on Windows ([0048](../platforms/0048-WinUiHost.md)) and the VS Code webview host ([`src/toolchain/vscode-extension/client/src/osprey-ui`](../../../src/toolchain/vscode-extension/client/src/osprey-ui)). There is no other boundary in the code. The host conformance suite in [NATIVE-HOSTS-CONFORMANCE] does not exist yet; [plan 0037](../../plans/0037-osprey-native.md) delivers it.
 
 ## Aim [NATIVE-HOSTS-AIM]
 
@@ -36,10 +36,10 @@ Every host, native or web, drives the same three exports over the shared frame (
 
 | Host | Draws with | Build | Platforms | Where | Status |
 | --- | --- | --- | --- | --- | --- |
-| GPUI | GPU primitives via GPUI | C ABI archive | macOS and Android; Linux and Windows have library targets and CI | [`src/toolchain/hosts/gpui`](../../../src/toolchain/hosts/gpui) | [spec 0046](../platforms/0046-GpuiDesktopHost.md), running |
-| SwiftUI | SwiftUI views, SF Symbols | C ABI archive | macOS and iOS | [`src/toolchain/hosts/swift`](../../../src/toolchain/hosts/swift/README.md) | running; one library for both platforms ([NATIVE-HOSTS-MOBILE]) |
-| WinUI | WinUI controls, Segoe Fluent Icons | C ABI DLL | Windows | [`src/toolchain/hosts/winui`](../../../src/toolchain/hosts/winui) | [spec 0048](../platforms/0048-WinUiHost.md), running |
-| Android | Android views | C ABI archive behind a JNI library | Android | [`src/toolchain/hosts/android`](../../../src/toolchain/hosts/android/README.md) | running ([NATIVE-HOSTS-MOBILE]) |
+| GPUI | GPU primitives via GPUI | C ABI archive | macOS and Android; Linux and Windows have library targets and CI | [`src/toolchain/hosts/gpui`](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/gpui) | [spec 0046](../platforms/0046-GpuiDesktopHost.md), running |
+| SwiftUI | SwiftUI views, SF Symbols | C ABI archive | macOS and iOS | [`src/toolchain/hosts/swift`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/swift/README.md) | running; one library for both platforms ([NATIVE-HOSTS-MOBILE]) |
+| WinUI | WinUI controls, Segoe Fluent Icons | C ABI DLL | Windows | [`src/toolchain/hosts/winui`](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/winui) | [spec 0048](../platforms/0048-WinUiHost.md), running |
+| Android | Android views | C ABI archive behind a JNI library | Android | [`src/toolchain/hosts/android`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/android/README.md) | running ([NATIVE-HOSTS-MOBILE]) |
 | Webview | HTML, CSS, Codicons | WebAssembly | VS Code on every desktop | [`osprey-ui`](../../../src/toolchain/vscode-extension/client/src/osprey-ui) | running |
 | Browser | HTML, CSS | WebAssembly in a worker | any browser | planned, extracted from the webview host | not started |
 
@@ -55,17 +55,17 @@ A phone host opens the application with the platform string `ios` or `android` a
 
 ## Coverage [NATIVE-HOSTS-COVERAGE]
 
-Every view row kind [`view.ospml`](../../../src/osprey/packages/native/src/view.ospml) numbers, every scene row code [`native.td`](../../../src/toolchain/schemas/native.td) declares and every `Capability` in [`capability.ospml`](../../../src/osprey/packages/native/src/capability.ospml) appears in a coverage matrix, one column per host, each cell `draws`, `rejects` or `n/a` (a capability with no meaning on that platform). The tests read the framework's own sources and fail when a kind is missing from a declaration or declared twice. A host's README links its column.
+Every view row kind [`view.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/view.ospml) numbers, every scene row code [`native.td`](../../../src/toolchain/schemas/native.td) declares and every `Capability` in [`capability.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/capability.ospml) appears in a coverage matrix, one column per host, each cell `draws`, `rejects` or `n/a` (a capability with no meaning on that platform). The tests read the framework's own sources and fail when a kind is missing from a declaration or declared twice. A host's README links its column.
 
 Each host declares its column in code:
 
 | Host | Column | Test |
 | --- | --- | --- |
-| GPUI | `DRAWN`, `REFUSED`, `ANSWERED`, `UNANSWERED` and `MOBILE_ONLY` in [`coverage.rs`](../../../src/toolchain/hosts/gpui/src/coverage.rs), checked against the host's match arms | `cargo test coverage`, which also verifies that mobile-only capabilities are restricted to iOS and Android |
+| GPUI | `DRAWN`, `REFUSED`, `ANSWERED`, `UNANSWERED` and `MOBILE_ONLY` in [`coverage.rs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/gpui/src/coverage.rs), checked against the host's match arms | `cargo test coverage`, which also verifies that mobile-only capabilities are restricted to iOS and Android |
 | Webview | `RENDERERS` in [`render.ts`](../../../src/toolchain/vscode-extension/client/src/osprey-ui/render.ts), `ANSWERED_CAPABILITIES` in [`capabilities.ts`](../../../src/toolchain/vscode-extension/client/src/osprey-ui/capabilities.ts) | the renderer and capability suites in `src/toolchain/vscode-extension/test/suite` |
-| WinUI | [`Coverage.cs`](../../../src/toolchain/hosts/winui/OspreyHost.Core/Coverage.cs) | `CoverageTests`, with the tests reading the framework's sources so a kind added to `@osprey/native` fails them until this host declares it |
+| WinUI | [`Coverage.cs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/OspreyHost.Core/Coverage.cs) | `CoverageTests`, with the tests reading the framework's sources so a kind added to `@osprey/native` fails them until this host declares it |
 
-The typed symbol helpers provide a closed, host-neutral vocabulary: the `Symbol` union in [`symbol.ospml`](../../../src/osprey/packages/native/src/symbol.ospml), converted by `Symbols::name` to each member's lowercase string. Existing control constructors also accept string names and bundled SVG registrations. Each host maps every member to its own icon set and tests that it does (the GPUI host's `every_framework_symbol_has_a_kit_icon`, the webview's Codicon test), so no member is drawn as a fallback. The framework holds no host's icon names, capabilities or product vocabulary; work only one host can do is a `HostCall`.
+The typed symbol helpers provide a closed, host-neutral vocabulary: the `Symbol` union in [`symbol.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/symbol.ospml), converted by `Symbols::name` to each member's lowercase string. Existing control constructors also accept string names and bundled SVG registrations. Each host maps every member to its own icon set and tests that it does (the GPUI host's `every_framework_symbol_has_a_kit_icon`, the webview's Codicon test), so no member is drawn as a fallback. The framework holds no host's icon names, capabilities or product vocabulary; work only one host can do is a `HostCall`.
 
 ## Conformance [NATIVE-HOSTS-CONFORMANCE]
 
@@ -105,7 +105,7 @@ sequenceDiagram
 
 ### The boundary calls [NATIVE-SHM-BOUNDARY]
 
-An application exports exactly three calls beside its entry, each drawn up by `Surfaces` and handed its events by `Hosting::event` ([`surface.ospml`](../../../src/osprey/packages/native/src/surface.ospml), [`hosting.ospml`](../../../src/osprey/packages/native/src/hosting.ospml)):
+An application exports exactly three calls beside its entry, each drawn up by `Surfaces` and handed its events by `Hosting::event` ([`surface.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/surface.ospml), [`hosting.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/hosting.ospml)):
 
 ```c
 int64 osprey_app_argument(const char *text);
@@ -123,7 +123,7 @@ int64 osprey_app_event(int64 now, int64 kind, int64 ordinal, const char *words, 
 
 ### Typed events [NATIVE-SHM-EVENT]
 
-One host event is one typed call: a kind, the control it names, two texts, two numbers and two flags, and each kind reads only the fields it documents (`Touch` in [`hosting.ospml`](../../../src/osprey/packages/native/src/hosting.ospml)):
+One host event is one typed call: a kind, the control it names, two texts, two numbers and two flags, and each kind reads only the fields it documents (`Touch` in [`hosting.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/hosting.ospml)):
 
 | Kind | Meaning |
 | --- | --- |
@@ -152,13 +152,13 @@ An application built from the component vocabulary ([UI-COMPONENTS]) sends its c
 | 34 | `record` | A record. The rows that name it as their parent are its members; a member with no name is ignored. |
 | 35 | `list` | A list. The rows that name it as their parent are its items, in order, and carry no name. |
 
-The top-level rows are one `theme` record (its `tokens`, each a `name` with `light` and `dark` colours, its `spacing` scale, and its `feedback` and `settle` durations) and one `region` record per region, with its `key` and its `node`. A component is a record with a `kind` and the members that kind declares; [`told.ospml`](../../../src/osprey/packages/native/src/told.ospml) is the one definition of them. A control's `event` is its ordinal: the number a control event names. A `slot` names another region by its key, and the root region's key is `root`. A `scene` record carries its size and its `event`; its shapes, atlas and accessible elements arrive in the scene run, whose marker names the record's row.
+The top-level rows are one `theme` record (its `tokens`, each a `name` with `light` and `dark` colours, its `spacing` scale, and its `feedback` and `settle` durations) and one `region` record per region, with its `key` and its `node`. A component is a record with a `kind` and the members that kind declares; [`told.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/told.ospml) is the one definition of them. A control's `event` is its ordinal: the number a control event names. A `slot` names another region by its key, and the root region's key is `root`. A `scene` record carries its size and its `event`; its shapes, atlas and accessible elements arrive in the scene run, whose marker names the record's row.
 
 A host refuses a frame whose told row has a weight outside 0 to 4, a parent that is not an earlier row or text outside the text run. A frame with no told rows is a frame of plain view rows ([NATIVE-SHM-VIEW]), which a host draws as before.
 
 ### Ask rows [NATIVE-SHM-ASK]
 
-Each step's capability requests and slice writes ride beside the view as ask rows ([`capability.ospml`](../../../src/osprey/packages/native/src/capability.ospml)). A row whose `field` is 0 starts an ask: its `number` is the capability's code — its position in `Capability`, counted from 1 — and its text the ticket. The rows after it are that ask's arguments by position: a list repeats its field once per item, a pair (a header or an environment variable) is two rows in order, whole numbers and flags are in `number` and text is in the frame's text run. Code 100 is a slice write (its text the key, then the text to hold) and 101 a diagnostic. The host completes each request with one `completed` event carrying the ticket and its result text; bulk results land in host-held slices, which the application fetches through the `native_slice` import the host answers. Hosts refuse codes they do not know, fields out of range and text ranges outside the run.
+Each step's capability requests and slice writes ride beside the view as ask rows ([`capability.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/src/capability.ospml)). A row whose `field` is 0 starts an ask: its `number` is the capability's code — its position in `Capability`, counted from 1 — and its text the ticket. The rows after it are that ask's arguments by position: a list repeats its field once per item, a pair (a header or an environment variable) is two rows in order, whole numbers and flags are in `number` and text is in the frame's text run. Code 100 is a slice write (its text the key, then the text to hold) and 101 a diagnostic. The host completes each request with one `completed` event carrying the ticket and its result text; bulk results land in host-held slices, which the application fetches through the `native_slice` import the host answers. Hosts refuse codes they do not know, fields out of range and text ranges outside the run.
 
 ### WebAssembly [NATIVE-SHM-WASM]
 

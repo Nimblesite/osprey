@@ -24,6 +24,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # Saves the cargo registry and apt caches under main in its post steps.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
 

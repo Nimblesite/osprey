@@ -8,7 +8,7 @@ eleventyComputed:
 tags: [tutorials, video, gpui, rust, ui-framework]
 ---
 
-Learn to write a GPUI app in Osprey. GPUI is the GPU-rendered Rust UI framework behind the Zed editor. This tutorial walks through [GPUI's own painting example ported to Osprey](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/gpui/painting), where Rust is only the host, using [`@osprey/native`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/native).
+Learn to write a GPUI app in Osprey. GPUI is the GPU-rendered Rust UI framework behind the Zed editor. This tutorial walks through [GPUI's own painting example ported to Osprey](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/gpui/painting), where Rust is only the host, using [`@osprey/native`](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/packages/native).
 
 {% videoPlayer video %}
 

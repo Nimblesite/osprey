@@ -55,6 +55,11 @@ jobs:
       # platform-independent, so running it on a second OS would only duplicate
       # ci.yml's required `ci` job. The gate lives there.
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@1.100.0
@@ -189,6 +194,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: ./.github/actions/setup-windows-msys2
 
       - uses: actions/download-artifact@v8

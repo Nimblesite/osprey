@@ -1,6 +1,6 @@
 # Osprey Agent
 
-A coding agent as a desktop application, written in Osprey on [`@osprey/native`](../../packages/native/README.md) and powered by the [`@osprey/pydantic-ai`](../../packages/pydantic_ai/README.md) engine. Give it a project folder and a task. It reads, edits and runs commands through tools, and shows its work as it goes.
+A coding agent as a desktop application, written in Osprey on [`@osprey/native`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) and powered by the [`@osprey/pydantic-ai`](../../packages/pydantic_ai/README.md) engine. Give it a project folder and a task. It reads, edits and runs commands through tools, and shows its work as it goes.
 
 ```sh
 src/osprey/examples/agent/run.sh /path/to/project          # uses the keys in the repository's .env
@@ -71,7 +71,7 @@ A model request is an `Http` capability and a tool is a `Run` capability, so the
 
 ## Running on another host
 
-Every pixel is a framework node, a frame and a theme token, so the application contains no host code. Only `Engine.tool_command` names a platform, to pick the shell, and it has POSIX and PowerShell forms. The [SwiftUI host](../../../toolchain/hosts/swift/README.md) draws it on macOS and the [WinUI host](../../../toolchain/hosts/winui/README.md) on Windows:
+Every pixel is a framework node, a frame and a theme token, so the application contains no host code. Only `Engine.tool_command` names a platform, to pick the shell, and it has POSIX and PowerShell forms. The [SwiftUI host](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/swift/README.md) draws it on macOS and the [WinUI host](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/README.md) on Windows:
 
 ```powershell
 make -C src/toolchain/targets/windows agent PROJECT=C:/work/project   # open it; add a key in Settings

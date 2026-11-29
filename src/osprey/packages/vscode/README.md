@@ -1,6 +1,6 @@
 # @osprey/vscode
 
-An Osprey SDK for hosting [Osprey Native](../native/README.md) applications inside an existing VS Code extension. Application state, typed component trees, signals, bindings and capability decisions stay in Osprey. The VS Code adapter draws the shared rows each frame leases, returns typed events that name a control by its number, and executes authorized host operations. The session never leaves the application.
+An Osprey SDK for hosting [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) applications inside an existing VS Code extension. Application state, typed component trees, signals, bindings and capability decisions stay in Osprey. The VS Code adapter draws the shared rows each frame leases, returns typed events that name a control by its number, and executes authorized host operations. The session never leaves the application.
 
 ## Capabilities [VSCODE-SDK-CAPABILITIES]
 

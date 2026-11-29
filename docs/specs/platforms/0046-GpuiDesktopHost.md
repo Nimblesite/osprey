@@ -4,7 +4,7 @@
 
 GPUI is a UI framework that draws with the GPU. It is not Osprey's GPU compute surface ([0034](../runtime/0034-GPUComputation.md)): an Osprey program here never touches the GPU itself. It describes a scene as data, and the Rust host hands that scene to GPUI, which batches, tessellates and draws it with Metal (Vulkan, DirectX later). [GPU-VS-GPUI](../runtime/0034-GPUComputation.md#gpu-compute-and-gpui-rendering--gpu-vs-gpui) sets out the difference.
 
-A GPUI host renders an [Osprey Native](../../../src/osprey/packages/native/README.md) application with [GPUI](https://gpui.rs), the GPU-accelerated Rust UI framework from Zed. It is a host in the [Osprey Native host family](../applications/0047-OspreyNativeHosts.md), and the first that can run on macOS, Linux and Windows from one renderer. The first target is macOS.
+A GPUI host renders an [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) application with [GPUI](https://gpui.rs), the GPU-accelerated Rust UI framework from Zed. It is a host in the [Osprey Native host family](../applications/0047-OspreyNativeHosts.md), and the first that can run on macOS, Linux and Windows from one renderer. The first target is macOS.
 
 ## The seam [GPUI-HOST-SEAM]
 
@@ -34,7 +34,7 @@ Calls are synchronous and serialized on GPUI's main thread. Input strings are bo
 
 A control event sends the control's number and its words; scene input arrives as the typed key, pointer and size calls, and completions, lifecycle phases, display frames and appearance changes each as their own kind ([NATIVE-SHM-EVENT]). The host adds nothing else, and keyboard input reaches Osprey as key events on the scene that has focus; the host does not translate keys into actions.
 
-The start context's `platform` is the operating system as `std::env::consts::OS` spells it (`macos`, `linux`, `windows`), which `Context.platform` retains as a string; `Symbols::platform` converts it to the `Platform` union when needed ([UI-CONTEXT-PLATFORM](../../../src/osprey/packages/native/README.md)).
+The start context's `platform` is the operating system as `std::env::consts::OS` spells it (`macos`, `linux`, `windows`), which `Context.platform` retains as a string; `Symbols::platform` converts it to the `Platform` union when needed ([UI-CONTEXT-PLATFORM](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)).
 
 ### Opened files [GPUI-HOST-OPEN]
 
@@ -44,7 +44,7 @@ Files the desktop asks the application to open (Finder on macOS) are held until 
 
 The renderer draws the frame's view rows in drawing order; a row's `parent` names the row it sits in. Every stateful row's GPUI element id is its row index, so focus, scroll offsets, text selection and expanded disclosures survive a frame that keeps the row. Each of the seventeen row kinds has exactly one mapping in `view.rs`, and the coverage test fails if one is missing; a kind the frame reader does not know refuses the whole frame before the renderer sees it.
 
-Every colour, size, weight and space comes from the row: the host applies the application's look and holds no style of its own. It follows the system appearance and sends an `appearance` event when that changes. Every framework symbol ([UI-COMPONENTS-SYMBOLS](../../../src/osprey/packages/native/README.md)) maps to one of the Lucide icons that ship with `gpui-kit`; the host's unit tests fail if a symbol has no icon. An unknown symbol name draws a visible placeholder and a diagnostic. The host's own diagnostic strip shows why a frame, event or capability was refused, newest last.
+Every colour, size, weight and space comes from the row: the host applies the application's look and holds no style of its own. It follows the system appearance and sends an `appearance` event when that changes. Every framework symbol ([UI-COMPONENTS-SYMBOLS](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)) maps to one of the Lucide icons that ship with `gpui-kit`; the host's unit tests fail if a symbol has no icon. An unknown symbol name draws a visible placeholder and a diagnostic. The host's own diagnostic strip shows why a frame, event or capability was refused, newest last.
 
 ## Frame clock [GPUI-HOST-FRAME]
 

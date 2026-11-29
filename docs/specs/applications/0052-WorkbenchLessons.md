@@ -143,7 +143,7 @@ The `Tutor` slice holds, per challenge, the answer text, the choice, the attempt
 
 ## Framework additions [LESSONS-FRAMEWORK]
 
-Lessons draw their pictures and films with `@osprey/native`'s `Media` module ([UI-COMPONENTS-MEDIA](../../../src/osprey/packages/native/README.md#media-ui-components-media)) and read `math` blocks back with `Maths::decode` ([UI-COMPONENTS-MATH](../../../src/osprey/packages/native/README.md#typeset-mathematics-ui-components-math)). Neither module knows about lessons.
+Lessons draw their pictures and films with `@osprey/native`'s `Media` module ([UI-COMPONENTS-MEDIA](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md#media-ui-components-media)) and read `math` blocks back with `Maths::decode` ([UI-COMPONENTS-MATH](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md#typeset-mathematics-ui-components-math)). Neither module knows about lessons.
 
 ## The curriculum [LESSONS-CURRICULUM]
 

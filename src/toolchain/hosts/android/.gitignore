@@ -1,8 +1,0 @@
-.gradle/
-.kotlin/
-build/
-host/build/
-local.properties
-.idea/
-*.iml
-host/src/main/assets/

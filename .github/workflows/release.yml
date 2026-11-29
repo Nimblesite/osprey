@@ -121,6 +121,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # ---- Linux + macOS: toolchain + C archives + stamped binary -------------
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
         uses: ./.github/actions/setup-osprey-compiler

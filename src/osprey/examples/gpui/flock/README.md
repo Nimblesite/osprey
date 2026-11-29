@@ -21,8 +21,8 @@ bash src/osprey/examples/gpui/flock/run.sh --flock 5000       # any size from 1 
 
 ## How it stays fast
 
-- **Resident session.** [`main.ospml`](main.ospml) keeps the framework's `Surface` in a file-scope cell between the host's `argument`, `open` and `event` calls, so a frame never serializes or parses the flock ([NATIVE-SHM-BOUNDARY](../../../packages/native/README.md)).
-- **Shared frame.** The field, HUD and panel cross as the view rows the host reads in place, and each bird's disc rides beside them as a scene row of the canvas it belongs to; nothing is encoded in either direction ([NATIVE-SHM-VIEW](../../../packages/native/README.md), [NATIVE-SHM-SCENE](../../../packages/native/README.md)).
+- **Resident session.** [`main.ospml`](main.ospml) keeps the framework's `Surface` in a file-scope cell between the host's `argument`, `open` and `event` calls, so a frame never serializes or parses the flock ([NATIVE-SHM-BOUNDARY](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)).
+- **Shared frame.** The field, HUD and panel cross as the view rows the host reads in place, and each bird's disc rides beside them as a scene row of the canvas it belongs to; nothing is encoded in either direction ([NATIVE-SHM-VIEW](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md), [NATIVE-SHM-SCENE](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)).
 - **Bounded steering.** [`steering.ospml`](src/steering.ospml) reads the flock as float lists sorted by cell, and each bird steers by its first seven flockmates within eight units, the topological rule real starling flocks follow (Ballerini et al., PNAS 2008). The walk carries its sums as arguments and allocates once per bird; alternate halves of the flock look for flockmates each frame.
 
 ## Test
@@ -31,7 +31,7 @@ bash src/osprey/examples/gpui/flock/run.sh --flock 5000       # any size from 1 
 ./target/release/osprey src/osprey/examples/gpui/flock/test --run --memory=arc
 ```
 
-The tests drive the typed host event boundary every host calls ([NATIVE-SHM-EVENT](../../../packages/native/README.md)), including movement, rescue, predation, pause, rounds, the scene the field drew, score loading, launch sizes and the steering rules.
+The tests drive the typed host event boundary every host calls ([NATIVE-SHM-EVENT](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)), including movement, rescue, predation, pause, rounds, the scene the field drew, score loading, launch sizes and the steering rules.
 
 ## Measured
 

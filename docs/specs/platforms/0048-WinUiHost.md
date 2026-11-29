@@ -2,7 +2,7 @@
 
 **Status:** `src/toolchain/hosts/winui` draws the view row kinds its renderer has WinUI controls for, the scene rows its painter draws, shows a visible diagnostic for anything refused, answers the folder walk, the pickers, `run`, the store and the frame clock, and publishes with Native AOT. Its tests run with no window and cover the row readers, scenes, asks, events, capabilities, the walk, the store, the guards and the boundary; `--self-test` then drives each app in a real window on a desktop session. The Core and test projects also build and run on macOS; only the WinUI app project needs Windows. Delivery is tracked by [plan 0037](../../plans/0037-osprey-native.md).
 
-The WinUI host renders an [Osprey Native](../../../src/osprey/packages/native/README.md) application with WinUI, the UI framework of the Windows App SDK. It is a host in the [Osprey Native host family](../applications/0047-OspreyNativeHosts.md) and the native Windows one: the controls are the ones Windows draws its own apps with, on Mica, with Segoe Fluent Icons.
+The WinUI host renders an [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) application with WinUI, the UI framework of the Windows App SDK. It is a host in the [Osprey Native host family](../applications/0047-OspreyNativeHosts.md) and the native Windows one: the controls are the ones Windows draws its own apps with, on Mica, with Segoe Fluent Icons.
 
 ## One thin host [WINUI-HOST-THIN]
 
@@ -46,9 +46,9 @@ Every call into the application is made on the UI thread, one at a time. An even
 
 ## Rendering [WINUI-HOST-RENDER]
 
-`FrameReader` ([`Rows.cs`](../../../src/toolchain/hosts/winui/OspreyHost.Core/Rows.cs)) is the one reader of view and ask rows, and `SceneReader` ([`SceneRows.cs`](../../../src/toolchain/hosts/winui/OspreyHost.Core/SceneRows.cs)) reads the scene rows, with the same checks as the reference host's `rows.rs`: every kind, flag, code and role must be known; every parent must be an earlier row; every text range must lie inside the text run on UTF-8 boundaries; every float must be finite; every count must stay inside the rows that follow it. A frame that fails any check is refused whole and the last good view stays.
+`FrameReader` ([`Rows.cs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/OspreyHost.Core/Rows.cs)) is the one reader of view and ask rows, and `SceneReader` ([`SceneRows.cs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/OspreyHost.Core/SceneRows.cs)) reads the scene rows, with the same checks as the reference host's `rows.rs`: every kind, flag, code and role must be known; every parent must be an earlier row; every text range must lie inside the text run on UTF-8 boundaries; every float must be finite; every count must stay inside the rows that follow it. A frame that fails any check is refused whole and the last good view stays.
 
-[`SharedViewPage`](../../../src/toolchain/hosts/winui/OspreyHost/SharedViewPage.cs) draws every row kind with a real WinUI control and restyles it in place on later frames, so an entry keeps its focus and caret:
+[`SharedViewPage`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/OspreyHost/SharedViewPage.cs) draws every row kind with a real WinUI control and restyles it in place on later frames, so an entry keeps its focus and caret:
 
 | Kind | WinUI |
 | --- | --- |
@@ -80,7 +80,7 @@ Adapters run off the UI thread and complete on it. They do what Osprey asked wit
 | `reveal` | `SHOpenFolderAndSelectItems`; the result is `{}` |
 | `choose-file`, `choose-folder` | The Windows App SDK pickers |
 | `save-file` | The save picker with the suggested name |
-| `run` | One bounded, cancellable executable run ([`Processes.cs`](../../../src/toolchain/hosts/winui/OspreyHost.Core/Processes.cs)) |
+| `run` | One bounded, cancellable executable run ([`Processes.cs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/OspreyHost.Core/Processes.cs)) |
 | `host-call` in the `process` namespace | Bounded line-framed child sessions for the Windows audio device |
 | `cancel` | Cancels the walk running under the target ticket; that walk completes with the error `cancelled` |
 | `store-read`, `store-write`, `store-list`, `store-delete` | Files under `%APPDATA%\Osprey\<app>`, as the GPUI host keeps them: names relative to that folder, reads bounded and UTF-8, writes atomic |
@@ -88,7 +88,7 @@ Adapters run off the UI thread and complete on it. They do what Osprey asked wit
 
 An unanswered capability or namespace completes with an error. Windows process sessions use the `session-open`, `session-exchange` and `session-close` operations from [SYNTH-HOST-STREAM-SESSION-DESKTOP]. Exchange carries its line in `stdinText` and returns the response in the receipt's `output` field so audio blocks stay out of the host's retained slice storage.
 
-**The Windows folder walk** ([UI-EFFECTS-MEASURE](../../../src/osprey/packages/native/README.md)) opens each folder once with `FILE_FLAG_BACKUP_SEMANTICS` and reads its children in 64 KiB batches of `FileIdExtdDirectoryInfo`, or `FileIdBothDirectoryInfo` on file systems without 128-bit ids, such as FAT. No child is opened to learn its size, attributes, reparse tag or id. It keeps an explicit stack, so no tree is deep enough to exhaust the thread's stack, and opens paths in their `\\?\` form, so a path past 260 characters is still read. The rules:
+**The Windows folder walk** ([UI-EFFECTS-MEASURE](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)) opens each folder once with `FILE_FLAG_BACKUP_SEMANTICS` and reads its children in 64 KiB batches of `FileIdExtdDirectoryInfo`, or `FileIdBothDirectoryInfo` on file systems without 128-bit ids, such as FAT. No child is opened to learn its size, attributes, reparse tag or id. It keeps an explicit stack, so no tree is deep enough to exhaust the thread's stack, and opens paths in their `\\?\` form, so a path past 260 characters is still read. The rules:
 
 - `bytes` are allocated bytes. A file with several hard links counts once per walk, keyed by its volume's serial number and its 128-bit file id.
 - Hidden means `FILE_ATTRIBUTE_HIDDEN`, as File Explorer hides; a leading dot is not hidden. `visible` leaves out hidden items and everything below a hidden folder.
@@ -106,7 +106,7 @@ The host is unpackaged and self-contained: the Windows App SDK runtime ships bes
 
 ## The AppContainer sandbox [WINUI-HOST-SANDBOX]
 
-One package per app. [`app.ps1 -App <name>`](../../../src/toolchain/hosts/winui/app.ps1) lays out `OspreyHost.exe`, the Windows App SDK runtime (self-contained), the app's DLL, a logo drawn from the app's name, and an `AppxManifest.xml` generated from the app's entry in [`src/toolchain/targets/windows/apps.json`](../../../src/toolchain/targets/windows/apps.json), which holds the app's name, description and capabilities. The manifest sets `uap10:TrustLevel="appContainer"` and `uap10:RuntimeBehavior="packagedClassicApp"`, and does not declare `runFullTrust`. The layout is registered with `Add-AppxPackage -Register`, which needs Developer Mode and no signing, and launched through `shell:AppsFolder`. CI signs a real `.msix` with a test certificate; that is not implemented yet, and CI registers the loose layout.
+One package per app. [`app.ps1 -App <name>`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/winui/app.ps1) lays out `OspreyHost.exe`, the Windows App SDK runtime (self-contained), the app's DLL, a logo drawn from the app's name, and an `AppxManifest.xml` generated from the app's entry in [`src/toolchain/targets/windows/apps.json`](../../../src/toolchain/targets/windows/apps.json), which holds the app's name, description and capabilities. The manifest sets `uap10:TrustLevel="appContainer"` and `uap10:RuntimeBehavior="packagedClassicApp"`, and does not declare `runFullTrust`. The layout is registered with `Add-AppxPackage -Register`, which needs Developer Mode and no signing, and launched through `shell:AppsFolder`. CI signs a real `.msix` with a test certificate; that is not implemented yet, and CI registers the loose layout.
 
 The host finds its app beside itself. With no DLL argument, a packaged host loads `app\app.dll` and reads its default arguments from `app\arguments.txt` in its package folder. An AppContainer process can read its own package and nothing it was not granted.
 

@@ -4,17 +4,17 @@ Talon Bank is a small bank with accounts, deposits, withdrawals, transfers and a
 
 | Folder | What it is |
 | --- | --- |
-| [`app/`](app) | The client: one [Osprey Native](../../packages/native/README.md) app. The browser, Android, iOS, macOS and Windows hosts run this same source with no per-platform code. |
+| [`app/`](app) | The client: one [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) app. The browser, Android, iOS, macOS and Windows hosts run this same source with no per-platform code. |
 | [`backend/`](backend) | The server: a native Osprey program that keeps the ledger in SQLite behind effect handlers, answers the JSON API. It serves no web page: the browser build is static files served on their own. |
 | [`playwright-e2e-tests/`](playwright-e2e-tests) | Browser tests: the API, the app by accessible role, and the shared journey with goldens. |
 
 | Platform | Host | Command |
 | --- | --- | --- |
-| Web | [browser host](../../../toolchain/hosts/web) (WebAssembly) | `make -C src/toolchain/targets/web bank` |
-| Android | [Android view host](../../../toolchain/hosts/android) | `make -C src/toolchain/targets/android bank` |
-| iPhone | [SwiftUI host](../../../toolchain/hosts/swift) (iOS) | `make -C src/toolchain/targets/ios bank` |
-| Mac | [SwiftUI host](../../../toolchain/hosts/swift) | `make -C src/toolchain/targets/macos bank` |
-| Windows | [WinUI host](../../../toolchain/hosts/winui), in its AppContainer | `make -C src/toolchain/targets/windows bank` (on Windows) |
+| Web | [browser host](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/web) (WebAssembly) | `make -C src/toolchain/targets/web bank` |
+| Android | [Android view host](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/android) | `make -C src/toolchain/targets/android bank` |
+| iPhone | [SwiftUI host](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/swift) (iOS) | `make -C src/toolchain/targets/ios bank` |
+| Mac | [SwiftUI host](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/swift) | `make -C src/toolchain/targets/macos bank` |
+| Windows | [WinUI host](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/winui), in its AppContainer | `make -C src/toolchain/targets/windows bank` (on Windows) |
 
 Start the server first with `make -C src/toolchain/targets/web bank`. It runs two processes: the server, answering the API at <http://127.0.0.1:18790>, and the web client, static files at <http://127.0.0.1:18791> that call it. The server resets the demo database at `/tmp/talon_bank.db` on each run. The Android target forwards that port to the device with `adb reverse`, and the iPhone simulator reaches it directly. An app launched with a server URL as its first argument talks to that server instead.
 
@@ -91,4 +91,4 @@ Transfers commit the debit, the credit and both journal entries in one SQLite tr
 
 The backend's deterministic tour is byte-compared with [`backend/expectedoutput`](backend/expectedoutput) by `src/toolchain/crates/osprey-cli/tests/project_e2e.rs`.
 
-See the [Osprey Native framework](../../packages/native/README.md), the [effects guide](../handlers/README.md) and the [module specification](../../../../docs/specs/language/0025-ModulesAndNamespaces.md).
+See the [Osprey Native framework](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md), the [effects guide](../handlers/README.md) and the [module specification](../../../../docs/specs/language/0025-ModulesAndNamespaces.md).

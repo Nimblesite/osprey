@@ -81,7 +81,7 @@ The second journey switches skins and checks that the controls are still offered
 
 ## The same tree reaches screen readers
 
-The tests read the tree from the envelope the app sends its host, so they read exactly what the host gets. The GPUI desktop host lays one invisible AccessKit element over the canvas for each entry, with its role, label and, for a slider, its value and range ([`access.rs`](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/hosts/gpui/src/scene/access.rs)). A screen reader's click becomes a pointer press and release at the element's centre, and setting a slider lands at that value along it, so the app cannot tell a screen reader or an agent from a hand.
+The tests read the tree from the envelope the app sends its host, so they read exactly what the host gets. The GPUI desktop host lays one invisible AccessKit element over the canvas for each entry, with its role, label and, for a slider, its value and range ([`access.rs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/gpui/src/scene/access.rs)). A screen reader's click becomes a pointer press and release at the element's centre, and setting a slider lands at that value along it, so the app cannot tell a screen reader or an agent from a hand.
 
 ## Why this suits AI agents
 

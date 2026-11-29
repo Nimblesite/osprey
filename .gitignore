@@ -9,8 +9,8 @@
 .deslop
 .mcp.json
 
-# The split repositories' main branches (target/downstream) and Perception's files laid over this
-# checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
+# The split repositories' main branches (target/downstream), and Perception's and Osprey Native's files laid
+# over this checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
 /target/downstream/
 /src/osprey/packages/manager/
 /src/studio/
@@ -31,7 +31,15 @@
 /src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in
 /src/toolchain/benchmarks/proof/tools/ProductionTransform.lean.in
 /src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in
-/src/osprey/packages/ferroui/docs
+/src/osprey/packages/native/
+/src/osprey/packages/ferroui/
+/src/toolchain/osprey-native-website/
+/src/toolchain/hosts/gpui/
+/src/toolchain/hosts/winui/
+/src/toolchain/hosts/swift/
+/src/toolchain/hosts/android/
+/src/toolchain/hosts/web/
+/scripts/make/osprey-native.mk
 
 # Coverage and test reports
 coverage/
