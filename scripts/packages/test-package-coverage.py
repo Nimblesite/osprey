@@ -4,12 +4,12 @@ a 90% floor unless `unfinished`, higher thresholds, own-source accounting and ev
 import json
 import os
 import runpy
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 from package_coverage_evidence import record_measurements, seal_evidence, source_inputs
+from package_coverage_projects import PACKAGES_DIR, project_dirs
 from package_coverage_test_support import (
     ROOT, FOOTER, GOLDEN, CoverageTestCase, add_package, bad_report_cases,
     file_report, check_c_runtime, c_runtime_gate_cases, own_report, py_source, write_gates, write_json,
@@ -45,10 +45,7 @@ class PackageThresholdTests(CoverageTestCase):
     def test_every_shipped_package_has_an_individual_threshold_of_at_least_90(self):
         config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
         packages = config["projects"].get("packages", {})
-        # Packages this repository owns, through git: a gitignored lay of a split-out package is not one.
-        listed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "src/osprey/packages/*/osprey.toml"],
-                                cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
-        shipped = {Path(path).parent.name for path in listed if Path(path).parent.parent == Path("src/osprey/packages")}
+        shipped = project_dirs(ROOT, PACKAGES_DIR)
         self.assertEqual(set(packages), shipped, "Every package must have its own coverage gate")
         self.assert_gated_group(packages, ROOT / "src" / "osprey" / "packages")
 

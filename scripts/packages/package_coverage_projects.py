@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 from pathlib import Path
 
 PACKAGES_DIR = "src/osprey/packages"
@@ -83,6 +84,12 @@ def project_dirs(root: Path, kind: str) -> set[str]:
     base = root / kind
     if not base.is_dir():
         return set()
+    if (root / ".git").exists():
+        listed = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", f"{kind}/*/osprey.toml"],
+            cwd=root, check=True, capture_output=True, text=True,
+        ).stdout.splitlines()
+        return {Path(p).parent.name for p in listed if Path(p).parent.parent == Path(kind) and (root / p).is_file()}
     return {path.name for path in base.iterdir() if path.is_dir() and (path / "osprey.toml").is_file()}
 
 

@@ -7,9 +7,10 @@ suite runs, and an app report can never be mistaken for a package report.
 """
 import json
 import os
+import subprocess
 import tomllib
 import unittest
-from package_coverage_projects import APPS_DIR
+from package_coverage_projects import APPS_DIR, PACKAGES_DIR, project_dirs
 from package_coverage_evidence import digest, source_inputs
 from package_coverage_test_support import (
     ENTRY_FOOTER, ENTRY_MANIFEST, ENTRY_ORACLE, ROOT, CoverageTestCase, add_package, entry_report,
@@ -21,9 +22,21 @@ class AppThresholdTests(CoverageTestCase):
     def test_every_shipped_app_is_registered_under_projects_apps_at_the_90_floor(self):
         config = json.loads((ROOT / "src/osprey/tests/coverage-thresholds.json").read_text())
         apps = config["projects"].get("apps", {})
-        shipped = {p.name for p in (ROOT / APPS_DIR).iterdir() if (p / "osprey.toml").is_file()}
+        shipped = project_dirs(ROOT, APPS_DIR)
         self.assertEqual(set(apps), shipped, "Every shipped app must have its own coverage gate")
         self.assert_gated_group(apps, ROOT / APPS_DIR)
+
+    def test_gitignored_split_out_package_is_ignored_while_unignored_extra_fails(self):
+        fixture = self.simple_fixture()
+        subprocess.run(["git", "init", "-q"], cwd=fixture.root, check=True)
+        (fixture.root / ".gitignore").write_text(f"{PACKAGES_DIR}/native/\n")
+        add_package(fixture.root, "native", PACKAGES_DIR)
+        fixture.write_report("demo", own_report("demo", 4, 4))
+        self.assert_exit(fixture.check(), 0)
+        add_package(fixture.root, "extra", PACKAGES_DIR)
+        result = fixture.check()
+        self.assert_exit(result, 2)
+        self.assertIn("extra: package has no coverage gate entry", result.stderr)
 
 
 class ProjectTests(CoverageTestCase):
