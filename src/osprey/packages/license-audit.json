@@ -292,14 +292,6 @@
       "review": "API/behavioral reference; no substantive shared implementation block identified in the recorded comparison.",
       "source_notices": {}
     },
-    "native": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey implementation; no third-party port identified.",
-      "source_notices": {}
-    },
     "numpy": {
       "license": "MIT",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",

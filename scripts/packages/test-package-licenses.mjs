@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const PACKAGES = fileURLToPath(new URL('../../src/osprey/packages/', import.meta.url))
 const CHECKER = fileURLToPath(new URL('./verify-package-licenses.mjs', import.meta.url))
+const IGNORES = fileURLToPath(new URL('../../.gitignore', import.meta.url))
 const verify = (root) => spawnSync(process.execPath, [join(root, 'scripts/packages/verify-package-licenses.mjs')], { encoding: 'utf8' })
 
 const inFixture = (check) => {
@@ -17,6 +18,9 @@ const inFixture = (check) => {
     mkdirSync(join(root, 'scripts/packages'), { recursive: true })
     cpSync(CHECKER, join(root, 'scripts/packages/verify-package-licenses.mjs'))
     cpSync(PACKAGES, join(root, 'src', 'osprey', 'packages'), { recursive: true, filter: (path) => !path.includes('/.deslop') })
+    // A git checkout with this repository's ignores, as the checker lists packages through git.
+    cpSync(IGNORES, join(root, '.gitignore'))
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0)
     check(root)
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -65,4 +69,15 @@ test('a new package manifest still requires a reviewed license entry', () => inF
   mkdirSync(dir)
   writeFileSync(join(dir, 'osprey.toml'), '[package]\nname = "@osprey/new-library"\n')
   assert.notEqual(verify(root).status, 0)
+}))
+
+test('a gitignored lay of a split-out package is not one of this repository\'s packages', () => inFixture((root) => {
+  writeFileSync(join(root, '.gitignore'), `${readFileSync(join(root, '.gitignore'), 'utf8')}\n/src/osprey/packages/laid/\n`)
+  mkdirSync(join(root, 'src/osprey/packages/laid'))
+  writeFileSync(join(root, 'src/osprey/packages/laid/osprey.toml'), '[package]\nname = "laid"\n')
+  assert.equal(verify(root).status, 0, verify(root).stderr)
+  writeFileSync(join(root, '.gitignore'), readFileSync(IGNORES, 'utf8'))
+  const tracked = verify(root)
+  assert.equal(tracked.status, 1)
+  assert.match(tracked.stderr, /Every package needs an entry/)
 }))

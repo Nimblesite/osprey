@@ -69,11 +69,6 @@ const PACKAGES = {
     authors: "Andrej Karpathy",
     relationship: "port",
   },
-  native: {
-    project: "Osprey (native UI framework)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
   numpy: {
     project: "NumPy",
     authors: "contributors of NumPy",
@@ -114,11 +109,6 @@ const PACKAGES = {
   },
   signal_flow: {
     project: "Osprey (signal-flow editor)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  synth: {
-    project: "Osprey (synthesis)",
     authors: "NIMBLESITE PTY LTD, Australia",
     relationship: "original",
   },
