@@ -269,13 +269,17 @@ fn a_suite_killed_at_its_budget_logs_command_backend_peak_and_time() -> std::io:
     std::fs::remove_dir_all(cache)
 }
 
+/// A fresh cache directory. Tests run in parallel and the clock can read the same time for two of
+/// them (macOS counts in microseconds), so each call in this process also takes its own number.
 fn package_cache() -> std::io::Result<PathBuf> {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(std::io::Error::other)?
         .as_nanos();
     let directory = std::env::temp_dir().join(format!(
-        "osprey-package-cache-{}-{stamp}",
+        "osprey-package-cache-{}-{call}-{stamp}",
         std::process::id()
     ));
     std::fs::create_dir(&directory)?;
