@@ -102,9 +102,12 @@ tally:
 pocket-orchestra:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/pocket_orchestra/test
 
-## web-host: The browser host's WASI imports and bounded `http` capability, with no browser.
+## web-host: The browser host's suites with no browser (WASI imports, capabilities, bridge, session,
+##           entry), failing under 95% line, branch or function coverage.
 web-host:
-	node --test src/toolchain/hosts/web/test/host.test.ts
+	node $(ROOT)/src/toolchain/vscode-extension/scripts/generate-native-abi.mjs
+	npm ci --prefix $(ROOT)/src/toolchain/hosts/web --no-audit --no-fund
+	npm test --prefix $(ROOT)/src/toolchain/hosts/web
 
 ## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
 workbench: build
