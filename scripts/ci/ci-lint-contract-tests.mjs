@@ -130,7 +130,7 @@ export const registerLintContracts = (build) => {
   test('the run-line guard rejects a commented, gated, suppressed or missing lint command', assertGuardRejectsEvasions)
 }
 
-function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs', library = '', descendants = {} } = {}) {
+function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs', library = '', descendants = {}, ignored = {} } = {}) {
   return withTempDir('dead-code', (root) => {
     mkdirSync(join(root, 'scripts/ci'), { recursive: true })
     const source = join(root, 'src/toolchain/crates/fixture/src')
@@ -146,6 +146,13 @@ function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs'
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, contents)
     }
+    // The gate reads the repository's own files through git, as in a real checkout.
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0)
+    writeFileSync(join(root, '.gitignore'), Object.keys(ignored).map(name => `/${name}`).join('\n'))
+    for (const [name, contents] of Object.entries(ignored)) {
+      mkdirSync(dirname(join(root, name)), { recursive: true })
+      writeFileSync(join(root, name), contents)
+    }
     return spawnSync(process.execPath, [join(root, 'scripts/ci/check.mjs')], { encoding: 'utf8' })
   })
 }
@@ -155,6 +162,15 @@ function assertOrphanWithoutHelper(result, helperName) {
   assert.match(result.stderr, /fn orphan/)
   assert.doesNotMatch(result.stderr, helperName)
 }
+
+test('dead-code gate never counts a name in a gitignored file, such as a split-out repository laid over this one', () => {
+  const product = 'pub fn orphan() {}\nfn main() {}'
+  const lay = { 'src/toolchain/hosts/gpui/src/lib.rs': 'fn host() { orphan(); }' }
+  const laid = deadCodeFixture(product, '', { ignored: lay })
+  assertOrphanWithoutHelper(laid, /fn host/)
+  const tracked = deadCodeFixture(product, '', { descendants: { '../../../hosts/gpui/src/lib.rs': lay['src/toolchain/hosts/gpui/src/lib.rs'] } })
+  assert.equal(tracked.status, 0, tracked.stderr)
+})
 
 test('dead-code gate distinguishes test module helpers from unused product code', () => {
   for (const nested of [false, true]) {
