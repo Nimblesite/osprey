@@ -232,6 +232,10 @@
         {
           "text": "Credits",
           "url": "/credits/"
+        },
+        {
+          "text": "Contributing",
+          "url": "/docs/contributing/"
         }
       ]
     }
@@ -309,6 +313,10 @@
         {
           "text": "Announcements and credits",
           "url": "/credits/"
+        },
+        {
+          "text": "Contributing",
+          "url": "/docs/contributing/"
         },
         {
           "text": "Discord",

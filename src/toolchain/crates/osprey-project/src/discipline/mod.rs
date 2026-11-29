@@ -12,6 +12,7 @@ mod erase;
 mod imports;
 mod inputs;
 pub mod protocol;
+mod prune;
 mod registry;
 mod runner;
 #[cfg(test)]

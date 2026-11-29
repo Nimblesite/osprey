@@ -60,11 +60,14 @@ fn changing_an_imported_checker_module_changes_the_build_digest_and_binary_name(
     std::fs::create_dir_all(&build_dir).expect("build dir");
     std::fs::write(&built, b"built").expect("prebuilt binary");
     let exe = std::env::consts::EXE_SUFFIX;
+    // Another compiler's build is in use by that compiler (the editor's beside
+    // the command line's) until it has gone unused for a week.
     let stale = [
         format!("bounded-{:016x}-{compiler_digest:016x}{exe}", digest ^ 1),
-        format!("bounded-{digest:016x}-{:016x}{exe}", compiler_digest ^ 1),
+        format!("bounded-{digest:016x}-{:016x}{exe}", compiler_digest ^ 2),
     ];
     let kept = [
+        format!("bounded-{digest:016x}-{:016x}{exe}", compiler_digest ^ 1),
         format!("boundedx-{digest:016x}-{compiler_digest:016x}{exe}"),
         format!("lean-{digest:016x}-{compiler_digest:016x}{exe}"),
         format!("bounded-{digest:016x}-{compiler_digest:016x}{exe}.4.0.tmp"),
@@ -73,11 +76,27 @@ fn changing_an_imported_checker_module_changes_the_build_digest_and_binary_name(
     for name in stale.iter().chain(&kept) {
         std::fs::write(build_dir.join(name), b"other").expect("sibling");
     }
+    let unused = std::fs::File::options()
+        .write(true)
+        .open(build_dir.join(&stale[1]))
+        .expect("another compiler's build");
+    let long_ago = std::time::SystemTime::now() - Duration::from_hours(8 * 24);
+    unused.set_modified(long_ago).expect("aged");
+    std::fs::File::options()
+        .write(true)
+        .open(&built)
+        .and_then(|current| current.set_modified(long_ago))
+        .expect("aged current build");
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let found = ProcessRunner::new(compiler, build_dir.clone()).executable(&discipline, deadline);
     let why = "a built binary is found again under the name its inputs hash to";
     assert_eq!(found.expect("reused binary"), built, "{why}");
     assert!(built.is_file(), "the current build is kept");
+    let used = std::fs::metadata(&built).and_then(|file| file.modified());
+    assert!(
+        used.expect("modified") > long_ago + Duration::from_mins(1),
+        "running a build marks it used, so no other compiler removes it"
+    );
     for name in &stale {
         assert!(
             !build_dir.join(name).exists(),
@@ -87,7 +106,7 @@ fn changing_an_imported_checker_module_changes_the_build_digest_and_binary_name(
     for name in &kept {
         assert!(
             build_dir.join(name).is_file(),
-            "another discipline's build, an in-flight build or a stranger is kept: {name}"
+            "another compiler's or discipline's build, an in-flight build or a stranger is kept: {name}"
         );
     }
     let after = digest_after_rewrite(&discipline, "src/Range.ospml", RANGE_ONE);

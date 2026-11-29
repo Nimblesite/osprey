@@ -35,6 +35,26 @@ test.describe("documentation sub-page navigation", () => {
     await expect(page.locator("#site-navigation a.active")).toHaveText("Docs");
   });
 
+  // The contributing page is the repository's CONTRIBUTING.md, so the two never drift apart.
+  test("Contributing renders the repository guide with every link resolved", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/docs/contributing/");
+    const reference = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Reference" });
+    await expect(reference.getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("h1")).toHaveText("Contributing to Osprey");
+    await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
+    const prose = page.locator(".prose");
+    await expect(prose).toContainText("Every bug starts with a GitHub issue");
+    await expect(prose).toContainText("NIMBLESITE PTY LTD");
+    await expect(prose.locator("a[href='/docs/installation/']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/blob/main/AGENTS.md']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/tree/main/.agents/rules/']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/blob/main/.agents/rules/tests.md']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/blob/main/LICENSE']")).toHaveCount(1);
+    await expect(prose.locator("a[href$='.md']:not([href^='https://'])")).toHaveCount(0);
+    await expect(page.locator("footer").getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("href", "/docs/contributing/");
+  });
+
   // Perception and Osprey Packages live in their own repositories ([REPO-SPLIT]): each keeps one
   // short page here that points to its own website, with no other page or watch page left behind.
   for (const [url, section, name, site, gone] of [
