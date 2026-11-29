@@ -267,6 +267,43 @@ fn python_recovery_uses_the_negotiated_encoding() {
     }
 }
 
+/// A finding reported past the source's last line (an unterminated program's end of file) keeps
+/// its byte column and a one-unit span in every encoding, rather than measuring a missing line.
+#[test]
+fn a_finding_past_the_last_line_keeps_its_column() {
+    let source = "fn main() = print(\"é\")\n";
+    for encoding in [U16, PositionEncoding::Utf8] {
+        for (line, column) in [(2, 0), (2, 7), (9, 3)] {
+            let found = warning(
+                source,
+                Position { line, column },
+                "past the end",
+                "test-code",
+                encoding,
+            );
+            assert_eq!(
+                found.range,
+                (line - 1, column, line - 1, column + 1),
+                "{found:?}"
+            );
+            assert_eq!(found.code.as_deref(), Some("test-code"));
+            assert_eq!(found.message, "past the end");
+        }
+        let inside = warning(
+            source,
+            Position {
+                line: 1,
+                column: 12,
+            },
+            "inside",
+            "test-code",
+            encoding,
+        );
+        assert_eq!((inside.range.0, inside.range.1), (0, 12), "{inside:?}");
+        assert!(inside.range.3 > inside.range.1, "{inside:?}");
+    }
+}
+
 #[cfg(unix)]
 #[path = "project_tests.rs"]
 mod project_tests;
