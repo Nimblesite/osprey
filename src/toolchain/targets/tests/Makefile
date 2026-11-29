@@ -63,9 +63,10 @@ inbox: _runtime
 	$(COMPILER_BUILD)
 	$(BIN) src/osprey/examples/mobile/inbox/test --run
 
-## painting: The painting port's stroke logic.
+## painting: The painting port's stroke logic, then its reference comparison script against stubs.
 painting:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/gpui/painting/test
+	python3 $(ROOT)/src/osprey/examples/gpui/painting/reference/compare_test.py
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.
 python-app-ports: build

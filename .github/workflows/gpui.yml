@@ -109,6 +109,7 @@ jobs:
               ./target/release/osprey test src/osprey/packages/signal_flow/tests
               ./target/release/osprey test src/osprey/examples/gpui/flock/test
               ./target/release/osprey test src/osprey/examples/gpui/painting/test
+              python3 src/osprey/examples/gpui/painting/reference/compare_test.py
               ./target/release/osprey test src/osprey/examples/storage/test
     steps:
       - uses: actions/checkout@v7
