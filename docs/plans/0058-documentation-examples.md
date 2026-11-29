@@ -1,5 +1,10 @@
 # Plan 0058: Checked examples and video tutorials
 
+> 🟥🟥 **TOP PRIORITY: about 1,000 `unexampled-export` errors are on main, and CI is green. CI is broken until both items below are done** [DOC-EXPORT-EXAMPLE-REQUIRED] [LINT-LEVELS]
+>
+> - [ ] **CI runs the analyzer over every project, and any error fails the build.** Every manifest in the repository is covered: each package under `src/osprey/packages/`, each example app and each test project. The command is `osprey <project> --check`, the same analysis the language server publishes. An error-severity finding of any rule turns the required `CI` check red. This gap is how about 1,000 errors reached main: the editor shows them as errors (for example `exported function `Cast::cast` has no example` in `src/osprey/packages/chromecast/src/cast.py:35`, plus `Cast::status`, `Cast::stop_all`, `Discovery::browse`, `Discovery::named`, `Dns::run`, `Dns::discover` and every export in `hex.py`), yet no CI job runs the analyzer project by project. A test proves the gate: a fixture package with one export and no example fails it, and the same package with a checked example passes.
+> - [ ] **Fix every violation.** Every export in every package gets an example that `--doctests` compiles and runs, until `osprey <package> --check` is clean for all packages and the editor's Problems panel shows 0 errors across the repository. No package lowers `unexampled-export` in `[lints]`, and no export is un-exported to dodge the rule.
+
 Goal: every exported declaration shows an example that `--doctests` compiles and runs, in one or more flavors, and every tutorial video teaches repository code that still exists. The website shows both. Spec homes: [Documentation Comments](../specs/language/0026-DocumentationComments.md) and [Documentation Tools](../specs/tooling/DocumentationTools.md), including its [Tutorial videos](../specs/tooling/DocumentationTools.md#tutorial-videos) rules.
 
 Each item closes with the test, make target or website check it names. The doctest tests live in `src/toolchain/crates/osprey-cli/tests/cases/doctests.rs`; `src/toolchain/crates/corpus_doctests.sh` runs every package's examples in CI.
