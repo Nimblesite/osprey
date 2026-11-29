@@ -121,11 +121,11 @@ jobs:
       - uses: actions/checkout@v7
 
       # ---- Linux + macOS: toolchain + C archives + stamped binary -------------
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
+      # The VSIX's workbench.wasm builds on @osprey/native, read from a pinned, digest-checked
+      # Nimblesite/osprey-native commit, never its main [REPO-SPLIT].
+      - name: Pinned @osprey/native source
+        shell: bash
+        run: bash scripts/ci/native-source.sh
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
         uses: ./.github/actions/setup-osprey-compiler

@@ -30,7 +30,7 @@ Native is small (about 11k lines), so splitting it now would barely cut the repo
 2. The compiler-side Native code is generated from `src/toolchain/schemas/native.td` and is the only interface the hosts link against.
 3. The Perception split has run for 4 weeks without a cross-repo red build on `main`.
 
-The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The release's `build` job also lays Native, because the VSIX's `workbench.wasm` is built from its sources; until the workbench depends on a released `@osprey/native`, this is the one place a release reads a split repo.
+The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The release's `build` job needs `@osprey/native` too, because the VSIX's `workbench.wasm` is built from its sources. It never reads Native's `main`: `scripts/ci/native-source.sh` lays the package from a pinned commit, checked against the SHA-256 of its source archive, and the release gate requires that step.
 
 ### Why CI tests clone main, not submodules [REPO-SPLIT-MAIN]
 
@@ -101,4 +101,4 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Run `_check_programs` over each split repo's programs in its own CI (the Build job narrows the index to the repo's `paths`)
 - [ ] Move Light Orchestra to Perception, make its phone controller a Perception Studio controller with Studio holding its capabilities, then delete it here ([REPO-SPLIT-ORCHESTRA])
 - [x] Split `Nimblesite/osprey-native` (gate overridden, [REPO-SPLIT-NATIVE-GATE]): its own CI phases, 98.1% coverage gate and Pages site; CI jobs here lay it
-- [ ] Make every example and the workbench depend on a released `@osprey/native`, so the release stops laying Native's `main`
+- [ ] Make every example and the workbench depend on a released `@osprey/native`, replacing the release's pinned source

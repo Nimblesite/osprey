@@ -150,6 +150,9 @@ def package_failures(text):
     # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT].
     if re.search(r"cp [^\n]*(osprey-pkg|osprey-registry|package-workspace)|packages/manager|actions/downstream|package-workspace-wasm", text):
         failures.append("the release builds or ships the package manager, which osprey-packages ships")
+    # The workbench reads @osprey/native from a pinned, digest-checked commit, never a split repo's main.
+    if "run: bash scripts/ci/native-source.sh" not in text:
+        failures.append("the release must lay @osprey/native from its pinned commit (scripts/ci/native-source.sh)")
     return failures
 
 
