@@ -1,7 +1,8 @@
 // One copy of each skill, for every agent. The skill lives in
 // .agents/skills/<name>, the cross-client location (agentskills.io), and
 // .claude/skills/<name> is a relative link to it, because Claude Code reads
-// only .claude/skills. Git stores the links; a Windows clone made without
+// only .claude/skills. The rules in .agents/rules reach Claude the same way,
+// through one link, .claude/rules. Git stores the links; a Windows clone made without
 // symlink support has core.symlinks=false and leaves each one as a text file
 // holding its target. Running this script turns them back into links. Where
 // Windows allows symlinks (Developer Mode) it also sets core.symlinks=true and
@@ -15,6 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 const SOURCE = '.agents/skills'
 const LINKS = '.claude/skills'
+const RULES = '.agents/rules'
+const RULE_LINK = '.claude/rules'
 
 const entries = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [])
 const lstatOf = (path) => (existsSync(path) || isLink(path) ? lstatSync(path) : undefined)
@@ -33,14 +36,16 @@ function resolvesTo(link, target) {
   try { return realpathSync(link) === realpathSync(target) } catch { return false }
 }
 
-// What is wrong with .claude/skills/<name>, or undefined when it links to the skill.
-function fault(root, name) {
-  const link = join(root, LINKS, name)
-  const stat = lstatOf(link)
+// What is wrong with the link at path, or undefined when it resolves to target.
+function linkFault(path, target) {
+  const stat = lstatOf(path)
   if (!stat) return 'missing'
   if (!stat.isSymbolicLink()) return stat.isDirectory() ? 'a directory, not a link' : 'a file, not a link'
-  return resolvesTo(link, join(root, SOURCE, name)) ? undefined : `a link to ${readlinkSync(link)}`
+  return resolvesTo(path, target) ? undefined : `a link to ${readlinkSync(path)}`
 }
+
+const fault = (root, name) => linkFault(join(root, LINKS, name), join(root, SOURCE, name))
+const rulesFault = (root) => (existsSync(join(root, RULES)) ? linkFault(join(root, RULE_LINK), join(root, RULES)) : undefined)
 
 // Entries under .claude/skills that no skill in .agents/skills accounts for.
 const strays = (root, names) => entries(join(root, LINKS)).map((entry) => entry.name).filter((name) => !names.includes(name)).sort()
@@ -48,16 +53,17 @@ const strays = (root, names) => entries(join(root, LINKS)).map((entry) => entry.
 export function problems(root) {
   const names = skills(root)
   const faults = names.flatMap((name) => { const why = fault(root, name); return why ? [`${LINKS}/${name} is ${why}`] : [] })
-  return [...faults, ...strays(root, names).map((name) => `${LINKS}/${name} is not in ${SOURCE}: move it there`)]
+  const rules = rulesFault(root)
+  return [...faults, ...strays(root, names).map((name) => `${LINKS}/${name} is not in ${SOURCE}: move it there`), ...(rules ? [`${RULE_LINK} is ${rules}`] : [])]
 }
 
 // Relative and with forward slashes, so the same link works from any clone on any OS.
 // Returns whether it is a symlink, which is what Git stores, rather than a junction.
-function link(root, name) {
-  const path = join(root, LINKS, name)
-  try { symlinkSync(`../../${SOURCE}/${name}`, path, 'dir') } catch (error) {
+function link(root, path, target) {
+  const depth = path.split('/').length - 1
+  try { symlinkSync(`${'../'.repeat(depth)}${target}`, join(root, path), 'dir') } catch (error) {
     if (process.platform !== 'win32' || error.code !== 'EPERM') throw error
-    symlinkSync(resolve(root, SOURCE, name), path, 'junction')
+    symlinkSync(resolve(root, target), join(root, path), 'junction')
     return false
   }
   return true
@@ -75,10 +81,9 @@ function untouchedStubs(root) {
 
 // A clone with core.symlinks=false expects a text file where each link now is. With symlinks Git
 // can be told the truth, and its other links restored; with junctions it can only be kept quiet.
-function tellGit(root, names, symlinks) {
-  if (process.platform !== 'win32' || names.length === 0) return
+function tellGit(root, paths, symlinks) {
+  if (process.platform !== 'win32' || paths.length === 0) return
   if (git(root, 'config', '--bool', 'core.symlinks').stdout?.trim() === 'true') return
-  const paths = names.map((name) => `${LINKS}/${name}`)
   if (!symlinks) {
     git(root, 'update-index', '--skip-worktree', '--', ...paths)
     return
@@ -91,15 +96,17 @@ function tellGit(root, names, symlinks) {
 }
 
 // Makes every link, removes links to skills that are gone, and returns what it must not touch:
-// a real directory under .claude/skills is somebody's work, so it is reported, never deleted.
+// a real directory under .claude/skills or at .claude/rules is somebody's work, so it is reported, never deleted.
 export function linkSkills(root) {
   const names = skills(root)
-  const stubs = names.filter((name) => fault(root, name) === 'a file, not a link')
-  const fixable = names.filter((name) => fault(root, name) && fault(root, name) !== 'a directory, not a link')
-  const stale = strays(root, names).filter((name) => isLink(join(root, LINKS, name)))
-  for (const name of [...fixable, ...stale]) rmSync(join(root, LINKS, name), { force: true })
+  const wanted = names.map((name) => ({ path: `${LINKS}/${name}`, target: `${SOURCE}/${name}`, why: fault(root, name) }))
+  const rules = { path: RULE_LINK, target: RULES, why: rulesFault(root) }
+  const fixable = [...wanted, rules].filter((entry) => entry.why && entry.why !== 'a directory, not a link')
+  const stubs = fixable.filter((entry) => entry.why === 'a file, not a link').map((entry) => entry.path)
+  const stale = strays(root, names).filter((name) => isLink(join(root, LINKS, name))).map((name) => `${LINKS}/${name}`)
+  for (const path of [...fixable.map((entry) => entry.path), ...stale]) rmSync(join(root, path), { force: true })
   mkdirSync(join(root, LINKS), { recursive: true })
-  const symlinks = fixable.map((name) => link(root, name)).every(Boolean)
+  const symlinks = fixable.map((entry) => link(root, entry.path, entry.target)).every(Boolean)
   tellGit(root, stubs, symlinks)
   return problems(root)
 }
