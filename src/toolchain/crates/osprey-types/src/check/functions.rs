@@ -273,10 +273,10 @@ impl Checker {
         }
         // Explicit binders are quantified even when the signature never uses
         // them. Two applications of a phantom binder are still independent.
-        let env_vars = env.free_vars(&mut self.ctx);
         for param in declared {
             let mut vars = BTreeSet::new();
             self.ctx.free_vars(param, &mut vars);
+            let env_vars = env.free_vars_among(&self.ctx, Some(&vars));
             for var in vars.difference(&env_vars) {
                 if !scheme.vars.contains(var) {
                     scheme.vars.push(*var);

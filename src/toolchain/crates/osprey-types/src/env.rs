@@ -9,6 +9,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 mod builtin_bindings;
+mod open_index;
+use open_index::scheme_free_vars;
 
 /// One call's signature, deferred obligations, and ordered declared binders.
 pub(crate) struct AppliedSignature {
@@ -31,12 +33,30 @@ struct Frame {
     /// The names bound here that hide a same-named, possibly-open binding
     /// further out, so `free_vars` skips the hidden one.
     shadows_open: HashSet<String>,
+    /// Answers for `open` once it is large ([`open_index`]).
+    index: open_index::OpenIndex,
     /// Ordered declaration binders, cleared whenever a value shadows a name.
     type_params: HashMap<String, Option<Vec<Type>>>,
     /// Names declared `mut` — the only bindings handler-arm assignment may target.
     mutables: HashMap<String, bool>,
     /// Builtin identity and runtime obligations, cleared by shadowing.
     builtins: HashMap<String, Option<builtin_bindings::Builtin>>,
+}
+
+impl Frame {
+    /// Bind or drop `name`'s possibly-open scheme, keeping the index in step.
+    fn set_open(&mut self, name: &str, scheme: Option<Arc<OpenScheme>>) {
+        let old = match &scheme {
+            Some(scheme) => self.open.insert(name.to_owned(), Arc::clone(scheme)),
+            None => self.open.remove(name),
+        };
+        if let Some(old) = old {
+            self.index.remove(&old);
+        }
+        if let Some(scheme) = scheme {
+            self.index.add(&scheme);
+        }
+    }
 }
 
 /// Cache only syntactic roots. Their substitutions stay live in `InferCtx`.
@@ -139,13 +159,7 @@ impl TypeEnv {
         let scheme = Arc::new(scheme);
         let frame = self.frame();
         let _ = frame.vars.insert(name.clone(), Some(Arc::clone(&scheme)));
-        if open {
-            let _ = frame
-                .open
-                .insert(name.clone(), Arc::new(OpenScheme { scheme, roots }));
-        } else {
-            let _ = frame.open.remove(&name);
-        }
+        frame.set_open(&name, open.then(|| Arc::new(OpenScheme { scheme, roots })));
         if hides_outer {
             let _ = frame.shadows_open.insert(name);
         }
@@ -179,7 +193,7 @@ impl TypeEnv {
             let hides_outer = self.frames().any(|frame| frame.open.contains_key(name));
             let frame = self.frame();
             let _ = frame.vars.insert(name.to_owned(), None);
-            let _ = frame.open.remove(name);
+            frame.set_open(name, None);
             if hides_outer {
                 let _ = frame.shadows_open.insert(name.to_owned());
             }
@@ -276,34 +290,22 @@ impl TypeEnv {
     /// *not* quantify, because an outer scope may still constrain them. A
     /// binding an inner scope shadows or removed is not visible, so it does
     /// not count.
-    pub(crate) fn free_vars(&self, ctx: &mut InferCtx) -> BTreeSet<VarId> {
-        let mut out = BTreeSet::new();
-        let mut decided: HashSet<&str> = HashSet::new();
-        for frame in self.frames() {
-            for (name, scheme) in &frame.open {
-                if !decided.is_empty() && decided.contains(name.as_str()) {
-                    continue;
-                }
-                scheme_free_vars(ctx, scheme, &mut out);
-            }
-            // Everything this frame hides stays hidden for the frames outside
-            // it — including names it binds to a closed scheme, which would
-            // otherwise let an outer open binding of the same name through.
-            decided.extend(frame.shadows_open.iter().map(String::as_str));
-        }
-        out
+    #[cfg(test)]
+    pub(crate) fn free_vars(&self, ctx: &InferCtx) -> BTreeSet<VarId> {
+        self.free_vars_among(ctx, None)
     }
 
     /// A trial may leave this scope before later constraints run, so even a
     /// shadowed binding in an enclosing frame can still share a variable.
     pub(crate) fn shares_open_vars(&self, ctx: &InferCtx, vars: &BTreeSet<VarId>) -> bool {
         let mut open = BTreeSet::new();
+        let keep = |var| vars.contains(&var);
         self.frames().any(|frame| {
             for scheme in frame.open.values() {
-                scheme_free_vars(ctx, scheme, &mut open);
+                scheme_free_vars(ctx, scheme, &keep, &mut open);
             }
             for binder in frame.type_params.values().flatten().flatten() {
-                ctx.free_vars(binder, &mut open);
+                ctx.free_vars_where(binder, &keep, &mut open);
             }
             !open.is_disjoint(vars)
         })
@@ -364,29 +366,6 @@ fn unquantified_vars(scheme: &Scheme) -> BTreeSet<VarId> {
     roots
 }
 
-/// A scheme's free variables: those of its type and obligations it does not
-/// quantify.
-fn scheme_free_vars(ctx: &InferCtx, open: &OpenScheme, out: &mut BTreeSet<VarId>) {
-    let scheme = &open.scheme;
-    #[cfg(test)]
-    tests::record_environment_visit(scheme);
-    let mut scratch = BTreeSet::new();
-    let free = if scheme.vars.is_empty() {
-        &mut *out
-    } else {
-        #[cfg(test)]
-        tests::SCHEME_SCRATCH.with(|count| count.set(count.get() + 1));
-        &mut scratch
-    };
-    for root in &open.roots {
-        ctx.free_vars(&Type::Var(*root), free);
-    }
-    for q in &scheme.vars {
-        let _ = free.remove(q);
-    }
-    out.extend(scratch);
-}
-
 /// A flatten pass keeps at most this many frames in place: the chain has to
 /// stay short, and merging everything above a few large frames is what makes a
 /// pass cheap.
@@ -423,7 +402,7 @@ fn merge_into(target: &mut Frame, source: &Frame) {
     // Before `vars` grows: a name an inner frame already bound or removed hides this one.
     for (name, scheme) in &source.open {
         if !target.vars.contains_key(name) {
-            let _ = target.open.insert(name.clone(), Arc::clone(scheme));
+            target.set_open(name, Some(Arc::clone(scheme)));
         }
     }
     merge_missing(&mut target.vars, &source.vars);
@@ -466,18 +445,25 @@ pub(crate) fn instantiated(ctx: &mut InferCtx, scheme: &Scheme) -> (Type, Vec<(S
     (subst_vars(&scheme.ty, &map), obligations)
 }
 
-/// Generalize a type and retain the visible environment variables for its obligations.
+/// Generalize a type. Returned with it are the variables the visible
+/// environment still holds, among the type's own and those of the `related`
+/// obligations: one question answers for both.
 pub(crate) fn generalize(
     ctx: &mut InferCtx,
     env: &TypeEnv,
     ty: &Type,
+    related: &[(String, Type)],
 ) -> (Scheme, BTreeSet<VarId>) {
     let ty_fv = ctx.free_vars_after_defaulting(ty);
     let ty = ctx.apply(ty);
     let external = if ty_fv.is_empty() {
         BTreeSet::new()
     } else {
-        env.free_vars(ctx)
+        let mut wanted = ty_fv.clone();
+        for (_, obligation) in related {
+            ctx.free_vars(obligation, &mut wanted);
+        }
+        env.free_vars_among(ctx, Some(&wanted))
     };
     let vars = ty_fv.difference(&external).copied().collect();
     let scheme = Scheme {

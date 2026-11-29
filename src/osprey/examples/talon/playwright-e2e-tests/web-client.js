@@ -38,4 +38,22 @@ const webClient = {
   timeout: 30_000,
 };
 
-module.exports = { WEB, API, HOLD, DB, RUN_DIR, useApi, webClient };
+// Every control pauses while the application answers an event ([UI-HOST-MORPH]); a step that
+// acts before the answer lands can press a button the pause then swallows. A ledger reply still in
+// flight (a transfer refetches accounts and activity) becomes such an event when it lands, so
+// acting waits for both: no request outstanding and no event being answered. Playwright loads here,
+// not at the top: ledger.js shares this file in plain Node, where it is not installed.
+function tracked(page) {
+  const { expect } = require('@playwright/test');
+  let inFlight = 0;
+  const settle = () => { inFlight -= 1; };
+  page.on('request', () => { inFlight += 1; });
+  page.on('requestfinished', settle);
+  page.on('requestfailed', settle);
+  return async () => {
+    await expect.poll(() => inFlight, { message: 'requests still in flight' }).toBe(0);
+    await expect(page.locator('#osprey-root')).toHaveAttribute('aria-busy', 'false');
+  };
+}
+
+module.exports = { WEB, API, HOLD, DB, RUN_DIR, tracked, useApi, webClient };

@@ -81,7 +81,19 @@ block statements, lambda/handler/match bodies, namespaces, modules):
 
 `line`/`column` are 1-based and point at the test call's nearest enclosing
 statement — the call's own line in the conventional top-level layout; for a
-test that is a function or lambda body, the enclosing declaration's line.
+test that is a function or lambda body, the enclosing declaration's line. A
+call that is a block's trailing value stands on no statement of its own, so it
+takes its lambda body's position, on the call's own line.
+
+A project suite (`osprey <dir|manifest> --list-tests`,
+`[TESTING-PROJECT-SUITE]`) lists its whole program, which is its sources
+flattened into one line space; each entry then also carries `file`, the
+source that wrote the case, and `line`/`column` are that file's own:
+
+```json
+[{"name":"arithmetic: rounding","line":102,"column":9,"file":"/repo/tests/src/arithmetic_tests.osp"}]
+```
+
 Dynamically named tests (non-literal first argument) still run and report via
 TAP; they are not listed statically. A file that shadows the `test` built-in
 (`[TESTING-SHADOWING]`) lists nothing at all.
@@ -214,6 +226,15 @@ no source claims stays under the suite's path.
   obtains each file's child cases from `osprey <file> --list-tests`, several
   files at once, each file at most once at a time with a change landing
   mid-resolve queueing one more pass;
+- lists every project suite (`[TESTING-PROJECT-SUITE]`) the same way: each
+  `**/osprey.toml` outside build output is listed with
+  `osprey <manifest> --list-tests`, and one whose program registers a case
+  joins the tree as one item named by its manifest. Each case carries the
+  `file` that wrote it and sits there at that file's own line; a case written
+  in a `*.test.*` file stays under that file's item only, and a manifest that
+  lists no case, or fails to list before it ever did, stays out of the tree.
+  Any source change re-lists every project suite, since a manifest's roots may
+  lie outside its directory;
 - keeps the tree current without a manual step: a test file created or
   changed re-resolves, a deleted one leaves the tree, any other `.osp`/`.ospml`
   change re-resolves every test file of the same project (the nearest
@@ -223,8 +244,9 @@ no source claims stays under the suite's path.
   items whose file is gone;
 - resolves the compiler from `osprey.server.compilerPath`, then the bundled
   platform binary, then `PATH`;
-- runs requested files with `osprey <file> --run`, using
-  `OSPREY_TEST_FILTER=<name>` for a single case;
+- runs requested files with `osprey <file> --run`, and project suites with
+  `osprey <manifest> --run`, using `OSPREY_TEST_FILTER=<name>` for a single
+  case;
 - maps TAP results, diagnostics, skips, and non-TAP process failures to test
   items; and
 - publishes a `test-skipped` Warning for every case a run skipped or ignored
@@ -236,8 +258,10 @@ no source claims stays under the suite's path.
 `osprey test <file> --coverage-json <tmp> --quiet`, adding `--filter <name>` for
 a single case. It maps `[TESTING-COVERAGE-JSON]` lines to VS Code
 `FileCoverage` and per-line `StatementCoverage` entries. A report's lone entry
-belongs to the file that ran; a report of several files maps each entry to the
-file at its own path, resolved against the directory the compiler ran in.
+belongs to the file that ran; a project suite's report, and any report of
+several files, maps each entry to the file at its own path, resolved against
+the directory the compiler ran in. `osprey test <manifest>` reports exactly
+what `osprey test <dir>` does.
 
 **`[TESTING-DOC-VSCODE]`** Documentation `[TESTING-DOC]` reaches three
 surfaces, because VS Code's `TestItem` carries no tooltip of its own:

@@ -14,7 +14,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { executeRequestWith, reportLeaves, type LeafExecutor } from "./test-explorer";
 import { verdictSink, type TestRunSink } from "./test-explorer-report";
-import { testFileLabel } from "./test-explorer-items";
+import { suiteUri, testFileLabel } from "./test-explorer-items";
 import type { ExecResult } from "./test-explorer-parse";
 
 /**
@@ -264,7 +264,7 @@ export function debugExecutor(
   run: DebugSuiteRunner,
 ): LeafExecutor {
   return async (errorTarget, leaves, filter) => {
-    const uri = errorTarget.uri;
+    const uri = suiteUri(errorTarget);
     if (uri === undefined) {
       return;
     }

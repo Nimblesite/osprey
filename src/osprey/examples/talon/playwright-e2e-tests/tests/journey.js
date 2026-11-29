@@ -4,6 +4,7 @@
 // with its committed golden.
 const { readFileSync } = require('node:fs');
 const { expect, test } = require('@playwright/test');
+const { tracked } = require('../web-client');
 
 /** The steps of `file` as { verb, words }, refusing anything but one verb a step. */
 function steps(file) {
@@ -41,21 +42,6 @@ async function chooseIn(page, picker, words) {
   await select.selectOption(value);
 }
 
-// Every control pauses while the application answers an event ([UI-HOST-MORPH]); a step that
-// acts before the answer lands can press a button the pause then swallows. A ledger reply still in
-// flight (a transfer refetches accounts and activity) becomes such an event when it lands, so
-// acting waits for both: no request outstanding and no event being answered.
-function tracked(page) {
-  let inFlight = 0;
-  const settle = () => { inFlight -= 1; };
-  page.on('request', () => { inFlight += 1; });
-  page.on('requestfinished', settle);
-  page.on('requestfailed', settle);
-  return async () => {
-    await expect.poll(() => inFlight, { message: 'requests still in flight' }).toBe(0);
-    await expect(page.locator('#osprey-root')).toHaveAttribute('aria-busy', 'false');
-  };
-}
 const ACTS = new Set(['invoke', 'type', 'choose']);
 
 const VERBS = {

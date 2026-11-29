@@ -334,10 +334,10 @@ fn full_program_proofs_have_bounded_parallelism() -> Result<(), fmt::Error> {
         !warnings.is_empty(),
         "directed search must still report warnings"
     );
-    assert_eq!(
-        PEAK.load(Ordering::SeqCst),
-        1,
-        "a directed search must complete one inference trial at a time"
+    let directed = PEAK.load(Ordering::SeqCst);
+    assert!(
+        (1..=4).contains(&directed),
+        "{directed} simultaneous directed-search trials; independent suspect groups share at most 4 judges"
     );
     Ok(())
 }

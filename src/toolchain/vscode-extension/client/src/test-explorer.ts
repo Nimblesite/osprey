@@ -35,7 +35,8 @@ import {
 } from "./test-explorer-report";
 import {
   testDocs,
-  refreshTestFile,
+  refreshSuite,
+  suiteUri,
   requestedItems,
   makeDiscovery,
   watchCompiler,
@@ -130,7 +131,7 @@ async function runLeaves(
   compiler: string,
   mode: RunMode,
 ): Promise<void> {
-  const uri = errorTarget.uri;
+  const uri = suiteUri(errorTarget);
   if (uri === undefined) {
     return;
   }
@@ -261,7 +262,7 @@ async function ensureFileResolved(
 ): Promise<void> {
   const uri = plan.file.uri;
   if (plan.wholeFile && uri !== undefined && plan.file.children.size === 0) {
-    await refreshTestFile(controller, uri, compiler, token);
+    await refreshSuite(controller, uri, compiler, token);
   }
 }
 

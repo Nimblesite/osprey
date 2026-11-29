@@ -758,12 +758,6 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      # The production FFT proof reads Perception's arrange_math.ospml.
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:

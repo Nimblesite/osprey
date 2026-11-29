@@ -178,10 +178,6 @@
         {
           "text": "@osprey/json API",
           "url": "/docs/packages/json/"
-        },
-        {
-          "text": "Package specification",
-          "url": "https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/0029-PackageManagement.md"
         }
       ]
     },

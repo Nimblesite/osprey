@@ -214,7 +214,9 @@ struct FieldView: View {
             SecureField("", text: $draft, prompt: Text(node.text("prompt"))).onSubmit(submit).textFieldStyle(.roundedBorder)
         } else if node.flag("multiline") {
             // Return is a newline at the end of the text, on every host; the application decides what it means.
+            // Its lines' own height: offered a growing frame's spare height, it settled a line taller in one layout in a few.
             TextField("", text: $draft, prompt: Text(node.text("prompt")), axis: .vertical).lineLimit(1...12).textFieldStyle(.plain).onSubmit(returned)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             // A fixed height: left to fit, a field in a growing frame settles at 22 or 25 points from one layout to the next.
             let line = TextField("", text: $draft, prompt: Text(node.text("prompt"))).onSubmit(submit).textFieldStyle(.plain)

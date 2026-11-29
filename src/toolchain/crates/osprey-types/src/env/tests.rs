@@ -29,7 +29,7 @@ fn closed_types_generalize_without_scanning_unrelated_bindings() {
     }
     let ty = Type::fun(vec![Type::int()], Type::string());
     ENVIRONMENT_VISITS.with(|visits| visits.set(0));
-    let (scheme, external) = generalize(&mut ctx, &env, &ty);
+    let (scheme, external) = generalize(&mut ctx, &env, &ty, &[]);
     assert_eq!(scheme.ty, ty);
     assert_eq!(scheme.vars, Vec::new());
     assert_eq!(scheme.obligations, Vec::new());
@@ -110,7 +110,7 @@ fn a_child_scope_neither_leaks_nor_sees_later_parent_bindings() {
 
 #[test]
 fn removing_or_shadowing_hides_an_outer_binding_from_every_query() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let (parent, mut child) = scoped(&[("pinned", 0), ("gone", 1)]);
     child.insert("pinned", Scheme::mono(Type::int()));
     child.remove("gone");
@@ -119,8 +119,8 @@ fn removing_or_shadowing_hides_an_outer_binding_from_every_query() {
         child.bound_names(),
         ["pinned".to_owned()].into_iter().collect()
     );
-    assert!(child.free_vars(&mut ctx).is_empty());
-    assert_eq!(parent.free_vars(&mut ctx), [0, 1].into_iter().collect());
+    assert!(child.free_vars(&ctx).is_empty());
+    assert_eq!(parent.free_vars(&ctx), [0, 1].into_iter().collect());
 }
 
 #[test]
@@ -180,8 +180,12 @@ fn generalize_skips_env_bound_vars() {
     let mut ctx = InferCtx::new();
     // An outer binding pins t0, so a let over (t0 -> t1) may only quantify t1.
     let env = open_env(&[("outer", 0)]);
-    let (scheme, external) =
-        generalize(&mut ctx, &env, &Type::fun(vec![Type::Var(0)], Type::Var(1)));
+    let (scheme, external) = generalize(
+        &mut ctx,
+        &env,
+        &Type::fun(vec![Type::Var(0)], Type::Var(1)),
+        &[],
+    );
     assert_eq!(scheme.vars, vec![1]);
     assert_eq!(external, BTreeSet::from([0]));
 }
@@ -221,7 +225,7 @@ fn scoped(bindings: &[(&str, VarId)]) -> (TypeEnv, TypeEnv) {
 
 #[test]
 fn free_vars_skips_every_closed_binding_in_a_deep_environment() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let mut env = TypeEnv::new();
     for index in 0..512 {
         let scheme = if index % 2 == 0 {
@@ -237,7 +241,7 @@ fn free_vars_skips_every_closed_binding_in_a_deep_environment() {
         env.insert_mutable(format!("m{depth}"), closed_poly_scheme());
     }
     ENVIRONMENT_VISITS.with(|visits| visits.set(0));
-    assert!(env.free_vars(&mut ctx).is_empty());
+    assert!(env.free_vars(&ctx).is_empty());
     assert_eq!(
         environment_visits(),
         0,
@@ -248,7 +252,7 @@ fn free_vars_skips_every_closed_binding_in_a_deep_environment() {
 
 #[test]
 fn a_visible_open_binding_still_reports_its_free_variables() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let mut env = TypeEnv::new();
     for index in 0..64 {
         env.insert(format!("global{index}"), closed_scheme());
@@ -259,28 +263,28 @@ fn a_visible_open_binding_still_reports_its_free_variables() {
         env = env.child();
         env.insert(format!("v{depth}"), closed_scheme());
     }
-    assert_eq!(env.free_vars(&mut ctx), [0].into_iter().collect());
+    assert_eq!(env.free_vars(&ctx), [0].into_iter().collect());
 }
 
 #[test]
 fn a_closed_binding_hides_the_outer_open_one_it_shadows() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let (parent, mut child) = scoped(&[("shadowed", 0), ("shared", 1), ("visible", 2)]);
     child.insert("shadowed", closed_scheme());
     child.insert("shared", closed_poly_scheme());
     // A third level keeps a closed name of its own that hides nothing.
     let mut grandchild = child.child();
     grandchild.insert("local", closed_scheme());
-    assert_eq!(grandchild.free_vars(&mut ctx), [2].into_iter().collect());
-    assert_eq!(child.free_vars(&mut ctx), [2].into_iter().collect());
-    assert_eq!(parent.free_vars(&mut ctx), [0, 1, 2].into_iter().collect());
+    assert_eq!(grandchild.free_vars(&ctx), [2].into_iter().collect());
+    assert_eq!(child.free_vars(&ctx), [2].into_iter().collect());
+    assert_eq!(parent.free_vars(&ctx), [0, 1, 2].into_iter().collect());
     assert!(grandchild.shares_open_vars(&ctx, &[0, 1].into_iter().collect()));
     assert!(!grandchild.shares_open_vars(&ctx, &[3].into_iter().collect()));
 }
 
 #[test]
 fn monomorphic_bindings_collect_free_variables_without_per_binding_scratch() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let mut env = TypeEnv::new();
     for index in 0..128 {
         env.insert(format!("open{index}"), Scheme::mono(Type::Var(index)));
@@ -294,20 +298,22 @@ fn monomorphic_bindings_collect_free_variables_without_per_binding_scratch() {
         },
     );
     SCHEME_SCRATCH.with(|count| count.set(0));
-    assert_eq!(env.free_vars(&mut ctx), (0..=128).chain([130]).collect());
-    assert_eq!(SCHEME_SCRATCH.with(std::cell::Cell::get), 1);
+    assert_eq!(env.free_vars(&ctx), (0..=128).chain([130]).collect());
+    // The index answers for a scheme whose roots are all unbound, so not even
+    // the one quantifying scheme needs a scratch set.
+    assert!(SCHEME_SCRATCH.with(std::cell::Cell::get) <= 1);
 }
 
 #[test]
 fn a_shadowing_open_binding_reports_only_the_innermost_variables() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let (_, mut child) = scoped(&[("x", 0)]);
     child.insert("x", Scheme::mono(Type::Var(7)));
     let mut grandchild = child.child();
     grandchild.insert("y", Scheme::mono(Type::Var(9)));
-    assert_eq!(grandchild.free_vars(&mut ctx), [7, 9].into_iter().collect());
+    assert_eq!(grandchild.free_vars(&ctx), [7, 9].into_iter().collect());
     ENVIRONMENT_VISITS.with(|visits| visits.set(0));
-    assert_eq!(grandchild.free_vars(&mut ctx), [7, 9].into_iter().collect());
+    assert_eq!(grandchild.free_vars(&ctx), [7, 9].into_iter().collect());
     assert_eq!(
         environment_visits(),
         2,
@@ -317,15 +323,15 @@ fn a_shadowing_open_binding_reports_only_the_innermost_variables() {
 
 #[test]
 fn a_removed_name_still_hides_the_outer_open_binding() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let (_, mut child) = scoped(&[("gone", 0)]);
     child.remove("gone");
-    assert_eq!(child.free_vars(&mut ctx), BTreeSet::new());
+    assert_eq!(child.free_vars(&ctx), BTreeSet::new());
 }
 
 #[test]
 fn flattening_keeps_a_shadowed_or_removed_outer_binding_hidden() {
-    let mut ctx = InferCtx::new();
+    let ctx = InferCtx::new();
     let mut root = TypeEnv::new();
     for index in 0..(MAX_DEPTH * 8) {
         root.insert(format!("global{index}"), Scheme::mono(Type::int()));
@@ -344,14 +350,14 @@ fn flattening_keeps_a_shadowed_or_removed_outer_binding_hidden() {
         let var = VarId::try_from(depth % 2).unwrap_or_default() + 5;
         env.insert(format!("v{depth}"), Scheme::mono(Type::Var(var)));
         assert_eq!(
-            env.free_vars(&mut ctx)
+            env.free_vars(&ctx)
                 .intersection(&[0, 1, 2].into_iter().collect())
                 .count(),
             0,
             "depth {depth} exposed a hidden outer binding"
         );
         assert!(env
-            .free_vars(&mut ctx)
+            .free_vars(&ctx)
             .is_superset(&[3, 4].into_iter().collect()));
     }
     assert!(env.get("gone").is_none());
@@ -398,17 +404,17 @@ fn open_scheme_scans_resolve_unique_roots_and_follow_later_constraints() {
     );
     let mut child = env.child();
     crate::ctx::FREE_VAR_VISITS.with(|count| count.set(0));
-    assert_eq!(child.free_vars(&mut ctx), [0, 1].into_iter().collect());
+    assert_eq!(child.free_vars(&ctx), [0, 1].into_iter().collect());
     assert!(
         crate::ctx::FREE_VAR_VISITS.with(std::cell::Cell::get) <= 2,
         "an immutable wide scheme must resolve each distinct unquantified root once"
     );
     unify(&mut ctx, &root, &Type::con("Expanded", vec![later.clone()])).unwrap();
-    assert_eq!(child.free_vars(&mut ctx), [1].into_iter().collect());
+    assert_eq!(child.free_vars(&ctx), [1].into_iter().collect());
     unify(&mut ctx, &later, &Type::int()).unwrap();
-    assert!(child.free_vars(&mut ctx).is_empty());
+    assert!(child.free_vars(&ctx).is_empty());
     assert!(!child.shares_open_vars(&ctx, &[0, 1, quantified_id].into_iter().collect()));
     child.remove("wide");
-    assert!(child.free_vars(&mut ctx).is_empty());
+    assert!(child.free_vars(&ctx).is_empty());
     assert!(env.get("wide").is_some());
 }

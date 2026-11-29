@@ -180,7 +180,10 @@ class BuildFragments(unittest.TestCase):
             self.assertFalse((host / "build/app with spaces.app").exists())
 
     def test_task_panels_list_every_public_target_and_no_variable(self):
-        fragments = [*ROOT.glob("scripts/make/*.mk")]
+        # Tracked fragments only: a split repository's laid perception.mk is its own [REPO-SPLIT-CANARY].
+        tracked = subprocess.run(["git", "ls-files", "scripts/make/*.mk"], cwd=ROOT, capture_output=True, text=True, check=True)
+        fragments = [ROOT / name for name in tracked.stdout.split()]
+        self.assertIn(ROOT / "scripts/make/tests.mk", fragments, "the tracked fragments are read")
         hidden = {f"{path.name}: {name}" for path in fragments for name in RULE.findall(path.read_text())
                   if not name.startswith("_")}
         self.assertEqual(hidden, set(), "public targets in fragments, where task panels cannot see them")
