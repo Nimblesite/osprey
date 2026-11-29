@@ -11,23 +11,6 @@ include Makefile
 
 .PHONY: agent bank casting examples flock graphics painting qwen-server qwen-server-quick qwen-client signal-flow storage tally probe
 
-.PHONY: pocket-orchestra _pocket-orchestra-models
-## pocket-orchestra: Open Light Orchestra: this Mac plays audio, phones join by QR and WebSocket.
-pocket-orchestra: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/pocket_orchestra/host/build.sh
-	open "$(CURDIR)/target/orchestra/Light Orchestra.app"
-
-.PHONY: _pocket-orchestra-quick
-# _pocket-orchestra-quick: Build and open Light Orchestra with an existing compiler (OSPREY_BIN, default target/debug/osprey).
-_pocket-orchestra-quick:
-	bash src/osprey/examples/pocket_orchestra/host/build.sh
-	open "$(CURDIR)/target/orchestra/Light Orchestra.app"
-
-# _pocket-orchestra-models: Generate the native audio models from typeDiagram; set TYPEDIAGRAM_DIST.
-_pocket-orchestra-models:
-	node scripts/make/osprey-schema.mjs "$(TYPEDIAGRAM_DIST)" src/osprey/examples/pocket_orchestra/host/audio.td src/osprey/examples/pocket_orchestra/host/AudioModels.swift orchestra
-
 ## agent: Open Osprey Agent, the coding agent on @osprey/native, on the SwiftUI host. PROJECT names the
 ##        folder it works in; the key comes from DEEPSEEKKEY in the repository's .env.
 PROJECT ?= $(CURDIR)

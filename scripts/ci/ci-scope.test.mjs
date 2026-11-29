@@ -185,7 +185,6 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_memory$/m)
   assert.match(ciText, /- part: Workbench memory\n {12}minutes: 15\n/)
-  assert.match(ciText, /^ {12}target\/orchestra\/diagnostics\/\*\.jsonl$/m)
   assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
 })
 

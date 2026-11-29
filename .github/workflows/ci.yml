@@ -371,11 +371,6 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      # The pocket orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
       - name: Every Osprey program compiles
         run: make _check_programs
 
@@ -1566,14 +1561,6 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples tally-headless tally
-          - part: Light Orchestra
-            minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              target/release/osprey test src/osprey/examples/pocket_orchestra/test --memory=gc
-              target/release/osprey test src/osprey/examples/pocket_orchestra/test --memory=arc
-              make -C src/toolchain/targets/macos/tests pocket-orchestra-headless
-              make -C src/toolchain/targets/macos/tests pocket-orchestra
           - part: Perception
             minutes: 15
             run: |
@@ -1620,17 +1607,6 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v7
-        if: matrix.part == 'Light Orchestra'
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install orchestra controller browsers
-        if: matrix.part == 'Light Orchestra'
-        run: |
-          npm ci --prefix src/toolchain/website
-          npx --prefix src/toolchain/website playwright install chromium webkit
-
       # Perception's renderer bounds every host command with `timeout` (its README prerequisites);
       # macOS ships none, so only coreutils' gtimeout goes on the path under that name.
       - name: timeout for Perception's canary
@@ -1656,8 +1632,7 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: osprey-packages
-      # The orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
-      - if: ${{ matrix.part == 'Perception' || matrix.part == 'Light Orchestra' }}
+      - if: ${{ matrix.part == 'Perception' }}
         uses: ./.github/actions/downstream
         with:
           name: perception
@@ -1667,17 +1642,6 @@ jobs:
           OSPREY_BIN: ${{ github.workspace }}/target/release/osprey
         run: ${{ matrix.run }}
 
-      - name: Orchestra controller screenshots and captured audio
-        if: ${{ always() && matrix.part == 'Light Orchestra' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: orchestra-integration
-          path: |
-            target/orchestra/*.png
-            target/orchestra/controller-audio.f32
-            target/orchestra/diagnostics/*.jsonl
-          if-no-files-found: error
-          retention-days: 7
 
   # ═══ STAGE 4 ════════════════════════════════════════════════════════════════
   # Thresholds are enforced HERE, against reports the test jobs produced. This

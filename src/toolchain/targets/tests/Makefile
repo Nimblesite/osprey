@@ -96,11 +96,6 @@ storage:
 tally:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/tally/test
 
-.PHONY: pocket-orchestra
-## pocket-orchestra: Shared ensemble session journeys: admission, touch ownership and expiry.
-pocket-orchestra:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/pocket_orchestra/test
-
 ## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
 workbench: build
 	for memory in gc arc; do \

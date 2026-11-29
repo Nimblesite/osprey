@@ -116,8 +116,8 @@ test('checks that are not make targets run too: static analysis, browsers, the e
   const android = find(/targets\/android\/tests inbox/)
   assert.ok(android?.command.includes('tally-headless') && android.command.includes(':app:lintDebug'), 'the emulator action script runs whole')
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
-  const orchestra = find(/pocket_orchestra\/test --memory=arc/)
-  assert.ok(orchestra?.command.includes('pocket-orchestra-headless'), 'a matrix row runs its whole script')
+  const canaries = find(/^make _runtime _runtime_macos\nmake _canaries OSPREY_PREBUILT=1$/)
+  assert.ok(canaries?.command.includes('make _canaries'), 'a matrix row runs its whole script')
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {
