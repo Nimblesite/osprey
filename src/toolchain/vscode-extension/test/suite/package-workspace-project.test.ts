@@ -50,12 +50,18 @@ const catalogReads = (registry: RealRegistry): number => registry.log().split("p
 async function openPackagesFromSidebar(folder: { name: string; uri: Uri }, panels: sinon.SinonSpy): Promise<WebviewPanel> {
   const browser = await connectEditorBrowser();
   try {
-    await commands.executeCommand("workbench.view.extension.ospreyDebug");
+    // A pane's title actions are display:none unless the pane is hovered or focused, and its toolbar
+    // re-renders while the views load: click the focused Modules pane's own button once its projects show.
+    await commands.executeCommand("osprey.moduleExplorer.focus");
     const selected = { label: folder.name, uri: folder.uri };
     sinon.stub(window, "showQuickPick").resolves(selected);
     const page = browser.contexts().flatMap(context => context.pages()).find(page => page.url().includes("workbench"));
     assert.ok(page, "real VS Code workbench page");
-    return await observeWorkspace(async () => { await page.getByRole("button", { name: "Manage Packages", exact: true }).first().click(); }, folder.uri, panels);
+    const modules = page.locator(".pane").filter({ has: page.locator(".pane-header", { hasText: "Modules" }) });
+    await modules.getByRole("treeitem", { name: new RegExp(`^${folder.name}(?:,| |$)`) }).waitFor();
+    const button = modules.locator(".pane-header").getByRole("button", { name: "Manage Packages", exact: true });
+    assert.strictEqual(await button.count(), 1, "the Modules pane carries exactly one Manage Packages action");
+    return await observeWorkspace(async () => { await button.click(); }, folder.uri, panels);
   } finally { await browser.close(); }
 }
 
