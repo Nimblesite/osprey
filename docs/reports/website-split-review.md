@@ -38,7 +38,7 @@ The pointer page (`osprey-native.md:11`) already claims "Its guides, the first-a
 | `src/docs/tutorials/ui-testing-by-label.md:1-34` | `@osprey/native` accessibility tree + `@osprey/uitest` watch page | **delete** — the Native site has `/docs/testing-and-accessibility/` and plays this film on its home page |
 | `src/docs/tutorials/swift-interop.md:1-61` | Swift interop watch page for Osprey Storage | **delete** / shrink. Its only language content is "exports become a C header" which is already in `/spec/0038-iostarget/` |
 
-Nuance to decide: the example **sources** (`examples/talon`, `examples/mobile`, `examples/macos`) are still in ospreylang. If they stay here, the Native site should link back to them; if they move, these pages must go with them. Either way ospreylang should not host the how-to.
+Decided: the Osprey Native apps (`examples/casting`, `agent`, `tally`, `storage`, `mobile` and Talon's `app`) moved to Osprey Native, which lays them back here for the canaries. Talon's server stays as the compiler's test fixture, and `examples/ios` and `examples/macos` stay because they demonstrate the compiler's own `--target=ios` and `--target=macos`.
 
 ### The Osprey Agent watch page — delete
 
