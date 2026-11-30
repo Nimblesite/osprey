@@ -34,13 +34,14 @@ for name in "$@"; do
     fi
     paths=()
     # A Windows checkout gives `paths` CRLF line ends: read them as LF.
-    while IFS= read -r path; do path=${path%$'\r'}; [ -n "$path" ] && paths+=("$path"); done < "$dir/paths"
+    # `|| [ -n "$path" ]` keeps a last line with no newline.
+    while IFS= read -r path || [ -n "$path" ]; do path=${path%$'\r'}; [ -n "$path" ] && paths+=("$path"); done < "$dir/paths"
     # A path ospreylang still tracks keeps ospreylang's copy, so either repository can merge a move
     # first: nothing tracked is ever overwritten, and the next ospreylang commit that drops it is laid.
     laid=()
     for path in "${paths[@]}"; do
         if [ -n "$(git -C "$root" ls-files -- "$path")" ]; then
-            echo "downstream: $path is still tracked by ospreylang; keeping its copy"
+            echo "downstream: $path is still tracked by ospreylang; keeping its copy" >&2
             continue
         fi
         rm -rf "${root:?}/${path:?}"

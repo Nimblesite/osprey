@@ -99,7 +99,7 @@ A named top-level function passed where an `extern fn` expects a function parame
 
 ## Raw TLS Sessions [FFI-TLS-CLIENT]
 
-The native HTTP archive holds a protocol-agnostic TLS client for libraries that speak their own wire format. It and the file server and render below are compiler builtins with C signatures the compiler fixes, so a package declares no raw `extern` and the registry can classify each one ([PACKAGE-CAPABILITY-CONFINEMENT]): the TLS session, `netLocalAddress` and the file server are network reach, refused by `--no-http` and on wasm32; the render spawns ffmpeg, so `--sandbox` refuses it. Bytes cross the boundary as lowercase hex text, two characters per byte, because an Osprey string cannot hold a NUL byte.
+The native HTTP archive holds a protocol-agnostic TLS client for libraries that speak their own wire format. It and the file server and render below are compiler builtins with C signatures the compiler fixes, so a package declares no raw `extern` and the registry can classify each one ([PACKAGE-CAPABILITY-CONFINEMENT]): the TLS session, `netLocalAddress` and the file server are network reach, refused by `--no-http`; the render spawns ffmpeg, so `--sandbox` refuses it; and `--no-fs` refuses the two that read a file, `fileServerStart` and `mediaRender`. Every native archive, desktop and mobile, carries them; wasm32 refuses all ten. Bytes cross the boundary as lowercase hex text, two characters per byte, because an Osprey string cannot hold a NUL byte.
 
 ```osprey
 fn tlsConnect(host: string, port: int, timeoutMs: int) -> int

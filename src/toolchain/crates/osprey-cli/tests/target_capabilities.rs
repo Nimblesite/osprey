@@ -136,10 +136,31 @@ fn a_continuation_rejection_explains_the_target_it_names() -> std::io::Result<()
     Ok(())
 }
 
+/// The Cast transport is in every native archive, so the casting app builds for its desktop and
+/// mobile hosts; only wasm32 refuses it, at the call's source line. [FFI-TLS-CLIENT]
+#[test]
+fn transport_builtins_build_natively_and_reject_on_wasm() -> std::io::Result<()> {
+    let source = "let address = netLocalAddress(\"127.0.0.1\", 9)\n\
+                  let session = tlsConnect(address, 8009, 100)\n\
+                  let port = fileServerStart(\"a.mp3\", \"audio/mpeg\", address)\n\
+                  let folder = mediaRender(\"a.mp3\")\n\
+                  print(\"${tlsRecvHex(session, 1, 10)} ${tlsSendHex(session, \"00\")} ${tlsStatus(session)} ${tlsClose(session)} ${fileServerStop(port)} ${mediaUnrender(folder)}\")\n";
+    for target in ["macos", "ios", "ios-sim", "android-arm64", "android-x64"] {
+        let ir = accepts(source, target)?;
+        for symbol in ["osprey_tls_connect", "osprey_file_server_start", "osprey_media_render", "osprey_net_local_address"] {
+            assert!(ir.contains(&format!("@{symbol}(")), "{target} never calls {symbol}");
+        }
+    }
+    for name in ["netLocalAddress", "tlsConnect", "fileServerStart", "mediaRender"] {
+        rejects(&format!("let aliased = {name}\n"), "wasm32", name)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn unsupported_runtime_builtins_reject_through_aliases() -> std::io::Result<()> {
     for target in RESTRICTED_TARGETS {
-        for name in ["httpGet", "websocketConnect", "spawnProcess", "tlsConnect", "fileServerStart", "mediaRender"] {
+        for name in ["httpGet", "websocketConnect", "spawnProcess"] {
             rejects(&format!("let aliased = {name}\n"), target, name)?;
         }
     }

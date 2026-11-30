@@ -98,14 +98,11 @@ pub(crate) const NETWORK_FNS: &[&str] = &[
     "fileServerStart",
     "fileServerStop",
 ];
-/// `mediaRender` runs ffmpeg, so it is process spawning.
-pub(crate) const PROCESS_FNS: &[&str] = &[
-    "spawnProcess",
-    "awaitProcess",
-    "cleanupProcess",
-    "mediaRender",
-    "mediaUnrender",
-];
+pub(crate) const PROCESS_FNS: &[&str] = &["spawnProcess", "awaitProcess", "cleanupProcess"];
+/// The visualiser render runs ffmpeg, so it is process spawning.
+pub(crate) const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
+/// The transport builtins that read a file: the file server and the render.
+const TRANSPORT_FILE_FNS: &[&str] = &["fileServerStart", "mediaRender"];
 
 /// Every policy violation in `program`, as ready-to-print messages. Empty means
 /// the program is allowed to compile under `policy`.
@@ -118,6 +115,8 @@ pub(crate) fn violations(program: &Program, policy: Policy) -> Vec<String> {
         (policy.websocket, WEBSOCKET_FNS, "--no-websocket"),
         (policy.fs, FS_FNS, "--no-fs"),
         (policy.process, PROCESS_FNS, "--sandbox"),
+        (policy.process, MEDIA_FNS, "--sandbox"),
+        (policy.fs, TRANSPORT_FILE_FNS, "--no-fs"),
     ];
     for (allowed, fns, flag) in gated {
         if *allowed {
@@ -267,9 +266,15 @@ mod tests {
             .any(|m| m.contains("spawnProcess") && m.contains("--sandbox")));
         let mut process_off = Policy::allow_all();
         process_off.process = false;
-        let messages = violations(&refs(PROCESS_FNS), process_off);
-        assert_eq!(messages.len(), PROCESS_FNS.len());
+        let messages = violations(&refs(MEDIA_FNS), process_off);
+        assert_eq!(messages.len(), MEDIA_FNS.len());
         assert!(messages.iter().any(|m| m == "security: `mediaRender` is disabled by --sandbox"));
+        // Serving or rendering a file reads it, so --no-fs refuses both too.
+        let mut fs_off = Policy::allow_all();
+        fs_off.fs = false;
+        let fs = violations(&refs(&["fileServerStart", "mediaRender", "tlsConnect"]), fs_off);
+        assert_eq!(fs.len(), 2, "{fs:?}");
+        assert!(fs.iter().all(|m| m.ends_with("is disabled by --no-fs") && !m.contains("tlsConnect")));
     }
 
     #[test]

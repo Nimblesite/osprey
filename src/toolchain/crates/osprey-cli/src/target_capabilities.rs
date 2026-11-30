@@ -101,10 +101,14 @@ fn builtin_feature(target: &str, name: &str) -> Option<&'static str> {
     if target == "python" && FIBER_FNS.contains(&name) {
         return Some("fiber concurrency");
     }
+    // The Cast transport links into every native archive, desktop and mobile; only targets with no
+    // C runtime underneath refuse it [FFI-TLS-CLIENT].
+    if crate::sandbox::NETWORK_FNS.contains(&name) || crate::sandbox::MEDIA_FNS.contains(&name) {
+        return matches!(target, "wasm32" | "python").then_some("TLS, file serving and media render");
+    }
     let groups = [
         (crate::sandbox::HTTP_FNS, "HTTP"),
         (crate::sandbox::WEBSOCKET_FNS, "WebSocket"),
-        (crate::sandbox::NETWORK_FNS, "TLS and file serving"),
         (crate::sandbox::PROCESS_FNS, "process spawning"),
     ];
     groups
