@@ -71,7 +71,7 @@ Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey 
 - **Modules view:** every project in the workspace, named by its package (or its folder) with its summary beside it and its manifest on hover. Expand one for its namespaces, modules and members from the compiler, its source files and its dependencies with what verification found. The title bar sorts (alphabetical, source order, kind) and filters by name.
 - **Hunt for bugs:** KLEE searches for inputs that break your program and marks them in the source. [Details](https://www.ospreylang.dev/docs/hunt/).
 - **Osprey Midnight theme:** the editor, the Settings editor and your code in the colours of [ospreylang.dev](https://www.ospreylang.dev/). Pick it under **Preferences: Color Theme**.
-- **Packages:** add and remove packages from the Command Palette. Until the hosted registry launches, they come from an unverified local one. [Walkthrough](https://packages.ospreylang.dev/).
+- **Packages:** add and remove packages from the Command Palette. By default they come from an unverified registry on your machine; `osprey.packages.registry` picks another. [Osprey Packages](https://packages.ospreylang.dev/).
 
 ## Requirements
 
