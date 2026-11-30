@@ -52,11 +52,9 @@ proving both flavors print the same bytes.
 - **[`macos/`](macos/README.md)** — a SwiftUI storage browser for the Mac and iPhone on the same C boundary: Osprey owns the screens, Swift draws them and measures the disk.
 - **[Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md)** (Osprey Native) — the same reactive issue inbox on iOS and Android, with Osprey modules defining the native screen tree, state, SQLite persistence, GitHub requests, and triage workflows.
 
-## Native mobile application
+## Mobile targets
 
-[Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) has been exercised on a physical iPhone 16 and an Android ARM64 emulator. Its Osprey modules own the application UI and behavior; SwiftUI and Android hosts render the UI tree and execute platform commands. The [screenshots and run instructions](mobile/README.md) include issue details, local notes, priorities, and SQLite cache recovery.
-
-See the [iOS target](../../../docs/specs/platforms/0038-iOSTarget.md), [Android target](../../../docs/specs/platforms/0039-AndroidTarget.md), and [shared application boundary](../../../docs/specs/applications/0040-ReactiveMobileApplications.md). WebAssembly and mobile C ABI targets reject unsupported capabilities, including resumable effects, during compilation.
+The compiler builds for iPhone and Android: see the [iOS target](../../../docs/specs/platforms/0038-iOSTarget.md), the [Android target](../../../docs/specs/platforms/0039-AndroidTarget.md) and the [shared application boundary](../../../docs/specs/applications/0040-ReactiveMobileApplications.md). WebAssembly and the mobile C ABI targets reject unsupported capabilities, including resumable effects, at compile time. Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) is a full app on both.
 
 ## Paired flavor tests (`../tests/flavors/`)
 
