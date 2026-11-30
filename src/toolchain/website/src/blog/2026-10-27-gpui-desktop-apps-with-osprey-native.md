@@ -88,13 +88,4 @@ The GPUI host is something else. Your application is ordinary CPU code that retu
 
 ## Try it
 
-From a checkout of the repository, on an Apple silicon Mac with Rust installed:
-
-```bash
-make -C src/toolchain/targets/macos flock      # the herding game
-make -C src/toolchain/targets/macos painting   # the painting port
-make -C src/toolchain/benchmarks painting-compare    # captures the port and the Rust original and diffs them
-make _gpui-test                                # the Osprey suites, the host's tests and clippy, and both smoke runs
-```
-
-Linux and Windows are next. GPUI already runs on both, so the work is Osprey library targets for them and CI that runs the same smoke tests there. The plan, with its measured numbers, is [plan 0037](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/0037-osprey-native.md). The host's contract is [spec 0046](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/0046-GpuiDesktopHost.md).
+Osprey Native now lives in its own repository, and its desktop hosts have moved on from GPUI. The current guides and host list are on the [Osprey Native website](https://ospreynative.dev/docs/hosts/).

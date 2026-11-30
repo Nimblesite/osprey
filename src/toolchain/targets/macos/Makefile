@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank casting examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
+.PHONY: agent bank examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
 
 ## agent: Open Osprey Agent, the coding agent on @osprey/native, on the SwiftUI host. PROJECT names the
 ##        folder it works in; the key comes from DEEPSEEKKEY in the repository's .env.
@@ -26,12 +26,6 @@ bank:
 ##        SwiftUI window. Its look is decided in Osprey; the host holds no style. [NATIVE-SHM-VIEW]
 tally:
 	$(MAKE) -C $(ROOT) _tally-swift
-
-## casting: Open the casting player: pick a file or stream and cast it to a TV
-##          found on the network, with the HLS visualiser. [CAST-DESIGN-NATIVE]
-casting: _runtime_macos _runtime
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/casting/run.sh
 
 ## examples: Build the Mac runtime, the compiler and every macOS example: the storage app and the
 ##           three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon

@@ -7,21 +7,13 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting casting-build inbox tally
+.PHONY: bank inbox tally
 
 ## bank: Build Talon Bank, the same Osprey Native app as the web and iOS, and open it on the Android device
 ##       named by OSPREY_ANDROID_SERIAL. Start its API first (`make -C src/toolchain/targets/web bank`); the
 ##       device reaches it on this machine through `adb reverse`.
 bank:
 	$(BANK_ANDROID) bash src/toolchain/hosts/android/run.sh
-
-## casting: Build and open casting on the Android device named by OSPREY_ANDROID_SERIAL.
-casting:
-	bash src/osprey/examples/casting/android/run.sh
-
-## casting-build: Build the casting APK: the shared GPUI host, for ARM64 unless a target is named.
-casting-build:
-	bash src/osprey/examples/casting/android/build.sh
 
 ## inbox: Build the inbox app for Android.
 inbox: _android-inbox

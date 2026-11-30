@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank bank-app casting cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
+.PHONY: agent bank bank-app cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
 
 ## agent: Osprey Agent's turn logic and its real update path, with scripted completions.
 agent: _runtime
@@ -33,25 +33,6 @@ cms: build _runtime_wasm
 cleanarch: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) _test_cleanarch
-
-## casting: The casting player, driven by accessible label. [UI-MACHINE-TEST]
-casting:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/casting/test
-
-## casting-mobile-build: Cross-compile the casting C ABI; TARGET selects ios, ios-sim, android-arm64 or android-x64.
-.PHONY: casting-mobile-build
-casting-mobile-build:
-	bash $(ROOT)/src/osprey/examples/casting/mobile-build.sh $(or $(TARGET),ios-sim)
-
-## casting-mobile-tools: The unfinished mobile apps' tool regressions, which CI does not run.
-.PHONY: casting-mobile-tools
-casting-mobile-tools:
-	python3 $(ROOT)/src/osprey/examples/casting/test_mobile_tools.py
-
-## casting-mobile-transport: Exercise the native Cast TLS transport against a real loopback receiver.
-.PHONY: casting-mobile-transport
-casting-mobile-transport:
-	bash $(ROOT)/src/osprey/examples/casting/mobile-transport-test.sh $(or $(PLATFORM),ios)
 
 ## inbox: The shared mobile inbox domain and its build tools.
 inbox: _runtime

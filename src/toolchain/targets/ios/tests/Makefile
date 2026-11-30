@@ -7,24 +7,12 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: apps bank casting casting-headless casting-update corpus examples inbox tally tally-headless
+.PHONY: apps bank corpus examples inbox tally tally-headless
 
 ## bank: Talon Bank's journey (app/self-test.json, the file every host plays) in the iPhone simulator against a
 ##       fresh backend, each shot compared with app/goldens/ios. The backend runs natively, so it links the runtime.
 bank: _runtime
 	$(BANK_LEDGER) env $(BANK_IOS) bash src/toolchain/hosts/swift/ios.sh ios-sim --journey
-
-## casting: Run the casting player's native UI journey with the simulator visible.
-casting:
-	OSPREY_SIMULATOR_VISIBLE=1 bash src/osprey/examples/casting/ios/test.sh
-
-## casting-headless: Run the same casting UI journey and screenshot capture without opening a viewer.
-casting-headless:
-	OSPREY_SIMULATOR_VISIBLE=0 bash src/osprey/examples/casting/ios/test.sh
-
-## casting-update: Run native casting journeys and rewrite screenshot goldens for visual review.
-casting-update:
-	OSPREY_UPDATE_GOLDENS=1 $(MAKE) -f src/toolchain/targets/ios/tests/Makefile casting
 
 ## examples: Validate C ABI calls, language goldens and the SwiftUI simulator app: corpus and apps together.
 examples: _ios-examples

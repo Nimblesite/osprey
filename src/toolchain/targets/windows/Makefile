@@ -5,7 +5,7 @@
 ROOT ?= ../../../..
 APP_PS1 ?= pwsh -NoProfile -File $(ROOT)/src/toolchain/hosts/winui/app.ps1
 
-.PHONY: agent bank storage graphics signal-flow probe casting tally
+.PHONY: agent bank storage graphics signal-flow probe tally
 
 ## graphics: Build the Direct3D 12 graphics host and run the animated GPU demo from the MSYS2 UCRT64
 ##           shell. The Osprey sources are the same files macOS draws through Metal; SCENE=kali|opal|character
@@ -31,11 +31,6 @@ signal-flow:
 ## probe: Open the hosts' probe application (counter, note, load) in its sandbox.
 probe:
 	$(APP_PS1) -App probe
-
-## casting: Open the casting player in its sandbox: it finds Cast devices on the private network
-##          with its DnsServiceBrowse helper and plays an MP3 on one. Needs MSYS2's OpenSSL.
-casting:
-	$(APP_PS1) -App casting
 
 ## bank: Open Talon Bank, the same Osprey Native app as the web, Android and iPhone, in its sandbox. Start its
 ##       API first (`make -C src/toolchain/targets/web bank`); the package is exempted to reach this machine.

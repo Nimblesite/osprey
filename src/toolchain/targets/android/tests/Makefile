@@ -7,24 +7,12 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting casting-headless casting-update inbox tally tally-headless
+.PHONY: bank inbox tally tally-headless
 
 ## bank: Talon Bank on the selected Android device: the host opens it with no person present, requires a
 ##       first frame and presses its first control. Its rules are tested host-free by `tests bank-app`.
 bank:
 	$(BANK_ANDROID) bash src/toolchain/hosts/android/run.sh --view-check
-
-## casting: Build and run native casting journeys on the selected emulator/device, recording screenshots.
-casting:
-	bash src/osprey/examples/casting/android/run.sh
-	python3 src/osprey/examples/casting/mobile_test.py android
-
-## casting-headless: Run those native journeys on a headless emulator selected by OSPREY_ANDROID_SERIAL.
-casting-headless: casting
-
-## casting-update: Run native casting journeys and rewrite screenshot goldens for visual review.
-casting-update:
-	OSPREY_UPDATE_GOLDENS=1 $(MAKE) -f src/toolchain/targets/android/tests/Makefile casting
 
 ## inbox: The Android goldens, tools and smoke run for the inbox app.
 # The goldens need the runtime archives the build makes, so they are ordered by a recipe line rather

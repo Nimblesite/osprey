@@ -66,7 +66,7 @@ Blog posts are dated records, so the default is to leave them, but three are pro
 | `src/blog/2026-11-01-accessibility-tree-ai-agents-ui-testing.md:1-104` | Full write-up of `@osprey/native`'s accessibility tree, GPUI host AccessKit mapping, "What is not done yet" | **shrink to a pointer**: this is the long-form version of the Native site's "Accessibilitymaxxing" post and `/docs/testing-and-accessibility/`. Replace body with a 3-sentence summary and those two links |
 | `src/blog/2026-11-01-chromecast-from-mac-to-tv.md:7` | tags `osprey-native`, `gpui` | **keep** (effects/Chromecast content that only mentions the host) |
 | `src/blog/2026-11-03-osprey-agent-and-pydantic-ai-port.md:41` | "Its interface is drawn by Osprey Native (/docs/osprey-native/)" | **keep** (Python-flavor port content that mentions the product) |
-| `src/docs/tutorials/chromecast-from-mac.md:26-27` | `make -C src/toolchain/targets/macos casting` | **keep** (effects tutorial; target exists at HEAD) |
+| `src/docs/tutorials/chromecast-from-mac.md:26-27` | `make -C src/toolchain/targets/macos casting` | **removed**: casting moved to Osprey Native; the tutorial runs its tests from a Native checkout |
 
 ### Pages that only mention Native — keep
 

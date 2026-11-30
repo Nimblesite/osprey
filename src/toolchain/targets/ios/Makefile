@@ -7,20 +7,12 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting casting-build examples inbox tally
+.PHONY: bank examples inbox tally
 
 ## bank: Build Talon Bank, the same Osprey Native app as the web and Android, and open it in the iPhone
 ##       simulator. Start its API first (`make -C src/toolchain/targets/web bank`).
 bank:
 	$(BANK_IOS) bash src/toolchain/hosts/swift/ios.sh ios-sim --launch
-
-## casting: Build and open the casting player in an iPhone simulator.
-casting:
-	bash src/osprey/examples/casting/ios/run.sh
-
-## casting-build: Build the unsigned iPhone app; TARGET=ios-sim builds for the simulator.
-casting-build:
-	bash src/osprey/examples/casting/ios/build.sh $(or $(TARGET),ios)
 
 ## examples: Build the iPhone and simulator libraries and SwiftUI example apps.
 ##           Requires macOS, Xcode and both iOS SDKs. Device output is unsigned.
