@@ -29,7 +29,7 @@ A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentati
 | `# osprey: flavor=python` marker | Python flavor |
 | `--flavor python` CLI flag | Python flavor |
 
-Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/python/flavor.md). The [mobile application](mobile/README.md) combines a Default C ABI entry file with shared ML modules.
+Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/python/flavor.md). Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) combines a Default C ABI entry file with shared ML modules.
 
 The differential harness ([`../../toolchain/crates/run_test_corpus.sh`](../../toolchain/crates/run_test_corpus.sh))
 discovers programs additively across both flavors. A `.osp`/`.ospml` twin that
