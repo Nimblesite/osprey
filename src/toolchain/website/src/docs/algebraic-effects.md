@@ -450,8 +450,8 @@ Write the lock after the search finishes, or mark an operation `replayable` when
 
 ## Where effects are used
 
-- [Talon Bank](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/talon) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
-- [Issue Inbox](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
+- [Talon Bank](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
+- [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
 [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

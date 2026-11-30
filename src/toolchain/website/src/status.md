@@ -26,7 +26,7 @@ Start with the [practical guide](/docs/effects/). The Default and ML flavors sup
 
 Value handlers and static interpretation have native, WebAssembly and mobile paths. Multi-shot (`many`) handlers run on native and WebAssembly with identical output: the compiler turns the code after each request into an ordinary closure, so no target needs stack switching for them. A `once` control handler outside a `many` region requires the native target. Open `!e` annotations have a closed-program prototype; independently quantified effect rows in function types, owned escaping continuations and `abort` unwinding remain unfinished. [Plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) records the evidence and remaining work.
 
-The [banking](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/talon) and [mobile](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile) examples use these handlers at their application boundaries.
+The [banking](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) and [mobile](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) examples use these handlers at their application boundaries.
 
 ## Releases
 
@@ -72,7 +72,7 @@ are compiled and compared with checked-in expected output.
 
 The compiler rejects unsupported target operations during `--check`, `--llvm`, and compilation. The iOS, macOS and Android archive targets reject `resume` and unavailable built-in process, HTTP, and WebSocket operations. Their hosts provide platform networking through the C boundary. The `macos` archive target is separate from an ordinary native macOS executable; its [Swift host contract](/spec/0038-iostarget/#mac-host-ios-macos-host) applies. WebAssembly also rejects fibers, terminal control, and arbitrary C imports; approved browser imports and supported host filesystem operations remain available.
 
-[Issue Inbox](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile) demonstrates the same Osprey project on iOS and Android, including ML modules and a small Default-flavor C entry point. Its screenshots come from actual simulator/emulator runs. Earlier builds were verified on a physical iPhone and through the shared C ABI on both Android ABIs. Those platform runs predate the callable handler migration; current checks cover shared domain behavior, LLVM/ABI generation, and native C entrypoints on Linux. Simulator, emulator, device, and hosted CI execution must be refreshed for the migrated sources; see the [validation record](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/mobile/README.md#validation).
+[Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) demonstrates the same Osprey project on iOS and Android, including ML modules and a small Default-flavor C entry point. Its screenshots come from actual simulator/emulator runs. Earlier builds were verified on a physical iPhone and through the shared C ABI on both Android ABIs. Those platform runs predate the callable handler migration; current checks cover shared domain behavior, LLVM/ABI generation, and native C entrypoints on Linux. Simulator, emulator, device, and hosted CI execution must be refreshed for the migrated sources; see the [validation record](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md#validation).
 
 ## Source compatibility
 

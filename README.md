@@ -126,7 +126,7 @@ Run these from the repository root. The compiler is written to `target/release/o
 - **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
 - **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
 
-[Talon Bank](src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
+[Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 
