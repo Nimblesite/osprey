@@ -116,20 +116,18 @@ make ci
 
 Run these from the repository root. The compiler is written to `target/release/osprey`. The root Makefile defines every public target; their configuration and private steps live in `scripts/make/`.
 
-[Hunt](src/toolchain/website/src/docs/hunt.md) explores symbolic inputs with KLEE: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds input `"9"` and reproduces the demo's deliberately planted C abort. Open the printed HTML report; exit status 1 is expected.
+[Hunt](src/toolchain/website/src/docs/hunt.md) finds inputs that crash a program: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds the input `"9"`, which triggers the demo's deliberate crash. Exit status 1 is expected; open the printed HTML report.
 
-## Language and applications
+## Language
 
-- **Effects:** typed requests, reusable value handlers, native single-shot control operations and static interpretation. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
-- **Types:** inference, algebraic data types, exhaustive matching and explicit `Result` failures.
-- **Any syntax, one language:** every flavor's concrete syntax tree lowers into one canonical AST, so types, effects and project modules are shared. Default braces (`.osp`), ML layout (`.ospml`) and the [Python flavor](https://www.ospreylang.dev/docs/python/flavor/) (`.py`, Osprey that looks like Python) ship today and mix in one project.
-- **Arithmetic:** integer faults require an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
-- **Native concurrency and memory:** isolated fibers; tracing GC by default, or reference counting with `--memory=arc`. Use `--memory=ownership` for compile-time ownership checking.
+- **Effects:** a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
+- **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
+- **Four flavors, one language:** Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/python/flavor/) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/typescript/flavor/) (`.ts`) share one compiler, type system and effects, and mix in one project.
+- **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
+- **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
 
-GC is the native default to avoid ARC's per-ownership-change reference-count work, at the cost of deferred reclamation and collection pauses. Choose ARC for prompt reclamation, Windows or allocating fibers; neither backend is universally faster. See [memory choices and limits](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
+[Talon Bank](src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
 
-[Talon Bank](src/osprey/examples/talon/README.md) shares web and mobile application logic; [Issue Inbox](src/osprey/examples/mobile/README.md) shares iOS and Android state, UI descriptions and platform commands. Native hosts execute mobile SQL and HTTP commands and return completion events. [GPT-2](src/osprey/examples/llms/gpt2/README.md) uses two static tensor handlers for host lists and the GPU surface.
-
-Multi-shot (`many`) continuations run on every target, WebAssembly included, with identical output. A `once` control continuation outside a `many` region requires native execution; WebAssembly and mobile reject that capability by name, and support value handlers, static discharge and `many` regions. Full scoped effect rows and owned escaping continuations remain unfinished. See [feature status](src/toolchain/website/src/status.md), [specifications](docs/specs/README.md) and [active plans](docs/plans/) for the precise limits.
+[Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 
 MIT licensed. See [LICENSE](LICENSE) and the [release process](docs/RELEASING.md).
