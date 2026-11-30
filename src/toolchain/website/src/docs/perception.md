@@ -12,4 +12,10 @@ Perception and `@osprey/synth` live in their own repository. Their guides, downl
 
 **[Go to the Perception website →](https://nimblesite.github.io/perception/)**
 
+These films come from the Perception repository; its website has the guides behind them.
+
+{% videoPlayer "prism-daw", true %}
+
+{% videoPlayer "light-orchestra", true %}
+
 The source is at [Nimblesite/perception](https://github.com/Nimblesite/perception).

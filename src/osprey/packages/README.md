@@ -1,10 +1,10 @@
 # Packages
 
-All package infrastructure and libraries live here. [manager/](manager/README.md) contains the package client, registry server, resolver and their tests. The sibling library directories use the same manifests, publishing, installation and coverage rules across Default, ML and Python flavor. Porting a Python project's API does not create a separate kind of package.
+Osprey's libraries live here. The package client, registry and resolver live in [Osprey Packages](https://nimblesite.github.io/osprey-packages/), the `native` framework in [Osprey Native](https://nimblesite.github.io/osprey-native/) and `synth` in [Perception](https://nimblesite.github.io/perception/). The library directories use the same manifests, publishing, installation and coverage rules across Default, ML and Python flavor. Porting a Python project's API does not create a separate kind of package.
 
 ## Mathematical sources
 
-The [synth package](synth/README.md) implements its DSP formulas in native Osprey. Its proof suite extracts definitions from the shipped source. The [math](math/README.md) and [micrograd](micrograd/src/Libm.lean) packages use Lean sources. For those packages the toolchain generates Osprey modules under `.osprey/math/`, and the coverage gate counts them as package code. [Math to code](../../../docs/specs/tooling/MathToCode.md) describes that workflow.
+The [math](math/README.md) and [micrograd](micrograd/src/Libm.lean) packages use Lean sources. For those packages the toolchain generates Osprey modules under `.osprey/math/`, and the coverage gate counts them as package code. [Math to code](../../../docs/specs/tooling/MathToCode.md) describes that workflow.
 
 ## Licensing and provenance audit
 
@@ -22,7 +22,7 @@ Each package's `NOTICE.md` acknowledges the original repositories and comparison
 | [math](math/NOTICE.md) | Mathlib definitions at commit `1ccd71f8`, restated over `Float` | The restated definitions in `src/*.lean`, each quoting its Mathlib source line, under Apache-2.0 |
 | [micrograd](micrograd/NOTICE.md) | Andrej Karpathy, micrograd 0.1.0 and nn-zero-to-hero | None identified; MIT Osprey implementation |
 | [native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/NOTICE.md) | Original Osprey framework | MIT |
-| [synth](synth/NOTICE.md) | Original Osprey synthesis library extracted from Prism | MIT |
+| [synth](https://github.com/Nimblesite/perception/blob/main/src/synth/NOTICE.md) | Original Osprey synthesis library extracted from Prism | MIT |
 | [signal_flow](signal_flow/NOTICE.md) | Original Osprey signal-flow editor and designs | MIT |
 | [numpy](numpy/NOTICE.md) | NumPy 2.5.4 | None identified; MIT Osprey implementation |
 | [pydantic_ai](pydantic_ai/NOTICE.md) | Pydantic Services Inc., pydantic-ai 2.46.0 | None identified; MIT Osprey implementation |
@@ -63,15 +63,8 @@ A second review on 25 October 2026 freshly retrieved and verified all 80 referen
 
 ## Package distribution and checks
 
-The publisher retains root `LICENSE`, `COPYING`, `NOTICE`, `AUTHORS` and `THIRD_PARTY_NOTICES` files, including `.txt`/`.md` forms, and a `LICENSES/` directory when one is present. It does not infer upstream dependencies or add license texts from a package's name. Legal files participate in `SourceDigest`, survive fetch/install, and tampering invalidates a bundle. Applications distributing compiled code that contains the specifically identified reused material must supply its applicable documents; compiling does not embed them automatically.
+The publisher keeps each package's legal files with its source; [Osprey Packages](https://nimblesite.github.io/osprey-packages/) documents and tests that.
 
 Run `node scripts/packages/verify-package-licenses.mjs` from the repository root. It checks Nimblesite's MIT grant, the reviewed metadata, evidence for retained material and only the modification/data notices required for that material. It rejects unreviewed license files. This also runs under `make lint` and `make ci`.
-
-Regression cases in [publish_tests.osp](manager/cli/tests/src/publish_tests.osp) and [fetch_tests.osp](manager/cli/tests/src/fetch_tests.osp) check legal-file retention and rejection of altered attribution. Filters are exact test names; each command must execute one passing case:
-
-```sh
-target/release/osprey test src/osprey/packages/manager/cli/tests --filter "publish: licenses survive publication"
-target/release/osprey test src/osprey/packages/manager/cli/tests --filter "fetch: licenses and attribution are preserved"
-```
 
 `node --test scripts/packages/test-package-licenses.mjs` checks the reviewed bundles, required original attribution, unnecessary upstream license copies and the distinction between libraries and manager tooling; expect five passing tests.

@@ -17,7 +17,7 @@ target/release/osprey src/osprey/packages/vscode/tests --run --quiet
 python3 scripts/packages/package_coverage.py --collect --package vscode
 ```
 
-Expect five passing cases and 100% own-source line coverage. [Tests](tests/main.ospml) cover resource scopes, subprocess input and bounds, and invalid requests. [The package-manager application](../manager/web/editor/) is the first consumer. `OSPREY_TEST_GREP='package workspace|compiled SDK renderer E2E' npm test --prefix src/toolchain/vscode-extension` exercises its actual VS Code/WASM host.
+Expect five passing cases and 100% own-source line coverage. [Tests](tests/main.ospml) cover resource scopes, subprocess input and bounds, and invalid requests. [The package-manager application](https://github.com/Nimblesite/osprey-packages/tree/main/src/manager/web/editor) is the first consumer. `OSPREY_TEST_GREP='package workspace|compiled SDK renderer E2E' npm test --prefix src/toolchain/vscode-extension` exercises its actual VS Code/WASM host.
 
 ## Origin and license
 

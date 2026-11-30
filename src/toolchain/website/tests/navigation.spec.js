@@ -2,7 +2,7 @@
 // page's own headings, independent desktop scrolling and the mobile menu.
 const { test, expect } = require("@playwright/test");
 
-const DOC_SECTIONS = ["Start here", "Python", "TypeScript", "Tutorials", "Proofs", "Build applications", "Perception", "Packages", "Language", "Reference"];
+const DOC_SECTIONS = ["Start here", "Python", "TypeScript", "Tutorials", "Proofs", "Build applications", "Built with Osprey", "Language", "Reference"];
 
 test.describe("documentation sub-page navigation", () => {
   test("groups subpages and identifies the current desktop page", async ({ page }) => {
@@ -55,13 +55,14 @@ test.describe("documentation sub-page navigation", () => {
     await expect(page.locator("footer").getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("href", "/docs/contributing/");
   });
 
-  // Perception and Osprey Packages live in their own repositories ([REPO-SPLIT]): each keeps one
-  // short page here that points to its own website, with no other page or watch page left behind.
-  for (const [url, section, name, site, gone] of [
-    ["/docs/perception/", "Perception", "Perception", "https://nimblesite.github.io/perception/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"]],
-    ["/docs/package-manager/", "Packages", "Osprey Packages", "https://nimblesite.github.io/osprey-packages/", ["/docs/packages-in-vscode/"]],
+  // Osprey Native, Osprey Packages and Perception live in their own repositories ([REPO-SPLIT]): each
+  // keeps one short page here that points to its own website and plays one or two of its films.
+  for (const [url, section, name, site, gone, films] of [
+    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://nimblesite.github.io/osprey-native/", [], ["agent-native"]],
+    ["/docs/perception/", "Built with Osprey", "Perception", "https://nimblesite.github.io/perception/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
+    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://nimblesite.github.io/osprey-packages/", ["/docs/packages-in-vscode/"], ["package-manager"]],
   ]) {
-    test(`${name} is one page that points to its own website`, async ({ page }) => {
+    test(`${name} is one page that points to its own website and plays its own films`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(url);
       const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: section });
@@ -69,7 +70,15 @@ test.describe("documentation sub-page navigation", () => {
       await expect(page.locator("h1")).toContainText(name);
       await expect(page.locator(`.prose a[href="${site}"]`).first()).toBeVisible();
       await expect(page.locator(".prose h2")).toHaveCount(0);
-      await expect(page.locator(".prose img, .prose video")).toHaveCount(0);
+      // Each product's films come from its own repository; this page embeds them without watch-page markup.
+      await expect(page.locator(".prose figure.video")).toHaveCount(films.length);
+      for (const film of films) {
+        const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
+        await expect(player).toBeVisible();
+        const src = await player.locator("source").first().getAttribute("src");
+        expect((await page.request.get(src)).status(), src).toBe(200);
+      }
+      await expect(page.locator('.prose img, script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
       for (const old of gone) {
         await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
         expect((await page.request.get(old)).status(), old).toBe(404);
@@ -127,7 +136,7 @@ test.describe("documentation sub-page navigation", () => {
     const functions = navigation.getByRole("link", { name: "Functions", exact: true });
     await expect(functions).toBeVisible();
     await expect(functions).toHaveAttribute("aria-current", "location");
-    await navigation.locator("summary", { hasText: "Packages" }).click();
+    await navigation.locator("summary", { hasText: "Built with Osprey" }).click();
     await navigation.getByRole("link", { name: "Osprey Packages", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/package-manager\/$/);
     await context.close();
@@ -223,16 +232,20 @@ for (const [width, height, panel] of [[1440, 900, ".docs-nav-desktop"], [390, 84
   });
 }
 
-test("the docs index shows the Prism DAW under Build applications, not under proofs", async ({ page }) => {
+test("the docs index sends each split product to its own page and website [REPO-SPLIT]", async ({ page }) => {
   await page.goto("/docs/");
-  const section = (img) => img.evaluate((el) => {
-    let node = el.closest("figure") || el;
-    while (node && node.tagName !== "H2") node = node.previousElementSibling || node.parentElement;
-    return node && node.textContent.trim();
-  });
-  const prism = page.locator('article img[src*="prism-mix-bus"]');
-  await expect(prism).toHaveCount(1);
-  expect(await section(prism)).toBe("Build applications");
+  const built = page.locator("article h2", { hasText: "Built with Osprey" });
+  await expect(built).toHaveCount(1);
+  const links = page.locator('xpath=//article//h2[normalize-space()="Built with Osprey"]/following-sibling::ul[1]/li/strong/a');
+  await expect(links).toHaveText(["Osprey Native", "Osprey Packages", "Perception"]);
+  for (const [name, path] of [["Osprey Native", "/docs/osprey-native/"], ["Osprey Packages", "/docs/package-manager/"], ["Perception", "/docs/perception/"]]) {
+    await expect(links.filter({ hasText: name })).toHaveAttribute("href", path);
+  }
+  await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
+  const footer = page.locator("footer");
+  for (const [name, site] of [["Osprey Native", "osprey-native"], ["Osprey Packages", "osprey-packages"], ["Perception", "perception"]]) {
+    await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", `https://nimblesite.github.io/${site}/`);
+  }
 });
 
 // [WEBSITE-ASSET-VERSIONS] On 2026-11-06 iPhone Safari lost the documentation

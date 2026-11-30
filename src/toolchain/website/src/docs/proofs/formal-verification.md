@@ -101,9 +101,9 @@ Researchers have shown before that memory handling can be proved: John Reynolds 
 
 ## Audio synthesis: proved today
 
-Audio is where Osprey's proofs have gone furthest. [Perception](/docs/perception/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships: the equal-power pan law, mixing, the FFT, overlap-add slicing and antialiased waveshaping. Lean must also reject a deliberately broken copy of each. The worked examples and the full list of proofs are on the [Perception website](https://nimblesite.github.io/perception/).
+Audio is where Osprey's proofs have gone furthest. [Perception](https://nimblesite.github.io/perception/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships, and Lean must reject a deliberately broken copy of each. Its proofs, worked examples and source live on the [Perception website](https://nimblesite.github.io/perception/).
 
-{{ capture("/assets/images/native/prism-mix-bus.webp", "Perception Mix page: tracks routed to group buses, a kick-keyed compressor, the Space reverb and Master", "Perception's Mix page. Mixing tracks together and the pan law are both proved against the Osprey source that runs here.", 1400, 914) }}
+{% videoPlayer "prism-daw", true %}
 
 ## Where it is going: the whole compiler and runtime
 
@@ -141,7 +141,7 @@ The same checkers are now used at the frontier of mathematics. OpenAI published 
 | Ownership rules | [OwnershipLedger.lean](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean), [ownership-ledger.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-ledger.sh) |
 | Proofs about compiled code | [OwnershipLowering.lean.in](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/benchmarks/proof/tools/OwnershipLowering.lean.in), [ownership-lowering.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ownership-lowering.sh) |
 | IR to Lean | [@osprey/xdsl](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/xdsl/src), [ir_lean](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/proof/ir_lean/src), [LlvmSubset](https://github.com/Nimblesite/osprey/tree/main/src/toolchain/benchmarks/proof/tools/LlvmSubset), [ir-lean.sh](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/ir-lean.sh) |
-| Audio proofs | [synth_proof.rs](https://github.com/Nimblesite/perception/blob/main/src/toolchain/crates/osprey-syntax/examples/synth_proof.rs), [Synthesis.lean](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/Synthesis.lean), [ProductionSpectral.lean.in](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in), [ProductionWaveshaper.lean.in](https://github.com/Nimblesite/perception/blob/main/src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in), [production-fft.sh](https://github.com/Nimblesite/perception/blob/main/scripts/proof/production-fft.sh) |
+| Audio proofs | [Perception repository](https://github.com/Nimblesite/perception) |
 
 To run the proofs yourself, use `make _test_ownership_proof` and `make _test_fiber_proofs`.
 

@@ -398,28 +398,6 @@
     ],
     "durationSeconds": 401.684
   },
-  "rust-ui-framework-without-rust": {
-    "name": "GPUI apps in Osprey: a Rust UI framework without writing Rust",
-    "description": "A five-minute tutorial. GPUI's own painting example ported to Osprey, file by file: the two-function boundary the Rust host calls, the store, the drawing rules and the view. Then its tests and headless self-test with no window, and an edit to the dash pattern that one test catches.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-rust-ui-framework-without-rust.mp4",
-    "poster": "/assets/videos/osprey-rust-ui-framework-without-rust-poster.jpg",
-    "posterAlt": "Title card with the Osprey bird and the words A Rust UI framework, no Rust",
-    "captions": "/assets/videos/osprey-rust-ui-framework-without-rust.en.vtt",
-    "chapters": "/assets/videos/osprey-rust-ui-framework-without-rust.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-11-01T13:40:00+11:00",
-    "tags": [
-      "Osprey",
-      "GPUI",
-      "Rust",
-      "UI framework",
-      "state machines",
-      "Osprey Native"
-    ],
-    "durationSeconds": 316.139
-  },
   "agent-native": {
     "name": "Osprey Agent: a native coding agent in action",
     "description": "Watch the real macOS SwiftUI agent, recorded live: it runs failing calculator tests, fixes the code, verifies the fix and shows the corrected code, with native controls and AOT Osprey application logic.",

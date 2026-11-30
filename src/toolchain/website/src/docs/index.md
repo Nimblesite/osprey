@@ -35,10 +35,10 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 - **[Proof Workbench](/docs/proof-workbench/)** — write an argument and watch its hypotheses and goals.
 - **[Mathlib port progress](/docs/mathlib-port/)** — which imports check today, and the commands to recheck them.
 
+{{ capture("/assets/images/guides/mathlib-check.png", "Osprey's kernel checking a Mathlib result in the Proof Workbench, with the outcome beside it", "Osprey's own kernel checks a real Mathlib result.", 1920, 1080) }}
+
 ## Build applications
 
-- **[Perception](/docs/perception/)** — a DAW written in Osprey, documented on [its own website](https://nimblesite.github.io/perception/).
-- **[Osprey Native](/docs/osprey-native/)** — the app framework: one store, signals and typed screens, drawn by SwiftUI, VS Code or GPU hosts.
 - **[Build a Mac and iPhone app](/docs/mac-and-iphone-apps/)** — Storage, with its logic in Osprey and its screens in SwiftUI.
 - **[Build an iOS and Android app](/docs/mobile-apps/)** — native commands for SQLite, GitHub and reactive controls.
 - **[Build a web app](/docs/web-apps/)** — Talon Bank: one Osprey Native app compiled to WebAssembly, the same source on Android and iOS.
@@ -46,16 +46,17 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 - **[Examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/)** — native, HTTP, WebSocket, terminal, graphics and WebAssembly programs.
 - **[Document your modules](/docs/documentation/)** — HTML API references, Markdown guides and tested examples.
 
-{{ capture("/assets/images/native/prism-mix-bus.webp", "Prism Mix page on macOS: tracks routed to group buses, a kick-keyed compressor, the Space reverb and Master", "Prism, the DAW written in Osprey, on its Mix page.", 1400, 914) }}
-
 ## Test and investigate
 
 - **[Hunt for bugs](/docs/hunt/)** — KLEE explores symbolic inputs; replay each finding on a native build.
 
-## Packages
+## Built with Osprey
 
-- **[Osprey Packages](/docs/package-manager/)** — locked, verified source packages, documented on [their own website](https://nimblesite.github.io/osprey-packages/).
-- **[Package specification](https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/0029-PackageManagement.md)** — registry, manifests, resolution, locks, REST API and commands.
+Three products built on Osprey live in their own repositories and websites.
+
+- **[Osprey Native](/docs/osprey-native/)** — the app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser.
+- **[Osprey Packages](/docs/package-manager/)** — the registry and package manager: locked, verified source packages.
+- **[Perception](/docs/perception/)** — a music studio (DAW) with proved DSP, on the `@osprey/synth` library.
 
 ## Language
 

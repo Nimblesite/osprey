@@ -13,7 +13,7 @@ const WATCH = "/docs/tutorials/swift-interop/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/osprey-native/agent/", "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/tutorials/rust-ui-framework-without-rust/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/osprey-native/agent/", "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -333,7 +333,8 @@ for (const width of [390, 1440]) test(`the Osprey Native page is a slim pointer 
   await expect(site).toBeVisible();
   await expect(site).toContainText("Osprey Native website");
   await expect(article.locator('a[href^="https://github.com/Nimblesite/osprey-native"]')).toHaveCount(1);
-  await expect(article.locator("video")).toHaveCount(0);
+  // One Osprey Native film, from its repository, plays here; its watch page keeps the chapters.
+  await expect(article.locator('figure.video-embedded[data-video="agent-native"] video')).toHaveCount(1);
   await expect(article.locator("img")).toHaveCount(0);
   await expect(article.locator('a[href="/docs/osprey-native/agent/"]')).toHaveCount(1);
   expect((await article.innerText()).length).toBeLessThan(1500);

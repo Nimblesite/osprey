@@ -10,7 +10,7 @@ Osprey is actively evolving. Try it on your projects, validate it against your w
 
 ## Write the logic once; the edge picks the disk
 
-This is the package manager's install, trimmed. `install` and `writeLock` ask for a logger and a file write with `perform`, but nothing passes them a disk or a logger:
+This is a package install, trimmed. `install` and `writeLock` ask for a logger and a file write with `perform`, but nothing passes them a disk or a logger:
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }
@@ -81,7 +81,7 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 | --- | --- |
 | [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, Talon Bank, Issue Inbox and GPT-2 |
 | [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
-| [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor. The [package manager](https://nimblesite.github.io/osprey-packages/) and [Perception](https://nimblesite.github.io/perception/) live in their own repositories, laid here by `make downstream` |
+| [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |
 | [src/toolchain/tree-sitter-osprey/](src/toolchain/tree-sitter-osprey) | Default-flavor grammar |
 | [src/osprey/tests/](src/osprey/tests) | Default and ML language suites with shared golden output |
@@ -90,6 +90,16 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 | [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md), [src/toolchain/webcompiler/](src/toolchain/webcompiler) | Editor integration and online compiler |
 | [scripts/](scripts/README.md) | Build rules, validation, platform tooling and packaging support |
 | [docs/book/](docs/book/README.md), [src/toolchain/benchmarks/](src/toolchain/benchmarks/README.md) | The Osprey book and measured comparisons |
+
+## Built with Osprey
+
+These products live in their own repositories. `make downstream` lays each one's `main` beside this checkout and `make canaries` runs its tests against this compiler.
+
+| Product | What it is |
+| --- | --- |
+| [Osprey Native](https://nimblesite.github.io/osprey-native/) | The app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser |
+| [Osprey Packages](https://nimblesite.github.io/osprey-packages/) | The registry and package manager: locked, verified source packages |
+| [Perception](https://nimblesite.github.io/perception/) | A music studio (DAW) with proved DSP, on `@osprey/synth` |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 
@@ -104,7 +114,7 @@ make ci
 
 Run these from the repository root. The compiler is written to `target/release/osprey`. The root Makefile defines every public target; their configuration and private steps live in `scripts/make/`.
 
-[Hunt](src/toolchain/website/src/docs/hunt.md) explores symbolic inputs with KLEE: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds input `"9"` and reproduces the demo's deliberately planted C abort. Open the printed HTML report; exit status 1 is expected. The [package guide](src/toolchain/website/src/docs/package-manager.md) covers the working folder registry, locked builds and planned package website; `make -C src/osprey/packages registry-test` runs its separate suites.
+[Hunt](src/toolchain/website/src/docs/hunt.md) explores symbolic inputs with KLEE: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds input `"9"` and reproduces the demo's deliberately planted C abort. Open the printed HTML report; exit status 1 is expected.
 
 ## Language and applications
 
