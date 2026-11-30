@@ -8,7 +8,10 @@ Osprey owns the app. [`storage/src`](storage/src) holds the browser's state and 
 
 Use an Apple silicon Mac with Xcode selected by `xcode-select`. From the repository root:
 
+The app draws with Issue Inbox's renderer from Osprey Native, so lay it first with `make downstream`.
+
 ```sh
+make downstream                                                      # Osprey Native's apps, laid at their paths
 make -C src/toolchain/targets/macos examples                          # Mac runtime, compiler and every macOS example
 src/osprey/examples/macos/run.sh               # build and open the Mac app
 src/osprey/examples/macos/run.sh ios-sim       # the same app in the iPhone simulator
