@@ -147,11 +147,24 @@ fn transport_builtins_build_natively_and_reject_on_wasm() -> std::io::Result<()>
                   print(\"${tlsRecvHex(session, 1, 10)} ${tlsSendHex(session, \"00\")} ${tlsStatus(session)} ${tlsClose(session)} ${fileServerStop(port)} ${mediaUnrender(folder)}\")\n";
     for target in ["macos", "ios", "ios-sim", "android-arm64", "android-x64"] {
         let ir = accepts(source, target)?;
-        for symbol in ["osprey_tls_connect", "osprey_file_server_start", "osprey_media_render", "osprey_net_local_address"] {
-            assert!(ir.contains(&format!("@{symbol}(")), "{target} never calls {symbol}");
+        for symbol in [
+            "osprey_tls_connect",
+            "osprey_file_server_start",
+            "osprey_media_render",
+            "osprey_net_local_address",
+        ] {
+            assert!(
+                ir.contains(&format!("@{symbol}(")),
+                "{target} never calls {symbol}"
+            );
         }
     }
-    for name in ["netLocalAddress", "tlsConnect", "fileServerStart", "mediaRender"] {
+    for name in [
+        "netLocalAddress",
+        "tlsConnect",
+        "fileServerStart",
+        "mediaRender",
+    ] {
         rejects(&format!("let aliased = {name}\n"), "wasm32", name)?;
     }
     Ok(())

@@ -104,7 +104,8 @@ fn builtin_feature(target: &str, name: &str) -> Option<&'static str> {
     // The Cast transport links into every native archive, desktop and mobile; only targets with no
     // C runtime underneath refuse it [FFI-TLS-CLIENT].
     if crate::sandbox::NETWORK_FNS.contains(&name) || crate::sandbox::MEDIA_FNS.contains(&name) {
-        return matches!(target, "wasm32" | "python").then_some("TLS, file serving and media render");
+        return matches!(target, "wasm32" | "python")
+            .then_some("TLS, file serving and media render");
     }
     let groups = [
         (crate::sandbox::HTTP_FNS, "HTTP"),

@@ -268,13 +268,20 @@ mod tests {
         process_off.process = false;
         let messages = violations(&refs(MEDIA_FNS), process_off);
         assert_eq!(messages.len(), MEDIA_FNS.len());
-        assert!(messages.iter().any(|m| m == "security: `mediaRender` is disabled by --sandbox"));
+        assert!(messages
+            .iter()
+            .any(|m| m == "security: `mediaRender` is disabled by --sandbox"));
         // Serving or rendering a file reads it, so --no-fs refuses both too.
         let mut fs_off = Policy::allow_all();
         fs_off.fs = false;
-        let fs = violations(&refs(&["fileServerStart", "mediaRender", "tlsConnect"]), fs_off);
+        let fs = violations(
+            &refs(&["fileServerStart", "mediaRender", "tlsConnect"]),
+            fs_off,
+        );
         assert_eq!(fs.len(), 2, "{fs:?}");
-        assert!(fs.iter().all(|m| m.ends_with("is disabled by --no-fs") && !m.contains("tlsConnect")));
+        assert!(fs
+            .iter()
+            .all(|m| m.ends_with("is disabled by --no-fs") && !m.contains("tlsConnect")));
     }
 
     #[test]
