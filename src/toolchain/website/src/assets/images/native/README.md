@@ -2,7 +2,7 @@
 
 | Website asset | Source |
 | --- | --- |
-| windows-flock.png | src/osprey/examples/gpui/flock/goldens/windows/100/1-flying.png |
+| windows-flock.png | [Osprey Native](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/gpui/flock) `goldens/windows/100/1-flying.png` |
 | macos-agent.png | src/osprey/examples/agent/goldens/macos-26/01-ready.png |
 | macos-synth.png | Fresh window-only capture of Prism Synth.app, 3 November 2026 |
 | prism-mix-bus.webp | Step 13 of the daw video journey (target/daw-video/steps/13-glow-send.png), 21 November 2026; 1400 wide |

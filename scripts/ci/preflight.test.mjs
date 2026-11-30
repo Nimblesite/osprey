@@ -79,7 +79,7 @@ const find = (pattern) => checks.find((check) => pattern.test(check.command))
 
 test('the preflight reads ci.yml and every workflow it calls', () => {
   assert.deepEqual(workflowFiles(), ['.github/workflows/ci.yml', '.github/workflows/ci-windows.yml',
-    '.github/workflows/gpui.yml', '.github/workflows/winui.yml', '.github/workflows/ci-audit.yml'])
+    '.github/workflows/winui.yml', '.github/workflows/ci-audit.yml'])
   assert.ok(commands.includes('make audit'), 'the PR preflight runs the release audit')
   assert.equal(commands.filter((command) => command === 'make _deslop').length, 1,
     'the hosted and local duplication check install and run the same pinned binary')

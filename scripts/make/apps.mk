@@ -163,25 +163,6 @@ _test_bench_tools:
 	python3 src/toolchain/benchmarks/test_merge_results.py
 	python3 src/toolchain/benchmarks/test_instruction_gate.py
 
-## _gpui-self-test: Every desktop app's self-test.json, the script the WinUI host runs in a real
-##                  window, on the GPUI host. Without a window by default; GPUI_WINDOW= opens one.
-##                  Prism's design journey runs on macOS only: it drives the bundled Prism Synth.app.
-##                  [UI-MACHINE-SELF-TEST]
-.PHONY: _gpui-self-test
-GPUI_WINDOW ?= --headless
-GPUI_SCRIPTED := src/toolchain/hosts/gpui:src/toolchain/hosts/gpui/probe src/osprey/examples/gpui/flock:src/osprey/examples/gpui/flock src/osprey/examples/gpui/painting:src/osprey/examples/gpui/painting src/osprey/packages/signal_flow/app:src/osprey/packages/signal_flow/app src/osprey/examples/casting:src/osprey/examples/casting
-_gpui-self-test: _gpui-apps
-	for pair in $(GPUI_SCRIPTED); do \
-		app=$${pair%%:*}; script=$${pair##*:}; \
-		OSPREY_BIN="$(CURDIR)/$(BIN)" OSPREY_GPUI_PREBUILT=1 bash $$app/run.sh --self-test "$(CURDIR)/$$script/self-test.json" "$(CURDIR)/target/gpui-self-test/$$(basename $$script)" $(GPUI_WINDOW) || exit 1; \
-	done
-
-## _gpui-app-self-test: One app's self-test.json on the GPUI host. [UI-MACHINE-SELF-TEST]
-.PHONY: _gpui-app-self-test
-_gpui-app-self-test: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash $(APP_DIR)/run.sh --self-test "$(CURDIR)/$(SCRIPT_DIR)/self-test.json" "$(CURDIR)/target/gpui-self-test/$(notdir $(SCRIPT_DIR))" $(GPUI_WINDOW)
-
 ## _app-suite: One app's host-free suites, named by SUITES.
 ##             APP_SUITE_PREBUILT=1 reuses the release compiler and runtime.
 .PHONY: _app-suite
@@ -248,31 +229,4 @@ UI_SUITES := src/osprey/packages/uitest/tests src/osprey/examples/casting/test s
 _ui-test: _runtime
 	$(COMPILER_BUILD)
 	for suite in $(UI_SUITES); do $(BIN) test $$suite || exit 1; done
-
-.PHONY: _gpui-test _gpui-smoke 
-
-_gpui-test: _runtime_macos _runtime
-	$(COMPILER_BUILD)
-	for suite in src/osprey/packages/native/tests src/osprey/packages/signal_flow/tests src/osprey/examples/gpui/flock/test src/osprey/examples/gpui/painting/test; do \
-		$(BIN) test $$suite || exit 1; \
-	done
-	$(MAKE) _gpui-smoke _gpui-self-test
-
-# Compile every app's archive once for the smoke and self-test targets.
-.PHONY: _gpui-apps
-_gpui-apps:
-	pids=; \
-	for app in src/toolchain/hosts/gpui src/osprey/examples/gpui/flock src/osprey/examples/gpui/painting src/osprey/packages/signal_flow/app src/osprey/examples/casting; do \
-		OSPREY_BIN="$(CURDIR)/$(BIN)" bash $$app/run.sh --compile & \
-		pids="$$pids $$!"; \
-	done; \
-	status=0; \
-	for pid in $$pids; do wait $$pid || status=1; done; \
-	exit $$status
-
-# [UI-MACHINE-SELF-TEST] the scripts run in `_gpui-self-test`.
-# Every desktop app started in the GPUI host without a window, its smoke.jsonl replayed through the
-# real C boundary; the probe's has no script and taps its Add button. [GPUI-HOST-VERIFICATION]
-_gpui-smoke: _gpui-apps
-	for app in src/toolchain/hosts/gpui src/osprey/examples/gpui/flock src/osprey/examples/gpui/painting src/osprey/packages/signal_flow/app src/osprey/examples/casting; do OSPREY_BIN="$(CURDIR)/$(BIN)" OSPREY_GPUI_PREBUILT=1 bash $$app/run.sh --smoke || exit 1; done
 

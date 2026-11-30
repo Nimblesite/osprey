@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bench bench-osprey instruction-gate flock-bench painting-compare fastapi-benchmark fastapi-benchreport
+.PHONY: bench bench-osprey instruction-gate fastapi-benchmark fastapi-benchreport
 
 ## native-bridge: Byte-exact JSON C API versus leased-storage component round trips.
 ##        CSV samples and p50/p99 nanoseconds; informational, not an app/framework benchmark or CI gate.
@@ -65,17 +65,4 @@ bench-osprey: build
 instruction-gate:
 	cd src/toolchain/benchmarks && python3 instruction_gate.py
 
-## flock-bench: macOS. Run Flock for 20 seconds and print fps, dispatch, paint and
-##              envelope size. Keep the window in front.
-flock-bench: _runtime_macos
-	cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/flock/run.sh --bench 20
-
-## painting-compare: macOS. Pixel-diff the painting port against GPUI's original, with and
-##                   without synthetic strokes. Needs Screen Recording and Accessibility
-##                   permission for the terminal.
-painting-compare: _runtime_macos
-	cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/painting/reference/compare.sh
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/painting/reference/compare.sh --draw
 endif

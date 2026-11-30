@@ -33,7 +33,7 @@ name: CI
 #
 # ─── Required-check note ────────────────────────────────────────────────────
 # Ruleset 6154907 requires one check, "CI": the root `ci` job at the end. It `needs:` every other job in this workflow, and this workflow
-# calls the Windows, GPUI and WinUI workflows as jobs, so every check on a PR
+# calls the Windows and WinUI workflows as jobs, so every check on a PR
 # sits under that one root job. It runs `if: always()` and fails when any job
 # it needs failed or was cancelled. A new job goes into its `needs:` list;
 # scripts/ci/ci-scope.test.mjs fails if one is missing, and
@@ -573,6 +573,38 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Python application ports under every memory backend
         run: make _test_python_app_ports
+
+  # [UI-MACHINE-TEST] The UI-machine suites and the apps that live here, host-free: the same suites as
+  # `make _ui-test`, then Storage. Osprey Native's own suites and its GPUI apps run in its repository.
+  test-ui-suites:
+    name: "Tests: UI suites"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # The suites import @osprey/native, laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Pull the apps' LFS pictures
+        run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/osprey/packages/**"
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: UI-machine suites and Storage
+        run: |
+          for suite in src/osprey/packages/uitest/tests src/osprey/examples/casting/test src/osprey/packages/signal_flow/tests src/osprey/examples/storage/test; do
+            ./target/release/osprey test "$suite" || exit 1
+          done
 
   # [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on
   # every surface the runner has (the GPU kernels on the host, host lists). The Rust test is
@@ -1621,7 +1653,7 @@ jobs:
           ln -sf "$(command -v gtimeout)" "$RUNNER_TEMP/bin/timeout"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # The canary's GPUI smoke links the GPUI host, which gpui.yml builds and caches; built cold it
+      # The canary's GPUI smoke links the GPUI host, which cache-main.yml builds and caches on main; built cold it
       # outran the part (PR #439), so it restores that cache read-only.
       - name: Restore GPUI host
         if: ${{ matrix.part == 'Perception' }}
@@ -1776,16 +1808,12 @@ jobs:
           path: target/agent-self-test/
           if-no-files-found: ignore
 
-  # ─── The Windows, GPUI and WinUI workflows ─────────────────────────────────
+  # ─── The Windows and WinUI workflows ───────────────────────────────────────
   # Called here rather than run by themselves, so the root job below needs them.
   windows:
     name: CI (Windows)
     uses: ./.github/workflows/ci-windows.yml
     secrets: inherit
-
-  gpui:
-    name: GPUI host
-    uses: ./.github/workflows/gpui.yml
 
   winui:
     name: WinUI host
@@ -1815,6 +1843,7 @@ jobs:
       - test-canary
       - test-packages
       - test-python-app-ports
+      - test-ui-suites
       - test-gpt2-parity
       - test-corpus-gc
       - test-instructions
@@ -1834,7 +1863,6 @@ jobs:
       - test-agent
       - coverage
       - windows
-      - gpui
       - winui
       - audit
     runs-on: ubuntu-latest

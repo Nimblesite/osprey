@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank bank-app casting cleanarch cms flock inbox painting python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
+.PHONY: agent bank bank-app casting cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
 
 ## agent: Osprey Agent's turn logic and its real update path, with scripted completions.
 agent: _runtime
@@ -53,20 +53,11 @@ casting-mobile-tools:
 casting-mobile-transport:
 	bash $(ROOT)/src/osprey/examples/casting/mobile-transport-test.sh $(or $(PLATFORM),ios)
 
-## flock: Flock's herding game logic.
-flock:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/gpui/flock/test
-
 ## inbox: The shared mobile inbox domain and its build tools.
 inbox: _runtime
 	python3 scripts/mobile/test-mobile-tools.py
 	$(COMPILER_BUILD)
 	$(BIN) src/osprey/examples/mobile/inbox/test --run
-
-## painting: The painting port's stroke logic, then its reference comparison script against stubs.
-painting:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/gpui/painting/test
-	python3 $(ROOT)/src/osprey/examples/gpui/painting/reference/compare_test.py
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.
 python-app-ports: build

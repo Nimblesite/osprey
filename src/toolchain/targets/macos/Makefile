@@ -1,7 +1,6 @@
-# The desktop apps on macOS, each in the GPUI host. Recipes run from the repo root through scripts/make/forward.mk;
+# The desktop apps on macOS. Recipes run from the repo root through scripts/make/forward.mk;
 # `make help` at the root lists these too. Windows: windows.
 # Each app's tests: src/toolchain/targets/macos/tests, and with no host at all, src/toolchain/targets/tests.
-# The Flock and painting measurements: src/toolchain/benchmarks.
 ROOT ?= ../../../..
 ifeq ($(wildcard scripts/make/forward.mk),)
 include $(ROOT)/scripts/make/forward.mk
@@ -9,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank casting examples flock graphics painting qwen-server qwen-server-quick qwen-client signal-flow storage tally probe
+.PHONY: agent bank casting examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
 
 ## agent: Open Osprey Agent, the coding agent on @osprey/native, on the SwiftUI host. PROJECT names the
 ##        folder it works in; the key comes from DEEPSEEKKEY in the repository's .env.
@@ -46,16 +45,6 @@ examples: _macos-examples
 graphics:
 	$(MAKE) _graphics
 
-## flock: Open Flock, the boids herding game. [GPUI-HOST-SCENE]
-flock: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/flock/run.sh
-
-## painting: Open the Osprey port of GPUI's painting example.
-painting: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/painting/run.sh
-
 ## qwen-server: Rebuild the compiler and the runtime, then serve Qwen3.8-27B from the real weights on Metal at
 ##       http://127.0.0.1:11435 (QWEN_PORT), answering the Ollama and OpenAI routes; Ctrl-C stops it. The
 ##       GGUF is pulled first if it is missing (QWEN_QUANT, UD-Q4_K_XL by default). Unload Ollama's
@@ -85,10 +74,5 @@ signal-flow: _runtime_macos
 storage: _runtime_macos
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh
-
-## probe: Open the GPUI host's probe application (counter, note, load).
-probe: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/toolchain/hosts/gpui/run.sh
 
 endif

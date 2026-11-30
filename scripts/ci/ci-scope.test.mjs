@@ -224,19 +224,20 @@ test('failed coverage producers stop report retrieval and comparison', () => {
   assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
 })
 
-test('GPUI smoke and self-tests reuse the app libraries already compiled by the job', () => {
-  const workflow = '.github/workflows/gpui.yml'
-  for (const [host, preparation] of [['macos', /make _gpui-apps\n/], ['ubuntu', /make _gpui-smoke\n/]]) {
-    const hostJob = job(host, workflow)
-    assert.match(hostJob, preparation)
-    const ready = hostJob.search(preparation)
-    const selfTest = hostJob.indexOf('make -o _gpui-apps _gpui-self-test')
-    assert.ok(selfTest > ready, `${host} self-test must reuse the earlier build`)
+test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPLIT]', () => {
+  const ui = ciJob('test-ui-suites')
+  assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
+  assert.match(ui, /^ {10}name: osprey-native$/m)
+  for (const suite of ['src/osprey/packages/uitest/tests', 'src/osprey/examples/casting/test', 'src/osprey/packages/signal_flow/tests', 'src/osprey/examples/storage/test']) {
+    assert.ok(ui.includes(suite), suite)
   }
-  const planned = spawnSync('make', ['-n', '-o', '_gpui-apps', '_gpui-self-test', 'UNAME_S=Linux'], { encoding: 'utf8' })
-  assert.equal(planned.status, 0, planned.stderr)
-  assert.match(planned.stdout, /--self-test/)
-  assert.doesNotMatch(planned.stdout, /--compile/)
+  assert.match(ui, /\.\/target\/release\/osprey test "\$suite" \|\| exit 1/)
+  assert.match(ciJob('ci'), /^ {6}- test-ui-suites$/m)
+  assert.ok(!existsSync('.github/workflows/gpui.yml'), 'the GPUI workflow runs in Osprey Native')
+  assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
+  for (const name of readdirSync('.github/workflows')) {
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml/, name)
+  }
 })
 
 test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {
@@ -606,7 +607,7 @@ test('main requires one root job that needs every job, so the ruleset lists none
   const jobs = ciText.split(/^jobs:\s*$/m)[1]
   const others = [...jobs.matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1]).filter((key) => key !== 'ci')
   assert.deepEqual([...needs].sort(), [...others].sort())
-  for (const called of ['ci-windows.yml', 'gpui.yml', 'winui.yml']) {
+  for (const called of ['ci-windows.yml', 'winui.yml']) {
     assert.ok(ciText.includes(`uses: ./.github/workflows/${called}`), called)
   }
   const beside = readdirSync('.github/workflows').filter((f) => f !== 'ci.yml' && /\.ya?ml$/.test(f))

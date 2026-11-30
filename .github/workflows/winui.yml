@@ -126,13 +126,9 @@ jobs:
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          mkdir -p src/osprey/examples/storage/build src/osprey/examples/gpui/flock/build src/osprey/examples/gpui/painting/build src/osprey/packages/signal_flow/app/build src/toolchain/hosts/gpui/probe/build src/osprey/examples/casting/build src/osprey/examples/tally/build src/studio/build src/osprey/examples/agent/build
+          mkdir -p src/osprey/examples/storage/build src/osprey/packages/signal_flow/app/build src/toolchain/hosts/gpui/probe/build src/osprey/examples/casting/build src/osprey/examples/tally/build src/studio/build src/osprey/examples/agent/build
           pids=()
           ./target/release/osprey.exe build src/osprey/examples/storage --target=windows-x64 -o src/osprey/examples/storage/build/storage.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/osprey/examples/gpui/flock --target=windows-x64 --no-warnings -o src/osprey/examples/gpui/flock/build/flock.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/osprey/examples/gpui/painting --target=windows-x64 --no-warnings -o src/osprey/examples/gpui/painting/build/painting.dll &
           pids+=("$!")
           ./target/release/osprey.exe build src/osprey/packages/signal_flow/app --target=windows-x64 --no-warnings -o src/osprey/packages/signal_flow/app/build/signal-flow.dll &
           pids+=("$!")
@@ -220,8 +216,6 @@ jobs:
           $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
           $apps = [ordered]@{
             storage = 'src/osprey/examples/storage/build/storage.dll'
-            flock = 'src/osprey/examples/gpui/flock/build/flock.dll'
-            painting = 'src/osprey/examples/gpui/painting/build/painting.dll'
             'signal-flow' = 'src/osprey/packages/signal_flow/app/build/signal-flow.dll'
             probe = 'src/toolchain/hosts/gpui/probe/build/probe.dll'
             casting = 'src/osprey/examples/casting/build/casting.dll'

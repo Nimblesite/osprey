@@ -7,20 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-GPUI_APPS := casting flock painting probe signal-flow
-
-app_casting := src/osprey/examples/casting
-script_casting := src/osprey/examples/casting
-app_flock := src/osprey/examples/gpui/flock
-script_flock := src/osprey/examples/gpui/flock
-app_painting := src/osprey/examples/gpui/painting
-script_painting := src/osprey/examples/gpui/painting
-app_probe := src/toolchain/hosts/gpui
-script_probe := src/toolchain/hosts/gpui/probe
-app_signal-flow := src/osprey/packages/signal_flow/app
-script_signal-flow := src/osprey/packages/signal_flow/app
-
-.PHONY: $(GPUI_APPS) $(GPUI_APPS:%=%-headless) agent-headless agent-live agent-qwen examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
+.PHONY: agent-headless agent-live agent-qwen examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -31,14 +18,6 @@ tally-headless:
 ##        controls in place and checks every text, colour and size it would draw. [NATIVE-SHM-VIEW]
 tally:
 	$(MAKE) -C $(ROOT) _tally-swift VIEW_ARGS=--view-check
-
-## casting: The casting player's self-test in a real GPUI window; casting-headless runs it with no
-##          window. The same goes for flock, painting, probe and signal-flow.
-$(GPUI_APPS):
-	$(MAKE) -C $(ROOT) _gpui-app-self-test APP_DIR=$(app_$@) SCRIPT_DIR=$(script_$@) GPUI_WINDOW=
-
-$(GPUI_APPS:%=%-headless): %-headless:
-	$(MAKE) -C $(ROOT) _gpui-app-self-test APP_DIR=$(app_$*) SCRIPT_DIR=$(script_$*)
 
 ## examples: The iPhone C ABI fixture, the whole corpus against the same goldens and skip manifest,
 ##           and the storage example, on this Mac. The storage domain suite runs natively, so it needs

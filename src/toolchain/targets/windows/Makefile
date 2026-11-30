@@ -5,7 +5,7 @@
 ROOT ?= ../../../..
 APP_PS1 ?= pwsh -NoProfile -File $(ROOT)/src/toolchain/hosts/winui/app.ps1
 
-.PHONY: agent bank storage flock graphics painting signal-flow probe casting tally
+.PHONY: agent bank storage graphics signal-flow probe casting tally
 
 ## graphics: Build the Direct3D 12 graphics host and run the animated GPU demo from the MSYS2 UCRT64
 ##           shell. The Osprey sources are the same files macOS draws through Metal; SCENE=kali|opal|character
@@ -23,14 +23,6 @@ agent:
 ##          It reads the whole drive once Settings > Privacy & security > File system allows it.
 storage:
 	$(APP_PS1) -App storage
-
-## flock: Open Flock, the boids herding game, in its sandbox.
-flock:
-	$(APP_PS1) -App flock
-
-## painting: Open the Osprey port of GPUI's painting example in its sandbox.
-painting:
-	$(APP_PS1) -App painting
 
 ## signal-flow: Open the signal-flow editor, a UI machine with four canvas skins, in its sandbox.
 signal-flow:
