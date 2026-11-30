@@ -12,7 +12,7 @@ Osprey Native lives in its own repository. Its guides, the first-app tutorial, t
 
 **[Go to the Osprey Native website →](https://nimblesite.github.io/osprey-native/)**
 
-This film comes from the Osprey Native repository: Osprey Agent, an Osprey Native app, fixes failing tests in its SwiftUI window on macOS. Its [watch page](/docs/osprey-native/agent/) has chapters and a transcript; more films are on the Osprey Native website.
+This film comes from the Osprey Native repository: Osprey Agent, an Osprey Native app, fixes failing tests in its SwiftUI window on macOS. More films are on the Osprey Native website.
 
 {% videoPlayer "agent-native", true %}
 

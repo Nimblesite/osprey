@@ -40,8 +40,6 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 ## Build applications
 
 - **[Build a Mac and iPhone app](/docs/mac-and-iphone-apps/)** — Storage, with its logic in Osprey and its screens in SwiftUI.
-- **[Build an iOS and Android app](/docs/mobile-apps/)** — native commands for SQLite, GitHub and reactive controls.
-- **[Build a web app](/docs/web-apps/)** — Talon Bank: one Osprey Native app compiled to WebAssembly, the same source on Android and iOS.
 - **[WebAssembly studio](/wasm/)** — the Default and ML flavors side by side in the browser.
 - **[Examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/)** — native, HTTP, WebSocket, terminal, graphics and WebAssembly programs.
 - **[Document your modules](/docs/documentation/)** — HTML API references, Markdown guides and tested examples.

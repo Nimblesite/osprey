@@ -118,14 +118,6 @@
       "title": "Build applications",
       "items": [
         {
-          "text": "Web apps",
-          "url": "/docs/web-apps/"
-        },
-        {
-          "text": "iOS and Android apps",
-          "url": "/docs/mobile-apps/"
-        },
-        {
           "text": "Mac and iPhone apps",
           "url": "/docs/mac-and-iphone-apps/"
         },
@@ -267,14 +259,6 @@
         {
           "text": "Python Flavor",
           "url": "/docs/python/flavor/"
-        },
-        {
-          "text": "Web Apps Guide",
-          "url": "/docs/web-apps/"
-        },
-        {
-          "text": "Mobile Apps Guide",
-          "url": "/docs/mobile-apps/"
         },
         {
           "text": "Feature Status",

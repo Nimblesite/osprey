@@ -103,7 +103,7 @@ Researchers have shown before that memory handling can be proved: John Reynolds 
 
 Audio is where Osprey's proofs have gone furthest. [Perception](https://nimblesite.github.io/perception/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships, and Lean must reject a deliberately broken copy of each. Its proofs, worked examples and source live on the [Perception website](https://nimblesite.github.io/perception/).
 
-{% videoPlayer "prism-daw", true %}
+{% videoPlayer "prism-daw-editing", true %}
 
 ## Where it is going: the whole compiler and runtime
 

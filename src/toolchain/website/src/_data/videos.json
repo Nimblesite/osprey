@@ -485,5 +485,46 @@
       "FerroUI"
     ],
     "durationSeconds": 150.0
+  },
+  "prism-daw-editing": {
+    "name": "Perception: edit a song, then hear it",
+    "description": "Perception edits a song on macOS: a note's velocity and a reverb send on the Timeline, a Delay wired in and auditioned on the Patch page, a send into the side-chained bus on the Mix page, then the edited bars render with @osprey/synth and play.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-prism-daw-editing.mp4",
+    "poster": "/assets/videos/osprey-prism-daw-editing-poster.jpg",
+    "posterAlt": "Perception's Timeline page during a song edit",
+    "captions": "/assets/videos/osprey-prism-daw-editing.en.vtt",
+    "chapters": "/assets/videos/osprey-prism-daw-editing.chapters.vtt",
+    "width": 1920,
+    "height": 1312,
+    "uploadDate": "2026-11-21T01:10:00+11:00",
+    "tags": [
+      "Osprey",
+      "Perception",
+      "synthesis",
+      "audio",
+      "daw"
+    ],
+    "durationSeconds": 59.0
+  },
+  "overview": {
+    "name": "Osprey in 36 seconds: effects, flavors and handlers",
+    "description": "A function asks to save a draft through an effect; the disk handler saves it and the offline handler tests the failure. Then Osprey's three flavors, Default, ML and Python, and GPT-2 running on the CPU or the GPU as its handler decides.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-overview.mp4",
+    "poster": "/assets/videos/osprey-overview-poster.jpg",
+    "posterAlt": "Osprey's overview film opening on a function that saves a draft through an effect",
+    "captions": "/assets/videos/osprey-overview.en.vtt",
+    "chapters": "/assets/videos/osprey-overview.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-11-28T12:00:00+11:00",
+    "tags": [
+      "Osprey",
+      "algebraic effects",
+      "handlers",
+      "flavors"
+    ],
+    "durationSeconds": 35.985
   }
 }

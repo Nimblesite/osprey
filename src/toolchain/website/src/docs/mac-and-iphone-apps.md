@@ -182,4 +182,4 @@ SWIFT_OBJC_BRIDGING_HEADER = OspreyStorage/Bridge.h
 
 Call `osprey_main` before any export and serialize calls on one host thread. The [iOS target specification](https://github.com/Nimblesite/osprey/blob/main/docs/specs/platforms/0038-iOSTarget.md) defines the boundary and its verification.
 
-Osprey is actively evolving. See [iOS and Android apps](/docs/mobile-apps/) for an app that also handles SQLite and HTTP through effects.
+Osprey is actively evolving. See [Issue Inbox](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile) for an app that also handles SQLite and HTTP through effects.

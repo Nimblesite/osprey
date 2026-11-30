@@ -35,4 +35,4 @@
 
 ## Architecture
 - **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://nimblesite.github.io/osprey-packages/)), Perception ([Nimblesite/perception](https://nimblesite.github.io/perception/)) and Osprey Native ([Nimblesite/osprey-native](https://nimblesite.github.io/osprey-native/)) are their own public repositories. Nothing here depends on them except CI tests: `make downstream` lays each one's `main`, and CI runs each one's `make canary` on Linux, macOS and Windows; the release reads Native only from its pinned commit (`scripts/ci/native-source.sh`). A change here that breaks a canary is fixed on that repository's `main` first
-- **Package manager:** backend is Osprey + Supabase, ❌ Rust. Prefer SQL triggers/functions; APIs that must sit beside Supabase go on GCP
+

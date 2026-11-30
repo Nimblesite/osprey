@@ -53,7 +53,7 @@ Choose a folder to rank it, click a folder to open it, or use the eye button (â‡
 
 ## Read the walkthrough
 
-[Build a Mac and iPhone app with Osprey and Swift](/docs/mac-and-iphone-apps/) writes out the same steps with the full code. For an app that also handles SQLite and HTTP through effects, see [iOS and Android apps](/docs/mobile-apps/). Osprey is actively evolving.
+[Build a Mac and iPhone app with Osprey and Swift](/docs/mac-and-iphone-apps/) writes out the same steps with the full code. For an app that also handles SQLite and HTTP through effects, see [Issue Inbox](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile). Osprey is actively evolving.
 
 ## Transcript
 

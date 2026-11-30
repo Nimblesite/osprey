@@ -13,7 +13,7 @@ const WATCH = "/docs/tutorials/swift-interop/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/osprey-native/agent/", "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -130,10 +130,26 @@ test("the tutorials section lists no introduction film", async ({ page }) => {
     await expect(page.locator(`[data-video="${id}"]`)).toHaveCount(0);
     expect(fs.existsSync(path.join(SITE, "docs/tutorials", id))).toBe(false);
   }
-  expect(read("docs/osprey-native/agent/index.html")).toContain('data-video="agent-native"');
+  // Osprey Native's film plays on its product page, embedded, with no watch page here ([REPO-SPLIT]).
+  expect(read("docs/osprey-native/index.html")).toContain('data-video="agent-native"');
+  expect(fs.existsSync(path.join(SITE, "docs/osprey-native/agent"))).toBe(false);
   // [DOC-TUTORIAL-VIDEO-FINISHED]: an unfinished feature's film stays on its own feature page.
   for (const page of ["docs/index.html", "docs/installation/index.html"]) {
     for (const id of intros) expect(read(page), `${page} plays ${id}`).not.toContain(`data-video="${id}"`);
+  }
+});
+
+// [REPO-SPLIT] Every catalogued film and every film file this site ships plays on at least one page:
+// the split products' films are labelled on their own pages, never orphaned.
+test("no film is orphaned", () => {
+  const videos = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/videos.json"), "utf8"));
+  const ids = Object.keys(videos).filter((id) => !id.startsWith("_"));
+  const html = builtPages().map(read).join("\n");
+  for (const id of ids) expect(html, `${id} plays nowhere`).toContain(`data-video="${id}"`);
+  const files = fs.readdirSync(path.resolve(__dirname, "../src/assets/videos")).filter((file) => file.endsWith(".mp4"));
+  for (const file of files) expect(html, `${file} plays nowhere`).toContain(`/assets/videos/${file}`);
+  for (const [film, page] of [["agent-native", "docs/osprey-native/index.html"], ["prism-daw", "docs/perception/index.html"], ["light-orchestra", "docs/perception/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"], ["overview", "docs/effects/index.html"]]) {
+    expect(read(page), `${film} on ${page}`).toContain(`data-video="${film}"`);
   }
 });
 
@@ -336,7 +352,6 @@ for (const width of [390, 1440]) test(`the Osprey Native page is a slim pointer 
   // One Osprey Native film, from its repository, plays here; its watch page keeps the chapters.
   await expect(article.locator('figure.video-embedded[data-video="agent-native"] video')).toHaveCount(1);
   await expect(article.locator("img")).toHaveCount(0);
-  await expect(article.locator('a[href="/docs/osprey-native/agent/"]')).toHaveCount(1);
   expect((await article.innerText()).length).toBeLessThan(1500);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

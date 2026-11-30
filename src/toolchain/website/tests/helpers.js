@@ -32,8 +32,6 @@ const PAGES = [
   { name: "docs-python-interop", path: "/docs/python/interop/", kind: "prose" },
   { name: "docs-typescript-flavor", path: "/docs/typescript/flavor/", kind: "prose" },
   { name: "docs-my-first-app", path: "/docs/my-first-app/", kind: "prose" },
-  { name: "docs-mobile-apps", path: "/docs/mobile-apps/", kind: "prose" },
-  { name: "docs-web-apps", path: "/docs/web-apps/", kind: "prose" },
   { name: "docs-mac-and-iphone-apps", path: "/docs/mac-and-iphone-apps/", kind: "prose" },
   { name: "docs-tutorials", path: "/docs/tutorials/", kind: "prose" },
   { name: "docs-tutorial-video", path: "/docs/tutorials/swift-interop/", kind: "prose" },
