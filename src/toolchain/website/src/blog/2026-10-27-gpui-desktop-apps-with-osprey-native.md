@@ -23,7 +23,7 @@ Two examples run on it today, on macOS:
 
 ## Two functions across the boundary
 
-The Osprey compiler builds the application as a static library. The Rust host links it; when this was written, it called the two exported functions below — an envelope exchange that the shared-memory frame of [spec 0053](https://github.com/Nimblesite/osprey/blob/main/docs/specs/applications/0053-NativeSharedViews.md) has since replaced:
+The Osprey compiler builds the application as a static library. The Rust host links it; when this was written, it called the two exported functions below — an envelope exchange that the shared-memory frame of [spec 0053](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0053-NativeSharedViews.md) has since replaced:
 
 ```c
 const char *start(const char *context);
@@ -97,4 +97,4 @@ make -C src/toolchain/benchmarks painting-compare    # captures the port and the
 make _gpui-test                                # the Osprey suites, the host's tests and clippy, and both smoke runs
 ```
 
-Linux and Windows are next. GPUI already runs on both, so the work is Osprey library targets for them and CI that runs the same smoke tests there. The plan, with its measured numbers, is [plan 0037](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0037-osprey-native.md). The host's contract is [spec 0046](/spec/0046-gpuidesktophost/).
+Linux and Windows are next. GPUI already runs on both, so the work is Osprey library targets for them and CI that runs the same smoke tests there. The plan, with its measured numbers, is [plan 0037](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/0037-osprey-native.md). The host's contract is [spec 0046](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/0046-GpuiDesktopHost.md).

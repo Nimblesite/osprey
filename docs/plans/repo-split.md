@@ -91,7 +91,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Create `Nimblesite/perception` (private) with filter-repo history, its own CI, Git LFS (135 objects) and its website on GitHub Pages
 - [x] Add a `make canary` target to perception
 - [x] In ospreylang, delete the moved files, add `make downstream` (each repo's `main`) and `make canary`, delete the registry jobs, and run the canaries on Linux, macOS and Windows
-- [x] Point the docs here at the product websites; the specs and designs stay here
+- [x] Point the docs here at the product websites; each split repo keeps its own specs and plans, which the docs here link to
 - [x] Both split repos build, test and gate coverage keyless: Perception reads no private repository
 - [x] Make both repos public
 - [x] Nothing but CI tests depends on the split repos: releases and the VSIX ship no package manager, and the website links instead of copying
@@ -102,4 +102,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Move Light Orchestra to Perception (`src/orchestra`) and delete it here ([REPO-SPLIT-ORCHESTRA])
 - [ ] Make its phone controller a Perception Studio controller, with Studio holding its capabilities
 - [x] Split `Nimblesite/osprey-native` (gate overridden, [REPO-SPLIT-NATIVE-GATE]): its own CI phases, 98.1% coverage gate and Pages site; CI jobs here lay it
+- [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views) and plan 0037 to osprey-native at the same paths; every link here points there
+- [ ] Move everything GPUI to osprey-native: the Flock and painting examples, `gpui.yml`, the `_gpui-*` recipes and their make targets, with Native's CI running them
+- [ ] Merge `native-split` (PR #454) on green CI
 - [ ] Make every example and the workbench depend on a released `@osprey/native`, replacing the release's pinned source
