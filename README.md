@@ -81,7 +81,7 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 
 | Start here | What you will find |
 | --- | --- |
-| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, Talon Bank, Issue Inbox and GPT-2 |
+| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, effect handlers, GPT-2 and the iPhone and Mac targets |
 | [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
 | [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |
