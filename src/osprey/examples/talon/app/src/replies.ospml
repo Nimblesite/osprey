@@ -17,9 +17,14 @@ module Replies
         held = settled store
         held(bankNotice = Notice(noticeTone = "danger", noticeHeading = "Bank data unavailable", noticeDetail = "The ${what} request failed. Refresh to try again."))
 
+    // A reload asked for while the last pair was in flight goes out once that pair has landed.
+    reloaded store = match store.bankLoads == 0 && store.bankReload
+        true => Update::hydrate (store(bankReload = false))
+        false => Runtime::step store
+
     listed (store, outcome, fill) = match Ledger::ok outcome
-        true => Runtime::step (fill (settled store))
-        false => Runtime::step (unavailable (store, "listing"))
+        true => reloaded (fill (settled store))
+        false => reloaded (unavailable (store, "listing"))
 
     done ticket = match ticket
         "open" => "Account opened"

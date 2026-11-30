@@ -262,6 +262,41 @@ test ("a refused withdrawal reports the ledger's reason and reloads the journal"
     answeredNotice ("withdraw", 422, "{\"error\":\"insufficient funds\"}", operationRefused)
     expect ((store ()).bankNotice.noticeDetail, "insufficient funds")
     expect ((store ()).bankLoads, 2)))
+// The iOS journey: the transfer's listings are still in flight when the refused withdrawal lands. The
+// host cancels a request whose ticket is asked for again and completes it as failed, so the app must
+// wait for the pair in flight instead of asking it again ([UI-EFFECTS]).
+test ("a refused withdrawal keeps its notice while the transfer's reload is still in flight", \() => bench (\() =>
+    openPage ("Move")
+    press "Transfer"
+    typed ("From account", "1")
+    typed ("To account", "2")
+    typed ("Amount", "10")
+    press confirmTransfer
+    expect (asked (), "POST http://127.0.0.1:18790/api/transfer {\"from\":1,\"to\":2,\"cents\":1000,\"note\":\"\"} transfer")
+    answeredNotice ("transfer", 200, "{}", "Transfer complete")
+    expect (asked (), "GET http://127.0.0.1:18790/api/accounts  accounts;GET http://127.0.0.1:18790/api/activity  activity")
+    expect ((store ()).bankLoads, 2)
+    press "Withdraw"
+    withdrawalForm ("3", "99999.99")
+    expect (asked (), "POST http://127.0.0.1:18790/api/withdraw {\"account\":3,\"cents\":9999999,\"note\":\"\"} withdraw")
+    answeredNotice ("withdraw", 422, "{\"error\":\"insufficient funds\"}", operationRefused)
+    askedNothing ()
+    expect ((store ()).bankReload, true)
+    reply ("accounts", 200, accountsReply ())
+    askedNothing ()
+    expect ((store ()).bankLoads, 1)
+    reply ("activity", 200, activityReply ())
+    expect (asked (), "GET http://127.0.0.1:18790/api/accounts  accounts;GET http://127.0.0.1:18790/api/activity  activity")
+    expect ((store ()).bankLoads, 2)
+    expect ((store ()).bankReload, false)
+    reply ("accounts", 200, accountsReply ())
+    reply ("activity", 200, activityReply ())
+    expect ((store ()).bankLoads, 0)
+    shows operationRefused
+    expect ((store ()).bankNotice.noticeDetail, "insufficient funds")
+    expect (Drive::shows (driven, "Bank data unavailable"), false)
+    refusedBy ("accounts", "offline")
+    shows "Bank data unavailable"))
 test ("a transfer needs two different accounts and a positive amount", \() => bench (\() =>
     openPage ("Move")
     press "Transfer"

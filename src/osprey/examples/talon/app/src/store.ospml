@@ -41,6 +41,7 @@ type Bank =
     bankSearch : string
     bankOpening : bool
     bankLoads : int
+    bankReload : bool
     bankBusy : bool
     bankAccounts : List<Account>
     bankJournal : List<Movement>

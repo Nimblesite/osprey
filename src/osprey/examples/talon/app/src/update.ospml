@@ -11,10 +11,13 @@ module Update
     blank () = Draft(draftAccount = "1", draftFrom = "1", draftTo = "2", draftAmount = "", draftNote = "", draftOwner = "")
 
     (** The store a launch starts from, talking to the API at `server`, before anything has loaded. *)
-    export launched server = Bank(bankServer = server, bankPage = "overview", bankMode = "transfer", bankChosen = "1", bankFilter = "all", bankSearch = "", bankOpening = false, bankLoads = 0, bankBusy = false, bankAccounts = [], bankJournal = [], bankDraft = blank (), bankNotice = quiet ())
+    export launched server = Bank(bankServer = server, bankPage = "overview", bankMode = "transfer", bankChosen = "1", bankFilter = "all", bankSearch = "", bankOpening = false, bankLoads = 0, bankReload = false, bankBusy = false, bankAccounts = [], bankJournal = [], bankDraft = blank (), bankNotice = quiet ())
 
-    (** Fetches both listings again. *)
-    export hydrate store = Runtime::asking (store(bankLoads = 2), Ledger::hydrate store.bankServer)
+    (** Fetches both listings again: at once, or once the pair in flight has landed. The host cancels a
+        request whose ticket is asked for again and completes it as failed ([UI-EFFECTS]). *)
+    export hydrate store = match store.bankLoads > 0
+        true => Runtime::step (store(bankReload = true))
+        false => Runtime::asking (store(bankLoads = 2), Ledger::hydrate store.bankServer)
 
     noticed (store, tone, heading, detail) = store(bankNotice = Notice(noticeTone = tone, noticeHeading = heading, noticeDetail = detail))
 
