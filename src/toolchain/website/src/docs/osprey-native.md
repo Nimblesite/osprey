@@ -1,19 +1,17 @@
 ---
 layout: page
-title: "Osprey Native: one Osprey app, drawn natively everywhere"
-description: "Osprey Native draws one Osprey app with SwiftUI, WinUI, Android widgets, GPUI or the browser. Its guides, examples and videos live on the Osprey Native website."
+title: "Osprey Native: one app, the platform's own controls"
+description: "Write one Osprey app; Osprey Native draws it with SwiftUI, WinUI, Android widgets or in the browser. Guides and films are on the Osprey Native website."
 permalink: /docs/osprey-native/
 tags: [native, applications, ui]
 ---
 
-Osprey Native is Osprey's application framework. One Osprey app keeps its state in one store, describes its screens with typed components, and each host draws them with the platform's own controls: SwiftUI on macOS and iOS, WinUI on Windows, Android widgets, GPUI on the desktop, and the browser.
+Write an app once in Osprey. Osprey Native draws it with each platform's own controls: SwiftUI on Mac and iPhone, WinUI on Windows, Android widgets, and HTML in the browser.
 
-Osprey Native lives in its own repository. Its guides, the first-app tutorial, the bridge walkthrough and the videos are on the Osprey Native website.
+**[Go to the Osprey Native website →](https://ospreynative.dev/)** for guides, examples and films.
 
-**[Go to the Osprey Native website →](https://ospreynative.dev/)**
-
-This film comes from the Osprey Native repository: Osprey Agent, an Osprey Native app, fixes failing tests in its SwiftUI window on macOS. More films are on the Osprey Native website.
+Here, Osprey Agent, an Osprey Native app, fixes failing tests on a Mac:
 
 {% videoPlayer "agent-native", true %}
 
-The source is at [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native).
+Source: [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native).

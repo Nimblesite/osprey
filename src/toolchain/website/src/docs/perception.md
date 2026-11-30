@@ -1,21 +1,17 @@
 ---
 layout: page
-title: "Perception: a DAW written in Osprey"
-description: "Perception is a music studio written in Osprey on the @osprey/synth library. Its documentation lives on the Perception website."
+title: "Perception: a music studio written in Osprey"
+description: "Perception is a music studio written in Osprey: synth voices, effects, mixing and song rendering. Guides and downloads are on the Perception website."
 permalink: /docs/perception/
 tags: [synth, daw, perception]
 ---
 
-Perception is a music studio (DAW) written in Osprey. It patches synth voices, builds effects from mathematical formulas, mixes through side-chained buses and renders songs to WAV, all on the `@osprey/synth` library.
+Perception is a music studio written in Osprey. Build synth voices, add effects, mix tracks and render songs to WAV.
 
-Perception and `@osprey/synth` live in their own repository. Their guides, downloads and videos are on the Perception website.
-
-**[Go to the Perception website →](https://perceptionsynth.studio/)**
-
-These films come from the Perception repository; its website has the guides behind them.
+**[Go to the Perception website →](https://perceptionsynth.studio/)** for guides and downloads.
 
 {% videoPlayer "prism-daw", true %}
 
 {% videoPlayer "light-orchestra", true %}
 
-The source is at [Nimblesite/perception](https://github.com/Nimblesite/perception).
+Source: [Nimblesite/perception](https://github.com/Nimblesite/perception).

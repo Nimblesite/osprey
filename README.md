@@ -4,9 +4,11 @@
 
 # Osprey
 
-A functional language built on three pillars: **safety, elegance and performance**. It is algebraic with no panics, so failures are `Result` values you must handle; inferred types and **algebraic effects** express more program with less text; and it compiles through LLVM to native code. Write your application logic once; handlers connect it to storage, platform services and deterministic tests.
+Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production. It compiles through LLVM to native binaries, WebAssembly and C ABI libraries for iOS, macOS and Android.
+Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
+
+Osprey is actively evolving. Try it on your own projects and check it against your workload before you rely on it in production.
 
 ## Write the logic once; the edge picks the disk
 
@@ -93,13 +95,13 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 
 ## Built with Osprey
 
-These products live in their own repositories. `make downstream` lays each one's `main` beside this checkout and `make canaries` runs its tests against this compiler.
+Each has its own repository and website. `make canaries` tests each one against this compiler.
 
 | Product | What it is |
 | --- | --- |
-| [Osprey Native](https://ospreynative.dev/) | The app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser |
-| [Osprey Packages](https://packages.ospreylang.dev/) | The registry and package manager: locked, verified source packages |
-| [Perception](https://perceptionsynth.studio/) | A music studio (DAW) with proved DSP, on `@osprey/synth` |
+| [Osprey Native](https://ospreynative.dev/) | One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser |
+| [Osprey Packages](https://packages.ospreylang.dev/) | The package registry and package manager |
+| [Perception](https://perceptionsynth.studio/) | A music studio written in Osprey |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 

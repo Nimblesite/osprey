@@ -1,6 +1,6 @@
 # Packages
 
-Osprey's libraries live here. The package client, registry and resolver live in [Osprey Packages](https://packages.ospreylang.dev/), the `native` framework in [Osprey Native](https://ospreynative.dev/) and `synth` in [Perception](https://perceptionsynth.studio/). The library directories use the same manifests, publishing, installation and coverage rules across Default, ML and Python flavor. Porting a Python project's API does not create a separate kind of package.
+Osprey's libraries live here, in every flavor, under the same manifest, publishing and coverage rules. The package manager lives in [Osprey Packages](https://packages.ospreylang.dev/), `native` in [Osprey Native](https://ospreynative.dev/) and `synth` in [Perception](https://perceptionsynth.studio/).
 
 ## Mathematical sources
 

@@ -17,8 +17,6 @@ tags: [algebraic-effects, handlers, applications, testing]
 
 **Installing a handler** means running some code under it. Every request made inside that code goes to that handler, however many function calls deep the request is. So you install handlers once, at the top: the program's entry point installs the real disk, and each test installs the fake it needs. Nothing in between passes a disk, a logger or a database connection around, and the same application code runs in production and in tests without a mocking framework. If code performs a request and no handler is installed above it, the program does not compile.
 
-{% videoPlayer "overview", true %}
-
 ## A real example: the package manager's file system
 
 The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/core/host/host.osp`](https://packages.ospreylang.dev/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.

@@ -49,11 +49,9 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 
 ## Built with Osprey
 
-Three products built on Osprey live in their own repositories and websites.
-
-- **[Osprey Native](/docs/osprey-native/)** — the app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser.
-- **[Osprey Packages](/docs/package-manager/)** — the registry and package manager: locked, verified source packages.
-- **[Perception](/docs/perception/)** — a music studio (DAW) with proved DSP, on the `@osprey/synth` library.
+- **[Osprey Native](/docs/osprey-native/)** — one Osprey app, drawn with each platform's own controls.
+- **[Osprey Packages](/docs/package-manager/)** — the package registry and package manager.
+- **[Perception](/docs/perception/)** — a music studio written in Osprey.
 
 ## Language
 
