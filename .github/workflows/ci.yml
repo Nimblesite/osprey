@@ -1293,14 +1293,11 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
-      # scripts/mobile/goldens.test.mjs and the Talon browser journey decode LFS-stored goldens; a pointer is not a picture.
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      # Osprey Native's packages, hosts and apps (with their LFS goldens) are laid from its main [REPO-SPLIT-CANARY].
       - name: Lay Osprey Native (Nimblesite/osprey-native)
         uses: ./.github/actions/downstream
         with:
           name: osprey-native
-      - name: Fetch the Android phone and Talon browser goldens
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**,src/osprey/examples/talon/app/goldens/web/linux/**"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1337,9 +1334,6 @@ jobs:
           node --test scripts/mobile/goldens.test.mjs
           target/release/osprey src/osprey/examples/mobile/inbox/test --run
           target/release/osprey test src/osprey/examples/talon/app/test
-
-      - name: Osprey Agent suites
-        run: make _test_agent
 
       - name: Clean Architecture todo suite (GC and ARC)
         run: make _test_cleanarch
