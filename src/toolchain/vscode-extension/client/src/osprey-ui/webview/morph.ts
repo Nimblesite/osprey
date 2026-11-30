@@ -20,10 +20,11 @@ function isField(node: Node): node is Field {
   return node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement;
 }
 
-/** A field takes the frame's value `framed` unless it is focused with a draft the frame has not seen yet. */
+/** A field takes the frame's value `framed` unless it holds a draft the frame has not seen yet, focused or
+ * not: a click on Submit moves focus, and a frame answering an earlier event then wrote the old words back. */
 function syncField(current: Field, next: Field, framed: string, drafting: Drafting): void {
   if (current instanceof HTMLInputElement && next instanceof HTMLInputElement) current.checked = next.checked;
-  const kept = current === document.activeElement && drafting(current, framed);
+  const kept = drafting(current, framed);
   if (current.value === framed || kept) return;
   const live = current === document.activeElement && !(current instanceof HTMLSelectElement) ? current : null;
   const start = live?.selectionStart ?? null, end = live?.selectionEnd ?? null;

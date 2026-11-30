@@ -10,6 +10,20 @@ import { COMMAND, answer, assertNoFreehandInk, firstLesson, press, UI_MS, waitFo
 const library = (frame: Frame) => frame.locator(".osp-frame-proof-library-inspection");
 const formula = (frame: Frame) => frame.getByRole("textbox", { name: "Your formula", exact: true });
 const appearance = (frame: Frame) => frame.getByRole("button", { name: "Switch appearance", exact: true });
+/** Record every value written into the formula field, so a test sees a frame that dropped a draft even for one frame. */
+async function recordFormulaWrites(frame: Frame): Promise<void> {
+  await formula(frame).evaluate((field) => {
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+    const writes: string[] = [];
+    Object.assign(window, { formulaWrites: writes });
+    Object.defineProperty(field, "value", { configurable: true,
+      get(this: HTMLTextAreaElement) { return own?.get?.call(this); },
+      set(this: HTMLTextAreaElement, value: string) { writes.push(value); own?.set?.call(this, value); } });
+  });
+}
+
+/** The values written into the formula field since recording began. */
+const formulaWrites = (frame: Frame) => frame.evaluate(() => [...(window as unknown as { formulaWrites: string[] }).formulaWrites]);
 
 /** The webview's busy state, paused buttons and status notice. */
 const pausedState = (frame: Frame) => frame.evaluate(() => ({
@@ -88,14 +102,7 @@ suite("workbench VSIX browser", function () {
     await withWorkbench(async ({ frame, runtime }) => {
       await firstLesson(frame);
       // Every value a frame writes into the field: none may drop the draft, not even for one frame.
-      await formula(frame).evaluate((field) => {
-        const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
-        const writes: string[] = [];
-        Object.assign(window, { formulaWrites: writes });
-        Object.defineProperty(field, "value", { configurable: true,
-          get(this: HTMLTextAreaElement) { return own?.get?.call(this); },
-          set(this: HTMLTextAreaElement, value: string) { writes.push(value); own?.set?.call(this, value); } });
-      });
+      await recordFormulaWrites(frame);
       const release = runtime.hold();
       try {
         await press(frame, "Hint");
@@ -106,13 +113,39 @@ suite("workbench VSIX browser", function () {
       } finally { release(); }
       await waitForIdleWorkbench(frame);
       assert.strictEqual(await formula(frame).inputValue(), "p → p");
-      const writes = await frame.evaluate(() => (window as unknown as { formulaWrites: string[] }).formulaWrites);
+      const writes = await formulaWrites(frame);
       assert.deepStrictEqual(writes.filter((value) => value !== "p → p"), [], "no frame wrote over the typed formula");
       // The typed formula reaches the application after the held call returns, so a brief idle
       // between the two can come first; the controls must come back once both are answered.
       const library = frame.getByRole("button", { name: "Library", exact: true });
       assert.strictEqual(await pollUntilResult({ fn: () => library.isEnabled(), until: (enabled) => enabled, timeoutMs: UI_MS, description: "Library returns once the updates are answered" }), true);
     }, "failure-pending-runtime");
+  });
+
+  test("a pending runtime update pauses actions while preserving the typed formula (extra: a frame for an earlier submit never reverts a newer draft once focus has left the field)", async () => {
+    await withWorkbench(async ({ frame, runtime }) => {
+      await firstLesson(frame);
+      await recordFormulaWrites(frame);
+      const writes = () => formulaWrites(frame);
+      // [UI-HOST-MORPH] The first submit's frames are held back until a newer formula has been typed and
+      // focus has moved on, as a click on Submit moves it: they must not write the old formula back.
+      await formula(frame).fill("p implies p");
+      await frame.getByRole("button", { name: "Submit", exact: true }).waitFor({ state: "visible" });
+      await pollUntilResult({ fn: () => frame.getByRole("button", { name: "Submit", exact: true }).isEnabled(), until: (enabled) => enabled, timeoutMs: UI_MS, description: "Submit opens once the first formula is answered" });
+      const release = runtime.hold();
+      let typed = 0;
+      try {
+        await press(frame, "Submit");
+        await formula(frame).fill("if p then p");
+        typed = (await writes()).length;
+        await formula(frame).blur();
+      } finally { release(); }
+      await waitForIdleWorkbench(frame);
+      assert.deepStrictEqual((await writes()).slice(typed).filter((value) => value !== "if p then p"), [], "no earlier frame wrote over the newer formula");
+      assert.strictEqual(await formula(frame).inputValue(), "if p then p");
+      await answer(frame, "if p then p", "Unfinished");
+      assert.strictEqual(await frame.getByText("Right", { exact: true }).count(), 0, "an English answer is never accepted");
+    }, "failure-pending-newer-draft");
   });
 
   test("a pending runtime update pauses actions while preserving the typed formula (extra: released controls keep their own disabled state)", async () => {
