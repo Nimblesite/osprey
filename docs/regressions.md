@@ -40,7 +40,7 @@ compiler's stack (`11cc19017`), a union whose variant holds a function printed i
 - The unfinished Qwen model left the package backend matrix (`c2cee10f0`); GPT-2 keeps its tests.
 - The transformers package still reports coverage, but the allowlisted `unfinished` flag removes its
   v0.28.2 floor of 97.5% (`c1bfd366e` enforces the allowlist).
-- A contract test in `scripts/ci/ci-scope.test.mjs` keeps iOS and Android casting out of CI ([CAST-MOBILE-GPUI]).
+- iOS and Android casting stayed out of CI ([CAST-MOBILE-GPUI]); the casting player is now Osprey Native's.
 
 ## New-feature acceptance gaps
 

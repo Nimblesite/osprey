@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "Osprey video tutorials"
-description: Video tutorials that teach Osprey through real code - effects for I/O, Python-flavor type inference, GPUI apps, Swift interop, UI testing by label and profiling.
+description: Video tutorials that teach Osprey through real code - effects for I/O, Python-flavor type inference, UI testing by label and profiling.
 permalink: /docs/tutorials/
 tags: [tutorials, video]
 ---
