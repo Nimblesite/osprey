@@ -29,7 +29,7 @@ Osprey is uncompromising: safe, elegant and fast, with no trade between them. It
 
 ## Proofs and mathematics
 
-Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proofs/#lean-as-an-oracle) while it is built.
+Osprey checks proofs with its own kernel, and [compares its answers with Lean](/docs/proofs/#lean-as-an-oracle) while the kernel matures.
 
 - **[Proof films](/docs/proofs/)** — twelve short films on six topics, one cut for programmers and one for mathematicians.
 - **[Proof Workbench](/docs/proof-workbench/)** — write an argument and watch its hypotheses and goals.
@@ -45,7 +45,7 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 
 ## Test and investigate
 
-- **[Hunt for bugs](/docs/hunt/)** — KLEE explores symbolic inputs; replay each finding on a native build.
+- **[Hunt for bugs](/docs/hunt/)** — find inputs that crash your program, then replay each one.
 
 ## Built with Osprey
 
@@ -55,8 +55,8 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 
 ## Language
 
-- **[Language specification](/spec/)** — the language as designed; feature status says what is built.
-- **[GPU computation](/spec/0034-gpucomputation/)** — typed buffers and pure kernels on Metal, OpenCL or the CPU, picked by `OSPREY_GPU`.
+- **[Language specification](/spec/)** — the language as designed.
+- **[GPU computation](/spec/0034-gpucomputation/)** — run kernels on the GPU (Metal or OpenCL) or the CPU.
 - **[Feature status](/status/)** — what works today, its limits, and what is planned.
 
 Osprey has four **syntax flavors** with one compiler, type system and effect system: Default (`.osp`, braces), ML (`.ospml`, indentation), [Python](/docs/python/flavor/) (`.py` marked `# osprey: flavor=python`) and [TypeScript](/docs/typescript/flavor/) (`.ts` files a project lists). Python and TypeScript files compile as Osprey, not CPython or JavaScript.
