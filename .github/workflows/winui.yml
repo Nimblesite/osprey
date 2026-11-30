@@ -111,36 +111,15 @@ jobs:
           echo "OSPREY_CC=$(cygpath -m /ucrt64/bin/clang.exe)" >> "$GITHUB_ENV"
           echo "OSPREY_AR=$(cygpath -m /ucrt64/bin/llvm-ar.exe)" >> "$GITHUB_ENV"
 
-      # Perception Studio's Windows app (synth.dll) builds from Perception's main, with the package manager
-      # core it hashes with, for its self-test below. [REPO-SPLIT-CANARY]
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-
       - name: The apps' DLLs
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          mkdir -p src/osprey/examples/storage/build src/osprey/packages/signal_flow/app/build src/toolchain/hosts/gpui/probe/build src/osprey/examples/casting/build src/osprey/examples/tally/build src/studio/build src/osprey/examples/agent/build
+          mkdir -p src/osprey/examples/storage/build src/osprey/examples/tally/build
           pids=()
           ./target/release/osprey.exe build src/osprey/examples/storage --target=windows-x64 -o src/osprey/examples/storage/build/storage.dll &
           pids+=("$!")
-          ./target/release/osprey.exe build src/osprey/packages/signal_flow/app --target=windows-x64 --no-warnings -o src/osprey/packages/signal_flow/app/build/signal-flow.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/toolchain/hosts/gpui/probe --target=windows-x64 --no-warnings -o src/toolchain/hosts/gpui/probe/build/probe.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/osprey/examples/casting --target=windows-x64 --no-warnings -o src/osprey/examples/casting/build/casting.dll &
-          pids+=("$!")
           ./target/release/osprey.exe build src/osprey/examples/tally --target=windows-x64 --no-warnings -o src/osprey/examples/tally/build/tally.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/studio --target=windows-x64 --no-warnings -o src/studio/build/synth.dll &
-          pids+=("$!")
-          ./target/release/osprey.exe build src/osprey/examples/agent --target=windows-x64 --no-warnings -o src/osprey/examples/agent/build/agent.dll &
           pids+=("$!")
           for p in "${pids[@]}"; do wait "$p"; done
 
@@ -216,12 +195,7 @@ jobs:
           $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
           $apps = [ordered]@{
             storage = 'src/osprey/examples/storage/build/storage.dll'
-            'signal-flow' = 'src/osprey/packages/signal_flow/app/build/signal-flow.dll'
-            probe = 'src/toolchain/hosts/gpui/probe/build/probe.dll'
-            casting = 'src/osprey/examples/casting/build/casting.dll'
             tally = 'src/osprey/examples/tally/build/tally.dll'
-            synth = 'src/studio/build/synth.dll'
-            agent = 'src/osprey/examples/agent/build/agent.dll'
           }
           $failed = @()
           foreach ($app in $apps.Keys) {

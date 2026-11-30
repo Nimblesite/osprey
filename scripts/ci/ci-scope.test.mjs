@@ -131,8 +131,8 @@ test('LFS fetches cover every workbench source asset the bundle stages', () => {
 
 test('the required macOS gate runs every Apple part, the native Workbench host among them', () => {
   const apple = ciJob('test-apple')
-  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/ios/tests inbox\n', 'make -C src/toolchain/targets/ios/tests tally-headless\n', 'make -C src/toolchain/targets/macos/tests examples tally-headless tally', 'make -C src/toolchain/targets/ios/tests bank',
-    'make -C src/toolchain/targets/macos/tests _workbench_interactions', 'make -C src/toolchain/targets/macos/tests _workbench_memory']) {
+  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples tally-headless tally',
+    'make -C src/toolchain/targets/macos/tests _workbench_interactions']) {
     assert.ok(apple.includes(command), command)
   }
   // The Workbench part builds both runtimes before it opens, exactly as its own host build did.
@@ -148,16 +148,11 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.match(apple, /^ {10}OSPREY_BIN: \$\{\{ github\.workspace \}\}\/target\/release\/osprey$/m)
   assert.doesNotMatch(apple, /continue-on-error/)
   // Every part runs on macos-26: its iOS SDK, and the Swift tools 6.2 Osprey Native's SwiftUI host package needs.
-  // Inbox and Tally each build their own host.
   assert.match(apple, /^    runs-on: macos-26$/m)
   assert.doesNotMatch(apple, /runner:/)
-  assert.match(apple, /^ {10}- part: iOS Inbox\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests inbox$/m)
-  assert.match(apple, /^ {10}- part: iOS Tally\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests tally-headless$/m)
-  assert.match(apple, /^ {10}- part: Talon Bank\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests bank$/m)
   assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
   assert.match(apple, /^ {10}- part: iOS apps\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
   assert.match(apple, /^ {10}- part: Workbench\n {12}minutes: 15\n/m)
-  assert.match(apple, /^ {10}- part: Workbench memory\n {12}minutes: 15\n/m)
   assert.match(apple, /^ {10}lfs: true$/m)
   assert.match(ciJob('ci'), /^ {6}- test-apple$/m)
 })
@@ -185,8 +180,6 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.doesNotMatch(recipe, /--skip WorkbenchLayout/)
   // The gate's Workbench parts are the only places those recipes run, so a windowed host can never slip into CI.
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
-  assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_memory$/m)
-  assert.match(ciText, /- part: Workbench memory\n {12}minutes: 15\n/)
   assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
 })
 
@@ -238,6 +231,12 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   for (const name of readdirSync('.github/workflows')) {
     assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml/, name)
   }
+  // Osprey Native's app journeys run in its CI; here each platform keeps a handful of smokes [REPO-SPLIT].
+  const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
+  for (const gone of [/tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/]) {
+    assert.doesNotMatch(workflows, gone, String(gone))
+  }
+  assert.match(readFileSync('.github/workflows/winui.yml', 'utf8'), /^ {12}storage = '.*'\n {12}tally = '.*'\n {10}\}$/m)
 })
 
 test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {

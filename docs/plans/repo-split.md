@@ -105,5 +105,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views, UI machines) and plan 0037 and its messaging brief to osprey-native at the same paths; every link here points there
 - [x] Move everything GPUI to osprey-native: the Flock and painting examples, `gpui.yml`, the `_gpui-*` recipes and their make targets leave ospreylang; the UI-machine suites and Storage run host-free in ci.yml's `Tests: UI suites`
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
+- [x] Strip Osprey Native's app journeys from ospreylang CI: each platform keeps a handful of smokes (iOS corpus and apps, macOS Tally and the Workbench, Android Tally, WinUI Storage and Tally)
+- [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, Android Inbox and Talon Bank, and WinUI Signal Flow, Casting, Studio, Agent and the probe
 - [ ] Merge `native-split` (PR #454) on green CI
 - [ ] Make every example and the workbench depend on a released `@osprey/native`, replacing the release's pinned source

@@ -113,7 +113,7 @@ test('checks that are not make targets run too: static analysis, browsers, the e
     [/^npm test$/, './src/toolchain/website'], [/^npx playwright test$/, './src/osprey/examples/talon/playwright-e2e-tests']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
-  const android = find(/targets\/android\/tests inbox/)
+  const android = find(/targets\/android\/tests tally-headless/)
   assert.ok(android?.command.includes('tally-headless') && android.command.includes(':app:lintDebug'), 'the emulator action script runs whole')
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
   const canaries = find(/^make _runtime _runtime_macos\nmake _canaries OSPREY_PREBUILT=1$/)
