@@ -86,7 +86,26 @@ const FS_FNS: &[&str] = &[
     "kindOf",
     "makeDir",
 ];
-pub(crate) const PROCESS_FNS: &[&str] = &["spawnProcess", "awaitProcess", "cleanupProcess"];
+/// Raw TLS sessions, the local route and the file server: network reach beyond
+/// HTTP, gated with it.
+pub(crate) const NETWORK_FNS: &[&str] = &[
+    "tlsConnect",
+    "tlsSendHex",
+    "tlsRecvHex",
+    "tlsStatus",
+    "tlsClose",
+    "netLocalAddress",
+    "fileServerStart",
+    "fileServerStop",
+];
+/// `mediaRender` runs ffmpeg, so it is process spawning.
+pub(crate) const PROCESS_FNS: &[&str] = &[
+    "spawnProcess",
+    "awaitProcess",
+    "cleanupProcess",
+    "mediaRender",
+    "mediaUnrender",
+];
 
 /// Every policy violation in `program`, as ready-to-print messages. Empty means
 /// the program is allowed to compile under `policy`.
@@ -95,6 +114,7 @@ pub(crate) fn violations(program: &Program, policy: Policy) -> Vec<String> {
     let mut out = Vec::new();
     let gated: &[(bool, &[&str], &str)] = &[
         (policy.http, HTTP_FNS, "--no-http"),
+        (policy.http, NETWORK_FNS, "--no-http"),
         (policy.websocket, WEBSOCKET_FNS, "--no-websocket"),
         (policy.fs, FS_FNS, "--no-fs"),
         (policy.process, PROCESS_FNS, "--sandbox"),
@@ -210,6 +230,7 @@ mod tests {
         // [SECURITY-CAPABILITY-GATES] Every network builtin belongs to
         // exactly its own independently controlled capability group.
         only_flag_gates(HTTP_FNS, "--no-http", |policy| policy.http = false);
+        only_flag_gates(NETWORK_FNS, "--no-http", |policy| policy.http = false);
         // websocket builtin is NOT gated when only http is off.
         let mut http_off = Policy::allow_all();
         http_off.http = false;
@@ -244,6 +265,11 @@ mod tests {
         assert!(v
             .iter()
             .any(|m| m.contains("spawnProcess") && m.contains("--sandbox")));
+        let mut process_off = Policy::allow_all();
+        process_off.process = false;
+        let messages = violations(&refs(PROCESS_FNS), process_off);
+        assert_eq!(messages.len(), PROCESS_FNS.len());
+        assert!(messages.iter().any(|m| m == "security: `mediaRender` is disabled by --sandbox"));
     }
 
     #[test]

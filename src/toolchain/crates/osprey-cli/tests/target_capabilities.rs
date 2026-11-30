@@ -139,7 +139,7 @@ fn a_continuation_rejection_explains_the_target_it_names() -> std::io::Result<()
 #[test]
 fn unsupported_runtime_builtins_reject_through_aliases() -> std::io::Result<()> {
     for target in RESTRICTED_TARGETS {
-        for name in ["httpGet", "websocketConnect", "spawnProcess"] {
+        for name in ["httpGet", "websocketConnect", "spawnProcess", "tlsConnect", "fileServerStart", "mediaRender"] {
             rejects(&format!("let aliased = {name}\n"), target, name)?;
         }
     }

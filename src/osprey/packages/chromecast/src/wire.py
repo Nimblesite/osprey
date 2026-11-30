@@ -4,8 +4,8 @@
 """Every byte the sender exchanges with the outside world, as one effect.
 
 `Session`, `Cast` and `Player` never call the runtime directly: they
-`perform` a `Wire` operation. `Native` answers each operation with the C
-runtime ([FFI-TLS-CLIENT], [FFI-FILE-SERVER]), so a program runs its casting
+`perform` a `Wire` operation. `Native` answers each operation with the
+compiler's transport builtins ([FFI-TLS-CLIENT], [FFI-FILE-SERVER]), so a program runs its casting
 code under `Native(work)`. A test runs the same code under its own handler
 instead, which can play a whole Cast device in memory: it sees every frame
 the sender writes and decides every byte the sender reads.
@@ -14,54 +14,14 @@ the sender writes and decides every byte the sender reads.
 __all__ = ["Wire", "Native"]
 
 
-@extern
-def osprey_tls_connect(host: str, port: int, timeout_ms: int) -> int:
-    ...
 
 
-@extern
-def osprey_tls_send_hex(handle: int, hex: str) -> int:
-    ...
 
 
-@extern
-def osprey_tls_recv_hex(handle: int, count: int, timeout_ms: int) -> str:
-    ...
 
 
-@extern
-def osprey_tls_status(handle: int) -> int:
-    ...
 
 
-@extern
-def osprey_tls_close(handle: int) -> int:
-    ...
-
-
-@extern
-def osprey_net_local_address(host: str, port: int) -> str:
-    ...
-
-
-@extern
-def osprey_file_server_start(path: str, content_type: str, address: str) -> int:
-    ...
-
-
-@extern
-def osprey_file_server_stop(port: int) -> int:
-    ...
-
-
-@extern
-def osprey_media_render(audio: str) -> str:
-    ...
-
-
-@extern
-def osprey_media_unrender(folder: str) -> int:
-    ...
 
 
 @effect
@@ -95,31 +55,31 @@ class Native:
     """Runs `work` against real devices: TLS sessions, the local routing table
     and the runtime's one-file HTTP server."""
     def dial(host, port, timeout_ms):
-        return osprey_tls_connect(host, port, timeout_ms)
+        return tlsConnect(host, port, timeout_ms)
 
     def write(handle, hex):
-        return osprey_tls_send_hex(handle, hex)
+        return tlsSendHex(handle, hex)
 
     def read(handle, count, timeout_ms):
-        return osprey_tls_recv_hex(handle, count, timeout_ms)
+        return tlsRecvHex(handle, count, timeout_ms)
 
     def status(handle):
-        return osprey_tls_status(handle)
+        return tlsStatus(handle)
 
     def close(handle):
-        return osprey_tls_close(handle)
+        return tlsClose(handle)
 
     def route(host):
-        return osprey_net_local_address(host, 9)
+        return netLocalAddress(host, 9)
 
     def serve(path, content_type, address):
-        return osprey_file_server_start(path, content_type, address)
+        return fileServerStart(path, content_type, address)
 
     def unserve(port):
-        return osprey_file_server_stop(port)
+        return fileServerStop(port)
 
     def render(audio):
-        return osprey_media_render(audio)
+        return mediaRender(audio)
 
     def unrender(folder):
-        return osprey_media_unrender(folder)
+        return mediaUnrender(folder)

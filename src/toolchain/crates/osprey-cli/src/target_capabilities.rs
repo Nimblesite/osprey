@@ -104,6 +104,7 @@ fn builtin_feature(target: &str, name: &str) -> Option<&'static str> {
     let groups = [
         (crate::sandbox::HTTP_FNS, "HTTP"),
         (crate::sandbox::WEBSOCKET_FNS, "WebSocket"),
+        (crate::sandbox::NETWORK_FNS, "TLS and file serving"),
         (crate::sandbox::PROCESS_FNS, "process spawning"),
     ];
     groups

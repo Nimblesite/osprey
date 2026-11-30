@@ -18,6 +18,7 @@ fn registry_classifies_the_compilers_ambient_builtin_inventory() {
         host::terminal,
         host::http,
         host::websocket,
+        host::transport,
         tensors,
     ] {
         declare(&mut ambient);

@@ -27,6 +27,7 @@ mod builtin_docs_gpu;
 mod builtin_docs_lang;
 mod builtin_docs_native;
 mod builtin_docs_signals;
+mod builtin_docs_transport;
 mod builtin_docs_sys;
 mod builtins;
 mod callback;
