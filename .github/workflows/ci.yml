@@ -1283,8 +1283,8 @@ jobs:
   # The showcases that exercise the compiler as a PRODUCT rather than a
   # library: the `osprey test` subcommand over the bank's native suites, a real
   # Chromium against the compiled binary serving its HTTP API, the profiler,
-  # the containerised web compiler and the shared mobile domain. The Android
-  # host runs in test-android.
+  # the containerised web compiler and the shared mobile domain. Osprey Native's
+  # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
     name: "Tests: integration (bank, profiler, web compiler)"
     needs: [changes, build]
@@ -1390,104 +1390,6 @@ jobs:
           chmod +x test.sh && ./test.sh
           docker stop osprey-web-compiler-ci
           docker rm osprey-web-compiler-ci
-
-  # The Android host on a real emulator: ABI, language goldens, app persistence
-  # and lint. Its own job so neither it nor the integration showcases share one
-  # timeout.
-  test-android:
-    name: "Tests: Android (ABI, goldens, persistence, lint)"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v7
-      # The phone goldens are LFS-stored; a pointer would reach scripts/mobile/goldens.mjs as a picture.
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      - name: Fetch the Android phone goldens
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**"
-
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-
-      - name: Set up Java for Android
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      # The runner image ships the Android SDK but leaves cmdline-tools off
-      # PATH, so a bare `sdkmanager` exits 127 and the whole Android gate never
-      # runs. Resolve the newest installed cmdline-tools rather than assuming a
-      # `latest/` symlink, and fail loudly when there is none: a gate that
-      # cannot install its NDK must not report success.
-      #
-      # The emulator's system image is installed here, not left to the
-      # emulator action: the action downloads it once with no retry, so one
-      # truncated archive from the SDK mirror ("Error on ZipFile unknown
-      # archive") failed the whole job. Each retry discards the partial
-      # download, and the action then finds the image already installed.
-      - name: Install Android build tools and enable emulator acceleration
-        run: |
-          set -euo pipefail
-          sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
-          sdk_tools="$sdk_root/cmdline-tools"
-          [ -d "$sdk_tools" ] || { echo "::error::no cmdline-tools directory under $sdk_root"; exit 1; }
-          sdkmanager=$(find "$sdk_tools" -maxdepth 3 -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
-          [ -x "$sdkmanager" ] || { echo "::error::no sdkmanager under $sdk_tools"; exit 1; }
-          "$sdkmanager" "ndk;28.2.13676358" "platforms;android-34" "build-tools;34.0.0"
-          image="system-images;android-34;google_apis;x86_64"
-          image_dir="$sdk_root/system-images/android-34/google_apis/x86_64"
-          for attempt in 1 2 3; do
-            if "$sdkmanager" --install "$image" --channel=0 > /dev/null && [ -f "$image_dir/system.img" ]; then
-              break
-            fi
-            echo "::warning::system image download $attempt failed; retrying"
-            rm -rf "$sdk_root/.temp" "$HOME/.android/cache" "$image_dir"
-          done
-          [ -f "$image_dir/system.img" ] || { echo "::error::could not install $image"; exit 1; }
-          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$sdk_root/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Android ABI, language goldens, app persistence and lint
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          # The phone goldens are named by width (tally's is 1080-ready.png), so CI runs the Pixel 7
-          # they were taken on; the runner's default device is 320 pixels wide and has no golden.
-          profile: pixel_7
-          # One Osprey Native app (Tally) on Android; Inbox and Talon Bank run in Osprey Native's CI [REPO-SPLIT].
-          script: |
-            make -C src/toolchain/targets/android/tests tally-headless
-            scripts/mobile/gradlew -p src/osprey/examples/mobile/android --console=plain :app:lintDebug
-
-      # The emulator can vanish without a word in its own log; only the host
-      # can say whether the kernel killed it.
-      - name: Host state after a failed Android step
-        if: failure()
-        run: |
-          sudo dmesg -T | grep -iE 'out of memory|oom|killed process|segfault|qemu|kvm' | tail -40
-          free -h
-          df -h /
-          find /tmp/android-*/emu-crash-* -type f -printf '%p %s\n'
-          pgrep -a qemu || echo "No qemu process is running"
 
   # iOS/macOS device and simulator builds, simulator tests and the native
   # Workbench host. The iOS parts run on macos-26. Both images are ARM64,
@@ -1767,7 +1669,6 @@ jobs:
       - test-doctests
       - test-website
       - test-integration
-      - test-android
       - test-apple
       - coverage
       - windows

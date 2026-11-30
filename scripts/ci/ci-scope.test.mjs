@@ -183,14 +183,6 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
 })
 
-test('the Android emulator is the Pixel 7 the phone goldens were taken on', () => {
-  const android = ciJob('test-android')
-  assert.match(android, /^ {10}profile: pixel_7$/m)
-  assert.ok(android.includes('make -C src/toolchain/targets/android/tests tally-headless'))
-  // Goldens are named by width: a golden for any other phone width would mean CI runs another device.
-  assert.deepEqual(readdirSync('src/osprey/examples/tally/goldens/android'), ['1080-ready.png'])
-})
-
 // [CAST-MOBILE-GPUI] iOS and Android casting are unfinished: no CI job may build, run or test them.
 // Plan 0053's last step lifts this once their journeys are green.
 test('unfinished mobile casting stays out of every CI path', () => {
@@ -231,9 +223,9 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   for (const name of readdirSync('.github/workflows')) {
     assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml/, name)
   }
-  // Osprey Native's app journeys run in its CI; here each platform keeps a handful of smokes [REPO-SPLIT].
+  // Osprey Native's app journeys run in its CI; here only a handful run on Linux, macOS and Windows [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
-  for (const gone of [/tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/]) {
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/]) {
     assert.doesNotMatch(workflows, gone, String(gone))
   }
   assert.match(readFileSync('.github/workflows/winui.yml', 'utf8'), /^ {12}storage = '.*'\n {12}tally = '.*'\n {10}\}$/m)

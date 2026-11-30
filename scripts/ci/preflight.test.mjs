@@ -113,8 +113,6 @@ test('checks that are not make targets run too: static analysis, browsers, the e
     [/^npm test$/, './src/toolchain/website'], [/^npx playwright test$/, './src/osprey/examples/talon/playwright-e2e-tests']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
-  const android = find(/targets\/android\/tests tally-headless/)
-  assert.ok(android?.command.includes('tally-headless') && android.command.includes(':app:lintDebug'), 'the emulator action script runs whole')
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
   const canaries = find(/^make _runtime _runtime_macos\nmake _canaries OSPREY_PREBUILT=1$/)
   assert.ok(canaries?.command.includes('make _canaries'), 'a matrix row runs its whole script')
@@ -168,7 +166,9 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
   assert.deepEqual(rows, [{ part: 'one', runner: 'windows-latest', run: 'make one' }, { part: 'two', run: 'make two\n./check two' }])
   assert.deepEqual([jobHost(block, rows[0]), jobHost(block, rows[1])], ['windows', 'macos'])
   assert.deepEqual(steps(block).map((step) => [step.run, step.condition, step.directory, step.env]), [
-    ['${{ matrix.run }}', '', '.', { MODE: 'fast' }], ['make after\necho done', 'failure()', './sub', {}], ['make scripted', '', '.', {}]])
+    ['${{ matrix.run }}', '', '.', { MODE: 'fast' }], ['make after\necho done', 'failure()', './sub', {}]])
+  // An action's inputs are its own business: only `run:` steps are checks.
+  assert.ok(!steps(block).some((step) => step.run.includes('make scripted')))
   assert.deepEqual(matrixRows('    strategy:\n      matrix:\n        shard: [a, b]\n        memory: [gc, arc]\n    steps:\n'),
     [{ shard: 'a', memory: 'gc' }, { shard: 'a', memory: 'arc' }, { shard: 'b', memory: 'gc' }, { shard: 'b', memory: 'arc' }])
 })

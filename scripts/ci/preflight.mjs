@@ -1,7 +1,6 @@
 // Every check the PR workflows run, run locally before a push.
 // The plan is read from .github/workflows/ci.yml and the workflows it calls, so a check added to
-// CI is in the preflight the moment it lands. Each `run:` step (and the emulator action's
-// `script:`) is one check, run whole with its working directory and environment. Every check runs
+// CI is in the preflight the moment it lands. Each `run:` step is one check, run whole with its working directory and environment. Every check runs
 // even after one fails, so one red can never hide the next, and the coverage gates run last.
 import { spawnSync } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
@@ -85,7 +84,7 @@ function stepChecks(lines) {
   const withAt = lines.findIndex((line) => line === '        with:')
   const options = withAt < 0 ? [] : nested(lines, withAt + 1)
   if (field(lines, 'uses', 8) === COMPILER_SETUP) return compilerSteps(options)
-  const run = field(lines, 'run', 8) ?? field(options, 'script', 0)
+  const run = field(lines, 'run', 8)
   if (!run) return []
   return [{
     name: field(lines, 'name', 8) ?? '',
