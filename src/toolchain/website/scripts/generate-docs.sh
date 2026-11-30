@@ -73,7 +73,7 @@ description: "Reference for Osprey's built-in functions, types, operators and ke
 
 # Osprey API Reference
 
-Browse the generated reference for built-in functions, types, operators, and language constructs. For application architecture, see [Osprey Native](https://nimblesite.github.io/osprey-native/).
+Browse the generated reference for built-in functions, types, operators, and language constructs. For application architecture, see [Osprey Native](https://ospreynative.dev/).
 
 EOF
 if [ -f "$DOCS_DIR/README.md" ]; then

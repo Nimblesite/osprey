@@ -10,7 +10,7 @@ Osprey Native is Osprey's application framework. One Osprey app keeps its state 
 
 Osprey Native lives in its own repository. Its guides, the first-app tutorial, the bridge walkthrough and the videos are on the Osprey Native website.
 
-**[Go to the Osprey Native website →](https://nimblesite.github.io/osprey-native/)**
+**[Go to the Osprey Native website →](https://ospreynative.dev/)**
 
 This film comes from the Osprey Native repository: Osprey Agent, an Osprey Native app, fixes failing tests in its SwiftUI window on macOS. More films are on the Osprey Native website.
 

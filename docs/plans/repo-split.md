@@ -5,7 +5,7 @@
 | Question | Answer |
 |---|---|
 | Split now? | **Yes, all three: done.** |
-| How many now? | **3: the Package manager ([Nimblesite/osprey-packages](https://nimblesite.github.io/osprey-packages/)), Perception ([Nimblesite/perception](https://nimblesite.github.io/perception/)) and Osprey Native ([Nimblesite/osprey-native](https://nimblesite.github.io/osprey-native/)).** All are public. Native split before its gate ([REPO-SPLIT-NATIVE-GATE]) by the owner's decision. |
+| How many now? | **3: the Package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)).** All are public. Native split before its gate ([REPO-SPLIT-NATIVE-GATE]) by the owner's decision. |
 | Submodules? | **No.** Only CI tests read the split repos: `make downstream` clones each one's `main` and lays its files over this checkout at their original, gitignored paths ([REPO-SPLIT-MAIN]). Nothing else here depends on them. |
 
 ### Goals [REPO-SPLIT-GOALS]
@@ -46,9 +46,9 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 | Repo | Moved in | Make targets | Website |
 |---|---|---|---|
-| `Nimblesite/osprey-packages` | `src/osprey/packages/manager/`, `src/toolchain/schemas/package-registry.td`, `src/toolchain/hosts/web/src/registry-{form,catalog}.mjs`, `scripts/ci/ci-registry-contract-tests.mjs`, the registry scripts in `scripts/packages/` | `scripts/make/osprey-packages.mk` | <https://nimblesite.github.io/osprey-packages/> (the registry site, `registry-pages`) |
-| `Nimblesite/perception` | `src/osprey/examples/daw/`, `src/toolchain/hosts/synth_vst/` (FerroUI, an Osprey Native package and the preferred renderer, moved to `Nimblesite/osprey-native`), `scripts/make/daw-{profile,video}.sh`, `scripts/make/daw-playback-rate.mjs`, `src/toolchain/targets/macos/tests/prism-icon.sh` | `scripts/make/perception.mk` | <https://nimblesite.github.io/perception/> (`daw/website`) |
-| `Nimblesite/osprey-native` | `src/osprey/packages/{native,ferroui}/`, `src/toolchain/osprey-native-website/`, `src/toolchain/hosts/{gpui,winui,swift,android,web}/` | `scripts/make/osprey-native.mk` | <https://nimblesite.github.io/osprey-native/> (`osprey-native-website`) |
+| `Nimblesite/osprey-packages` | `src/osprey/packages/manager/`, `src/toolchain/schemas/package-registry.td`, `src/toolchain/hosts/web/src/registry-{form,catalog}.mjs`, `scripts/ci/ci-registry-contract-tests.mjs`, the registry scripts in `scripts/packages/` | `scripts/make/osprey-packages.mk` | <https://packages.ospreylang.dev/> (the registry site, `registry-pages`) |
+| `Nimblesite/perception` | `src/osprey/examples/daw/`, `src/toolchain/hosts/synth_vst/` (FerroUI, an Osprey Native package and the preferred renderer, moved to `Nimblesite/osprey-native`), `scripts/make/daw-{profile,video}.sh`, `scripts/make/daw-playback-rate.mjs`, `src/toolchain/targets/macos/tests/prism-icon.sh` | `scripts/make/perception.mk` | <https://perceptionsynth.studio/> (`daw/website`) |
+| `Nimblesite/osprey-native` | `src/osprey/packages/{native,ferroui}/`, `src/toolchain/osprey-native-website/`, `src/toolchain/hosts/{gpui,winui,swift,android,web}/` | `scripts/make/osprey-native.mk` | <https://ospreynative.dev/> (`osprey-native-website`) |
 
 `@osprey/signal_flow` stays here as a standard package; `@osprey/synth` moved to Perception (`src/synth`, c20ce2c9e). The package manager is osprey-packages' to ship: neither the releases nor the VSIX carry `osprey-pkg`, `osprey-registry` or the package workspace. The extension reads them from `osprey.packages.frontendPath`, `osprey.packages.appPath` and `osprey.packages.localRegistry.serverPath`. The package hashing test, the local registry stager and `registry-serve` moved to osprey-packages. `daw-clicks.swift` and `sample-attribution.py` moved to Perception.
 

@@ -58,9 +58,9 @@ test.describe("documentation sub-page navigation", () => {
   // Osprey Native, Osprey Packages and Perception live in their own repositories ([REPO-SPLIT]): each
   // keeps one short page here that points to its own website and plays one or two of its films.
   for (const [url, section, name, site, gone, films] of [
-    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://nimblesite.github.io/osprey-native/", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native"]],
-    ["/docs/perception/", "Built with Osprey", "Perception", "https://nimblesite.github.io/perception/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
-    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://nimblesite.github.io/osprey-packages/", ["/docs/packages-in-vscode/"], ["package-manager"]],
+    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://ospreynative.dev/", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native"]],
+    ["/docs/perception/", "Built with Osprey", "Perception", "https://perceptionsynth.studio/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
+    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://packages.ospreylang.dev/", ["/docs/packages-in-vscode/"], ["package-manager"]],
   ]) {
     test(`${name} is one page that points to its own website and plays its own films`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -243,8 +243,8 @@ test("the docs index sends each split product to its own page and website [REPO-
   }
   await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
   const footer = page.locator("footer");
-  for (const [name, site] of [["Osprey Native", "osprey-native"], ["Osprey Packages", "osprey-packages"], ["Perception", "perception"]]) {
-    await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", `https://nimblesite.github.io/${site}/`);
+  for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"]]) {
+    await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", site);
   }
 });
 

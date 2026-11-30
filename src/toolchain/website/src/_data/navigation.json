@@ -267,15 +267,15 @@
       "items": [
         {
           "text": "Osprey Native",
-          "url": "https://nimblesite.github.io/osprey-native/"
+          "url": "https://ospreynative.dev/"
         },
         {
           "text": "Osprey Packages",
-          "url": "https://nimblesite.github.io/osprey-packages/"
+          "url": "https://packages.ospreylang.dev/"
         },
         {
           "text": "Perception",
-          "url": "https://nimblesite.github.io/perception/"
+          "url": "https://perceptionsynth.studio/"
         }
       ]
     },

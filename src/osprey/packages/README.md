@@ -1,6 +1,6 @@
 # Packages
 
-Osprey's libraries live here. The package client, registry and resolver live in [Osprey Packages](https://nimblesite.github.io/osprey-packages/), the `native` framework in [Osprey Native](https://nimblesite.github.io/osprey-native/) and `synth` in [Perception](https://nimblesite.github.io/perception/). The library directories use the same manifests, publishing, installation and coverage rules across Default, ML and Python flavor. Porting a Python project's API does not create a separate kind of package.
+Osprey's libraries live here. The package client, registry and resolver live in [Osprey Packages](https://packages.ospreylang.dev/), the `native` framework in [Osprey Native](https://ospreynative.dev/) and `synth` in [Perception](https://perceptionsynth.studio/). The library directories use the same manifests, publishing, installation and coverage rules across Default, ML and Python flavor. Porting a Python project's API does not create a separate kind of package.
 
 ## Mathematical sources
 
@@ -63,7 +63,7 @@ A second review on 25 October 2026 freshly retrieved and verified all 80 referen
 
 ## Package distribution and checks
 
-The publisher keeps each package's legal files with its source; [Osprey Packages](https://nimblesite.github.io/osprey-packages/) documents and tests that.
+The publisher keeps each package's legal files with its source; [Osprey Packages](https://packages.ospreylang.dev/) documents and tests that.
 
 Run `node scripts/packages/verify-package-licenses.mjs` from the repository root. It checks Nimblesite's MIT grant, the reviewed metadata, evidence for retained material and only the modification/data notices required for that material. It rejects unreviewed license files. This also runs under `make lint` and `make ci`.
 

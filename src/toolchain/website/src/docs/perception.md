@@ -10,7 +10,7 @@ Perception is a music studio (DAW) written in Osprey. It patches synth voices, b
 
 Perception and `@osprey/synth` live in their own repository. Their guides, downloads and videos are on the Perception website.
 
-**[Go to the Perception website →](https://nimblesite.github.io/perception/)**
+**[Go to the Perception website →](https://perceptionsynth.studio/)**
 
 These films come from the Perception repository; its website has the guides behind them.
 

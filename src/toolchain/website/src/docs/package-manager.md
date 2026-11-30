@@ -10,7 +10,7 @@ An Osprey package is source code, pinned by the digest of its bytes. When you ad
 
 The registry, the package manager and their specifications live in their own repository. Their guides, the package catalog and the VS Code walkthrough are on the Osprey Packages website.
 
-**[Go to the Osprey Packages website →](https://nimblesite.github.io/osprey-packages/)**
+**[Go to the Osprey Packages website →](https://packages.ospreylang.dev/)**
 
 This film comes from the Osprey Packages repository: adding and removing packages in VS Code.
 

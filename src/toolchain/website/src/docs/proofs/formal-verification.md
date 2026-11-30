@@ -101,7 +101,7 @@ Researchers have shown before that memory handling can be proved: John Reynolds 
 
 ## Audio synthesis: proved today
 
-Audio is where Osprey's proofs have gone furthest. [Perception](https://nimblesite.github.io/perception/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships, and Lean must reject a deliberately broken copy of each. Its proofs, worked examples and source live on the [Perception website](https://nimblesite.github.io/perception/).
+Audio is where Osprey's proofs have gone furthest. [Perception](https://perceptionsynth.studio/), the music studio written in Osprey, proves its DSP maths against the Osprey code that ships, and Lean must reject a deliberately broken copy of each. Its proofs, worked examples and source live on the [Perception website](https://perceptionsynth.studio/).
 
 {% videoPlayer "prism-daw-editing", true %}
 

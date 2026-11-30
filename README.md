@@ -97,9 +97,9 @@ These products live in their own repositories. `make downstream` lays each one's
 
 | Product | What it is |
 | --- | --- |
-| [Osprey Native](https://nimblesite.github.io/osprey-native/) | The app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser |
-| [Osprey Packages](https://nimblesite.github.io/osprey-packages/) | The registry and package manager: locked, verified source packages |
-| [Perception](https://nimblesite.github.io/perception/) | A music studio (DAW) with proved DSP, on `@osprey/synth` |
+| [Osprey Native](https://ospreynative.dev/) | The app framework: one Osprey app drawn by SwiftUI, WinUI, Android, GPUI and the browser |
+| [Osprey Packages](https://packages.ospreylang.dev/) | The registry and package manager: locked, verified source packages |
+| [Perception](https://perceptionsynth.studio/) | A music studio (DAW) with proved DSP, on `@osprey/synth` |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 

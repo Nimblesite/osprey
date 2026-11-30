@@ -17,7 +17,7 @@ imageAlt: "Floating application panels above a copper state-machine sculpture."
 [Osprey](/), a functional language built for safety, elegance and performance, already [runs apps in GPUI windows](/blog/2026-10-27-gpui-desktop-apps-with-osprey-native/). This week it went further: with **UI machines**, a GPUI app's whole interface (its states, its controls, its look) is one data file. This casting player is built that way. It contains no layout code and no Rust of its own.
 
 
-The tutorial film for this post now lives with Osprey Native: [watch it on the Osprey Native website](https://nimblesite.github.io/osprey-native/docs/canvas-and-scenes/).
+The tutorial film for this post now lives with Osprey Native: [watch it on the Osprey Native website](https://ospreynative.dev/docs/canvas-and-scenes/).
 
 ## Where this sits among Rust UI frameworks
 

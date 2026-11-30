@@ -346,7 +346,7 @@ for (const width of [390, 1440]) test(`the Osprey Native page is a slim pointer 
   await page.goto("/docs/osprey-native/");
   const article = page.locator("article");
   await expect(article.locator("h1")).toContainText("Osprey Native");
-  const site = article.locator('a[href="https://nimblesite.github.io/osprey-native/"]');
+  const site = article.locator('a[href="https://ospreynative.dev/"]');
   await expect(site).toBeVisible();
   await expect(site).toContainText("Osprey Native website");
   await expect(article.locator('a[href^="https://github.com/Nimblesite/osprey-native"]')).toHaveCount(1);

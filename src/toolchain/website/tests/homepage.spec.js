@@ -228,9 +228,9 @@ test("the homepage features Osprey Native, Osprey Packages and Perception after 
   await expect(products.locator("h2")).toContainText("Three products");
   await expect(products.locator("article h3")).toHaveText(["Osprey Native", "Osprey Packages", "Perception"]);
   for (const [name, href, phrase] of [
-    ["Osprey Native website", "https://nimblesite.github.io/osprey-native/", "WinUI"],
-    ["Osprey Packages website", "https://nimblesite.github.io/osprey-packages/", "full web app"],
-    ["Perception website", "https://nimblesite.github.io/perception/", "@osprey/synth"],
+    ["Osprey Native website", "https://ospreynative.dev/", "WinUI"],
+    ["Osprey Packages website", "https://packages.ospreylang.dev/", "full web app"],
+    ["Perception website", "https://perceptionsynth.studio/", "@osprey/synth"],
   ]) {
     await expect(products.getByRole("link", { name: `${name} ↗`, exact: true })).toHaveAttribute("href", href);
     await expect(products).toContainText(phrase);
