@@ -221,9 +221,9 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   await expect(effects).not.toContainText("default allocator");
 });
 
-test("the homepage features Osprey Native, Osprey Packages and Perception right after the showcase, each pointing to its own website [REPO-SPLIT]", async ({ page }) => {
+test("the homepage features Osprey Native, Osprey Packages and Perception after the install strip, each pointing to its own website [REPO-SPLIT]", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".home > section").nth(2)).toHaveId("products");
+  await expect(page.locator(".home > section").nth(3)).toHaveId("products");
   const products = page.locator("section#products");
   await expect(products.locator("h2")).toContainText("Three products");
   await expect(products.locator("article h3")).toHaveText(["Osprey Native", "Osprey Packages", "Perception"]);
