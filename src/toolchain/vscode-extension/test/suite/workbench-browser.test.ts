@@ -87,6 +87,15 @@ suite("workbench VSIX browser", function () {
   test("a pending runtime update pauses actions while preserving the typed formula", async () => {
     await withWorkbench(async ({ frame, runtime }) => {
       await firstLesson(frame);
+      // Every value a frame writes into the field: none may drop the draft, not even for one frame.
+      await formula(frame).evaluate((field) => {
+        const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+        const writes: string[] = [];
+        Object.assign(window, { formulaWrites: writes });
+        Object.defineProperty(field, "value", { configurable: true,
+          get(this: HTMLTextAreaElement) { return own?.get?.call(this); },
+          set(this: HTMLTextAreaElement, value: string) { writes.push(value); own?.set?.call(this, value); } });
+      });
       const release = runtime.hold();
       try {
         await press(frame, "Hint");
@@ -97,6 +106,8 @@ suite("workbench VSIX browser", function () {
       } finally { release(); }
       await waitForIdleWorkbench(frame);
       assert.strictEqual(await formula(frame).inputValue(), "p → p");
+      const writes = await frame.evaluate(() => (window as unknown as { formulaWrites: string[] }).formulaWrites);
+      assert.deepStrictEqual(writes.filter((value) => value !== "p → p"), [], "no frame wrote over the typed formula");
       // The typed formula reaches the application after the held call returns, so a brief idle
       // between the two can come first; the controls must come back once both are answered.
       const library = frame.getByRole("button", { name: "Library", exact: true });

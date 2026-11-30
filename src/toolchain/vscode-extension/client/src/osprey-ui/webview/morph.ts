@@ -20,14 +20,14 @@ function isField(node: Node): node is Field {
   return node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement;
 }
 
-/** A field takes the frame's value unless it is focused with a draft the frame has not seen yet. */
-function syncField(current: Field, next: Field, drafting: Drafting): void {
+/** A field takes the frame's value `framed` unless it is focused with a draft the frame has not seen yet. */
+function syncField(current: Field, next: Field, framed: string, drafting: Drafting): void {
   if (current instanceof HTMLInputElement && next instanceof HTMLInputElement) current.checked = next.checked;
-  const kept = current === document.activeElement && drafting(current, next.value);
-  if (current.value === next.value || kept) return;
+  const kept = current === document.activeElement && drafting(current, framed);
+  if (current.value === framed || kept) return;
   const live = current === document.activeElement && !(current instanceof HTMLSelectElement) ? current : null;
   const start = live?.selectionStart ?? null, end = live?.selectionEnd ?? null;
-  current.value = next.value;
+  current.value = framed;
   if (live !== null && start !== null && end !== null) live.setSelectionRange(start, end, live.selectionDirection ?? "none");
 }
 
@@ -52,8 +52,11 @@ function morphNode(current: Node, next: Node, drafting: Drafting): void {
     return;
   }
   syncAttributes(current, next);
+  // Read the frame's value first: morphing moves the frame's own child nodes into the live element,
+  // which empties a textarea whose value is its text, so the draft was settled against "" and wiped.
+  const framed = isField(next) ? next.value : null;
   morphChildren(current, next, drafting);
-  if (isField(current) && isField(next)) syncField(current, next, drafting);
+  if (isField(current) && isField(next) && framed !== null) syncField(current, next, framed, drafting);
 }
 
 /** Bring `root`'s children in line with `html`, keeping every node whose place and kind still match. */
