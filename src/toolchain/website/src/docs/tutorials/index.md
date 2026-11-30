@@ -27,4 +27,4 @@ The series follows the [Lean oracle relationship](/docs/proofs/#lean-as-an-oracl
 
 ## More to read
 
-The [documentation home](/docs/) lists the written guides, including [Mac and iPhone apps](/docs/mac-and-iphone-apps/) and [algebraic effects](/docs/effects/). Web, iOS and Android app guides are on the [Osprey Native website](https://nimblesite.github.io/osprey-native/).
+The [documentation home](/docs/) lists the written guides, including [algebraic effects](/docs/effects/). Mac, iPhone, web and Android app guides and their films are on the [Osprey Native website](https://nimblesite.github.io/osprey-native/).

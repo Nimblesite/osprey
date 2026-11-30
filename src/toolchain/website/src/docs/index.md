@@ -25,7 +25,7 @@ Osprey is uncompromising: safe, elegant and fast, with no trade between them. It
 ## Tutorials
 
 - **[Video tutorials](/docs/tutorials/)** — real apps on film, with the commands to run them.
-- **[Osprey and Swift interop on the Mac and iPhone](/docs/tutorials/swift-interop/)** — Storage calls Swift through a generated C interface.
+- **[Effects for I/O: a Chromecast sender you can test with no TV](/docs/tutorials/chromecast-from-mac/)** — one effect carries every byte; tests answer it with a fake TV.
 
 ## Proofs and mathematics
 
@@ -39,7 +39,6 @@ Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proo
 
 ## Build applications
 
-- **[Build a Mac and iPhone app](/docs/mac-and-iphone-apps/)** — Storage, with its logic in Osprey and its screens in SwiftUI.
 - **[WebAssembly studio](/wasm/)** — the Default and ML flavors side by side in the browser.
 - **[Examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/)** — native, HTTP, WebSocket, terminal, graphics and WebAssembly programs.
 - **[Document your modules](/docs/documentation/)** — HTML API references, Markdown guides and tested examples.

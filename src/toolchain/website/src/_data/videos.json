@@ -1,30 +1,5 @@
 {
   "_comment": "One source for video players, VideoObject markup and the video sitemap. durationSeconds is measured from the delivered MP4 with ffprobe; captions and chapters are WebVTT. Preserve original upload dates when updating metadata.",
-  "swift-interop": {
-    "name": "Osprey exports and externs: one app for the Mac and iPhone with Swift",
-    "description": "A four-minute tutorial. Osprey exports compile to a C header that Swift calls, Swift @_cdecl functions become Osprey externs, an effect keeps the boundary testable, and one Xcode target ships the app to the Mac and the iPhone. Then the Osprey tests, and an edit to the hidden-files rule that they catch.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-swift-interop.mp4",
-    "poster": "/assets/videos/osprey-swift-interop-poster.jpg",
-    "posterAlt": "Osprey + Swift title card with the Osprey bird, the Osprey Storage app icon and the words One app, Mac and iPhone",
-    "captions": "/assets/videos/osprey-swift-interop.en.vtt",
-    "chapters": "/assets/videos/osprey-swift-interop.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-10-20T20:32:57+11:00",
-    "tags": [
-      "Osprey",
-      "Swift",
-      "SwiftUI",
-      "macOS",
-      "iOS",
-      "C interop",
-      "@_cdecl",
-      "Xcode",
-      "algebraic effects"
-    ],
-    "durationSeconds": 261.417
-  },
   "profiler": {
     "name": "Profiling Osprey programs in VS Code: CPU, memory and leaks",
     "description": "A four-minute tutorial. Read two sample programs and predict where the time goes, then profile them in VS Code, read the flame graph and the heat on the source, attach to a running program, compare Osprey's memory backends, and check for leaks with ARC.",

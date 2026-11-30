@@ -9,11 +9,11 @@ const { test, expect } = require("@playwright/test");
 
 const { SITE, builtPages } = require("./helpers");
 const ORIGIN = "https://www.ospreylang.dev";
-const WATCH = "/docs/tutorials/swift-interop/";
+const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/tutorials/profiler/", "/docs/tutorials/chromecast-from-mac/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/tutorials/profiler/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -21,9 +21,9 @@ const meta = (html, key) => html.match(new RegExp(`<meta (?:property|name)="${ke
 
 test("the native chapter track loads its WebVTT file", async () => {
   const { videoPlayer, cues } = await import("../lib/videos.mjs");
-  const player = videoPlayer("swift-interop");
+  const player = videoPlayer("chromecast-from-mac");
   const source = player.match(/<track kind="chapters"[^>]*src="([^"]+)"/)[1];
-  expect(source).toBe("/assets/videos/osprey-swift-interop.chapters.vtt");
+  expect(source).toBe("/assets/videos/osprey-chromecast-from-mac.chapters.vtt");
   expect(cues(source).length).toBeGreaterThan(3);
 });
 
@@ -50,7 +50,7 @@ for (const watch of WATCH_PAGES) test(`${watch} describes its video with VideoOb
 });
 
 test("one thumbnail URL serves the poster, Open Graph, the markup and the sitemap", () => {
-  const html = read("docs/tutorials/swift-interop/index.html");
+  const html = read(`${WATCH.slice(1)}index.html`);
   const video = jsonLd(html).find((data) => data["@type"] === "VideoObject");
   const poster = html.match(/<video [^>]*poster="([^"]+)"/)[1];
   const thumbnail = `${ORIGIN}${poster}`;
@@ -71,7 +71,7 @@ test("one thumbnail URL serves the poster, Open Graph, the markup and the sitema
 });
 
 test("the watch page's breadcrumb follows the docs sections", () => {
-  const graph = jsonLd(read("docs/tutorials/swift-interop/index.html"))[0]["@graph"];
+  const graph = jsonLd(read(`${WATCH.slice(1)}index.html`))[0]["@graph"];
   const trail = graph.find((item) => item["@type"] === "BreadcrumbList").itemListElement;
   expect(trail.map((item) => [item.position, item.item])).toEqual([
     [1, `${ORIGIN}/`],
@@ -91,10 +91,10 @@ test("a ?t= link starts the video there and a chapter seeks in place", async ({ 
   await page.goto(`${WATCH}?t=50`);
   const video = page.locator("figure.video video");
   await expect.poll(() => video.evaluate((element) => element.currentTime)).toBe(50);
-  await page.locator('.video-chapters a[data-seek="110"]').click();
-  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThanOrEqual(110);
-  expect(new URL(page.url()).search).toBe("?t=110");
-  await expect(page.locator(".video-transcript li").first()).toContainText("Osprey Storage");
+  await page.locator('.video-chapters a[data-seek="88"]').click();
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThanOrEqual(88);
+  expect(new URL(page.url()).search).toBe("?t=88");
+  await expect(page.locator(".video-transcript li").first()).toContainText("@osprey/chromecast");
 });
 
 test("the tutorials section lists each watch page", async ({ page }) => {
@@ -110,7 +110,8 @@ test("every film is a tutorial or an introduction, and every tutorial runs four 
   const films = Object.entries(videos).filter(([id]) => !id.startsWith("_"));
   for (const [id, v] of films) expect(["tutorial", "intro"], id).toContain(v.kind);
   const tutorials = films.filter(([, v]) => v.kind === "tutorial");
-  expect(tutorials.length).toBeGreaterThanOrEqual(6);
+  // [REPO-SPLIT] The Swift interop and GPUI films moved to Osprey Native; five tutorials teach Osprey here.
+  expect(tutorials.length).toBeGreaterThanOrEqual(5);
   await page.goto("/docs/tutorials/");
   for (const [id, v] of tutorials) {
     expect(v.durationSeconds, id).toBeGreaterThanOrEqual(240);
@@ -360,9 +361,9 @@ test("the documentation home opens on every platform's path, not a single-platfo
   await page.goto("/docs/");
   const article = page.locator("article");
   await expect(article.locator("h1")).toHaveText("Osprey documentation");
-  await expect(article.locator('[data-video="swift-interop"]')).toHaveCount(0);
+  await expect(article.locator('[data-video="chromecast-from-mac"]')).toHaveCount(0);
   await expect(article.locator("video")).toHaveCount(1);
   await expect(article.locator('[data-video="profiler"] video')).toBeVisible();
-  await expect(article.getByRole("link", { name: "Osprey and Swift interop on the Mac and iPhone" })).toHaveAttribute("href", "/docs/tutorials/swift-interop/");
+  await expect(article.getByRole("link", { name: "Effects for I/O: a Chromecast sender you can test with no TV" })).toHaveAttribute("href", "/docs/tutorials/chromecast-from-mac/");
   await expect(article.getByRole("link", { name: "Install Osprey" })).toBeVisible();
 });

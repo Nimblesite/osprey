@@ -7,7 +7,7 @@
 //     tags and a poster for social cards (Google's video SEO guidance:
 //     https://developers.google.com/search/docs/appearance/video)
 //   - the video sitemap entry (src/video-sitemap.njk)
-// A watch page names its video in front matter (`video: swift-interop`) and
+// A watch page names its video in front matter (`video: profiler`) and
 // places `{% videoPlayer video %}` and `{% videoTranscript video %}`; any page
 // links to one with `{% videoCard id, url %}`.
 import { readFileSync } from "node:fs";

@@ -7,12 +7,12 @@ const DOC_SECTIONS = ["Start here", "Python", "TypeScript", "Tutorials", "Proofs
 test.describe("documentation sub-page navigation", () => {
   test("groups subpages and identifies the current desktop page", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/docs/mac-and-iphone-apps/");
+    await page.goto("/docs/documentation/");
     await expect(page.locator(".prose-layout .prose")).toBeVisible();
     const navigation = page.locator(".toc-aside .docs-nav-desktop");
     await expect(navigation).toBeVisible();
     await expect(navigation.locator(".docs-nav-section-title")).toHaveText(DOC_SECTIONS);
-    await expect(navigation.getByRole("link", { name: "Mac and iPhone apps", exact: true })).toHaveClass(/active/);
+    await expect(navigation.getByRole("link", { name: "Document your modules", exact: true })).toHaveClass(/active/);
   });
 
   test("the site Docs link opens the documentation index, whose sidebar holds every section", async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe("documentation sub-page navigation", () => {
   // Osprey Native, Osprey Packages and Perception live in their own repositories ([REPO-SPLIT]): each
   // keeps one short page here that points to its own website and plays one or two of its films.
   for (const [url, section, name, site, gone, films] of [
-    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://nimblesite.github.io/osprey-native/", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/"], ["agent-native"]],
+    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://nimblesite.github.io/osprey-native/", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native"]],
     ["/docs/perception/", "Built with Osprey", "Perception", "https://nimblesite.github.io/perception/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
     ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://nimblesite.github.io/osprey-packages/", ["/docs/packages-in-vscode/"], ["package-manager"]],
   ]) {
@@ -113,12 +113,12 @@ test.describe("documentation sub-page navigation", () => {
 
   test("mobile docs groups expose the current section and expand on demand", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/docs/mac-and-iphone-apps/");
+    await page.goto("/docs/documentation/");
     const navigation = page.locator(".docs-nav-mobile");
     await expect(navigation).toBeVisible();
     await navigation.locator(":scope > summary").click();
     await expect(navigation.locator(".docs-nav-section-title")).toHaveText(DOC_SECTIONS);
-    await expect(navigation.getByRole("link", { name: "Mac and iPhone apps", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Document your modules", exact: true })).toBeVisible();
     const firstApp = navigation.getByRole("link", { name: "My First App", exact: true });
     await expect(firstApp).toBeHidden();
     await navigation.locator("summary", { hasText: "Start here" }).click();

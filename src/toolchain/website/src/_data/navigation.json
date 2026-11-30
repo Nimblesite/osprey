@@ -86,10 +86,6 @@
         {
           "text": "CPU profiler",
           "url": "/docs/tutorials/profiler/"
-        },
-        {
-          "text": "Osprey and Swift (video)",
-          "url": "/docs/tutorials/swift-interop/"
         }
       ]
     },
@@ -117,10 +113,6 @@
     {
       "title": "Build applications",
       "items": [
-        {
-          "text": "Mac and iPhone apps",
-          "url": "/docs/mac-and-iphone-apps/"
-        },
         {
           "text": "WebAssembly studio",
           "url": "/wasm/"
