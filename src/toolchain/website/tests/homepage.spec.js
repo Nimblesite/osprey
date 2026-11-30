@@ -221,6 +221,22 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   await expect(effects).not.toContainText("default allocator");
 });
 
+test("the homepage features Osprey Native, Osprey Packages and Perception right after the showcase, each pointing to its own website [REPO-SPLIT]", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".home > section").nth(2)).toHaveId("products");
+  const products = page.locator("section#products");
+  await expect(products.locator("h2")).toContainText("Three products");
+  await expect(products.locator("article h3")).toHaveText(["Osprey Native", "Osprey Packages", "Perception"]);
+  for (const [name, href, phrase] of [
+    ["Osprey Native website", "https://nimblesite.github.io/osprey-native/", "WinUI"],
+    ["Osprey Packages website", "https://nimblesite.github.io/osprey-packages/", "full web app"],
+    ["Perception website", "https://nimblesite.github.io/perception/", "@osprey/synth"],
+  ]) {
+    await expect(products.getByRole("link", { name: `${name} ↗`, exact: true })).toHaveAttribute("href", href);
+    await expect(products).toContainText(phrase);
+  }
+});
+
 test("the homepage presents Osprey Native in one panel with the showcase film and the phone captures", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#targets, #native, #mobile-apps, .deployment-section, .mobile-capabilities")).toHaveCount(0);

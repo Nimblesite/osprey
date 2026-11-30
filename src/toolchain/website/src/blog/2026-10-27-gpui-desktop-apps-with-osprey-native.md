@@ -18,8 +18,8 @@ The application is all Osprey: its state, its rules, its screens, every number i
 
 Two examples run on it today, on macOS:
 
-- **[Flock](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/gpui/flock)**: a herding game with a thousand boids, hawks that hunt them, and a dog you steer to drive them into a pen. A thousand birds ran at **119–120 fps on a 120 Hz M4 Max**; 5,000 birds now cost **4.7 ms** of the 8.3 ms a 120 Hz frame allows.
-- **[Painting](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/gpui/painting)**: a port of GPUI's own `examples/painting.rs`. Captured side by side at the same window size, the Osprey port and the Rust original differ in **zero pixels**, both on first paint and after the same freehand strokes are drawn into each.
+- **[Flock](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/gpui/flock)**: a herding game with a thousand boids, hawks that hunt them, and a dog you steer to drive them into a pen. A thousand birds ran at **119–120 fps on a 120 Hz M4 Max**; 5,000 birds now cost **4.7 ms** of the 8.3 ms a 120 Hz frame allows.
+- **[Painting](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/gpui/painting)**: a port of GPUI's own `examples/painting.rs`. Captured side by side at the same window size, the Osprey port and the Rust original differ in **zero pixels**, both on first paint and after the same freehand strokes are drawn into each.
 
 ## Two functions across the boundary
 
@@ -30,7 +30,7 @@ const char *start(const char *context);
 const char *dispatch(const char *saved, const char *event);
 ```
 
-Here is the painting port's whole boundary, from [`main.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/gpui/painting/main.ospml):
+Here is the painting port's whole boundary, from [`main.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/gpui/painting/main.ospml):
 
 ```osprey-ml
 extern gpui_slice (key : string) -> string
