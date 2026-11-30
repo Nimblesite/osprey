@@ -101,6 +101,6 @@ From a checkout of [the repository](https://github.com/Nimblesite/osprey), after
 ./target/release/osprey src/osprey/examples/casting/test --run
 ```
 
-Then read the test, [`src/osprey/examples/casting/test/main.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/casting/test/main.ospml), and the [UI machines spec](https://github.com/Nimblesite/osprey/blob/main/docs/specs/platforms/UiMachines.md#accessibility-ui-machine-a11y).
+Then read the test, [`src/osprey/examples/casting/test/main.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/casting/test/main.ospml), and the [UI machines spec](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/UiMachines.md#accessibility-ui-machine-a11y).
 
 Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.

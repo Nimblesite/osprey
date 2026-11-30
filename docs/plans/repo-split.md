@@ -102,7 +102,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Move Light Orchestra to Perception (`src/orchestra`) and delete it here ([REPO-SPLIT-ORCHESTRA])
 - [ ] Make its phone controller a Perception Studio controller, with Studio holding its capabilities
 - [x] Split `Nimblesite/osprey-native` (gate overridden, [REPO-SPLIT-NATIVE-GATE]): its own CI phases, 98.1% coverage gate and Pages site; CI jobs here lay it
-- [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views) and plan 0037 to osprey-native at the same paths; every link here points there
+- [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views, UI machines) and plan 0037 and its messaging brief to osprey-native at the same paths; every link here points there
 - [ ] Move everything GPUI to osprey-native: the Flock and painting examples, `gpui.yml`, the `_gpui-*` recipes and their make targets, with Native's CI running them
 - [ ] Merge `native-split` (PR #454) on green CI
 - [ ] Make every example and the workbench depend on a released `@osprey/native`, replacing the release's pinned source
