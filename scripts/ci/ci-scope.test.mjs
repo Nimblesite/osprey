@@ -147,17 +147,17 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.match(apple, /^ {8}run: \$\{\{ matrix\.run \}\}$/m)
   assert.match(apple, /^ {10}OSPREY_BIN: \$\{\{ github\.workspace \}\}\/target\/release\/osprey$/m)
   assert.doesNotMatch(apple, /continue-on-error/)
-  // The four iOS parts, the Talon Bank journey and both Workbench parts use macos-26: its iOS SDK, and the
-  // Swift tools 6.2 Osprey Native's SwiftUI host package needs. Inbox and Tally each build their own host.
-  assert.match(apple, /^    runs-on: \$\{\{ matrix\.runner \|\| 'macos-15' \}\}$/m)
-  assert.match(apple, /^ {10}- part: iOS Inbox\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests inbox$/m)
-  assert.match(apple, /^ {10}- part: iOS Tally\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests tally-headless$/m)
-  assert.match(apple, /^ {10}- part: Talon Bank\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests bank$/m)
-  assert.match(apple, /^ {10}- part: iOS\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
-  assert.match(apple, /^ {10}- part: iOS apps\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
-  assert.match(apple, /^ {10}- part: Workbench\n {12}runner: macos-26\n {12}minutes: 15\n/m)
-  assert.match(apple, /^ {10}- part: Workbench memory\n {12}runner: macos-26\n {12}minutes: 15\n/m)
-  assert.equal(apple.match(/^ {12}runner: /gm).length, 7, 'only the iOS parts, Talon Bank and the Workbench leave macos-15')
+  // Every part runs on macos-26: its iOS SDK, and the Swift tools 6.2 Osprey Native's SwiftUI host package needs.
+  // Inbox and Tally each build their own host.
+  assert.match(apple, /^    runs-on: macos-26$/m)
+  assert.doesNotMatch(apple, /runner:/)
+  assert.match(apple, /^ {10}- part: iOS Inbox\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests inbox$/m)
+  assert.match(apple, /^ {10}- part: iOS Tally\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests tally-headless$/m)
+  assert.match(apple, /^ {10}- part: Talon Bank\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests bank$/m)
+  assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
+  assert.match(apple, /^ {10}- part: iOS apps\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
+  assert.match(apple, /^ {10}- part: Workbench\n {12}minutes: 15\n/m)
+  assert.match(apple, /^ {10}- part: Workbench memory\n {12}minutes: 15\n/m)
   assert.match(apple, /^ {10}lfs: true$/m)
   assert.match(ciJob('ci'), /^ {6}- test-apple$/m)
 })
@@ -186,7 +186,7 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   // The gate's Workbench parts are the only places those recipes run, so a windowed host can never slip into CI.
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_memory$/m)
-  assert.match(ciText, /- part: Workbench memory\n {12}runner: macos-26\n {12}minutes: 15\n/)
+  assert.match(ciText, /- part: Workbench memory\n {12}minutes: 15\n/)
   assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
 })
 
