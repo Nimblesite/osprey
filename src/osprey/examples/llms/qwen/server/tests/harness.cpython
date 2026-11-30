@@ -191,7 +191,8 @@ def pydantic_lane():
 
 
 def real_window(port):
-    """Real model + native Agent window, project tests, goldens and direct Qwen judgement."""
+    """Real model + Osprey Native's Agent window (its workspace lays it at this root), project tests,
+    goldens and direct Qwen judgement."""
     assert port == 11435, "the Agent local provider must reach this owned real server"
     import signal
     records = ROOT / "target/logs/plan0049/qwen-ui" / time.strftime("%Y%m%d-%H%M%S")
@@ -216,6 +217,8 @@ def ui_lane():
     import socket
     if not WEIGHTS or not Path(WEIGHTS).is_file():
         raise SystemExit("ui requires OSPREY_QWEN_GGUF: real weights, no fixture fallback")
+    if not (ROOT / "src/osprey/examples/agent/self-test.sh").is_file():
+        raise SystemExit("ui drives Osprey Native's Agent window: run it as `make agent-qwen` in Osprey Native's workspace")
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", PORTS["ui"]))
     return run_cases("ui", PORTS["ui"], WEIGHTS, [real_window], "arc"), 1

@@ -7,12 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank bank-app cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
-
-## agent: Osprey Agent's turn logic and its real update path, with scripted completions.
-agent: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) _test_agent
+.PHONY: bank bank-app cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
 
 ## bank: Talon Bank's pure domain layer.
 bank: build

@@ -64,7 +64,6 @@ test: build _build_c_runtime_tests
 	$(MAKE) _coverage_check_packages
 	$(MAKE) _canaries
 	$(MAKE) _test_python_app_ports
-	$(MAKE) _test_agent
 	$(MAKE) _test_c_runtime
 	$(MAKE) _test_hunt_mock
 # The KLEE engine gates (_test_hunt, _test_hunt_crashes, _test_hunt_clean) are

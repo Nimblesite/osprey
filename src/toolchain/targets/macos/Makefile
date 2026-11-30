@@ -8,14 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
-
-## agent: Open Osprey Agent, the coding agent on @osprey/native, on the SwiftUI host. PROJECT names the
-##        folder it works in; the key comes from DEEPSEEKKEY in the repository's .env.
-PROJECT ?= $(CURDIR)
-agent:
-	$(MAKE) -C $(ROOT) build _runtime_macos
-	bash $(ROOT)/src/osprey/examples/agent/run.sh "$(PROJECT)"
+.PHONY: bank examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
 
 ## bank: Open Talon Bank, the same Osprey Native app as the web, Android and iPhone, in a SwiftUI window.
 ##       Start its API first (`make -C src/toolchain/targets/web bank`).

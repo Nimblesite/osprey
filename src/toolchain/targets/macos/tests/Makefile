@@ -7,7 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-.PHONY: agent-headless agent-live agent-qwen examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
+.PHONY: examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -49,26 +49,6 @@ storage-headless: _runtime_macos
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --smoke
 
-## agent-headless: Osprey Agent's whole UI on the SwiftUI host, the model a test double: its process
-##                 adapter's tests, a real coding task and every control, against its goldens.
-# [UI-MACHINE-SELF-TEST] Osprey Agent's whole UI on the SwiftUI host, the model a test double, against its goldens.
-agent-headless: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/agent/self-test.sh
-
-## agent-live: Osprey Agent in a real window with real DeepSeek calls, checked by acceptance tests the
-##             agent never sees and an LLM judge. Spends tokens; the key is DEEPSEEKKEY in .env.
-# The same script and harder tasks in a real window with real DeepSeek calls. Spends tokens.
-agent-live: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/agent/self-test.sh --live
-
-## agent-qwen: Local-only full E2E: actual Agent window and Osprey Qwen GGUF, real coding/tools,
-##             independent project checks, screenshot goldens and direct Qwen judgement. No doubles.
-agent-qwen: _runtime _runtime_macos_arc
-	$(COMPILER_BUILD)
-	$(MAKE) -C $(ROOT) _qwen-lanes LANES=ui
-
 # The Workbench on the SwiftUI host with no window opens and draws a checked frame ([NATIVE-SHM-VIEW]),
 # which also links its archive for the suites that drive the real Workbench.
 _workbench_linked: _runtime _runtime_macos
@@ -81,7 +61,7 @@ WORKBENCH_SOAK = WorkbenchLayoutTests/testActualApplicationImportDispatchAndCanc
 ## workbench: The Workbench opens and draws a checked frame with no window; then `0 failures` from all
 ##            suites that drive the real Workbench, including the import memory soak.
 workbench: _workbench_linked
-	# The rest of the host's suite runs once, under `agent-headless`.
+	# The rest of the host's suite runs once, in Osprey Native's `agent-headless`.
 	swift test --package-path src/toolchain/hosts/swift --filter WorkbenchLayout
 
 # CI runs these two partitions in parallel, with every Workbench test in exactly one.

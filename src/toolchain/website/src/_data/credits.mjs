@@ -260,17 +260,6 @@ const APPS = [
     basis: "src/toolchain/hosts/gpui/README.md",
   },
   {
-    name: "Osprey Agent",
-    project: "pydantic-ai (Agent.run_sync)",
-    projectUrl: "https://github.com/pydantic/pydantic-ai",
-    authors: "Pydantic Services Inc. and the pydantic-ai contributors",
-    license: "MIT",
-    licenseUrl: "https://github.com/pydantic/pydantic-ai/blob/v2.46.0/LICENSE",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/agent`,
-    relationship: "port",
-    basis: "src/osprey/examples/agent/README.md",
-  },
-  {
     name: "GPT-2",
     project: "GPT-2 (124M)",
     projectUrl: "https://huggingface.co/openai-community/gpt2",

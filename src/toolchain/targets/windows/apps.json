@@ -87,16 +87,6 @@
         "self-test.json"
       ],
       "arguments": []
-    },
-    "agent": {
-      "source": "src/osprey/examples/agent",
-      "name": "Osprey Agent",
-      "description": "A coding agent that reads, edits and runs commands in the folder you give it.",
-      "sandboxed": false,
-      "selfTest": "self-test.ps1",
-      "capabilities": [],
-      "files": [],
-      "arguments": []
     }
   }
 }

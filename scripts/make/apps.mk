@@ -194,7 +194,7 @@ _tally-swift: _runtime _runtime_macos
 ## _qwen-suite: The Qwen model suite under MEMORY, on the device QWEN_GPU names (the host when empty),
 ##              its stdout equal to the golden byte for byte; on metal at least one Metal dispatch must
 ##              complete, or the run proves nothing about the device.
-## _qwen-lanes: The Qwen server suite's LANES (gc, arc: the fixture table; real: the pulled GGUF) through
+## _qwen-lanes: The Qwen server suite's LANES (gc, arc: the fixture table; real, pydantic: the pulled GGUF; ui: Osprey Native's Agent window, in its workspace) through
 ##              the real ollama and openai clients in QWEN_PYTHON's environment.
 ## _qwen-client: The ollama command's interactive chat against the server at QWEN_PORT.
 QWEN_DIR := src/osprey/examples/llms/qwen

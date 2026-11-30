@@ -35,7 +35,7 @@ acknowledgement live in the package's
 
 ## The agent
 
-[Osprey Agent](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/agent) is
+[Osprey Agent](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/agent) is
 a coding agent as a desktop application: give it a project folder and a task,
 and it reads, edits and runs commands through tools while showing its work as it
 goes. Its interface is drawn by [Osprey Native](/docs/osprey-native/), and a

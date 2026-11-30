@@ -10,6 +10,6 @@ Reactive mobile applications, the proof workbench and its lessons, the Osprey Ag
 - [Workbench Lessons](0052-WorkbenchLessons.md)
 - [Shared-memory views](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0053-NativeSharedViews.md)
 - [Osprey Native and its hosts [NATIVE-HOSTS]](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0047-OspreyNativeHosts.md)
-- [Osprey Agent](OspreyAgent.md)
+- [Osprey Agent](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/OspreyAgent.md), in Osprey Native
 - [Local coding model [LLM]](LocalCodingModel.md)
 - [Clean Architecture todo example [EXAMPLE-CLEANARCH]](CleanArchTodo.md)

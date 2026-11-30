@@ -1,1 +1,0 @@
-{"mcpServers": {"word": {"command": "python3", "args": ["@SERVER@"], "env": {"MCP_TEST_WORD": "@WORD@"}}}}
