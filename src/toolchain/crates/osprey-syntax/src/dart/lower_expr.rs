@@ -218,6 +218,7 @@ impl Lowerer<'_> {
             DartExpr::Assign { pos, .. } => self.unlowered("assignment expressions", *pos),
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
+            DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
             DartExpr::Map(entries) => {
                 let lowered = entries
                     .iter()
@@ -400,10 +401,7 @@ impl Lowerer<'_> {
         pos: Position,
         ty: Option<&super::ast::DartType>,
     ) -> Expr {
-        let value = Expr::List(
-            items.iter().map(|i| self.lower_expr(i)).collect(),
-            Some(pos),
-        );
+        let value = self.lower_list_elements(items, pos);
         let Some(ty) = ty else { return value };
         let name = "__dartList".to_owned();
         finish_block(

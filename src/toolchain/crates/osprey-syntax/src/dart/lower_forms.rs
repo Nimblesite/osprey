@@ -12,6 +12,33 @@ const CASCADE_BINDER: &str = "__cascade";
 const CAST_BINDER: &str = "__cast";
 
 impl Lowerer<'_> {
+    /// [FLAVOR-DART-LIST-SPREAD] Group ordinary elements and concatenate in source order.
+    pub(super) fn lower_list_elements(&mut self, items: &[DartExpr], pos: Position) -> Expr {
+        let mut parts = Vec::new();
+        let mut pending = Vec::new();
+        for item in items {
+            if let DartExpr::Spread {
+                value, null_aware, ..
+            } = item
+            {
+                flush_list_part(&mut parts, &mut pending, pos);
+                let value = self.lower_expr(value);
+                parts.push(if *null_aware {
+                    crate::desugar::result_default(value, Expr::List(Vec::new(), Some(pos)))
+                } else {
+                    value
+                });
+            } else {
+                pending.push(self.lower_expr(item));
+            }
+        }
+        flush_list_part(&mut parts, &mut pending, pos);
+        parts
+            .into_iter()
+            .reduce(concat_list_parts)
+            .unwrap_or_else(|| Expr::List(Vec::new(), Some(pos)))
+    }
+
     /// `target..method(args)`: call `method` on `target`, then yield `target`.
     pub(super) fn lower_cascade(
         &mut self,
@@ -146,6 +173,20 @@ impl Lowerer<'_> {
             },
             _ => self.lower_expr(value),
         }
+    }
+}
+
+fn flush_list_part(parts: &mut Vec<Expr>, pending: &mut Vec<Expr>, pos: Position) {
+    if !pending.is_empty() {
+        parts.push(Expr::List(std::mem::take(pending), Some(pos)));
+    }
+}
+
+fn concat_list_parts(left: Expr, right: Expr) -> Expr {
+    Expr::Call {
+        function: Box::new(Expr::Identifier("listConcat".to_owned())),
+        arguments: vec![left, right],
+        named_arguments: Vec::new(),
     }
 }
 

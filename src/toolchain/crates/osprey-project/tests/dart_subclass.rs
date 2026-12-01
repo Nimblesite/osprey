@@ -281,3 +281,22 @@ void main() {
 "),
     ])
 }
+
+#[test]
+fn dart_list_spreads_preserve_the_declared_element_type() -> Result<(), String> {
+    load_and_check("dart_list_spreads", &[
+        ("osprey.toml", r#"[project]
+name = "spreads"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+"#),
+        ("lib/main.dart", r"
+List<int> collect(List<int> values, List<int>? optional) =>
+    <int>[0, ...values, ...?optional, 9];
+void main() {
+  print(collect([1, 2], null));
+  print(collect([1, 2], [3, 4]));
+}
+"),
+    ])
+}

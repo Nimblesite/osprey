@@ -195,6 +195,11 @@ pub(super) enum DartExpr {
     Interpolated(Vec<DartInterpPart>),
     Ident(String),
     List(Vec<DartExpr>, Position, Option<DartType>),
+    Spread {
+        value: Box<DartExpr>,
+        null_aware: bool,
+        pos: Position,
+    },
     Map(Vec<(DartExpr, DartExpr)>),
     Unary {
         op: String,

@@ -113,9 +113,12 @@ impl Parser {
         let construct = match self.peek() {
             TokenKind::DotDotDot => {
                 self.bump();
-                let _ = self.eat(&TokenKind::Question);
-                let _ = self.parse_expr();
-                "spread elements"
+                let null_aware = self.eat(&TokenKind::Question);
+                return DartExpr::Spread {
+                    value: Box::new(self.parse_expr()),
+                    null_aware,
+                    pos,
+                };
             }
             TokenKind::If => {
                 self.bump();
