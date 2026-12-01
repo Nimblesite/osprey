@@ -8,6 +8,39 @@ use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, TypeField};
 const TYPE_NAME: &str = "__dart#typeName";
 
 impl ProjectIndex {
+    pub(super) fn specialized_receiver_matches(
+        &self,
+        receiver: &DartType,
+        expected: &DartType,
+    ) -> Option<bool> {
+        let DartType::Named {
+            name: receiver_name,
+            ..
+        } = receiver
+        else {
+            return None;
+        };
+        let DartType::Named { name: target, .. } = expected else {
+            return None;
+        };
+        // Inherited bodies can mention type parameters from their original declaration.
+        let shadowed: Vec<_> = self
+            .instantiated_ancestors(receiver_name)
+            .into_iter()
+            .flat_map(|(class, _)| {
+                class
+                    .type_params
+                    .iter()
+                    .chain(class.methods.iter().flat_map(|method| &method.type_params))
+            })
+            .collect();
+        let view = self.instantiated_supertype(receiver, target)?;
+        if !closed_avoiding(self, expected, &shadowed) || !closed_avoiding(self, &view, &shadowed) {
+            return None;
+        }
+        closed_subtype(self, &view, expected)
+    }
+
     pub(super) fn nominal_runtime_members(&self, expected: &DartType) -> Option<Vec<String>> {
         let DartType::Named { name, .. } = expected else {
             return None;
@@ -37,12 +70,17 @@ impl ProjectIndex {
 }
 
 fn is_closed(index: &ProjectIndex, ty: &DartType) -> bool {
+    closed_avoiding(index, ty, &[])
+}
+
+fn closed_avoiding(index: &ProjectIndex, ty: &DartType, shadowed: &[&String]) -> bool {
     match ty {
         DartType::Named { name, args, .. } => {
-            type_arity(index, name) == Some(args.len())
-                && args.iter().all(|arg| is_closed(index, arg))
+            !shadowed.contains(&name)
+                && type_arity(index, name) == Some(args.len())
+                && args.iter().all(|arg| closed_avoiding(index, arg, shadowed))
         }
-        DartType::Nullable(inner) => is_closed(index, inner),
+        DartType::Nullable(inner) => closed_avoiding(index, inner, shadowed),
         DartType::Function { .. } => false,
     }
 }

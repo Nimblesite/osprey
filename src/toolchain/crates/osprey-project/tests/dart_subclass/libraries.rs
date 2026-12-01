@@ -318,6 +318,9 @@ abstract class Reader<T> {
   Reader({required this.raw});
   final T raw;
   T read();
+  bool acceptsDouble() => this is Reader<double>;
+  bool rejectsText() => this is! Reader<String>;
+  bool acceptsNumber() => this is Reader<num>;
 }
 ",
             ),
@@ -330,6 +333,19 @@ class Wrapped<U> extends Reader<U> {
   Wrapped({required super.raw});
   factory Wrapped.copy({required U raw}) = Wrapped<U>;
   U read() => raw;
+  bool acceptsDouble() => false;
+  bool rejectsText() => false;
+  bool acceptsNumber() => false;
+}
+
+class Decimal extends Reader<double> {
+  Decimal({required super.raw});
+  double read() => raw;
+}
+
+class TextReader extends Reader<String> {
+  TextReader({required super.raw});
+  String read() => raw;
 }
 ",
             ),
@@ -349,6 +365,10 @@ void main() {
   print(readText(text));
   print(readInt(Wrapped(raw: 7)));
   print(readInt(Wrapped<int>.copy(raw: 9)));
+  final Reader<double> decimal = Decimal(raw: 2.5);
+  final Reader<String> word = TextReader(raw: 'word');
+  print('${decimal.acceptsDouble()} ${decimal.rejectsText()} ${decimal.acceptsNumber()}');
+  print('${word.acceptsDouble()} ${word.rejectsText()} ${word.acceptsNumber()}');
 }
 ",
             ),

@@ -123,7 +123,8 @@ impl Lowerer<'_> {
         let fields = index.inherited_fields(&class.name);
         let methods = index.inherited_methods(&class.name);
         let type_params = lower_type_params(&class.type_params);
-        let mut receiver = dart_lower_type(&super::generic_hierarchy::declared_instance(class));
+        let class_type = super::generic_hierarchy::declared_instance(class);
+        let mut receiver = dart_lower_type(&class_type);
         receiver.name = format!("{}_Fields", class.name);
         let ancestor = index
             .instantiated_ancestors(&class.name)
@@ -144,7 +145,9 @@ impl Lowerer<'_> {
             type_alias_stmt(&class.name, root_type.clone(), &type_params, class.pos),
             fields_record_stmt(&receiver.name, &fields, &type_params, class.pos),
         ];
+        let previous = self.vtable_receiver_type.replace(class_type);
         self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, &mut out);
+        self.vtable_receiver_type = previous;
         if let Some(vbase) = index.vtable_bases.get(root) {
             let signatures: Vec<_> = vbase
                 .methods

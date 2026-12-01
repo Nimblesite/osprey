@@ -198,6 +198,13 @@ impl Lowerer<'_> {
         ty: &DartType,
         pos: Position,
     ) -> Expr {
+        if matches!(expr, DartExpr::Ident(name) if name == "this") {
+            if let Some(matches) = self.project.and_then(|index| {
+                index.specialized_receiver_matches(self.vtable_receiver_type.as_ref()?, ty)
+            }) {
+                return Expr::Bool(matches ^ (op == "is!"));
+            }
+        }
         let value = self.lower_expr(expr);
         if let Some(members) = self
             .project

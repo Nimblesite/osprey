@@ -94,6 +94,8 @@ The Dart frontend records the concrete class name in each vtable family whose co
 
 Inherited fields and method signatures substitute type arguments along each superclass edge. The vtable constructor, subclass alias, and captured method receiver retain the class type parameters and resulting root arguments. Direct constructor calls can supply the arguments explicitly or infer them from typed values, and redirecting factories forward explicit arguments. A method's own type parameters shadow class parameters when its signature is substituted. Runtime tests use the concrete class's declared type arguments when available ([FLAVOR-DART-RUNTIME-TYPE]).
 
+Inside a vtable method specialized for a concrete class, `this is Base<T>` and `this is! Base<T>` can be decided from the receiver's declared supertype when both its projected type and the tested type have closed arguments. The frontend uses the same covariant subtype check as nominal runtime tests. Checks that depend on an unresolved type parameter require a runtime witness.
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |
