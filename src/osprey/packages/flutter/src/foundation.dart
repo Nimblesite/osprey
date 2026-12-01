@@ -12,6 +12,7 @@ typedef ValueChanged<T> = void Function(T value);
 
 /// A span of time, matching `dart:core`'s `Duration`.
 class Duration {
+  static const Duration zero = Duration();
   final int days;
   final int hours;
   final int minutes;
@@ -26,6 +27,17 @@ class Duration {
     this.milliseconds = 0,
     this.microseconds = 0,
   });
+}
+
+/// The platform that user interaction should adapt to target, ported from
+/// `packages/flutter/lib/src/foundation/platform.dart`.
+enum TargetPlatform {
+  android,
+  fuchsia,
+  iOS,
+  linux,
+  macOS,
+  windows,
 }
 
 /// Severity level for diagnostic output, matching Flutter's `DiagnosticLevel`.
@@ -56,6 +68,20 @@ class NoKey extends Key {
   const NoKey(this.unused);
 }
 
+/// A key that is only equal to itself, ported from
+/// `packages/flutter/lib/src/foundation/key.dart`.
+class UniqueKey extends Key {
+  final int id;
+  const UniqueKey({this.id = 0});
+}
+
+/// A key that is unique across the entire app, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+class GlobalKey extends Key {
+  final String? debugLabel;
+  const GlobalKey({this.debugLabel});
+}
+
 /// Construct a semantic string key.
 Key valueKey(String value) => ValueKey(value: value);
 
@@ -67,6 +93,8 @@ String keyLabel(Key key) {
   return switch (key) {
     ValueKey(value: final v) => v,
     NoKey(unused: _) => '',
+    UniqueKey(id: _) => '',
+    GlobalKey(debugLabel: final lbl) => lbl ?? '',
   };
 }
 
