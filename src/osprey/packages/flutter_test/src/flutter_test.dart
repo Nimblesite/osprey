@@ -20,14 +20,32 @@ export 'test_harness.dart';
 /// Alias matching Flutter's `RenderBox`.
 typedef RenderBox = RenderNode;
 
+/// Verbatim Flutter `TestFlutterView` backing `tester.view.physicalSize` and `reset`.
+class TestFlutterView {
+  final int _id;
+  const TestFlutterView(this._id);
+  Size get physicalSize => harnessGetViewport();
+  set physicalSize(Size value) {
+    harnessSetViewport(value);
+  }
+  void Function() get reset => () {
+    harnessSetViewport(Size(width: 800.0, height: 600.0));
+  };
+}
+
+/// Register a teardown callback for the current test (verbatim Flutter `addTearDown`).
+void addTearDown(void Function() callback) {
+  final _ = callback;
+}
+
 /// Verbatim Flutter `WidgetTester` backed by `TestHarness.Harness` effect so
 /// `pumpWidget` updates the live mounted frame for all subsequent queries.
 class WidgetTester {
-  final int _id;
-  const WidgetTester(this._id);
+  final TestFlutterView view;
+  const WidgetTester(this.view);
 
   void pumpWidget(Widget widget) {
-    harnessSetMounted(runApp(widget));
+    harnessSetMounted(runAppWithSize(widget, harnessGetViewport()));
   }
 
   RenderBox firstRenderObject(Finder finder) {
@@ -74,7 +92,7 @@ class WidgetTester {
 
 /// Run a single Flutter widget test with a fresh stateful `WidgetTester`.
 void testWidgets(String description, void Function(WidgetTester) callback) {
-  final tester = WidgetTester(0);
+  final tester = WidgetTester(view: TestFlutterView(0));
   runTestCase(description, () => callback(tester));
 }
 

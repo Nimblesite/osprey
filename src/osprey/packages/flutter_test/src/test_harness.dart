@@ -2,12 +2,14 @@
 // osprey: module=TestHarness
 
 import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 
 /// Stateful algebraic-effect harness for verbatim Flutter `testWidgets`
 /// ([FLAVOR-DART-FLUTTER-TEST]).
 class _HarnessState extends ChangeNotifier {
   MountedApp current = runApp(const SizedBox(width: 0.0, height: 0.0));
+  Size viewport = Size(width: 800.0, height: 600.0);
   bool failed = false;
   String firstMsg = '';
 
@@ -15,6 +17,12 @@ class _HarnessState extends ChangeNotifier {
 
   void harnessSetMounted(MountedApp next) {
     current = next;
+  }
+
+  Size harnessGetViewport() => viewport;
+
+  void harnessSetViewport(Size next) {
+    viewport = next;
   }
 
   void harnessFail(String msg) {

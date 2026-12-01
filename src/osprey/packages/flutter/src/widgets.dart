@@ -4,6 +4,9 @@
 import 'foundation.dart';
 import 'painting.dart';
 
+export 'foundation.dart';
+export 'painting.dart';
+
 /// Verbatim Flutter widget tree, theme context, and Material 3 widgets
 /// ([FLAVOR-DART-FLUTTER-WIDGETS]).
 
