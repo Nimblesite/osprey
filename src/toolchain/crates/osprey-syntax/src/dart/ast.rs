@@ -246,6 +246,10 @@ pub(super) struct DartArg {
 
 #[derive(Debug, Clone)]
 pub(super) enum DartExpr {
+    DotShorthand {
+        member: String,
+        pos: Position,
+    },
     Int(i64),
     Float(f64),
     Bool(bool),

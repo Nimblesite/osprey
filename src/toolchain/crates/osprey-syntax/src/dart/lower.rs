@@ -51,6 +51,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) static_modules: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
+    pub(super) field_types: BTreeMap<String, DartType>,
+    pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
     pub(super) synth_seq: u32,
     /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
@@ -75,6 +77,8 @@ impl<'a> Lowerer<'a> {
             static_modules: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
+            field_types: BTreeMap::new(),
+            bindings: BTreeMap::new(),
             state_effect: None,
             synth_seq: 0,
             lifts_nullable: false,
@@ -623,11 +627,13 @@ impl<'a> Lowerer<'a> {
                     out.push(stmt);
                 }
             } else {
+                let old_types = self.install_field_types(&class.fields);
                 let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
                 if let Some(stmt) = self.lower_function(method, Some(&class.name)) {
                     out.push(stmt);
                 }
                 self.current_fields = prev;
+                self.field_types = old_types;
             }
         }
     }
@@ -651,7 +657,9 @@ impl<'a> Lowerer<'a> {
         }
         let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
         let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
+        let previous = self.install_parameter_types(&func.params);
         let lowered_body = self.lower_fn_body(body, nullable);
+        self.bindings = previous;
         let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
         Some(Stmt::Function {
             name: func.name.clone(),

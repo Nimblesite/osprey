@@ -54,6 +54,10 @@ An expression arm can bind the selector with `var name` or `final name` and limi
 
 Dart switch alternatives separated by `||` lower to Osprey's existing or-pattern ([PATTERN-OR-SYNTAX]). Parentheses group alternatives. Each alternative must bind the same names, and the alternatives together contribute to exhaustiveness. A guarded arm checks its guard once after a pattern matches.
 
+### Contextual enum shorthand — [FLAVOR-DART-ENUM-SHORTHAND]
+
+A dot-prefixed enum constant in a typed local declaration uses that declaration's enum type. A dot-prefixed switch pattern uses the declared enum type of the scrutinee when the scrutinee is a local, a parameter, or an instance field. Each member must exist on that enum. Other shorthand contexts and constructor shorthands remain open. [Dart dot shorthands](https://dart.dev/language/dot-shorthands)
+
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 
 An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.

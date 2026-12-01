@@ -194,6 +194,7 @@ impl Lowerer<'_> {
         out: &mut Vec<Stmt>,
     ) {
         let field_names: BTreeSet<String> = fields.iter().map(|f| f.name.clone()).collect();
+        let old_types = self.install_field_types(fields);
         let prev = std::mem::replace(&mut self.current_fields, field_names);
         for method in methods {
             if let Some(mut stmt) = self.lower_function(method, Some(&receiver.name)) {
@@ -214,6 +215,7 @@ impl Lowerer<'_> {
             }
         }
         self.current_fields = prev;
+        self.field_types = old_types;
     }
 
     fn lower_class_static_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {

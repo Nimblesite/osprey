@@ -47,6 +47,7 @@ pub(super) struct ProjectIndex {
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
+    pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
@@ -67,7 +68,7 @@ impl ProjectIndex {
                 .map(|library| library.package.to_owned()),
         );
         index.collect_classes(files);
-        index.collect_enum_getters(files);
+        index.collect_enums(files);
         index.collect_exports(files, libraries);
         index.collect_sealed_variants(files);
         index.collect_getters_and_statics();
@@ -91,10 +92,20 @@ impl ProjectIndex {
         }
     }
 
-    fn collect_enum_getters(&mut self, files: &[(&DartFile, &[Comment])]) {
+    fn collect_enums(&mut self, files: &[(&DartFile, &[Comment])]) {
         for (file, _) in files {
             for declaration in &file.decls {
-                if let DartDecl::Enum { methods, .. } = declaration {
+                if let DartDecl::Enum {
+                    name,
+                    variants,
+                    methods,
+                    ..
+                } = declaration
+                {
+                    self.enum_members
+                        .entry(name.clone())
+                        .or_default()
+                        .extend(variants.iter().cloned());
                     self.getters.extend(
                         methods
                             .iter()

@@ -11,6 +11,7 @@ mod lexer;
 pub(crate) mod library;
 mod loops;
 mod lower;
+mod lower_context;
 mod lower_enum;
 mod lower_expr;
 mod lower_factory;

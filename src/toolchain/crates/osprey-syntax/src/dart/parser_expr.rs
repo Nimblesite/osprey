@@ -460,9 +460,8 @@ impl Parser {
             TokenKind::Dot => {
                 // Dart 3.10 dot shorthand `.ltr`: the member of the context type.
                 self.bump();
-                let _ = self.expect_ident("member name");
-                DartExpr::Unlowered {
-                    construct: "dot shorthands",
+                DartExpr::DotShorthand {
+                    member: self.expect_ident("member name"),
                     pos,
                 }
             }

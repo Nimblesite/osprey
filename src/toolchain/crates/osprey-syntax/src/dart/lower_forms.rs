@@ -277,14 +277,15 @@ impl Lowerer<'_> {
         arms: &[DartSwitchArm],
         pos: Position,
     ) -> Expr {
+        let context = self.enum_context(scrutinee);
         let value = self.lower_expr(scrutinee);
         if arms.iter().any(|arm| arm.guard.is_some()) {
-            return self.lower_guarded_switch(value, arms, pos);
+            return self.lower_guarded_switch(value, arms, context.as_deref(), pos);
         }
         let arms = arms
             .iter()
             .map(|arm| MatchArm {
-                pattern: self.lower_pattern(&arm.pattern),
+                pattern: self.lower_pattern(&arm.pattern, context.as_deref()),
                 body: self.lower_expr(&arm.body),
             })
             .collect();
@@ -294,7 +295,13 @@ impl Lowerer<'_> {
         }
     }
 
-    fn lower_guarded_switch(&mut self, value: Expr, arms: &[DartSwitchArm], pos: Position) -> Expr {
+    fn lower_guarded_switch(
+        &mut self,
+        value: Expr,
+        arms: &[DartSwitchArm],
+        context: Option<&str>,
+        pos: Position,
+    ) -> Expr {
         let Some((last, prefix)) = arms.split_last() else {
             return value;
         };
@@ -309,11 +316,11 @@ impl Lowerer<'_> {
         let scrutinee = Expr::Identifier(name.clone());
         let mut tail = match_one(
             scrutinee.clone(),
-            self.lower_pattern(&last.pattern),
+            self.lower_pattern(&last.pattern, context),
             self.lower_expr(&last.body),
         );
         for arm in prefix.iter().rev() {
-            let attempt = self.lower_guarded_arm(&scrutinee, arm);
+            let attempt = self.lower_guarded_arm(&scrutinee, arm, context);
             tail = crate::desugar::result_default(attempt, tail);
         }
         Expr::Block {
@@ -330,8 +337,13 @@ impl Lowerer<'_> {
         }
     }
 
-    fn lower_guarded_arm(&mut self, scrutinee: &Expr, arm: &DartSwitchArm) -> Expr {
-        let pattern = self.lower_pattern(&arm.pattern);
+    fn lower_guarded_arm(
+        &mut self,
+        scrutinee: &Expr,
+        arm: &DartSwitchArm,
+        context: Option<&str>,
+    ) -> Expr {
+        let pattern = self.lower_pattern(&arm.pattern, context);
         let value = Expr::TypeConstructor {
             name: "Success".to_owned(),
             type_args: Vec::new(),

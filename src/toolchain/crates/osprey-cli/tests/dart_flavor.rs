@@ -314,3 +314,44 @@ void main() {
         "condition=true\naccepted\ncondition=false\ncomputed diagnostic\nUnhandled exception:\nFailed assertion: guard denied\n",
     );
 }
+
+/// [FLAVOR-DART-ENUM-SHORTHAND]
+#[test]
+fn dart_dot_enum_patterns_follow_the_typed_scrutinee() {
+    assert_flavored_output(
+        "dart_dot_enum_patterns",
+        "dart",
+        r"
+enum Direction { forward, reverse, stopped }
+enum Other { forward, reverse }
+
+class Motor {
+  final Direction _direction;
+  Motor(this._direction);
+  String describe() => switch (this._direction) {
+    .forward || .reverse => 'moving',
+    .stopped => 'still',
+  };
+}
+
+String label(Other direction) => switch (direction) {
+  .forward => 'other-forward',
+  .reverse => 'other-reverse',
+};
+
+void main() {
+  final motor = Motor(Direction.reverse);
+  final stopped = Motor(Direction.stopped);
+  final Direction selected = .forward;
+  print(motor.describe());
+  print(stopped.describe());
+  print(label(Other.forward));
+  print(switch (selected) {
+    .forward => 'selected-forward',
+    _ => 'selected-other',
+  });
+}
+",
+        "moving\nstill\nother-forward\nselected-forward\n",
+    );
+}

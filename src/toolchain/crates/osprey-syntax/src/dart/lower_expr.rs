@@ -19,6 +19,18 @@ impl Lowerer<'_> {
     pub(super) fn lower_stmts_into(
         &mut self,
         stmts: &[DartStmt],
+        out_stmts: Vec<Stmt>,
+        pos: Position,
+    ) -> Expr {
+        let previous = self.bindings.clone();
+        let value = self.lower_scoped_stmts(stmts, out_stmts, pos);
+        self.bindings = previous;
+        value
+    }
+
+    fn lower_scoped_stmts(
+        &mut self,
+        stmts: &[DartStmt],
         mut out_stmts: Vec<Stmt>,
         pos: Position,
     ) -> Expr {
@@ -41,11 +53,12 @@ impl Lowerer<'_> {
         is_last: bool,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
+        let context = self.enum_context(scrutinee);
         let value = self.lower_expr(scrutinee);
         let arms = cases
             .iter()
             .map(|c| MatchArm {
-                pattern: self.lower_pattern(&c.pattern),
+                pattern: self.lower_pattern(&c.pattern, context.as_deref()),
                 body: self.lower_stmts_tail(&c.body, spos),
             })
             .collect();
@@ -82,8 +95,12 @@ impl Lowerer<'_> {
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
             DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
             DartStmt::Var(var) => {
-                let raw = self.lower_expr(var.init.as_ref()?);
-                let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), raw);
+                let value = var
+                    .init
+                    .as_ref()
+                    .map(|init| self.lower_typed_value(init, var.ty.as_ref()));
+                let _ = self.bindings.insert(var.name.clone(), var.ty.clone());
+                let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value?);
                 out_stmts.push(Stmt::Let {
                     name: var.name.clone(),
                     mutable: false,
@@ -197,6 +214,9 @@ impl Lowerer<'_> {
 
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         match expr {
+            DartExpr::DotShorthand { pos, .. } => {
+                self.unlowered("dot shorthand without a declared enum context", *pos)
+            }
             DartExpr::Int(n) => Expr::Integer(*n),
             DartExpr::Float(f) => Expr::Float(*f),
             DartExpr::Bool(b) => Expr::Bool(*b),
@@ -271,7 +291,9 @@ impl Lowerer<'_> {
             } => self.lower_call(callee, type_args, args, *pos),
             DartExpr::Lambda { params, body, pos } => {
                 let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
+                let previous = self.install_parameter_types(params);
                 let lowered_body = self.lower_fn_body(body, false);
+                self.bindings = previous;
                 Expr::Lambda {
                     parameters: lowered_params,
                     return_type: None,
@@ -629,14 +651,18 @@ impl Lowerer<'_> {
         (pos_args, named_args)
     }
 
-    pub(super) fn lower_pattern(&mut self, pattern: &DartPattern) -> Pattern {
+    pub(super) fn lower_pattern(
+        &mut self,
+        pattern: &DartPattern,
+        context: Option<&str>,
+    ) -> Pattern {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
             DartPattern::Binding(name) => Pattern::Binding(name.clone()),
             DartPattern::Or(alternatives) => Pattern::Or(
                 alternatives
                     .iter()
-                    .map(|alternative| self.lower_pattern(alternative))
+                    .map(|alternative| self.lower_pattern(alternative, context))
                     .collect(),
             ),
             DartPattern::Qualified(enum_name, variant) => Pattern::Constructor {
@@ -663,9 +689,23 @@ impl Lowerer<'_> {
                 }
             }
             DartPattern::Literal(expr) => {
+                if let DartExpr::DotShorthand { member, pos } = expr {
+                    if let Some(name) = context.filter(|name| self.enum_has_member(name, member)) {
+                        return self.lower_pattern(
+                            &DartPattern::Qualified(name.to_owned(), member.clone()),
+                            None,
+                        );
+                    }
+                    return Pattern::Literal(Box::new(
+                        self.unlowered(
+                            "dot shorthand pattern without a matching enum member",
+                            *pos,
+                        ),
+                    ));
+                }
                 if let DartExpr::Ident(name) = expr {
                     if let Some(qualified) = self.enum_case(name) {
-                        return self.lower_pattern(&qualified);
+                        return self.lower_pattern(&qualified, None);
                     }
                     if is_upper(name) {
                         return Pattern::Constructor {
