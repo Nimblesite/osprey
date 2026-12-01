@@ -1,3 +1,4 @@
+import 'package:bookstore/main.dart' as app;
 import 'package:bookstore/src/app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,17 +7,24 @@ void main() {
   testWidgets('Bookstore signs in, navigates nested routes, and signs out', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(430, 850);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const Bookstore());
+    if (tester.binding is AutomatedTestWidgetsFlutterBinding) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 850);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const Bookstore());
+    } else {
+      app.main();
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     final signIn = find.widgetWithText(TextButton, 'Sign in');
     expect(signIn, findsOneWidget);
     expect(find.text('Popular'), findsNothing);
     await tester.enterText(find.byType(TextField).at(0), 'reader');
     await tester.enterText(find.byType(TextField).at(1), 'books');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(signIn);
     await tester.tap(signIn);
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();

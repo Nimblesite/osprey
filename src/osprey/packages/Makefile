@@ -74,6 +74,11 @@ flutter-test-source:
 	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
 	done
 
+## bookstore-mobile-reference: Run the original Bookstore navigation journey on a stock Flutter device (DEVICE=<id>).
+.PHONY: bookstore-mobile-reference
+bookstore-mobile-reference:
+	bash scripts/mobile/test-bookstore-reference.sh "$(DEVICE)"
+
 ## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test
 ##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
 .PHONY: flutter-test
