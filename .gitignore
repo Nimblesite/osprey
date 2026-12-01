@@ -15,6 +15,7 @@
 /src/osprey/packages/manager/
 /src/studio/
 /src/synth/
+/src/osc/
 /src/toolchain/hosts/synth_vst/
 /scripts/make/daw-profile.sh
 /scripts/make/daw-video.sh
