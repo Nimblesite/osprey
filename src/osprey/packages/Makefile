@@ -60,6 +60,20 @@ express-bench:
 express-oracle:
 	cd $(ROOT)/src/osprey/packages/express/oracle && npm ci --no-audit --no-fund && node record.mjs
 
+FLUTTER_UPSTREAM ?= ../flutter-upstream
+FLUTTER_TEST_REVISION := d3dd271dd42ddc96885bbb1a085665a12dd3a290
+
+## flutter-test-source: Compare vendored widget tests and helpers with their original Git blobs.
+.PHONY: flutter-test-source
+flutter-test-source:
+	@set -eu; base=src/osprey/packages/flutter_test/tests; \
+	for file in "$$base"/material/*.dart "$$base"/widgets/*.dart "$$base"/LICENSE; do \
+	  rel=$${file#"$$base"/}; upstream=packages/flutter/test/$$rel; \
+	  if [ "$$rel" = LICENSE ]; then upstream=packages/flutter/LICENSE; fi; \
+	  expected=$$(git -C "$(FLUTTER_UPSTREAM)" rev-parse --verify "$(FLUTTER_TEST_REVISION):$$upstream"); \
+	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
+	done
+
 ## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test
 ##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
 .PHONY: flutter-test
