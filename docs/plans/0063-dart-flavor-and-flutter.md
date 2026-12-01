@@ -87,6 +87,15 @@ Upstream `divider_test.dart` (first Material test to port unchanged) needs `find
 - [ ] A generic method whose type parameter appears in `as T`/`is T` takes a hidden cast witness per such parameter; call sites pass it from the explicit type argument or the declared type of the binding (`final Container c = tester.widget(...)`).
 - [ ] `divider_test.dart` runs byte-for-byte unchanged from `~/Documents/Code/flutter-upstream/packages/flutter/test/material/`, under GC and ARC.
 
+## Dart static types and `Object`/`dynamic` [FLAVOR-DART-STATIC-TYPES]
+
+Verbatim `flutter_test` declares `expect(dynamic actual, dynamic matcher)` and wraps a non-`Matcher` value with `equals` at runtime (`wrapMatcher`); `go_router` passes `Object?` and `Map<String, Object?>`. Osprey has no universal type and the AST may not change, so the Dart frontend must know each expression's Dart static type, as Dart's own front end does. Owner: osprey-publish-driver.
+
+- [ ] A Dart static-type pass over the CST: declared types of locals, fields, parameters and returns across the project index; literal and constructor types; method return types through the class hierarchy.
+- [ ] `Object`/`dynamic` lower to one generated sum: `int`, `double`, `String`, `bool`, `null`, and an instance case carrying the root vtable with its `__asX` slots ([FLAVOR-DART-RUNTIME-TYPE]). The pass boxes a value where its static type flows into `Object`/`dynamic` and unboxes on `as`/`is`.
+- [ ] `==` on `Object` dispatches to the class's `operator ==` slot, else identity, as Dart does; `equals(expected)` uses it.
+- [ ] `expect`, `wrapMatcher`, `findsOneWidget` and the other `flutter_test` matchers are ported from `flutter_test/lib/src/matchers.dart` and `package:matcher` with their Dart signatures.
+
 ## Mobile Impeller verification [FLAVOR-DART-FLUTTER-IMPELLER]
 
 - [x] Run one shared Dart Material divider on stock Flutter and compile the same source with Osprey. Compare its opaque black background, Material red paint, thickness, and unequal start/end insets at 32 × 32.
