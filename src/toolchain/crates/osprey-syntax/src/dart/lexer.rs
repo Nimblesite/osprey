@@ -154,7 +154,9 @@ impl<'a> Lexer<'a> {
             self.tokens.push(Token { kind, pos, start });
             return;
         }
-        if byte.is_ascii_digit() {
+        let leading_dot_double =
+            byte == b'.' && self.peek_at(1).is_some_and(|b| b.is_ascii_digit());
+        if byte.is_ascii_digit() || leading_dot_double {
             let kind = self.scan_number(pos);
             self.tokens.push(Token { kind, pos, start });
             return;
@@ -344,8 +346,12 @@ impl<'a> Lexer<'a> {
             });
             return;
         }
+        // `$name` takes an identifier without `$` (Dart's IDENTIFIER_NO_DOLLAR).
         let start = self.idx;
-        while self.peek().is_some_and(is_ident_continue) {
+        while self
+            .peek()
+            .is_some_and(|b| b != b'$' && is_ident_continue(b))
+        {
             self.bump();
         }
         let ident = self.text[start..self.idx].to_owned();
@@ -354,6 +360,15 @@ impl<'a> Lexer<'a> {
         } else {
             parts.push(StrPart::Ident(ident));
         }
+    }
+
+    /// Whether the previous byte ends an operand (`x?[i]`), so `?[` is a
+    /// null-aware index rather than a conditional `c ? [a] : b`.
+    fn follows_operand(&self) -> bool {
+        self.idx
+            .checked_sub(1)
+            .and_then(|i| self.text.as_bytes().get(i))
+            .is_some_and(|&b| is_ident_continue(b) || matches!(b, b')' | b']' | b'!'))
     }
 
     fn scan_punct(&mut self, byte: u8) -> Option<TokenKind> {
@@ -397,6 +412,7 @@ impl<'a> Lexer<'a> {
             (b'+', Some(b'+')) => Some(TokenKind::PlusPlus),
             (b'-', Some(b'-')) => Some(TokenKind::MinusMinus),
             (b'?', Some(b'?')) => Some(TokenKind::QuestionQuestion),
+            (b'?', Some(b'[')) if self.follows_operand() => Some(TokenKind::QuestionBracket),
             (b'?', Some(b'.')) if !self.peek_at(2).is_some_and(|b| b.is_ascii_digit()) => {
                 Some(TokenKind::QuestionDot)
             }

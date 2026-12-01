@@ -88,17 +88,54 @@ impl Parser {
         }
     }
 
-    /// Comma-separated expressions between `open` and `close`.
-    fn parse_list_literal_in(&mut self, open: &TokenKind, close: &TokenKind) -> Vec<DartExpr> {
+    /// Comma-separated collection elements between `open` and `close`.
+    pub(super) fn parse_list_literal_in(
+        &mut self,
+        open: &TokenKind,
+        close: &TokenKind,
+    ) -> Vec<DartExpr> {
         let mut items = Vec::new();
         self.expect(open, "collection opener");
         while self.peek() != close && self.peek() != &TokenKind::Eof {
-            items.push(self.parse_expr());
+            items.push(self.parse_element());
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
         self.expect(close, "collection closer");
         items
+    }
+
+    /// One collection element: an expression, or a spread, collection `if`
+    /// or collection `for` element, which lowering does not support yet.
+    fn parse_element(&mut self) -> DartExpr {
+        let pos = self.pos();
+        let construct = match self.peek() {
+            TokenKind::DotDotDot => {
+                self.bump();
+                let _ = self.eat(&TokenKind::Question);
+                let _ = self.parse_expr();
+                "spread elements"
+            }
+            TokenKind::If => {
+                self.bump();
+                self.expect(&TokenKind::LParen, "`(`");
+                let _ = self.parse_expr();
+                self.expect(&TokenKind::RParen, "`)`");
+                let _ = self.parse_element();
+                let _ = self.eat(&TokenKind::Else) && {
+                    let _ = self.parse_element();
+                    true
+                };
+                "collection `if` elements"
+            }
+            TokenKind::For => {
+                let _ = self.parse_for_head();
+                let _ = self.parse_element();
+                "collection `for` elements"
+            }
+            _ => return self.parse_expr(),
+        };
+        DartExpr::Unlowered { construct, pos }
     }
 }

@@ -12,6 +12,12 @@ impl Parser {
         let pos = self.pos();
         let construct = match self.peek() {
             TokenKind::For => self.parse_for(),
+            _ if self.at_word("await") && self.peek_at(1) == Some(&TokenKind::For) => {
+                self.parse_for()
+            }
+            _ if self.at_word("yield") && self.peek_at(1).is_some_and(|t| t != &TokenKind::Eq) => {
+                self.parse_yield()
+            }
             TokenKind::While => self.parse_while(),
             TokenKind::Break => self.parse_jump("`break`"),
             _ if self.at_word("do") => self.parse_do(),
@@ -25,21 +31,29 @@ impl Parser {
     }
 
     fn parse_for(&mut self) -> &'static str {
-        self.bump();
+        let construct = if self.parse_for_head() {
+            "`for`-`in` loops"
+        } else {
+            "`for` loops"
+        };
+        let _ = self.parse_loop_body();
+        construct
+    }
+
+    /// `for (…)` or `await for (…)` through the `)`; whether it is a `for`-`in`.
+    pub(super) fn parse_for_head(&mut self) -> bool {
         let _ = self.at_word("await") && {
             self.bump();
             true
         };
+        self.bump();
         self.expect(&TokenKind::LParen, "`(`");
-        let construct = if self.for_in_head() {
-            "`for`-`in` loops"
-        } else {
+        let is_for_in = self.for_in_head();
+        if !is_for_in {
             self.parse_for_parts();
-            "`for` loops"
-        };
+        }
         self.expect(&TokenKind::RParen, "`)`");
-        let _ = self.parse_loop_body();
-        construct
+        is_for_in
     }
 
     /// `for (final x in xs)` / `for (T x in xs)` / `for (x in xs)`.
@@ -76,24 +90,11 @@ impl Parser {
             self.expect(&TokenKind::Semi, "`;`");
         }
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-            let _ = self.parse_update_expr();
+            let _ = self.parse_expr();
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
-    }
-
-    /// `i++`, `i += 2`, `x = y` or a plain expression in a `for` update list.
-    fn parse_update_expr(&mut self) -> DartExpr {
-        let target = self.parse_expr();
-        if self.assignment_op().is_some() {
-            return self.parse_expr();
-        }
-        let _ = matches!(self.peek(), TokenKind::PlusPlus | TokenKind::MinusMinus) && {
-            self.bump();
-            true
-        };
-        target
     }
 
     fn parse_while(&mut self) -> &'static str {
@@ -191,29 +192,85 @@ impl Parser {
         Some(op)
     }
 
-    /// An expression statement, or an assignment to the field or index it names.
+    /// An expression statement; an assignment becomes an assignment statement
+    /// to the variable, field or index it names.
     pub(super) fn finish_expr_stmt(&mut self, pos: Position) -> DartStmt {
-        let target = self.parse_expr();
-        let stmt = match self.assignment_op() {
-            Some(op) if matches!(target, DartExpr::Ident(_)) => DartStmt::Assign {
-                name: match target {
-                    DartExpr::Ident(name) => name,
-                    _ => String::new(),
+        let stmt = match self.parse_expr() {
+            DartExpr::Assign {
+                target, op, value, ..
+            } => match *target {
+                DartExpr::Ident(name) => DartStmt::Assign {
+                    name,
+                    op,
+                    value: *value,
+                    pos,
                 },
-                op: (!op.is_empty()).then(|| op.to_owned()),
-                value: self.parse_expr(),
-                pos,
+                target => DartStmt::MemberAssign {
+                    target,
+                    op,
+                    value: *value,
+                    pos,
+                },
             },
-            Some(op) => DartStmt::MemberAssign {
-                target,
-                op: (!op.is_empty()).then(|| op.to_owned()),
-                value: self.parse_expr(),
-                pos,
-            },
-            None => DartStmt::Expr(target, pos),
+            expr => DartStmt::Expr(expr, pos),
         };
         self.expect(&TokenKind::Semi, "`;`");
         stmt
+    }
+
+    /// `, b = e, c` after a declaration's first variable, through the `;`
+    /// when the parse is a statement; whether any followed.
+    pub(super) fn eat_more_declarators(&mut self) -> bool {
+        if self.peek() != &TokenKind::Comma {
+            return false;
+        }
+        while self.eat(&TokenKind::Comma) {
+            let _ = self.expect_ident("variable name");
+            let _ = self.eat(&TokenKind::Eq) && {
+                let _ = self.parse_expr();
+                true
+            };
+        }
+        let _ = self.eat(&TokenKind::Semi);
+        true
+    }
+
+    /// `final [a, b] = e;`: a destructuring declaration, which lowering does
+    /// not support yet.
+    pub(super) fn parse_pattern_var_decl(&mut self) -> DartStmt {
+        let pos = self.pos();
+        self.bump();
+        let mut depth = 0_usize;
+        loop {
+            match self.peek() {
+                TokenKind::LBracket | TokenKind::LParen | TokenKind::LBrace => depth += 1,
+                TokenKind::RBracket | TokenKind::RParen | TokenKind::RBrace => {
+                    depth = depth.saturating_sub(1);
+                }
+                TokenKind::Eof => break,
+                _ => {}
+            }
+            self.bump();
+            if depth == 0 {
+                break;
+            }
+        }
+        self.expect(&TokenKind::Eq, "`=`");
+        let _ = self.parse_expr();
+        self.expect(&TokenKind::Semi, "`;`");
+        DartStmt::Unlowered {
+            construct: "pattern variable declarations",
+            pos,
+        }
+    }
+
+    /// `yield e;` / `yield* e;` in a generator body.
+    fn parse_yield(&mut self) -> &'static str {
+        self.bump();
+        let _ = self.eat(&TokenKind::Star);
+        let _ = self.parse_expr();
+        self.expect(&TokenKind::Semi, "`;`");
+        "`yield`"
     }
 }
 

@@ -1,7 +1,7 @@
 //! Lowering for cascades and for Dart syntax the frontend parses but cannot
 //! lower yet: the latter is rejected with an explicit error, never run with
 //! the construct silently dropped ([FLAVOR-DART-CST]).
-use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartType};
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartStmt, DartType};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, InterpolatedPart, MatchArm, Position, Stmt};
 
@@ -105,6 +105,23 @@ impl Lowerer<'_> {
     pub(super) fn unlowered_stmt(&mut self, construct: &str, pos: Position) -> Option<Expr> {
         let _ = self.unlowered(construct, pos);
         None
+    }
+
+    /// `{ … }` then `rest`, spliced into the enclosing body so the block's
+    /// assignments stay visible after it; a block's own declarations would
+    /// leak that way, so those are rejected.
+    pub(super) fn lower_block_stmt(
+        &mut self,
+        inner: &[DartStmt],
+        rest: &[DartStmt],
+        pos: Position,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        if inner.iter().any(|s| matches!(s, DartStmt::Var(_))) {
+            return self.unlowered_stmt("block statements that declare variables", pos);
+        }
+        let joined = [inner, rest].concat();
+        Some(self.lower_stmts_into(&joined, std::mem::take(out_stmts), pos))
     }
 
     /// Reports `construct` at `pos` as not supported yet.

@@ -9,7 +9,17 @@ impl Parser {
         if !self.enter() {
             return DartExpr::Int(0);
         }
-        let expr = self.parse_cascade();
+        let target = self.parse_cascade();
+        let pos = self.pos();
+        let expr = match self.assignment_op() {
+            Some(op) => DartExpr::Assign {
+                target: Box::new(target),
+                op: (!op.is_empty()).then(|| op.to_owned()),
+                value: Box::new(self.parse_expr()),
+                pos,
+            },
+            None => target,
+        };
         self.leave();
         expr
     }
@@ -141,7 +151,7 @@ impl Parser {
         loop {
             let pos = self.pos();
             if self.eat(&TokenKind::As) {
-                let ty = self.parse_type();
+                let ty = self.parse_test_type();
                 left = DartExpr::Cast {
                     expr: Box::new(left),
                     ty,
@@ -150,7 +160,7 @@ impl Parser {
             } else if self.at_word("is") {
                 self.bump();
                 let negated = self.eat(&TokenKind::Bang);
-                let ty = self.parse_type();
+                let ty = self.parse_test_type();
                 left = DartExpr::Is {
                     expr: Box::new(left),
                     ty,
@@ -232,6 +242,11 @@ impl Parser {
                 pos,
             };
         }
+        if let Some(op) = self.step_op() {
+            let pos = self.pos();
+            self.bump();
+            return step(self.parse_unary(), op, pos);
+        }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
                 "!"
@@ -261,18 +276,15 @@ impl Parser {
                 expr = DartExpr::NullCheck(Box::new(expr));
                 continue;
             }
-            if self.eat(&TokenKind::QuestionDot) {
-                let binder = format!("__nullAware{}", self.idx);
-                let field = self.expect_ident("member name");
-                let selected = DartExpr::Field {
-                    target: Box::new(DartExpr::Ident(binder.clone())),
-                    field,
-                };
-                return DartExpr::NullAware {
-                    target: Box::new(expr),
-                    binder,
-                    rest: Box::new(self.parse_postfix_chain(selected)),
-                };
+            if let Some(op) = self.step_op() {
+                self.bump();
+                return step(expr, op, pos);
+            }
+            if matches!(
+                self.peek(),
+                TokenKind::QuestionDot | TokenKind::QuestionBracket
+            ) {
+                return self.parse_null_aware(expr);
             }
             if self.eat(&TokenKind::Dot) {
                 let field = self.expect_ident("member name");
@@ -294,6 +306,21 @@ impl Parser {
             }
             if self.peek() == &TokenKind::Lt {
                 if let Some(type_args) = self.try_parse_call_type_args() {
+                    if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
+                        // `PopupMenuButton<String>` as a value.
+                        return DartExpr::Unlowered {
+                            construct: "generic type literals",
+                            pos,
+                        };
+                    }
+                    // `List<int>.generate(…)`: the class's type arguments
+                    // apply to the named constructor call that follows.
+                    if self.eat(&TokenKind::Dot) {
+                        expr = DartExpr::Field {
+                            target: Box::new(expr),
+                            field: self.expect_ident("constructor name"),
+                        };
+                    }
                     let args = self.parse_call_args();
                     expr = DartExpr::Call {
                         callee: Box::new(expr),
@@ -318,6 +345,41 @@ impl Parser {
         expr
     }
 
+    /// `target?.member…` or `target?[index]…`: the rest of the chain applies
+    /// to a binder and short-circuits to `null` ([FLAVOR-DART-NULLABLE]).
+    fn parse_null_aware(&mut self, target: DartExpr) -> DartExpr {
+        let binder = format!("__nullAware{}", self.idx);
+        let bound = Box::new(DartExpr::Ident(binder.clone()));
+        let selected = if self.eat(&TokenKind::QuestionDot) {
+            DartExpr::Field {
+                target: bound,
+                field: self.expect_ident("member name"),
+            }
+        } else {
+            self.bump();
+            let index = self.parse_expr();
+            self.expect(&TokenKind::RBracket, "`]`");
+            DartExpr::Index {
+                target: bound,
+                index: Box::new(index),
+            }
+        };
+        DartExpr::NullAware {
+            target: Box::new(target),
+            binder,
+            rest: Box::new(self.parse_postfix_chain(selected)),
+        }
+    }
+
+    /// The `+`/`-` of a `++`/`--` that is next, without consuming it.
+    fn step_op(&self) -> Option<&'static str> {
+        match self.peek() {
+            TokenKind::PlusPlus => Some("+"),
+            TokenKind::MinusMinus => Some("-"),
+            _ => None,
+        }
+    }
+
     fn try_parse_call_type_args(&mut self) -> Option<Vec<super::ast::DartType>> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
@@ -331,7 +393,15 @@ impl Parser {
         }
         if self.eat(&TokenKind::Gt)
             && self.errors.len() == saved_errs
-            && self.peek() == &TokenKind::LParen
+            && matches!(
+                self.peek(),
+                TokenKind::LParen
+                    | TokenKind::Dot
+                    | TokenKind::RParen
+                    | TokenKind::Comma
+                    | TokenKind::RBracket
+                    | TokenKind::Semi
+            )
         {
             Some(args)
         } else {
@@ -391,37 +461,22 @@ impl Parser {
                 self.bump();
                 DartExpr::Null
             }
-            TokenKind::StrLit(mut s) => {
+            TokenKind::StrLit(_) | TokenKind::Interpolated(_) => self.parse_adjacent_strings(),
+            TokenKind::Dot => {
+                // Dart 3.10 dot shorthand `.ltr`: the member of the context type.
                 self.bump();
-                while let TokenKind::StrLit(next) = self.peek().clone() {
-                    self.bump();
-                    s.push_str(&next);
+                let _ = self.expect_ident("member name");
+                DartExpr::Unlowered {
+                    construct: "dot shorthands",
+                    pos,
                 }
-                DartExpr::Str(s)
             }
-            TokenKind::Interpolated(parts) => {
+            TokenKind::Super => {
                 self.bump();
-                let mut lowered = Vec::new();
-                for part in parts {
-                    match part {
-                        StrPart::Text(t) => lowered.push(DartInterpPart::Text(t)),
-                        StrPart::Ident(id) => {
-                            lowered.push(DartInterpPart::Expr(DartExpr::Ident(id)));
-                        }
-                        StrPart::Expr(src, p) => {
-                            let lexed = lexer::lex(&src);
-                            self.errors.extend(lexed.errors);
-                            let mut sub = Parser::new(lexed.tokens);
-                            let e = sub.parse_expr();
-                            for mut err in sub.errors {
-                                err.position = p;
-                                self.errors.push(err);
-                            }
-                            lowered.push(DartInterpPart::Expr(e));
-                        }
-                    }
+                DartExpr::Unlowered {
+                    construct: "`super` member access",
+                    pos,
                 }
-                DartExpr::Interpolated(lowered)
             }
             TokenKind::This => {
                 self.bump();
@@ -449,20 +504,59 @@ impl Parser {
         }
     }
 
+    /// Adjacent string literals, which Dart concatenates: one `Str` when
+    /// none interpolates, else one `Interpolated`.
+    fn parse_adjacent_strings(&mut self) -> DartExpr {
+        let mut parts = Vec::new();
+        loop {
+            match self.peek().clone() {
+                TokenKind::StrLit(text) => parts.push(DartInterpPart::Text(text)),
+                TokenKind::Interpolated(pieces) => {
+                    for piece in pieces {
+                        parts.push(self.interp_part(piece));
+                    }
+                }
+                _ => break,
+            }
+            self.bump();
+        }
+        if parts.iter().all(|p| matches!(p, DartInterpPart::Text(_))) {
+            let text = parts
+                .into_iter()
+                .filter_map(|p| match p {
+                    DartInterpPart::Text(t) => Some(t),
+                    DartInterpPart::Expr(_) => None,
+                })
+                .collect();
+            return DartExpr::Str(text);
+        }
+        DartExpr::Interpolated(parts)
+    }
+
+    fn interp_part(&mut self, part: StrPart) -> DartInterpPart {
+        match part {
+            StrPart::Text(t) => DartInterpPart::Text(t),
+            StrPart::Ident(id) => DartInterpPart::Expr(DartExpr::Ident(id)),
+            StrPart::Expr(src, p) => {
+                let lexed = lexer::lex(&src);
+                self.errors.extend(lexed.errors);
+                let mut sub = Parser::new(lexed.tokens);
+                let e = sub.parse_expr();
+                for mut err in sub.errors {
+                    err.position = p;
+                    self.errors.push(err);
+                }
+                DartInterpPart::Expr(e)
+            }
+        }
+    }
+
     pub(super) fn parse_list_literal(
         &mut self,
         pos: osprey_ast::Position,
         ty: Option<super::ast::DartType>,
     ) -> DartExpr {
-        self.expect(&TokenKind::LBracket, "`[`");
-        let mut items = Vec::new();
-        while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
-            items.push(self.parse_expr());
-            if !self.eat(&TokenKind::Comma) {
-                break;
-            }
-        }
-        self.expect(&TokenKind::RBracket, "`]`");
+        let items = self.parse_list_literal_in(&TokenKind::LBracket, &TokenKind::RBracket);
         DartExpr::List(items, pos, ty)
     }
 
@@ -486,7 +580,13 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         if let Some(params) = self.try_parse_lambda_params() {
-            self.eat_async_modifier();
+            if self.eat_body_modifier() {
+                let _ = self.parse_optional_fn_body();
+                return DartExpr::Unlowered {
+                    construct: "generator functions",
+                    pos,
+                };
+            }
             if self.eat(&TokenKind::Arrow) {
                 let expr = self.parse_expr();
                 return DartExpr::Lambda {
@@ -512,40 +612,38 @@ impl Parser {
         expr
     }
 
+    /// A lambda's parameter list, when a lambda body follows it; else `None`
+    /// with the parser rewound.
     fn try_parse_lambda_params(&mut self) -> Option<Vec<DartParam>> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
-        self.bump();
-        let mut params = Vec::new();
-        while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-            let ty = self.try_parse_type_before_ident();
-            let TokenKind::Ident(name) = self.peek().clone() else {
-                self.idx = saved;
-                self.errors.truncate(saved_errs);
-                return None;
-            };
-            self.bump();
-            params.push(DartParam {
-                name,
-                ty,
-                is_named: false,
-                default: None,
-            });
-            if !self.eat(&TokenKind::Comma) {
-                break;
-            }
+        let params = self.parse_params();
+        let at_body = matches!(self.peek(), TokenKind::Arrow | TokenKind::LBrace)
+            || self.at_word("async")
+            || self.at_word("sync");
+        if at_body && self.errors.len() == saved_errs {
+            return Some(params);
         }
-        if self.eat(&TokenKind::RParen)
-            && self.errors.len() == saved_errs
-            && (matches!(self.peek(), TokenKind::Arrow | TokenKind::LBrace)
-                || (self.at_word("async")
-                    && matches!(self.peek_at(1), Some(TokenKind::Arrow | TokenKind::LBrace))))
-        {
-            Some(params)
-        } else {
-            self.idx = saved;
-            self.errors.truncate(saved_errs);
-            None
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        None
+    }
+
+    /// The type after `is` / `as`. Its trailing `?` is the conditional
+    /// operator, not nullability, when an operand follows it:
+    /// `flags is int ? a : b`.
+    fn parse_test_type(&mut self) -> super::ast::DartType {
+        let ty = self.parse_type();
+        let ends_in_question = self.idx > 0
+            && self.tokens.get(self.idx - 1).map(|t| &t.kind) == Some(&TokenKind::Question);
+        match ty {
+            super::ast::DartType::Nullable(inner)
+                if ends_in_question && starts_operand(self.peek()) =>
+            {
+                self.idx -= 1;
+                *inner
+            }
+            ty => ty,
         }
     }
 
@@ -614,6 +712,16 @@ impl Parser {
 }
 
 /// Whether `kind` can begin the operand of a prefix `await` ([FLAVOR-DART-ASYNC]).
+/// `++target` / `target++` as `target op= 1`.
+fn step(target: DartExpr, op: &str, pos: osprey_ast::Position) -> DartExpr {
+    DartExpr::Assign {
+        target: Box::new(target),
+        op: Some(op.to_owned()),
+        value: Box::new(DartExpr::Int(1)),
+        pos,
+    }
+}
+
 fn starts_operand(kind: &TokenKind) -> bool {
     matches!(
         kind,
@@ -631,6 +739,12 @@ fn starts_operand(kind: &TokenKind) -> bool {
             | TokenKind::Switch
             | TokenKind::LParen
             | TokenKind::LBracket
+            | TokenKind::LBrace
+            | TokenKind::Lt
+            | TokenKind::Minus
+            | TokenKind::Tilde
+            | TokenKind::Dot
+            | TokenKind::Symbol(_)
             | TokenKind::Bang
     )
 }

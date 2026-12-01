@@ -152,6 +152,8 @@ pub(super) enum DartStmt {
         value: DartExpr,
         pos: Position,
     },
+    /// `{ … }` nested in a body.
+    Block(Vec<DartStmt>, Position),
     /// A statement the parser accepts but lowering does not support yet;
     /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
     Unlowered {
@@ -213,8 +215,6 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         field: String,
     },
-    /// `target?.rest`: `rest` is the remaining member chain applied to
-    /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
     /// `e as T`.
     Cast {
         expr: Box<DartExpr>,
@@ -236,6 +236,8 @@ pub(super) enum DartExpr {
     /// `e!`: `e`'s value, or Dart's uncaught null-check error on `null`
     /// ([FLAVOR-DART-NULL-CHECK]).
     NullCheck(Box<DartExpr>),
+    /// `target?.rest`: `rest` is the remaining member chain applied to
+    /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
     NullAware {
         target: Box<DartExpr>,
         binder: String,
@@ -264,6 +266,14 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         method: String,
         args: Vec<DartArg>,
+        pos: Position,
+    },
+    /// `target = value` or `target op= value` used as an expression; `++x`
+    /// and `x++` are `x += 1` (lowering rejects either as a value for now).
+    Assign {
+        target: Box<DartExpr>,
+        op: Option<String>,
+        value: Box<DartExpr>,
         pos: Position,
     },
 }

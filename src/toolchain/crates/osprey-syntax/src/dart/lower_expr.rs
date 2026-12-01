@@ -12,7 +12,16 @@ impl Lowerer<'_> {
     }
 
     fn lower_stmts_tail(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
-        let mut out_stmts = Vec::new();
+        self.lower_stmts_into(stmts, Vec::new(), pos)
+    }
+
+    /// `stmts` lowered after the already-lowered `out_stmts`.
+    pub(super) fn lower_stmts_into(
+        &mut self,
+        stmts: &[DartStmt],
+        mut out_stmts: Vec<Stmt>,
+        pos: Position,
+    ) -> Expr {
         for (i, stmt) in stmts.iter().enumerate() {
             let is_last = i + 1 == stmts.len();
             let rest = stmts.get(i + 1..).unwrap_or(&[]);
@@ -70,6 +79,7 @@ impl Lowerer<'_> {
                 pos,
             } => self.lower_member_assign(target, op.as_deref(), value, *pos),
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
+            DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
             DartStmt::Var(var) => {
                 let raw = self.lower_expr(var.init.as_ref()?);
                 let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), raw);
@@ -205,6 +215,7 @@ impl Lowerer<'_> {
             DartExpr::Null => nullable::null_expr(),
             DartExpr::Str(s) => Expr::Str(s.clone()),
             DartExpr::Interpolated(parts) => self.lower_interpolated(parts),
+            DartExpr::Assign { pos, .. } => self.unlowered("assignment expressions", *pos),
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Map(entries) => {
@@ -499,21 +510,6 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
-            if name == "expect" && args.len() == 2 {
-                if let (Some(actual), Some(matcher)) = (args.first(), args.get(1)) {
-                    let target_fn = match (&actual.value, &matcher.value) {
-                        (DartExpr::Lambda { .. }, _) => "expectNoThrow",
-                        (_, DartExpr::Cascade { .. }) => "expectPaint",
-                        _ => "expectEquals",
-                    };
-                    let (pos_args, named_args) = self.lower_args(args);
-                    return Expr::Call {
-                        function: Box::new(Expr::Identifier(target_fn.to_owned())),
-                        arguments: pos_args,
-                        named_arguments: named_args,
-                    };
-                }
-            }
             if name == "setState" {
                 if let Some(expr) = self.lower_set_state(args, pos) {
                     return expr;

@@ -174,30 +174,44 @@ fn dart_rejects_unterminated_string_and_deep_nesting() {
 fn upstream_flutter_tests_parse_without_syntax_errors() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../osprey/packages/flutter_test/tests");
-    let mut failures = Vec::new();
+    let mut files = Vec::new();
     for dir in ["material", "widgets"] {
-        let entries = std::fs::read_dir(root.join(dir))
+        let entries: Vec<_> = std::fs::read_dir(root.join(dir))
             .map_or_else(|_| Vec::new(), |d| d.flatten().collect());
         assert!(!entries.is_empty(), "no upstream tests under {dir}");
         for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
             let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
-            let parsed = parse(&source);
-            // Lowering's explicit "not supported yet" errors are tracked by the
-            // Flutter suites themselves; this test is about syntax.
-            let syntax = parsed
-                .errors
-                .iter()
-                .find(|e| !e.message.starts_with("Dart flavor:"));
-            if let Some(first) = syntax {
-                failures.push(format!(
-                    "{}: {} at {:?}",
-                    entry.path().display(),
-                    first.message,
-                    first.position
-                ));
-            }
+            files.push((format!("{dir}/{name}"), source));
         }
     }
+    // Parsed as one project with library identities, as the build does, so
+    // relative imports between the copied files resolve.
+    let sources: Vec<_> = files
+        .iter()
+        .map(|(path, source)| {
+            let library = osprey_syntax::DartLibrary {
+                package: "flutter_test_tests",
+                path,
+                entry: None,
+            };
+            (source.as_str(), Some(library))
+        })
+        .collect();
+    let parsed = osprey_syntax::parse_dart_libraries(&sources);
+    // Lowering's explicit "not supported yet" errors are tracked by the
+    // Flutter suites themselves; this test is about syntax.
+    let failures: Vec<_> = files
+        .iter()
+        .zip(&parsed)
+        .filter_map(|((path, _), parsed)| {
+            let first = parsed
+                .errors
+                .iter()
+                .find(|e| !e.message.starts_with("Dart flavor:"))?;
+            Some(format!("{path}: {} at {:?}", first.message, first.position))
+        })
+        .collect();
     assert!(
         failures.is_empty(),
         "{} file(s) fail to parse:\n{}",

@@ -69,8 +69,6 @@ pub(super) enum TokenKind {
     New,
     Static,
     Required,
-    Show,
-    Hide,
     As,
     In,
     Function,
@@ -120,6 +118,7 @@ pub(super) enum TokenKind {
     MinusMinus,
     QuestionQuestion,   // ??
     QuestionDot,        // ?. [FLAVOR-DART-NULLABLE]
+    QuestionBracket,    // ?[ directly after an operand [FLAVOR-DART-NULLABLE]
     QuestionQuestionEq, // ??=
     Amp,                // &
     Caret,              // ^
@@ -165,8 +164,6 @@ pub(super) fn keyword(word: &str) -> Option<TokenKind> {
         "new" => TokenKind::New,
         "static" => TokenKind::Static,
         "required" => TokenKind::Required,
-        "show" => TokenKind::Show,
-        "hide" => TokenKind::Hide,
         "as" => TokenKind::As,
         "in" => TokenKind::In,
         "Function" => TokenKind::Function,
