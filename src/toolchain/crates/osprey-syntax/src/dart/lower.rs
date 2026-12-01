@@ -205,7 +205,7 @@ impl<'a> Lowerer<'a> {
                 let _ = self.enum_names.insert(name.clone());
             }
             if let DartDecl::Class(class) = decl {
-                if class.is_sealed || class.is_abstract {
+                if (class.is_sealed || class.is_abstract) && class.name != "StatelessWidget" {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
                 if is_static_only_class(class) {
@@ -216,6 +216,9 @@ impl<'a> Lowerer<'a> {
         }
         for (idx, decl) in file.decls.iter().enumerate() {
             if let DartDecl::Class(class) = decl {
+                if class.is_abstract {
+                    continue;
+                }
                 if let Some(base) = superclass_name(class) {
                     if let Some(subs) = self.sealed_bases.get_mut(&base) {
                         subs.push(idx);
@@ -439,7 +442,11 @@ impl<'a> Lowerer<'a> {
                     .as_ref()
                     .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                 constraint: None,
-                effects: None,
+                effects: f
+                    .ty
+                    .as_ref()
+                    .is_some_and(|t| matches!(t, DartType::Function { .. }))
+                    .then(Vec::new),
             })
             .collect();
         if !fields.is_empty() || !class.is_abstract {
@@ -482,7 +489,11 @@ impl<'a> Lowerer<'a> {
                             .as_ref()
                             .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                         constraint: None,
-                        effects: None,
+                        effects: f
+                            .ty
+                            .as_ref()
+                            .is_some_and(|t| matches!(t, DartType::Function { .. }))
+                            .then(Vec::new),
                     })
                     .collect();
                 variants.push(TypeVariant {

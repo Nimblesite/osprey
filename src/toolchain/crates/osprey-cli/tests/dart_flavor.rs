@@ -182,3 +182,59 @@ void main() {
         "false|Demo:0:false|true|Demo:1:false|Demo:7:true\n",
     );
 }
+
+/// Flutter `StatelessWidget` subclasses lower to `Widget::Stateless` with
+/// statically verified build closures under both GC and ARC ([FLAVOR-DART-SUBCLASS]).
+#[test]
+fn stateless_widget_subclass_builds_under_gc_and_arc() {
+    assert_flavored_output(
+        "dart_stateless_widget",
+        "dart",
+        r"
+class BuildContext {
+  final int depth;
+  const BuildContext(this.depth);
+}
+
+sealed class Widget {}
+
+class Text extends Widget {
+  final String data;
+  const Text(this.data);
+}
+
+class Stateless extends Widget {
+  final String typeName;
+  final Widget Function(BuildContext) build;
+  const Stateless(this.typeName, this.build);
+}
+
+abstract class StatelessWidget extends Widget {
+  Widget build(BuildContext context);
+}
+
+class Greeting extends StatelessWidget {
+  final String who;
+  const Greeting({required this.who});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text('Hello $who (${context.depth})');
+  }
+}
+
+String renderText(Widget w, BuildContext ctx) {
+  return switch (w) {
+    Text(data: final s) => s,
+    Stateless(typeName: _, build: final b) => renderText(b(ctx), ctx),
+  };
+}
+
+void main() {
+  final w = Greeting(who: 'Flutter');
+  print(renderText(w, BuildContext(depth: 1)));
+}
+",
+        "Hello Flutter (1)\n",
+    );
+}
