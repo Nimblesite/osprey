@@ -47,3 +47,9 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 - [x] `[FLAVOR-DART-FLUTTER-TEST-WIDGETS]` Port 12 widget & E2E test suites (`text`, `padding`, `center`, `sized_box`, `container`, `flex`, `icon`, `material_app`, `finders_and_matchers`, `painting_and_constraints`, `canvas_and_hittest`, `apps_e2e`) — 177 tests passing under GC & ARC
 - [x] Port 3 additional basic Flutter apps (`flutter_todo`, `flutter_calculator`, `flutter_stopwatch`) alongside `flutter_counter`
 - [x] Add `make flutter-test`, verify clippy & tests, and commit cleanly
+
+## Phase 6: Basic Material Widgets & Ported Material Widget Test Suites
+
+- [x] `[FLAVOR-DART-FLUTTER-MATERIAL]` Expand `@osprey/flutter` (`widgets.dart` + `rendering.dart`) with `Card`, `Divider`, `TextButton`, `OutlinedButton`, `IconButton`, `Checkbox`, `Switch`, `Chip`, `ListTile`, `LinearProgressIndicator`, `SnackBar`, `AlertDialog`, and `BottomNavigationBar` with Material 3 dimensions, Canvas `DrawOp` painting, and hit-testing
+- [x] `[FLAVOR-DART-FLUTTER-TEST]` Add idiomatic Flutter `testWidgets`, `TestRect` / `getRect`, `firstRenderNode`, and `findByType` to `@osprey/flutter_test`
+- [x] `[FLAVOR-DART-FLUTTER-TEST-WIDGETS]` Port 8 Material widget test suites (`material_card`, `material_divider`, `material_buttons`, `material_fab`, `material_checkbox_switch`, `material_list_tile`, `material_chip_progress`, `material_scaffold_appbar`) — 206 total widget tests passing with 0 warnings under GC & ARC
