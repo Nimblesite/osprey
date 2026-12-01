@@ -103,11 +103,9 @@ impl<'a> Lowerer<'a> {
                     show,
                     pos,
                 } => {
-                    if let Some(stmt) = self.lower_import(uri, alias.as_deref(), show, *pos) {
-                        statements.push(stmt);
-                    }
+                    statements.extend(self.lower_import(uri, alias.as_deref(), show, *pos));
                 }
-                DartDecl::Export => {}
+                DartDecl::Export { .. } => {}
                 DartDecl::Typedef {
                     name,
                     type_params,
@@ -287,9 +285,9 @@ impl<'a> Lowerer<'a> {
         alias: Option<&str>,
         show: &[String],
         pos: Position,
-    ) -> Option<Stmt> {
+    ) -> Vec<Stmt> {
         if uri.starts_with("dart:") {
-            return None;
+            return Vec::new();
         }
         let resolved = self.library.and_then(|lib| match lib.import(uri) {
             Ok(module) => module,
@@ -327,7 +325,7 @@ impl<'a> Lowerer<'a> {
                         .to_owned(),
                     position: pos,
                 });
-                return None;
+                return Vec::new();
             };
             (ns, stem.to_owned())
         };
@@ -346,15 +344,34 @@ impl<'a> Lowerer<'a> {
         } else {
             ImportSelection::Wildcard
         };
-        Some(Stmt::Import(ImportDecl {
+        let mut out = vec![Stmt::Import(ImportDecl {
             target: ImportTarget {
-                namespace: NamespaceName::Identifier(namespace),
-                path: SymbolPath::single(mod_name),
+                namespace: NamespaceName::Identifier(namespace.clone()),
+                path: SymbolPath::single(mod_name.clone()),
             },
             alias: alias.map(str::to_owned),
             selection,
             position: Some(pos),
-        }))
+        })];
+        if alias.is_none() && show.is_empty() {
+            if let Some(exports) = self
+                .project
+                .and_then(|p| p.exports.get(&(namespace, mod_name)))
+            {
+                for (exp_ns, exp_mod) in exports {
+                    out.push(Stmt::Import(ImportDecl {
+                        target: ImportTarget {
+                            namespace: NamespaceName::Identifier(exp_ns.clone()),
+                            path: SymbolPath::single(exp_mod.clone()),
+                        },
+                        alias: None,
+                        selection: ImportSelection::Wildcard,
+                        position: Some(pos),
+                    }));
+                }
+            }
+        }
+        out
     }
 
     fn lower_typedef(
@@ -486,7 +503,20 @@ impl<'a> Lowerer<'a> {
                     .collect();
                 variants.push(TypeVariant {
                     name: sub.name.clone(),
-                    fields,
+                    fields: fields.clone(),
+                });
+                extra.push(Stmt::Type {
+                    name: format!("{}_Data", sub.name),
+                    type_params: lower_type_params(&sub.type_params),
+                    variants: vec![TypeVariant {
+                        name: format!("{}_Data", sub.name),
+                        fields,
+                    }],
+                    alias: None,
+                    validation_func: None,
+                    opaque: false,
+                    doc: None,
+                    position: Some(sub.pos),
                 });
                 self.lower_class_members(sub, &base.name, &mut extra);
             }
@@ -645,7 +675,10 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_top_var(&mut self, var: &DartVar) -> Stmt {
-        let value = self.lower_expr(&var.init);
+        let value = var
+            .init
+            .as_ref()
+            .map_or_else(super::nullable::null_expr, |init| self.lower_expr(init));
         Stmt::Let {
             name: var.name.clone(),
             mutable: false,
@@ -772,7 +805,7 @@ fn first_decl_start(file: &DartFile) -> usize {
         DartDecl::Var(v) => v.start,
         DartDecl::Library { .. }
         | DartDecl::Import { .. }
-        | DartDecl::Export
+        | DartDecl::Export { .. }
         | DartDecl::Typedef { .. } => usize::MAX,
     })
 }

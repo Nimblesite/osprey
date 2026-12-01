@@ -358,7 +358,31 @@ impl<'a> Lexer<'a> {
 
     fn scan_punct(&mut self, byte: u8) -> Option<TokenKind> {
         let next = self.peek_at(1);
+        if byte == b'#' && next.is_some_and(is_ident_continue) {
+            self.bump();
+            let start = self.idx;
+            while self
+                .peek()
+                .is_some_and(|b| is_ident_continue(b) || b == b'.')
+            {
+                self.bump();
+            }
+            return Some(TokenKind::Symbol(self.text[start..self.idx].to_owned()));
+        }
+        if byte == b'?' && next == Some(b'?') && self.peek_at(2) == Some(b'=') {
+            self.bump();
+            self.bump();
+            self.bump();
+            return Some(TokenKind::QuestionQuestionEq);
+        }
+        if byte == b'.' && next == Some(b'.') && self.peek_at(2) == Some(b'.') {
+            self.bump();
+            self.bump();
+            self.bump();
+            return Some(TokenKind::DotDotDot);
+        }
         let two = match (byte, next) {
+            (b'.', Some(b'.')) => Some(TokenKind::DotDot),
             (b'=', Some(b'>')) => Some(TokenKind::Arrow),
             (b'=', Some(b'=')) => Some(TokenKind::EqEq),
             (b'!', Some(b'=')) => Some(TokenKind::BangEq),
@@ -407,6 +431,9 @@ impl<'a> Lexer<'a> {
             b'>' => TokenKind::Gt,
             b'!' => TokenKind::Bang,
             b'|' => TokenKind::Pipe,
+            b'&' => TokenKind::Amp,
+            b'^' => TokenKind::Caret,
+            b'~' => TokenKind::Tilde,
             _ => return None,
         };
         self.bump();

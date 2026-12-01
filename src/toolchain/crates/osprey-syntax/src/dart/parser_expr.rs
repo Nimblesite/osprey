@@ -9,8 +9,28 @@ impl Parser {
         if !self.enter() {
             return DartExpr::Int(0);
         }
-        let expr = self.parse_ternary();
+        let expr = self.parse_cascade();
         self.leave();
+        expr
+    }
+
+    fn parse_cascade(&mut self) -> DartExpr {
+        let mut expr = self.parse_ternary();
+        while self.eat(&TokenKind::DotDot) {
+            let pos = self.pos();
+            let method = self.expect_ident("cascade member name");
+            let args = if self.peek() == &TokenKind::LParen {
+                self.parse_call_args()
+            } else {
+                Vec::new()
+            };
+            expr = DartExpr::Cascade {
+                target: Box::new(expr),
+                method,
+                args,
+                pos,
+            };
+        }
         expr
     }
 
@@ -98,7 +118,7 @@ impl Parser {
     }
 
     fn parse_comparison(&mut self) -> DartExpr {
-        let mut left = self.parse_additive();
+        let mut left = self.parse_bitwise_or();
         while matches!(
             self.peek(),
             TokenKind::Lt | TokenKind::LtEq | TokenKind::Gt | TokenKind::GtEq
@@ -110,7 +130,7 @@ impl Parser {
                 TokenKind::Gt => ">",
                 _ => ">=",
             };
-            let right = self.parse_additive();
+            let right = self.parse_bitwise_or();
             left = DartExpr::Binary {
                 op: op.to_owned(),
                 left: Box::new(left),
@@ -118,10 +138,32 @@ impl Parser {
                 pos,
             };
         }
-        left
+        loop {
+            let pos = self.pos();
+            if self.eat(&TokenKind::As) {
+                let ty = self.parse_type();
+                left = DartExpr::Cast {
+                    expr: Box::new(left),
+                    ty,
+                    pos,
+                };
+            } else if self.at_word("is") {
+                self.bump();
+                let negated = self.eat(&TokenKind::Bang);
+                let ty = self.parse_type();
+                left = DartExpr::Is {
+                    expr: Box::new(left),
+                    ty,
+                    negated,
+                    pos,
+                };
+            } else {
+                return left;
+            }
+        }
     }
 
-    fn parse_additive(&mut self) -> DartExpr {
+    pub(super) fn parse_additive(&mut self) -> DartExpr {
         let mut left = self.parse_multiplicative();
         while matches!(self.peek(), TokenKind::Plus | TokenKind::Minus) {
             let pos = self.pos();
@@ -165,12 +207,30 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> DartExpr {
+        if self.at_word("throw") {
+            let pos = self.pos();
+            self.bump();
+            let _ = self.parse_expr();
+            return DartExpr::Unlowered {
+                construct: "`throw`",
+                pos,
+            };
+        }
         // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
         // awaited call has already completed. `await` followed by an operator
         // or terminator stays an ordinary identifier.
         if self.at_word("await") && self.peek_at(1).is_some_and(starts_operand) {
             self.bump();
             return self.parse_unary();
+        }
+        if self.peek() == &TokenKind::Tilde {
+            let pos = self.pos();
+            self.bump();
+            let _ = self.parse_unary();
+            return DartExpr::Unlowered {
+                construct: "`~` bitwise complement",
+                pos,
+            };
         }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
@@ -281,7 +341,7 @@ impl Parser {
         }
     }
 
-    fn parse_call_args(&mut self) -> Vec<DartArg> {
+    pub(super) fn parse_call_args(&mut self) -> Vec<DartArg> {
         let mut args = Vec::new();
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
@@ -372,30 +432,12 @@ impl Parser {
                 DartExpr::Ident(name)
             }
             TokenKind::LBracket => self.parse_list_literal(pos, None),
-            TokenKind::Lt => {
-                let saved = self.idx;
-                let saved_errs = self.errors.len();
-                self.bump();
-                let element = self.parse_type();
-                if self.eat(&TokenKind::Gt)
-                    && self.errors.len() == saved_errs
-                    && self.peek() == &TokenKind::LBracket
-                {
-                    return self.parse_list_literal(
-                        pos,
-                        Some(super::ast::DartType::Named {
-                            name: "List".into(),
-                            args: vec![element],
-                            pos,
-                        }),
-                    );
-                }
-                self.idx = saved;
-                self.errors.truncate(saved_errs);
+            TokenKind::Lt => self.try_parse_typed_collection().unwrap_or_else(|| {
                 self.error_here("unexpected `<`");
                 self.bump();
                 DartExpr::Int(0)
-            }
+            }),
+            TokenKind::Symbol(_) => self.try_parse_symbol().unwrap_or(DartExpr::Int(0)),
             TokenKind::LBrace => self.parse_map_literal(),
             TokenKind::Switch => self.parse_switch_expr(),
             TokenKind::LParen => self.parse_paren_or_lambda(pos),
@@ -407,7 +449,7 @@ impl Parser {
         }
     }
 
-    fn parse_list_literal(
+    pub(super) fn parse_list_literal(
         &mut self,
         pos: osprey_ast::Position,
         ty: Option<super::ast::DartType>,
@@ -424,7 +466,7 @@ impl Parser {
         DartExpr::List(items, pos, ty)
     }
 
-    fn parse_map_literal(&mut self) -> DartExpr {
+    pub(super) fn parse_map_literal(&mut self) -> DartExpr {
         self.expect(&TokenKind::LBrace, "`{`");
         let mut entries = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {

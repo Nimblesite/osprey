@@ -166,3 +166,42 @@ fn dart_rejects_unterminated_string_and_deep_nesting() {
         .iter()
         .any(|e| e.message.contains("nesting limit")));
 }
+
+/// Flutter's own widget tests, copied unchanged from flutter/flutter into
+/// `@osprey/flutter_test`, parse with no syntax errors: the Dart flavor accepts
+/// full Dart syntax before lowering ([FLAVOR-DART-CST]).
+#[test]
+fn upstream_flutter_tests_parse_without_syntax_errors() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../osprey/packages/flutter_test/tests");
+    let mut failures = Vec::new();
+    for dir in ["material", "widgets"] {
+        let entries = std::fs::read_dir(root.join(dir))
+            .map_or_else(|_| Vec::new(), |d| d.flatten().collect());
+        assert!(!entries.is_empty(), "no upstream tests under {dir}");
+        for entry in entries {
+            let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            let parsed = parse(&source);
+            // Lowering's explicit "not supported yet" errors are tracked by the
+            // Flutter suites themselves; this test is about syntax.
+            let syntax = parsed
+                .errors
+                .iter()
+                .find(|e| !e.message.starts_with("Dart flavor:"));
+            if let Some(first) = syntax {
+                failures.push(format!(
+                    "{}: {} at {:?}",
+                    entry.path().display(),
+                    first.message,
+                    first.position
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} file(s) fail to parse:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}

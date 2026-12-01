@@ -89,6 +89,8 @@ pub(super) enum TokenKind {
     Semi,
     Colon,
     Dot,
+    DotDot,
+    DotDotDot,
     Question,
     At,
     Arrow, // =>
@@ -116,8 +118,14 @@ pub(super) enum TokenKind {
     SlashEq,
     PlusPlus,
     MinusMinus,
-    QuestionQuestion, // ??
-    QuestionDot,      // ?. [FLAVOR-DART-NULLABLE]
+    QuestionQuestion,   // ??
+    QuestionDot,        // ?. [FLAVOR-DART-NULLABLE]
+    QuestionQuestionEq, // ??=
+    Amp,                // &
+    Caret,              // ^
+    Tilde,              // ~
+    /// `#name`: a Dart symbol literal.
+    Symbol(String),
     Pipe,
 
     Eof,

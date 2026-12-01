@@ -18,7 +18,9 @@ pub(super) enum DartDecl {
         show: Vec<String>,
         pos: Position,
     },
-    Export,
+    Export {
+        uri: String,
+    },
     Typedef {
         name: String,
         type_params: Vec<String>,
@@ -70,6 +72,7 @@ pub(super) struct DartCtor {
 #[derive(Debug, Clone)]
 pub(super) struct DartFn {
     pub(super) is_static: bool,
+    pub(super) is_getter: bool,
     pub(super) name: String,
     pub(super) type_params: Vec<String>,
     pub(super) params: Vec<DartParam>,
@@ -97,7 +100,9 @@ pub(super) struct DartParam {
 pub(super) struct DartVar {
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
-    pub(super) init: DartExpr,
+    /// `None` for a `late` or otherwise unassigned non-nullable local, which
+    /// binds at its first assignment.
+    pub(super) init: Option<DartExpr>,
     pub(super) pos: Position,
     pub(super) start: usize,
 }
@@ -140,6 +145,19 @@ pub(super) enum DartStmt {
         pos: Position,
     },
     Expr(DartExpr, Position),
+    /// `target.member = value`, `target[index] = value` and their compound forms.
+    MemberAssign {
+        target: DartExpr,
+        op: Option<String>,
+        value: DartExpr,
+        pos: Position,
+    },
+    /// A statement the parser accepts but lowering does not support yet;
+    /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
+    Unlowered {
+        construct: &'static str,
+        pos: Position,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -197,6 +215,24 @@ pub(super) enum DartExpr {
     },
     /// `target?.rest`: `rest` is the remaining member chain applied to
     /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
+    /// `e as T`.
+    Cast {
+        expr: Box<DartExpr>,
+        ty: DartType,
+        pos: Position,
+    },
+    /// `e is T` / `e is! T`.
+    Is {
+        expr: Box<DartExpr>,
+        ty: DartType,
+        negated: bool,
+        pos: Position,
+    },
+    /// An expression the parser accepts but lowering does not support yet.
+    Unlowered {
+        construct: &'static str,
+        pos: Position,
+    },
     /// `e!`: `e`'s value, or Dart's uncaught null-check error on `null`
     /// ([FLAVOR-DART-NULL-CHECK]).
     NullCheck(Box<DartExpr>),
@@ -223,6 +259,12 @@ pub(super) enum DartExpr {
     SwitchExpr {
         scrutinee: Box<DartExpr>,
         arms: Vec<(DartPattern, DartExpr)>,
+    },
+    Cascade {
+        target: Box<DartExpr>,
+        method: String,
+        args: Vec<DartArg>,
+        pos: Position,
     },
 }
 

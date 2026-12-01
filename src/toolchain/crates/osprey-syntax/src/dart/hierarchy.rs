@@ -1,7 +1,8 @@
 //! Cross-file Dart class hierarchy, vtable, and Flutter widget subclass index
 //! ([FLAVOR-DART-SUBCLASS]).
 use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFn, DartParam, DartType};
-use super::lower::{param_is_nullable, superclass_name, CtorSig};
+use super::lower::{param_is_nullable, pascal_case, superclass_name, CtorSig};
+use super::token::Comment;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Project-wide constructor call metadata for a cross-file subclass whose
@@ -21,6 +22,12 @@ pub(super) struct VtableBase {
     pub(super) methods: Vec<DartFn>,
 }
 
+/// Signature metadata for a static method or named/factory constructor.
+#[derive(Debug, Clone)]
+pub(super) struct StaticCallSig {
+    pub(super) params: Vec<(String, bool, Option<DartExpr>)>,
+}
+
 /// Shared project-wide class metadata collected across all `.dart` files.
 #[derive(Debug, Default)]
 pub(super) struct ProjectIndex {
@@ -30,13 +37,24 @@ pub(super) struct ProjectIndex {
     pub(super) subclass_ctors: BTreeMap<String, SubclassCtor>,
     pub(super) stateless_fields: Option<Vec<String>>,
     pub(super) cycles: BTreeSet<String>,
+    /// Barrel re-exports: `(namespace, module) -> Vec<(namespace, module)>`.
+    pub(super) exports: BTreeMap<(String, String), Vec<(String, String)>>,
+    /// Same-file sealed subclass variants -> their non-static field names (for `final Container c = ...`).
+    pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
+    /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
+    pub(super) getters: BTreeSet<String>,
+    /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
+    pub(super) static_sigs: BTreeMap<String, StaticCallSig>,
 }
 
 impl ProjectIndex {
-    /// Index all classes, constructors, inheritance chains, and cycles across `files`.
-    pub(super) fn build(files: &[DartFile]) -> Self {
+    /// Index all classes, constructors, inheritance chains, exports, and cycles across `files`.
+    pub(super) fn build(files: &[(&DartFile, &[Comment])]) -> Self {
         let mut index = Self::default();
         index.collect_classes(files);
+        index.collect_exports(files);
+        index.collect_sealed_variants(files);
+        index.collect_getters_and_statics();
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
@@ -44,13 +62,85 @@ impl ProjectIndex {
         index
     }
 
-    fn collect_classes(&mut self, files: &[DartFile]) {
-        for (file_idx, file) in files.iter().enumerate() {
+    fn collect_classes(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file_idx, (file, _)) in files.iter().enumerate() {
             for decl in &file.decls {
                 if let DartDecl::Class(class) = decl {
                     let _ = self
                         .classes
                         .insert(class.name.clone(), (file_idx, class.clone()));
+                }
+            }
+        }
+    }
+
+    fn collect_exports(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, comments) in files {
+            let Some((ns, module)) = file_header_ns_mod(comments) else {
+                continue;
+            };
+            for decl in &file.decls {
+                let DartDecl::Export { uri } = decl else {
+                    continue;
+                };
+                if uri.starts_with("dart:") || uri.is_empty() {
+                    continue;
+                }
+                let target = resolve_export_uri(uri, &ns);
+                self.exports
+                    .entry((ns.clone(), module.clone()))
+                    .or_default()
+                    .push(target);
+            }
+        }
+    }
+
+    fn collect_sealed_variants(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, _) in files {
+            let bases: BTreeSet<String> = file
+                .decls
+                .iter()
+                .filter_map(|d| match d {
+                    DartDecl::Class(c) if c.is_sealed || c.is_abstract => Some(c.name.clone()),
+                    _ => None,
+                })
+                .collect();
+            for decl in &file.decls {
+                if let DartDecl::Class(sub) = decl {
+                    if superclass_name(sub).is_some_and(|b| bases.contains(&b)) {
+                        let fields: Vec<String> = sub
+                            .fields
+                            .iter()
+                            .filter(|f| !f.is_static)
+                            .map(|f| f.name.clone())
+                            .collect();
+                        let _ = self.sealed_variants.insert(sub.name.clone(), fields);
+                    }
+                }
+            }
+        }
+    }
+
+    fn collect_getters_and_statics(&mut self) {
+        let classes: Vec<DartClass> = self.classes.values().map(|(_, c)| c.clone()).collect();
+        for cls in &classes {
+            for m in &cls.methods {
+                if m.is_getter {
+                    let _ = self.getters.insert(m.name.clone());
+                }
+                if m.is_static {
+                    let key = format!("{}_{}", cls.name, m.name);
+                    let _ = self
+                        .static_sigs
+                        .insert(key, params_to_static_sig(&m.params));
+                }
+            }
+            for ctor in &cls.constructors {
+                if let Some(named) = &ctor.named {
+                    let key = format!("{}_{named}", cls.name);
+                    let _ = self
+                        .static_sigs
+                        .insert(key, params_to_static_sig(&ctor.params));
                 }
             }
         }
@@ -308,4 +398,63 @@ fn param_nullable_any(class: &DartClass, all_fields: &[DartField], param: &DartP
         .find(|f| f.name == param.name)
         .and_then(|f| f.ty.as_ref())
         .is_some_and(|t| matches!(t, DartType::Nullable(_)))
+}
+
+fn file_header_ns_mod(comments: &[Comment]) -> Option<(String, String)> {
+    let mut ns = None;
+    let mut module = None;
+    for comment in comments {
+        let text = comment.text.trim_start_matches('/').trim();
+        let Some(dir) = text.strip_prefix("osprey:") else {
+            continue;
+        };
+        let dir = dir.trim();
+        if let Some(v) = dir.strip_prefix("namespace=") {
+            ns = Some(v.trim().to_owned());
+        } else if let Some(v) = dir.strip_prefix("module=") {
+            module = Some(v.trim().to_owned());
+        }
+    }
+    Some((ns?, module?))
+}
+
+fn resolve_export_uri(uri: &str, current_ns: &str) -> (String, String) {
+    if let Some(rest) = uri.strip_prefix("package:") {
+        let mut parts = rest.splitn(2, '/');
+        let pkg = parts.next().unwrap_or("");
+        let file_part = parts.next().unwrap_or(pkg);
+        let stem = file_part
+            .rsplit('/')
+            .next()
+            .unwrap_or(file_part)
+            .strip_suffix(".dart")
+            .unwrap_or(file_part);
+        (pkg.to_owned(), pascal_case(stem))
+    } else {
+        let stem = uri
+            .rsplit('/')
+            .next()
+            .unwrap_or(uri)
+            .strip_suffix(".dart")
+            .unwrap_or(uri);
+        (current_ns.to_owned(), pascal_case(stem))
+    }
+}
+
+fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
+    let entries = params
+        .iter()
+        .map(|p| {
+            let is_double = matches!(
+                p.ty.as_ref(),
+                Some(DartType::Named { name, .. }) if name == "double" || name == "num"
+            );
+            let default = p.default.clone().or_else(|| {
+                (p.is_named && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
+                    .then_some(DartExpr::Null)
+            });
+            (p.name.clone(), is_double, default)
+        })
+        .collect();
+    StaticCallSig { params: entries }
 }

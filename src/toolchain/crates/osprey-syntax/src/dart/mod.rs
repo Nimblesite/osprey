@@ -9,9 +9,12 @@ mod lexer;
 pub(crate) mod library;
 mod lower;
 mod lower_expr;
+mod lower_forms;
 mod nullable;
 mod parser;
 mod parser_expr;
+mod parser_ops;
+mod parser_stmt;
 mod state;
 mod token;
 
@@ -48,9 +51,9 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
             pre_errors.push(errors);
         }
     }
-    let valid_files: Vec<ast::DartFile> = parsed_files
+    let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
-        .filter_map(|entry| entry.as_ref().map(|(f, _)| f.clone()))
+        .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
         .collect();
     let index = hierarchy::ProjectIndex::build(&valid_files);
     parsed_files

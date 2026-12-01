@@ -116,6 +116,15 @@ const DART_MAIN: &str = "__dartMain";
 /// Dart's message for `e!` on `null`.
 const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
 
+/// Raise a `DartError` with `message` via [`NULL_CHECK_FN`].
+pub(super) fn raise_error(message: &str) -> Expr {
+    Expr::Call {
+        function: Box::new(Expr::Identifier(NULL_CHECK_FN.to_owned())),
+        arguments: vec![Expr::Str(message.to_owned())],
+        named_arguments: Vec::new(),
+    }
+}
+
 /// `value!`: the present value, else Dart's uncaught null-check error.
 pub(super) fn null_check(value: Expr) -> Expr {
     let binder = "__nullChecked";

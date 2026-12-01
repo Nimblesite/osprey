@@ -1,0 +1,104 @@
+//! Dart's bitwise operators, symbol literals and typed collection literals
+//! ([FLAVOR-DART-CST]). Bitwise operators sit between comparison and
+//! additive, as in Dart's grammar.
+use super::ast::{DartExpr, DartType};
+use super::parser::Parser;
+use super::token::TokenKind;
+
+impl Parser {
+    /// `a | b`, the loosest bitwise level.
+    pub(super) fn parse_bitwise_or(&mut self) -> DartExpr {
+        self.parse_bitwise_level(0)
+    }
+
+    /// One level of `|`, `^`, `&` (loosest first), each left-associative.
+    fn parse_bitwise_level(&mut self, level: usize) -> DartExpr {
+        let (token, op) = match level {
+            0 => (TokenKind::Pipe, "|"),
+            1 => (TokenKind::Caret, "^"),
+            2 => (TokenKind::Amp, "&"),
+            _ => return self.parse_additive(),
+        };
+        let mut left = self.parse_bitwise_level(level + 1);
+        while self.peek() == &token {
+            let pos = self.pos();
+            self.bump();
+            let right = self.parse_bitwise_level(level + 1);
+            left = DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    /// `#name`, or `None` when no symbol literal is next.
+    pub(super) fn try_parse_symbol(&mut self) -> Option<DartExpr> {
+        let TokenKind::Symbol(_) = self.peek() else {
+            return None;
+        };
+        let pos = self.pos();
+        self.bump();
+        Some(DartExpr::Unlowered {
+            construct: "symbol literals",
+            pos,
+        })
+    }
+
+    /// `<T>[…]`, `<K, V>{…}` or `<T>{…}` after the opening `<`, else `None`
+    /// with the parser rewound.
+    pub(super) fn try_parse_typed_collection(&mut self) -> Option<DartExpr> {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        let pos = self.pos();
+        self.bump();
+        let mut args = vec![self.parse_type()];
+        while self.eat(&TokenKind::Comma) {
+            args.push(self.parse_type());
+        }
+        if !self.eat(&TokenKind::Gt) || self.errors.len() != saved_errs {
+            self.idx = saved;
+            self.errors.truncate(saved_errs);
+            return None;
+        }
+        match (self.peek(), args.len()) {
+            (TokenKind::LBracket, 1) => {
+                let ty = DartType::Named {
+                    name: "List".into(),
+                    args,
+                    pos,
+                };
+                Some(self.parse_list_literal(pos, Some(ty)))
+            }
+            (TokenKind::LBrace, 2) => Some(self.parse_map_literal()),
+            (TokenKind::LBrace, 1) => {
+                let _ = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
+                Some(DartExpr::Unlowered {
+                    construct: "set literals",
+                    pos,
+                })
+            }
+            _ => {
+                self.idx = saved;
+                self.errors.truncate(saved_errs);
+                None
+            }
+        }
+    }
+
+    /// Comma-separated expressions between `open` and `close`.
+    fn parse_list_literal_in(&mut self, open: &TokenKind, close: &TokenKind) -> Vec<DartExpr> {
+        let mut items = Vec::new();
+        self.expect(open, "collection opener");
+        while self.peek() != close && self.peek() != &TokenKind::Eof {
+            items.push(self.parse_expr());
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(close, "collection closer");
+        items
+    }
+}

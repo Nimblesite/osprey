@@ -1,0 +1,184 @@
+//! Lowering for cascades and for Dart syntax the frontend parses but cannot
+//! lower yet: the latter is rejected with an explicit error, never run with
+//! the construct silently dropped ([FLAVOR-DART-CST]).
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartType};
+use super::lower::Lowerer;
+use osprey_ast::{Expr, InterpolatedPart, MatchArm, Position, Stmt};
+
+/// The binder a cascade's receiver is held in while its sections run.
+const CASCADE_BINDER: &str = "__cascade";
+
+/// The binder a cast's value is checked at its target type in.
+const CAST_BINDER: &str = "__cast";
+
+impl Lowerer<'_> {
+    /// `target..method(args)`: call `method` on `target`, then yield `target`.
+    pub(super) fn lower_cascade(
+        &mut self,
+        target: &DartExpr,
+        method: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Expr {
+        let receiver = self.lower_expr(target);
+        let (arguments, named_arguments) = self.lower_args(args);
+        let binder = || Expr::Identifier(CASCADE_BINDER.to_owned());
+        let bind = Stmt::Let {
+            name: CASCADE_BINDER.to_owned(),
+            mutable: false,
+            ty: None,
+            value: receiver,
+            doc: None,
+            position: Some(pos),
+        };
+        let call = Stmt::Let {
+            name: "_".to_owned(),
+            mutable: false,
+            ty: None,
+            value: Expr::MethodCall {
+                target: Box::new(binder()),
+                method: method.to_owned(),
+                arguments,
+                named_arguments,
+            },
+            doc: None,
+            position: Some(pos),
+        };
+        Expr::Block {
+            statements: vec![bind, call],
+            value: Some(Box::new(binder())),
+            position: Some(pos),
+        }
+    }
+
+    /// `e as T` binds `e` at the declared type `T`: it compiles exactly when
+    /// `e`'s static type is already `T`, where Dart's cast cannot fail, and is
+    /// rejected otherwise until [FLAVOR-DART-RUNTIME-TYPE] lands.
+    pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
+        let value = self.lower_expr(expr);
+        let bind = Stmt::Let {
+            name: CAST_BINDER.to_owned(),
+            mutable: false,
+            ty: Some(self.lower_type(ty)),
+            value,
+            doc: None,
+            position: Some(pos),
+        };
+        Expr::Block {
+            statements: vec![bind],
+            value: Some(Box::new(Expr::Identifier(CAST_BINDER.to_owned()))),
+            position: Some(pos),
+        }
+    }
+
+    /// `e is T` and `e is! T`: these need runtime types
+    /// ([FLAVOR-DART-RUNTIME-TYPE]).
+    pub(super) fn lower_type_test(
+        &mut self,
+        expr: &DartExpr,
+        op: &str,
+        ty: &DartType,
+        pos: Position,
+    ) -> Expr {
+        let _ = self.lower_expr(expr);
+        let construct = format!(
+            "`{op} {}` (needs [FLAVOR-DART-RUNTIME-TYPE])",
+            self.type_string(ty)
+        );
+        self.unlowered(&construct, pos)
+    }
+
+    /// `target.member op= value` / `target[index] op= value`.
+    pub(super) fn lower_member_assign(
+        &mut self,
+        target: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        pos: Position,
+    ) -> Option<Expr> {
+        let _ = (self.lower_expr(target), self.lower_expr(value));
+        let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
+        self.unlowered_stmt(&construct, pos)
+    }
+
+    /// A statement form lowering does not support yet.
+    pub(super) fn unlowered_stmt(&mut self, construct: &str, pos: Position) -> Option<Expr> {
+        let _ = self.unlowered(construct, pos);
+        None
+    }
+
+    /// Reports `construct` at `pos` as not supported yet.
+    pub(super) fn unlowered(&mut self, construct: &str, pos: Position) -> Expr {
+        self.errors.push(crate::SyntaxError {
+            message: format!("Dart flavor: {construct} is not supported yet"),
+            position: pos,
+        });
+        super::lower_expr::unit_expr()
+    }
+}
+
+impl Lowerer<'_> {
+    /// An argument to a `double` parameter: an integer literal is the double
+    /// it denotes, as in Dart. Only literals a double holds exactly convert;
+    /// any other value lowers unchanged and is checked by its type.
+    pub(super) fn lower_numeric_arg(&mut self, value: &DartExpr, is_double: bool) -> Expr {
+        match (value, is_double) {
+            (DartExpr::Int(n), true) => match i32::try_from(*n) {
+                Ok(exact) => Expr::Float(f64::from(exact)),
+                Err(_) => self.lower_expr(value),
+            },
+            _ => self.lower_expr(value),
+        }
+    }
+}
+
+impl Lowerer<'_> {
+    /// `'text $value ${expr}'`.
+    pub(super) fn lower_interpolated(&mut self, parts: &[DartInterpPart]) -> Expr {
+        let lowered = parts
+            .iter()
+            .map(|part| match part {
+                DartInterpPart::Text(text) => InterpolatedPart::Text(text.clone()),
+                DartInterpPart::Expr(expr) => InterpolatedPart::Expr(self.lower_expr(expr)),
+            })
+            .collect();
+        Expr::InterpolatedStr(lowered)
+    }
+
+    /// A name: a `State` field read, an implicit `this.` field, a class used
+    /// as a type literal (its name), or a plain identifier.
+    pub(super) fn lower_ident(&mut self, name: &str) -> Expr {
+        if let Some(read) = self.lower_state_read(name) {
+            read
+        } else if self.current_fields.contains(name) {
+            Expr::FieldAccess {
+                target: Box::new(Expr::Identifier("this".to_owned())),
+                field: name.to_owned(),
+            }
+        } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
+            Expr::Str(name.to_owned())
+        } else {
+            Expr::Identifier(name.to_owned())
+        }
+    }
+
+    /// `switch (scrutinee) { pattern => body, … }` as an expression.
+    pub(super) fn lower_switch_expr(
+        &mut self,
+        scrutinee: &DartExpr,
+        arms: &[(DartPattern, DartExpr)],
+    ) -> Expr {
+        let value = self.lower_expr(scrutinee);
+        let arms = arms
+            .iter()
+            .map(|(pattern, body)| MatchArm {
+                pattern: self.lower_pattern(pattern),
+                body: self.lower_expr(body),
+            })
+            .collect();
+        Expr::Match {
+            value: Box::new(value),
+            arms,
+        }
+    }
+}
