@@ -19,7 +19,7 @@ impl Parser {
             None
         };
         let mixins = self.parse_type_clause(&TokenKind::With);
-        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        let interfaces = self.parse_type_clause(&TokenKind::Implements);
         self.expect(&TokenKind::LBrace, "`{`");
         let members = self.parse_members(&name);
         DartClass {
@@ -29,6 +29,7 @@ impl Parser {
             type_params,
             superclass,
             mixins,
+            interfaces,
             is_mixin: false,
             constraints: Vec::new(),
             fields: members.fields,
@@ -88,7 +89,7 @@ impl Parser {
         } else {
             Vec::new()
         };
-        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        let interfaces = self.parse_type_clause(&TokenKind::Implements);
         self.expect(&TokenKind::LBrace, "`{`");
         let members = self.parse_members(&name);
         DartDecl::Class(DartClass {
@@ -98,6 +99,7 @@ impl Parser {
             type_params,
             superclass: None,
             mixins: Vec::new(),
+            interfaces,
             is_mixin: true,
             constraints,
             fields: members.fields,

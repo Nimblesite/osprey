@@ -158,3 +158,60 @@ void main() {
         ],
     )
 }
+
+#[test]
+fn dart_runtime_identity_resolves_vtable_ancestors_and_siblings() -> Result<(), String> {
+    load_and_check(
+        "dart_runtime_identity",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "runtime_identity"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/animal.dart", "lib/pets.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/animal.dart",
+                "abstract class Animal { String sound(); }\nabstract class Pet {}",
+            ),
+            (
+                "lib/pets.dart",
+                r"
+import 'animal.dart';
+class Cat extends Animal implements Pet { String sound() => 'meow'; }
+class Lynx extends Cat { String sound() => 'growl'; }
+class Dog extends Animal { String sound() => 'woof'; }
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'animal.dart';
+import 'pets.dart';
+
+String describe(Animal animal) =>
+  '${animal.runtimeType}:${animal is Animal}:${animal is Cat}:${animal is Lynx}:${animal is! Dog}:${animal is Pet}:${animal.sound()}';
+
+Animal sample() {
+  print('evaluated once');
+  return Lynx();
+}
+
+void main() {
+  print(describe(Cat()));
+  print(describe(Dog()));
+  print(describe(Lynx()));
+  print(sample() is Cat);
+  final Animal lynx = Lynx();
+  print(lynx.runtimeType == Lynx);
+}
+",
+            ),
+        ],
+    )
+}

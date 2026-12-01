@@ -119,8 +119,7 @@ impl Lowerer<'_> {
         }
     }
 
-    /// `e is T` and `e is! T`: these need runtime types
-    /// ([FLAVOR-DART-RUNTIME-TYPE]).
+    /// `e is T` and `e is! T` over nominal vtable types ([FLAVOR-DART-RUNTIME-TYPE]).
     pub(super) fn lower_type_test(
         &mut self,
         expr: &DartExpr,
@@ -128,7 +127,21 @@ impl Lowerer<'_> {
         ty: &DartType,
         pos: Position,
     ) -> Expr {
-        let _ = self.lower_expr(expr);
+        let value = self.lower_expr(expr);
+        if let DartType::Named { name, args, .. } = ty {
+            if args.is_empty() {
+                if let Some(members) = self
+                    .project
+                    .and_then(|index| index.nominal_runtime_members(name))
+                {
+                    return super::lower_runtime_type::matches_runtime_type(
+                        value,
+                        members,
+                        op == "is!",
+                    );
+                }
+            }
+        }
         let construct = format!(
             "`{op} {}` (needs [FLAVOR-DART-RUNTIME-TYPE])",
             self.type_string(ty)

@@ -22,6 +22,7 @@ pub(super) struct SubclassCtor {
 pub(super) struct VtableBase {
     pub(super) fields: Vec<DartField>,
     pub(super) methods: Vec<DartFn>,
+    pub(super) nominal_runtime_type: bool,
 }
 
 /// Signature metadata for a static method or named/factory constructor.
@@ -72,6 +73,7 @@ impl ProjectIndex {
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
+        index.exclude_generic_runtime_types();
         index.collect_ctors();
         index
     }
@@ -249,10 +251,75 @@ impl ProjectIndex {
             if !self.vtable_bases.contains_key(&root) {
                 let fields = self.inherited_fields(&root);
                 let methods = self.inherited_methods(&root);
-                let _ = self
-                    .vtable_bases
-                    .insert(root, VtableBase { fields, methods });
+                let _ = self.vtable_bases.insert(
+                    root,
+                    VtableBase {
+                        fields,
+                        methods,
+                        nominal_runtime_type: true,
+                    },
+                );
             }
+        }
+    }
+
+    fn exclude_generic_runtime_types(&mut self) {
+        let generic_roots: Vec<_> = self
+            .classes
+            .values()
+            .filter(|(_, class)| !class.type_params.is_empty())
+            .filter_map(|(_, class)| self.vtable_family(&class.name))
+            .collect();
+        for root in generic_roots {
+            if let Some(base) = self.vtable_bases.get_mut(&root) {
+                base.nominal_runtime_type = false;
+            }
+        }
+    }
+
+    pub(super) fn nominal_runtime_members(&self, name: &str) -> Option<Vec<String>> {
+        let (_, target) = self.classes.get(name)?;
+        if !target.type_params.is_empty() {
+            return None;
+        }
+        let members: Vec<_> = self
+            .classes
+            .values()
+            .filter(|(_, class)| !class.is_abstract && !class.is_sealed)
+            .filter(|(_, class)| self.has_nominal_runtime_type(&class.name))
+            .filter(|(_, class)| self.has_nominal_supertype(&class.name, name))
+            .map(|(_, class)| class.name.clone())
+            .collect();
+        (!members.is_empty() || self.has_nominal_runtime_type(name)).then_some(members)
+    }
+
+    fn has_nominal_runtime_type(&self, name: &str) -> bool {
+        self.vtable_family(name)
+            .and_then(|root| self.vtable_bases.get(&root))
+            .is_some_and(|base| base.nominal_runtime_type)
+    }
+
+    fn has_nominal_supertype(&self, name: &str, expected: &str) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![name];
+        while let Some(name) = pending.pop() {
+            if name == expected {
+                return true;
+            }
+            if seen.insert(name) {
+                if let Some((_, class)) = self.classes.get(name) {
+                    pending.extend(nominal_supertypes(class));
+                }
+            }
+        }
+        false
+    }
+
+    fn vtable_family(&self, class: &str) -> Option<String> {
+        if self.vtable_bases.contains_key(class) {
+            Some(class.to_owned())
+        } else {
+            self.vtable_root_of(class)
         }
     }
 
@@ -316,6 +383,9 @@ impl ProjectIndex {
 
     /// Return the root `vtable_bases` name if `class_name` descends from one.
     pub(super) fn vtable_root_of(&self, class_name: &str) -> Option<String> {
+        if self.cycles.contains(class_name) {
+            return None;
+        }
         let mut cur = self
             .classes
             .get(class_name)
@@ -381,6 +451,18 @@ impl ProjectIndex {
         chain.reverse();
         chain
     }
+}
+
+fn nominal_supertypes(class: &DartClass) -> impl Iterator<Item = &str> {
+    class
+        .superclass
+        .iter()
+        .chain(&class.mixins)
+        .chain(&class.interfaces)
+        .filter_map(|ty| match ty {
+            DartType::Named { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
 }
 
 fn is_state_sub(class: &DartClass) -> bool {

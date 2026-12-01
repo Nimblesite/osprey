@@ -14,6 +14,7 @@ mod lower_enum;
 mod lower_expr;
 mod lower_factory;
 mod lower_forms;
+mod lower_runtime_type;
 mod nullable;
 mod operators;
 mod parser;

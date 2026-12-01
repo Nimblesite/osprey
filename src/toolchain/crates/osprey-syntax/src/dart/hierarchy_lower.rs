@@ -74,6 +74,9 @@ impl Lowerer<'_> {
 
     fn lower_vtable_base(&mut self, class: &DartClass, vbase: &VtableBase) -> Vec<Stmt> {
         let mut fields = fields_to_type_fields(&vbase.fields);
+        if vbase.nominal_runtime_type {
+            fields.push(super::lower_runtime_type::runtime_type_field());
+        }
         for method in &vbase.methods {
             fields.push(TypeField {
                 name: method.name.clone(),
@@ -263,6 +266,11 @@ fn vtable_ctor_fn(
             },
         })
         .collect();
+    if vbase.nominal_runtime_type {
+        ctor_fields.push(super::lower_runtime_type::runtime_type_assignment(
+            &class.name,
+        ));
+    }
     for method in &vbase.methods {
         ctor_fields.push(FieldAssignment {
             name: method.name.clone(),

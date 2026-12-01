@@ -61,6 +61,7 @@ pub(super) struct DartClass {
     pub(super) type_params: Vec<String>,
     pub(super) superclass: Option<DartType>,
     pub(super) mixins: Vec<DartType>,
+    pub(super) interfaces: Vec<DartType>,
     /// `mixin Name on A, B`: the members are copied into the classes that
     /// `with` it, and `constraints` bound `this` inside them.
     pub(super) is_mixin: bool,

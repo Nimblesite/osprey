@@ -438,6 +438,9 @@ impl Lowerer<'_> {
                 named_arguments: Vec::new(),
             };
         }
+        if field == "runtimeType" {
+            return super::lower_runtime_type::runtime_type_of(self.lower_expr(target));
+        }
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
             field: field.to_owned(),
