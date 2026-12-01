@@ -192,7 +192,10 @@ impl<'a> Lexer<'a> {
         let start = self.idx;
         if self.peek() == Some(b'0') && matches!(self.peek_at(1), Some(b'x' | b'X')) {
             self.idx += 2;
-            while self.peek().is_some_and(|b| b.is_ascii_hexdigit() || b == b'_') {
+            while self
+                .peek()
+                .is_some_and(|b| b.is_ascii_hexdigit() || b == b'_')
+            {
                 self.bump();
             }
             let digits = self.text[start + 2..self.idx].replace('_', "");
@@ -246,7 +249,11 @@ impl<'a> Lexer<'a> {
         let mut buf = String::new();
         let mut closed = false;
         while let Some(b) = self.peek() {
-            if triple && b == quote && self.peek_at(1) == Some(quote) && self.peek_at(2) == Some(quote) {
+            if triple
+                && b == quote
+                && self.peek_at(1) == Some(quote)
+                && self.peek_at(2) == Some(quote)
+            {
                 self.bump();
                 self.bump();
                 self.bump();

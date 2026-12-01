@@ -872,8 +872,10 @@ impl Parser {
                 }
                 self.expect(&TokenKind::Gt, "`>`");
             }
-            let _nullable = self.eat(&TokenKind::Question);
-            DartType::Named { name, args, pos }
+            nullable_if(
+                self.eat(&TokenKind::Question),
+                DartType::Named { name, args, pos },
+            )
         };
         if self.eat(&TokenKind::Function) {
             self.expect(&TokenKind::LParen, "`(`");
@@ -889,13 +891,24 @@ impl Parser {
                 }
             }
             self.expect(&TokenKind::RParen, "`)`");
-            let _nullable = self.eat(&TokenKind::Question);
-            return DartType::Function {
-                params,
-                ret: Box::new(base),
-                pos,
-            };
+            return nullable_if(
+                self.eat(&TokenKind::Question),
+                DartType::Function {
+                    params,
+                    ret: Box::new(base),
+                    pos,
+                },
+            );
         }
         base
+    }
+}
+
+/// `ty`, or `ty?` when the source marked it nullable ([FLAVOR-DART-NULLABLE]).
+fn nullable_if(nullable: bool, ty: DartType) -> DartType {
+    if nullable {
+        DartType::Nullable(Box::new(ty))
+    } else {
+        ty
     }
 }

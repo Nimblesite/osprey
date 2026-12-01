@@ -114,6 +114,8 @@ pub(super) enum DartType {
         ret: Box<DartType>,
         pos: Position,
     },
+    /// `T?` ([FLAVOR-DART-NULLABLE]).
+    Nullable(Box<DartType>),
 }
 
 #[derive(Debug, Clone)]

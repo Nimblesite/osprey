@@ -6,6 +6,7 @@ mod ast;
 mod lexer;
 mod lower;
 mod lower_expr;
+mod nullable;
 mod parser;
 mod parser_expr;
 mod token;

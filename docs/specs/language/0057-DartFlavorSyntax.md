@@ -69,6 +69,18 @@ Osprey has no futures, so Dart's asynchronous spelling is accepted and lowers to
 
 This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (WidgetTester tester) async { await tester.pumpWidget(…); })` text ([FLAVOR-DART-FLUTTER-TEST]).
 
+## Nullable types — [FLAVOR-DART-NULLABLE]
+
+Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey's `Result<T, Unit>`:
+
+- `T?` (also on function types, `void Function()?`) lowers to `Result<T, Unit>`; `null` is the `Error` case.
+- A plain `T` is accepted wherever `T?` is expected, through the existing value-to-`Success` coercion.
+- An omitted named constructor parameter whose declared or field type is nullable defaults to `null`.
+- `e ?? fallback` is `e` when present, else `fallback`; `e == null` and `e != null` (either operand order) test presence.
+- A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
+
+Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.
+
 ## Control flow and pattern matching — [FLAVOR-DART-CONTROL]
 
 - `if (cond) { ... } else { ... }` and `cond ? a : b` lower to `Expr::Match` on `bool`.

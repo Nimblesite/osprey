@@ -187,6 +187,8 @@ impl<'a> Lowerer<'a> {
             }
             let _ = self.ctors.insert(
                 class.name.clone(),
+                } else if p.is_named && param_is_nullable(class, p) {
+                    defaults.push((p.name.clone(), DartExpr::Null));
                 CtorSig {
                     positional,
                     defaults,
@@ -624,6 +626,7 @@ fn dart_type_string(ty: &DartType) -> String {
 fn awaited(ty: &DartType) -> &DartType {
     match ty {
         DartType::Named { name, args, .. } if name == "Future" => match args.as_slice() {
+        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
             [inner] => awaited(inner),
             _ => ty,
         },
@@ -659,6 +662,11 @@ fn map_primitive(name: &str) -> &str {
     match name {
         "int" => "int",
         "double" | "num" => "float",
+        DartType::Nullable(inner) => {
+            let mut te = TypeExpr::named("Result");
+            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
+            te
+        }
         "String" => "string",
         "bool" => "bool",
         "void" => "Unit",
@@ -687,7 +695,7 @@ fn first_decl_start(file: &DartFile) -> usize {
 fn superclass_name(class: &DartClass) -> Option<String> {
     match class.superclass.as_ref()? {
         DartType::Named { name, .. } => Some(name.clone()),
-        DartType::Function { .. } => None,
+        DartType::Function { .. } | DartType::Nullable(_) => None,
     }
 }
 
@@ -720,4 +728,17 @@ pub(super) fn pascal_case(stem: &str) -> String {
             first.chain(chars).collect::<String>()
         })
         .collect()
+}
+
+/// Whether `param` is declared `T?`, directly or through the field a
+/// `this.field` parameter initialises ([FLAVOR-DART-NULLABLE]).
+fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
+    let declared = param.ty.as_ref().or_else(|| {
+        class
+            .fields
+            .iter()
+            .find(|f| !f.is_static && f.name == param.name)
+            .and_then(|f| f.ty.as_ref())
+    });
+    matches!(declared, Some(DartType::Nullable(_)))
 }
