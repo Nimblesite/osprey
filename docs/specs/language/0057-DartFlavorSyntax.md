@@ -72,7 +72,11 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Unnamed constructor tear-offs — [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
 
-`Class.new` produces a callable that constructs a value only when invoked. This lowering supports explicit unnamed constructors whose parameters are required positional field formals on a non-generic class without a superclass. Constructor bodies, initializer lists, and other constructor signatures still produce diagnostics. [Dart constructor tear-offs](https://dart.dev/language/constructors#constructor-tear-offs)
+`Class.new` produces a callable that constructs a value only when invoked. This lowering supports explicit unnamed constructors whose parameters are required positional field formals on a non-generic class without a superclass, as well as the field initializer constructors described in [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]. Other constructor signatures still produce diagnostics. [Dart constructor tear-offs](https://dart.dev/language/constructors#constructor-tear-offs)
+
+### Constructor field initializers — [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
+
+An unnamed generative constructor on a concrete non-generic class can combine required positional parameters and field formals with a list of field assignments. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
 
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 

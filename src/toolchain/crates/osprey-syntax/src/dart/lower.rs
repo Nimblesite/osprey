@@ -138,6 +138,7 @@ impl<'a> Lowerer<'a> {
                 }
                 DartDecl::Class(class) => {
                     statements.extend(self.lower_redirecting_factories(class));
+                    statements.extend(self.lower_initialized_constructor(class));
                     if self.is_sealed_subclass(class) {
                         continue;
                     }

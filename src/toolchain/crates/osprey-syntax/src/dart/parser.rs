@@ -311,16 +311,21 @@ impl Parser {
         combinators
     }
 
-    pub(super) fn skip_initializer_list(&mut self) {
+    pub(super) fn parse_initializer_list(&mut self) -> Vec<DartExpr> {
+        let mut initializers = Vec::new();
         while !matches!(
             self.peek(),
             TokenKind::Semi | TokenKind::LBrace | TokenKind::Arrow | TokenKind::Eof
         ) {
-            let _ = self.parse_expr();
+            initializers.push(self.parse_expr());
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
+        if initializers.is_empty() {
+            self.error_here("expected constructor initializer");
+        }
+        initializers
     }
 
     /// A top-level function, getter, setter or variable.

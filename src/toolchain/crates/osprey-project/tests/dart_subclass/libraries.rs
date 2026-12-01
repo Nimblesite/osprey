@@ -355,3 +355,58 @@ void main() {
         ],
     )
 }
+
+/// [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
+#[test]
+fn dart_constructor_initializers_feed_a_cross_library_vtable() -> Result<(), String> {
+    load_and_check(
+        "dart_vtable_initializers",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "vtable_initializers"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/base.dart", "lib/item.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/base.dart",
+                r"
+abstract class Base {
+  const Base();
+  String describe();
+}
+",
+            ),
+            (
+                "lib/item.dart",
+                r"
+import 'base.dart';
+
+class Item extends Base {
+  final String value;
+  final String suffix;
+  Item(String name, this.suffix) : value = '${name}!';
+  String describe() => '${value}${suffix}';
+}
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'base.dart';
+import 'item.dart';
+
+String makeItem(Base Function(String, String) create) =>
+    create('constructor', 'ok').describe();
+
+void main() { print(makeItem(Item.new)); }
+",
+            ),
+        ],
+    )
+}

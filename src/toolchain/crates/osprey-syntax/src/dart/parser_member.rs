@@ -94,16 +94,18 @@ impl Parser {
             None
         };
         let params = self.parse_params();
-        let has_initializers = self.eat(&TokenKind::Colon);
-        if has_initializers {
-            self.skip_initializer_list();
-        }
+        let initializers = if self.eat(&TokenKind::Colon) {
+            self.parse_initializer_list()
+        } else {
+            Vec::new()
+        };
         let body = self.parse_optional_fn_body();
         ctors.push(DartCtor {
             named,
+            is_factory: false,
             params,
             body,
-            has_initializers,
+            initializers,
             redirect: None,
             pos,
         });
@@ -128,9 +130,10 @@ impl Parser {
         };
         ctors.push(DartCtor {
             named,
+            is_factory: true,
             params,
             body,
-            has_initializers: false,
+            initializers: Vec::new(),
             redirect,
             pos,
         });

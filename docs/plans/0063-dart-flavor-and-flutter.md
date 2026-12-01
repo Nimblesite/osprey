@@ -127,7 +127,7 @@ Run `make -C src/osprey/packages flutter-upstream-suites SUITE=material/divider_
 
 Setter cascades in local initializers match stock Dart's receiver, right-hand side, setter, getter, and method evaluation order under GC and ARC. The tested ARC run exits with zero live objects ([FLAVOR-DART-CASCADE-ASSIGN]). The nested expression-block lowering crashed on the same ARC case, so the frontend rejects setter cascades outside local initializers.
 
-The frontend recognizes unnamed constructor tear-offs and invokes supported constructors through the existing call lowering. The GC and ARC regression matches stock Dart for a callback invoked repeatedly and for immediate invocation. Flutter's `_LerpedCurve.new` now reaches a diagnostic for its constructor initializer list in `animation_style.dart:92` ([FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]).
+The frontend recognizes unnamed constructor tear-offs and lowers supported field initializers in the declaring library ([FLAVOR-DART-CONSTRUCTOR-TEAR-OFF], [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]). Direct calls and tear-offs match stock Dart's observable initialization order, including a cross-library vtable constructor executed under GC and ARC with zero live ARC objects. The unchanged Divider run advances past the previous `_LerpedCurve.new` diagnostic to the runtime type test in `animation_style.dart:124`. Both backends still report the earlier blockers in `animation.dart` and `animation_controller.dart`, and neither emits a widget test result.
 
 The unchanged 17-file Bookstore application graph reaches unsupported runtime type tests in `lib/src/auth.dart:31`, superclass member access in `lib/src/screens/books.dart:29`, and field assignment in `books.dart:38` on the same worktree.
 

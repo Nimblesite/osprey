@@ -73,6 +73,12 @@ pub(super) struct DartClass {
     pub(super) start: usize,
 }
 
+impl DartClass {
+    pub(super) fn unnamed_constructor(&self) -> Option<&DartCtor> {
+        self.constructors.iter().find(|ctor| ctor.named.is_none())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct DartField {
     pub(super) is_static: bool,
@@ -85,9 +91,10 @@ pub(super) struct DartField {
 #[derive(Debug, Clone)]
 pub(super) struct DartCtor {
     pub(super) named: Option<String>,
+    pub(super) is_factory: bool,
     pub(super) params: Vec<DartParam>,
     pub(super) body: Option<DartFnBody>,
-    pub(super) has_initializers: bool,
+    pub(super) initializers: Vec<DartExpr>,
     pub(super) redirect: Option<(DartType, Option<String>)>,
     pub(super) pos: Position,
 }

@@ -424,3 +424,36 @@ void main() {
         "before\n7\n12\n19\n",
     );
 }
+
+/// [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
+#[test]
+fn dart_constructor_initializers_run_in_order_through_direct_calls_and_tear_offs() {
+    assert_flavored_output(
+        "dart_constructor_initializers",
+        "dart",
+        r"
+int observe(String name, int value) {
+  print('$name=$value');
+  return value;
+}
+
+class Range {
+  final int low;
+  final int high;
+  Range(int start, int end)
+      : high = observe('high', end),
+        low = observe('low', start);
+}
+
+void main() {
+  final make = Range.new;
+  print('bound');
+  final first = make(3, 7);
+  final second = Range(10, 12);
+  print('${first.low}..${first.high}');
+  print('${second.low}..${second.high}');
+}
+",
+        "bound\nhigh=7\nlow=3\nhigh=12\nlow=10\n3..7\n10..12\n",
+    );
+}

@@ -524,6 +524,9 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if let Some(expr) = self.lower_initialized_call(name, args) {
+                return expr;
+            }
             if name == "setState" {
                 if let Some(expr) = self.lower_set_state(args, pos) {
                     return expr;
@@ -607,20 +610,19 @@ impl Lowerer<'_> {
 
     fn constructor_tear_off_params(&self, name: &str) -> Option<Vec<osprey_ast::Parameter>> {
         let (_, class) = self.project?.classes.get(name)?;
-        let ctor = class
-            .constructors
-            .iter()
-            .find(|ctor| ctor.named.is_none())?;
-        if class.is_abstract
-            || class.superclass.is_some()
-            || !class.type_params.is_empty()
-            || ctor.has_initializers
-            || ctor.body.is_some()
-            || ctor.redirect.is_some()
-            || ctor
-                .params
-                .iter()
-                .any(|p| p.is_named || p.is_optional || !p.initializes_field)
+        let ctor = class.unnamed_constructor()?;
+        if self.project?.initialized_constructor(name).is_none()
+            && (class.is_abstract
+                || class.superclass.is_some()
+                || ctor.is_factory
+                || !class.type_params.is_empty()
+                || !ctor.initializers.is_empty()
+                || ctor.body.is_some()
+                || ctor.redirect.is_some()
+                || ctor
+                    .params
+                    .iter()
+                    .any(|p| p.is_named || p.is_optional || !p.initializes_field))
         {
             return None;
         }
