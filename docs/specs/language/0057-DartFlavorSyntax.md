@@ -72,11 +72,11 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Nominal runtime identity — [FLAVOR-DART-RUNTIME-TYPE]
 
-The Dart frontend records the concrete class name in each non-generic vtable instance. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes. `is!` negates the check. The tested expression is evaluated once. Generic type witnesses, casts to subclasses, and runtime type tests on erased `Object` or `dynamic` values remain open.
+The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Instances with type arguments supplied at construction, generic method witnesses, casts to subclasses, and runtime tests on erased `Object` or `dynamic` values remain open.
 
 ### Generic vtable specialization — [FLAVOR-DART-GENERIC-VTABLES]
 
-For a class with concrete superclass type arguments, inherited fields and method signatures substitute the arguments along each superclass edge. The vtable constructor and subclass alias retain the resulting root type arguments. A method's own type parameters shadow class type parameters in its signature. Runtime tests of generic type arguments require additional witnesses ([FLAVOR-DART-RUNTIME-TYPE]).
+For a class with concrete superclass type arguments, inherited fields and method signatures substitute the arguments along each superclass edge. The vtable constructor and subclass alias retain the resulting root type arguments. A method's own type parameters shadow class type parameters in its signature. Runtime tests use the concrete class's declared type arguments when available ([FLAVOR-DART-RUNTIME-TYPE]).
 
 ## Types — [FLAVOR-DART-TYPES]
 

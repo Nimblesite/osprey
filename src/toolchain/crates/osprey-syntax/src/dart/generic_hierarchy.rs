@@ -8,22 +8,9 @@ impl ProjectIndex {
         let Some((_, class)) = self.classes.get(name) else {
             return Vec::new();
         };
-        let current = DartType::Named {
-            name: class.name.clone(),
-            args: class
-                .type_params
-                .iter()
-                .map(|name| DartType::Named {
-                    name: name.clone(),
-                    args: Vec::new(),
-                    pos: class.pos,
-                })
-                .collect(),
-            pos: class.pos,
-        };
         let mut chain = Vec::new();
         let mut seen = BTreeSet::new();
-        let mut next = Some(current);
+        let mut next = Some(declared_instance(class));
         while let Some(ty) = next {
             let DartType::Named { name, .. } = &ty else {
                 break;
@@ -42,6 +29,52 @@ impl ProjectIndex {
         }
         chain.reverse();
         chain
+    }
+
+    pub(super) fn instantiated_supertype(
+        &self,
+        actual: &DartType,
+        expected: &str,
+    ) -> Option<DartType> {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![actual.clone()];
+        while let Some(ty) = pending.pop() {
+            let DartType::Named { name, .. } = &ty else {
+                continue;
+            };
+            if name == expected {
+                return Some(ty);
+            }
+            if seen.insert(name.clone()) {
+                if let Some((_, class)) = self.classes.get(name) {
+                    pending.extend(
+                        class
+                            .superclass
+                            .iter()
+                            .chain(&class.mixins)
+                            .chain(&class.interfaces)
+                            .map(|base| patch_type(base, class, &ty, &[])),
+                    );
+                }
+            }
+        }
+        None
+    }
+}
+
+pub(super) fn declared_instance(class: &DartClass) -> DartType {
+    DartType::Named {
+        name: class.name.clone(),
+        args: class
+            .type_params
+            .iter()
+            .map(|name| DartType::Named {
+                name: name.clone(),
+                args: Vec::new(),
+                pos: class.pos,
+            })
+            .collect(),
+        pos: class.pos,
     }
 }
 

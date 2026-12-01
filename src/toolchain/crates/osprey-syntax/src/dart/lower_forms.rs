@@ -128,19 +128,11 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let value = self.lower_expr(expr);
-        if let DartType::Named { name, args, .. } = ty {
-            if args.is_empty() {
-                if let Some(members) = self
-                    .project
-                    .and_then(|index| index.nominal_runtime_members(name))
-                {
-                    return super::lower_runtime_type::matches_runtime_type(
-                        value,
-                        members,
-                        op == "is!",
-                    );
-                }
-            }
+        if let Some(members) = self
+            .project
+            .and_then(|index| index.nominal_runtime_members(ty))
+        {
+            return super::lower_runtime_type::matches_runtime_type(value, members, op == "is!");
         }
         let construct = format!(
             "`{op} {}` (needs [FLAVOR-DART-RUNTIME-TYPE])",

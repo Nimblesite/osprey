@@ -242,7 +242,9 @@ abstract class Source<T> {
   T read() => raw;
 }
 
-abstract class Forwarded<U> extends Source<U> {
+abstract class Carrier<V> {}
+
+abstract class Forwarded<U> extends Source<U> implements Carrier<List<U>> {
   Forwarded(super.raw);
 }
 ",
@@ -254,6 +256,10 @@ import 'source.dart';
 
 class Decimal extends Forwarded<double> {
   Decimal(super.raw);
+}
+
+class Measure extends Forwarded<num> {
+  Measure(super.raw);
 }
 
 class Word extends Forwarded<String> {
@@ -270,9 +276,17 @@ import 'values.dart';
 double readNumber(Source<double> source) => source.read();
 String readWord(Source<String> source) => source.read();
 
+String numericType(Source<num> source) =>
+  '${source.runtimeType}:${source is Source<double>}:${source is Source<num>}:${source is Carrier<List<double>>}';
+String wordType(Source<String> source) =>
+  '${source.runtimeType}:${source is Source<String?>}:${source is! Source<double>}:${source is Carrier<List<num>>}';
+
 void main() {
   print(readNumber(Decimal(2.5)));
   print(readWord(Word('value')));
+  print(numericType(Decimal(2.5)));
+  print(numericType(Measure(2.5)));
+  print(wordType(Word('value')));
 }
 ",
             ),

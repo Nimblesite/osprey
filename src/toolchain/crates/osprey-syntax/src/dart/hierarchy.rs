@@ -73,7 +73,7 @@ impl ProjectIndex {
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
-        index.exclude_generic_runtime_types();
+        index.exclude_open_runtime_types();
         index.collect_ctors();
         index
     }
@@ -263,11 +263,13 @@ impl ProjectIndex {
         }
     }
 
-    fn exclude_generic_runtime_types(&mut self) {
+    fn exclude_open_runtime_types(&mut self) {
         let generic_roots: Vec<_> = self
             .classes
             .values()
-            .filter(|(_, class)| !class.type_params.is_empty())
+            .filter(|(_, class)| {
+                !class.type_params.is_empty() && !class.is_abstract && !class.is_sealed
+            })
             .filter_map(|(_, class)| self.vtable_family(&class.name))
             .collect();
         for root in generic_roots {
@@ -277,42 +279,10 @@ impl ProjectIndex {
         }
     }
 
-    pub(super) fn nominal_runtime_members(&self, name: &str) -> Option<Vec<String>> {
-        let (_, target) = self.classes.get(name)?;
-        if !target.type_params.is_empty() {
-            return None;
-        }
-        let members: Vec<_> = self
-            .classes
-            .values()
-            .filter(|(_, class)| !class.is_abstract && !class.is_sealed)
-            .filter(|(_, class)| self.has_nominal_runtime_type(&class.name))
-            .filter(|(_, class)| self.has_nominal_supertype(&class.name, name))
-            .map(|(_, class)| class.name.clone())
-            .collect();
-        (!members.is_empty() || self.has_nominal_runtime_type(name)).then_some(members)
-    }
-
-    fn has_nominal_runtime_type(&self, name: &str) -> bool {
+    pub(super) fn has_nominal_runtime_type(&self, name: &str) -> bool {
         self.vtable_family(name)
             .and_then(|root| self.vtable_bases.get(&root))
             .is_some_and(|base| base.nominal_runtime_type)
-    }
-
-    fn has_nominal_supertype(&self, name: &str, expected: &str) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut pending = vec![name];
-        while let Some(name) = pending.pop() {
-            if name == expected {
-                return true;
-            }
-            if seen.insert(name) {
-                if let Some((_, class)) = self.classes.get(name) {
-                    pending.extend(nominal_supertypes(class));
-                }
-            }
-        }
-        false
     }
 
     fn vtable_family(&self, class: &str) -> Option<String> {
@@ -439,18 +409,6 @@ impl ProjectIndex {
         }
         out
     }
-}
-
-fn nominal_supertypes(class: &DartClass) -> impl Iterator<Item = &str> {
-    class
-        .superclass
-        .iter()
-        .chain(&class.mixins)
-        .chain(&class.interfaces)
-        .filter_map(|ty| match ty {
-            DartType::Named { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
 }
 
 fn is_state_sub(class: &DartClass) -> bool {

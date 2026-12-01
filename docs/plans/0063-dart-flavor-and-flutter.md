@@ -89,7 +89,7 @@ Upstream `divider_test.dart` (first Material test to port unchanged) needs `find
 
 Non-generic vtable instances now retain their concrete class name. The cross-library regression matches stock Dart on GC and ARC for `runtimeType`, superclass and interface membership, negation, and one evaluation of the operand. The checker rejects attempts to project that metadata from erased `Object` values. Cast slots, generic witnesses and dynamic boxing remain open.
 
-Vtable constructors now preserve concrete generic superclass arguments across an intermediate generic class. The cross-library regression uses inherited fields and methods through both `Source<double>` and `Source<String>` ([FLAVOR-DART-GENERIC-VTABLES]). The original Divider suite still requires a runtime witness for `Animation<double>`.
+Vtable constructors preserve concrete generic superclass arguments across intermediate generic classes ([FLAVOR-DART-GENERIC-VTABLES]). Under GC and ARC, the same `Source<num>` function distinguishes values declared with `Source<double>` and `Source<num>`, including their nested generic interfaces. Its outputs match stock Dart. Divider still stops at `this is Animation<double>` because its vtable family contains concrete classes whose type arguments are supplied at construction.
 
 ## Dart static types and `Object`/`dynamic` [FLAVOR-DART-STATIC-TYPES]
 
