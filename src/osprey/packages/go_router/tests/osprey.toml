@@ -1,0 +1,9 @@
+[project]
+name = "go-router-tests"
+source_roots = [".", "../src", "../../flutter/src"]
+dart_sources = ["../../flutter/src/foundation.dart", "../../flutter/src/painting.dart", "../../flutter/src/widgets.dart", "../src/path_utils.dart", "../src/go_router.dart", "main.dart"]
+default_namespace = "go_router_tests"
+entry = "main.dart"
+
+[modules]
+allow_wildcard_imports = true

@@ -1,0 +1,14 @@
+[package]
+name = "go_router"
+version = "0.1.0"
+description = "Declarative router for @osprey/flutter ported from flutter/packages go_router-16.3.0 (BSD-3-Clause)"
+license = "BSD-3-Clause"
+
+[project]
+name = "go-router"
+source_roots = ["src", "../flutter/src"]
+dart_sources = ["../flutter/src/foundation.dart", "../flutter/src/painting.dart", "../flutter/src/widgets.dart", "src/path_utils.dart", "src/go_router.dart"]
+default_namespace = "go_router"
+
+[modules]
+allow_wildcard_imports = true
