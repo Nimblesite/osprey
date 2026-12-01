@@ -309,22 +309,42 @@ class ListView extends Widget {
   const ListView({this.children = const []});
 }
 
-/// A piece of Material surface, matching Flutter's `Material`.
+/// The various kinds of material in Material Design, ported from
+/// `packages/flutter/lib/src/material/material.dart`.
+enum MaterialType {
+  canvas,
+  card,
+  circle,
+  button,
+  transparency,
+}
+
+/// A piece of Material surface, ported from `packages/flutter/lib/src/material/material.dart`.
 class Material extends Widget {
+  final MaterialType type;
   final int? color;
   final int? shadowColor;
   final int? surfaceTintColor;
   final double elevation;
+  final TextStyle? textStyle;
+  final BorderRadius? borderRadius;
   final ShapeBorder? shape;
+  final bool borderOnForeground;
   final Clip clipBehavior;
+  final Duration animationDuration;
   final Widget? child;
   const Material({
+    this.type = MaterialType.canvas,
     this.color,
     this.shadowColor,
     this.surfaceTintColor,
     this.elevation = 0.0,
+    this.textStyle,
+    this.borderRadius,
     this.shape,
+    this.borderOnForeground = true,
     this.clipBehavior = Clip.none,
+    this.animationDuration = const Duration(milliseconds: 200),
     this.child,
   });
 }
@@ -683,7 +703,20 @@ class MaterialProps {
 /// Unwrap a `Material` widget variant into `MaterialProps`.
 MaterialProps? unwrapMaterial(Widget widget) {
   return switch (widget) {
-    Material(color: final c, shadowColor: _, surfaceTintColor: _, elevation: final e, shape: _, clipBehavior: _, child: final ch) =>
+    Material(
+      type: _,
+      color: final c,
+      shadowColor: _,
+      surfaceTintColor: _,
+      elevation: final e,
+      textStyle: _,
+      borderRadius: _,
+      shape: _,
+      borderOnForeground: _,
+      clipBehavior: _,
+      animationDuration: _,
+      child: final ch,
+    ) =>
       Success(value: MaterialProps(color: c, elevation: e, child: ch)),
     _ => null,
   };
