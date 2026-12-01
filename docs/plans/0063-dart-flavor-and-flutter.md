@@ -60,3 +60,16 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 
 - **Implemented:** `Key`/`ValueKey`/`NoKey`, `DiagnosticLevel`, `Color`/`Colors`, `Offset`, `Size`, `EdgeInsets`, `TextStyle`, `MainAxisAlignment`, `CrossAxisAlignment`, `BoxConstraints`, `ThemeData`/`ColorScheme`, `BuildContext`, `Icons`, `RenderNode` box layout + `DrawOp` Canvas (`DrawRect`/`DrawCircle`/`DrawText`) + `hitTestRenderTree`, `FlutterApp`/`runApp`/`tapControl`, and 26 widgets (`Text`, `Icon`, `Center`, `Padding`, `SizedBox`, `Container`, `Column`, `Row`, `ElevatedButton`, `TextButton`, `OutlinedButton`, `IconButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, `MaterialApp`, `Card`, `Divider`, `Checkbox`, `Switch`, `Chip`, `ListTile`, `LinearProgressIndicator`, `SnackBar`, `AlertDialog`, `BottomNavigationBar`).
 - **Missing (not yet ported):** `Element` tree & reconciliation, `StatelessWidget`/`StatefulWidget`/`State.setState` classes, `InheritedWidget`, `RenderObject`/`RenderBox` subclass hierarchy, `TextField`/`TextEditingController`/`FocusNode`, `ListView`/`SingleChildScrollView`/`Slivers`, `Stack`/`Positioned`/`Expanded`/`Flexible`/`Wrap`/`Align`/`Opacity`, `Navigator`/routing, `AnimationController`/`Tween`/`Ticker`, `GestureDetector` (drag/longPress/scale), `CustomPaint`/`Path` curves, `Radio`, `Slider`, `Drawer`, `TabBar`/`TabBarView`, `ExpansionTile`, `Tooltip` overlay, `Badge`, `CircleAvatar`, `MaterialBanner`, `Semantics`/accessibility tree, `Directionality`/RTL, and `dart:async` (`Future`/`Stream`).
+
+## Verbatim Flutter public API: language blockers (2026-12-01)
+
+Porting `go_router`, `provider` and Material with Flutter's public API verbatim is blocked by the language, not the libraries. Probed against the compiler at a177224f5:
+
+| Flutter API needs | Osprey today | Evidence |
+| --- | --- | --- |
+| `setState`, `ChangeNotifier`, `State` fields: closures mutating captured state | Rejected: `state mutation is only allowed inside an effect handler arm` | `mut count` mutated in a returned closure |
+| Nullable parameters (`Widget? child`, `VoidCallback? onPressed`, `onPressed: null` disables) | No `T?`/`null`: omitted field → `constructor requires field`; `== null` → type error | `class Button { final void Function()? onPressed; }` |
+| `class MyApp extends StatelessWidget` in another file/package (open hierarchy, `build` override) | Subclasses lower to a sealed sum type only within one file | [FLAVOR-DART-CLASSES] |
+| `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | `any` has no runtime type tests ([TYPE-ANY]) | spec 0004 |
+
+Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
