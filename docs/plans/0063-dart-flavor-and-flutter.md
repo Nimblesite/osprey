@@ -77,6 +77,16 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 
 Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
 
+## Runtime type tests for verbatim Flutter tests [FLAVOR-DART-RUNTIME-TYPE]
+
+Upstream `divider_test.dart` (first Material test to port unchanged) needs `find.byType(Divider)`, `tester.widget(find.byType(Container))` typed by its declaration, `container.decoration! as BoxDecoration` and `tester.firstRenderObject`. The subclass encoding (record-of-closures vtables, [FLAVOR-DART-SUBCLASS]) loses the concrete type, and the AST may not change. Design, Dart frontend only:
+
+- [ ] Each vtable base gets one slot per project subclass `X` (the index knows them all): `__asX: fn() -> X?`. A constructor fills its own and every ancestor's slot; the rest are `null`.
+- [ ] `w is X` tests the slot's presence; `w as X` reads it, or raises Dart's `type 'A' is not a subtype of type 'X' in type cast` through the `DartError` path `e!` uses.
+- [ ] `runtimeType` is a `__typeName` slot; a type literal (`Divider`) lowers to its class name, so `find.byType` compares names exactly as Flutter compares `runtimeType`.
+- [ ] A generic method whose type parameter appears in `as T`/`is T` takes a hidden cast witness per such parameter; call sites pass it from the explicit type argument or the declared type of the binding (`final Container c = tester.widget(...)`).
+- [ ] `divider_test.dart` runs byte-for-byte unchanged from `~/Documents/Code/flutter-upstream/packages/flutter/test/material/`, under GC and ARC.
+
 ## Mobile Impeller verification [FLAVOR-DART-FLUTTER-IMPELLER]
 
 - [x] Run one shared Dart Material divider on stock Flutter and compile the same source with Osprey. Compare its opaque black background, Material red paint, thickness, and unequal start/end insets at 32 × 32.
