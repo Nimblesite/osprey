@@ -191,9 +191,14 @@ impl ProjectIndex {
             for ctor in &cls.constructors {
                 if let Some(named) = &ctor.named {
                     let key = format!("{}_{named}", cls.name);
-                    let _ = self
-                        .static_sigs
-                        .insert(key, params_to_static_sig(&ctor.params));
+                    let prepared = ctor
+                        .redirect
+                        .as_ref()
+                        .and_then(|_| super::lower_factory::prepare_redirect(self, ctor).ok());
+                    let params = prepared
+                        .as_ref()
+                        .map_or(ctor.params.as_slice(), |(_, params)| params);
+                    let _ = self.static_sigs.insert(key, params_to_static_sig(params));
                 }
             }
         }

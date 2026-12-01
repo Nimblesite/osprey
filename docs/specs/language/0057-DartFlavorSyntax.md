@@ -60,7 +60,7 @@ An enum with payload-free cases can declare instance methods and getters after t
 
 ### Redirecting factories — [FLAVOR-DART-FACTORY-REDIRECT]
 
-A named factory can forward required positional and named arguments to a supported constructor in the same or another library. The frontend checks argument shape and emits a typed function whose result uses the existing class representation. Redirects with optional factory parameters, import-prefixed targets, redirect chains, and unnamed factories still produce diagnostics. The [Dart factory specification](https://dart.dev/language/constructors#redirecting-factory-constructors) specifies that optional arguments inherit their defaults from the target.
+A named factory can forward positional and named arguments to a supported constructor in the same or another library. The frontend checks argument shape and emits a typed function whose result uses the existing class representation. Optional arguments inherit scalar literal or implicit null defaults from the target. A public argument label can initialize a private field through the target's `this._field` formal. Nonliteral defaults, import-prefixed targets, redirect chains, and unnamed factories still produce diagnostics. [Dart redirecting factories](https://dart.dev/language/constructors#redirecting-factory-constructors) · [Dart private named parameters](https://dart.dev/language/constructors#private-named-parameters)
 
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 

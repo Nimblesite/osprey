@@ -124,7 +124,7 @@ import 'details.dart';
 
 abstract class Product {
   Product();
-  factory Product.configured(int amount, {required String label}) = Measured;
+  factory Product.configured(int amount, {String label, int precision}) = Measured;
   String describe();
 }
 ",
@@ -135,10 +135,11 @@ abstract class Product {
 import 'base.dart';
 
 class Measured extends Product {
-  Measured(this.number, {required this.label});
+  Measured(this.number, {this._label = 'default', this.precision = 1});
   final int number;
-  final String label;
-  String describe() => '${label}=${number}';
+  final String _label;
+  final int precision;
+  String describe() => '${_label}=${number}:${precision}';
 }
 ",
             ),
@@ -148,8 +149,9 @@ class Measured extends Product {
 import 'base.dart';
 
 void main() {
-  print(Product.configured(3, label: 'width').describe());
-  print(Product.configured(8, label: 'height').describe());
+  print(Product.configured(3).describe());
+  print(Product.configured(8, label: 'height', precision: 2).describe());
+  print(Product.configured(13, precision: 3).describe());
 }
 ",
             ),

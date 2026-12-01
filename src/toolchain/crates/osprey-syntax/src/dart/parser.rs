@@ -466,6 +466,7 @@ impl Parser {
             };
         let _final = self.eat(&TokenKind::Final);
         let ty = self.try_parse_param_type();
+        let initializes_field = self.peek() == &TokenKind::This && self.at_field_param();
         if self.at_field_param() {
             self.bump();
             self.bump();
@@ -481,6 +482,7 @@ impl Parser {
             ty,
             is_named,
             is_optional: optional_group && !required,
+            initializes_field,
             default,
         }
     }

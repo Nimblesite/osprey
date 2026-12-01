@@ -116,7 +116,19 @@ pub(super) struct DartParam {
     pub(super) ty: Option<DartType>,
     pub(super) is_named: bool,
     pub(super) is_optional: bool,
+    pub(super) initializes_field: bool,
     pub(super) default: Option<DartExpr>,
+}
+
+impl DartParam {
+    /// A private named initializing formal binds a private field using a public label.
+    pub(super) fn argument_label(&self) -> &str {
+        if self.is_named && self.initializes_field {
+            self.name.strip_prefix('_').unwrap_or(&self.name)
+        } else {
+            &self.name
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

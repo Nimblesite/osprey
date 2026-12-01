@@ -86,6 +86,7 @@ impl Parser {
                     ty,
                     is_named: false,
                     is_optional: false,
+                    initializes_field: false,
                     default: None,
                 };
                 return Some((variable, self.parse_expr(), declares));
