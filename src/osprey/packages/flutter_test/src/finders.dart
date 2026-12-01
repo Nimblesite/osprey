@@ -70,25 +70,32 @@ class FindAncestor extends Finder {
   const FindAncestor(this.of, this.matching);
 }
 
-/// Verbatim Flutter `find.*` namespace (mirrors `CommonFinders`).
-class find {
-  static Finder text(String text) => FindText(text: text);
-  static Finder textContaining(String pattern) => FindTextContaining(substring: pattern);
-  static Finder byType(String typeName) => FindByKind(kind: typeName);
-  static Finder byIcon(IconData icon) => FindByIcon(icon: icon);
-  static Finder byTooltip(String message) => FindByTooltip(tooltip: message);
-  static Finder descendant({required Finder of, required Finder matching}) =>
+/// Verbatim Flutter `CommonFinders` class, instantiated once as `find`,
+/// matching `packages/flutter_test/lib/src/finders.dart`.
+class CommonFinders {
+  final int _unused;
+  const CommonFinders(this._unused);
+
+  Finder text(String text) => FindText(text: text);
+  Finder textContaining(String pattern) => FindTextContaining(substring: pattern);
+  Finder byType(String typeName) => FindByKind(kind: typeName);
+  Finder byIcon(IconData icon) => FindByIcon(icon: icon);
+  Finder byTooltip(String message) => FindByTooltip(tooltip: message);
+  Finder descendant({required Finder of, required Finder matching}) =>
       FindDescendant(of: of, matching: matching);
-  static Finder ancestor({required Finder of, required Finder matching}) =>
+  Finder ancestor({required Finder of, required Finder matching}) =>
       FindAncestor(of: of, matching: matching);
-  static Finder widgetWithText(String widgetType, String text) =>
+  Finder widgetWithText(String widgetType, String text) =>
       FindAncestor(of: FindText(text: text), matching: FindByKind(kind: widgetType));
-  static Finder widgetWithIcon(String widgetType, IconData icon) =>
+  Finder widgetWithIcon(String widgetType, IconData icon) =>
       FindAncestor(of: FindByIcon(icon: icon), matching: FindByKind(kind: widgetType));
-  static Finder at(Finder finder, int index) => FindAtIndex(finder: finder, index: index);
-  static Finder first(Finder finder) => FindFirst(finder: finder);
-  static Finder last(Finder finder) => FindLast(finder: finder);
+  Finder at(Finder finder, int index) => FindAtIndex(finder: finder, index: index);
+  Finder first(Finder finder) => FindFirst(finder: finder);
+  Finder last(Finder finder) => FindLast(finder: finder);
 }
+
+/// Top-level `find` instance, matching Flutter's `const CommonFinders find`.
+final CommonFinders find = CommonFinders(0);
 
 /// A render node together with its exact absolute screen origin.
 class PlacedNode {
@@ -133,9 +140,16 @@ bool _isInside(PlacedNode placed, Offset point) {
 }
 
 /// Mirrors Flutter's `_MatchTextFinder` matching `Text.data` directly on `candidate.widget`.
-bool _matchesText(RenderNode candidate, bool Function(String) predicate) =>
+bool _matchesTextExact(RenderNode candidate, String expected) =>
     switch (candidate.widget) {
-      Text(data: final data, style: _) => predicate(data),
+      Text(data: final data, style: _) => data == expected,
+      _ => false,
+    };
+
+/// Mirrors Flutter's `find.textContaining` matching `Text.data` directly on `candidate.widget`.
+bool _matchesTextContains(RenderNode candidate, String part) =>
+    switch (candidate.widget) {
+      Text(data: final data, style: _) => contains(data, part),
       _ => false,
     };
 
@@ -164,9 +178,8 @@ bool _matchesTooltip(RenderNode candidate, String expected) =>
 bool _matchesBasic(_Entry entry, Finder finder) {
   final node = entry.placed.node;
   return switch (finder) {
-    FindText(text: final text) => _matchesText(node, (value) => value == text),
-    FindTextContaining(substring: final part) =>
-      _matchesText(node, (value) => contains(value, part)),
+    FindText(text: final text) => _matchesTextExact(node, text),
+    FindTextContaining(substring: final part) => _matchesTextContains(node, part),
     FindByKind(kind: final kind) => node.kind == kind,
     FindByTooltip(tooltip: final tooltip) => _matchesTooltip(node, tooltip),
     FindByIcon(icon: final icon) => _matchesIcon(node, icon),
