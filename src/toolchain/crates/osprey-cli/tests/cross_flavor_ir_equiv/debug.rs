@@ -36,6 +36,7 @@ pub(super) fn lambda_debug_ir(source: &str, flavor: Flavor) -> Result<String, St
         Flavor::Ml => "lambda.ospml",
         Flavor::Python => "lambda.py",
         Flavor::TypeScript => "lambda.ts",
+        Flavor::Dart => "lambda.dart",
     };
     let program = parsed_source(source, flavor, path)?.program;
     let errors = osprey_types::check_program(&program);

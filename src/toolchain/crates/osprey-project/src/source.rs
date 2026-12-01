@@ -117,7 +117,7 @@ struct OptIn {
     listed: fn(&ProjectConfig) -> &[PathBuf],
 }
 
-const OPT_IN: [OptIn; 2] = [
+const OPT_IN: [OptIn; 3] = [
     OptIn {
         label: "Python",
         extension: "py",
@@ -129,6 +129,12 @@ const OPT_IN: [OptIn; 2] = [
         extension: "ts",
         flavor: osprey_syntax::Flavor::TypeScript,
         listed: |config| &config.typescript_sources,
+    },
+    OptIn {
+        label: "Dart",
+        extension: "dart",
+        flavor: osprey_syntax::Flavor::Dart,
+        listed: |config| &config.dart_sources,
     },
 ];
 

@@ -1,0 +1,221 @@
+//! Concrete syntax tree for the Dart flavor frontend.
+use osprey_ast::Position;
+
+#[derive(Debug, Clone)]
+pub(super) struct DartFile {
+    pub(super) decls: Vec<DartDecl>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartDecl {
+    Library {
+        name: String,
+        pos: Position,
+    },
+    Import {
+        uri: String,
+        alias: Option<String>,
+        show: Vec<String>,
+        pos: Position,
+    },
+    Export,
+    Typedef {
+        name: String,
+        type_params: Vec<String>,
+        target: DartType,
+        pos: Position,
+    },
+    Enum {
+        name: String,
+        variants: Vec<String>,
+        pos: Position,
+        start: usize,
+    },
+    Class(DartClass),
+    Function(DartFn),
+    Var(DartVar),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartClass {
+    pub(super) is_sealed: bool,
+    pub(super) is_abstract: bool,
+    pub(super) name: String,
+    pub(super) type_params: Vec<String>,
+    pub(super) superclass: Option<DartType>,
+    pub(super) fields: Vec<DartField>,
+    pub(super) constructors: Vec<DartCtor>,
+    pub(super) methods: Vec<DartFn>,
+    pub(super) pos: Position,
+    pub(super) start: usize,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartField {
+    pub(super) is_static: bool,
+    pub(super) name: String,
+    pub(super) ty: Option<DartType>,
+    pub(super) init: Option<DartExpr>,
+    pub(super) pos: Position,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartCtor {
+    pub(super) named: Option<String>,
+    pub(super) params: Vec<DartParam>,
+    pub(super) body: Option<DartFnBody>,
+    pub(super) pos: Position,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartFn {
+    pub(super) is_static: bool,
+    pub(super) name: String,
+    pub(super) type_params: Vec<String>,
+    pub(super) params: Vec<DartParam>,
+    pub(super) return_type: Option<DartType>,
+    pub(super) body: Option<DartFnBody>,
+    pub(super) pos: Position,
+    pub(super) start: usize,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartFnBody {
+    Expr(DartExpr),
+    Block(Vec<DartStmt>, Position),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartParam {
+    pub(super) name: String,
+    pub(super) ty: Option<DartType>,
+    pub(super) is_named: bool,
+    pub(super) default: Option<DartExpr>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartVar {
+    pub(super) name: String,
+    pub(super) ty: Option<DartType>,
+    pub(super) init: DartExpr,
+    pub(super) pos: Position,
+    pub(super) start: usize,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartType {
+    Named {
+        name: String,
+        args: Vec<DartType>,
+        pos: Position,
+    },
+    Function {
+        params: Vec<DartType>,
+        ret: Box<DartType>,
+        pos: Position,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartStmt {
+    Var(DartVar),
+    Return(Option<DartExpr>, Position),
+    If {
+        cond: DartExpr,
+        then_branch: Vec<DartStmt>,
+        else_branch: Option<Vec<DartStmt>>,
+        pos: Position,
+    },
+    Switch {
+        scrutinee: DartExpr,
+        cases: Vec<DartSwitchCase>,
+        pos: Position,
+    },
+    Assign {
+        name: String,
+        op: Option<String>,
+        value: DartExpr,
+        pos: Position,
+    },
+    Expr(DartExpr, Position),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartSwitchCase {
+    pub(super) pattern: DartPattern,
+    pub(super) body: Vec<DartStmt>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartPattern {
+    Wildcard,
+    Literal(DartExpr),
+    Variant {
+        name: String,
+        fields: Vec<(String, String)>,
+    },
+    Qualified(String, String),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartArg {
+    pub(super) name: Option<String>,
+    pub(super) value: DartExpr,
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartExpr {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Null,
+    Str(String),
+    Interpolated(Vec<DartInterpPart>),
+    Ident(String),
+    List(Vec<DartExpr>, Position),
+    Map(Vec<(DartExpr, DartExpr)>),
+    Unary {
+        op: String,
+        operand: Box<DartExpr>,
+    },
+    Binary {
+        op: String,
+        left: Box<DartExpr>,
+        right: Box<DartExpr>,
+        pos: Position,
+    },
+    Ternary {
+        cond: Box<DartExpr>,
+        then_expr: Box<DartExpr>,
+        else_expr: Box<DartExpr>,
+    },
+    Field {
+        target: Box<DartExpr>,
+        field: String,
+    },
+    Index {
+        target: Box<DartExpr>,
+        index: Box<DartExpr>,
+    },
+    Call {
+        callee: Box<DartExpr>,
+        type_args: Vec<DartType>,
+        args: Vec<DartArg>,
+        pos: Position,
+    },
+    Lambda {
+        params: Vec<DartParam>,
+        body: Box<DartFnBody>,
+        pos: Position,
+    },
+    SwitchExpr {
+        scrutinee: Box<DartExpr>,
+        arms: Vec<(DartPattern, DartExpr)>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartInterpPart {
+    Text(String),
+    Expr(DartExpr),
+}

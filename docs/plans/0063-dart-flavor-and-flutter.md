@@ -1,0 +1,36 @@
+# Plan 0063: Dart Flavor and Foundational Flutter Port
+
+Goal: add Dart 3 syntax as an Osprey language flavor (`--flavor dart`, `.dart`, `dart_sources`) lowering to the canonical `osprey_ast::Program`, and port Flutter's foundational layers (`foundation`, `painting`, `rendering`, `widgets`, `material`) into `@osprey/flutter` so a basic Flutter application (counter app) compiles, lays out, renders, and handles interactive events natively on Osprey.
+
+Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Flavors](../specs/language/0023-LanguageFlavors.md), and `@osprey/native`'s host-independent immutable frame and control-ordinal architecture (`osprey-native/src/osprey/packages/native/`).
+
+## Phase 1: Worktree, Spec, and Plan
+
+- [x] Create isolated `dart-flavor` worktree at `/Users/christianfindlay/Documents/Code/osprey-dart`
+- [x] Inspect existing flavors (`ml`, `python`, `typescript`), `osprey-ast`, `@osprey/native`, and local Flutter SDK (`/opt/homebrew/share/flutter/packages/flutter/lib/`)
+- [x] Write [spec 0057](../specs/language/0057-DartFlavorSyntax.md) (`[FLAVOR-DART-*]`) and index it in `docs/specs/language/README.md`
+- [x] Write this plan (`docs/plans/0063-dart-flavor-and-flutter.md`)
+
+## Phase 2: Dart Flavor Frontend (`osprey-syntax`)
+
+- [x] `[FLAVOR-DART-CST]` Implement Dart 3 lexer (`token.rs`, `lexer.rs`) with 1-based line / 0-based byte column positions, `///` and `/** */` doc comments, `// osprey:` directives, raw/triple/interpolated strings, hex/decimal/float literals
+- [x] `[FLAVOR-DART-CST]` Implement recursive-descent Dart parser (`ast.rs`, `parser.rs`, `parser_expr.rs`) bounded by `MAX_SYNTAX_DEPTH` with zero panics/unwraps
+- [x] `[FLAVOR-DART-TYPES]` `[FLAVOR-DART-CLASSES]` `[FLAVOR-DART-FUNCTIONS]` `[FLAVOR-DART-CONTROL]` `[FLAVOR-DART-INTEROP]` Implement lowering (`lower.rs`, `lower_expr.rs`, `mod.rs`) to canonical `osprey_ast::Program`
+- [x] `[FLAVOR-DART-SELECT]` Wire `Flavor::Dart` and `[project].dart_sources` across `osprey-syntax`, `osprey-project`, `osprey-fmt`, `osprey-cli`, `osprey-lsp`, and `osprey-types`
+- [x] Verify `cargo test -p osprey-syntax -p osprey-project` and add Dart flavor unit & integration tests (parsing, flavor selection, enums, sealed classes, interpolation, switch, nesting limit, invalid syntax rejection)
+
+## Phase 3: Foundational Flutter Port (`src/osprey/packages/flutter/`)
+
+- [x] `[FLAVOR-DART-FLUTTER-FOUNDATION]` Port `src/foundation.dart`: `Key`, callbacks, diagnostic levels, immutable state helpers
+- [x] `[FLAVOR-DART-FLUTTER-PAINTING]` Port `src/painting.dart`: `Color`, `Colors`, `Offset`, `Size`, `Rect`, `EdgeInsets`, `FontWeight`, `TextStyle`, `Alignment`, `MainAxisAlignment`, `CrossAxisAlignment`, `Axis`, `BoxConstraints`
+- [x] `[FLAVOR-DART-FLUTTER-RENDERING]` Port `src/rendering.dart`: `RenderNode`, box layout engine (`layout`), control binding collection (ordinal dispatch matching `@osprey/native`), and structured frame rendering
+- [x] `[FLAVOR-DART-FLUTTER-WIDGETS]` Port `src/widgets.dart`: `BuildContext`, `IconData`, `Icons`, `Widget` algebraic sum type, `FlutterApp` / `runApp` session lifecycle with `Result`-checked event dispatch ([FAILURE-EXPLICIT])
+- [x] `[FLAVOR-DART-FLUTTER-MATERIAL]` Port `src/material.dart`: `ColorScheme`, `ThemeData`, `MaterialApp`, `Scaffold`, `AppBar`, `FloatingActionButton`
+- [x] Add `osprey.toml`, `README.md`, `LICENSE`, `NOTICE.md` for `@osprey/flutter`
+
+## Phase 4: Basic Flutter App E2E & Verification
+
+- [x] `[FLAVOR-DART-FLUTTER]` Write E2E test suite (`src/osprey/packages/flutter/tests/main.dart` + `osprey.toml`) running a complete Flutter counter app (`MaterialApp`, `Scaffold`, `AppBar`, `Center`, `Column`, `Text`, `FloatingActionButton`, `ElevatedButton`, `Icons.add`, `ThemeData`)
+- [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Result::Error`)
+- [x] Compile and run the Flutter E2E suite under both GC and ARC via `osprey`
+- [x] Run `cargo clippy --workspace --all-targets` and `cargo test` for touched crates; commit cleanly after each step
