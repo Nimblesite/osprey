@@ -2,6 +2,7 @@
 // osprey: module=GoRouter
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 import 'path_utils.dart';
 
@@ -81,30 +82,87 @@ class GoRouterState {
   });
 }
 
+/// Callback signature for route redirects, ported from
+/// `go_router-16.3.0/lib/src/configuration.dart` (`GoRouterRedirect`).
+typedef GoRouterRedirect = String? Function(BuildContext context, GoRouterState state);
+
+/// Callback signature for `GoRoute.builder`, ported from
+/// `go_router-16.3.0/lib/src/configuration.dart` (`GoRouterWidgetBuilder`).
+typedef GoRouterWidgetBuilder = Widget Function(BuildContext context, GoRouterState state);
+
+/// Callback signature for `ShellRoute.builder`, ported from
+/// `go_router-16.3.0/lib/src/route.dart` (`ShellRouteBuilder`).
+typedef ShellRouteBuilder = Widget Function(BuildContext context, GoRouterState state, Widget child);
+
+/// Page descriptor with custom transition, ported from
+/// `go_router-16.3.0/lib/src/pages/custom_transition_page.dart`.
+class CustomTransitionPage {
+  final Key? key;
+  final Widget child;
+  final Duration transitionDuration;
+  final Duration reverseTransitionDuration;
+  final bool maintainState;
+  final bool fullscreenDialog;
+  final bool opaque;
+  final bool barrierDismissible;
+  final Color? barrierColor;
+  final String? barrierLabel;
+  const CustomTransitionPage({
+    this.key,
+    required this.child,
+    this.transitionDuration = const Duration(milliseconds: 300),
+    this.reverseTransitionDuration = const Duration(milliseconds: 300),
+    this.maintainState = true,
+    this.fullscreenDialog = false,
+    this.opaque = true,
+    this.barrierDismissible = false,
+    this.barrierColor,
+    this.barrierLabel,
+  });
+}
+
 /// Base class for declarative routes (`GoRoute`, `ShellRoute`), ported from
 /// `go_router-16.3.0/lib/src/route.dart`.
 sealed class RouteBase {}
 
-/// A route matched by URL `path` with optional nested `routes`.
+/// A route matched by URL `path` with optional nested `routes`, ported from
+/// `go_router-16.3.0/lib/src/route.dart` (`GoRoute`).
 class GoRoute extends RouteBase {
   final String path;
   final String? name;
-  final Widget Function(BuildContext, GoRouterState)? builder;
+  final Key? parentNavigatorKey;
+  final GoRouterWidgetBuilder? builder;
+  final CustomTransitionPage Function(BuildContext, GoRouterState)? pageBuilder;
+  final GoRouterRedirect? redirect;
+  final bool caseSensitive;
   final List<RouteBase> routes;
   const GoRoute({
     required this.path,
     this.name,
+    this.parentNavigatorKey,
     this.builder,
+    this.pageBuilder,
+    this.redirect,
+    this.caseSensitive = true,
     this.routes = const [],
   });
 }
 
-/// A route that displays a UI shell around matching child `routes`.
+/// A route that displays a UI shell around matching child `routes`, ported from
+/// `go_router-16.3.0/lib/src/route.dart` (`ShellRoute`).
 class ShellRoute extends RouteBase {
-  final Widget Function(BuildContext, GoRouterState, Widget)? builder;
+  final Key? navigatorKey;
+  final Key? parentNavigatorKey;
+  final ShellRouteBuilder? builder;
+  final CustomTransitionPage Function(BuildContext, GoRouterState, Widget)? pageBuilder;
+  final GoRouterRedirect? redirect;
   final List<RouteBase> routes;
   const ShellRoute({
+    this.navigatorKey,
+    this.parentNavigatorKey,
     this.builder,
+    this.pageBuilder,
+    this.redirect,
     this.routes = const [],
   });
 }
@@ -128,11 +186,19 @@ class ResolvedRoute {
 class GoRouter {
   final String initialLocation;
   final List<RouteBase> routes;
+  final GoRouterRedirect? redirect;
+  final int redirectLimit;
+  final Object? refreshListenable;
+  final Key? navigatorKey;
   final List<String> history;
   final bool debugLogDiagnostics;
   const GoRouter({
     this.initialLocation = '/',
     required this.routes,
+    this.redirect,
+    this.redirectLimit = 5,
+    this.refreshListenable,
+    this.navigatorKey,
     this.history = const [],
     this.debugLogDiagnostics = false,
   });
@@ -158,6 +224,10 @@ class GoRouter {
     return GoRouter(
       initialLocation: initialLocation,
       routes: routes,
+      redirect: redirect,
+      redirectLimit: redirectLimit,
+      refreshListenable: refreshListenable,
+      navigatorKey: navigatorKey,
       history: [norm],
       debugLogDiagnostics: debugLogDiagnostics,
     );
@@ -173,6 +243,10 @@ class GoRouter {
     return GoRouter(
       initialLocation: initialLocation,
       routes: routes,
+      redirect: redirect,
+      redirectLimit: redirectLimit,
+      refreshListenable: refreshListenable,
+      navigatorKey: navigatorKey,
       history: listAppend(base, norm),
       debugLogDiagnostics: debugLogDiagnostics,
     );
@@ -192,6 +266,10 @@ class GoRouter {
       value: GoRouter(
         initialLocation: initialLocation,
         routes: routes,
+        redirect: redirect,
+        redirectLimit: redirectLimit,
+        refreshListenable: refreshListenable,
+        navigatorKey: navigatorKey,
         history: trimmed,
         debugLogDiagnostics: debugLogDiagnostics,
       ),
@@ -256,9 +334,24 @@ Result<ResolvedRoute, String> _resolveList(
 
 Result<ResolvedRoute, String> _resolveOne(RouteBase route, String parentPath, String location) {
   return switch (route) {
-    ShellRoute(builder: _, routes: final children) => _resolveList(children, parentPath, location, 0),
-    GoRoute(path: final p, name: final n, builder: _, routes: final children) =>
-      _resolveGoRoute(p, n, children, parentPath, location),
+    ShellRoute(
+      navigatorKey: _,
+      parentNavigatorKey: _,
+      builder: _,
+      pageBuilder: _,
+      redirect: _,
+      routes: final children,
+    ) => _resolveList(children, parentPath, location, 0),
+    GoRoute(
+      path: final p,
+      name: final n,
+      parentNavigatorKey: _,
+      builder: _,
+      pageBuilder: _,
+      redirect: _,
+      caseSensitive: _,
+      routes: final children,
+    ) => _resolveGoRoute(p, n, children, parentPath, location),
   };
 }
 
