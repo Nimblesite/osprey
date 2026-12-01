@@ -23,7 +23,7 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 
 - [x] `[FLAVOR-DART-FLUTTER-FOUNDATION]` Port `src/foundation.dart`: `Key`, callbacks, diagnostic levels, immutable state helpers
 - [x] `[FLAVOR-DART-FLUTTER-PAINTING]` Port `src/painting.dart`: `Color`, `Colors`, `Offset`, `Size`, `Rect`, `EdgeInsets`, `FontWeight`, `TextStyle`, `Alignment`, `MainAxisAlignment`, `CrossAxisAlignment`, `Axis`, `BoxConstraints`
-- [x] `[FLAVOR-DART-FLUTTER-RENDERING]` Port `src/rendering.dart`: `RenderNode`, box layout engine (`layout`), control binding collection (ordinal dispatch matching `@osprey/native`), and structured frame rendering
+- [x] `[FLAVOR-DART-FLUTTER-RENDERING]` Port `src/rendering.dart`: `DrawOp` (`DrawRect`, `DrawCircle`, `DrawText` Canvas), `RenderNode`, box layout engine (`layoutWidget`), `paintRenderTree`, `hitTestRenderTree`, and `mapDrawOps` host sink (zero host widget mapping)
 - [x] `[FLAVOR-DART-FLUTTER-WIDGETS]` Port `src/widgets.dart`: `BuildContext`, `IconData`, `Icons`, `Widget` algebraic sum type, `FlutterApp` / `runApp` session lifecycle with `Result`-checked event dispatch ([FAILURE-EXPLICIT])
 - [x] `[FLAVOR-DART-FLUTTER-MATERIAL]` Port `src/material.dart`: `ColorScheme`, `ThemeData`, `MaterialApp`, `Scaffold`, `AppBar`, `FloatingActionButton`
 - [x] Add `osprey.toml`, `README.md`, `LICENSE`, `NOTICE.md` for `@osprey/flutter`

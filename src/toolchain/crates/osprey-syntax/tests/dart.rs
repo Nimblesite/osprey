@@ -23,7 +23,7 @@ fn dart_flavor_selection_and_conflict() {
 
 #[test]
 fn dart_parses_sealed_widgets_enums_and_interpolation() {
-    let src = r#"
+    let src = r"
 // osprey: namespace=flutter_demo
 import 'package:flutter/material.dart';
 
@@ -54,16 +54,16 @@ void main() {
   final w = Column(children: [const Text('Count: $count')]);
   print(describe(w));
 }
-"#;
+";
     let parsed = parse(src);
     assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
     assert_eq!(parsed.flavor, Flavor::Dart);
-    assert!(!parsed.program.statements.is_empty());
+    assert_ne!(parsed.program.statements.len(), 0);
 }
 
 #[test]
 fn dart_parses_static_module_and_named_constructors() {
-    let src = r#"
+    let src = r"
 class Icons {
   static const String add = 'add';
   static const String remove = 'remove';
@@ -83,7 +83,7 @@ void main() {
   print(Icons.add);
   print('${pad.left}');
 }
-"#;
+";
     let parsed = parse(src);
     assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
 }
@@ -91,7 +91,7 @@ void main() {
 #[test]
 fn dart_rejects_unterminated_string_and_deep_nesting() {
     let bad = parse("void main() { final s = 'unterminated; }");
-    assert!(!bad.errors.is_empty());
+    assert_ne!(bad.errors.len(), 0);
 
     let deep = format!(
         "void main() {{ final x = {}1{}; }}",
