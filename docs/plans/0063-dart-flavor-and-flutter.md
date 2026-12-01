@@ -73,3 +73,13 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 | `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | `any` has no runtime type tests ([TYPE-ANY]) | spec 0004 |
 
 Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
+
+## Mobile Impeller verification [FLAVOR-DART-FLUTTER-IMPELLER]
+
+- [x] Run one shared Dart Material divider on stock Flutter and compile the same source with Osprey. Compare its opaque black background, Material red paint, thickness, and unequal start/end insets at 32 × 32.
+- [x] Android arm64 API 34 draws the Osprey layout and paint commands with standalone Impeller GLES. The framebuffer test checks all 1,024 RGBA pixels. Run `make -C src/toolchain/targets/android/tests flutter-impeller` with an arm64 device attached.
+- [x] iOS arm64 Simulator presents the Osprey AOT frame through the Flutter engine's Metal renderer. The presenter requires Impeller at runtime and passes each rectangle across Dart FFI. The device screenshot sampled at the 1,024 source pixel centers matches the stock Flutter reference. Run `make -C src/toolchain/targets/ios/tests flutter-impeller` on an Apple Silicon Mac with Flutter, Xcode and ImageMagick.
+- [ ] Use the verified backend for full Bookstore frames, including text, clipping, scrolling, input and navigation. The current targets exercise rectangle rendering in test hosts. The iOS presenter uses the Flutter engine and Dart runtime. At engine `06a2e2a110089dff50fe635cffd2a61e1b24fbcd` upstream publishes an Android standalone SDK. A standalone iOS Metal build remains open.
+- [ ] Run unmodified upstream Material widget suites through Osprey and publish file-level results. The earlier 206 checks are locally written tests. The Flutter lead confirmed their provenance on TMC. Flutter SDK `9584c6713b324636289d067944a46fd6b49df14b` has 920 framework test files matching `packages/flutter/test/**/*_test.dart`, including 195 under `material/`. The divider rendering test above adds one cross-engine fixture.
+
+[Upstream standalone SDK and artifact matrix](https://github.com/flutter/flutter/blob/9584c6713b324636289d067944a46fd6b49df14b/engine/src/flutter/impeller/toolkit/interop/README.md)

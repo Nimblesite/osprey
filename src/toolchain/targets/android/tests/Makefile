@@ -7,12 +7,16 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank inbox tally tally-headless
+.PHONY: bank inbox tally tally-headless flutter-impeller
 
 ## bank: Talon Bank on the selected Android device: the host opens it with no person present, requires a
 ##       first frame and presses its first control. Its rules are tested host-free by `tests bank-app`.
 bank:
 	$(BANK_ANDROID) bash src/toolchain/hosts/android/run.sh --view-check
+
+## flutter-impeller: Render an Osprey Material divider on an arm64 Android device and compare every pixel.
+flutter-impeller: _runtime_android_arm64_arc
+	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-flutter-impeller.sh
 
 ## inbox: The Android goldens, tools and smoke run for the inbox app.
 # The goldens need the runtime archives the build makes, so they are ordered by a recipe line rather

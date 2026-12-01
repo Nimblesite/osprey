@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: apps bank corpus examples inbox tally tally-headless
+.PHONY: apps bank corpus examples inbox tally tally-headless flutter-impeller
 
 ## bank: Talon Bank's journey (app/self-test.json, the file every host plays) in the iPhone simulator against a
 ##       fresh backend, each shot compared with app/goldens/ios. The backend runs natively, so it links the runtime.
@@ -25,6 +25,10 @@ corpus: _runtime_ios_sim
 ## apps: The runtime memory checks, the C ABI fixture and the SwiftUI app's smoke, without the corpus.
 apps: _ios-examples
 	$(MAKE) _test_ios_apps
+
+## flutter-impeller: Compare the Osprey Material frame on Impeller Metal with the same Dart widget on Flutter.
+flutter-impeller: _runtime_ios_sim_arc
+	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-ios-flutter-impeller.sh
 
 ## inbox: Smoke-test the built inbox app on iOS.
 inbox: _ios-inbox
