@@ -1,64 +1,51 @@
 // osprey: namespace=flutter_test_tests
 
-import 'test_support.dart';
-import 'text_test.dart';
-import 'padding_test.dart';
-import 'center_test.dart';
-import 'sized_box_test.dart';
-import 'container_test.dart';
-import 'flex_test.dart';
-import 'icon_test.dart';
-import 'material_app_test.dart';
-import 'finders_and_matchers_test.dart';
-import 'painting_and_constraints_test.dart';
-import 'canvas_and_hittest_test.dart';
-import 'apps_e2e_test.dart';
-import 'material_card_test.dart';
-import 'material_divider_test.dart';
-import 'material_buttons_test.dart';
-import 'material_fab_test.dart';
-import 'material_checkbox_switch_test.dart';
-import 'material_list_tile_test.dart';
-import 'material_chip_progress_test.dart';
-import 'material_scaffold_appbar_test.dart';
+// Runs Flutter's own widget tests, copied unchanged from
+// flutter/flutter packages/flutter/test, as `flutter test` bundles them:
+// one entry that calls each test file's `main`.
 
-List<TestOutcome> _appendGroup(List<TestOutcome> all, List<TestOutcome> group) {
-  return foldList(group, all, (results, result) => listAppend(results, result));
-}
-
-String _failureDetails(List<TestOutcome> failures) {
-  return foldList(failures, '', (details, item) => '$details\nFAIL: ${item.message}');
-}
+import 'material/app_bar_test.dart' as app_bar_test;
+import 'material/app_test.dart' as app_test;
+import 'material/card_test.dart' as card_test;
+import 'material/checkbox_test.dart' as checkbox_test;
+import 'material/chip_test.dart' as chip_test;
+import 'material/divider_test.dart' as divider_test;
+import 'material/elevated_button_test.dart' as elevated_button_test;
+import 'material/floating_action_button_test.dart' as floating_action_button_test;
+import 'material/icon_button_test.dart' as icon_button_test;
+import 'material/list_tile_test.dart' as list_tile_test;
+import 'material/outlined_button_test.dart' as outlined_button_test;
+import 'material/progress_indicator_test.dart' as progress_indicator_test;
+import 'material/scaffold_test.dart' as scaffold_test;
+import 'material/switch_test.dart' as switch_test;
+import 'material/text_button_test.dart' as text_button_test;
+import 'widgets/center_test.dart' as center_test;
+import 'widgets/container_test.dart' as container_test;
+import 'widgets/flex_test.dart' as flex_test;
+import 'widgets/icon_test.dart' as icon_test;
+import 'widgets/sized_box_test.dart' as sized_box_test;
+import 'widgets/text_test.dart' as text_test;
 
 void main() {
-  final groups = [
-    textTests(),
-    paddingTests(),
-    centerTests(),
-    sizedBoxTests(),
-    containerTests(),
-    flexTests(),
-    iconTests(),
-    materialAppTests(),
-    findersAndMatchersTests(),
-    paintingAndConstraintsTests(),
-    canvasAndHitTestTests(),
-    appsE2eTests(),
-    materialCardTests(),
-    materialDividerTests(),
-    materialButtonsTests(),
-    materialFabTests(),
-    materialCheckboxSwitchTests(),
-    materialListTileTests(),
-    materialChipProgressTests(),
-    materialScaffoldAppbarTests(),
-  ];
-  final results = foldList(groups, [], (all, group) => _appendGroup(all, group));
-  final failures = filterList(results, (item) => !item.passed);
-  final passed = satSub(length(results), length(failures));
-  if (length(failures) == 0) {
-    print('PASS: $passed widget tests passed, 0 failed');
-  } else {
-    print('FAIL: $passed widget tests passed, ${length(failures)} failed${_failureDetails(failures)}');
-  }
+  app_bar_test.main();
+  app_test.main();
+  card_test.main();
+  checkbox_test.main();
+  chip_test.main();
+  divider_test.main();
+  elevated_button_test.main();
+  floating_action_button_test.main();
+  icon_button_test.main();
+  list_tile_test.main();
+  outlined_button_test.main();
+  progress_indicator_test.main();
+  scaffold_test.main();
+  switch_test.main();
+  text_button_test.main();
+  center_test.main();
+  container_test.main();
+  flex_test.main();
+  icon_test.main();
+  sized_box_test.main();
+  text_test.main();
 }
