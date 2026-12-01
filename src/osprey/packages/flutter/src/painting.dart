@@ -53,25 +53,36 @@ Size size(double width, double height) => Size(width: width, height: height);
 /// Zero size `(0.0, 0.0)`.
 Size sizeZero() => Size(width: 0.0, height: 0.0);
 
-/// Immutable edge insets on four sides.
+/// Immutable edge insets on four sides, matching Flutter's `EdgeInsets`.
 class EdgeInsets {
   final double left;
   final double top;
   final double right;
   final double bottom;
   const EdgeInsets(this.left, this.top, this.right, this.bottom);
+  factory EdgeInsets.fromLTRB(double left, double top, double right, double bottom) =>
+      EdgeInsets(left: left, top: top, right: right, bottom: bottom);
+  factory EdgeInsets.all(double value) =>
+      EdgeInsets(left: value, top: value, right: value, bottom: value);
+  factory EdgeInsets.only({
+    double left = 0.0,
+    double top = 0.0,
+    double right = 0.0,
+    double bottom = 0.0,
+  }) => EdgeInsets(left: left, top: top, right: right, bottom: bottom);
+  factory EdgeInsets.symmetric({double vertical = 0.0, double horizontal = 0.0}) =>
+      EdgeInsets(left: horizontal, top: vertical, right: horizontal, bottom: vertical);
 }
 
 /// Uniform insets on all four sides.
-EdgeInsets edgeInsetsAll(double value) =>
-    EdgeInsets(left: value, top: value, right: value, bottom: value);
+EdgeInsets edgeInsetsAll(double value) => EdgeInsets.all(value);
 
 /// Symmetric horizontal and vertical insets.
 EdgeInsets edgeInsetsSymmetric(double horizontal, double vertical) =>
-    EdgeInsets(left: horizontal, top: vertical, right: horizontal, bottom: vertical);
+    EdgeInsets.symmetric(horizontal: horizontal, vertical: vertical);
 
 /// Zero insets on all sides.
-EdgeInsets edgeInsetsZero() => EdgeInsets(left: 0.0, top: 0.0, right: 0.0, bottom: 0.0);
+EdgeInsets edgeInsetsZero() => EdgeInsets.all(0.0);
 
 /// Horizontal sum of insets (`left + right`).
 double edgeInsetsHorizontal(EdgeInsets e) => e.left + e.right;
@@ -124,6 +135,130 @@ enum Axis {
   vertical,
 }
 
+/// Different ways to clip a widget's content, matching `dart:ui`'s `Clip`.
+enum Clip {
+  none,
+  hardEdge,
+  antiAlias,
+  antiAliasWithSaveLayer,
+}
+
+/// Direction in which text flows, matching `dart:ui`'s `TextDirection`.
+enum TextDirection {
+  rtl,
+  ltr,
+}
+
+/// How much space should be occupied in the main axis, matching Flutter's `MainAxisSize`.
+enum MainAxisSize {
+  min,
+  max,
+}
+
+/// A radius for either circular or elliptical shapes, matching `dart:ui`'s `Radius`.
+class Radius {
+  final double x;
+  final double y;
+  const Radius(this.x, this.y);
+  factory Radius.circular(double radius) => Radius(x: radius, y: radius);
+  factory Radius.elliptical(double x, double y) => Radius(x: x, y: y);
+}
+
+/// An immutable set of radii for each corner of a rectangle, matching `BorderRadius`.
+class BorderRadius {
+  final Radius topLeft;
+  final Radius topRight;
+  final Radius bottomLeft;
+  final Radius bottomRight;
+  const BorderRadius(this.topLeft, this.topRight, this.bottomLeft, this.bottomRight);
+  factory BorderRadius.all(Radius radius) => BorderRadius(
+    topLeft: radius,
+    topRight: radius,
+    bottomLeft: radius,
+    bottomRight: radius,
+  );
+  factory BorderRadius.circular(double radius) => BorderRadius.all(Radius.circular(radius));
+}
+
+/// A side of a border of a box, matching Flutter's `BorderSide`.
+class BorderSide {
+  final int color;
+  final double width;
+  const BorderSide({this.color = 0xFF000000, this.width = 1.0});
+}
+
+/// A border of a box, comprised of four sides, matching Flutter's `Border`.
+class Border {
+  final BorderSide top;
+  final BorderSide right;
+  final BorderSide bottom;
+  final BorderSide left;
+  const Border({
+    this.top = const BorderSide(width: 0.0),
+    this.right = const BorderSide(width: 0.0),
+    this.bottom = const BorderSide(width: 0.0),
+    this.left = const BorderSide(width: 0.0),
+  });
+  factory Border.all({int color = 0xFF000000, double width = 1.0}) => Border(
+    top: BorderSide(color: color, width: width),
+    right: BorderSide(color: color, width: width),
+    bottom: BorderSide(color: color, width: width),
+    left: BorderSide(color: color, width: width),
+  );
+}
+
+/// Base class for shape outlines, matching Flutter's `ShapeBorder`.
+sealed class ShapeBorder {}
+
+/// A rectangular border with rounded corners, matching `RoundedRectangleBorder`.
+class RoundedRectangleBorder extends ShapeBorder {
+  final BorderSide side;
+  final BorderRadius borderRadius;
+  const RoundedRectangleBorder({
+    this.side = const BorderSide(width: 0.0),
+    this.borderRadius = const BorderRadius(
+      Radius(0.0, 0.0),
+      Radius(0.0, 0.0),
+      Radius(0.0, 0.0),
+      Radius(0.0, 0.0),
+    ),
+  });
+}
+
+/// A border that fits a stadium-shaped border, matching `StadiumBorder`.
+class StadiumBorder extends ShapeBorder {
+  final BorderSide side;
+  const StadiumBorder({this.side = const BorderSide(width: 0.0)});
+}
+
+/// An immutable description of how to paint a box, matching `BoxDecoration`.
+class BoxDecoration {
+  final int? color;
+  final Border? border;
+  final BorderRadius? borderRadius;
+  const BoxDecoration({this.color, this.border, this.borderRadius});
+}
+
+/// A point within a rectangle, matching Flutter's `Alignment`.
+class Alignment {
+  final double x;
+  final double y;
+  const Alignment(this.x, this.y);
+}
+
+/// Immutable 2D floating-point rectangle, matching `dart:ui`'s `Rect`.
+class Rect {
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  const Rect(this.left, this.top, this.right, this.bottom);
+  factory Rect.fromLTWH(double left, double top, double width, double height) =>
+      Rect(left: left, top: top, right: left + width, bottom: top + height);
+  factory Rect.fromLTRB(double left, double top, double right, double bottom) =>
+      Rect(left: left, top: top, right: right, bottom: bottom);
+}
+
 /// MainAxisAlignment constructors for cross-module Dart callers.
 MainAxisAlignment mainAxisStart() => MainAxisAlignment.start;
 MainAxisAlignment mainAxisCenter() => MainAxisAlignment.center;
@@ -153,6 +288,30 @@ class BoxConstraints {
   final double minHeight;
   final double maxHeight;
   const BoxConstraints(this.minWidth, this.maxWidth, this.minHeight, this.maxHeight);
+  factory BoxConstraints.tight(Size size) => BoxConstraints(
+    minWidth: size.width,
+    maxWidth: size.width,
+    minHeight: size.height,
+    maxHeight: size.height,
+  );
+  factory BoxConstraints.loose(Size size) => BoxConstraints(
+    minWidth: 0.0,
+    maxWidth: size.width,
+    minHeight: 0.0,
+    maxHeight: size.height,
+  );
+  factory BoxConstraints.tightFor({double? width, double? height}) => BoxConstraints(
+    minWidth: width ?? 0.0,
+    maxWidth: width ?? 1000000.0,
+    minHeight: height ?? 0.0,
+    maxHeight: height ?? 1000000.0,
+  );
+  factory BoxConstraints.expand({double? width, double? height}) => BoxConstraints(
+    minWidth: width ?? 1000000.0,
+    maxWidth: width ?? 1000000.0,
+    minHeight: height ?? 1000000.0,
+    maxHeight: height ?? 1000000.0,
+  );
 }
 
 /// Tight constraints forcing exact `(width, height)`.

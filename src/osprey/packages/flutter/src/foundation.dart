@@ -1,7 +1,32 @@
 // osprey: namespace=flutter
 // osprey: module=Foundation
 
-/// Foundational Flutter primitives: keys and diagnostic levels ([FLAVOR-DART-FLUTTER-FOUNDATION]).
+/// Foundational Flutter primitives: keys, callbacks, durations, and diagnostic
+/// levels ([FLAVOR-DART-FLUTTER-FOUNDATION]).
+
+/// Signature of callbacks that have no arguments and return no data.
+typedef VoidCallback = void Function();
+
+/// Signature for callbacks that report that an underlying value has changed.
+typedef ValueChanged<T> = void Function(T value);
+
+/// A span of time, matching `dart:core`'s `Duration`.
+class Duration {
+  final int days;
+  final int hours;
+  final int minutes;
+  final int seconds;
+  final int milliseconds;
+  final int microseconds;
+  const Duration({
+    this.days = 0,
+    this.hours = 0,
+    this.minutes = 0,
+    this.seconds = 0,
+    this.milliseconds = 0,
+    this.microseconds = 0,
+  });
+}
 
 /// Severity level for diagnostic output, matching Flutter's `DiagnosticLevel`.
 enum DiagnosticLevel {
