@@ -82,6 +82,10 @@ impl Lowerer<'_> {
                 value,
                 pos: apos,
             } => {
+                if let Some(stmt) = self.lower_state_assign(name, op.as_deref(), value, *apos) {
+                    out_stmts.push(stmt);
+                    return None;
+                }
                 let rhs = self.lower_expr(value);
                 let bound = match op {
                     Some(bin_op) => Expr::Binary {
@@ -201,7 +205,9 @@ impl Lowerer<'_> {
                 Expr::InterpolatedStr(lowered)
             }
             DartExpr::Ident(name) => {
-                if self.current_fields.contains(name) {
+                if let Some(read) = self.lower_state_read(name) {
+                    read
+                } else if self.current_fields.contains(name) {
                     Expr::FieldAccess {
                         target: Box::new(Expr::Identifier("this".to_owned())),
                         field: name.clone(),
@@ -349,7 +355,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
-        if let DartExpr::Field { target, field } = callee {
+        if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
             if let DartExpr::Ident(name) = target.as_ref() {
                 if self.static_modules.contains(name) || is_upper(name) {
                     let (pos_args, named_args) = self.lower_args(args);
@@ -370,6 +376,19 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if name == "setState" {
+                if let Some(expr) = self.lower_set_state(args, pos) {
+                    return expr;
+                }
+            }
+            if name == "notifyListeners" {
+                if let Some(expr) = self.lower_notify_listeners(pos) {
+                    return expr;
+                }
+            }
+            if let Some(expr) = self.lower_subclass_ctor_call(name, args) {
+                return expr;
+            }
             if let Some(ctor) = self.ctors.get(name) {
                 let positional_names = ctor.positional.clone();
                 let defaults = ctor.defaults.clone();

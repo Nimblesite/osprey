@@ -2,6 +2,7 @@
 use super::ast::{
     DartClass, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartType, DartVar,
 };
+use super::hierarchy::ProjectIndex;
 use super::token::Comment;
 use crate::file_header::{identifier, Directives};
 use crate::SyntaxError;
@@ -17,8 +18,14 @@ pub(super) struct LowerOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
-pub(super) fn lower(file: &DartFile, comments: &[Comment]) -> LowerOutput {
-    let mut lowerer = Lowerer::new(comments);
+pub(super) fn lower_with_index(
+    file: &DartFile,
+    comments: &[Comment],
+    project: Option<&ProjectIndex>,
+    library: Option<super::library::DartLibrary<'_>>,
+) -> LowerOutput {
+    let mut lowerer = Lowerer::new(comments, project);
+    lowerer.library = library;
     let program = lowerer.lower_file(file);
     LowerOutput {
         program,
@@ -26,6 +33,7 @@ pub(super) fn lower(file: &DartFile, comments: &[Comment]) -> LowerOutput {
     }
 }
 
+#[derive(Debug, Clone)]
 pub(super) struct CtorSig {
     pub(super) positional: Vec<String>,
     pub(super) defaults: Vec<(String, DartExpr)>,
@@ -33,6 +41,8 @@ pub(super) struct CtorSig {
 
 pub(super) struct Lowerer<'a> {
     comments: &'a [Comment],
+    library: Option<super::library::DartLibrary<'a>>,
+    pub(super) project: Option<&'a ProjectIndex>,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) namespace: Option<String>,
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
@@ -40,6 +50,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) static_modules: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
+    pub(super) state_effect: Option<String>,
+    pub(super) synth_seq: u32,
     /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
@@ -47,9 +59,11 @@ pub(super) struct Lowerer<'a> {
 }
 
 impl<'a> Lowerer<'a> {
-    fn new(comments: &'a [Comment]) -> Self {
+    fn new(comments: &'a [Comment], project: Option<&'a ProjectIndex>) -> Self {
         Self {
             comments,
+            library: None,
+            project,
             errors: Vec::new(),
             namespace: None,
             sealed_bases: BTreeMap::new(),
@@ -57,6 +71,8 @@ impl<'a> Lowerer<'a> {
             static_modules: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
+            state_effect: None,
+            synth_seq: 0,
             lifts_nullable: false,
             returns_nullable: false,
         }
@@ -126,8 +142,23 @@ impl<'a> Lowerer<'a> {
             let _ = statements.splice(0..0, super::nullable::lift_declaration());
         }
         let in_module = header.module.is_some();
-        let statements =
+        let mut statements =
             header.module_contribution(statements, |name| !name.starts_with('_'), None);
+        if self.library.is_some_and(|lib| lib.entry != Some(false))
+            && file
+                .decls
+                .iter()
+                .any(|d| matches!(d, DartDecl::Function(f) if f.name == "main"))
+        {
+            statements.extend(
+                crate::parse_program_with_flavor(
+                    "fn main() = Library::main()\n",
+                    crate::Flavor::Default,
+                )
+                .program
+                .statements,
+            );
+        }
         Program {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
@@ -152,11 +183,23 @@ impl<'a> Lowerer<'a> {
         if let Err(err) = header.check(Position { line: 1, column: 0 }) {
             self.errors.push(err);
         }
+        if header.namespace.is_some() {
+            self.library = None;
+        } else if let Some(library) = self.library {
+            let pos = Position { line: 1, column: 0 };
+            header.namespace = Some((library.namespace(), pos));
+            header.module = Some(("Library".to_owned(), pos));
+        }
         self.namespace = header.namespace.as_ref().map(|(n, _)| n.clone());
         header
     }
 
     fn index_declarations(&mut self, file: &DartFile) {
+        if let Some(project) = self.project {
+            for (name, sig) in &project.ctors {
+                let _ = self.ctors.insert(name.clone(), sig.clone());
+            }
+        }
         for decl in &file.decls {
             if let DartDecl::Enum { name, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
@@ -257,7 +300,19 @@ impl<'a> Lowerer<'a> {
         if uri.starts_with("dart:") {
             return None;
         }
-        let (namespace, stem) = if let Some(rest) = uri.strip_prefix("package:") {
+        let resolved = self.library.and_then(|lib| match lib.import(uri) {
+            Ok(module) => module,
+            Err(message) => {
+                self.errors.push(SyntaxError {
+                    message: message.to_owned(),
+                    position: pos,
+                });
+                None
+            }
+        });
+        let (namespace, stem) = if let Some(namespace) = resolved {
+            (namespace, "Library".to_owned())
+        } else if let Some(rest) = uri.strip_prefix("package:") {
             let mut parts = rest.splitn(2, '/');
             let pkg = parts.next().unwrap_or("");
             let file_part = parts.next().unwrap_or(pkg);
@@ -358,6 +413,12 @@ impl<'a> Lowerer<'a> {
     }
 
     fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &DartFile) -> Vec<Stmt> {
+        if let Some(base) = super::state::state_base(class) {
+            return self.lower_state_class(class, base.widget_type());
+        }
+        if let Some(stmts) = self.lower_hierarchy_class(class) {
+            return stmts;
+        }
         if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned() {
             if !sub_indices.is_empty() {
                 return self.lower_sealed_hierarchy(class, &sub_indices, file);
@@ -629,9 +690,8 @@ impl<'a> Lowerer<'a> {
     }
 }
 
-fn dart_type_string(ty: &DartType) -> String {
+pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
-        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
             if args.is_empty() {
@@ -645,6 +705,7 @@ fn dart_type_string(ty: &DartType) -> String {
             let rendered: Vec<String> = params.iter().map(dart_type_string).collect();
             format!("fn({}) -> {}", rendered.join(", "), dart_type_string(ret))
         }
+        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
     }
 }
 
@@ -659,13 +720,8 @@ fn awaited(ty: &DartType) -> &DartType {
     }
 }
 
-fn dart_lower_type(ty: &DartType) -> TypeExpr {
+pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
     match awaited(ty) {
-        DartType::Nullable(inner) => {
-            let mut te = TypeExpr::named("Result");
-            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
-            te
-        }
         DartType::Named {
             name, args, pos, ..
         } => {
@@ -683,6 +739,11 @@ fn dart_lower_type(ty: &DartType) -> TypeExpr {
             te.parameter_types = params.iter().map(dart_lower_type).collect();
             te.return_type = Some(Box::new(dart_lower_type(ret)));
             te.position = Some(*pos);
+            te
+        }
+        DartType::Nullable(inner) => {
+            let mut te = TypeExpr::named("Result");
+            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
             te
         }
     }
@@ -717,7 +778,7 @@ fn first_decl_start(file: &DartFile) -> usize {
     })
 }
 
-fn superclass_name(class: &DartClass) -> Option<String> {
+pub(super) fn superclass_name(class: &DartClass) -> Option<String> {
     match class.superclass.as_ref()? {
         DartType::Named { name, .. } => Some(name.clone()),
         DartType::Function { .. } | DartType::Nullable(_) => None,
@@ -757,7 +818,7 @@ pub(super) fn pascal_case(stem: &str) -> String {
 
 /// Whether `param` is declared `T?`, directly or through the field a
 /// `this.field` parameter initialises ([FLAVOR-DART-NULLABLE]).
-fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
+pub(super) fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
     let declared = param.ty.as_ref().or_else(|| {
         class
             .fields

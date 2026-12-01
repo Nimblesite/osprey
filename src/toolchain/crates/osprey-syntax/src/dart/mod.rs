@@ -3,40 +3,77 @@ use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
 mod ast;
+mod hierarchy;
+mod hierarchy_lower;
 mod lexer;
+pub(crate) mod library;
 mod lower;
 mod lower_expr;
 mod nullable;
 mod parser;
 mod parser_expr;
+mod state;
 mod token;
 
 pub(crate) fn parse(source: &str) -> Parsed {
-    if let Some(position) = exceeds_nesting(source) {
-        return Parsed {
+    parse_project(&[(source, None)])
+        .into_iter()
+        .next()
+        .unwrap_or(Parsed {
             program: Program::default(),
-            errors: vec![crate::nesting_error(position)],
+            errors: Vec::new(),
             flavor: Flavor::Dart,
-        };
+        })
+}
+
+pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]) -> Vec<Parsed> {
+    let mut parsed_files: Vec<Option<(ast::DartFile, Vec<token::Comment>)>> =
+        Vec::with_capacity(sources.len());
+    let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
+    for (source, _) in sources {
+        if let Some(position) = exceeds_nesting(source) {
+            parsed_files.push(None);
+            pre_errors.push(vec![crate::nesting_error(position)]);
+            continue;
+        }
+        let lexed = lexer::lex(source);
+        let mut errors = lexed.errors;
+        let parsed = parser::parse_tokens(lexed.tokens);
+        errors.extend(parsed.errors);
+        if errors.is_empty() {
+            parsed_files.push(Some((parsed.file, lexed.comments)));
+            pre_errors.push(Vec::new());
+        } else {
+            parsed_files.push(None);
+            pre_errors.push(errors);
+        }
     }
-    let lexed = lexer::lex(source);
-    let mut errors = lexed.errors;
-    let parsed = parser::parse_tokens(lexed.tokens);
-    errors.extend(parsed.errors);
-    if !errors.is_empty() {
-        return Parsed {
-            program: Program::default(),
-            errors,
-            flavor: Flavor::Dart,
-        };
-    }
-    let lowered = lower::lower(&parsed.file, &lexed.comments);
-    errors.extend(lowered.errors);
-    Parsed {
-        program: lowered.program,
-        errors,
-        flavor: Flavor::Dart,
-    }
+    let valid_files: Vec<ast::DartFile> = parsed_files
+        .iter()
+        .filter_map(|entry| entry.as_ref().map(|(f, _)| f.clone()))
+        .collect();
+    let index = hierarchy::ProjectIndex::build(&valid_files);
+    parsed_files
+        .into_iter()
+        .zip(pre_errors)
+        .zip(sources)
+        .map(|((entry, mut errors), (_, library))| match entry {
+            Some((file, comments)) => {
+                let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
+                errors.extend(lowered.errors);
+                Parsed {
+                    program: lowered.program,
+                    errors,
+                    flavor: Flavor::Dart,
+                }
+            }
+            None => Parsed {
+                program: Program::default(),
+                errors,
+                flavor: Flavor::Dart,
+            },
+        })
+        .collect()
 }
 
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {

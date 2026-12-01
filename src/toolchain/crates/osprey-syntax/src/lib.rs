@@ -208,6 +208,22 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
     }
 }
 
+/// Parse and lower a batch of Dart source files with shared project-wide
+/// class hierarchy, constructor signatures, and widget subclass resolution
+/// ([FLAVOR-DART-SUBCLASS]).
+#[must_use]
+pub fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
+    dart::parse_project(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>())
+}
+
+pub use dart::library::DartLibrary;
+
+/// Lower project sources with their Dart package library identities.
+#[must_use]
+pub fn parse_dart_libraries(sources: &[(&str, Option<DartLibrary<'_>>)]) -> Vec<Parsed> {
+    dart::parse_project(sources)
+}
+
 /// The value of a leading `// osprey: flavor=<name>` marker (`# osprey:
 /// flavor=python` for Python; the space-less spellings are accepted too), if
 /// the source has one. Only comments and blank lines may precede it, so flavor

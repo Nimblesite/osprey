@@ -1,0 +1,292 @@
+//! Cross-file Dart class hierarchy, vtable, and Flutter widget subclass index
+//! ([FLAVOR-DART-SUBCLASS]).
+use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFn, DartParam, DartType};
+use super::lower::{param_is_nullable, superclass_name, CtorSig};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Project-wide constructor call metadata for a cross-file subclass whose
+/// constructor lowers to `ClassName_new(...)`.
+#[derive(Debug, Clone)]
+pub(super) struct SubclassCtor {
+    pub(super) fn_name: String,
+    pub(super) param_order: Vec<String>,
+    pub(super) positional: Vec<String>,
+    pub(super) defaults: Vec<(String, DartExpr)>,
+}
+
+/// Abstract/open base class lowered as a record-of-closures vtable.
+#[derive(Debug, Clone)]
+pub(super) struct VtableBase {
+    pub(super) fields: Vec<DartField>,
+    pub(super) methods: Vec<DartFn>,
+}
+
+/// Shared project-wide class metadata collected across all `.dart` files.
+#[derive(Debug, Default)]
+pub(super) struct ProjectIndex {
+    pub(super) classes: BTreeMap<String, (usize, DartClass)>,
+    pub(super) ctors: BTreeMap<String, CtorSig>,
+    pub(super) vtable_bases: BTreeMap<String, VtableBase>,
+    pub(super) subclass_ctors: BTreeMap<String, SubclassCtor>,
+    pub(super) stateless_fields: Option<Vec<String>>,
+    pub(super) cycles: BTreeSet<String>,
+}
+
+impl ProjectIndex {
+    /// Index all classes, constructors, inheritance chains, and cycles across `files`.
+    pub(super) fn build(files: &[DartFile]) -> Self {
+        let mut index = Self::default();
+        index.collect_classes(files);
+        index.detect_cycles();
+        index.detect_stateless_variant();
+        index.collect_vtable_bases();
+        index.collect_ctors();
+        index
+    }
+
+    fn collect_classes(&mut self, files: &[DartFile]) {
+        for (file_idx, file) in files.iter().enumerate() {
+            for decl in &file.decls {
+                if let DartDecl::Class(class) = decl {
+                    let _ = self
+                        .classes
+                        .insert(class.name.clone(), (file_idx, class.clone()));
+                }
+            }
+        }
+    }
+
+    fn detect_cycles(&mut self) {
+        let names: Vec<String> = self.classes.keys().cloned().collect();
+        for start in names {
+            let mut seen = BTreeSet::new();
+            let mut cur = Some(start.clone());
+            while let Some(name) = cur {
+                if !seen.insert(name.clone()) {
+                    let _ = self.cycles.insert(start);
+                    break;
+                }
+                cur = self
+                    .classes
+                    .get(&name)
+                    .and_then(|(_, c)| superclass_name(c));
+            }
+        }
+    }
+
+    fn detect_stateless_variant(&mut self) {
+        if let Some((_, cls)) = self.classes.get("Stateless") {
+            let names = cls
+                .fields
+                .iter()
+                .filter(|f| !f.is_static)
+                .map(|f| f.name.clone())
+                .collect();
+            self.stateless_fields = Some(names);
+        }
+    }
+
+    fn collect_vtable_bases(&mut self) {
+        let entries: Vec<(usize, DartClass)> = self.classes.values().cloned().collect();
+        for (sub_file, sub) in &entries {
+            if self.cycles.contains(&sub.name) || sub.is_abstract || sub.is_sealed {
+                continue;
+            }
+            if is_stateless_widget_sub(self, &sub.name) || is_state_sub(sub) {
+                continue;
+            }
+            let Some(root) = self.cross_file_abstract_root(&sub.name, *sub_file) else {
+                continue;
+            };
+            if !self.vtable_bases.contains_key(&root) {
+                let fields = self.inherited_fields(&root);
+                let methods = self.inherited_methods(&root);
+                let _ = self
+                    .vtable_bases
+                    .insert(root, VtableBase { fields, methods });
+            }
+        }
+    }
+
+    fn cross_file_abstract_root(&self, class_name: &str, sub_file: usize) -> Option<String> {
+        let mut cur = self
+            .classes
+            .get(class_name)
+            .and_then(|(_, c)| superclass_name(c));
+        let mut root = None;
+        while let Some(base_name) = cur {
+            let (base_file, base) = self.classes.get(&base_name)?;
+            if (base.is_abstract || base.is_sealed) && *base_file != sub_file {
+                root = Some(base.name.clone());
+            }
+            cur = superclass_name(base);
+        }
+        root
+    }
+
+    fn collect_ctors(&mut self) {
+        let classes: Vec<DartClass> = self.classes.values().map(|(_, c)| c.clone()).collect();
+        for class in &classes {
+            if self.cycles.contains(&class.name) {
+                continue;
+            }
+            let sig = build_ctor_sig(class, &self.inherited_fields(&class.name));
+            if let Some(sub_ctor) = self.build_subclass_ctor(class, sig.as_ref()) {
+                let _ = self.subclass_ctors.insert(class.name.clone(), sub_ctor);
+            } else if let Some(s) = sig {
+                let _ = self.ctors.insert(class.name.clone(), s);
+            }
+        }
+    }
+
+    fn build_subclass_ctor(
+        &self,
+        class: &DartClass,
+        sig: Option<&CtorSig>,
+    ) -> Option<SubclassCtor> {
+        if class.is_abstract || class.is_sealed || is_state_sub(class) {
+            return None;
+        }
+        let is_sub = is_stateless_widget_sub(self, &class.name)
+            || self.vtable_root_of(&class.name).is_some();
+        if !is_sub {
+            return None;
+        }
+        let fields = self.inherited_fields(&class.name);
+        let param_order: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
+        let (positional, defaults) = sig.map_or_else(
+            || (param_order.clone(), Vec::new()),
+            |s| (s.positional.clone(), s.defaults.clone()),
+        );
+        Some(SubclassCtor {
+            fn_name: format!("{}_new", class.name),
+            param_order,
+            positional,
+            defaults,
+        })
+    }
+
+    /// Return the root `vtable_bases` name if `class_name` descends from one.
+    pub(super) fn vtable_root_of(&self, class_name: &str) -> Option<String> {
+        let mut cur = self
+            .classes
+            .get(class_name)
+            .and_then(|(_, c)| superclass_name(c));
+        let mut found = None;
+        while let Some(name) = cur {
+            if self.vtable_bases.contains_key(&name) {
+                found = Some(name.clone());
+            }
+            cur = self
+                .classes
+                .get(&name)
+                .and_then(|(_, c)| superclass_name(c));
+        }
+        found
+    }
+
+    /// Collect all non-static fields from root ancestor down to `class_name`.
+    pub(super) fn inherited_fields(&self, class_name: &str) -> Vec<DartField> {
+        let chain = self.ancestor_chain(class_name);
+        let mut out: Vec<DartField> = Vec::new();
+        for cls in chain {
+            for field in cls.fields.iter().filter(|f| !f.is_static) {
+                if !out.iter().any(|existing| existing.name == field.name) {
+                    out.push(field.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Collect all non-static methods from root ancestor down to `class_name`
+    /// (subclass overrides replace base methods of the same name).
+    pub(super) fn inherited_methods(&self, class_name: &str) -> Vec<DartFn> {
+        let chain = self.ancestor_chain(class_name);
+        let mut out: Vec<DartFn> = Vec::new();
+        for cls in chain {
+            for method in cls.methods.iter().filter(|m| !m.is_static) {
+                if let Some(slot) = out.iter_mut().find(|m| m.name == method.name) {
+                    *slot = method.clone();
+                } else {
+                    out.push(method.clone());
+                }
+            }
+        }
+        out
+    }
+
+    fn ancestor_chain(&self, class_name: &str) -> Vec<&DartClass> {
+        let mut chain = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut cur = Some(class_name.to_owned());
+        while let Some(name) = cur {
+            if !seen.insert(name.clone()) {
+                break;
+            }
+            let Some((_, cls)) = self.classes.get(&name) else {
+                break;
+            };
+            chain.push(cls);
+            cur = superclass_name(cls);
+        }
+        chain.reverse();
+        chain
+    }
+}
+
+fn is_state_sub(class: &DartClass) -> bool {
+    super::state::state_base(class).is_some()
+}
+
+pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut cur = index
+        .classes
+        .get(class_name)
+        .and_then(|(_, c)| superclass_name(c));
+    while let Some(name) = cur {
+        if name == "StatelessWidget" {
+            return true;
+        }
+        if !seen.insert(name.clone()) {
+            return false;
+        }
+        cur = index
+            .classes
+            .get(&name)
+            .and_then(|(_, c)| superclass_name(c));
+    }
+    false
+}
+
+fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
+    let ctor = class.constructors.iter().find(|c| c.named.is_none())?;
+    let mut positional = Vec::new();
+    let mut defaults = Vec::new();
+    for p in &ctor.params {
+        if !p.is_named {
+            positional.push(p.name.clone());
+        }
+        if let Some(def) = &p.default {
+            defaults.push((p.name.clone(), def.clone()));
+        } else if p.is_named && param_nullable_any(class, all_fields, p) {
+            defaults.push((p.name.clone(), DartExpr::Null));
+        }
+    }
+    Some(CtorSig {
+        positional,
+        defaults,
+    })
+}
+
+fn param_nullable_any(class: &DartClass, all_fields: &[DartField], param: &DartParam) -> bool {
+    if param_is_nullable(class, param) {
+        return true;
+    }
+    all_fields
+        .iter()
+        .find(|f| f.name == param.name)
+        .and_then(|f| f.ty.as_ref())
+        .is_some_and(|t| matches!(t, DartType::Nullable(_)))
+}
