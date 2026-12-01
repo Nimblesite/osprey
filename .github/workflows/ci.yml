@@ -162,12 +162,6 @@ jobs:
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
 
-      - name: Build Talon Bank for the web host
-        run: |
-          npm ci --prefix src/toolchain/hosts/web
-          node src/toolchain/hosts/web/scripts/build.mjs --app src/osprey/examples/talon/app --title "Talon Bank" --out src/toolchain/hosts/web/build/talon \
-            --argument http://127.0.0.1:18790
-
       # The extension's CI tests drive its package features against the laid package manager's
       # main; the shipped VSIX bundles none of it [REPO-SPLIT].
       - name: Lay the package manager (Nimblesite/osprey-packages)
@@ -214,9 +208,6 @@ jobs:
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
             target/wasm32-wasip2/debug/osprey_zed.wasm
-            src/toolchain/hosts/web/build/talon/index.html
-            src/toolchain/hosts/web/build/talon/host.js
-            src/toolchain/hosts/web/build/talon/host.css
           retention-days: 7
           if-no-files-found: error
 
@@ -600,9 +591,9 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      - name: UI-machine suites and Storage
+      - name: UI-machine suites
         run: |
-          for suite in src/osprey/packages/uitest/tests src/osprey/examples/casting/test src/osprey/packages/signal_flow/tests src/osprey/examples/storage/test; do
+          for suite in src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests; do
             ./target/release/osprey test "$suite" || exit 1
           done
 
@@ -1301,8 +1292,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-          cache-dependency-path: src/osprey/examples/talon/playwright-e2e-tests/package-lock.json
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -1328,28 +1317,13 @@ jobs:
           sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y libc6-dbg
           make _test_profiler
 
-      - name: Shared mobile domain and build-tool regressions
+      - name: Shared mobile build-tool regressions
         run: |
           python3 scripts/mobile/test-mobile-tools.py
           node --test scripts/mobile/goldens.test.mjs
-          target/release/osprey src/osprey/examples/mobile/inbox/test --run
-          target/release/osprey test src/osprey/examples/talon/app/test
 
       - name: Clean Architecture todo suite (GC and ARC)
         run: make _test_cleanarch
-
-      - name: Install bank e2e dependencies
-        run: npm ci
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Bank e2e (Playwright)
-        run: npx playwright test
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Bank journey and goldens (Playwright)
-        run: npx playwright test -c journey.config.js
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
 
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
@@ -1464,7 +1438,7 @@ jobs:
             run: make -C src/toolchain/targets/ios/tests apps
           - part: macOS
             minutes: 15
-            run: make -C src/toolchain/targets/macos/tests examples tally-headless tally
+            run: make -C src/toolchain/targets/macos/tests examples
           - part: Perception
             minutes: 15
             run: |
@@ -1613,16 +1587,11 @@ jobs:
             src/toolchain/compiler/bin/cov/*/summary.txt
           retention-days: 7
 
-  # ─── The Windows and WinUI workflows ───────────────────────────────────────
-  # Called here rather than run by themselves, so the root job below needs them.
+  # ─── The Windows workflow ──────────────────────────────────────────────────
+  # Called here rather than run by itself, so the root job below needs it.
   windows:
     name: CI (Windows)
     uses: ./.github/workflows/ci-windows.yml
-    secrets: inherit
-
-  winui:
-    name: WinUI host
-    uses: ./.github/workflows/winui.yml
     secrets: inherit
 
   # The release gate's own audit, so a PR cannot merge what `make audit` will refuse to release.
@@ -1666,7 +1635,6 @@ jobs:
       - test-apple
       - coverage
       - windows
-      - winui
       - audit
     runs-on: ubuntu-latest
     timeout-minutes: 5

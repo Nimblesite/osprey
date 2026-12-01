@@ -79,7 +79,7 @@ const find = (pattern) => checks.find((check) => pattern.test(check.command))
 
 test('the preflight reads ci.yml and every workflow it calls', () => {
   assert.deepEqual(workflowFiles(), ['.github/workflows/ci.yml', '.github/workflows/ci-windows.yml',
-    '.github/workflows/winui.yml', '.github/workflows/ci-audit.yml'])
+    '.github/workflows/ci-audit.yml'])
   assert.ok(commands.includes('make audit'), 'the PR preflight runs the release audit')
   assert.equal(commands.filter((command) => command === 'make _deslop').length, 1,
     'the hosted and local duplication check install and run the same pinned binary')
@@ -110,7 +110,7 @@ test('every make check in the PR workflows is planned, inside the step that runs
 
 test('checks that are not make targets run too: static analysis, browsers, the emulator and the containers', () => {
   for (const [pattern, directory] of [[/^cargo fmt .* --check$/, '.'], [/^cargo clippy .*-D warnings$/, '.'], [/^npm run lint$/, './src/toolchain/vscode-extension'],
-    [/^npm test$/, './src/toolchain/website'], [/^npx playwright test$/, './src/osprey/examples/talon/playwright-e2e-tests']]) {
+    [/^npm test$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
@@ -144,11 +144,8 @@ test('each check keeps the host CI gives it', () => {
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests apps$/)?.host, 'macos')
   assert.equal(find(/^make _canaries$/)?.host, 'linux')
   assert.equal(skipReason(find(/^make _canaries$/), 'macos'), undefined, 'a Mac runs the Linux checks')
-  const windows = checks.filter((check) => /^(ci-windows|winui)\.yml/.test(check.job))
+  const windows = checks.filter((check) => /^ci-windows\.yml/.test(check.job))
   assert.ok(windows.length > 5 && windows.every((check) => skipReason(check, 'macos')), 'a Mac skips every Windows check, naming why')
-  assert.equal(skipReason(windows.find((check) => /dotnet publish/.test(check.command)), 'macos'), 'needs a windows host')
-  assert.equal(windows.find((check) => /dotnet publish/.test(check.command))?.shell, 'pwsh')
-  assert.equal(checks.find((check) => check.host === 'windows' && /git lfs pull/.test(check.command))?.shell, 'pwsh')
   assert.equal(windows.find((check) => /make _runtime CC=gcc AR=ar/.test(check.command))?.shell, 'msys2')
   assert.equal(find(/^make _canaries$/)?.shell, 'bash')
 })

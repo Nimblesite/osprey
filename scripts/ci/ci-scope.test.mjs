@@ -131,7 +131,7 @@ test('LFS fetches cover every workbench source asset the bundle stages', () => {
 
 test('the required macOS gate runs every Apple part, the native Workbench host among them', () => {
   const apple = ciJob('test-apple')
-  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples tally-headless tally',
+  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples',
     'make -C src/toolchain/targets/macos/tests _workbench_interactions']) {
     assert.ok(apple.includes(command), command)
   }
@@ -213,22 +213,22 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   const ui = ciJob('test-ui-suites')
   assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
   assert.match(ui, /^ {10}name: osprey-native$/m)
-  for (const suite of ['src/osprey/packages/uitest/tests', 'src/osprey/examples/casting/test', 'src/osprey/packages/signal_flow/tests', 'src/osprey/examples/storage/test']) {
+  for (const suite of ['src/osprey/packages/uitest/tests', 'src/osprey/packages/signal_flow/tests']) {
     assert.ok(ui.includes(suite), suite)
   }
   assert.match(ui, /\.\/target\/release\/osprey test "\$suite" \|\| exit 1/)
   assert.match(ciJob('ci'), /^ {6}- test-ui-suites$/m)
   assert.ok(!existsSync('.github/workflows/gpui.yml'), 'the GPUI workflow runs in Osprey Native')
+  assert.ok(!existsSync('.github/workflows/winui.yml'), 'the WinUI workflow runs in Osprey Native')
   assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
   for (const name of readdirSync('.github/workflows')) {
-    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml/, name)
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml|workflows\/winui\.yml/, name)
   }
-  // Osprey Native's app journeys run in its CI; here only a handful run on Linux, macOS and Windows [REPO-SPLIT].
+  // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
-  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/]) {
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
     assert.doesNotMatch(workflows, gone, String(gone))
   }
-  assert.match(readFileSync('.github/workflows/winui.yml', 'utf8'), /^ {12}storage = '.*'\n {12}tally = '.*'\n {10}\}$/m)
 })
 
 test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {
@@ -598,7 +598,7 @@ test('main requires one root job that needs every job, so the ruleset lists none
   const jobs = ciText.split(/^jobs:\s*$/m)[1]
   const others = [...jobs.matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1]).filter((key) => key !== 'ci')
   assert.deepEqual([...needs].sort(), [...others].sort())
-  for (const called of ['ci-windows.yml', 'winui.yml']) {
+  for (const called of ['ci-windows.yml']) {
     assert.ok(ciText.includes(`uses: ./.github/workflows/${called}`), called)
   }
   const beside = readdirSync('.github/workflows').filter((f) => f !== 'ci.yml' && /\.ya?ml$/.test(f))
