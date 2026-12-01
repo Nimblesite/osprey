@@ -7,6 +7,9 @@ suite=${2:-}
 upstream=${3:?Pass the Flutter clone}
 revision=${4:?Pass the pinned Flutter revision}
 if [[ "$compiler" != /* ]]; then compiler="$PWD/$compiler"; fi
+upstream=$(cd "$upstream" && pwd -P)
+resolve_packages=$PWD/scripts/tests/flutter-upstream-deps.rb
+pub_archives=$PWD/target/flutter-pub-archives
 timeout_command=$(command -v timeout || command -v gtimeout)
 suite_timeout=${FLUTTER_SUITE_TIMEOUT:-90}
 packages=src/osprey/packages
@@ -17,16 +20,6 @@ tests=$project/lib
 mkdir -p "$project/.dart_tool" "$project/flutter" "$project/flutter_test" "$tests"
 cp -R "$packages/flutter/lib" "$project/flutter/"
 cp -R "$packages/flutter_test/lib" "$project/flutter_test/"
-cat > "$project/.dart_tool/package_config.json" <<'EOF'
-{
-  "configVersion": 2,
-  "packages": [
-    {"name": "flutter_upstream_suite", "rootUri": "../", "packageUri": "lib/"},
-    {"name": "flutter", "rootUri": "../flutter/", "packageUri": "lib/"},
-    {"name": "flutter_test", "rootUri": "../flutter_test/", "packageUri": "lib/"}
-  ]
-}
-EOF
 git -C "$upstream" archive "$revision:packages/flutter/test" | tar -x -C "$tests"
 
 if [[ -n "$suite" ]]; then
@@ -73,7 +66,13 @@ for path in "${suites[@]}"; do
         status=1
         continue
     fi
-    sources=$({ find flutter flutter_test -type f -name '*.dart'; printf '%s\n' "$relative_sources"; } |
+    if ! package_sources=$(printf '%s\n' "$relative_sources" |
+        ruby "$resolve_packages" "$upstream" "$revision" "$pub_archives"); then
+        printf 'FAIL %s (pinned package resolution)\n' "$entry" >&2
+        status=1
+        continue
+    fi
+    sources=$(printf '%s\n%s\n' "$package_sources" "$relative_sources" |
         LC_ALL=C sort | awk '{printf "\"%s\", ", $0}')
     cat > osprey.toml <<EOF
 [project]
