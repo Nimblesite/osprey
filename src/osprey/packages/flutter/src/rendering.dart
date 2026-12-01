@@ -493,6 +493,7 @@ RenderNode _wrapMaterial(Widget w, MaterialProps mp, BuildContext ctx, BoxConstr
 RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constraints) {
   return switch (widget) {
     Stateless(typeName: final tn, build: final b) => _wrapChild(widget, tn, layoutWidget(b(ctx), ctx, constraints)),
+    Builder(builder: final b) => _wrapChild(widget, 'Builder', layoutWidget(b(ctx), ctx, constraints)),
     Text(data: final d, style: final s) => _layoutText(widget, d, s, constraints),
     Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),
     Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),
@@ -587,11 +588,13 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       size: constrainSize(constraints, Size(width: 36.0, height: 36.0)),
       color: c ?? ctx.theme.colorScheme.primary,
     ),
-    TextField(decoration: _, obscureText: _, onChanged: _) => RenderNode(
+    TextField(controller: _, decoration: _, obscureText: _, onChanged: _) => RenderNode(
       widget: widget,
       kind: 'TextField',
       size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
     ),
+    Dialog(backgroundColor: _, elevation: _, shadowColor: _, surfaceTintColor: _, insetPadding: final pad, clipBehavior: _, shape: _, alignment: _, child: final ch) =>
+      _layoutPadding(widget, pad ?? EdgeInsets.symmetric(horizontal: 40.0, vertical: 24.0), ch, ctx, constraints),
     SnackBar(content: final c, actionLabel: _, onAction: final oa) => RenderNode(
       widget: widget,
       kind: 'SnackBar',

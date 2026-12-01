@@ -120,6 +120,24 @@ class Icons {
   static const IconData warning = IconData('warning', 0xe6cb);
 }
 
+/// Signature for a function that creates a widget, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+typedef WidgetBuilder = Widget Function(BuildContext context);
+
+/// Input field value matching `packages/flutter/lib/src/services/text_input.dart`.
+class TextEditingValue {
+  final String text;
+  static const TextEditingValue empty = TextEditingValue();
+  const TextEditingValue({this.text = ''});
+}
+
+/// Controller for an editable text field, ported from
+/// `packages/flutter/lib/src/widgets/editable_text.dart`.
+class TextEditingController {
+  final TextEditingValue value;
+  const TextEditingController({this.value = const TextEditingValue()});
+}
+
 /// Input field decoration matching Flutter's `InputDecoration`.
 class InputDecoration {
   final String? labelText;
@@ -147,6 +165,13 @@ class Stateless extends Widget {
 /// Abstract base class for user-defined stateless widgets.
 abstract class StatelessWidget extends Widget {
   Widget build(BuildContext context);
+}
+
+/// A widget that delegates its build to a callback, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`Builder`).
+class Builder extends Widget {
+  final Widget Function(BuildContext) builder;
+  const Builder({required this.builder});
 }
 
 /// A run of text with a single style, matching Flutter's `Text`.
@@ -584,10 +609,35 @@ class CircularProgressIndicator extends Widget {
 
 /// A Material Design text field, matching Flutter's `TextField`.
 class TextField extends Widget {
+  final TextEditingController? controller;
   final InputDecoration? decoration;
   final bool obscureText;
   final void Function(String)? onChanged;
-  const TextField({this.decoration, this.obscureText = false, this.onChanged});
+  const TextField({this.controller, this.decoration, this.obscureText = false, this.onChanged});
+}
+
+/// A Material Design dialog, ported from `packages/flutter/lib/src/material/dialog.dart`.
+class Dialog extends Widget {
+  final int? backgroundColor;
+  final double? elevation;
+  final int? shadowColor;
+  final int? surfaceTintColor;
+  final EdgeInsets? insetPadding;
+  final Clip? clipBehavior;
+  final ShapeBorder? shape;
+  final Alignment? alignment;
+  final Widget? child;
+  const Dialog({
+    this.backgroundColor,
+    this.elevation,
+    this.shadowColor,
+    this.surfaceTintColor,
+    this.insetPadding,
+    this.clipBehavior,
+    this.shape,
+    this.alignment,
+    this.child,
+  });
 }
 
 /// A lightweight message with an optional action, matching Flutter's `SnackBar`.
