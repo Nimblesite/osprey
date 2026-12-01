@@ -118,4 +118,6 @@ A standalone Osprey `--check` of all 195 unmodified Material files at that revis
 
 Run `make -C src/osprey/packages flutter-upstream-suites SUITE=material/card_test.dart` to lower and run one original suite and its relative helpers under GC and ARC. The bit masks in Card's upstream `semantics_tester.dart` now lower ([FLAVOR-DART-BITWISE]). The suite reports unsupported field assignment, runtime type tests and `for`-`in` in that helper. Divider reaches effect checking, where a sample of the stalled compiler places it in the effect-row solver. The runner reports a timeout per backend after 90 seconds by default. Set `FLUTTER_SUITE_TIMEOUT` to change the bound.
 
+- [x] Run the original `widgets/center_test.dart` through the current Osprey Flutter implementation. Both cases passed under GC and ARC at `e0d680e7f`. Replacing the found render node's reported size with 1 × 1 in a temporary harness copy caused the original zero-area assertion to fail under both backends. This run uses the Osprey `src/` framework and harness and the built-in value assertion. Compilation and execution against the verbatim Flutter `lib/` packages remain open.
+
 [Upstream standalone SDK and artifact matrix](https://github.com/flutter/flutter/blob/9584c6713b324636289d067944a46fd6b49df14b/engine/src/flutter/impeller/toolkit/interop/README.md)

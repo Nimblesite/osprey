@@ -43,6 +43,7 @@ collect_relative_sources() {
 }
 
 status=0
+assertion_failure='^(FAIL: |not ok |# (expect|check .+) failed:)'
 for path in "${suites[@]}"; do
     entry=${path#"$tests/"}
     visited=
@@ -65,14 +66,14 @@ EOF
     for memory in gc arc; do
         code=0
         "$timeout_command" -k 5 "$suite_timeout" "$compiler" . --memory="$memory" --run > suite.log 2>&1 || code=$?
-        if [[ "$code" -eq 0 ]] && grep -q '^PASS: ' suite.log && ! grep -q '^FAIL: ' suite.log; then
+        if [[ "$code" -eq 0 ]] && grep -q '^PASS: ' suite.log && ! grep -Eq "$assertion_failure" suite.log; then
             printf 'PASS %s %s (%s cases)\n' "$memory" "$entry" "$(grep -c '^PASS: ' suite.log)"
         else
             printf 'FAIL %s %s\n' "$memory" "$entry" >&2
             if [[ "$code" -eq 124 || "$code" -eq 137 ]]; then
                 printf 'Suite exceeded %s seconds.\n' "$suite_timeout" >&2
-            elif grep -q '^FAIL: ' suite.log; then
-                grep '^FAIL: ' suite.log >&2
+            elif grep -Eq "$assertion_failure" suite.log; then
+                grep -E "$assertion_failure" suite.log >&2
             elif [[ ! -s suite.log ]]; then
                 printf 'No widget test results were emitted.\n' >&2
             else
