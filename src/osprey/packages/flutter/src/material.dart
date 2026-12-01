@@ -6,6 +6,22 @@ import 'painting.dart';
 import 'widgets.dart';
 import 'rendering.dart';
 
+export 'foundation.dart';
+export 'painting.dart';
+export 'rendering.dart';
+export 'widgets.dart';
+
+/// Barrel exports matching `packages/flutter/lib/material.dart`.
+export 'foundation.dart';
+export 'painting.dart';
+export 'widgets.dart';
+export 'rendering.dart';
+
+export 'foundation.dart';
+export 'painting.dart';
+export 'widgets.dart';
+export 'rendering.dart';
+
 /// Material application lifecycle and mounted session ([FLAVOR-DART-FLUTTER-MATERIAL]).
 
 /// Live mounted Flutter application frame.
