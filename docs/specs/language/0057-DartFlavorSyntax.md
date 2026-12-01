@@ -32,6 +32,10 @@ Dart class declarations for `operator <`, `operator <=`, `operator >` and `opera
 
 List literals may mix ordinary elements and `...values` spreads of a `List<T>`. A `...?values` spread of a `List<T>?` contributes no elements when the value is `null`. The frontend lowers these forms to ordered list concatenation and preserves an explicit list element type.
 
+### Guarded switch expressions — [FLAVOR-DART-SWITCH-GUARDS]
+
+An expression arm can bind the selector with `var name` or `final name` and limit a match with `when condition`. The selector is evaluated once. The frontend checks patterns and guards in source order, scopes bindings to their own arm, and evaluates the first accepted arm's body. This lowering currently requires a final unguarded catch-all pattern when a switch contains guards.
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |

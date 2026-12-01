@@ -1,5 +1,7 @@
 //! Expression and pattern parsing for the Dart flavor frontend.
-use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartPattern};
+use super::ast::{
+    DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartPattern, DartSwitchArm,
+};
 use super::lexer;
 use super::parser::Parser;
 use super::token::{StrPart, TokenKind};
@@ -648,6 +650,7 @@ impl Parser {
     }
 
     fn parse_switch_expr(&mut self) -> DartExpr {
+        let pos = self.pos();
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let scrutinee = self.parse_expr();
@@ -656,9 +659,19 @@ impl Parser {
         let mut arms = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             let pattern = self.parse_pattern();
+            let guard = if self.at_word("when") {
+                self.bump();
+                Some(self.parse_expr())
+            } else {
+                None
+            };
             self.expect(&TokenKind::Arrow, "`=>`");
             let body = self.parse_expr();
-            arms.push((pattern, body));
+            arms.push(DartSwitchArm {
+                pattern,
+                guard,
+                body,
+            });
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
@@ -667,11 +680,21 @@ impl Parser {
         DartExpr::SwitchExpr {
             scrutinee: Box::new(scrutinee),
             arms,
+            pos,
         }
     }
 
     pub(super) fn parse_pattern(&mut self) -> DartPattern {
         match self.peek().clone() {
+            TokenKind::Var | TokenKind::Final => {
+                self.bump();
+                let name = self.expect_ident("pattern binding");
+                if name == "_" {
+                    DartPattern::Wildcard
+                } else {
+                    DartPattern::Binding(name)
+                }
+            }
             TokenKind::Ident(name) if name == "_" => {
                 self.bump();
                 DartPattern::Wildcard

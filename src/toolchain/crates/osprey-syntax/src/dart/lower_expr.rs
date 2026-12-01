@@ -282,7 +282,11 @@ impl Lowerer<'_> {
                     position: Some(*pos),
                 }
             }
-            DartExpr::SwitchExpr { scrutinee, arms } => self.lower_switch_expr(scrutinee, arms),
+            DartExpr::SwitchExpr {
+                scrutinee,
+                arms,
+                pos,
+            } => self.lower_switch_expr(scrutinee, arms, *pos),
             DartExpr::Cascade {
                 target,
                 method,
@@ -626,6 +630,7 @@ impl Lowerer<'_> {
     pub(super) fn lower_pattern(&mut self, pattern: &DartPattern) -> Pattern {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
+            DartPattern::Binding(name) => Pattern::Binding(name.clone()),
             DartPattern::Qualified(enum_name, variant) => Pattern::Constructor {
                 name: enum_variant_name(enum_name, variant),
                 fields: Vec::new(),

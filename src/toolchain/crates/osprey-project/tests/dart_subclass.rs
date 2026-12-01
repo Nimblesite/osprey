@@ -300,3 +300,28 @@ void main() {
 "),
     ])
 }
+
+#[test]
+fn dart_switch_guards_can_bind_and_fall_through() -> Result<(), String> {
+    load_and_check("dart_switch_guards", &[
+        ("osprey.toml", r#"[project]
+name = "guards"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+"#),
+        ("lib/main.dart", r"
+int selector(int value) { print('selector'); return value; }
+bool reject() { print('guard'); return false; }
+int classify(int value) {
+  final candidate = 99;
+  return switch (selector(value)) {
+    var candidate when candidate < 0 => 1,
+    5 when reject() => 2,
+    5 => 3,
+    _ => candidate,
+  };
+}
+void main() { print([classify(-1), classify(5), classify(10)]); }
+"),
+    ])
+}

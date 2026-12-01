@@ -171,12 +171,20 @@ pub(super) struct DartSwitchCase {
 #[derive(Debug, Clone)]
 pub(super) enum DartPattern {
     Wildcard,
+    Binding(String),
     Literal(DartExpr),
     Variant {
         name: String,
         fields: Vec<(String, String)>,
     },
     Qualified(String, String),
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartSwitchArm {
+    pub(super) pattern: DartPattern,
+    pub(super) guard: Option<DartExpr>,
+    pub(super) body: DartExpr,
 }
 
 #[derive(Debug, Clone)]
@@ -265,7 +273,8 @@ pub(super) enum DartExpr {
     },
     SwitchExpr {
         scrutinee: Box<DartExpr>,
-        arms: Vec<(DartPattern, DartExpr)>,
+        arms: Vec<DartSwitchArm>,
+        pos: Position,
     },
     Cascade {
         target: Box<DartExpr>,

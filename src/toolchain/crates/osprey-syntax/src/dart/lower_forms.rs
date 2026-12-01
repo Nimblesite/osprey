@@ -1,9 +1,10 @@
 //! Lowering for cascades and for Dart syntax the frontend parses but cannot
 //! lower yet: the latter is rejected with an explicit error, never run with
 //! the construct silently dropped ([FLAVOR-DART-CST]).
-use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartStmt, DartType};
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartStmt, DartSwitchArm, DartType};
 use super::lower::Lowerer;
-use osprey_ast::{Expr, InterpolatedPart, MatchArm, Position, Stmt};
+use super::nullable;
+use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, MatchArm, Pattern, Position, Stmt};
 
 /// The binder a cascade's receiver is held in while its sections run.
 const CASCADE_BINDER: &str = "__cascade";
@@ -224,19 +225,98 @@ impl Lowerer<'_> {
     pub(super) fn lower_switch_expr(
         &mut self,
         scrutinee: &DartExpr,
-        arms: &[(DartPattern, DartExpr)],
+        arms: &[DartSwitchArm],
+        pos: Position,
     ) -> Expr {
         let value = self.lower_expr(scrutinee);
+        if arms.iter().any(|arm| arm.guard.is_some()) {
+            return self.lower_guarded_switch(value, arms, pos);
+        }
         let arms = arms
             .iter()
-            .map(|(pattern, body)| MatchArm {
-                pattern: self.lower_pattern(pattern),
-                body: self.lower_expr(body),
+            .map(|arm| MatchArm {
+                pattern: self.lower_pattern(&arm.pattern),
+                body: self.lower_expr(&arm.body),
             })
             .collect();
         Expr::Match {
             value: Box::new(value),
             arms,
         }
+    }
+
+    fn lower_guarded_switch(&mut self, value: Expr, arms: &[DartSwitchArm], pos: Position) -> Expr {
+        let Some((last, prefix)) = arms.split_last() else {
+            return value;
+        };
+        if last.guard.is_some() || !irrefutable(&last.pattern) {
+            return self.unlowered(
+                "guarded switches without a final unconditional catch-all arm",
+                pos,
+            );
+        }
+        // `#` cannot appear inside a Dart identifier, so no source binder can shadow this name.
+        let name = format!("__dart#switch{}:{}", pos.line, pos.column);
+        let scrutinee = Expr::Identifier(name.clone());
+        let mut tail = match_one(
+            scrutinee.clone(),
+            self.lower_pattern(&last.pattern),
+            self.lower_expr(&last.body),
+        );
+        for arm in prefix.iter().rev() {
+            let attempt = self.lower_guarded_arm(&scrutinee, arm);
+            tail = crate::desugar::result_default(attempt, tail);
+        }
+        Expr::Block {
+            statements: vec![Stmt::Let {
+                name,
+                mutable: false,
+                ty: None,
+                value,
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(tail)),
+            position: Some(pos),
+        }
+    }
+
+    fn lower_guarded_arm(&mut self, scrutinee: &Expr, arm: &DartSwitchArm) -> Expr {
+        let pattern = self.lower_pattern(&arm.pattern);
+        let value = Expr::TypeConstructor {
+            name: "Success".to_owned(),
+            type_args: Vec::new(),
+            fields: vec![FieldAssignment {
+                name: "value".to_owned(),
+                value: self.lower_expr(&arm.body),
+            }],
+        };
+        let value = if let Some(guard) = &arm.guard {
+            crate::desugar::bool_match(self.lower_expr(guard), value, nullable::null_expr())
+        } else {
+            value
+        };
+        let mut arms = vec![MatchArm { pattern, body: value }];
+        if !irrefutable(&arm.pattern) {
+            arms.push(MatchArm {
+                pattern: Pattern::Wildcard,
+                body: nullable::null_expr(),
+            });
+        }
+        Expr::Match {
+            value: Box::new(scrutinee.clone()),
+            arms,
+        }
+    }
+}
+
+fn irrefutable(pattern: &DartPattern) -> bool {
+    matches!(pattern, DartPattern::Wildcard | DartPattern::Binding(_))
+}
+
+fn match_one(value: Expr, pattern: Pattern, body: Expr) -> Expr {
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![MatchArm { pattern, body }],
     }
 }
