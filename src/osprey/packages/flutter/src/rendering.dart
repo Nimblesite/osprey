@@ -296,15 +296,19 @@ RenderNode _layoutCard(
   BoxConstraints constraints,
 ) {
   final scheme = ctx.theme.colorScheme;
+  final m3 = ctx.theme.useMaterial3;
   final m = margin ?? EdgeInsets.all(4.0);
-  final bg = color ?? (variant == 'filled'
-      ? scheme.surfaceContainerHighest
-      : (variant == 'outlined' ? scheme.surface : scheme.surfaceContainerLow));
+  final defaultBg = m3
+      ? (variant == 'filled'
+          ? scheme.surfaceContainerHighest
+          : (variant == 'outlined' ? scheme.surface : scheme.surfaceContainerLow))
+      : scheme.surface;
+  final bg = color ?? defaultBg;
   final shadow = shadowColor ?? scheme.shadow;
   final tint = surfaceTintColor ?? Colors.transparent;
-  final elev = elevation ?? (variant == 'elevated' ? 1.0 : 0.0);
-  final defaultRadius = BorderRadius.all(Radius.circular(12.0));
-  final defaultShape = variant == 'outlined'
+  final elev = elevation ?? (!m3 || variant == 'elevated' ? 1.0 : 0.0);
+  final defaultRadius = BorderRadius.all(Radius.circular(m3 ? 12.0 : 4.0));
+  final defaultShape = m3 && variant == 'outlined'
       ? RoundedRectangleBorder(side: BorderSide(color: scheme.outlineVariant), borderRadius: defaultRadius)
       : RoundedRectangleBorder(borderRadius: defaultRadius);
   final effectiveShape = shape ?? defaultShape;
