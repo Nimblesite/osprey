@@ -40,6 +40,7 @@ pub(super) struct ProjectIndex {
     pub(super) stateless_fields: Option<Vec<String>>,
     pub(super) cycles: BTreeSet<String>,
     pub(super) exports: Barrels,
+    pub(super) library_packages: BTreeSet<String>,
     /// Same-file sealed subclass variants -> their non-static field names (for `final Container c = ...`).
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
@@ -57,6 +58,12 @@ impl ProjectIndex {
         libraries: &[Option<DartLibrary<'_>>],
     ) -> Self {
         let mut index = Self::default();
+        index.library_packages.extend(
+            libraries
+                .iter()
+                .flatten()
+                .map(|library| library.package.to_owned()),
+        );
         index.collect_classes(files);
         index.collect_exports(files, libraries);
         index.collect_sealed_variants(files);
@@ -108,7 +115,7 @@ impl ProjectIndex {
                     continue;
                 }
                 let target = if let Some(library) = library {
-                    match library.import(uri) {
+                    match library.import(uri, |package| self.library_packages.contains(package)) {
                         Ok(Some(target)) => (target, "Library".to_owned()),
                         _ => continue,
                     }

@@ -450,3 +450,50 @@ allow_wildcard_imports = true
         ("lib/leaf.dart", "String active() => 'active';\nString omitted() => 'omitted';\nString hidden() => 'hidden';"),
     ])
 }
+
+#[test]
+fn dart_package_config_maps_cross_package_exports_and_relative_imports() -> Result<(), String> {
+    load_and_check(
+        "dart_package_config",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "workspace"
+source_roots = ["lib", "vendor"]
+entry = "lib/main.dart"
+dart_sources = ["vendor/outer/lib/api.dart", "vendor/core lib/sources/start.dart", "vendor/core lib/sources/src/leaf.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                ".dart_tool/package_config.json",
+                r#"{
+  "configVersion": 2,
+  "packages": [
+    {"name": "app", "rootUri": "../", "packageUri": "lib/"},
+    {"name": "outer", "rootUri": "../vendor/outer", "packageUri": "lib"},
+    {"name": "core", "rootUri": "../vendor/core%20lib", "packageUri": "sources"}
+  ]
+}"#,
+            ),
+            (
+                "lib/main.dart",
+                "import 'package:outer/api.dart' show exposed;\nvoid main() { print(exposed()); }",
+            ),
+            (
+                "vendor/outer/lib/api.dart",
+                "export 'package:core/start.dart' show exposed;",
+            ),
+            (
+                "vendor/core lib/sources/start.dart",
+                "import 'src/leaf.dart';\nString exposed() => value();",
+            ),
+            (
+                "vendor/core lib/sources/src/leaf.dart",
+                "String value() => 'pinned source';",
+            ),
+        ],
+    )
+}

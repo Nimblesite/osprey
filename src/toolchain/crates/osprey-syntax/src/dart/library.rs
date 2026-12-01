@@ -17,19 +17,23 @@ impl DartLibrary<'_> {
         mangle([self.package, self.path])
     }
 
-    pub(super) fn import(self, uri: &str) -> Result<Option<String>, &'static str> {
-        let (mut parts, suffix) = if let Some(rest) = uri.strip_prefix("package:") {
+    pub(super) fn import(
+        self,
+        uri: &str,
+        has_package: impl FnOnce(&str) -> bool,
+    ) -> Result<Option<String>, &'static str> {
+        let (package, mut parts, suffix) = if let Some(rest) = uri.strip_prefix("package:") {
             let Some((package, path)) = rest.split_once('/') else {
                 return Err("expected a package name and library path");
             };
-            if package != self.package {
+            if package != self.package && !has_package(package) {
                 return Ok(None);
             }
-            (Vec::new(), path)
+            (package, Vec::new(), path)
         } else {
             let mut parent: Vec<_> = self.path.split('/').collect();
             let _ = parent.pop();
-            (parent, uri)
+            (self.package, parent, uri)
         };
         for segment in suffix.split('/') {
             match segment {
@@ -39,6 +43,6 @@ impl DartLibrary<'_> {
                 component => parts.push(component),
             }
         }
-        Ok(Some(mangle([self.package, parts.join("/").as_str()])))
+        Ok(Some(mangle([package, parts.join("/").as_str()])))
     }
 }

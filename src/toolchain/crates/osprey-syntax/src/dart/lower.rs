@@ -289,14 +289,19 @@ impl<'a> Lowerer<'a> {
         if uri.starts_with("dart:") {
             return Vec::new();
         }
-        let resolved = self.library.and_then(|lib| match lib.import(uri) {
-            Ok(module) => module,
-            Err(message) => {
-                self.errors.push(SyntaxError {
-                    message: message.to_owned(),
-                    position: pos,
-                });
-                None
+        let resolved = self.library.and_then(|lib| {
+            match lib.import(uri, |package| {
+                self.project
+                    .is_some_and(|index| index.library_packages.contains(package))
+            }) {
+                Ok(module) => module,
+                Err(message) => {
+                    self.errors.push(SyntaxError {
+                        message: message.to_owned(),
+                        position: pos,
+                    });
+                    None
+                }
             }
         });
         let (namespace, stem) = if let Some(namespace) = resolved {

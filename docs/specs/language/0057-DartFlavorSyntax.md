@@ -16,6 +16,8 @@ The extension is **`.dart`**, the CLI spelling is `--flavor dart`, and the sourc
 
 Because `.dart` is a common extension, project discovery is opt-in ([FLAVOR-PYTHON-SELECT], [FLAVOR-TS-SELECT]). An optional `[project].dart_sources` list in `osprey.toml` names Dart-flavor files as literal paths relative to the manifest inside a declared source root. Only listed files and a `.dart` entry explicitly named by the manifest are discovered. Each file resolves its own flavor, so a project may combine `.osp`, `.ospml`, `.py`, `.ts` and `.dart` files together.
 
+When the project has a local [Dart package configuration](https://github.com/dart-lang/language/blob/main/accepted/2.8/language-versioning/package-config-file-v2.md) at `.dart_tool/package_config.json`, selected files inside a configured package URI directory take their library identity from the package name and the path relative to that directory. Relative imports and `package:` imports and exports can then address those libraries across the selected source set. The configuration supplies identities and does not select further source files.
+
 ### Library re-exports — [FLAVOR-DART-REEXPORT]
 
 An unqualified import of an unannotated Dart library under `lib/` sees public declarations re-exported within the same package. The frontend normalizes relative paths and carries `show` and `hide` filters through transitive re-exports. Cycles terminate and multiple paths contribute the union of their visible names. An unaliased import with `show` selects names from both the library's declarations and those re-exports. Conditional exports, alias imports of re-exports, and compiler-generated helpers for filtered class exports remain open.

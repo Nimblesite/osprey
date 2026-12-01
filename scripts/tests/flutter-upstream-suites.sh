@@ -11,9 +11,19 @@ tests=$packages/flutter_test/tests
 mkdir -p target
 project=$(mktemp -d "$PWD/target/flutter-upstream-suites.XXXXXXXX")
 trap 'rm -rf "$project"' EXIT
-cp -R "$packages/flutter/lib" "$project/flutter"
-cp -R "$packages/flutter_test/lib" "$project/flutter_test"
-mkdir "$project/lib"
+mkdir -p "$project/.dart_tool" "$project/flutter" "$project/flutter_test" "$project/lib"
+cp -R "$packages/flutter/lib" "$project/flutter/"
+cp -R "$packages/flutter_test/lib" "$project/flutter_test/"
+cat > "$project/.dart_tool/package_config.json" <<'EOF'
+{
+  "configVersion": 2,
+  "packages": [
+    {"name": "flutter_upstream_suite", "rootUri": "../", "packageUri": "lib/"},
+    {"name": "flutter", "rootUri": "../flutter/", "packageUri": "lib/"},
+    {"name": "flutter_test", "rootUri": "../flutter_test/", "packageUri": "lib/"}
+  ]
+}
+EOF
 cp -R "$tests/material" "$tests/widgets" "$project/lib/"
 
 if [[ -n "$suite" ]]; then

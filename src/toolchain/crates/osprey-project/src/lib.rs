@@ -15,6 +15,7 @@ mod collect_support;
 mod constructor_resolve;
 mod contract;
 mod contribution;
+mod dart_packages;
 pub mod discipline;
 mod field_resolve;
 mod imports;
@@ -472,29 +473,32 @@ fn parse_dart_batch(
         return;
     }
     let types = config.types.as_deref();
-    let root = paths::canonical_or_given(&config.directory).join("lib");
+    let roots = match dart_packages::package_roots(config) {
+        Ok(roots) => roots,
+        Err(error) => {
+            errors.push(error);
+            return;
+        }
+    };
     let entry = config
         .entry
         .as_ref()
         .map(|p| paths::canonical_or_given(&config.directory.join(p)));
-    let names: Vec<_> = entries
+    let identities: Vec<_> = entries
         .iter()
-        .map(|(_, path, _)| {
-            path.strip_prefix(&root)
-                .ok()
-                .and_then(Path::to_str)
-                .map(|s| s.replace(std::path::MAIN_SEPARATOR, "/"))
-        })
+        .map(|(_, path, _)| dart_packages::identity(&roots, path))
         .collect();
     let inputs: Vec<_> = entries
         .iter()
-        .zip(&names)
-        .map(|((_, path, source), name)| {
-            let library = name.as_deref().map(|name| osprey_syntax::DartLibrary {
-                package: &config.name,
-                path: name,
-                entry: entry.as_ref().map(|configured| path == configured),
-            });
+        .zip(&identities)
+        .map(|((_, path, source), identity)| {
+            let library = identity
+                .as_ref()
+                .map(|(package, name)| osprey_syntax::DartLibrary {
+                    package,
+                    path: name,
+                    entry: entry.as_ref().map(|configured| path == configured),
+                });
             (source.as_str(), library)
         })
         .collect();
