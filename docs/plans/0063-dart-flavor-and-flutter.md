@@ -72,6 +72,9 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 | `class MyApp extends StatelessWidget` in another file/package (open hierarchy, `build` override) | Subclasses lower to a sealed sum type only within one file | [FLAVOR-DART-CLASSES] |
 | `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | `any` has no runtime type tests ([TYPE-ANY]) | spec 0004 |
 
+- [x] Nullable values ([FLAVOR-DART-NULLABLE], 8ccf90982, be60219aa): `T?` lowers to `Result<T, Unit>`; `null`, `??`, `== null`, omitted nullable named parameters, `?.` chains, `c ? x : null` and `T?` returns run under GC and ARC.
+- [ ] Null check `e!` ([FLAVOR-DART-NULL-CHECK]). Dart throws on `null`; Osprey never panics, so `e!` must perform a non-resuming `control` operation that `main`, `runApp` and `testWidgets` handle. The operation returns the type expected at each `!`, so it needs operation-level type parameters (`control failed: fn<T>(string) -> T`). Today only effect-level generics exist, and `NullCheck<int>` and `NullCheck<string>` need separate handlers (probed). The Bookstore sample uses `!` 7 times, 2 of them with no null check before them (`auth.dart:38`, `app.dart:226`).
+
 Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
 
 ## Mobile Impeller verification [FLAVOR-DART-FLUTTER-IMPELLER]
