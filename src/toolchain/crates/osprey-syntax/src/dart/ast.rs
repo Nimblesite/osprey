@@ -38,6 +38,12 @@ pub(super) enum DartDecl {
     Class(DartClass),
     Function(DartFn),
     Var(DartVar),
+    /// A declaration the parser accepts but lowering does not support yet;
+    /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
+    Unlowered {
+        construct: &'static str,
+        pos: Position,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +59,11 @@ pub(super) struct DartClass {
     pub(super) name: String,
     pub(super) type_params: Vec<String>,
     pub(super) superclass: Option<DartType>,
+    pub(super) mixins: Vec<DartType>,
+    /// `mixin Name on A, B`: the members are copied into the classes that
+    /// `with` it, and `constraints` bound `this` inside them.
+    pub(super) is_mixin: bool,
+    pub(super) constraints: Vec<DartType>,
     pub(super) fields: Vec<DartField>,
     pub(super) constructors: Vec<DartCtor>,
     pub(super) methods: Vec<DartFn>,

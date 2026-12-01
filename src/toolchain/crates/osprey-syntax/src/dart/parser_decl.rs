@@ -1,0 +1,281 @@
+//! Class-like declarations: classes with their modifiers, mixins, extensions,
+//! enhanced enums, typedefs and `part` directives.
+use super::ast::{DartClass, DartDecl, DartType};
+use super::parser::Parser;
+use super::token::TokenKind;
+
+impl Parser {
+    /// `class` through its closing brace, after any `abstract`, `base`,
+    /// `final`, `interface`, `mixin` or `sealed` modifier.
+    pub(super) fn parse_class(&mut self) -> DartClass {
+        let start = self.current().start;
+        let pos = self.pos();
+        let (is_sealed, is_abstract) = self.eat_class_modifiers();
+        let name = self.expect_ident("class name");
+        let type_params = self.parse_type_params();
+        let superclass = if self.eat(&TokenKind::Extends) {
+            Some(self.parse_type())
+        } else {
+            None
+        };
+        let mixins = self.parse_type_clause(&TokenKind::With);
+        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        self.expect(&TokenKind::LBrace, "`{`");
+        let members = self.parse_members(&name);
+        DartClass {
+            is_sealed,
+            is_abstract,
+            name,
+            type_params,
+            superclass,
+            mixins,
+            is_mixin: false,
+            constraints: Vec::new(),
+            fields: members.fields,
+            constructors: members.constructors,
+            methods: members.methods,
+            pos,
+            start,
+        }
+    }
+
+    /// The modifiers before `class`: `sealed` and `abstract` shape the class;
+    /// `base`, `interface`, `mixin` and `final` only restrict its use.
+    fn eat_class_modifiers(&mut self) -> (bool, bool) {
+        let (mut is_sealed, mut is_abstract) = (false, false);
+        loop {
+            match self.peek() {
+                TokenKind::Sealed => is_sealed = true,
+                TokenKind::Abstract => is_abstract = true,
+                TokenKind::Final => {}
+                TokenKind::Ident(word)
+                    if matches!(word.as_str(), "base" | "interface" | "mixin") => {}
+                _ => break,
+            }
+            self.bump();
+        }
+        self.expect(&TokenKind::Class, "`class`");
+        (is_sealed, is_abstract)
+    }
+
+    /// `keyword T, U` clause of types, or empty.
+    fn parse_type_clause(&mut self, keyword: &TokenKind) -> Vec<DartType> {
+        if !self.eat(keyword) {
+            return Vec::new();
+        }
+        let mut types = vec![self.parse_type()];
+        while self.eat(&TokenKind::Comma) {
+            types.push(self.parse_type());
+        }
+        types
+    }
+
+    /// `mixin Name<T> on A implements B { … }`: a class whose members the
+    /// classes that `with` it copy in.
+    pub(super) fn parse_mixin(&mut self) -> DartDecl {
+        let start = self.current().start;
+        let pos = self.pos();
+        self.bump();
+        let name = self.expect_ident("mixin name");
+        let type_params = self.parse_type_params();
+        let constraints = if self.at_word("on") {
+            self.bump();
+            let mut types = vec![self.parse_type()];
+            while self.eat(&TokenKind::Comma) {
+                types.push(self.parse_type());
+            }
+            types
+        } else {
+            Vec::new()
+        };
+        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        self.expect(&TokenKind::LBrace, "`{`");
+        let members = self.parse_members(&name);
+        DartDecl::Class(DartClass {
+            is_sealed: false,
+            is_abstract: false,
+            name,
+            type_params,
+            superclass: None,
+            mixins: Vec::new(),
+            is_mixin: true,
+            constraints,
+            fields: members.fields,
+            constructors: members.constructors,
+            methods: members.methods,
+            pos,
+            start,
+        })
+    }
+
+    /// `extension Name on Type { … }` or `extension type Name(Value value) { … }`:
+    /// members that apply to another type, which lowering does not support yet.
+    pub(super) fn parse_extension(&mut self) -> DartDecl {
+        let pos = self.pos();
+        self.bump();
+        let construct = if self.at_word("type") && self.peek_at(1) != Some(&TokenKind::Lt) {
+            self.parse_extension_type();
+            "extension type declarations"
+        } else {
+            self.parse_extension_body();
+            "extension declarations"
+        };
+        DartDecl::Unlowered { construct, pos }
+    }
+
+    /// `type const Name<T>.named(Value representation) on Type implements … {}`
+    /// after `extension`.
+    fn parse_extension_type(&mut self) {
+        self.bump();
+        let _is_const = self.eat(&TokenKind::Const);
+        let name = self.expect_ident("extension type name");
+        let _ = self.parse_type_params();
+        let _named = self
+            .eat(&TokenKind::Dot)
+            .then(|| self.expect_ident("constructor name"));
+        self.expect(&TokenKind::LParen, "`(`");
+        let _ = self.parse_type();
+        if matches!(self.peek(), TokenKind::Ident(_)) {
+            self.bump();
+        }
+        self.expect(&TokenKind::RParen, "`)`");
+        if self.at_word("on") {
+            self.bump();
+            let _ = self.parse_type();
+        }
+        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        self.expect(&TokenKind::LBrace, "`{`");
+        let _ = self.parse_members(&name);
+    }
+
+    /// `[Name<TypeParams>] on Type implements … { … }` after `extension`.
+    fn parse_extension_body(&mut self) {
+        let name = if self.at_identifier() {
+            self.expect_ident("extension name")
+        } else {
+            String::new()
+        };
+        let _ = self.parse_type_params();
+        if self.at_word("on") {
+            self.bump();
+            let _ = self.parse_type();
+        } else {
+            self.error_here("expected `on`");
+        }
+        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
+        self.expect(&TokenKind::LBrace, "`{`");
+        let _ = self.parse_members(&name);
+    }
+
+    /// `typedef Name<T> = Type;`.
+    pub(super) fn parse_typedef(&mut self) -> DartDecl {
+        let pos = self.pos();
+        self.bump();
+        let name = self.expect_ident("typedef name");
+        let type_params = self.parse_type_params();
+        self.expect(&TokenKind::Eq, "`=`");
+        let target = self.parse_type();
+        self.expect(&TokenKind::Semi, "`;`");
+        DartDecl::Typedef {
+            name,
+            type_params,
+            target,
+            pos,
+        }
+    }
+
+    /// `part 'uri';` / `part of library;`: a library split over files, which
+    /// lowering does not support yet.
+    pub(super) fn parse_part(&mut self) -> DartDecl {
+        let pos = self.pos();
+        self.bump();
+        let construct = if self.at_word("of") {
+            self.bump();
+            if matches!(self.peek(), TokenKind::StrLit(_)) {
+                let _ = self.parse_uri("part URI string");
+            } else {
+                let _ = self.parse_dotted_name();
+            }
+            "part of directives"
+        } else {
+            let _ = self.parse_uri("part URI string");
+            "part directives"
+        };
+        self.expect(&TokenKind::Semi, "`;`");
+        DartDecl::Unlowered { construct, pos }
+    }
+
+    /// `a.b.c` through the dots.
+    fn parse_dotted_name(&mut self) -> String {
+        let mut name = self.expect_ident("library name");
+        while self.eat(&TokenKind::Dot) {
+            name.push('.');
+            name.push_str(&self.expect_ident("library segment"));
+        }
+        name
+    }
+
+    /// `enum Name { a, b.named(args); members }`: a plain enum, or one with
+    /// members or constructor arguments, which lowering does not support yet.
+    pub(super) fn parse_enum(&mut self) -> DartDecl {
+        let start = self.current().start;
+        let pos = self.pos();
+        self.bump();
+        let name = self.expect_ident("enum name");
+        let mut enhanced = !self.parse_type_params().is_empty();
+        enhanced |= !self.parse_type_clause(&TokenKind::With).is_empty();
+        enhanced |= !self.parse_type_clause(&TokenKind::Implements).is_empty();
+        self.expect(&TokenKind::LBrace, "`{`");
+        let mut variants = Vec::new();
+        while !matches!(
+            self.peek(),
+            TokenKind::Semi | TokenKind::RBrace | TokenKind::Eof
+        ) {
+            let (variant, has_args) = self.parse_enum_variant();
+            enhanced |= has_args;
+            if !variant.is_empty() {
+                variants.push(variant);
+            }
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if self.eat(&TokenKind::Semi) && self.peek() != &TokenKind::RBrace {
+            enhanced = true;
+            let _ = self.parse_members(&name);
+        } else {
+            self.expect(&TokenKind::RBrace, "`}`");
+        }
+        if enhanced {
+            return DartDecl::Unlowered {
+                construct: "enums with members",
+                pos,
+            };
+        }
+        DartDecl::Enum {
+            name,
+            variants,
+            pos,
+            start,
+        }
+    }
+
+    /// One enum constant: its name, and whether it takes type or constructor
+    /// arguments.
+    fn parse_enum_variant(&mut self) -> (String, bool) {
+        self.skip_annotations();
+        let has_type_args = !self.parse_type_params().is_empty();
+        let mut name = self.expect_ident("enum value");
+        let named = self
+            .eat(&TokenKind::Dot)
+            .then(|| self.expect_ident("constructor name"));
+        let args = self.peek() == &TokenKind::LParen;
+        if args {
+            let _ = self.parse_call_args();
+        }
+        if let Some(ref named) = named {
+            name = format!("{name}.{named}");
+        }
+        (name, has_type_args || named.is_some() || args)
+    }
+}

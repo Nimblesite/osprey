@@ -1,0 +1,249 @@
+//! Members of a class, mixin, extension or enhanced enum: fields with several
+//! declarators, constructors (redirecting factories included), getters,
+//! setters, operators and methods.
+use super::ast::{DartCtor, DartExpr, DartField, DartFn, DartType};
+use super::parser::Parser;
+use super::token::TokenKind;
+use osprey_ast::Position;
+
+/// The declarations between the braces of a class-like declaration.
+#[derive(Default)]
+pub(super) struct Members {
+    pub(super) fields: Vec<DartField>,
+    pub(super) constructors: Vec<DartCtor>,
+    pub(super) methods: Vec<DartFn>,
+}
+
+/// Modifiers before a member; `external`, `abstract`, `covariant` and `late`
+/// only change checks Dart makes elsewhere.
+#[derive(Default)]
+struct Modifiers {
+    is_static: bool,
+    is_factory: bool,
+}
+
+impl Parser {
+    /// Members through the closing `}`.
+    pub(super) fn parse_members(&mut self, class_name: &str) -> Members {
+        let mut members = Members::default();
+        while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            let before = self.idx;
+            self.parse_member(class_name, &mut members);
+            if self.idx == before {
+                self.error_here("unexpected token in class body");
+                self.bump();
+            }
+        }
+        self.expect(&TokenKind::RBrace, "`}`");
+        members
+    }
+
+    fn parse_member(&mut self, class_name: &str, members: &mut Members) {
+        self.skip_annotations();
+        if matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            return;
+        }
+        let start = self.current().start;
+        let pos = self.pos();
+        let modifiers = self.eat_member_modifiers();
+        let is_const = self.eat(&TokenKind::Const);
+        let is_final = self.eat(&TokenKind::Final);
+        if modifiers.is_factory {
+            return self.parse_factory(pos, &mut members.constructors);
+        }
+        if !modifiers.is_static && !is_final && self.at_constructor(class_name) {
+            return self.parse_constructor(pos, &mut members.constructors);
+        }
+        if is_final || is_const {
+            let ty = self.try_parse_type_before_ident();
+            return self.parse_field_list(
+                modifiers.is_static,
+                ty.as_ref(),
+                None,
+                &mut members.fields,
+            );
+        }
+        self.parse_method_or_field(modifiers.is_static, pos, start, members);
+    }
+
+    fn eat_member_modifiers(&mut self) -> Modifiers {
+        let mut modifiers = Modifiers::default();
+        loop {
+            match self.peek() {
+                TokenKind::Static => modifiers.is_static = true,
+                TokenKind::Factory => modifiers.is_factory = true,
+                TokenKind::Abstract | TokenKind::Late => {}
+                TokenKind::Ident(word) if matches!(word.as_str(), "external" | "covariant") => {}
+                _ => break,
+            }
+            self.bump();
+        }
+        modifiers
+    }
+
+    fn at_constructor(&self, class_name: &str) -> bool {
+        matches!(self.peek(), TokenKind::Ident(n) if n == class_name)
+            && matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Dot))
+    }
+
+    fn parse_constructor(&mut self, pos: Position, ctors: &mut Vec<DartCtor>) {
+        self.bump();
+        let named = if self.eat(&TokenKind::Dot) {
+            Some(self.expect_ident("constructor name"))
+        } else {
+            None
+        };
+        let params = self.parse_params();
+        if self.eat(&TokenKind::Colon) {
+            self.skip_initializer_list();
+        }
+        let body = self.parse_optional_fn_body();
+        ctors.push(DartCtor {
+            named,
+            params,
+            body,
+            pos,
+        });
+    }
+
+    /// `factory Name(…)` / `factory Name.id(…)`: a body, or `= Target.named;`
+    /// redirecting to another constructor, which lowering does not support yet.
+    fn parse_factory(&mut self, pos: Position, ctors: &mut Vec<DartCtor>) {
+        let _ = self.expect_ident("constructor name");
+        let named = if self.eat(&TokenKind::Dot) {
+            Some(self.expect_ident("constructor name"))
+        } else {
+            None
+        };
+        let params = self.parse_params();
+        let body = if self.eat(&TokenKind::Eq) {
+            self.parse_redirect_target();
+            Some(super::parser::unlowered_body(
+                "redirecting factory constructors",
+                pos,
+            ))
+        } else {
+            self.parse_optional_fn_body()
+        };
+        ctors.push(DartCtor {
+            named,
+            params,
+            body,
+            pos,
+        });
+    }
+
+    /// `Target<…>.named` after a redirecting factory's `=`.
+    fn parse_redirect_target(&mut self) {
+        let _ = self.parse_type();
+        if self.eat(&TokenKind::Dot) {
+            let _ = self.expect_ident("constructor name");
+        }
+        self.expect(&TokenKind::Semi, "`;`");
+    }
+
+    fn parse_method_or_field(
+        &mut self,
+        is_static: bool,
+        pos: Position,
+        start: usize,
+        members: &mut Members,
+    ) {
+        let setter_decl = self.at_word("set")
+            && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
+            && self.peek_at(2) == Some(&TokenKind::LParen);
+        let (return_type, is_getter) = if setter_decl {
+            self.bump();
+            (None, false)
+        } else {
+            (
+                self.try_parse_type_before_ident(),
+                self.eat(&TokenKind::Get),
+            )
+        };
+        let name = self
+            .parse_operator_name()
+            .unwrap_or_else(|| self.expect_ident("member name"));
+        if is_getter {
+            members.methods.push(DartFn {
+                is_static,
+                is_getter: true,
+                is_setter: false,
+                name,
+                type_params: Vec::new(),
+                params: Vec::new(),
+                return_type,
+                body: self.parse_optional_fn_body(),
+                pos,
+                start,
+            });
+            return;
+        }
+        if matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
+            let type_params = self.parse_type_params();
+            let params = self.parse_params();
+            let body = self.parse_optional_fn_body();
+            members.methods.push(DartFn {
+                is_static,
+                is_getter: false,
+                is_setter: setter_decl,
+                name: if setter_decl {
+                    format!("set_{name}")
+                } else {
+                    name
+                },
+                type_params,
+                params,
+                return_type,
+                body,
+                pos,
+                start,
+            });
+            return;
+        }
+        self.parse_field_list(
+            is_static,
+            return_type.as_ref(),
+            Some(name),
+            &mut members.fields,
+        );
+    }
+
+    /// `name = init, name = init;` fields of one declared type; `first` is a
+    /// declarator's name already read.
+    fn parse_field_list(
+        &mut self,
+        is_static: bool,
+        ty: Option<&DartType>,
+        first: Option<String>,
+        fields: &mut Vec<DartField>,
+    ) {
+        let mut pending = first;
+        loop {
+            let pos = self.pos();
+            let name = pending
+                .take()
+                .unwrap_or_else(|| self.expect_ident("field name"));
+            let init = if self.eat(&TokenKind::Eq) {
+                Some(self.parse_expr())
+            } else {
+                None
+            };
+            let ty = ty.cloned().or_else(|| match &init {
+                Some(DartExpr::List(_, _, ty)) => ty.clone(),
+                _ => None,
+            });
+            fields.push(DartField {
+                is_static,
+                name,
+                ty,
+                init,
+                pos,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::Semi, "`;`");
+    }
+}

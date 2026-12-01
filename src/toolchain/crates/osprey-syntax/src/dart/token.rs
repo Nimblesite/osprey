@@ -130,6 +130,29 @@ pub(super) enum TokenKind {
     Eof,
 }
 
+impl TokenKind {
+    /// The source word of a built-in identifier (`library`, `get`, `part`…):
+    /// a keyword everywhere a type is expected, an identifier everywhere
+    /// else, so it can name a member, parameter or argument.
+    pub(super) fn builtin_identifier(&self) -> Option<&'static str> {
+        Some(match self {
+            TokenKind::Abstract => "abstract",
+            TokenKind::Export => "export",
+            TokenKind::Factory => "factory",
+            TokenKind::Function => "Function",
+            TokenKind::Get => "get",
+            TokenKind::Implements => "implements",
+            TokenKind::Import => "import",
+            TokenKind::Late => "late",
+            TokenKind::Library => "library",
+            TokenKind::Required => "required",
+            TokenKind::Static => "static",
+            TokenKind::Typedef => "typedef",
+            _ => return None,
+        })
+    }
+}
+
 pub(super) fn keyword(word: &str) -> Option<TokenKind> {
     Some(match word {
         "import" => TokenKind::Import,

@@ -106,6 +106,9 @@ impl<'a> Lowerer<'a> {
                     statements.extend(self.lower_import(uri, alias.as_deref(), show, *pos));
                 }
                 DartDecl::Export { .. } => {}
+                DartDecl::Unlowered { construct, pos } => {
+                    let _ = self.unlowered(construct, *pos);
+                }
                 DartDecl::Typedef {
                     name,
                     type_params,
@@ -121,6 +124,9 @@ impl<'a> Lowerer<'a> {
                     start,
                 } => {
                     statements.extend(self.lower_enum(name, variants, *pos, *start));
+                }
+                DartDecl::Class(class) if class.is_mixin || !class.constraints.is_empty() => {
+                    let _ = self.unlowered("mixin declarations", class.pos);
                 }
                 DartDecl::Class(class) => {
                     if self.is_sealed_subclass(class) {
@@ -812,6 +818,7 @@ fn first_decl_start(file: &DartFile) -> usize {
         DartDecl::Library { .. }
         | DartDecl::Import { .. }
         | DartDecl::Export { .. }
+        | DartDecl::Unlowered { .. }
         | DartDecl::Typedef { .. } => usize::MAX,
     })
 }

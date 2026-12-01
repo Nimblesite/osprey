@@ -1,4 +1,5 @@
-//! Dart operator declarations mapped to ordinary Osprey instance methods.
+//! Dart operator declarations mapped to ordinary Osprey instance methods
+//! named `operator X`, and the `<` family's dispatch to them.
 use super::ast::{DartExpr, DartType};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
@@ -6,7 +7,28 @@ use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Expr;
 
-fn method_name(operator: &str) -> Option<&'static str> {
+/// The overridable operators as the token after `operator` and the name of
+/// the method they become.
+const OPERATORS: &[(TokenKind, &str)] = &[
+    (TokenKind::Plus, "+"),
+    (TokenKind::Minus, "-"),
+    (TokenKind::Star, "*"),
+    (TokenKind::Slash, "/"),
+    (TokenKind::TildeSlash, "~/"),
+    (TokenKind::Percent, "%"),
+    (TokenKind::Lt, "<"),
+    (TokenKind::LtEq, "<="),
+    (TokenKind::Gt, ">"),
+    (TokenKind::GtEq, ">="),
+    (TokenKind::EqEq, "=="),
+    (TokenKind::Amp, "&"),
+    (TokenKind::Pipe, "|"),
+    (TokenKind::Caret, "^"),
+    (TokenKind::Tilde, "~"),
+];
+
+/// The method a comparison becomes when its receiver's class declares it.
+fn ordering_method(operator: &str) -> Option<&'static str> {
     Some(match operator {
         "<" => "operator <",
         "<=" => "operator <=",
@@ -17,20 +39,26 @@ fn method_name(operator: &str) -> Option<&'static str> {
 }
 
 impl Parser {
-    pub(super) fn parse_ordering_operator(&mut self) -> Option<String> {
+    /// `operator X(…)`: the method name of an operator declaration, or `None`
+    /// when no operator follows `operator`. Unary minus is `operator unary-`
+    /// and index access `operator []` / `operator []=`.
+    pub(super) fn parse_operator_name(&mut self) -> Option<String> {
         if !self.at_word("operator") {
             return None;
         }
-        let operator = match self.peek_at(1)? {
-            TokenKind::Lt => "<",
-            TokenKind::LtEq => "<=",
-            TokenKind::Gt => ">",
-            TokenKind::GtEq => ">=",
-            _ => return None,
+        let (width, operator) = match self.peek_at(1)? {
+            TokenKind::Minus if self.peek_at(2) == Some(&TokenKind::LParen) => (2, "unary-"),
+            TokenKind::LBracket if self.peek_at(2) == Some(&TokenKind::RBracket) => {
+                if self.peek_at(3) == Some(&TokenKind::Eq) {
+                    (4, "[]=")
+                } else {
+                    (3, "[]")
+                }
+            }
+            token => (2, OPERATORS.iter().find(|(k, _)| k == token)?.1),
         };
-        self.bump();
-        self.bump();
-        method_name(operator).map(str::to_owned)
+        self.idx += width;
+        Some(format!("operator {operator}"))
     }
 }
 
@@ -41,7 +69,7 @@ impl Lowerer<'_> {
         left: &DartExpr,
         right: &DartExpr,
     ) -> Option<Expr> {
-        let method = method_name(operator)?;
+        let method = ordering_method(operator)?;
         let project = self.project?;
         let (_, class) = project.classes.get(receiver_class(project, left)?)?;
         if !class

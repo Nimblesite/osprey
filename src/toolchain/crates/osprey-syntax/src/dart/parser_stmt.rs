@@ -290,15 +290,22 @@ impl Parser {
 }
 
 impl Parser {
-    /// `final`, `base`, `interface` or `mixin` directly before `class`: Dart 3
-    /// class modifiers, which restrict use outside the library and change
-    /// nothing a single program observes.
-    pub(super) fn at_class_modifier(&self) -> bool {
-        let modifier = matches!(self.peek(), TokenKind::Final)
-            || ["base", "interface", "mixin"]
-                .iter()
-                .any(|w| self.at_word(w));
-        modifier && self.peek_at(1) == Some(&TokenKind::Class)
+    /// Whether a `class` keyword follows a run of class modifiers such as
+    /// `abstract final`, `base mixin` or `final`: Dart 3 class modifiers,
+    /// which restrict use outside the library and change nothing a single
+    /// program observes.
+    pub(super) fn class_ahead(&self) -> bool {
+        let mut offset = 0;
+        while matches!(
+            self.peek_at(offset),
+            Some(TokenKind::Final | TokenKind::Sealed | TokenKind::Abstract)
+        ) || self
+            .peek_at(offset)
+            .is_some_and(|kind| matches!(kind, TokenKind::Ident(word) if matches!(word.as_str(), "base" | "interface" | "mixin")))
+        {
+            offset += 1;
+        }
+        offset > 0 && self.peek_at(offset) == Some(&TokenKind::Class)
     }
 
     /// `const Foo(…);` used as a statement rather than a declaration.
