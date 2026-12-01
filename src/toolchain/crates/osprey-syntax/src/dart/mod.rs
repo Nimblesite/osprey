@@ -32,8 +32,7 @@ pub(crate) fn parse(source: &str) -> Parsed {
 }
 
 pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]) -> Vec<Parsed> {
-    let mut parsed_files: Vec<Option<(ast::DartFile, Vec<token::Comment>)>> =
-        Vec::with_capacity(sources.len());
+    let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
         if let Some(position) = exceeds_nesting(source) {
@@ -43,10 +42,11 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
         }
         let lexed = lexer::lex(source);
         let mut errors = lexed.errors;
+        let plain_exports = plain_export_uris(&lexed.tokens);
         let parsed = parser::parse_tokens(lexed.tokens);
         errors.extend(parsed.errors);
         if errors.is_empty() {
-            parsed_files.push(Some((parsed.file, lexed.comments)));
+            parsed_files.push(Some((parsed.file, lexed.comments, plain_exports)));
             pre_errors.push(Vec::new());
         } else {
             parsed_files.push(None);
@@ -55,15 +55,23 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
     }
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
-        .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
+        .filter_map(|entry| entry.as_ref().map(|(f, c, _)| (f, c.as_slice())))
         .collect();
-    let index = hierarchy::ProjectIndex::build(&valid_files);
+    let libraries: Vec<_> = parsed_files
+        .iter()
+        .zip(sources)
+        .filter_map(|(file, (_, library))| {
+            file.as_ref()
+                .map(|(_, _, plain_exports)| (*library, plain_exports.as_slice()))
+        })
+        .collect();
+    let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
     let mut lowered: Vec<_> = parsed_files
         .into_iter()
         .zip(pre_errors)
         .zip(sources)
         .map(|((entry, mut errors), (_, library))| match entry {
-            Some((file, comments)) => {
+            Some((file, comments, _)) => {
                 let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
                 errors.extend(lowered.errors);
                 Parsed {
@@ -81,6 +89,25 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
         .collect();
     nullable::install_library_error_handlers(&mut lowered, sources);
     lowered
+}
+
+/// Only an export consisting of a URI and semicolon can safely import every name.
+fn plain_export_uris(tokens: &[token::Token]) -> Vec<String> {
+    use token::TokenKind;
+    tokens
+        .windows(3)
+        .filter_map(|window| match window {
+            [export, uri, semicolon]
+                if export.kind == TokenKind::Export && semicolon.kind == TokenKind::Semi =>
+            {
+                match &uri.kind {
+                    TokenKind::StrLit(path) => Some(path.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {

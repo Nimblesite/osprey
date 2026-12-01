@@ -396,3 +396,22 @@ void main() { print([firstOver([1, 3, 5], 2), firstOver([], 2), firstOver([1, 2]
 "),
     ])
 }
+
+#[test]
+fn unannotated_dart_barrels_resolve_export_cycles_and_diamonds() -> Result<(), String> {
+    load_and_check("dart_barrels", &[
+        ("osprey.toml", r#"[project]
+name = "barrels"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/api.dart", "lib/src/intermediate.dart", "lib/src/leaf.dart", "lib/src/filtered.dart"]
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/main.dart", "import 'api.dart';\nvoid main() { print(value()); }"),
+        ("lib/api.dart", "export 'src/intermediate.dart';\nexport 'src/leaf.dart';\nexport 'src/filtered.dart' hide value;"),
+        ("lib/src/intermediate.dart", "export '../api.dart';\nexport 'leaf.dart';"),
+        ("lib/src/leaf.dart", "String value() => 'upstream';"),
+        ("lib/src/filtered.dart", "String value() => 'hidden';"),
+    ])
+}

@@ -1,6 +1,7 @@
 //! Cross-file Dart class hierarchy, vtable, and Flutter widget subclass index
 //! ([FLAVOR-DART-SUBCLASS]).
 use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFn, DartParam, DartType};
+use super::library::DartLibrary;
 use super::lower::{param_is_nullable, pascal_case, superclass_name, CtorSig};
 use super::token::Comment;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,10 +52,13 @@ pub(super) struct ProjectIndex {
 
 impl ProjectIndex {
     /// Index all classes, constructors, inheritance chains, exports, and cycles across `files`.
-    pub(super) fn build(files: &[(&DartFile, &[Comment])]) -> Self {
+    pub(super) fn build(
+        files: &[(&DartFile, &[Comment])],
+        libraries: &[(Option<DartLibrary<'_>>, &[String])],
+    ) -> Self {
         let mut index = Self::default();
         index.collect_classes(files);
-        index.collect_exports(files);
+        index.collect_exports(files, libraries);
         index.collect_sealed_variants(files);
         index.collect_getters_and_statics();
         index.detect_cycles();
@@ -76,25 +80,57 @@ impl ProjectIndex {
         }
     }
 
-    fn collect_exports(&mut self, files: &[(&DartFile, &[Comment])]) {
-        for (file, comments) in files {
-            let Some((ns, module)) = file_header_ns_mod(comments) else {
+    fn collect_exports(
+        &mut self,
+        files: &[(&DartFile, &[Comment])],
+        libraries: &[(Option<DartLibrary<'_>>, &[String])],
+    ) {
+        for ((file, comments), (library, plain_exports)) in files.iter().zip(libraries) {
+            let explicit = file_header_ns_mod(comments);
+            let library = if explicit.is_some() { None } else { *library };
+            let Some((ns, module)) =
+                explicit.or_else(|| library.map(|lib| (lib.namespace(), "Library".to_owned())))
+            else {
                 continue;
             };
             for decl in &file.decls {
                 let DartDecl::Export { uri } = decl else {
                     continue;
                 };
-                if uri.starts_with("dart:") || uri.is_empty() {
+                if uri.starts_with("dart:") || !plain_exports.contains(uri) {
                     continue;
                 }
-                let target = resolve_export_uri(uri, &ns);
+                let target = if let Some(library) = library {
+                    match library.import(uri) {
+                        Ok(Some(target)) => (target, "Library".to_owned()),
+                        _ => continue,
+                    }
+                } else {
+                    resolve_export_uri(uri, &ns)
+                };
                 self.exports
                     .entry((ns.clone(), module.clone()))
                     .or_default()
                     .push(target);
             }
         }
+    }
+
+    pub(super) fn reexports(&self, module: (String, String)) -> Vec<(String, String)> {
+        let mut seen = BTreeSet::from([module.clone()]);
+        let mut pending = vec![module];
+        let mut found = Vec::new();
+        while let Some(owner) = pending.pop() {
+            if let Some(targets) = self.exports.get(&owner) {
+                for target in targets {
+                    if seen.insert(target.clone()) {
+                        found.push(target.clone());
+                        pending.push(target.clone());
+                    }
+                }
+            }
+        }
+        found
     }
 
     fn collect_sealed_variants(&mut self, files: &[(&DartFile, &[Comment])]) {

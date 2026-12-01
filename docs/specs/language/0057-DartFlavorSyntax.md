@@ -16,6 +16,10 @@ The extension is **`.dart`**, the CLI spelling is `--flavor dart`, and the sourc
 
 Because `.dart` is a common extension, project discovery is opt-in ([FLAVOR-PYTHON-SELECT], [FLAVOR-TS-SELECT]). An optional `[project].dart_sources` list in `osprey.toml` names Dart-flavor files as literal paths relative to the manifest inside a declared source root. Only listed files and a `.dart` entry explicitly named by the manifest are discovered. Each file resolves its own flavor, so a project may combine `.osp`, `.ospml`, `.py`, `.ts` and `.dart` files together.
 
+### Library re-exports — [FLAVOR-DART-REEXPORT]
+
+An unqualified import of an unannotated Dart library under `lib/` sees the public declarations of its unfiltered exports within the same package. The frontend follows transitive exports, normalizes relative paths and visits each library once. Export conditions and `show` or `hide` clauses remain open and do not introduce wildcard exports.
+
 ## Concrete syntax and parser — [FLAVOR-DART-CST]
 
 The compiler parses Dart 3 in process with a hand-written lexer and recursive-descent parser in `src/toolchain/crates/osprey-syntax/src/dart/` (zero extra third-party crates). Recursive descent is bounded by the shared `MAX_SYNTAX_DEPTH` (512); deeper nesting returns `syntax nesting limit exceeded` at the offending position without recursing past the limit. Positions are 1-based lines and 0-based byte columns.

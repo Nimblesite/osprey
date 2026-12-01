@@ -354,15 +354,12 @@ impl<'a> Lowerer<'a> {
             position: Some(pos),
         })];
         if alias.is_none() && show.is_empty() {
-            if let Some(exports) = self
-                .project
-                .and_then(|p| p.exports.get(&(namespace, mod_name)))
-            {
-                for (exp_ns, exp_mod) in exports {
+            if let Some(project) = self.project {
+                for (exp_ns, exp_mod) in project.reexports((namespace, mod_name)) {
                     out.push(Stmt::Import(ImportDecl {
                         target: ImportTarget {
-                            namespace: NamespaceName::Identifier(exp_ns.clone()),
-                            path: SymbolPath::single(exp_mod.clone()),
+                            namespace: NamespaceName::Identifier(exp_ns),
+                            path: SymbolPath::single(exp_mod),
                         },
                         alias: None,
                         selection: ImportSelection::Wildcard,
