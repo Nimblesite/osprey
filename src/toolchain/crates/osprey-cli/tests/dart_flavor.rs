@@ -396,3 +396,31 @@ void main() {
         "receiver\nrhs=2\noriginal=2\nrhs=3\noriginal=3\nread=original\ndone=original\noriginal\n",
     );
 }
+
+/// [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
+#[test]
+fn dart_unnamed_constructor_tear_off_creates_values_only_on_invocation() {
+    assert_flavored_output(
+        "dart_constructor_tear_off",
+        "dart",
+        r"
+class Meter {
+  final int value;
+  Meter(this.value);
+}
+
+void report(Meter Function(int) create) {
+  print('before');
+  print(create(7).value);
+  print(create(12).value);
+}
+
+void main() {
+  final create = Meter.new;
+  report(create);
+  print(Meter.new(19).value);
+}
+",
+        "before\n7\n12\n19\n",
+    );
+}

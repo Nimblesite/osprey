@@ -293,6 +293,13 @@ impl Parser {
                 return self.parse_null_aware(expr);
             }
             if self.eat(&TokenKind::Dot) {
+                if self.eat(&TokenKind::New) {
+                    expr = DartExpr::ConstructorTearOff {
+                        target: Box::new(expr),
+                        pos,
+                    };
+                    continue;
+                }
                 let field = self.expect_ident("member name");
                 expr = DartExpr::Field {
                     target: Box::new(expr),

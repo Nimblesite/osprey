@@ -201,6 +201,9 @@ impl Lowerer<'_> {
 
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         match expr {
+            DartExpr::ConstructorTearOff { target, pos } => {
+                self.lower_constructor_tear_off(target, *pos)
+            }
             DartExpr::DotShorthand { pos, .. } => {
                 self.unlowered("dot shorthand without a declared enum context", *pos)
             }
@@ -573,6 +576,65 @@ impl Lowerer<'_> {
             arguments: pos_args,
             named_arguments: named_args,
         }
+    }
+
+    /// [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF] Make a callable without constructing a value.
+    fn lower_constructor_tear_off(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let DartExpr::Ident(name) = target else {
+            return self.unlowered("prefixed constructor tear-offs", pos);
+        };
+        let Some(params) = self.constructor_tear_off_params(name) else {
+            return self.unlowered(
+                "constructor tear-offs with initializers or unsupported signatures",
+                pos,
+            );
+        };
+        let arguments: Vec<_> = params
+            .iter()
+            .map(|parameter| DartArg {
+                name: None,
+                value: DartExpr::Ident(parameter.name.clone()),
+            })
+            .collect();
+        let body = self.lower_call(target, &[], &arguments, pos);
+        Expr::Lambda {
+            parameters: params,
+            return_type: None,
+            body: Box::new(body),
+            position: Some(pos),
+        }
+    }
+
+    fn constructor_tear_off_params(&self, name: &str) -> Option<Vec<osprey_ast::Parameter>> {
+        let (_, class) = self.project?.classes.get(name)?;
+        let ctor = class
+            .constructors
+            .iter()
+            .find(|ctor| ctor.named.is_none())?;
+        if class.is_abstract
+            || class.superclass.is_some()
+            || !class.type_params.is_empty()
+            || ctor.has_initializers
+            || ctor.body.is_some()
+            || ctor.redirect.is_some()
+            || ctor
+                .params
+                .iter()
+                .any(|p| p.is_named || p.is_optional || !p.initializes_field)
+        {
+            return None;
+        }
+        Some(
+            ctor.params
+                .iter()
+                .enumerate()
+                .map(|(index, param)| osprey_ast::Parameter {
+                    name: format!("__dart#ctorArg{index}"),
+                    ty: param.ty.as_ref().map(|ty| self.lower_type(ty)),
+                    inline_constraint: false,
+                })
+                .collect(),
+        )
     }
 
     fn lower_ctor_call(

@@ -87,6 +87,7 @@ pub(super) struct DartCtor {
     pub(super) named: Option<String>,
     pub(super) params: Vec<DartParam>,
     pub(super) body: Option<DartFnBody>,
+    pub(super) has_initializers: bool,
     pub(super) redirect: Option<(DartType, Option<String>)>,
     pub(super) pos: Position,
 }
@@ -246,6 +247,10 @@ pub(super) struct DartArg {
 
 #[derive(Debug, Clone)]
 pub(super) enum DartExpr {
+    ConstructorTearOff {
+        target: Box<DartExpr>,
+        pos: Position,
+    },
     DotShorthand {
         member: String,
         pos: Position,

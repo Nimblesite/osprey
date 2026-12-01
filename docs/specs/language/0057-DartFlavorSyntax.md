@@ -70,6 +70,10 @@ An enum with payload-free cases can declare instance methods and getters after t
 
 A named factory can forward positional and named arguments to a supported constructor in the same or another library. The frontend checks argument shape and emits a typed function whose result uses the existing class representation. Optional arguments inherit scalar literal or implicit null defaults from the target. A public argument label can initialize a private field through the target's `this._field` formal. Nonliteral defaults, import-prefixed targets, redirect chains, and unnamed factories still produce diagnostics. [Dart redirecting factories](https://dart.dev/language/constructors#redirecting-factory-constructors) · [Dart private named parameters](https://dart.dev/language/constructors#private-named-parameters)
 
+### Unnamed constructor tear-offs — [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
+
+`Class.new` produces a callable that constructs a value only when invoked. This lowering supports explicit unnamed constructors whose parameters are required positional field formals on a non-generic class without a superclass. Constructor bodies, initializer lists, and other constructor signatures still produce diagnostics. [Dart constructor tear-offs](https://dart.dev/language/constructors#constructor-tear-offs)
+
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 
 `throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.

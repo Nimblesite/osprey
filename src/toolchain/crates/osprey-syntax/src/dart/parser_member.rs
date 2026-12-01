@@ -94,7 +94,8 @@ impl Parser {
             None
         };
         let params = self.parse_params();
-        if self.eat(&TokenKind::Colon) {
+        let has_initializers = self.eat(&TokenKind::Colon);
+        if has_initializers {
             self.skip_initializer_list();
         }
         let body = self.parse_optional_fn_body();
@@ -102,6 +103,7 @@ impl Parser {
             named,
             params,
             body,
+            has_initializers,
             redirect: None,
             pos,
         });
@@ -128,6 +130,7 @@ impl Parser {
             named,
             params,
             body,
+            has_initializers: false,
             redirect,
             pos,
         });

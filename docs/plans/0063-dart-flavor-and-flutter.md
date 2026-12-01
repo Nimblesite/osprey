@@ -127,6 +127,8 @@ Run `make -C src/osprey/packages flutter-upstream-suites SUITE=material/divider_
 
 Setter cascades in local initializers match stock Dart's receiver, right-hand side, setter, getter, and method evaluation order under GC and ARC. The tested ARC run exits with zero live objects ([FLAVOR-DART-CASCADE-ASSIGN]). The nested expression-block lowering crashed on the same ARC case, so the frontend rejects setter cascades outside local initializers.
 
+The frontend recognizes unnamed constructor tear-offs and invokes supported constructors through the existing call lowering. The GC and ARC regression matches stock Dart for a callback invoked repeatedly and for immediate invocation. Flutter's `_LerpedCurve.new` now reaches a diagnostic for its constructor initializer list in `animation_style.dart:92` ([FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]).
+
 The unchanged 17-file Bookstore application graph reaches unsupported runtime type tests in `lib/src/auth.dart:31`, superclass member access in `lib/src/screens/books.dart:29`, and field assignment in `books.dart:38` on the same worktree.
 
 Flutter Test's direct-run reporter supplies the suite result. The runner requires a successful process exit, a positive completed case count, and zero failed or skipped cases on each backend. The pinned Divider suite's stock Flutter report ends with 14 passes. The original `AnimationStatus` declaration now runs under GC and ARC, and all 16 combinations of enum case and getter match stock Dart ([FLAVOR-DART-ENUM-MEMBERS], [FLAVOR-DART-SWITCH-OR]).
