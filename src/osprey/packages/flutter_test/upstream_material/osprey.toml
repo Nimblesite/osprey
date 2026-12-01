@@ -1,0 +1,9 @@
+[project]
+name = "flutter-upstream-material"
+source_roots = [".", "../src", "../../flutter/src"]
+dart_sources = ["../../flutter/src/foundation.dart", "../../flutter/src/painting.dart", "../../flutter/src/widgets.dart", "../../flutter/src/rendering.dart", "../../flutter/src/material.dart", "../src/finders.dart", "../src/matchers.dart", "../src/test_harness.dart", "../src/flutter_test.dart", "divider_test.dart"]
+default_namespace = "flutter_upstream_material"
+entry = "divider_test.dart"
+
+[modules]
+allow_wildcard_imports = true

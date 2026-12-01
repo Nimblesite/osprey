@@ -10,7 +10,10 @@ import 'package:flutter/widgets.dart';
 /// `packages/flutter_test/lib/src/finders.dart`.
 
 /// A query over the laid-out Flutter element/render tree.
-sealed class Finder {}
+sealed class Finder {
+  Finder get first => FindFirst(finder: this);
+  Finder get last => FindLast(finder: this);
+}
 
 class FindText extends Finder {
   final String text;
@@ -90,8 +93,6 @@ class CommonFinders {
   Finder widgetWithIcon(String widgetType, IconData icon) =>
       FindAncestor(of: FindByIcon(icon: icon), matching: FindByKind(kind: widgetType));
   Finder at(Finder finder, int index) => FindAtIndex(finder: finder, index: index);
-  Finder first(Finder finder) => FindFirst(finder: finder);
-  Finder last(Finder finder) => FindLast(finder: finder);
 }
 
 /// Top-level `find` instance, matching Flutter's `const CommonFinders find`.

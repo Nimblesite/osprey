@@ -499,6 +499,21 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if name == "expect" && args.len() == 2 {
+                if let (Some(actual), Some(matcher)) = (args.first(), args.get(1)) {
+                    let target_fn = match (&actual.value, &matcher.value) {
+                        (DartExpr::Lambda { .. }, _) => "expectNoThrow",
+                        (_, DartExpr::Cascade { .. }) => "expectPaint",
+                        _ => "expectEquals",
+                    };
+                    let (pos_args, named_args) = self.lower_args(args);
+                    return Expr::Call {
+                        function: Box::new(Expr::Identifier(target_fn.to_owned())),
+                        arguments: pos_args,
+                        named_arguments: named_args,
+                    };
+                }
+            }
             if name == "setState" {
                 if let Some(expr) = self.lower_set_state(args, pos) {
                     return expr;

@@ -156,13 +156,26 @@ RenderNode _layoutPadding(Widget w, EdgeInsets padding, Widget? child, BuildCont
   );
 }
 
+double _clampRange(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
+
 RenderNode _layoutSizedBox(Widget w, double? width, double? height, Widget? child, BuildContext ctx, BoxConstraints constraints) {
-  final box = BoxConstraints(
-    minWidth: width ?? constraints.minWidth,
-    maxWidth: width ?? constraints.maxWidth,
-    minHeight: height ?? constraints.minHeight,
-    maxHeight: height ?? constraints.maxHeight,
-  );
+  final minW = switch (width) {
+    Success(value: final v) => _clampRange(v, constraints.minWidth, constraints.maxWidth),
+    Error(message: _) => constraints.minWidth,
+  };
+  final maxW = switch (width) {
+    Success(value: final v) => _clampRange(v, constraints.minWidth, constraints.maxWidth),
+    Error(message: _) => constraints.maxWidth,
+  };
+  final minH = switch (height) {
+    Success(value: final v) => _clampRange(v, constraints.minHeight, constraints.maxHeight),
+    Error(message: _) => constraints.minHeight,
+  };
+  final maxH = switch (height) {
+    Success(value: final v) => _clampRange(v, constraints.minHeight, constraints.maxHeight),
+    Error(message: _) => constraints.maxHeight,
+  };
+  final box = BoxConstraints(minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH);
   return switch (child) {
     Success(value: final c) => _wrapSized(w, layoutWidget(c, ctx, box), constraints),
     Error(message: _) => RenderNode(
