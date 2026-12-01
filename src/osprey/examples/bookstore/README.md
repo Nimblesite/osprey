@@ -4,4 +4,6 @@ The Dart application in `lib/` and the library test come verbatim from Flutter's
 
 Run `flutter test` in this directory for the reference implementation. The navigation test signs in, opens a book and its author, returns through the nested routes, opens and cancels a settings dialog, then signs out. Osprey acceptance requires this same application and journey on both mobile targets. See [plan 0063](../../../../docs/plans/0063-dart-flavor-and-flutter.md).
 
+Run `make -C src/osprey/packages bookstore-source FLUTTER_SAMPLES=/path/to/flutter/samples` from the repository root to verify that every file in `lib/` and the upstream library test match the pinned Git blobs.
+
 Run `make -C src/osprey/packages bookstore-mobile-reference DEVICE=<device-id>` against a booted Android or iOS device from `flutter devices`. The target stages the unchanged Dart sources in a temporary mobile project and runs the journey through Bookstore's own `main()` using the device's screen size. It passed on the Pixel 7 API 34 emulator with Impeller OpenGLES and on the iOS 27 simulator using stock Flutter 3.47.4.

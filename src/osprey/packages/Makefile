@@ -74,6 +74,21 @@ flutter-test-source:
 	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
 	done
 
+FLUTTER_SAMPLES ?= target/flutter-hello/flutter-samples
+BOOKSTORE_REVISION := 0bb92c1cb5da8fb3eeb379ec1e38fd6202e190c4
+
+## bookstore-source: Compare Bookstore application sources with the pinned flutter/samples clone.
+.PHONY: bookstore-source
+bookstore-source:
+	@set -eu; app=src/osprey/examples/bookstore; upstream=navigation_and_routing; \
+	expected=$$(git -C "$(FLUTTER_SAMPLES)" ls-tree -r --name-only "$(BOOKSTORE_REVISION):$$upstream" lib); \
+	actual=$$(cd "$$app" && find lib -type f | LC_ALL=C sort); \
+	test -n "$$expected" && test "$$expected" = "$$actual" || { echo 'Bookstore source inventory differs' >&2; exit 1; }; \
+	for rel in $$expected test/library_test.dart; do \
+	  blob=$$(git -C "$(FLUTTER_SAMPLES)" rev-parse --verify "$(BOOKSTORE_REVISION):$$upstream/$$rel"); \
+	  test "$$(git hash-object --no-filters "$$app/$$rel")" = "$$blob" || { echo "Bookstore source differs: $$rel" >&2; exit 1; }; \
+	done
+
 ## bookstore-mobile-reference: Run the original Bookstore navigation journey on a stock Flutter device (DEVICE=<id>).
 .PHONY: bookstore-mobile-reference
 bookstore-mobile-reference:
