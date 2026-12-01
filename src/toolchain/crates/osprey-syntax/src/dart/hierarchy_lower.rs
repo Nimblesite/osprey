@@ -37,11 +37,12 @@ impl Lowerer<'_> {
                 let _ = by_name.insert(def_name.clone(), self.lower_expr(def_expr));
             }
         }
-        let ordered: Vec<Expr> = ctor
+        let mut ordered: Vec<Expr> = ctor
             .param_order
             .iter()
             .filter_map(|p| by_name.remove(p))
             .collect();
+        ordered.extend(self.receiver_witness_arguments(name, type_args, pos));
         let function = Expr::Identifier(ctor.fn_name);
         let function = if ctor.generic_vtable && !type_args.is_empty() {
             Expr::TypeApply {
@@ -120,7 +121,8 @@ impl Lowerer<'_> {
         root: &str,
         index: &ProjectIndex,
     ) -> Vec<Stmt> {
-        let fields = index.inherited_fields(&class.name);
+        let mut fields = index.inherited_fields(&class.name);
+        fields.extend(index.receiver_witness_fields(class));
         let methods = index.inherited_methods(&class.name);
         let type_params = lower_type_params(&class.type_params);
         let class_type = super::generic_hierarchy::declared_instance(class);
@@ -146,7 +148,16 @@ impl Lowerer<'_> {
             fields_record_stmt(&receiver.name, &fields, &type_params, class.pos),
         ];
         let previous = self.vtable_receiver_type.replace(class_type);
+        let scope = self.type_scope.len();
+        self.type_scope.extend(
+            index
+                .instantiated_ancestors(&class.name)
+                .into_iter()
+                .filter(|(ancestor, _)| ancestor.name != class.name)
+                .flat_map(|(ancestor, _)| ancestor.type_params.iter().cloned()),
+        );
         self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, &mut out);
+        self.type_scope.truncate(scope);
         self.vtable_receiver_type = previous;
         if let Some(vbase) = index.vtable_bases.get(root) {
             let signatures: Vec<_> = vbase

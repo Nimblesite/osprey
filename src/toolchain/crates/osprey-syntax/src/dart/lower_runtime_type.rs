@@ -13,6 +13,17 @@ impl ProjectIndex {
         receiver: &DartType,
         expected: &DartType,
     ) -> Option<bool> {
+        let (view, closed) = self.specialized_receiver_view(receiver, expected)?;
+        closed
+            .then(|| closed_subtype(self, &view, expected))
+            .flatten()
+    }
+
+    pub(super) fn specialized_receiver_view(
+        &self,
+        receiver: &DartType,
+        expected: &DartType,
+    ) -> Option<(DartType, bool)> {
         let DartType::Named {
             name: receiver_name,
             ..
@@ -35,10 +46,8 @@ impl ProjectIndex {
             })
             .collect();
         let view = self.instantiated_supertype(receiver, target)?;
-        if !closed_avoiding(self, expected, &shadowed) || !closed_avoiding(self, &view, &shadowed) {
-            return None;
-        }
-        closed_subtype(self, &view, expected)
+        let closed = closed_avoiding(self, &view, &shadowed);
+        closed_avoiding(self, expected, &shadowed).then_some((view, closed))
     }
 
     pub(super) fn nominal_runtime_members(&self, expected: &DartType) -> Option<Vec<String>> {
@@ -69,11 +78,11 @@ impl ProjectIndex {
     }
 }
 
-fn is_closed(index: &ProjectIndex, ty: &DartType) -> bool {
+pub(super) fn is_closed(index: &ProjectIndex, ty: &DartType) -> bool {
     closed_avoiding(index, ty, &[])
 }
 
-fn closed_avoiding(index: &ProjectIndex, ty: &DartType, shadowed: &[&String]) -> bool {
+pub(super) fn closed_avoiding(index: &ProjectIndex, ty: &DartType, shadowed: &[&String]) -> bool {
     match ty {
         DartType::Named { name, args, .. } => {
             !shadowed.contains(&name)
@@ -98,7 +107,11 @@ fn type_arity(index: &ProjectIndex, name: &str) -> Option<usize> {
     }
 }
 
-fn closed_subtype(index: &ProjectIndex, actual: &DartType, expected: &DartType) -> Option<bool> {
+pub(super) fn closed_subtype(
+    index: &ProjectIndex,
+    actual: &DartType,
+    expected: &DartType,
+) -> Option<bool> {
     if named(actual, "Never") || named(expected, "dynamic") || named(expected, "void") {
         return Some(true);
     }

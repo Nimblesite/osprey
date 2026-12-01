@@ -39,6 +39,7 @@ pub(super) struct ProjectIndex {
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) vtable_bases: BTreeMap<String, VtableBase>,
     pub(super) subclass_ctors: BTreeMap<String, SubclassCtor>,
+    pub(super) receiver_witnesses: BTreeMap<String, Vec<(String, DartType)>>,
     pub(super) stateless_fields: Option<Vec<String>>,
     pub(super) cycles: BTreeSet<String>,
     pub(super) exports: Barrels,
@@ -77,6 +78,7 @@ impl ProjectIndex {
         index.collect_vtable_bases();
         index.exclude_open_runtime_types();
         index.collect_ctors();
+        index.collect_receiver_witnesses();
         index
     }
 

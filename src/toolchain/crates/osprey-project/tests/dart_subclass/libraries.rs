@@ -347,6 +347,11 @@ class TextReader extends Reader<String> {
   TextReader({required super.raw});
   String read() => raw;
 }
+
+class Reified<U> extends Reader<U> {
+  Reified({required super.raw});
+  U read() => raw;
+}
 ",
             ),
             (
@@ -369,6 +374,12 @@ void main() {
   final Reader<String> word = TextReader(raw: 'word');
   print('${decimal.acceptsDouble()} ${decimal.rejectsText()} ${decimal.acceptsNumber()}');
   print('${word.acceptsDouble()} ${word.rejectsText()} ${word.acceptsNumber()}');
+  final Reified<double> genericDecimal = Reified<double>(raw: 3.5);
+  final Reified<int> genericInteger = Reified(raw: 8);
+  final Reified<String> genericText = Reified<String>(raw: 'text');
+  print('${genericDecimal.acceptsDouble()} ${genericDecimal.rejectsText()} ${genericDecimal.acceptsNumber()}');
+  print('${genericInteger.acceptsDouble()} ${genericInteger.rejectsText()} ${genericInteger.acceptsNumber()}');
+  print('${genericText.acceptsDouble()} ${genericText.rejectsText()} ${genericText.acceptsNumber()}');
 }
 ",
             ),

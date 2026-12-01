@@ -204,6 +204,20 @@ impl Lowerer<'_> {
             }) {
                 return Expr::Bool(matches ^ (op == "is!"));
             }
+            if let Some(test) = self
+                .vtable_receiver_type
+                .as_ref()
+                .and_then(|receiver| self.receiver_witness_test(receiver, ty))
+            {
+                return if op == "is!" {
+                    Expr::Unary {
+                        op: "!".to_owned(),
+                        operand: Box::new(test),
+                    }
+                } else {
+                    test
+                };
+            }
         }
         let value = self.lower_expr(expr);
         if let Some(members) = self

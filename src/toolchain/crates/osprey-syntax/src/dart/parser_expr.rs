@@ -174,6 +174,11 @@ impl Parser {
                 self.bump();
                 let negated = self.eat(&TokenKind::Bang);
                 let ty = self.parse_test_type();
+                if matches!(&left, DartExpr::Ident(name) if name == "this") {
+                    if let Some(tests) = &mut self.receiver_tests {
+                        tests.push(ty.clone());
+                    }
+                }
                 left = DartExpr::Is {
                     expr: Box::new(left),
                     ty,

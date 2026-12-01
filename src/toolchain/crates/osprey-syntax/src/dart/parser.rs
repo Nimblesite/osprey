@@ -26,6 +26,7 @@ pub(super) struct Parser {
     pub(super) idx: usize,
     pub(super) depth: usize,
     pub(super) errors: Vec<SyntaxError>,
+    pub(super) receiver_tests: Option<Vec<DartType>>,
 }
 
 impl Parser {
@@ -35,6 +36,7 @@ impl Parser {
             idx: 0,
             depth: 0,
             errors: Vec::new(),
+            receiver_tests: None,
         }
     }
 
@@ -360,6 +362,7 @@ impl Parser {
                 params,
                 return_type,
                 body: self.parse_optional_fn_body(),
+                receiver_tests: Vec::new(),
                 pos,
                 start,
             });

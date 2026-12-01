@@ -109,6 +109,7 @@ pub(super) struct DartFn {
     pub(super) params: Vec<DartParam>,
     pub(super) return_type: Option<DartType>,
     pub(super) body: Option<DartFnBody>,
+    pub(super) receiver_tests: Vec<DartType>,
     pub(super) pos: Position,
     pub(super) start: usize,
 }

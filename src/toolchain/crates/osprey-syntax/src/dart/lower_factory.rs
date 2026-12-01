@@ -55,6 +55,7 @@ fn redirecting_factory(
         params,
         return_type: Some(named_type(&class.name, type_args, ctor)),
         body: Some(DartFnBody::Expr(body)),
+        receiver_tests: Vec::new(),
         pos: ctor.pos,
         start: 0,
     })

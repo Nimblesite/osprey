@@ -172,6 +172,7 @@ impl Parser {
             .parse_operator_name()
             .unwrap_or_else(|| self.expect_ident("member name"));
         if is_getter {
+            let (body, receiver_tests) = self.parse_member_body();
             members.methods.push(DartFn {
                 is_static,
                 is_getter: true,
@@ -180,7 +181,8 @@ impl Parser {
                 type_params: Vec::new(),
                 params: Vec::new(),
                 return_type,
-                body: self.parse_optional_fn_body(),
+                body,
+                receiver_tests,
                 pos,
                 start,
             });
@@ -189,7 +191,7 @@ impl Parser {
         if matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
             let type_params = self.parse_type_params();
             let params = self.parse_params();
-            let body = self.parse_optional_fn_body();
+            let (body, receiver_tests) = self.parse_member_body();
             members.methods.push(DartFn {
                 is_static,
                 is_getter: false,
@@ -203,6 +205,7 @@ impl Parser {
                 params,
                 return_type,
                 body,
+                receiver_tests,
                 pos,
                 start,
             });
@@ -214,6 +217,12 @@ impl Parser {
             Some(name),
             &mut members.fields,
         );
+    }
+
+    fn parse_member_body(&mut self) -> (Option<super::ast::DartFnBody>, Vec<DartType>) {
+        self.receiver_tests = Some(Vec::new());
+        let body = self.parse_optional_fn_body();
+        (body, self.receiver_tests.take().unwrap_or_default())
     }
 
     /// `name = init, name = init;` fields of one declared type; `first` is a

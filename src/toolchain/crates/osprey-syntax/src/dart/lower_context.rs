@@ -54,6 +54,9 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_typed_value(&mut self, value: &DartExpr, ty: Option<&DartType>) -> Expr {
+        if let Some(expr) = ty.and_then(|ty| self.contextual_witness_constructor(value, ty)) {
+            return expr;
+        }
         if let (DartExpr::DotShorthand { member, .. }, Some(DartType::Named { name, .. })) =
             (value, ty)
         {

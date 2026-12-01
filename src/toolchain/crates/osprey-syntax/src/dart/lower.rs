@@ -53,6 +53,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
     pub(super) vtable_receiver_type: Option<DartType>,
+    pub(super) type_scope: Vec<String>,
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
     pub(super) synth_seq: u32,
@@ -80,6 +81,7 @@ impl<'a> Lowerer<'a> {
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
             vtable_receiver_type: None,
+            type_scope: Vec::new(),
             bindings: BTreeMap::new(),
             state_effect: None,
             synth_seq: 0,
@@ -139,12 +141,14 @@ impl<'a> Lowerer<'a> {
                     let _ = self.unlowered("mixin declarations", class.pos);
                 }
                 DartDecl::Class(class) => {
+                    let scope = self.type_scope.len();
+                    self.type_scope.extend(class.type_params.iter().cloned());
                     statements.extend(self.lower_redirecting_factories(class));
                     statements.extend(self.lower_initialized_constructor(class));
-                    if self.is_sealed_subclass(class) {
-                        continue;
+                    if !self.is_sealed_subclass(class) {
+                        statements.extend(self.lower_class(class, idx, file));
                     }
-                    statements.extend(self.lower_class(class, idx, file));
+                    self.type_scope.truncate(scope);
                 }
                 DartDecl::Function(func) => {
                     if let Some(stmt) = self.lower_function(func, None) {
@@ -661,7 +665,10 @@ impl<'a> Lowerer<'a> {
         let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
         let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
         let previous = self.install_parameter_types(&func.params);
+        let scope = self.type_scope.len();
+        self.type_scope.extend(func.type_params.iter().cloned());
         let lowered_body = self.lower_fn_body(body, nullable);
+        self.type_scope.truncate(scope);
         self.bindings = previous;
         let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
         Some(Stmt::Function {
