@@ -79,6 +79,7 @@ Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey
 - `e ?? fallback` is `e` when present, else `fallback`; `e == null` and `e != null` (either operand order) test presence.
 - `e?.m…` evaluates the whole selector chain after `?.` on the present value and is `null` otherwise; a chain that is already `T?` (`a?.b?.c`, a nullable field) stays `T?`, never `T??`.
 - `c ? x : null` (and `c ? null : x`) is `T?`: the non-`null` branch is lifted.
+- `e!` ([FLAVOR-DART-NULL-CHECK]) is `e`'s value; on `null` it performs the `control` operation `DartError.raise` that no handler resumes, so nothing after it runs. The generated `main` handles it by printing Dart's `Unhandled exception:` report and ending the program. This is a desugaring in the Dart frontend only.
 - A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
 
 Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.

@@ -238,3 +238,46 @@ void main() {
         "Hello Flutter (1)\n",
     );
 }
+
+/// `e!` yields the value of a non-null `e` at any type, including inside a
+/// generic function; on `null` it raises Dart's uncaught null-check error,
+/// which `main` reports and stops at, never running the rest of the program
+/// ([FLAVOR-DART-NULL-CHECK]).
+#[test]
+fn null_check_yields_the_value_or_stops_with_dart_uncaught_error() {
+    assert_flavored_output(
+        "dart_null_check",
+        "dart",
+        r"
+class Author {
+  final String name;
+  const Author(this.name);
+}
+
+class Book {
+  final String title;
+  final Author? author;
+  const Book(this.title, {this.author});
+}
+
+String titleOf(Book? book) => book!.title;
+String authorOf(Book book) => book.author!.name;
+T first<T>(T? value) => value!;
+
+void main() {
+  final Book? dune = Book('Dune', author: Author('Herbert'));
+  print(titleOf(dune));
+  print(authorOf(dune!));
+  print(first('generic'));
+  print('${first(7)}');
+  final String? present = 'local';
+  print(present!);
+  final Book? missing = null;
+  print('before');
+  print(titleOf(missing));
+  print('after');
+}
+",
+        "Dune\nHerbert\ngeneric\n7\nlocal\nbefore\nUnhandled exception:\nNull check operator used on a null value\n",
+    );
+}

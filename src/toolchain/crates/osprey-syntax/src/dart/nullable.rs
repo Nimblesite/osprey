@@ -104,3 +104,73 @@ pub(super) fn null_branches(then_expr: &DartExpr, else_expr: &DartExpr) -> (bool
         _ => (false, false),
     }
 }
+
+/// The generated function an `e!` on `null` calls: it raises Dart's uncaught
+/// error through a `control` operation no handler resumes, so no path through
+/// it returns and it stands in for any type.
+const NULL_CHECK_FN: &str = "__dartNullCheckFailed";
+
+/// The name Dart's own `main` takes when the generated `main` wraps it.
+const DART_MAIN: &str = "__dartMain";
+
+/// Dart's message for `e!` on `null`.
+const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
+
+/// `value!`: the present value, else Dart's uncaught null-check error.
+pub(super) fn null_check(value: Expr) -> Expr {
+    let binder = "__nullChecked";
+    let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
+        pattern: Pattern::Constructor {
+            name: name.to_owned(),
+            fields,
+            sub_patterns: Vec::new(),
+        },
+        body,
+    };
+    let failed = Expr::Call {
+        function: Box::new(Expr::Identifier(NULL_CHECK_FN.to_owned())),
+        arguments: vec![Expr::Str(NULL_CHECK_MESSAGE.to_owned())],
+        named_arguments: Vec::new(),
+    };
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            arm(
+                "Success",
+                vec![binder.to_owned()],
+                Expr::Identifier(binder.to_owned()),
+            ),
+            arm("Error", Vec::new(), failed),
+        ],
+    }
+}
+
+/// Declares the uncaught-error effect and [`NULL_CHECK_FN`], and wraps Dart's
+/// `main` so an uncaught error prints Dart's report and ends the program.
+pub(super) fn install_null_check(statements: &mut Vec<Stmt>) {
+    let mut has_main = false;
+    for stmt in statements.iter_mut() {
+        if let Stmt::Function { name, .. } = stmt {
+            if name == "main" {
+                DART_MAIN.clone_into(name);
+                has_main = true;
+            }
+        }
+    }
+    let main = if has_main {
+        format!(
+            "fn main() = {{\n    handle DartError {{\n        \
+             raise message => print(\"Unhandled exception:\\n${{message}}\")\n    }}\n    \
+             {DART_MAIN}()\n}}\n"
+        )
+    } else {
+        String::new()
+    };
+    let source = format!(
+        "effect DartError {{\n    control raise: fn(string) -> Unit\n}}\n\
+         fn {NULL_CHECK_FN}<T>(message: string) -> T !DartError = {{\n    \
+         perform DartError.raise(message)\n    {NULL_CHECK_FN}(message)\n}}\n{main}"
+    );
+    let declarations = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    let _ = statements.splice(0..0, declarations.program.statements);
+}
