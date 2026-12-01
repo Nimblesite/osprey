@@ -123,6 +123,8 @@ The unchanged 17-file Bookstore application graph reaches unsupported runtime ty
 
 Flutter Test's direct-run reporter supplies the suite result. The runner requires a successful process exit, a positive completed case count, and zero failed or skipped cases on each backend. The pinned Divider suite's stock Flutter report ends with 14 passes. Flutter's enhanced enum bodies also require logical-or switch patterns. The Dart frontend now lowers those patterns ([FLAVOR-DART-SWITCH-OR]).
 
+The runner takes tests and helpers directly from the pinned Flutter Git tree. With no `SUITE` filter it discovers all 195 Material and 393 widget suites, including nested suites. Relative source collection succeeded for all 588 suites. Divider and the nested Material Cupertino theme suite both reached the Flutter library diagnostics under GC and ARC.
+
 - [x] Run the original `widgets/center_test.dart` through the current Osprey Flutter implementation. Both cases passed under GC and ARC at `e0d680e7f`. Replacing the found render node's reported size with 1 × 1 in a temporary harness copy caused the original zero-area assertion to fail under both backends. This run uses the Osprey `src/` framework and harness and the built-in value assertion. Compilation and execution against the verbatim Flutter `lib/` packages remain open.
 - [ ] Compile the pinned Flutter and Flutter Test `lib/` trees. A `--check` of each complete source inventory with the Dec 2 compiler reported diagnostics in 616 of 695 Flutter files and 34 of 41 Flutter Test files. The run used separate manifests for each library and stopped at frontend diagnostics before dependency linking. `make -C src/osprey/packages flutter-library-source` verifies the complete Dart source inventory and blob contents.
 

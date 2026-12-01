@@ -4,14 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 compiler=${1:?Pass the Osprey executable}
 suite=${2:-}
+upstream=${3:?Pass the Flutter clone}
+revision=${4:?Pass the pinned Flutter revision}
+if [[ "$compiler" != /* ]]; then compiler="$PWD/$compiler"; fi
 timeout_command=$(command -v timeout || command -v gtimeout)
 suite_timeout=${FLUTTER_SUITE_TIMEOUT:-90}
 packages=src/osprey/packages
-tests=$packages/flutter_test/tests
 mkdir -p target
 project=$(mktemp -d "$PWD/target/flutter-upstream-suites.XXXXXXXX")
 trap 'rm -rf "$project"' EXIT
-mkdir -p "$project/.dart_tool" "$project/flutter" "$project/flutter_test" "$project/lib"
+tests=$project/lib
+mkdir -p "$project/.dart_tool" "$project/flutter" "$project/flutter_test" "$tests"
 cp -R "$packages/flutter/lib" "$project/flutter/"
 cp -R "$packages/flutter_test/lib" "$project/flutter_test/"
 cat > "$project/.dart_tool/package_config.json" <<'EOF'
@@ -24,22 +27,28 @@ cat > "$project/.dart_tool/package_config.json" <<'EOF'
   ]
 }
 EOF
-cp -R "$tests/material" "$tests/widgets" "$project/lib/"
+git -C "$upstream" archive "$revision:packages/flutter/test" | tar -x -C "$tests"
 
 if [[ -n "$suite" ]]; then
     case "$suite" in material/*_test.dart|widgets/*_test.dart) ;; *) exit 2 ;; esac
-    [[ -f "$tests/$suite" && $(dirname "$suite") =~ ^(material|widgets)$ ]] || exit 2
+    [[ -f "$tests/$suite" && "/$suite/" != *"/../"* && "/$suite/" != *"/./"* ]] || exit 2
     suites=("$tests/$suite")
 else
-    suites=("$tests"/material/*_test.dart "$tests"/widgets/*_test.dart)
+    inventory=$(find "$tests/material" "$tests/widgets" -type f -name '*_test.dart' | LC_ALL=C sort)
+    [[ -n "$inventory" ]] || exit 2
+    suites=()
+    while IFS= read -r path; do suites+=("$path"); done <<< "$inventory"
 fi
 
 cd "$project"
-if [[ "$compiler" != /* ]]; then compiler="$OLDPWD/$compiler"; fi
 
 collect_relative_sources() {
     local path=$1 uri folder
     case "$visited" in *"|$path|"*) return ;; esac
+    if [[ ! -f "$path" ]]; then
+        printf 'Missing relative Dart source: %s\n' "$path" >&2
+        return 1
+    fi
     visited+="|$path|"
     printf '%s\n' "$path"
     while IFS= read -r uri; do

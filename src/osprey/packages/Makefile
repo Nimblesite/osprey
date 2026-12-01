@@ -113,10 +113,10 @@ bookstore-source:
 bookstore-mobile-reference:
 	bash scripts/mobile/test-bookstore-reference.sh "$(DEVICE)"
 
-## flutter-upstream-suites: Run each original upstream widget suite under GC and ARC (SUITE=material/divider_test.dart).
+## flutter-upstream-suites: Run the pinned Flutter Material and widget suites under GC and ARC (SUITE=material/divider_test.dart).
 .PHONY: flutter-upstream-suites
-flutter-upstream-suites: build
-	bash scripts/tests/flutter-upstream-suites.sh "$(BIN)" "$(SUITE)"
+flutter-upstream-suites: build flutter-library-source
+	bash scripts/tests/flutter-upstream-suites.sh "$(BIN)" "$(SUITE)" "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
 
 ## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test
 ##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
