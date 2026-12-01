@@ -60,4 +60,13 @@ express-bench:
 express-oracle:
 	cd $(ROOT)/src/osprey/packages/express/oracle && npm ci --no-audit --no-fund && node record.mjs
 
+## flutter-test: Run the Dart-flavor @osprey/flutter and @osprey/flutter_test
+##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
+.PHONY: flutter-test
+flutter-test: build
+	$(BIN) src/osprey/packages/flutter/tests --run
+	$(BIN) src/osprey/packages/flutter/tests --memory=arc --run
+	$(BIN) src/osprey/packages/flutter_test/tests --run
+	$(BIN) src/osprey/packages/flutter_test/tests --memory=arc --run
+
 endif

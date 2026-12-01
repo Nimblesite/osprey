@@ -301,8 +301,12 @@ impl Parser {
                 self.bump();
                 DartExpr::Null
             }
-            TokenKind::StrLit(s) => {
+            TokenKind::StrLit(mut s) => {
                 self.bump();
+                while let TokenKind::StrLit(next) = self.peek().clone() {
+                    self.bump();
+                    s.push_str(&next);
+                }
                 DartExpr::Str(s)
             }
             TokenKind::Interpolated(parts) => {

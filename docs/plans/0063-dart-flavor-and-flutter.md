@@ -38,3 +38,12 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 ## Headless iOS Simulator Runs (CI & Automated E2E Note)
 
 `xcrun simctl boot` + `simctl install` + `simctl launch` + `simctl io <udid> screenshot` run the full ARM64 iOS Simulator (`OspreyViewHostIOS` + Dart-flavor Flutter app) completely **headless** with no GUI (`DeviceHub.app` / `Simulator.app`) required. Pass `OSPREY_IOS_HEADLESS=1 make flutter-ios` to skip opening the simulator GUI — ideal for automated visual-regression goldens and headless CI/E2E runs on macOS runners.
+
+## Phase 5: `flutter_test` Port, Basic Widget Tests & Example Apps
+
+- [x] `[FLAVOR-DART-FLUTTER-TEST-FINDERS]` Port `src/osprey/packages/flutter_test/src/finders.dart`
+- [x] `[FLAVOR-DART-FLUTTER-TEST-MATCHERS]` Port `src/osprey/packages/flutter_test/src/matchers.dart`
+- [x] `[FLAVOR-DART-FLUTTER-TEST-TESTER]` Port `src/osprey/packages/flutter_test/src/widget_tester.dart`
+- [x] `[FLAVOR-DART-FLUTTER-TEST-WIDGETS]` Port 12 widget & E2E test suites (`text`, `padding`, `center`, `sized_box`, `container`, `flex`, `icon`, `material_app`, `finders_and_matchers`, `painting_and_constraints`, `canvas_and_hittest`, `apps_e2e`) — 177 tests passing under GC & ARC
+- [x] Port 3 additional basic Flutter apps (`flutter_todo`, `flutter_calculator`, `flutter_stopwatch`) alongside `flutter_counter`
+- [x] Add `make flutter-test`, verify clippy & tests, and commit cleanly
