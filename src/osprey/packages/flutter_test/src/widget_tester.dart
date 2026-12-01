@@ -8,54 +8,122 @@ import 'package:flutter/widgets.dart';
 import 'finders.dart';
 import 'matchers.dart';
 
-/// An immutable, fully laid-out Flutter widget test session.
-class WidgetTester<S, A> {
-  final FlutterSession<S, A> session;
-  const WidgetTester(this.session);
+/// Verbatim Flutter `WidgetTester` backed by `@osprey/flutter`'s `MountedApp`
+/// and `RenderNode` (1 node per element carrying `Widget`), mirroring
+/// `packages/flutter_test/lib/src/widget_tester.dart`.
+
+/// Alias matching Flutter's `RenderBox` in widget tests.
+typedef RenderBox = RenderNode;
+
+/// An immutable, laid-out Flutter widget test session with verbatim
+/// `WidgetTester` instance methods (`tester.pumpWidget`, `tester.widget`,
+/// `tester.firstRenderObject`, `tester.getSize`, `tester.getRect`, etc.).
+class WidgetTester {
+  final MountedApp mounted;
+  const WidgetTester(this.mounted);
+
+  /// Mount `widget` in the default 800x600 test surface.
+  WidgetTester pumpWidget(Widget widget) => WidgetTester(mounted: runApp(widget));
+
+  /// Re-lay out and repaint the current widget tree.
+  WidgetTester pump() => WidgetTester(mounted: rebuildApp(mounted));
+
+  /// Repeatedly pump until no more frames are scheduled.
+  WidgetTester pumpAndSettle() => WidgetTester(mounted: rebuildApp(mounted));
+
+  /// Rebuild the mounted widget tree at a new viewport `viewport`.
+  WidgetTester setSurfaceSize(Size viewport) =>
+      WidgetTester(mounted: runAppWithSize(mounted.app, viewport));
+
+  /// Return the single `Widget` matched by `finder`.
+  Result<Widget, String> widget(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(value: placed.node.widget),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the first `Widget` matched by `finder`.
+  Result<Widget, String> firstWidget(Finder finder) {
+    final matches = findPlacedNodes(mounted.root, finder);
+    return switch (listGet(matches, 0)) {
+      Success(value: final placed) => Success(value: placed.node.widget),
+      Error(message: _) => Error(message: 'Expected at least 1 widget, found 0'),
+    };
+  }
+
+  /// Return the first `RenderBox` (`RenderNode`) matched by `finder`.
+  Result<RenderBox, String> firstRenderObject(Finder finder) {
+    final matches = findPlacedNodes(mounted.root, finder);
+    return switch (listGet(matches, 0)) {
+      Success(value: final placed) => Success(value: placed.node),
+      Error(message: _) => Error(message: 'Expected at least 1 widget, found 0'),
+    };
+  }
+
+  /// Return the laid-out `Size` of the single matched widget.
+  Result<Size, String> getSize(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(value: placed.node.size),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the top-left `Offset` of the single matched widget.
+  Result<Offset, String> getTopLeft(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(value: Offset(dx: placed.absX, dy: placed.absY)),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the center `Offset` of the single matched widget.
+  Result<Offset, String> getCenter(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(
+        value: Offset(
+          dx: placed.absX + placed.node.size.width / 2.0,
+          dy: placed.absY + placed.node.size.height / 2.0,
+        ),
+      ),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the bottom-right `Offset` of the single matched widget.
+  Result<Offset, String> getBottomRight(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(
+        value: Offset(
+          dx: placed.absX + placed.node.size.width,
+          dy: placed.absY + placed.node.size.height,
+        ),
+      ),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the bounding `Rect` of the single matched widget.
+  Result<Rect, String> getRect(Finder finder) {
+    return switch (_onePlaced(mounted, finder)) {
+      Success(value: final placed) => Success(
+        value: Rect.fromLTWH(
+          placed.absX,
+          placed.absY,
+          placed.node.size.width,
+          placed.node.size.height,
+        ),
+      ),
+      Error(message: final message) => Error(message: message),
+    };
+  }
+
+  /// Return the flat canvas `DrawOp` list for the mounted tree.
+  List<DrawOp> paintOps() => paintRenderTree(mounted.root);
 }
 
-/// Mount a stateful application and produce its first laid-out frame.
-WidgetTester<S, A> pumpApp<S, A>(FlutterApp<S, A> app, Size viewport) {
-  return WidgetTester(session: runApp(app, viewport));
-}
-
-/// Mount a stateless widget with a convenience integer state.
-WidgetTester<int, A> pumpWidget<A>(Widget<A> widget, Size viewport) {
-  final app = FlutterApp<int, A>(
-    initialState: 0,
-    update: (state, _action) => state,
-    build: (_context, _state) => widget,
-    theme: themeLight(),
-  );
-  return pumpApp(app, viewport);
-}
-
-/// Rebuild at a new viewport, preserving application state.
-WidgetTester<S, A> setSurfaceSize<S, A>(WidgetTester<S, A> tester, Size viewport) {
-  final session = tester.session;
-  final ctx = buildContext(session.app.theme, viewport);
-  final tree = session.app.build(ctx, session.state);
-  final constraints = boxConstraintsTight(viewport.width, viewport.height);
-  final laidOut = layoutWidget(tree, constraints, []);
-  return WidgetTester(
-    session: FlutterSession(
-      app: session.app,
-      state: session.state,
-      viewportSize: viewport,
-      root: laidOut.node,
-      bindings: laidOut.bindings,
-      frameCount: satAdd(session.frameCount, 1),
-    ),
-  );
-}
-
-/// Re-lay out and repaint the current widget tree.
-WidgetTester<S, A> pump<S, A>(WidgetTester<S, A> tester) {
-  return setSurfaceSize(tester, tester.session.viewportSize);
-}
-
-Result<PlacedNode, String> _onePlaced<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  final matches = findPlacedNodes(tester.session.root, finder);
+Result<PlacedNode, String> _onePlaced(MountedApp mounted, Finder finder) {
+  final matches = findPlacedNodes(mounted.root, finder);
   if (length(matches) != 1) {
     return Error(message: 'Expected exactly one widget, found ${length(matches)}');
   }
@@ -65,117 +133,15 @@ Result<PlacedNode, String> _onePlaced<S, A>(WidgetTester<S, A> tester, Finder fi
   };
 }
 
-Result<WidgetTester<S, A>, String> _dispatchPoint<S, A>(
-  WidgetTester<S, A> tester,
-  double x,
-  double y,
-) {
-  final ordinal = hitTestRenderTree(tester.session.root, x, y);
-  if (ordinal < 0) {
-    return Error(message: 'No interactive widget at ($x, $y)');
-  }
-  return switch (tapControl(tester.session, ordinal)) {
-    Success(value: final next) => Success(value: WidgetTester(session: next)),
-    Error(message: final message) => Error(message: message),
-  };
-}
+/// Create a fresh `WidgetTester` mounted with an empty widget.
+WidgetTester createWidgetTester() => WidgetTester(mounted: runApp(SizedBox()));
 
-/// Tap the exact absolute center of the single matched widget.
-Result<WidgetTester<S, A>, String> tap<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Error(message: final message) => Error(message: message),
-    Success(value: final placed) => _dispatchPoint(
-      tester,
-      placed.absX + placed.node.boxSize.width / 2.0,
-      placed.absY + placed.node.boxSize.height / 2.0,
-    ),
-  };
-}
-
-/// Feed raw screen coordinates through the real render-tree hit tester.
-Result<WidgetTester<S, A>, String> tapAt<S, A>(WidgetTester<S, A> tester, Offset point) {
-  return _dispatchPoint(tester, point.dx, point.dy);
-}
-
-Result<String, String> expectWidget<S, A>(
-  WidgetTester<S, A> tester,
+/// Assert that `finder` satisfies `matcher`.
+Result<String, String> expectWidget(
+  WidgetTester tester,
   Finder finder,
   WidgetMatcher matcher,
 ) {
-  final count = length(findPlacedNodes(tester.session.root, finder));
+  final count = length(findPlacedNodes(tester.mounted.root, finder));
   return matchCount(count, matcher);
-}
-
-Result<Size, String> getSize<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Success(value: final placed) => Success(value: placed.node.boxSize),
-    Error(message: final message) => Error(message: message),
-  };
-}
-
-Result<Offset, String> getTopLeft<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Success(value: final placed) => Success(value: Offset(dx: placed.absX, dy: placed.absY)),
-    Error(message: final message) => Error(message: message),
-  };
-}
-
-Result<Offset, String> getCenter<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Success(value: final placed) => Success(
-      value: Offset(
-        dx: placed.absX + placed.node.boxSize.width / 2.0,
-        dy: placed.absY + placed.node.boxSize.height / 2.0,
-      ),
-    ),
-    Error(message: final message) => Error(message: message),
-  };
-}
-
-Result<Offset, String> getBottomRight<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Success(value: final placed) => Success(
-      value: Offset(dx: placed.absX + placed.node.boxSize.width, dy: placed.absY + placed.node.boxSize.height),
-    ),
-    Error(message: final message) => Error(message: message),
-  };
-}
-
-/// Bounding box of a rendered widget in absolute viewport coordinates.
-class TestRect {
-  final double left;
-  final double top;
-  final double right;
-  final double bottom;
-  final double width;
-  final double height;
-  const TestRect(this.left, this.top, this.right, this.bottom, this.width, this.height);
-}
-
-Result<TestRect, String> getRect<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  return switch (_onePlaced(tester, finder)) {
-    Success(value: final placed) => Success(
-      value: TestRect(
-        left: placed.absX,
-        top: placed.absY,
-        right: placed.absX + placed.node.boxSize.width,
-        bottom: placed.absY + placed.node.boxSize.height,
-        width: placed.node.boxSize.width,
-        height: placed.node.boxSize.height,
-      ),
-    ),
-    Error(message: final message) => Error(message: message),
-  };
-}
-
-Result<RenderNode, String> firstRenderNode<S, A>(WidgetTester<S, A> tester, Finder finder) {
-  final matches = findPlacedNodes(tester.session.root, finder);
-  return switch (listGet(matches, 0)) {
-    Success(value: final placed) => Success(value: placed.node),
-    Error(message: _) => Error(message: 'Expected at least 1 widget, found 0'),
-  };
-}
-
-List<DrawOp> paintOps<S, A>(WidgetTester<S, A> tester) {
-  return paintRenderTree(tester.session.root);
 }

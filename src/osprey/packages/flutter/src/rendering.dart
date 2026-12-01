@@ -1,1289 +1,606 @@
 // osprey: namespace=flutter
 // osprey: module=Rendering
 
+import 'foundation.dart';
 import 'painting.dart';
 import 'widgets.dart';
 
-/// Flutter box layout, Canvas painting, and pointer hit-testing
-/// ([FLAVOR-DART-FLUTTER-RENDERING]).
-/// Lays out a `Widget<A>` tree against `BoxConstraints`, paints `DrawOp`
-/// canvas commands (`DrawRect`, `DrawCircle`, `DrawText`), and hit-tests raw
-/// `(x, y)` pointer coordinates against laid-out boxes — zero host widget mapping.
+/// Canvas draw operations, Material 3 box layout, and painting for the
+/// verbatim non-generic Flutter `Widget` tree ([FLAVOR-DART-FLUTTER-RENDERING]).
+/// Every `RenderNode` carries its originating `Widget` (1 node per element),
+/// matching Flutter's `Element.widget` model for `flutter_test` finders.
 
-/// One canvas drawing command produced by Flutter's paint pass (`dart:ui` Canvas).
+/// Canvas draw operations (`dart:ui` `Canvas` primitives).
 sealed class DrawOp {}
 
-/// Filled rectangle at `(x, y)` with size `(w, h)`, ARGB `color`, and `depth`.
 class DrawRect extends DrawOp {
   final double x;
   final double y;
-  final double w;
-  final double h;
+  final double width;
+  final double height;
   final int color;
-  final int depth;
-  const DrawRect(this.x, this.y, this.w, this.h, this.color, this.depth);
+  const DrawRect(this.x, this.y, this.width, this.height, this.color);
 }
 
-/// Filled circle centered at `(cx, cy)` with `radius`, ARGB `color`, and `depth`.
 class DrawCircle extends DrawOp {
   final double cx;
   final double cy;
   final double radius;
   final int color;
-  final int depth;
-  const DrawCircle(this.cx, this.cy, this.radius, this.color, this.depth);
+  const DrawCircle(this.cx, this.cy, this.radius, this.color);
 }
 
-/// Styled text run at `(x, y)` with `fontSize`, ARGB `color`, `weight`, and `depth`.
 class DrawText extends DrawOp {
-  final String text;
   final double x;
   final double y;
+  final String text;
   final double fontSize;
   final int color;
-  final int weight;
-  final int depth;
-  const DrawText(this.text, this.x, this.y, this.fontSize, this.color, this.weight, this.depth);
+  const DrawText(this.x, this.y, this.text, this.fontSize, this.color);
 }
 
-/// One laid-out node in the render tree.
+/// Laid-out render box node carrying its originating `Widget` (1 node per element).
 class RenderNode {
+  final Widget widget;
   final String kind;
-  final String label;
-  final Size boxSize;
-  final Offset boxOffset;
-  final int controlOrdinal;
-  final int fillColor;
-  final int inkColor;
+  final Offset offset;
+  final Size size;
+  final int color;
   final double fontSize;
-  final int fontWeight;
+  final double elevation;
+  final double thickness;
+  final bool enabled;
+  final bool checked;
   final List<RenderNode> children;
-  const RenderNode(
-    this.kind,
-    this.label,
-    this.boxSize,
-    this.boxOffset,
-    this.controlOrdinal,
-    this.fillColor,
-    this.inkColor,
-    this.fontSize,
-    this.fontWeight,
-    this.children,
-  );
+  const RenderNode({
+    required this.widget,
+    required this.kind,
+    this.offset = const Offset(0.0, 0.0),
+    required this.size,
+    this.color = 0x00000000,
+    this.fontSize = 14.0,
+    this.elevation = 0.0,
+    this.thickness = 0.0,
+    this.enabled = false,
+    this.checked = false,
+    this.children = const [],
+  });
 }
 
-/// Result of laying out a widget subtree: its `RenderNode` and collected actions.
-class LayoutStep<A> {
-  final RenderNode node;
-  final List<A> bindings;
-  const LayoutStep(this.node, this.bindings);
-}
+bool _isPresent<T>(T? value) => value != null;
 
-class _FlexAcc<A> {
-  final List<RenderNode> nodes;
-  final List<A> bindings;
-  final double mainExtent;
-  final double crossExtent;
-  const _FlexAcc(this.nodes, this.bindings, this.mainExtent, this.crossExtent);
-}
-
-double _maxDouble(double a, double b) => a > b ? a : b;
-
-double _textWidth(String data, double fontSize) {
-  final count = toFloat(length(data));
-  return count * fontSize * 0.58;
-}
-
-double _textHeight(double fontSize) => fontSize * 1.4;
-
-RenderNode _withOffset(RenderNode node, double dx, double dy) {
+RenderNode _shiftNode(RenderNode node, Offset delta) {
   return RenderNode(
+    widget: node.widget,
     kind: node.kind,
-    label: node.label,
-    boxSize: node.boxSize,
-    boxOffset: Offset(dx: dx, dy: dy),
-    controlOrdinal: node.controlOrdinal,
-    fillColor: node.fillColor,
-    inkColor: node.inkColor,
+    offset: Offset(dx: node.offset.dx + delta.dx, dy: node.offset.dy + delta.dy),
+    size: node.size,
+    color: node.color,
     fontSize: node.fontSize,
-    fontWeight: node.fontWeight,
+    elevation: node.elevation,
+    thickness: node.thickness,
+    enabled: node.enabled,
+    checked: node.checked,
     children: node.children,
   );
 }
 
-/// Lay out a `Widget<A>` tree within `constraints`, collecting control bindings.
-LayoutStep<A> layoutWidget<A>(
-  Widget<A> widget,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  return _layoutWithTheme(widget, themeLight(), constraints, priorBindings);
+RenderNode _emptyNode(BoxConstraints constraints) {
+  return RenderNode(
+    widget: SizedBox(),
+    kind: 'SizedBox',
+    size: constrainSize(constraints, Size(width: 0.0, height: 0.0)),
+  );
 }
 
-LayoutStep<A> _layoutWithTheme<A>(
-  Widget<A> widget,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  return switch (widget) {
-    Text(data: final data, style: final style) => _layoutText(data, style, constraints, priorBindings),
-    Icon(iconName: final iconName, iconSize: final iconSize) =>
-      _layoutIcon(iconName, iconSize, theme, constraints, priorBindings),
-    Center(child: final child) => _layoutCenter(child, theme, constraints, priorBindings),
-    Padding(padding: final padding, child: final child) =>
-      _layoutPadding(padding, child, theme, constraints, priorBindings),
-    SizedBox(width: final width, height: final height, child: final child) =>
-      _layoutSizedBox(width, height, child, theme, constraints, priorBindings),
-    Container(backgroundColor: final bg, padding: final padding, child: final child) =>
-      _layoutContainer(bg, padding, child, theme, constraints, priorBindings),
-    Column(mainAxisAlignment: final mainAlign, crossAxisAlignment: _, children: final children) =>
-      _layoutColumn(mainAlign, children, theme, constraints, priorBindings),
-    Row(mainAxisAlignment: final mainAlign, crossAxisAlignment: _, children: final children) =>
-      _layoutRow(mainAlign, children, theme, constraints, priorBindings),
-    ElevatedButton(label: final label, onPressed: final action) =>
-      _layoutButton(label, action, theme, constraints, priorBindings),
-    FloatingActionButton(tooltip: final tooltip, child: final child, onPressed: final action) =>
-      _layoutFab(tooltip, child, action, theme, constraints, priorBindings),
-    AppBar(title: final title, backgroundColor: final bg) =>
-      _layoutAppBar(title, bg, theme, constraints, priorBindings),
-    Scaffold(appBar: final bar, body: final body, floatingActionButton: final fab) =>
-      _layoutScaffold(bar, body, fab, theme, constraints, priorBindings),
-    MaterialApp(title: final title, theme: final appTheme, home: final home) =>
-      _layoutMaterialApp(title, appTheme, home, constraints, priorBindings),
-    Card(color: final color, margin: final margin, child: final child) =>
-      _layoutCard(color, margin, child, theme, constraints, priorBindings),
-    Divider(height: final h, thickness: final th, indent: final ind, endIndent: final endInd, color: final c) =>
-      _layoutDivider(h, th, ind, endInd, c, theme, constraints, priorBindings),
-    TextButton(label: final label, enabled: final enabled, onPressed: final action) =>
-      _layoutFlatButton('TextButton', label, enabled, action, Colors.transparent, theme.colorScheme.primary, constraints, priorBindings),
-    OutlinedButton(label: final label, enabled: final enabled, onPressed: final action) =>
-      _layoutFlatButton('OutlinedButton', label, enabled, action, theme.colorScheme.surface, theme.colorScheme.primary, constraints, priorBindings),
-    IconButton(iconName: final iconName, tooltip: final tooltip, iconSize: final iconSize, enabled: final enabled, onPressed: final action) =>
-      _layoutIconButton(iconName, tooltip, iconSize, enabled, action, theme, constraints, priorBindings),
-    Checkbox(value: final value, enabled: final enabled, activeColor: final activeColor, onChanged: final action) =>
-      _layoutCheckbox(value, enabled, activeColor, action, theme, constraints, priorBindings),
-    Switch(value: final value, enabled: final enabled, activeColor: final activeColor, onChanged: final action) =>
-      _layoutSwitch(value, enabled, activeColor, action, theme, constraints, priorBindings),
-    Chip(label: final label, backgroundColor: final bg, deletable: final deletable, onDeleted: final action) =>
-      _layoutChip(label, bg, deletable, action, theme, constraints, priorBindings),
-    ListTile(title: final title, subtitle: final subtitle, leadingIcon: final icon, selected: final selected, enabled: final enabled, dense: final dense, onTap: final action) =>
-      _layoutListTile(title, subtitle, icon, selected, enabled, dense, action, theme, constraints, priorBindings),
-    LinearProgressIndicator(value: final val, minHeight: final minH, color: final c, backgroundColor: final bg) =>
-      _layoutProgress(val, minH, c, bg, theme, constraints, priorBindings),
-    SnackBar(content: final content, actionLabel: final actionLabel, backgroundColor: final bg, hasAction: final hasAction, onAction: final action) =>
-      _layoutSnackBar(content, actionLabel, bg, hasAction, action, theme, constraints, priorBindings),
-    AlertDialog(title: final title, content: final content, actions: final actions) =>
-      _layoutAlertDialog(title, content, actions, theme, constraints, priorBindings),
-    BottomNavigationBar(labels: final labels, currentIndex: final cur, actions: final actions) =>
-      _layoutBottomNav(labels, cur, actions, theme, constraints, priorBindings),
+double _estimateTextWidth(String text, double fontSize) {
+  return toFloat(length(text)) * fontSize * 0.6;
+}
+
+RenderNode _layoutOptional(Widget? child, BuildContext ctx, BoxConstraints constraints) {
+  return switch (child) {
+    Success(value: final w) => layoutWidget(w, ctx, constraints),
+    Error(message: _) => _emptyNode(constraints),
   };
 }
 
-LayoutStep<A> _layoutText<A>(
-  String data,
-  TextStyle style,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final measured = constrainSize(
-    constraints,
-    Size(width: _textWidth(data, style.fontSize), height: _textHeight(style.fontSize)),
-  );
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Text',
-      label: data,
-      boxSize: measured,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: style.color,
-      fontSize: style.fontSize,
-      fontWeight: style.weight,
-      children: [],
-    ),
-    bindings: priorBindings,
+RenderNode _layoutText(Widget w, String data, TextStyle? style, BoxConstraints constraints) {
+  final s = style ?? defaultTextStyle();
+  final width = _estimateTextWidth(data, s.fontSize);
+  final height = s.fontSize * 1.4;
+  return RenderNode(
+    widget: w,
+    kind: 'Text',
+    size: constrainSize(constraints, Size(width: width, height: height)),
+    color: s.color,
+    fontSize: s.fontSize,
   );
 }
 
-LayoutStep<A> _layoutIcon<A>(
-  String iconName,
-  double iconSize,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final measured = constrainSize(constraints, Size(width: iconSize, height: iconSize));
-  final glyph = iconName == Icons.add ? '+' : iconName;
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Icon',
-      label: glyph,
-      boxSize: measured,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: theme.colorScheme.onPrimary,
-      fontSize: iconSize,
-      fontWeight: 700,
-      children: [],
-    ),
-    bindings: priorBindings,
-  );
-}
-
-LayoutStep<A> _layoutCenter<A>(
-  Widget<A> child,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final childStep = _layoutWithTheme(
-    child,
-    theme,
-    boxConstraintsLoose(constraints.maxWidth, constraints.maxHeight),
-    priorBindings,
-  );
-  final box = constrainSize(
-    constraints,
-    Size(width: constraints.maxWidth, height: constraints.maxHeight),
-  );
-  final dx = (box.width - childStep.node.boxSize.width) / 2.0;
-  final dy = (box.height - childStep.node.boxSize.height) / 2.0;
-  final placed = _withOffset(childStep.node, dx < 0.0 ? 0.0 : dx, dy < 0.0 ? 0.0 : dy);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Center',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [placed],
-    ),
-    bindings: childStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutPadding<A>(
-  EdgeInsets padding,
-  Widget<A> child,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final inner = deflateConstraints(constraints, padding);
-  final childStep = _layoutWithTheme(child, theme, inner, priorBindings);
-  final totalW = childStep.node.boxSize.width + edgeInsetsHorizontal(padding);
-  final totalH = childStep.node.boxSize.height + edgeInsetsVertical(padding);
-  final box = constrainSize(constraints, Size(width: totalW, height: totalH));
-  final placed = _withOffset(childStep.node, padding.left, padding.top);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Padding',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [placed],
-    ),
-    bindings: childStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutSizedBox<A>(
-  double width,
-  double height,
-  Widget<A> child,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final targetW = width > 0.0 ? width : constraints.maxWidth;
-  final targetH = height > 0.0 ? height : constraints.maxHeight;
-  final box = constrainSize(constraints, Size(width: targetW, height: targetH));
-  final childStep = _layoutWithTheme(child, theme, boxConstraintsTight(box.width, box.height), priorBindings);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'SizedBox',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [childStep.node],
-    ),
-    bindings: childStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutContainer<A>(
-  int backgroundColor,
-  EdgeInsets padding,
-  Widget<A> child,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final step = _layoutPadding(padding, child, theme, constraints, priorBindings);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Container',
-      label: '',
-      boxSize: step.node.boxSize,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: backgroundColor,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: step.node.children,
-    ),
-    bindings: step.bindings,
-  );
-}
-
-LayoutStep<A> _layoutColumn<A>(
-  MainAxisAlignment align,
-  List<Widget<A>> children,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final childConstraints = boxConstraintsLoose(constraints.maxWidth, constraints.maxHeight);
-  final initial = _FlexAcc(nodes: [], bindings: priorBindings, mainExtent: 0.0, crossExtent: 0.0);
-  final acc = foldList(children, initial, (state, child) {
-    final step = _layoutWithTheme(child, theme, childConstraints, state.bindings);
-    final gap = state.mainExtent > 0.0 ? 16.0 : 0.0;
-    final y = state.mainExtent + gap;
-    final placed = _withOffset(step.node, 0.0, y);
-    return _FlexAcc(
-      nodes: listAppend(state.nodes, placed),
-      bindings: step.bindings,
-      mainExtent: y + step.node.boxSize.height,
-      crossExtent: _maxDouble(state.crossExtent, step.node.boxSize.width),
-    );
-  });
-  final centered = mapList(acc.nodes, (child) {
-    final dx = (acc.crossExtent - child.boxSize.width) / 2.0;
-    return _withOffset(child, dx < 0.0 ? 0.0 : dx, child.boxOffset.dy);
-  });
-  final box = constrainSize(constraints, Size(width: acc.crossExtent, height: acc.mainExtent));
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Column',
-      label: mainAxisName(align),
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: centered,
-    ),
-    bindings: acc.bindings,
-  );
-}
-
-LayoutStep<A> _layoutRow<A>(
-  MainAxisAlignment align,
-  List<Widget<A>> children,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final childConstraints = boxConstraintsLoose(constraints.maxWidth, constraints.maxHeight);
-  final initial = _FlexAcc(nodes: [], bindings: priorBindings, mainExtent: 0.0, crossExtent: 0.0);
-  final acc = foldList(children, initial, (state, child) {
-    final step = _layoutWithTheme(child, theme, childConstraints, state.bindings);
-    final gap = state.mainExtent > 0.0 ? 12.0 : 0.0;
-    final x = state.mainExtent + gap;
-    final placed = _withOffset(step.node, x, 0.0);
-    return _FlexAcc(
-      nodes: listAppend(state.nodes, placed),
-      bindings: step.bindings,
-      mainExtent: x + step.node.boxSize.width,
-      crossExtent: _maxDouble(state.crossExtent, step.node.boxSize.height),
-    );
-  });
-  final box = constrainSize(constraints, Size(width: acc.mainExtent, height: acc.crossExtent));
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Row',
-      label: mainAxisName(align),
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: acc.nodes,
-    ),
-    bindings: acc.bindings,
-  );
-}
-
-LayoutStep<A> _layoutButton<A>(
-  String label,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = length(priorBindings);
-  final nextBindings = listAppend(priorBindings, action);
-  final w = _maxDouble(96.0, _textWidth(label, 16.0) + 28.0);
-  final box = constrainSize(constraints, Size(width: w, height: 44.0));
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'ElevatedButton',
-      label: label,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: theme.colorScheme.primary,
-      inkColor: theme.colorScheme.onPrimary,
-      fontSize: 16.0,
-      fontWeight: 600,
-      children: [],
-    ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutFab<A>(
-  String tooltip,
-  Widget<A> child,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = length(priorBindings);
-  final withFab = listAppend(priorBindings, action);
-  final childStep = _layoutWithTheme(child, theme, boxConstraintsLoose(56.0, 56.0), withFab);
-  final box = constrainSize(constraints, Size(width: 56.0, height: 56.0));
-  final cx = (box.width - childStep.node.boxSize.width) / 2.0;
-  final cy = (box.height - childStep.node.boxSize.height) / 2.0;
-  final placed = _withOffset(childStep.node, cx, cy);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'FloatingActionButton',
-      label: tooltip,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: theme.colorScheme.primary,
-      inkColor: theme.colorScheme.onPrimary,
-      fontSize: 28.0,
-      fontWeight: 700,
-      children: [placed],
-    ),
-    bindings: childStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutAppBar<A>(
-  Widget<A> title,
-  int backgroundColor,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final barSize = constrainSize(constraints, Size(width: constraints.maxWidth, height: 64.0));
-  final titleStep = _layoutWithTheme(title, theme, boxConstraintsLoose(barSize.width - 32.0, barSize.height), priorBindings);
-  final ty = (barSize.height - titleStep.node.boxSize.height) / 2.0;
-  final placedTitle = _withOffset(titleStep.node, 16.0, ty < 0.0 ? 0.0 : ty);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'AppBar',
-      label: '',
-      boxSize: barSize,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: backgroundColor,
-      inkColor: theme.colorScheme.onPrimary,
-      fontSize: 20.0,
-      fontWeight: 700,
-      children: [placedTitle],
-    ),
-    bindings: titleStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutScaffold<A>(
-  Widget<A> appBar,
-  Widget<A> body,
-  Widget<A> fab,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final barStep = _layoutWithTheme(appBar, theme, boxConstraintsTight(constraints.maxWidth, 64.0), priorBindings);
-  final bodyH = constraints.maxHeight - barStep.node.boxSize.height;
-  final bodyConstraints = boxConstraintsTight(constraints.maxWidth, bodyH < 0.0 ? 0.0 : bodyH);
-  final bodyStep = _layoutWithTheme(body, theme, bodyConstraints, barStep.bindings);
-  final placedBody = _withOffset(bodyStep.node, 0.0, barStep.node.boxSize.height);
-  final fabStep = _layoutWithTheme(fab, theme, boxConstraintsTight(56.0, 56.0), bodyStep.bindings);
-  final fabX = constraints.maxWidth - 76.0;
-  final fabY = constraints.maxHeight - 88.0;
-  final placedFab = _withOffset(fabStep.node, fabX < 0.0 ? 0.0 : fabX, fabY < 0.0 ? 0.0 : fabY);
-  final fullSize = constrainSize(constraints, Size(width: constraints.maxWidth, height: constraints.maxHeight));
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Scaffold',
-      label: '',
-      boxSize: fullSize,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: theme.colorScheme.surface,
-      inkColor: theme.colorScheme.onSurface,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [barStep.node, placedBody, placedFab],
-    ),
-    bindings: fabStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutMaterialApp<A>(
-  String title,
-  ThemeData appTheme,
-  Widget<A> home,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final homeStep = _layoutWithTheme(home, appTheme, constraints, priorBindings);
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'MaterialApp',
-      label: title,
-      boxSize: homeStep.node.boxSize,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: appTheme.colorScheme.surface,
-      inkColor: appTheme.colorScheme.onSurface,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [homeStep.node],
-    ),
-    bindings: homeStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutCard<A>(
-  int color,
-  EdgeInsets margin,
-  Widget<A> child,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final inner = deflateConstraints(constraints, margin);
-  final childStep = _layoutWithTheme(child, theme, inner, priorBindings);
-  final surface = RenderNode(
-    kind: 'CardSurface',
-    label: '',
-    boxSize: childStep.node.boxSize,
-    boxOffset: Offset(dx: margin.left, dy: margin.top),
-    controlOrdinal: 0 - 1,
-    fillColor: color == Colors.transparent ? theme.colorScheme.surface : color,
-    inkColor: theme.colorScheme.onSurface,
-    fontSize: 0.0,
-    fontWeight: 400,
-    children: [childStep.node],
-  );
-  final totalW = childStep.node.boxSize.width + edgeInsetsHorizontal(margin);
-  final totalH = childStep.node.boxSize.height + edgeInsetsVertical(margin);
-  final box = constrainSize(constraints, Size(width: totalW, height: totalH));
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Card',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: theme.colorScheme.onSurface,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [surface],
-    ),
-    bindings: childStep.bindings,
-  );
-}
-
-LayoutStep<A> _layoutDivider<A>(
-  double height,
-  double thickness,
-  double indent,
-  double endIndent,
-  int color,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final h = height > 0.0 ? height : 16.0;
-  final th = thickness > 0.0 ? thickness : 1.0;
-  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: h));
-  final lineW = box.width - indent - endIndent;
-  final clampedW = lineW < 0.0 ? 0.0 : lineW;
-  final lineY = (box.height - th) / 2.0;
-  final line = RenderNode(
-    kind: 'DividerLine',
-    label: '',
-    boxSize: Size(width: clampedW, height: th),
-    boxOffset: Offset(dx: indent, dy: lineY < 0.0 ? 0.0 : lineY),
-    controlOrdinal: 0 - 1,
-    fillColor: color == Colors.transparent ? Colors.grey : color,
-    inkColor: theme.colorScheme.onSurface,
-    fontSize: 0.0,
-    fontWeight: 400,
-    children: [],
-  );
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'Divider',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: Colors.transparent,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [line],
-    ),
-    bindings: priorBindings,
-  );
-}
-
-LayoutStep<A> _layoutFlatButton<A>(
-  String kind,
-  String label,
-  bool enabled,
-  A action,
-  int fillColor,
-  int inkColor,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = enabled ? length(priorBindings) : 0 - 1;
-  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
-  final w = _maxDouble(88.0, _textWidth(label, 15.0) + 24.0);
-  final box = constrainSize(constraints, Size(width: w, height: 40.0));
-  return LayoutStep(
-    node: RenderNode(
-      kind: kind,
-      label: label,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: fillColor,
-      inkColor: enabled ? inkColor : Colors.grey,
-      fontSize: 15.0,
-      fontWeight: 600,
-      children: [],
-    ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutIconButton<A>(
-  String iconName,
-  String tooltip,
-  double iconSize,
-  bool enabled,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = enabled ? length(priorBindings) : 0 - 1;
-  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
-  final sz = iconSize > 0.0 ? iconSize : 24.0;
-  final box = constrainSize(constraints, Size(width: 48.0, height: 48.0));
-  final glyph = iconName == Icons.add ? '+' : iconName;
-  final iconNode = RenderNode(
+RenderNode _layoutIcon(Widget w, double? size, int? color, BoxConstraints constraints) {
+  final dim = size ?? 24.0;
+  return RenderNode(
+    widget: w,
     kind: 'Icon',
-    label: glyph,
-    boxSize: Size(width: sz, height: sz),
-    boxOffset: Offset(dx: (box.width - sz) / 2.0, dy: (box.height - sz) / 2.0),
-    controlOrdinal: 0 - 1,
-    fillColor: Colors.transparent,
-    inkColor: enabled ? theme.colorScheme.primary : Colors.grey,
-    fontSize: sz,
-    fontWeight: 600,
-    children: [],
+    size: constrainSize(constraints, Size(width: dim, height: dim)),
+    color: color ?? Colors.black,
+    fontSize: dim,
   );
-  return LayoutStep(
-    node: RenderNode(
+}
+
+RenderNode _layoutCenter(Widget w, String kind, Widget? child, BuildContext ctx, BoxConstraints constraints) {
+  final loose = BoxConstraints.loose(Size(width: constraints.maxWidth, height: constraints.maxHeight));
+  final inner = _layoutOptional(child, ctx, loose);
+  final outer = constrainSize(constraints, Size(width: constraints.maxWidth, height: constraints.maxHeight));
+  final dx = (outer.width - inner.size.width) * 0.5;
+  final dy = (outer.height - inner.size.height) * 0.5;
+  return RenderNode(
+    widget: w,
+    kind: kind,
+    size: outer,
+    children: [_shiftNode(inner, Offset(dx: dx < 0.0 ? 0.0 : dx, dy: dy < 0.0 ? 0.0 : dy))],
+  );
+}
+
+RenderNode _layoutPadding(Widget w, EdgeInsets padding, Widget? child, BuildContext ctx, BoxConstraints constraints) {
+  final inner = _layoutOptional(child, ctx, deflateConstraints(constraints, padding));
+  final width = inner.size.width + edgeInsetsHorizontal(padding);
+  final height = inner.size.height + edgeInsetsVertical(padding);
+  return RenderNode(
+    widget: w,
+    kind: 'Padding',
+    size: constrainSize(constraints, Size(width: width, height: height)),
+    children: [_shiftNode(inner, Offset(dx: padding.left, dy: padding.top))],
+  );
+}
+
+RenderNode _layoutSizedBox(Widget w, double? width, double? height, Widget? child, BuildContext ctx, BoxConstraints constraints) {
+  final box = BoxConstraints(
+    minWidth: width ?? constraints.minWidth,
+    maxWidth: width ?? constraints.maxWidth,
+    minHeight: height ?? constraints.minHeight,
+    maxHeight: height ?? constraints.maxHeight,
+  );
+  return switch (child) {
+    Success(value: final c) => _wrapSized(w, layoutWidget(c, ctx, box), constraints),
+    Error(message: _) => RenderNode(
+      widget: w,
+      kind: 'SizedBox',
+      size: constrainSize(constraints, Size(width: width ?? 0.0, height: height ?? 0.0)),
+    ),
+  };
+}
+
+RenderNode _wrapSized(Widget w, RenderNode inner, BoxConstraints constraints) {
+  return RenderNode(
+    widget: w,
+    kind: 'SizedBox',
+    size: constrainSize(constraints, inner.size),
+    children: [inner],
+  );
+}
+
+RenderNode _layoutContainer(
+  Widget w,
+  String kind,
+  int? color,
+  EdgeInsets? padding,
+  double? width,
+  double? height,
+  BoxDecoration? decoration,
+  Widget? child,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final pad = padding ?? EdgeInsets.all(0.0);
+  final target = BoxConstraints(
+    minWidth: width ?? constraints.minWidth,
+    maxWidth: width ?? constraints.maxWidth,
+    minHeight: height ?? constraints.minHeight,
+    maxHeight: height ?? constraints.maxHeight,
+  );
+  final inner = _layoutOptional(child, ctx, deflateConstraints(target, pad));
+  final boxW = width ?? (inner.size.width + edgeInsetsHorizontal(pad));
+  final boxH = height ?? (inner.size.height + edgeInsetsVertical(pad));
+  final bg = color ?? (decoration?.color ?? Colors.transparent);
+  return RenderNode(
+    widget: w,
+    kind: kind,
+    size: constrainSize(constraints, Size(width: boxW, height: boxH)),
+    color: bg,
+    children: [_shiftNode(inner, Offset(dx: pad.left, dy: pad.top))],
+  );
+}
+
+List<RenderNode> _layoutChildrenList(
+  List<Widget> items,
+  BuildContext ctx,
+  BoxConstraints childBox,
+  bool vertical,
+  double cursor,
+  int index,
+  List<RenderNode> acc,
+) {
+  return switch (listGet(items, index)) {
+    Error(message: _) => acc,
+    Success(value: final item) => _layoutNextChild(items, item, ctx, childBox, vertical, cursor, index, acc),
+  };
+}
+
+List<RenderNode> _layoutNextChild(
+  List<Widget> items,
+  Widget item,
+  BuildContext ctx,
+  BoxConstraints childBox,
+  bool vertical,
+  double cursor,
+  int index,
+  List<RenderNode> acc,
+) {
+  final laid = layoutWidget(item, ctx, childBox);
+  final placed = vertical
+      ? _shiftNode(laid, Offset(dx: 0.0, dy: cursor))
+      : _shiftNode(laid, Offset(dx: cursor, dy: 0.0));
+  final nextCursor = vertical ? cursor + laid.size.height : cursor + laid.size.width;
+  return _layoutChildrenList(items, ctx, childBox, vertical, nextCursor, satAdd(index, 1), listAppend(acc, placed));
+}
+
+double _sumWidth(List<RenderNode> nodes) => foldList(nodes, 0.0, (acc, n) => acc + n.size.width);
+double _sumHeight(List<RenderNode> nodes) => foldList(nodes, 0.0, (acc, n) => acc + n.size.height);
+double _maxWidth(List<RenderNode> nodes) => foldList(nodes, 0.0, (acc, n) => n.size.width > acc ? n.size.width : acc);
+double _maxHeight(List<RenderNode> nodes) => foldList(nodes, 0.0, (acc, n) => n.size.height > acc ? n.size.height : acc);
+
+RenderNode _layoutFlex(Widget w, String kind, List<Widget> children, bool vertical, BuildContext ctx, BoxConstraints constraints) {
+  final loose = BoxConstraints.loose(Size(width: constraints.maxWidth, height: constraints.maxHeight));
+  final laid = _layoutChildrenList(children, ctx, loose, vertical, 0.0, 0, []);
+  final width = vertical ? _maxWidth(laid) : _sumWidth(laid);
+  final height = vertical ? _sumHeight(laid) : _maxHeight(laid);
+  return RenderNode(
+    widget: w,
+    kind: kind,
+    size: constrainSize(constraints, Size(width: width, height: height)),
+    children: laid,
+  );
+}
+
+RenderNode _layoutButton(Widget w, String kind, bool enabled, Widget? child, int bg, BuildContext ctx, BoxConstraints constraints) {
+  final pad = EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0);
+  final loose = BoxConstraints.loose(Size(width: constraints.maxWidth, height: constraints.maxHeight));
+  final inner = _layoutOptional(child, ctx, deflateConstraints(loose, pad));
+  final width = inner.size.width + 32.0;
+  final height = inner.size.height + 20.0;
+  return RenderNode(
+    widget: w,
+    kind: kind,
+    size: constrainSize(constraints, Size(width: width < 64.0 ? 64.0 : width, height: height < 40.0 ? 40.0 : height)),
+    color: bg,
+    enabled: enabled,
+    children: [_shiftNode(inner, Offset(dx: 16.0, dy: 10.0))],
+  );
+}
+
+RenderNode _layoutCard(
+  Widget w,
+  int? color,
+  double? elevation,
+  EdgeInsets? margin,
+  String variant,
+  Widget? child,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final scheme = ctx.theme.colorScheme;
+  final m = margin ?? EdgeInsets.all(4.0);
+  final bg = color ?? (variant == 'filled'
+      ? scheme.surfaceContainerHighest
+      : (variant == 'outlined' ? scheme.surface : scheme.surfaceContainerLow));
+  final elev = elevation ?? (variant == 'elevated' ? 1.0 : 0.0);
+  final inner = _layoutOptional(child, ctx, deflateConstraints(constraints, m));
+  final mat = RenderNode(
+    widget: w,
+    kind: 'Material',
+    size: inner.size,
+    color: bg,
+    elevation: elev,
+    children: [inner],
+  );
+  final padWidget = Padding(padding: m, child: child);
+  final padNode = RenderNode(
+    widget: padWidget,
+    kind: 'Padding',
+    size: Size(width: inner.size.width + edgeInsetsHorizontal(m), height: inner.size.height + edgeInsetsVertical(m)),
+    children: [_shiftNode(mat, Offset(dx: m.left, dy: m.top))],
+  );
+  return RenderNode(
+    widget: w,
+    kind: 'Card',
+    size: constrainSize(constraints, padNode.size),
+    color: bg,
+    elevation: elev,
+    children: [padNode],
+  );
+}
+
+RenderNode _layoutDivider(
+  Widget w,
+  double? height,
+  double? thickness,
+  double? indent,
+  double? endIndent,
+  int? color,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final h = height ?? 16.0;
+  final t = thickness ?? (ctx.theme.useMaterial3 ? 1.0 : 0.0);
+  final start = indent ?? 0.0;
+  final end = endIndent ?? 0.0;
+  final width = constraints.maxWidth;
+  final lineW = width - start - end;
+  final lineColor = color ?? ctx.theme.colorScheme.outlineVariant;
+  final dec = BoxDecoration(border: Border(bottom: BorderSide(color: lineColor, width: t)));
+  final line = RenderNode(
+    widget: DecoratedBox(decoration: dec),
+    kind: 'DecoratedBox',
+    offset: Offset(dx: start, dy: (h - t) * 0.5),
+    size: Size(width: lineW < 0.0 ? 0.0 : lineW, height: t),
+    color: lineColor,
+    thickness: t,
+  );
+  return RenderNode(
+    widget: w,
+    kind: 'Divider',
+    size: constrainSize(constraints, Size(width: width, height: h)),
+    color: lineColor,
+    thickness: t,
+    children: [line],
+  );
+}
+
+RenderNode _layoutScaffold(
+  Widget w,
+  Widget? appBar,
+  Widget? body,
+  Widget? fab,
+  Widget? bottomNav,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final width = constraints.maxWidth;
+  final height = constraints.maxHeight;
+  final hasBar = _isPresent(appBar);
+  final hasNav = _isPresent(bottomNav);
+  final barH = hasBar ? 56.0 : 0.0;
+  final navH = hasNav ? 56.0 : 0.0;
+  final bodyH = height - barH - navH;
+  final kids0 = hasBar ? [_layoutOptional(appBar, ctx, BoxConstraints.tight(Size(width: width, height: barH)))] : [];
+  final bodyNode = _shiftNode(
+    _layoutOptional(body, ctx, BoxConstraints.loose(Size(width: width, height: bodyH < 0.0 ? 0.0 : bodyH))),
+    Offset(dx: 0.0, dy: barH),
+  );
+  final kids1 = listAppend(kids0, bodyNode);
+  final kids2 = _isPresent(fab)
+      ? listAppend(kids1, _shiftNode(_layoutOptional(fab, ctx, BoxConstraints.loose(Size(width: width, height: height))), Offset(dx: width - 72.0, dy: height - navH - 72.0)))
+      : kids1;
+  final kids3 = hasNav
+      ? listAppend(kids2, _shiftNode(_layoutOptional(bottomNav, ctx, BoxConstraints.tight(Size(width: width, height: navH))), Offset(dx: 0.0, dy: height - navH)))
+      : kids2;
+  return RenderNode(
+    widget: w,
+    kind: 'Scaffold',
+    size: Size(width: width, height: height),
+    color: ctx.theme.colorScheme.surface,
+    children: kids3,
+  );
+}
+
+RenderNode _wrapChild(Widget w, String kind, RenderNode child) {
+  return RenderNode(widget: w, kind: kind, size: child.size, children: [child]);
+}
+
+RenderNode _wrapMaterial(Widget w, MaterialProps mp, BuildContext ctx, BoxConstraints constraints) {
+  final inner = _layoutOptional(mp.child, ctx, constraints);
+  return RenderNode(
+    widget: w,
+    kind: 'Material',
+    size: inner.size,
+    color: mp.color ?? ctx.theme.colorScheme.surface,
+    elevation: mp.elevation,
+    children: [inner],
+  );
+}
+
+/// Lay out any verbatim Flutter `Widget` under `ctx` and `constraints`.
+RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constraints) {
+  return switch (widget) {
+    Stateless(typeName: final tn, build: final b) => _wrapChild(widget, tn, layoutWidget(b(ctx), ctx, constraints)),
+    Text(data: final d, style: final s) => _layoutText(widget, d, s, constraints),
+    Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),
+    Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),
+    Align(alignment: _, child: final ch) => _layoutCenter(widget, 'Align', ch, ctx, constraints),
+    Padding(padding: final p, child: final ch) => _layoutPadding(widget, p, ch, ctx, constraints),
+    SizedBox(width: final w, height: final h, child: final ch) => _layoutSizedBox(widget, w, h, ch, ctx, constraints),
+    ConstrainedBox(constraints: final c, child: final ch) => _wrapChild(widget, 'ConstrainedBox', _layoutOptional(ch, ctx, c)),
+    Expanded(flex: _, child: final ch) => _wrapChild(widget, 'Expanded', layoutWidget(ch, ctx, constraints)),
+    Container(color: final c, padding: final p, margin: _, width: final w, height: final h, decoration: final d, alignment: _, child: final ch) =>
+      _layoutContainer(widget, 'Container', c, p, w, h, d, ch, ctx, constraints),
+    DecoratedBox(decoration: final d, child: final ch) => _layoutContainer(widget, 'DecoratedBox', d.color, null, null, null, d, ch, ctx, constraints),
+    Directionality(textDirection: _, child: final ch) => _wrapChild(widget, 'Directionality', layoutWidget(ch, ctx, constraints)),
+    SafeArea(child: final ch) => _wrapChild(widget, 'SafeArea', layoutWidget(ch, ctx, constraints)),
+    SingleChildScrollView(child: final ch) => _wrapChild(widget, 'SingleChildScrollView', _layoutOptional(ch, ctx, constraints)),
+    Column(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Column', cs, true, ctx, constraints),
+    Row(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Row', cs, false, ctx, constraints),
+    ListView(children: final cs) => _layoutFlex(widget, 'ListView', cs, true, ctx, constraints),
+    Card(color: final c, shadowColor: _, surfaceTintColor: _, elevation: final e, shape: _, margin: final m, clipBehavior: _, variant: final v, child: final ch) =>
+      _layoutCard(widget, c, e, m, v, ch, ctx, constraints),
+    Divider(height: final h, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: _) =>
+      _layoutDivider(widget, h, t, ind, end, c, ctx, constraints),
+    ElevatedButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'ElevatedButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
+    TextButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'TextButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
+    FilledButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'FilledButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
+    OutlinedButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'OutlinedButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
+    IconButton(icon: final ic, onPressed: final op, tooltip: _, iconSize: _) => RenderNode(
+      widget: widget,
       kind: 'IconButton',
-      label: tooltip,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: Colors.transparent,
-      inkColor: enabled ? theme.colorScheme.primary : Colors.grey,
-      fontSize: sz,
-      fontWeight: 600,
-      children: [iconNode],
+      size: constrainSize(constraints, Size(width: 48.0, height: 48.0)),
+      enabled: _isPresent(op),
+      children: [layoutWidget(ic, ctx, BoxConstraints.loose(Size(width: 48.0, height: 48.0)))],
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutCheckbox<A>(
-  bool value,
-  bool enabled,
-  int activeColor,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = enabled ? length(priorBindings) : 0 - 1;
-  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
-  final box = constrainSize(constraints, Size(width: 48.0, height: 48.0));
-  final fill = value ? (activeColor == Colors.transparent ? theme.colorScheme.primary : activeColor) : Colors.grey;
-  return LayoutStep(
-    node: RenderNode(
+    FloatingActionButton(onPressed: final op, tooltip: _, child: final ch) => RenderNode(
+      widget: widget,
+      kind: 'FloatingActionButton',
+      size: constrainSize(constraints, Size(width: 56.0, height: 56.0)),
+      color: ctx.theme.colorScheme.primary,
+      enabled: _isPresent(op),
+      children: [_layoutOptional(ch, ctx, BoxConstraints.loose(Size(width: 56.0, height: 56.0)))],
+    ),
+    Checkbox(value: final v, onChanged: final oc, activeColor: final ac) => RenderNode(
+      widget: widget,
       kind: 'Checkbox',
-      label: value ? 'checked' : 'unchecked',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: fill,
-      inkColor: theme.colorScheme.onPrimary,
-      fontSize: 14.0,
-      fontWeight: 700,
-      children: [],
+      size: constrainSize(constraints, Size(width: 48.0, height: 48.0)),
+      color: ac ?? ctx.theme.colorScheme.primary,
+      enabled: _isPresent(oc),
+      checked: v,
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutSwitch<A>(
-  bool value,
-  bool enabled,
-  int activeColor,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = enabled ? length(priorBindings) : 0 - 1;
-  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
-  final box = constrainSize(constraints, Size(width: 52.0, height: 32.0));
-  final trackColor = value ? (activeColor == Colors.transparent ? theme.colorScheme.primary : activeColor) : Colors.grey;
-  return LayoutStep(
-    node: RenderNode(
+    Switch(value: final v, onChanged: final oc, activeColor: final ac) => RenderNode(
+      widget: widget,
       kind: 'Switch',
-      label: value ? 'on' : 'off',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: trackColor,
-      inkColor: Colors.white,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [],
+      size: constrainSize(constraints, Size(width: 52.0, height: 32.0)),
+      color: ac ?? ctx.theme.colorScheme.primary,
+      enabled: _isPresent(oc),
+      checked: v,
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutChip<A>(
-  String label,
-  int bg,
-  bool deletable,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = deletable ? length(priorBindings) : 0 - 1;
-  final nextBindings = deletable ? listAppend(priorBindings, action) : priorBindings;
-  final w = _maxDouble(64.0, _textWidth(label, 14.0) + 24.0);
-  final box = constrainSize(constraints, Size(width: w, height: 32.0));
-  return LayoutStep(
-    node: RenderNode(
+    Chip(label: final lbl, backgroundColor: final bg, onDeleted: final od) => RenderNode(
+      widget: widget,
       kind: 'Chip',
-      label: label,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: bg == Colors.transparent ? Colors.grey : bg,
-      inkColor: theme.colorScheme.onSurface,
-      fontSize: 14.0,
-      fontWeight: 500,
-      children: [],
+      size: constrainSize(constraints, Size(width: 96.0, height: 32.0)),
+      color: bg ?? ctx.theme.colorScheme.surfaceContainerHighest,
+      enabled: _isPresent(od),
+      children: [layoutWidget(lbl, ctx, BoxConstraints.loose(Size(width: 96.0, height: 32.0)))],
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutListTile<A>(
-  String title,
-  String subtitle,
-  String leadingIcon,
-  bool selected,
-  bool enabled,
-  bool dense,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final ordinal = enabled ? length(priorBindings) : 0 - 1;
-  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
-  final hasSub = subtitle != '';
-  final baseH = dense ? 48.0 : (hasSub ? 72.0 : 56.0);
-  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: baseH));
-  final ink = selected ? theme.colorScheme.primary : (enabled ? theme.colorScheme.onSurface : Colors.grey);
-  final bg = selected ? theme.colorScheme.surface : Colors.transparent;
-  final textX = leadingIcon != '' ? 56.0 : 16.0;
-  final titleNode = RenderNode(
-    kind: 'Text',
-    label: title,
-    boxSize: Size(width: _textWidth(title, 16.0), height: 22.0),
-    boxOffset: Offset(dx: textX, dy: hasSub ? 12.0 : (box.height - 22.0) / 2.0),
-    controlOrdinal: 0 - 1,
-    fillColor: Colors.transparent,
-    inkColor: ink,
-    fontSize: 16.0,
-    fontWeight: 500,
-    children: [],
-  );
-  final withTitle = [titleNode];
-  final withSub = hasSub
-      ? listAppend(
-          withTitle,
-          RenderNode(
-            kind: 'Text',
-            label: subtitle,
-            boxSize: Size(width: _textWidth(subtitle, 13.0), height: 18.0),
-            boxOffset: Offset(dx: textX, dy: 38.0),
-            controlOrdinal: 0 - 1,
-            fillColor: Colors.transparent,
-            inkColor: Colors.grey,
-            fontSize: 13.0,
-            fontWeight: 400,
-            children: [],
-          ),
-        )
-      : withTitle;
-  final children = leadingIcon != ''
-      ? listAppend(
-          withSub,
-          RenderNode(
-            kind: 'Icon',
-            label: leadingIcon == Icons.add ? '+' : leadingIcon,
-            boxSize: Size(width: 24.0, height: 24.0),
-            boxOffset: Offset(dx: 16.0, dy: (box.height - 24.0) / 2.0),
-            controlOrdinal: 0 - 1,
-            fillColor: Colors.transparent,
-            inkColor: ink,
-            fontSize: 24.0,
-            fontWeight: 600,
-            children: [],
-          ),
-        )
-      : withSub;
-  return LayoutStep(
-    node: RenderNode(
+    ListTile(leading: final ld, title: final t, subtitle: final sub, trailing: final tr, selected: final sel, enabled: final en, dense: final dn, onTap: final ot) => RenderNode(
+      widget: widget,
       kind: 'ListTile',
-      label: title,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: ordinal,
-      fillColor: bg,
-      inkColor: ink,
-      fontSize: 16.0,
-      fontWeight: 500,
-      children: children,
+      size: constrainSize(constraints, Size(width: constraints.maxWidth, height: dn ? 48.0 : (_isPresent(sub) ? 72.0 : 56.0))),
+      color: sel ? ctx.theme.colorScheme.primary : Colors.transparent,
+      enabled: en && _isPresent(ot),
+      checked: sel,
+      children: [
+        _layoutOptional(ld, ctx, BoxConstraints.loose(Size(width: 48.0, height: 48.0))),
+        _layoutOptional(t, ctx, BoxConstraints.loose(Size(width: constraints.maxWidth, height: 48.0))),
+        _layoutOptional(sub, ctx, BoxConstraints.loose(Size(width: constraints.maxWidth, height: 24.0))),
+        _layoutOptional(tr, ctx, BoxConstraints.loose(Size(width: 48.0, height: 48.0))),
+      ],
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutProgress<A>(
-  double val,
-  double minH,
-  int color,
-  int bg,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final h = minH > 0.0 ? minH : 4.0;
-  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: h));
-  final clamped = val < 0.0 ? 0.0 : (val > 1.0 ? 1.0 : val);
-  final bar = RenderNode(
-    kind: 'ProgressBar',
-    label: '',
-    boxSize: Size(width: box.width * clamped, height: box.height),
-    boxOffset: offsetZero(),
-    controlOrdinal: 0 - 1,
-    fillColor: color == Colors.transparent ? theme.colorScheme.primary : color,
-    inkColor: Colors.transparent,
-    fontSize: 0.0,
-    fontWeight: 400,
-    children: [],
-  );
-  return LayoutStep(
-    node: RenderNode(
-      kind: 'LinearProgressIndicator',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: bg == Colors.transparent ? Colors.grey : bg,
-      inkColor: Colors.transparent,
-      fontSize: 0.0,
-      fontWeight: 400,
-      children: [bar],
+    LinearProgressIndicator(value: final v, color: final c, backgroundColor: final bg, minHeight: final mh) =>
+      _layoutLinearProgress(widget, v, c, bg, mh, ctx, constraints),
+    CircularProgressIndicator(value: _, color: final c, backgroundColor: _) => RenderNode(
+      widget: widget,
+      kind: 'CircularProgressIndicator',
+      size: constrainSize(constraints, Size(width: 36.0, height: 36.0)),
+      color: c ?? ctx.theme.colorScheme.primary,
     ),
-    bindings: priorBindings,
-  );
-}
-
-LayoutStep<A> _layoutSnackBar<A>(
-  String content,
-  String actionLabel,
-  int bg,
-  bool hasAction,
-  A action,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: 48.0));
-  final contentNode = RenderNode(
-    kind: 'Text',
-    label: content,
-    boxSize: Size(width: _textWidth(content, 14.0), height: 20.0),
-    boxOffset: Offset(dx: 16.0, dy: 14.0),
-    controlOrdinal: 0 - 1,
-    fillColor: Colors.transparent,
-    inkColor: Colors.white,
-    fontSize: 14.0,
-    fontWeight: 400,
-    children: [],
-  );
-  final ordinal = hasAction ? length(priorBindings) : 0 - 1;
-  final nextBindings = hasAction ? listAppend(priorBindings, action) : priorBindings;
-  final actionW = _maxDouble(72.0, _textWidth(actionLabel, 14.0) + 16.0);
-  final children = hasAction
-      ? [
-          contentNode,
-          RenderNode(
-            kind: 'SnackBarAction',
-            label: actionLabel,
-            boxSize: Size(width: actionW, height: 36.0),
-            boxOffset: Offset(dx: box.width - actionW - 8.0, dy: 6.0),
-            controlOrdinal: ordinal,
-            fillColor: Colors.transparent,
-            inkColor: theme.colorScheme.primary,
-            fontSize: 14.0,
-            fontWeight: 600,
-            children: [],
-          ),
-        ]
-      : [contentNode];
-  return LayoutStep(
-    node: RenderNode(
+    TextField(decoration: _, obscureText: _, onChanged: _) => RenderNode(
+      widget: widget,
+      kind: 'TextField',
+      size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
+    ),
+    SnackBar(content: final c, actionLabel: _, onAction: final oa) => RenderNode(
+      widget: widget,
       kind: 'SnackBar',
-      label: content,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: bg == Colors.transparent ? Colors.darkSurface : bg,
-      inkColor: Colors.white,
-      fontSize: 14.0,
-      fontWeight: 400,
-      children: children,
+      size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 48.0)),
+      color: 0xFF323232,
+      enabled: _isPresent(oa),
+      children: [layoutWidget(c, ctx, BoxConstraints.loose(Size(width: constraints.maxWidth, height: 48.0)))],
     ),
-    bindings: nextBindings,
-  );
-}
-
-LayoutStep<A> _layoutAlertDialog<A>(
-  String title,
-  String content,
-  List<Widget<A>> actions,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final maxW = constraints.maxWidth - 48.0;
-  final dialogW = maxW < 312.0 ? (maxW < 0.0 ? 0.0 : maxW) : 312.0;
-  final bodyCol = Column<A>(
-    mainAxisAlignment: mainAxisStart(),
-    crossAxisAlignment: crossAxisStart(),
-    children: [
-      Text(data: title, style: textStyle(20.0, theme.colorScheme.onSurface, 700)),
-      Text(data: content, style: textStyle(14.0, theme.colorScheme.onSurface, 400)),
-      Row(
-        mainAxisAlignment: mainAxisEnd(),
-        crossAxisAlignment: crossAxisCenter(),
-        children: actions,
-      ),
-    ],
-  );
-  final innerStep = _layoutWithTheme(
-    Padding(padding: edgeInsetsAll(24.0), child: bodyCol),
-    theme,
-    boxConstraintsLoose(dialogW, constraints.maxHeight),
-    priorBindings,
-  );
-  final box = constrainSize(constraints, Size(width: dialogW, height: innerStep.node.boxSize.height));
-  return LayoutStep(
-    node: RenderNode(
+    AlertDialog(title: final t, content: final c, actions: final acts) => RenderNode(
+      widget: widget,
       kind: 'AlertDialog',
-      label: title,
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: theme.colorScheme.surface,
-      inkColor: theme.colorScheme.onSurface,
-      fontSize: 20.0,
-      fontWeight: 700,
-      children: [innerStep.node],
+      size: constrainSize(constraints, Size(width: 280.0, height: 180.0)),
+      color: ctx.theme.colorScheme.surface,
+      children: listAppend(listAppend([_layoutOptional(t, ctx, constraints)], _layoutOptional(c, ctx, constraints)), _layoutFlex(widget, 'Row', acts, false, ctx, constraints)),
     ),
-    bindings: innerStep.bindings,
-  );
-}
-
-class _TabAcc<A> {
-  final List<RenderNode> nodes;
-  final List<A> bindings;
-  final int index;
-  const _TabAcc(this.nodes, this.bindings, this.index);
-}
-
-LayoutStep<A> _layoutBottomNav<A>(
-  List<String> labels,
-  int currentIndex,
-  List<A> actions,
-  ThemeData theme,
-  BoxConstraints constraints,
-  List<A> priorBindings,
-) {
-  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: 80.0));
-  final count = length(labels);
-  final tabW = count == 2
-      ? box.width / 2.0
-      : (count == 3 ? box.width / 3.0 : (count == 4 ? box.width / 4.0 : (count == 5 ? box.width / 5.0 : box.width)));
-  final acc = foldList(labels, _TabAcc(nodes: [], bindings: priorBindings, index: 0), (state, label) {
-    final isSelected = state.index == currentIndex;
-    final actRes = listGet(actions, state.index);
-    final hasAct = switch (actRes) {
-      Success(value: _) => true,
-      Error(message: _) => false,
-    };
-    final nextBindings = switch (actRes) {
-      Success(value: final act) => listAppend(state.bindings, act),
-      Error(message: _) => state.bindings,
-    };
-    final ord = hasAct ? length(state.bindings) : 0 - 1;
-    final tabNode = RenderNode(
-      kind: 'BottomNavigationBarItem',
-      label: label,
-      boxSize: Size(width: tabW, height: box.height),
-      boxOffset: Offset(dx: tabW * toFloat(state.index), dy: 0.0),
-      controlOrdinal: ord,
-      fillColor: isSelected ? theme.colorScheme.primary : Colors.transparent,
-      inkColor: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-      fontSize: 13.0,
-      fontWeight: isSelected ? 700 : 400,
-      children: [],
-    );
-    return _TabAcc(
-      nodes: listAppend(state.nodes, tabNode),
-      bindings: nextBindings,
-      index: satAdd(state.index, 1),
-    );
-  });
-  return LayoutStep(
-    node: RenderNode(
+    BottomNavigationBar(items: _, currentIndex: _, onTap: _) => RenderNode(
+      widget: widget,
       kind: 'BottomNavigationBar',
-      label: '',
-      boxSize: box,
-      boxOffset: offsetZero(),
-      controlOrdinal: 0 - 1,
-      fillColor: theme.colorScheme.surface,
-      inkColor: theme.colorScheme.onSurface,
-      fontSize: 13.0,
-      fontWeight: 500,
-      children: acc.nodes,
+      size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
+      color: ctx.theme.colorScheme.surface,
     ),
-    bindings: acc.bindings,
+    Tab(text: _, icon: final ic) => RenderNode(
+      widget: widget,
+      kind: 'Tab',
+      size: constrainSize(constraints, Size(width: 96.0, height: 48.0)),
+      children: [_layoutOptional(ic, ctx, BoxConstraints.loose(Size(width: 48.0, height: 48.0)))],
+    ),
+    TabBar(tabs: final ts, currentIndex: _, onTap: _) => _layoutFlex(widget, 'TabBar', ts, false, ctx, constraints),
+    AppBar(title: final t, backgroundColor: final bg, actions: _, bottom: _) => RenderNode(
+      widget: widget,
+      kind: 'AppBar',
+      size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
+      color: bg ?? ctx.theme.colorScheme.primary,
+      children: [_shiftNode(_layoutOptional(t, ctx, BoxConstraints.loose(Size(width: constraints.maxWidth - 32.0, height: 56.0))), Offset(dx: 16.0, dy: 16.0))],
+    ),
+    Scaffold(appBar: final ab, body: final b, floatingActionButton: final f, bottomNavigationBar: final bn) =>
+      _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
+    MaterialApp(title: _, theme: final th, home: final h) => RenderNode(
+      widget: widget,
+      kind: 'MaterialApp',
+      size: Size(width: constraints.maxWidth, height: constraints.maxHeight),
+      children: [_layoutOptional(h, BuildContext(theme: th ?? ctx.theme, viewportSize: ctx.viewportSize), constraints)],
+    ),
+    _ => switch (unwrapMaterial(widget)) {
+      Success(value: final mp) => _wrapMaterial(widget, mp, ctx, constraints),
+      Error(message: _) => _emptyNode(constraints),
+    },
+  };
+}
+
+RenderNode _layoutLinearProgress(
+  Widget widget,
+  double? value,
+  int? color,
+  int? backgroundColor,
+  double? minHeight,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final h = minHeight ?? 4.0;
+  final w = constraints.maxWidth;
+  final barColor = color ?? ctx.theme.colorScheme.primary;
+  final bgColor = backgroundColor ?? ctx.theme.colorScheme.surfaceContainerHighest;
+  final clamped = switch (value) {
+    Success(value: final v) => v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v),
+    Error(message: _) => 0.5,
+  };
+  final bar = RenderNode(
+    widget: widget,
+    kind: 'ProgressBar',
+    size: Size(width: w * clamped, height: h),
+    color: barColor,
+  );
+  return RenderNode(
+    widget: widget,
+    kind: 'LinearProgressIndicator',
+    size: constrainSize(constraints, Size(width: w, height: h)),
+    color: bgColor,
+    children: [bar],
   );
 }
 
-/// Paint `node` and its descendants into a flat `List<DrawOp>` canvas stream.
-List<DrawOp> paintRenderTree(RenderNode root) {
-  return _paintNode(root, 0.0, 0.0, 0, []);
-}
+/// Paint a `RenderNode` tree into a flat list of `DrawOp` canvas commands.
+List<DrawOp> paintRenderTree(RenderNode root) => _paintNode(root, 0.0, 0.0, []);
 
-List<DrawOp> _paintNode(
-  RenderNode node,
-  double originX,
-  double originY,
-  int depth,
-  List<DrawOp> ops,
-) {
-  final x = originX + node.boxOffset.dx;
-  final y = originY + node.boxOffset.dy;
-  final w = node.boxSize.width;
-  final h = node.boxSize.height;
-  final withSelf = _paintSelf(node, x, y, w, h, depth, ops);
-  return foldList(node.children, withSelf, (acc, child) => _paintNode(child, x, y, satAdd(depth, 1), acc));
-}
-
-List<DrawOp> _paintSelf(
-  RenderNode node,
-  double x,
-  double y,
-  double w,
-  double h,
-  int depth,
-  List<DrawOp> ops,
-) {
-  if (node.kind == 'FloatingActionButton') {
-    final r = w / 2.0;
-    return listAppend(ops, DrawCircle(cx: x + r, cy: y + r, radius: r, color: node.fillColor, depth: depth));
-  }
-  if (node.kind == 'Checkbox') {
-    final bg = listAppend(ops, DrawRect(x: x + 15.0, y: y + 15.0, w: 18.0, h: 18.0, color: node.fillColor, depth: depth));
-    if (node.label == 'checked') {
-      return listAppend(bg, DrawText(text: 'v', x: x + 24.0, y: y + 24.0, fontSize: 14.0, color: node.inkColor, weight: 700, depth: satAdd(depth, 1)));
-    }
-    return bg;
-  }
-  if (node.kind == 'Switch') {
-    final track = listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth));
-    final thumbX = node.label == 'on' ? x + w - 14.0 : x + 14.0;
-    return listAppend(track, DrawCircle(cx: thumbX, cy: y + h / 2.0, radius: 12.0, color: node.inkColor, depth: satAdd(depth, 1)));
-  }
-  if (node.kind == 'ElevatedButton' || node.kind == 'TextButton' || node.kind == 'OutlinedButton' || node.kind == 'Chip' || node.kind == 'SnackBarAction' || node.kind == 'BottomNavigationBarItem') {
-    final bg = node.fillColor != Colors.transparent
-        ? listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth))
-        : ops;
-    return listAppend(
-      bg,
-      DrawText(
-        text: node.label,
-        x: x + w / 2.0,
-        y: y + h / 2.0,
-        fontSize: node.fontSize,
-        color: node.inkColor,
-        weight: node.fontWeight,
-        depth: satAdd(depth, 1),
-      ),
-    );
-  }
-  if (node.kind == 'Text' || node.kind == 'Icon') {
-    return listAppend(
-      ops,
-      DrawText(
-        text: node.label,
-        x: x + w / 2.0,
-        y: y + h / 2.0,
-        fontSize: node.fontSize,
-        color: node.inkColor,
-        weight: node.fontWeight,
-        depth: depth,
-      ),
-    );
-  }
-  if (node.fillColor != Colors.transparent) {
-    return listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth));
-  }
-  return ops;
-}
-
-/// Hit-test a pointer position `(px, py)` against the laid-out `RenderNode` tree.
-/// Returns the control ordinal of the top-most interactive widget hit, or `-1`.
-int hitTestRenderTree(RenderNode root, double px, double py) {
-  return _hitTestNode(root, 0.0, 0.0, px, py);
-}
-
-int _hitTestNode(RenderNode node, double originX, double originY, double px, double py) {
-  final x = originX + node.boxOffset.dx;
-  final y = originY + node.boxOffset.dy;
-  final childHit = foldList(node.children, 0 - 1, (found, child) {
-    final hit = _hitTestNode(child, x, y, px, py);
-    return hit >= 0 ? hit : found;
-  });
-  if (childHit >= 0) {
-    return childHit;
-  }
-  final inside = px >= x && px <= x + node.boxSize.width && py >= y && py <= y + node.boxSize.height;
-  if (inside && node.controlOrdinal >= 0) {
-    return node.controlOrdinal;
-  }
-  return 0 - 1;
-}
-
-/// Map each `DrawOp` canvas command through host primitive builders (`dart:ui` Canvas sink).
-List<T> mapDrawOps<T>(
-  List<DrawOp> ops,
-  T Function(double, double, double, double, int, int) onRect,
-  T Function(double, double, double, int, int) onCircle,
-  T Function(String, double, double, double, int, int, int) onText,
-) {
-  return mapList(ops, (op) {
-    return switch (op) {
-      DrawRect(x: final x, y: final y, w: final w, h: final h, color: final c, depth: final d) =>
-        onRect(x, y, w, h, c, d),
-      DrawCircle(cx: final cx, cy: final cy, radius: final r, color: final c, depth: final d) =>
-        onCircle(cx, cy, r, c, d),
-      DrawText(
-        text: final t,
-        x: final x,
-        y: final y,
-        fontSize: final sz,
-        color: final c,
-        weight: final wt,
-        depth: final d,
-      ) =>
-        onText(t, x, y, sz, c, wt, d),
-    };
-  });
-}
-
-/// Flatten all text labels in depth-first render order, separated by `|`.
-String collectRenderTexts(RenderNode node) {
-  final own = node.kind == 'Text' ? node.label : '';
-  final childJoined = foldList(node.children, own, (acc, child) {
-    final sub = collectRenderTexts(child);
-    if (sub == '') {
-      return acc;
-    }
-    if (acc == '') {
-      return sub;
-    }
-    return '$acc|$sub';
-  });
-  return childJoined;
-}
-
-/// Count total nodes in the laid-out render tree.
-int countRenderNodes(RenderNode node) {
-  return foldList(node.children, 1, (acc, child) => satAdd(acc, countRenderNodes(child)));
+List<DrawOp> _paintNode(RenderNode node, double ox, double oy, List<DrawOp> acc) {
+  final x = ox + node.offset.dx;
+  final y = oy + node.offset.dy;
+  final afterBg = node.color != Colors.transparent
+      ? listAppend(acc, DrawRect(x: x, y: y, width: node.size.width, height: node.size.height, color: node.color))
+      : acc;
+  final afterText = switch (node.widget) {
+    Text(data: final d, style: _) => length(d) > 0
+        ? listAppend(afterBg, DrawText(x: x, y: y, text: d, fontSize: node.fontSize, color: node.color))
+        : afterBg,
+    _ => afterBg,
+  };
+  return foldList(node.children, afterText, (ops, child) => _paintNode(child, x, y, ops));
 }

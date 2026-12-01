@@ -6,82 +6,42 @@ import 'painting.dart';
 import 'widgets.dart';
 import 'rendering.dart';
 
-/// Material application lifecycle and ergonomic widget builders ([FLAVOR-DART-FLUTTER-MATERIAL]).
-/// Follows `@osprey/native`'s immutable session + control-ordinal dispatch model.
+/// Material application lifecycle and mounted session ([FLAVOR-DART-FLUTTER-MATERIAL]).
 
-/// A Flutter application definition: initial state, pure state reducer, and widget builder.
-class FlutterApp<S, A> {
-  final S initialState;
-  final S Function(S, A) update;
-  final Widget<A> Function(BuildContext, S) build;
-  final ThemeData theme;
-  const FlutterApp(this.initialState, this.update, this.build, this.theme);
-}
-
-/// Live immutable Flutter session holding current state, viewport, and rendered frame.
-class FlutterSession<S, A> {
-  final FlutterApp<S, A> app;
-  final S state;
+/// Live mounted Flutter application frame.
+class MountedApp {
+  final Widget app;
   final Size viewportSize;
   final RenderNode root;
-  final List<A> bindings;
   final int frameCount;
-  const FlutterSession(
-    this.app,
-    this.state,
-    this.viewportSize,
-    this.root,
-    this.bindings,
-    this.frameCount,
-  );
+  const MountedApp({
+    required this.app,
+    required this.viewportSize,
+    required this.root,
+    this.frameCount = 1,
+  });
 }
 
-/// Mount `app` into a viewport of `viewportSize` and render the first frame.
-FlutterSession<S, A> runApp<S, A>(FlutterApp<S, A> app, Size viewportSize) {
-  final ctx = buildContext(app.theme, viewportSize);
-  final tree = app.build(ctx, app.initialState);
-  final constraints = boxConstraintsTight(viewportSize.width, viewportSize.height);
-  final laidOut = layoutWidget(tree, constraints, []);
-  return FlutterSession(
-    app: app,
-    state: app.initialState,
-    viewportSize: viewportSize,
-    root: laidOut.node,
-    bindings: laidOut.bindings,
-    frameCount: 1,
-  );
+/// Mount `app` into the default 800x600 viewport (verbatim Flutter `runApp(Widget app)`).
+MountedApp runApp(Widget app) => runAppWithSize(app, Size(width: 800.0, height: 600.0));
+
+/// Mount `app` into a viewport of `viewportSize`.
+MountedApp runAppWithSize(Widget app, Size viewportSize) {
+  final ctx = BuildContext(theme: ThemeData.light(), viewportSize: viewportSize);
+  final constraints = BoxConstraints.tight(viewportSize);
+  final root = layoutWidget(app, ctx, constraints);
+  return MountedApp(app: app, viewportSize: viewportSize, root: root, frameCount: 1);
 }
 
-/// Dispatch a tap on control `ordinal`, updating state and rebuilding the frame.
-/// Refuses out-of-range ordinals with `Error` (never panics, [FAILURE-EXPLICIT]).
-Result<FlutterSession<S, A>, String> tapControl<S, A>(
-  FlutterSession<S, A> session,
-  int ordinal,
-) {
-  final found = listGet(session.bindings, ordinal);
-  return switch (found) {
-    Error(message: _) => Error(message: 'Unknown control $ordinal'),
-    Success(value: final action) => _rebuildAfterAction(session, action),
-  };
-}
-
-Result<FlutterSession<S, A>, String> _rebuildAfterAction<S, A>(
-  FlutterSession<S, A> session,
-  A action,
-) {
-  final nextState = session.app.update(session.state, action);
-  final ctx = buildContext(session.app.theme, session.viewportSize);
-  final tree = session.app.build(ctx, nextState);
-  final constraints = boxConstraintsTight(session.viewportSize.width, session.viewportSize.height);
-  final laidOut = layoutWidget(tree, constraints, []);
-  return Success(
-    value: FlutterSession(
-      app: session.app,
-      state: nextState,
-      viewportSize: session.viewportSize,
-      root: laidOut.node,
-      bindings: laidOut.bindings,
-      frameCount: satAdd(session.frameCount, 1),
-    ),
+/// Rebuild a mounted `MountedApp` frame.
+MountedApp rebuildApp(MountedApp mounted) {
+  final ctx = BuildContext(theme: ThemeData.light(), viewportSize: mounted.viewportSize);
+  final constraints = BoxConstraints.tight(mounted.viewportSize);
+  final root = layoutWidget(mounted.app, ctx, constraints);
+  return MountedApp(
+    app: mounted.app,
+    viewportSize: mounted.viewportSize,
+    root: root,
+    frameCount: satAdd(mounted.frameCount, 1),
   );
 }

@@ -1,61 +1,96 @@
 // osprey: namespace=flutter
 // osprey: module=Widgets
 
+import 'foundation.dart';
 import 'painting.dart';
 
-/// Core Flutter widget tree, theme context, and semantic icons ([FLAVOR-DART-FLUTTER-WIDGETS]).
+/// Verbatim Flutter widget tree, theme context, and Material 3 widgets
+/// ([FLAVOR-DART-FLUTTER-WIDGETS]).
 
-/// Material color palette for a theme.
+/// Material 3 color palette for a theme, matching Flutter's `ColorScheme`.
 class ColorScheme {
   final int primary;
   final int onPrimary;
   final int surface;
   final int onSurface;
+  final int surfaceContainerLow;
+  final int surfaceContainerHighest;
+  final int shadow;
+  final int outlineVariant;
   final bool isDark;
-  const ColorScheme(this.primary, this.onPrimary, this.surface, this.onSurface, this.isDark);
+  const ColorScheme({
+    this.primary = 0xFF6750A4,
+    this.onPrimary = 0xFFFFFFFF,
+    this.surface = 0xFFFFFBFE,
+    this.onSurface = 0xFF1C1B1F,
+    this.surfaceContainerLow = 0xFFF7F2FA,
+    this.surfaceContainerHighest = 0xFFE6E0E9,
+    this.shadow = 0xFF000000,
+    this.outlineVariant = 0xFFCAC4D0,
+    this.isDark = false,
+  });
+  factory ColorScheme.light() => ColorScheme(
+    primary: 0xFF6750A4,
+    onPrimary: 0xFFFFFFFF,
+    surface: 0xFFFFFBFE,
+    onSurface: 0xFF1C1B1F,
+    surfaceContainerLow: 0xFFF7F2FA,
+    surfaceContainerHighest: 0xFFE6E0E9,
+    shadow: 0xFF000000,
+    outlineVariant: 0xFFCAC4D0,
+    isDark: false,
+  );
+  factory ColorScheme.dark() => ColorScheme(
+    primary: 0xFFD0BCFF,
+    onPrimary: 0xFF381E72,
+    surface: 0xFF141218,
+    onSurface: 0xFFE6E0E9,
+    surfaceContainerLow: 0xFF1D1B20,
+    surfaceContainerHighest: 0xFF36343B,
+    shadow: 0xFF000000,
+    outlineVariant: 0xFF49454F,
+    isDark: true,
+  );
 }
 
-/// Light Material color scheme.
-ColorScheme lightColorScheme() => ColorScheme(
-  primary: Colors.deepPurple,
-  onPrimary: Colors.white,
-  surface: Colors.lightSurface,
-  onSurface: Colors.black,
-  isDark: false,
-);
-
-/// Dark Material color scheme.
-ColorScheme darkColorScheme() => ColorScheme(
-  primary: Colors.blue,
-  onPrimary: Colors.white,
-  surface: Colors.darkSurface,
-  onSurface: Colors.white,
-  isDark: true,
-);
-
-/// Visual theme propagated through `BuildContext`.
+/// Visual theme propagated through `BuildContext`, matching Flutter's `ThemeData`.
 class ThemeData {
   final ColorScheme colorScheme;
+  final bool useMaterial3;
   final double defaultFontSize;
-  const ThemeData(this.colorScheme, this.defaultFontSize);
+  const ThemeData({
+    this.colorScheme = const ColorScheme(),
+    this.useMaterial3 = true,
+    this.defaultFontSize = 14.0,
+  });
+  factory ThemeData.light() => ThemeData(
+    colorScheme: ColorScheme.light(),
+    useMaterial3: true,
+    defaultFontSize: 14.0,
+  );
+  factory ThemeData.dark() => ThemeData(
+    colorScheme: ColorScheme.dark(),
+    useMaterial3: true,
+    defaultFontSize: 14.0,
+  );
+  factory ThemeData.from({required ColorScheme colorScheme}) => ThemeData(
+    colorScheme: colorScheme,
+    useMaterial3: true,
+    defaultFontSize: 14.0,
+  );
 }
 
-/// Default light `ThemeData`.
-ThemeData themeLight() => ThemeData(colorScheme: lightColorScheme(), defaultFontSize: 14.0);
-
-/// Default dark `ThemeData`.
-ThemeData themeDark() => ThemeData(colorScheme: darkColorScheme(), defaultFontSize: 14.0);
-
-/// Inherited build context passed to widget builders.
+/// Inherited build context passed to widget `build` methods.
 class BuildContext {
   final ThemeData theme;
   final Size viewportSize;
   const BuildContext(this.theme, this.viewportSize);
 }
 
-/// Construct a `BuildContext` for a viewport and theme.
-BuildContext buildContext(ThemeData theme, Size viewportSize) =>
-    BuildContext(theme: theme, viewportSize: viewportSize);
+/// Theme lookup matching Flutter's `Theme.of(context)`.
+class Theme {
+  static ThemeData of(BuildContext context) => context.theme;
+}
 
 /// Semantic icon descriptor matching Flutter's `IconData`.
 class IconData {
@@ -64,240 +99,516 @@ class IconData {
   const IconData(this.name, this.codePoint);
 }
 
-/// Built-in Material icon names.
+/// Built-in Material icon constants matching Flutter's `Icons`.
 class Icons {
-  static const String add = 'add';
-  static const String remove = 'remove';
-  static const String refresh = 'refresh';
-  static const String home = 'home';
-  static const String settings = 'settings';
-  static const String check = 'check';
-  static const String close = 'close';
+  static const IconData add = IconData('add', 0xe047);
+  static const IconData remove = IconData('remove', 0xe516);
+  static const IconData refresh = IconData('refresh', 0xe514);
+  static const IconData home = IconData('home', 0xe318);
+  static const IconData settings = IconData('settings', 0xe57f);
+  static const IconData check = IconData('check', 0xe156);
+  static const IconData close = IconData('close', 0xe16a);
+  static const IconData book = IconData('book', 0xe0ef);
+  static const IconData person = IconData('person', 0xe491);
+  static const IconData arrow_back = IconData('arrow_back', 0xe092);
+  static const IconData menu = IconData('menu', 0xe3dc);
+  static const IconData search = IconData('search', 0xe567);
+  static const IconData delete = IconData('delete', 0xe1b9);
+  static const IconData edit = IconData('edit', 0xe21a);
+  static const IconData favorite = IconData('favorite', 0xe25b);
+  static const IconData info = IconData('info', 0xe33c);
+  static const IconData warning = IconData('warning', 0xe6cb);
 }
 
-/// Immutable Flutter widget tree parameterized by typed action `A`
-/// (following `@osprey/native`'s `Node<A>` typed control-binding architecture).
-sealed class Widget<A> {}
+/// Input field decoration matching Flutter's `InputDecoration`.
+class InputDecoration {
+  final String? labelText;
+  final String? hintText;
+  const InputDecoration({this.labelText, this.hintText});
+}
 
-/// Text leaf widget.
-class Text<A> extends Widget<A> {
+/// Destination item for `BottomNavigationBar`.
+class BottomNavigationBarItem {
+  final Widget icon;
+  final String label;
+  const BottomNavigationBarItem({required this.icon, required this.label});
+}
+
+/// Immutable Flutter widget tree (verbatim non-generic `Widget`).
+sealed class Widget {}
+
+/// Lowered target for any `class Foo extends StatelessWidget`.
+class Stateless extends Widget {
+  final String typeName;
+  final Widget Function(BuildContext) build;
+  const Stateless(this.typeName, this.build);
+}
+
+/// Abstract base class for user-defined stateless widgets.
+abstract class StatelessWidget extends Widget {
+  Widget build(BuildContext context);
+}
+
+/// A run of text with a single style, matching Flutter's `Text`.
+class Text extends Widget {
   final String data;
-  final TextStyle style;
-  const Text(this.data, this.style);
+  final TextStyle? style;
+  const Text(this.data, {this.style});
 }
 
-/// Semantic icon leaf widget.
-class Icon<A> extends Widget<A> {
-  final String iconName;
-  final double iconSize;
-  const Icon(this.iconName, this.iconSize);
+/// A graphical icon widget, matching Flutter's `Icon`.
+class Icon extends Widget {
+  final IconData icon;
+  final double? size;
+  final int? color;
+  const Icon(this.icon, {this.size, this.color});
 }
 
-/// Centers its child within the available constraints.
-class Center<A> extends Widget<A> {
-  final Widget<A> child;
-  const Center(this.child);
+/// Centers its child within itself, matching Flutter's `Center`.
+class Center extends Widget {
+  final Widget? child;
+  const Center({this.child});
 }
 
-/// Insets its child by `padding`.
-class Padding<A> extends Widget<A> {
+/// Aligns its child within itself, matching Flutter's `Align`.
+class Align extends Widget {
+  final Alignment alignment;
+  final Widget? child;
+  const Align({this.alignment = const Alignment(0.0, 0.0), this.child});
+}
+
+/// Insets its child by `padding`, matching Flutter's `Padding`.
+class Padding extends Widget {
   final EdgeInsets padding;
-  final Widget<A> child;
-  const Padding(this.padding, this.child);
+  final Widget? child;
+  const Padding({required this.padding, this.child});
 }
 
-/// Box with explicit width and height (zero means unconstrained).
-class SizedBox<A> extends Widget<A> {
-  final double width;
-  final double height;
-  final Widget<A> child;
-  const SizedBox(this.width, this.height, this.child);
+/// A box with a specified size, matching Flutter's `SizedBox`.
+class SizedBox extends Widget {
+  final double? width;
+  final double? height;
+  final Widget? child;
+  const SizedBox({this.width, this.height, this.child});
 }
 
-/// Styled container with padding and background color.
-class Container<A> extends Widget<A> {
-  final int backgroundColor;
-  final EdgeInsets padding;
-  final Widget<A> child;
-  const Container(this.backgroundColor, this.padding, this.child);
+/// Imposes additional `BoxConstraints` on its child.
+class ConstrainedBox extends Widget {
+  final BoxConstraints constraints;
+  final Widget? child;
+  const ConstrainedBox({required this.constraints, this.child});
 }
 
-/// Vertical flex layout.
-class Column<A> extends Widget<A> {
+/// Expands a child of a `Row` or `Column`, matching Flutter's `Expanded`.
+class Expanded extends Widget {
+  final int flex;
+  final Widget child;
+  const Expanded({this.flex = 1, required this.child});
+}
+
+/// Convenience widget combining painting, positioning, and sizing.
+class Container extends Widget {
+  final int? color;
+  final EdgeInsets? padding;
+  final EdgeInsets? margin;
+  final double? width;
+  final double? height;
+  final BoxDecoration? decoration;
+  final Alignment? alignment;
+  final Widget? child;
+  const Container({
+    this.color,
+    this.padding,
+    this.margin,
+    this.width,
+    this.height,
+    this.decoration,
+    this.alignment,
+    this.child,
+  });
+}
+
+/// Paints a `BoxDecoration` around its child.
+class DecoratedBox extends Widget {
+  final BoxDecoration decoration;
+  final Widget? child;
+  const DecoratedBox({required this.decoration, this.child});
+}
+
+/// Determines the ambient `TextDirection`, matching Flutter's `Directionality`.
+class Directionality extends Widget {
+  final TextDirection textDirection;
+  final Widget child;
+  const Directionality({required this.textDirection, required this.child});
+}
+
+/// Insets its child to avoid operating system intrusions.
+class SafeArea extends Widget {
+  final Widget child;
+  const SafeArea({required this.child});
+}
+
+/// A box in which a single widget can be scrolled.
+class SingleChildScrollView extends Widget {
+  final Widget? child;
+  const SingleChildScrollView({this.child});
+}
+
+/// Displays its children in a vertical array, matching Flutter's `Column`.
+class Column extends Widget {
   final MainAxisAlignment mainAxisAlignment;
+  final MainAxisSize mainAxisSize;
   final CrossAxisAlignment crossAxisAlignment;
-  final List<Widget<A>> children;
-  const Column(this.mainAxisAlignment, this.crossAxisAlignment, this.children);
+  final List<Widget> children;
+  const Column({
+    this.mainAxisAlignment = MainAxisAlignment.start,
+    this.mainAxisSize = MainAxisSize.max,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.children = const [],
+  });
 }
 
-/// Horizontal flex layout.
-class Row<A> extends Widget<A> {
+/// Displays its children in a horizontal array, matching Flutter's `Row`.
+class Row extends Widget {
   final MainAxisAlignment mainAxisAlignment;
+  final MainAxisSize mainAxisSize;
   final CrossAxisAlignment crossAxisAlignment;
-  final List<Widget<A>> children;
-  const Row(this.mainAxisAlignment, this.crossAxisAlignment, this.children);
+  final List<Widget> children;
+  const Row({
+    this.mainAxisAlignment = MainAxisAlignment.start,
+    this.mainAxisSize = MainAxisSize.max,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.children = const [],
+  });
 }
 
-/// Material elevated button bound to typed action `A`.
-class ElevatedButton<A> extends Widget<A> {
-  final String label;
-  final A onPressed;
-  const ElevatedButton(this.label, this.onPressed);
+/// A scrollable list of widgets arranged linearly, matching Flutter's `ListView`.
+class ListView extends Widget {
+  final List<Widget> children;
+  const ListView({this.children = const []});
 }
 
-/// Material floating action button bound to typed action `A`.
-class FloatingActionButton<A> extends Widget<A> {
-  final String tooltip;
-  final Widget<A> child;
-  final A onPressed;
-  const FloatingActionButton(this.tooltip, this.child, this.onPressed);
+/// A piece of Material surface, matching Flutter's `Material`.
+class Material extends Widget {
+  final int? color;
+  final int? shadowColor;
+  final int? surfaceTintColor;
+  final double elevation;
+  final ShapeBorder? shape;
+  final Clip clipBehavior;
+  final Widget? child;
+  const Material({
+    this.color,
+    this.shadowColor,
+    this.surfaceTintColor,
+    this.elevation = 0.0,
+    this.shape,
+    this.clipBehavior = Clip.none,
+    this.child,
+  });
 }
 
-/// Material top app bar.
-class AppBar<A> extends Widget<A> {
-  final Widget<A> title;
-  final int backgroundColor;
-  const AppBar(this.title, this.backgroundColor);
-}
-
-/// Material page scaffold with app bar, body, and floating action button.
-class Scaffold<A> extends Widget<A> {
-  final Widget<A> appBar;
-  final Widget<A> body;
-  final Widget<A> floatingActionButton;
-  const Scaffold(this.appBar, this.body, this.floatingActionButton);
-}
-
-/// Top-level Material application widget.
-class MaterialApp<A> extends Widget<A> {
-  final String title;
-  final ThemeData theme;
-  final Widget<A> home;
-  const MaterialApp(this.title, this.theme, this.home);
-}
-
-/// Material 3 Card with surface color and outer margin (default 4.0).
-class Card<A> extends Widget<A> {
-  final int color;
-  final EdgeInsets margin;
-  final Widget<A> child;
-  const Card(this.color, this.margin, this.child);
-}
-
-/// Material horizontal Divider (default height 16.0, thickness 1.0).
-class Divider<A> extends Widget<A> {
-  final double height;
-  final double thickness;
-  final double indent;
-  final double endIndent;
-  final int color;
-  const Divider(this.height, this.thickness, this.indent, this.endIndent, this.color);
-}
-
-/// Material TextButton with enabled/disabled state.
-class TextButton<A> extends Widget<A> {
-  final String label;
-  final bool enabled;
-  final A onPressed;
-  const TextButton(this.label, this.enabled, this.onPressed);
-}
-
-/// Material OutlinedButton with enabled/disabled state.
-class OutlinedButton<A> extends Widget<A> {
-  final String label;
-  final bool enabled;
-  final A onPressed;
-  const OutlinedButton(this.label, this.enabled, this.onPressed);
-}
-
-/// Material IconButton with 48x48 minimum touch target and tooltip.
-class IconButton<A> extends Widget<A> {
-  final String iconName;
-  final String tooltip;
-  final double iconSize;
-  final bool enabled;
-  final A onPressed;
-  const IconButton(this.iconName, this.tooltip, this.iconSize, this.enabled, this.onPressed);
-}
-
-/// Material Checkbox (48x48 touch target, 18x18 visual box).
-class Checkbox<A> extends Widget<A> {
-  final bool value;
-  final bool enabled;
-  final int activeColor;
-  final A onChanged;
-  const Checkbox(this.value, this.enabled, this.activeColor, this.onChanged);
-}
-
-/// Material 3 Switch (52x32 track with sliding circular thumb).
-class Switch<A> extends Widget<A> {
-  final bool value;
-  final bool enabled;
-  final int activeColor;
-  final A onChanged;
-  const Switch(this.value, this.enabled, this.activeColor, this.onChanged);
-}
-
-/// Material Chip (32.0 height pill with label and optional delete action).
-class Chip<A> extends Widget<A> {
-  final String label;
-  final int backgroundColor;
-  final bool deletable;
-  final A onDeleted;
-  const Chip(this.label, this.backgroundColor, this.deletable, this.onDeleted);
-}
-
-/// Material ListTile (56.0 single-line, 72.0 with subtitle, 48.0 dense).
-class ListTile<A> extends Widget<A> {
-  final String title;
-  final String subtitle;
-  final String leadingIcon;
-  final bool selected;
-  final bool enabled;
-  final bool dense;
-  final A onTap;
-  const ListTile(
-    this.title,
-    this.subtitle,
-    this.leadingIcon,
-    this.selected,
-    this.enabled,
-    this.dense,
-    this.onTap,
+/// A Material Design card, matching Flutter's `Card` (elevated, filled, outlined).
+class Card extends Widget {
+  final int? color;
+  final int? shadowColor;
+  final int? surfaceTintColor;
+  final double? elevation;
+  final ShapeBorder? shape;
+  final EdgeInsets? margin;
+  final Clip? clipBehavior;
+  final String variant;
+  final Widget? child;
+  const Card({
+    this.color,
+    this.shadowColor,
+    this.surfaceTintColor,
+    this.elevation,
+    this.shape,
+    this.margin,
+    this.clipBehavior,
+    this.variant = 'elevated',
+    this.child,
+  });
+  static Widget filled({
+    int? color,
+    int? shadowColor,
+    int? surfaceTintColor,
+    double? elevation,
+    ShapeBorder? shape,
+    EdgeInsets? margin,
+    Clip? clipBehavior,
+    Widget? child,
+  }) => Card(
+    color: color,
+    shadowColor: shadowColor,
+    surfaceTintColor: surfaceTintColor,
+    elevation: elevation ?? 0.0,
+    shape: shape,
+    margin: margin,
+    clipBehavior: clipBehavior,
+    variant: 'filled',
+    child: child,
+  );
+  static Widget outlined({
+    int? color,
+    int? shadowColor,
+    int? surfaceTintColor,
+    double? elevation,
+    ShapeBorder? shape,
+    EdgeInsets? margin,
+    Clip? clipBehavior,
+    Widget? child,
+  }) => Card(
+    color: color,
+    shadowColor: shadowColor,
+    surfaceTintColor: surfaceTintColor,
+    elevation: elevation ?? 0.0,
+    shape: shape,
+    margin: margin,
+    clipBehavior: clipBehavior,
+    variant: 'outlined',
+    child: child,
   );
 }
 
-/// Material LinearProgressIndicator (clamped 0.0..1.0 value, default minHeight 4.0).
-class LinearProgressIndicator<A> extends Widget<A> {
-  final double value;
-  final double minHeight;
-  final int color;
-  final int backgroundColor;
-  const LinearProgressIndicator(this.value, this.minHeight, this.color, this.backgroundColor);
+/// A thin horizontal line with padding, matching Flutter's `Divider`.
+class Divider extends Widget {
+  final double? height;
+  final double? thickness;
+  final double? indent;
+  final double? endIndent;
+  final int? color;
+  final BorderRadius? radius;
+  const Divider({
+    this.height,
+    this.thickness,
+    this.indent,
+    this.endIndent,
+    this.color,
+    this.radius,
+  });
 }
 
-/// Material SnackBar banner with message and optional action button.
-class SnackBar<A> extends Widget<A> {
-  final String content;
-  final String actionLabel;
-  final int backgroundColor;
-  final bool hasAction;
-  final A onAction;
-  const SnackBar(this.content, this.actionLabel, this.backgroundColor, this.hasAction, this.onAction);
+/// A Material Design elevated button, matching Flutter's `ElevatedButton`.
+class ElevatedButton extends Widget {
+  final VoidCallback? onPressed;
+  final Widget? child;
+  const ElevatedButton({required this.onPressed, required this.child});
 }
 
-/// Material AlertDialog with title, body content, and action buttons.
-class AlertDialog<A> extends Widget<A> {
-  final String title;
-  final String content;
-  final List<Widget<A>> actions;
-  const AlertDialog(this.title, this.content, this.actions);
+/// A Material Design text button, matching Flutter's `TextButton`.
+class TextButton extends Widget {
+  final VoidCallback? onPressed;
+  final Widget child;
+  const TextButton({required this.onPressed, required this.child});
 }
 
-/// Material 3 BottomNavigationBar (80.0 height, evenly distributed tab items).
-class BottomNavigationBar<A> extends Widget<A> {
-  final List<String> labels;
+/// A Material 3 filled button, matching Flutter's `FilledButton`.
+class FilledButton extends Widget {
+  final VoidCallback? onPressed;
+  final Widget? child;
+  const FilledButton({required this.onPressed, required this.child});
+}
+
+/// A Material Design outlined button, matching Flutter's `OutlinedButton`.
+class OutlinedButton extends Widget {
+  final VoidCallback? onPressed;
+  final Widget child;
+  const OutlinedButton({required this.onPressed, required this.child});
+}
+
+/// A Material Design icon button, matching Flutter's `IconButton`.
+class IconButton extends Widget {
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final double? iconSize;
+  const IconButton({
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.iconSize,
+  });
+}
+
+/// A Material Design floating action button.
+class FloatingActionButton extends Widget {
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final Widget? child;
+  const FloatingActionButton({required this.onPressed, this.tooltip, this.child});
+}
+
+/// A Material Design checkbox, matching Flutter's `Checkbox`.
+class Checkbox extends Widget {
+  final bool value;
+  final void Function(bool?)? onChanged;
+  final int? activeColor;
+  const Checkbox({required this.value, required this.onChanged, this.activeColor});
+}
+
+/// A Material Design switch, matching Flutter's `Switch`.
+class Switch extends Widget {
+  final bool value;
+  final void Function(bool)? onChanged;
+  final int? activeColor;
+  const Switch({required this.value, required this.onChanged, this.activeColor});
+}
+
+/// A Material Design chip, matching Flutter's `Chip`.
+class Chip extends Widget {
+  final Widget label;
+  final int? backgroundColor;
+  final VoidCallback? onDeleted;
+  const Chip({required this.label, this.backgroundColor, this.onDeleted});
+}
+
+/// A single fixed-height row, matching Flutter's `ListTile`.
+class ListTile extends Widget {
+  final Widget? leading;
+  final Widget? title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final bool selected;
+  final bool enabled;
+  final bool dense;
+  final VoidCallback? onTap;
+  const ListTile({
+    this.leading,
+    this.title,
+    this.subtitle,
+    this.trailing,
+    this.selected = false,
+    this.enabled = true,
+    this.dense = false,
+    this.onTap,
+  });
+}
+
+/// A Material Design linear progress indicator.
+class LinearProgressIndicator extends Widget {
+  final double? value;
+  final int? color;
+  final int? backgroundColor;
+  final double? minHeight;
+  const LinearProgressIndicator({
+    this.value,
+    this.color,
+    this.backgroundColor,
+    this.minHeight,
+  });
+}
+
+/// A Material Design circular progress indicator.
+class CircularProgressIndicator extends Widget {
+  final double? value;
+  final int? color;
+  final int? backgroundColor;
+  const CircularProgressIndicator({this.value, this.color, this.backgroundColor});
+}
+
+/// A Material Design text field, matching Flutter's `TextField`.
+class TextField extends Widget {
+  final InputDecoration? decoration;
+  final bool obscureText;
+  final void Function(String)? onChanged;
+  const TextField({this.decoration, this.obscureText = false, this.onChanged});
+}
+
+/// A lightweight message with an optional action, matching Flutter's `SnackBar`.
+class SnackBar extends Widget {
+  final Widget content;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  const SnackBar({required this.content, this.actionLabel, this.onAction});
+}
+
+/// A Material Design alert dialog, matching Flutter's `AlertDialog`.
+class AlertDialog extends Widget {
+  final Widget? title;
+  final Widget? content;
+  final List<Widget> actions;
+  const AlertDialog({this.title, this.content, this.actions = const []});
+}
+
+/// A Material Design bottom navigation bar.
+class BottomNavigationBar extends Widget {
+  final List<BottomNavigationBarItem> items;
   final int currentIndex;
-  final List<A> actions;
-  const BottomNavigationBar(this.labels, this.currentIndex, this.actions);
+  final void Function(int)? onTap;
+  const BottomNavigationBar({
+    required this.items,
+    this.currentIndex = 0,
+    this.onTap,
+  });
+}
+
+/// A Material Design tab, matching Flutter's `Tab`.
+class Tab extends Widget {
+  final String? text;
+  final Widget? icon;
+  const Tab({this.text, this.icon});
+}
+
+/// A Material Design tab bar, matching Flutter's `TabBar`.
+class TabBar extends Widget {
+  final List<Widget> tabs;
+  final int currentIndex;
+  final void Function(int)? onTap;
+  const TabBar({required this.tabs, this.currentIndex = 0, this.onTap});
+}
+
+/// A Material Design app bar, matching Flutter's `AppBar`.
+class AppBar extends Widget {
+  final Widget? title;
+  final int? backgroundColor;
+  final List<Widget> actions;
+  final Widget? bottom;
+  const AppBar({
+    this.title,
+    this.backgroundColor,
+    this.actions = const [],
+    this.bottom,
+  });
+}
+
+/// Implements the basic Material Design visual layout structure.
+class Scaffold extends Widget {
+  final Widget? appBar;
+  final Widget? body;
+  final Widget? floatingActionButton;
+  final Widget? bottomNavigationBar;
+  const Scaffold({
+    this.appBar,
+    this.body,
+    this.floatingActionButton,
+    this.bottomNavigationBar,
+  });
+}
+
+/// Top-level Material Design application widget.
+class MaterialApp extends Widget {
+  final String title;
+  final ThemeData? theme;
+  final Widget? home;
+  const MaterialApp({this.title = '', this.theme, this.home});
+}
+
+/// Extracted fields of a `Material` widget for `rendering.dart` (avoids
+/// `flutter::Material` module name collision inside `namespace=flutter`).
+class MaterialProps {
+  final int? color;
+  final double elevation;
+  final Widget? child;
+  const MaterialProps(this.color, this.elevation, this.child);
+}
+
+/// Unwrap a `Material` widget variant into `MaterialProps`.
+MaterialProps? unwrapMaterial(Widget widget) {
+  return switch (widget) {
+    Material(color: final c, shadowColor: _, surfaceTintColor: _, elevation: final e, shape: _, clipBehavior: _, child: final ch) =>
+      Success(value: MaterialProps(color: c, elevation: e, child: ch)),
+    _ => null,
+  };
 }

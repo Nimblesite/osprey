@@ -3,8 +3,13 @@
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
-/// A query over the laid-out Flutter render tree.
+/// Verbatim Flutter `Finder` and `CommonFinders` (`find.*`) matching directly
+/// against each element's `RenderNode.widget`, mirroring
+/// `packages/flutter_test/lib/src/finders.dart`.
+
+/// A query over the laid-out Flutter element/render tree.
 sealed class Finder {}
 
 class FindText extends Finder {
@@ -28,13 +33,19 @@ class FindByTooltip extends Finder {
 }
 
 class FindByIcon extends Finder {
-  final String iconName;
-  const FindByIcon(this.iconName);
+  final IconData icon;
+  const FindByIcon(this.icon);
 }
 
 class FindAt extends Finder {
   final Offset point;
   const FindAt(this.point);
+}
+
+class FindAtIndex extends Finder {
+  final Finder finder;
+  final int index;
+  const FindAtIndex(this.finder, this.index);
 }
 
 class FindFirst extends Finder {
@@ -48,23 +59,36 @@ class FindLast extends Finder {
 }
 
 class FindDescendant extends Finder {
-  final Finder ancestor;
-  final Finder descendant;
-  const FindDescendant(this.ancestor, this.descendant);
+  final Finder of;
+  final Finder matching;
+  const FindDescendant(this.of, this.matching);
 }
 
-Finder findText(String text) => FindText(text: text);
-Finder findTextContaining(String substring) => FindTextContaining(substring: substring);
-Finder findByKind(String kind) => FindByKind(kind: kind);
-Finder findByType(String kind) => FindByKind(kind: kind);
-Finder findByTooltip(String tooltip) => FindByTooltip(tooltip: tooltip);
-Finder findByIcon(String iconName) => FindByIcon(iconName: iconName);
-Finder findAt(Offset point) => FindAt(point: point);
-Finder findFirst(Finder finder) => FindFirst(finder: finder);
-Finder findLast(Finder finder) => FindLast(finder: finder);
+class FindAncestor extends Finder {
+  final Finder of;
+  final Finder matching;
+  const FindAncestor(this.of, this.matching);
+}
 
-Finder findDescendant(Finder ancestor, Finder descendant) =>
-    FindDescendant(ancestor: ancestor, descendant: descendant);
+/// Verbatim Flutter `find.*` namespace (mirrors `CommonFinders`).
+class find {
+  static Finder text(String text) => FindText(text: text);
+  static Finder textContaining(String pattern) => FindTextContaining(substring: pattern);
+  static Finder byType(String typeName) => FindByKind(kind: typeName);
+  static Finder byIcon(IconData icon) => FindByIcon(icon: icon);
+  static Finder byTooltip(String message) => FindByTooltip(tooltip: message);
+  static Finder descendant({required Finder of, required Finder matching}) =>
+      FindDescendant(of: of, matching: matching);
+  static Finder ancestor({required Finder of, required Finder matching}) =>
+      FindAncestor(of: of, matching: matching);
+  static Finder widgetWithText(String widgetType, String text) =>
+      FindAncestor(of: FindText(text: text), matching: FindByKind(kind: widgetType));
+  static Finder widgetWithIcon(String widgetType, IconData icon) =>
+      FindAncestor(of: FindByIcon(icon: icon), matching: FindByKind(kind: widgetType));
+  static Finder at(Finder finder, int index) => FindAtIndex(finder: finder, index: index);
+  static Finder first(Finder finder) => FindFirst(finder: finder);
+  static Finder last(Finder finder) => FindLast(finder: finder);
+}
 
 /// A render node together with its exact absolute screen origin.
 class PlacedNode {
@@ -89,8 +113,8 @@ List<_Entry> _collectEntries(
   List<_Entry> entries,
 ) {
   final index = length(entries);
-  final x = originX + node.boxOffset.dx;
-  final y = originY + node.boxOffset.dy;
+  final x = originX + node.offset.dx;
+  final y = originY + node.offset.dy;
   final placed = PlacedNode(node: node, absX: x, absY: y);
   final withSelf = listAppend(entries, _Entry(index: index, placed: placed, ancestors: ancestors));
   final childAncestors = listAppend(ancestors, index);
@@ -103,62 +127,80 @@ List<_Entry> _entries(RenderNode root) => _collectEntries(root, 0.0, 0.0, [], []
 
 bool _isInside(PlacedNode placed, Offset point) {
   return point.dx >= placed.absX &&
-      point.dx <= placed.absX + placed.node.boxSize.width &&
+      point.dx <= placed.absX + placed.node.size.width &&
       point.dy >= placed.absY &&
-      point.dy <= placed.absY + placed.node.boxSize.height;
+      point.dy <= placed.absY + placed.node.size.height;
 }
 
-bool _isTextBearing(String kind) {
-  return kind == 'Text' ||
-      kind == 'ElevatedButton' ||
-      kind == 'TextButton' ||
-      kind == 'OutlinedButton' ||
-      kind == 'Chip' ||
-      kind == 'SnackBarAction' ||
-      kind == 'BottomNavigationBarItem';
-}
+/// Mirrors Flutter's `_MatchTextFinder` matching `Text.data` directly on `candidate.widget`.
+bool _matchesText(RenderNode candidate, bool Function(String) predicate) =>
+    switch (candidate.widget) {
+      Text(data: final data, style: _) => predicate(data),
+      _ => false,
+    };
+
+/// Mirrors Flutter's `_IconWidgetFinder` matching `Icon.icon` directly on `candidate.widget`.
+bool _matchesIcon(RenderNode candidate, IconData expected) =>
+    switch (candidate.widget) {
+      Icon(icon: final ic, size: _, color: _) => ic.codePoint == expected.codePoint,
+      _ => false,
+    };
+
+bool _matchesString(String? value, String expected) => switch (value) {
+  Success(value: final text) => text == expected,
+  Error(message: _) => false,
+};
+
+/// Mirrors Flutter's `_TooltipWidgetFinder` matching tooltip widgets on `candidate.widget`.
+bool _matchesTooltip(RenderNode candidate, String expected) =>
+    switch (candidate.widget) {
+      FloatingActionButton(onPressed: _, tooltip: final tip, child: _) =>
+        _matchesString(tip, expected),
+      IconButton(icon: _, onPressed: _, tooltip: final tip, iconSize: _) =>
+        _matchesString(tip, expected),
+      _ => false,
+    };
 
 bool _matchesBasic(_Entry entry, Finder finder) {
   final node = entry.placed.node;
   return switch (finder) {
-    FindText(text: final text) => _isTextBearing(node.kind) && node.label == text,
+    FindText(text: final text) => _matchesText(node, (value) => value == text),
     FindTextContaining(substring: final part) =>
-      _isTextBearing(node.kind) && contains(node.label, part),
+      _matchesText(node, (value) => contains(value, part)),
     FindByKind(kind: final kind) => node.kind == kind,
-    FindByTooltip(tooltip: final tooltip) =>
-      (node.kind == 'FloatingActionButton' || node.kind == 'IconButton') && node.label == tooltip,
-    FindByIcon(iconName: final name) =>
-      node.kind == 'Icon' && (node.label == name || (name == 'add' && node.label == '+')),
+    FindByTooltip(tooltip: final tooltip) => _matchesTooltip(node, tooltip),
+    FindByIcon(icon: final icon) => _matchesIcon(node, icon),
     FindAt(point: final point) => _isInside(entry.placed, point),
+    FindAtIndex(finder: _, index: _) => false,
     FindFirst(finder: _) => false,
     FindLast(finder: _) => false,
-    FindDescendant(ancestor: _, descendant: _) => false,
+    FindDescendant(of: _, matching: _) => false,
+    FindAncestor(of: _, matching: _) => false,
   };
 }
 
 List<int> _select(List<_Entry> entries, Finder finder) {
   return switch (finder) {
-    FindFirst(finder: final inner) => _firstIndex(_select(entries, inner)),
+    FindFirst(finder: final inner) => _atIndex(_select(entries, inner), 0),
     FindLast(finder: final inner) => _lastIndex(_select(entries, inner)),
-    FindDescendant(ancestor: final ancestor, descendant: final descendant) =>
+    FindAtIndex(finder: final inner, index: final i) => _atIndex(_select(entries, inner), i),
+    FindDescendant(of: final ancestor, matching: final descendant) =>
       _selectDescendants(entries, ancestor, descendant),
+    FindAncestor(of: final descendant, matching: final ancestor) =>
+      _selectAncestors(entries, descendant, ancestor),
     _ => mapList(filterList(entries, (entry) => _matchesBasic(entry, finder)), (entry) => entry.index),
   };
 }
 
-List<int> _firstIndex(List<int> indices) {
-  return switch (listGet(indices, 0)) {
+List<int> _atIndex(List<int> indices, int i) {
+  return switch (listGet(indices, i)) {
     Success(value: final index) => [index],
     Error(message: _) => [],
   };
 }
 
 List<int> _lastIndex(List<int> indices) {
-  final last = satSub(length(indices), 1);
-  return switch (listGet(indices, last)) {
-    Success(value: final index) => [index],
-    Error(message: _) => [],
-  };
+  return _atIndex(indices, satSub(length(indices), 1));
 }
 
 bool _containsInt(List<int> values, int expected) {
@@ -169,23 +211,37 @@ List<int> _selectDescendants(List<_Entry> entries, Finder ancestor, Finder desce
   final ancestorIndices = _select(entries, ancestor);
   final descendantIndices = _select(entries, descendant);
   final matches = filterList(entries, (entry) {
-    final belowAncestor = foldList(entry.ancestors, false, (found, index) {
-      return found || _containsInt(ancestorIndices, index);
-    });
-    return belowAncestor && _containsInt(descendantIndices, entry.index);
+    final below = foldList(entry.ancestors, false, (found, idx) => found || _containsInt(ancestorIndices, idx));
+    return below && _containsInt(descendantIndices, entry.index);
   });
   return mapList(matches, (entry) => entry.index);
 }
 
-/// Return all matches in depth-first order with absolute screen coordinates.
-List<PlacedNode> findPlacedNodes(RenderNode root, Finder finder) {
-  final entries = _entries(root);
-  final selected = _select(entries, finder);
-  final matches = filterList(entries, (entry) => _containsInt(selected, entry.index));
-  return mapList(matches, (entry) => entry.placed);
+List<int> _selectAncestors(List<_Entry> entries, Finder descendant, Finder ancestor) {
+  final descIndices = _select(entries, descendant);
+  final ancIndices = _select(entries, ancestor);
+  final descEntries = filterList(entries, (entry) => _containsInt(descIndices, entry.index));
+  final matches = filterList(entries, (entry) {
+    final isAnc = _containsInt(ancIndices, entry.index);
+    final aboveDesc = foldList(descEntries, false, (found, d) => found || _containsInt(d.ancestors, entry.index));
+    return isAnc && aboveDesc;
+  });
+  return mapList(matches, (entry) => entry.index);
 }
 
-/// Return only the render nodes for callers that do not need geometry.
+/// Evaluate `finder` against `root` and return all matched `PlacedNode`s.
+List<PlacedNode> findPlacedNodes(RenderNode root, Finder finder) {
+  final all = _entries(root);
+  final selected = _select(all, finder);
+  return foldList(selected, [], (acc, idx) {
+    return switch (listGet(all, idx)) {
+      Success(value: final entry) => listAppend(acc, entry.placed),
+      Error(message: _) => acc,
+    };
+  });
+}
+
+/// Evaluate `finder` against `root` and return all matched `RenderNode`s.
 List<RenderNode> findNodes(RenderNode root, Finder finder) {
   return mapList(findPlacedNodes(root, finder), (placed) => placed.node);
 }
