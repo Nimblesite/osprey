@@ -216,10 +216,7 @@ impl Lowerer<'_> {
                     Expr::Identifier(name.clone())
                 }
             }
-            DartExpr::List(items, pos) => {
-                let lowered = items.iter().map(|i| self.lower_expr(i)).collect();
-                Expr::List(lowered, Some(*pos))
-            }
+            DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Map(entries) => {
                 let lowered = entries
                     .iter()
@@ -246,6 +243,10 @@ impl Lowerer<'_> {
                 else_expr,
             } => self.lower_ternary(cond, then_expr, else_expr),
             DartExpr::Field { target, field } => self.lower_field(target, field),
+            DartExpr::NullCheck(inner) => {
+                self.raises_null_check = true;
+                nullable::null_check(self.lower_expr(inner))
+            }
             DartExpr::NullAware {
                 target,
                 binder,
@@ -331,6 +332,32 @@ impl Lowerer<'_> {
                 position: Some(pos),
             },
         }
+    }
+
+    fn lower_list(
+        &mut self,
+        items: &[DartExpr],
+        pos: Position,
+        ty: Option<&super::ast::DartType>,
+    ) -> Expr {
+        let value = Expr::List(
+            items.iter().map(|i| self.lower_expr(i)).collect(),
+            Some(pos),
+        );
+        let Some(ty) = ty else { return value };
+        let name = "__dartList".to_owned();
+        finish_block(
+            vec![Stmt::Let {
+                name: name.clone(),
+                mutable: false,
+                ty: Some(self.lower_type(ty)),
+                value,
+                doc: None,
+                position: Some(pos),
+            }],
+            Some(Expr::Identifier(name)),
+            pos,
+        )
     }
 
     fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {

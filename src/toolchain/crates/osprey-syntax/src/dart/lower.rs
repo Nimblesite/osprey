@@ -56,6 +56,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
     pub(super) returns_nullable: bool,
+    /// Whether this file uses `e!` ([FLAVOR-DART-NULL-CHECK]).
+    pub(super) raises_null_check: bool,
 }
 
 impl<'a> Lowerer<'a> {
@@ -75,6 +77,7 @@ impl<'a> Lowerer<'a> {
             synth_seq: 0,
             lifts_nullable: false,
             returns_nullable: false,
+            raises_null_check: false,
         }
     }
 
@@ -140,6 +143,9 @@ impl<'a> Lowerer<'a> {
 
         if self.lifts_nullable {
             let _ = statements.splice(0..0, super::nullable::lift_declaration());
+        }
+        if self.raises_null_check {
+            super::nullable::install_null_check(&mut statements);
         }
         let in_module = header.module.is_some();
         let mut statements =
@@ -229,26 +235,8 @@ impl<'a> Lowerer<'a> {
     }
 
     fn register_ctor(&mut self, class: &DartClass) {
-        if let Some(ctor) = class.constructors.iter().find(|c| c.named.is_none()) {
-            let mut positional = Vec::new();
-            let mut defaults = Vec::new();
-            for p in &ctor.params {
-                if !p.is_named {
-                    positional.push(p.name.clone());
-                }
-                if let Some(def) = &p.default {
-                    defaults.push((p.name.clone(), def.clone()));
-                } else if p.is_named && param_is_nullable(class, p) {
-                    defaults.push((p.name.clone(), DartExpr::Null));
-                }
-            }
-            let _ = self.ctors.insert(
-                class.name.clone(),
-                CtorSig {
-                    positional,
-                    defaults,
-                },
-            );
+        if let Some(sig) = super::hierarchy::build_ctor_sig(class, &class.fields) {
+            let _ = self.ctors.insert(class.name.clone(), sig);
         }
     }
 

@@ -412,19 +412,7 @@ impl Parser {
         if is_final || is_const {
             let ty = self.try_parse_type_before_ident();
             let name = self.expect_ident("field name");
-            let init = if self.eat(&TokenKind::Eq) {
-                Some(self.parse_expr())
-            } else {
-                None
-            };
-            self.expect(&TokenKind::Semi, "`;`");
-            fields.push(DartField {
-                is_static,
-                name,
-                ty,
-                init,
-                pos,
-            });
+            fields.push(self.parse_field(is_static, name, ty, pos));
             return;
         }
 
@@ -461,19 +449,33 @@ impl Parser {
             });
             return;
         }
-        let init = if self.eat(&TokenKind::Eq) {
+        fields.push(self.parse_field(is_static, name, return_type, pos));
+    }
+
+    fn parse_field(
+        &mut self,
+        is_static: bool,
+        name: String,
+        ty: Option<DartType>,
+        pos: Position,
+    ) -> DartField {
+        let mut init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
         } else {
             None
         };
         self.expect(&TokenKind::Semi, "`;`");
-        fields.push(DartField {
+        let ty = ty.or_else(|| match &mut init {
+            Some(DartExpr::List(_, _, ty)) => ty.take(),
+            _ => None,
+        });
+        DartField {
             is_static,
             name,
-            ty: return_type,
+            ty,
             init,
             pos,
-        });
+        }
     }
 
     fn skip_initializer_list(&mut self) {

@@ -260,7 +260,7 @@ pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) ->
     false
 }
 
-fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
+pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
     let ctor = class.constructors.iter().find(|c| c.named.is_none())?;
     let mut positional = Vec::new();
     let mut defaults = Vec::new();
@@ -274,6 +274,25 @@ fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig
             defaults.push((p.name.clone(), DartExpr::Null));
         }
     }
+    defaults.extend(
+        all_fields
+            .iter()
+            .filter(|field| !field.is_static)
+            .filter_map(|field| {
+                let init = field.init.as_ref()?;
+                match init {
+                    DartExpr::List(items, _, _) if items.is_empty() => {
+                        Some((field.name.clone(), init.clone()))
+                    }
+                    DartExpr::Int(_)
+                    | DartExpr::Float(_)
+                    | DartExpr::Bool(_)
+                    | DartExpr::Str(_)
+                    | DartExpr::Null => Some((field.name.clone(), init.clone())),
+                    _ => None,
+                }
+            }),
+    );
     Some(CtorSig {
         positional,
         defaults,

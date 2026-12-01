@@ -226,3 +226,19 @@ allow_wildcard_imports = true
         ("lib/main.dart", "import 'package:bookstore/src/screens/book.dart' show heading;\nvoid main() { print(heading()); }"),
     ])
 }
+
+#[test]
+fn unchanged_bookstore_models_construct_with_their_declared_defaults() -> Result<(), String> {
+    load_and_check("bookstore_models", &[
+        ("osprey.toml", r#"[project]
+name = "bookstore"
+source_roots = ["lib"]
+dart_sources = ["lib/main.dart","lib/src/data/book.dart","lib/src/data/author.dart"]
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/src/data/author.dart", include_str!("../../../../osprey/examples/bookstore/lib/src/data/author.dart")),
+        ("lib/src/data/book.dart", include_str!("../../../../osprey/examples/bookstore/lib/src/data/book.dart")),
+        ("lib/main.dart", "import 'src/data/author.dart';\nimport 'src/data/book.dart';\nList<Book> bibliography(Author a) => a.books;\nvoid main() { final a = Author(1, 'Ursula'); final b = Book(2, 'Lathe', false, true, a); print(bibliography(b.author)); }"),
+    ])
+}

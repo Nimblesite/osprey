@@ -197,6 +197,10 @@ impl Parser {
     fn parse_postfix_chain(&mut self, mut expr: DartExpr) -> DartExpr {
         loop {
             let pos = self.pos();
+            if self.eat(&TokenKind::Bang) {
+                expr = DartExpr::NullCheck(Box::new(expr));
+                continue;
+            }
             if self.eat(&TokenKind::QuestionDot) {
                 let binder = format!("__nullAware{}", self.idx);
                 let field = self.expect_ident("member name");
@@ -367,17 +371,24 @@ impl Parser {
                 self.bump();
                 DartExpr::Ident(name)
             }
-            TokenKind::LBracket => self.parse_list_literal(pos),
+            TokenKind::LBracket => self.parse_list_literal(pos, None),
             TokenKind::Lt => {
                 let saved = self.idx;
                 let saved_errs = self.errors.len();
                 self.bump();
-                let _ = self.parse_type();
+                let element = self.parse_type();
                 if self.eat(&TokenKind::Gt)
                     && self.errors.len() == saved_errs
                     && self.peek() == &TokenKind::LBracket
                 {
-                    return self.parse_list_literal(pos);
+                    return self.parse_list_literal(
+                        pos,
+                        Some(super::ast::DartType::Named {
+                            name: "List".into(),
+                            args: vec![element],
+                            pos,
+                        }),
+                    );
                 }
                 self.idx = saved;
                 self.errors.truncate(saved_errs);
@@ -396,7 +407,11 @@ impl Parser {
         }
     }
 
-    fn parse_list_literal(&mut self, pos: osprey_ast::Position) -> DartExpr {
+    fn parse_list_literal(
+        &mut self,
+        pos: osprey_ast::Position,
+        ty: Option<super::ast::DartType>,
+    ) -> DartExpr {
         self.expect(&TokenKind::LBracket, "`[`");
         let mut items = Vec::new();
         while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
@@ -406,7 +421,7 @@ impl Parser {
             }
         }
         self.expect(&TokenKind::RBracket, "`]`");
-        DartExpr::List(items, pos)
+        DartExpr::List(items, pos, ty)
     }
 
     fn parse_map_literal(&mut self) -> DartExpr {

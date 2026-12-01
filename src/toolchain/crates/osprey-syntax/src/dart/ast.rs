@@ -174,7 +174,7 @@ pub(super) enum DartExpr {
     Str(String),
     Interpolated(Vec<DartInterpPart>),
     Ident(String),
-    List(Vec<DartExpr>, Position),
+    List(Vec<DartExpr>, Position, Option<DartType>),
     Map(Vec<(DartExpr, DartExpr)>),
     Unary {
         op: String,
@@ -197,6 +197,9 @@ pub(super) enum DartExpr {
     },
     /// `target?.rest`: `rest` is the remaining member chain applied to
     /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
+    /// `e!`: `e`'s value, or Dart's uncaught null-check error on `null`
+    /// ([FLAVOR-DART-NULL-CHECK]).
+    NullCheck(Box<DartExpr>),
     NullAware {
         target: Box<DartExpr>,
         binder: String,
