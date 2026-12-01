@@ -76,6 +76,11 @@ console.log((booted ?? any)?.udid ?? "");')}
 
 xcrun simctl boot "$device" 2>/dev/null || true
 xcrun simctl bootstatus "$device" -b >/dev/null
+if [[ -d /Applications/Xcode.app/Contents/Applications/DeviceHub.app ]]; then
+    open /Applications/Xcode.app/Contents/Applications/DeviceHub.app
+elif [[ -d /Applications/Xcode.app/Contents/Developer/Applications/Simulator.app ]]; then
+    open /Applications/Xcode.app/Contents/Developer/Applications/Simulator.app
+fi
 xcrun simctl terminate "$device" "$identifier" 2>/dev/null || true
 xcrun simctl install "$device" "$bundle"
 xcrun simctl launch "$device" "$identifier"
