@@ -649,6 +649,28 @@ class MaterialApp extends Widget {
   const MaterialApp({this.title = '', this.theme, this.home});
 }
 
+/// Construct a `Material` widget from `rendering.dart` without colliding with
+/// the `flutter::Material` module name inside `namespace=flutter`.
+Widget makeMaterial(
+  int? color,
+  int? shadowColor,
+  int? surfaceTintColor,
+  double elevation,
+  ShapeBorder? shape,
+  Clip clipBehavior,
+  Widget? child,
+) {
+  return Material(
+    color: color,
+    shadowColor: shadowColor,
+    surfaceTintColor: surfaceTintColor,
+    elevation: elevation,
+    shape: shape,
+    clipBehavior: clipBehavior,
+    child: child,
+  );
+}
+
 /// Extracted fields of a `Material` widget for `rendering.dart` (avoids
 /// `flutter::Material` module name collision inside `namespace=flutter`).
 class MaterialProps {

@@ -284,8 +284,12 @@ RenderNode _layoutButton(Widget w, String kind, bool enabled, Widget? child, int
 RenderNode _layoutCard(
   Widget w,
   int? color,
+  int? shadowColor,
+  int? surfaceTintColor,
   double? elevation,
+  ShapeBorder? shape,
   EdgeInsets? margin,
+  Clip? clipBehavior,
   String variant,
   Widget? child,
   BuildContext ctx,
@@ -296,17 +300,26 @@ RenderNode _layoutCard(
   final bg = color ?? (variant == 'filled'
       ? scheme.surfaceContainerHighest
       : (variant == 'outlined' ? scheme.surface : scheme.surfaceContainerLow));
+  final shadow = shadowColor ?? scheme.shadow;
+  final tint = surfaceTintColor ?? Colors.transparent;
   final elev = elevation ?? (variant == 'elevated' ? 1.0 : 0.0);
+  final defaultRadius = BorderRadius.all(Radius.circular(12.0));
+  final defaultShape = variant == 'outlined'
+      ? RoundedRectangleBorder(side: BorderSide(color: scheme.outlineVariant), borderRadius: defaultRadius)
+      : RoundedRectangleBorder(borderRadius: defaultRadius);
+  final effectiveShape = shape ?? defaultShape;
+  final clip = clipBehavior ?? Clip.none;
   final inner = _layoutOptional(child, ctx, deflateConstraints(constraints, m));
+  final matWidget = makeMaterial(bg, shadow, tint, elev, effectiveShape, clip, child);
   final mat = RenderNode(
-    widget: w,
+    widget: matWidget,
     kind: 'Material',
     size: inner.size,
     color: bg,
     elevation: elev,
     children: [inner],
   );
-  final padWidget = Padding(padding: m, child: child);
+  final padWidget = Padding(padding: m, child: matWidget);
   final padNode = RenderNode(
     widget: padWidget,
     kind: 'Padding',
@@ -503,8 +516,8 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     Column(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Column', cs, true, ctx, constraints),
     Row(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Row', cs, false, ctx, constraints),
     ListView(children: final cs) => _layoutFlex(widget, 'ListView', cs, true, ctx, constraints),
-    Card(color: final c, shadowColor: _, surfaceTintColor: _, elevation: final e, shape: _, margin: final m, clipBehavior: _, variant: final v, child: final ch) =>
-      _layoutCard(widget, c, e, m, v, ch, ctx, constraints),
+    Card(color: final c, shadowColor: final sc, surfaceTintColor: final st, elevation: final e, shape: final sh, margin: final m, clipBehavior: final cb, variant: final v, child: final ch) =>
+      _layoutCard(widget, c, sc, st, e, sh, m, cb, v, ch, ctx, constraints),
     Divider(height: final h, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: final r) =>
       _layoutDivider(widget, h, t, ind, end, c, r, ctx, constraints),
     VerticalDivider(width: final w, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: final r) =>
