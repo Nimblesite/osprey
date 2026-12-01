@@ -373,6 +373,9 @@ impl<'a> Lexer<'a> {
             (b'+', Some(b'+')) => Some(TokenKind::PlusPlus),
             (b'-', Some(b'-')) => Some(TokenKind::MinusMinus),
             (b'?', Some(b'?')) => Some(TokenKind::QuestionQuestion),
+            (b'?', Some(b'.')) if !self.peek_at(2).is_some_and(|b| b.is_ascii_digit()) => {
+                Some(TokenKind::QuestionDot)
+            }
             (b'~', Some(b'/')) => Some(TokenKind::TildeSlash),
             _ => None,
         };

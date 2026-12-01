@@ -188,9 +188,28 @@ impl Parser {
     }
 
     fn parse_postfix(&mut self) -> DartExpr {
-        let mut expr = self.parse_primary();
+        let primary = self.parse_primary();
+        self.parse_postfix_chain(primary)
+    }
+
+    /// The selectors after `expr`; a `?.` takes the rest of the chain into a
+    /// [`DartExpr::NullAware`] so the whole chain short-circuits on `null`.
+    fn parse_postfix_chain(&mut self, mut expr: DartExpr) -> DartExpr {
         loop {
             let pos = self.pos();
+            if self.eat(&TokenKind::QuestionDot) {
+                let binder = format!("__nullAware{}", self.idx);
+                let field = self.expect_ident("member name");
+                let selected = DartExpr::Field {
+                    target: Box::new(DartExpr::Ident(binder.clone())),
+                    field,
+                };
+                return DartExpr::NullAware {
+                    target: Box::new(expr),
+                    binder,
+                    rest: Box::new(self.parse_postfix_chain(selected)),
+                };
+            }
             if self.eat(&TokenKind::Dot) {
                 let field = self.expect_ident("member name");
                 expr = DartExpr::Field {

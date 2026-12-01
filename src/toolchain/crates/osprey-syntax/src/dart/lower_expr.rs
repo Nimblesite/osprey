@@ -1,5 +1,5 @@
 //! Statement, expression, and pattern lowering for the Dart flavor frontend.
-use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartStmt};
+use super::ast::{DartArg, DartExpr, DartInterpPart, DartPattern, DartStmt, DartSwitchCase};
 use super::lower::{enum_variant_name, Lowerer};
 use super::nullable;
 use osprey_ast::{
@@ -22,6 +22,38 @@ impl Lowerer<'_> {
             }
         }
         finish_block(out_stmts, Some(unit_expr()), pos)
+    }
+
+    /// A `switch` statement: a match whose value ends the block when last.
+    fn lower_switch_stmt(
+        &mut self,
+        scrutinee: &DartExpr,
+        cases: &[DartSwitchCase],
+        spos: Position,
+        is_last: bool,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        let value = self.lower_expr(scrutinee);
+        let arms = cases
+            .iter()
+            .map(|c| MatchArm {
+                pattern: self.lower_pattern(&c.pattern),
+                body: self.lower_stmts_tail(&c.body, spos),
+            })
+            .collect();
+        let matched = Expr::Match {
+            value: Box::new(value),
+            arms,
+        };
+        if is_last {
+            return Some(finish_block(std::mem::take(out_stmts), Some(matched), spos));
+        }
+        out_stmts.push(Stmt::Expr {
+            value: matched,
+            doc: None,
+            position: Some(spos),
+        });
+        None
     }
 
     fn lower_one_stmt(
@@ -71,7 +103,9 @@ impl Lowerer<'_> {
                 None
             }
             DartStmt::Return(expr, rpos) => {
-                let val = expr.as_ref().map_or_else(unit_expr, |e| self.lower_expr(e));
+                let val = expr
+                    .as_ref()
+                    .map_or_else(unit_expr, |e| self.lower_returned(e));
                 Some(finish_block(std::mem::take(out_stmts), Some(val), *rpos))
             }
             DartStmt::If {
@@ -92,33 +126,7 @@ impl Lowerer<'_> {
                 scrutinee,
                 cases,
                 pos: spos,
-            } => {
-                let value = self.lower_expr(scrutinee);
-                let arms = cases
-                    .iter()
-                    .map(|c| MatchArm {
-                        pattern: self.lower_pattern(&c.pattern),
-                        body: self.lower_stmts_tail(&c.body, *spos),
-                    })
-                    .collect();
-                let matched = Expr::Match {
-                    value: Box::new(value),
-                    arms,
-                };
-                if is_last {
-                    return Some(finish_block(
-                        std::mem::take(out_stmts),
-                        Some(matched),
-                        *spos,
-                    ));
-                }
-                out_stmts.push(Stmt::Expr {
-                    value: matched,
-                    doc: None,
-                    position: Some(*spos),
-                });
-                None
-            }
+            } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
             DartStmt::Expr(expr, epos) => {
                 let lowered = self.lower_expr(expr);
                 if is_last {
@@ -230,12 +238,13 @@ impl Lowerer<'_> {
                 cond,
                 then_expr,
                 else_expr,
-            } => bool_match(
-                self.lower_expr(cond),
-                self.lower_expr(then_expr),
-                self.lower_expr(else_expr),
-            ),
+            } => self.lower_ternary(cond, then_expr, else_expr),
             DartExpr::Field { target, field } => self.lower_field(target, field),
+            DartExpr::NullAware {
+                target,
+                binder,
+                rest,
+            } => self.lower_null_aware(target, binder, rest),
             DartExpr::Index { target, index } => Expr::Index {
                 target: Box::new(self.lower_expr(target)),
                 index: Box::new(self.lower_expr(index)),
@@ -248,7 +257,7 @@ impl Lowerer<'_> {
             } => self.lower_call(callee, type_args, args, *pos),
             DartExpr::Lambda { params, body, pos } => {
                 let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
-                let lowered_body = self.lower_fn_body(body);
+                let lowered_body = self.lower_fn_body(body, false);
                 Expr::Lambda {
                     parameters: lowered_params,
                     return_type: None,
@@ -273,14 +282,34 @@ impl Lowerer<'_> {
         }
     }
 
-    fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
-        if let DartExpr::Ident(name) = target {
-            if self.enum_names.contains(name)
-                || self.static_modules.contains(name)
-                || is_upper(name)
-            {
-                return Expr::Identifier(enum_variant_name(name, field));
+    /// `target?.rest` ([FLAVOR-DART-NULLABLE]).
+    fn lower_null_aware(&mut self, target: &DartExpr, binder: &str, rest: &DartExpr) -> Expr {
+        self.lifts_nullable = true;
+        let target = self.lower_expr(target);
+        nullable::null_aware(target, binder, self.lower_expr(rest))
+    }
+
+    /// `c ? a : b`, lifting the non-`null` branch when the other is `null`.
+    fn lower_ternary(
+        &mut self,
+        cond: &DartExpr,
+        then_expr: &DartExpr,
+        else_expr: &DartExpr,
+    ) -> Expr {
+        let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
+        self.lifts_nullable |= lift_then || lift_else;
+        let mut branch = |expr: &DartExpr, lift: bool| {
+            let lowered = self.lower_expr(expr);
+            if lift {
+                nullable::lift(lowered)
+            } else {
+                lowered
             }
+        };
+        let (then_value, else_value) = (branch(then_expr, lift_then), branch(else_expr, lift_else));
+        bool_match(self.lower_expr(cond), then_value, else_value)
+    }
+
     /// `==`/`!=` against `null` test presence, `??` falls back on absence
     /// ([FLAVOR-DART-NULLABLE]); every other operator stays a binary.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
@@ -298,6 +327,14 @@ impl Lowerer<'_> {
         }
     }
 
+    fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+        if let DartExpr::Ident(name) = target {
+            if self.enum_names.contains(name)
+                || self.static_modules.contains(name)
+                || is_upper(name)
+            {
+                return Expr::Identifier(enum_variant_name(name, field));
+            }
         }
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
@@ -312,7 +349,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
-        if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
+        if let DartExpr::Field { target, field } = callee {
             if let DartExpr::Ident(name) = target.as_ref() {
                 if self.static_modules.contains(name) || is_upper(name) {
                     let (pos_args, named_args) = self.lower_args(args);

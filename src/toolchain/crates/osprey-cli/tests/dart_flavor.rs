@@ -63,6 +63,33 @@ String describe(Button b) {
 
 String greet(String? name) => 'hello ${name ?? 'stranger'}';
 
+class Author {
+  final String name;
+  final String? bio;
+  const Author(this.name, {this.bio});
+}
+
+class Book {
+  final String title;
+  final Author? author;
+  const Book(this.title, {this.author});
+}
+
+class Review {
+  final Author by;
+  const Review(this.by);
+}
+
+String? pick(bool b) => b ? 'picked' : null;
+String? pickLater(bool b) => b ? null : 'later';
+
+String? lookup(String key) {
+  if (key == 'b') {
+    return 'bravo';
+  }
+  return null;
+}
+
 void main() {
   print(describe(Button('Save')));
   print(describe(Button('Open', tooltip: 'Open a file', onPressed: () {})));
@@ -74,8 +101,24 @@ void main() {
   print('${missing == null} ${present == null} ${missing != null} ${present != null}');
   print(greet('Grace'));
   print(greet(null));
+  print('${pick(true) ?? 'none'} ${pick(false) ?? 'none'} ${pickLater(true) ?? 'none'} ${pickLater(false) ?? 'none'}');
+  print('${lookup('b') ?? 'missing'} ${lookup('z') ?? 'missing'}');
+  final Book? some = Book('Dune', author: Author('Herbert', bio: 'SF'));
+  final Book? anonymous = Book('Beowulf');
+  final Book? nothing = null;
+  print(some?.title ?? 'no book');
+  print(nothing?.title ?? 'no book');
+  print(some?.author?.name ?? 'no author');
+  print(anonymous?.author?.name ?? 'no author');
+  print(nothing?.author?.name ?? 'no author');
+  print(some?.author?.bio ?? 'no bio');
+  final Review? review = Review(Author('Ann'));
+  final Review? unreviewed = null;
+  print(review?.by.name ?? 'unreviewed');
+  print(unreviewed?.by.name ?? 'unreviewed');
+  print('${review?.by.name == null} ${unreviewed?.by.name == null} ${review?.by.bio == null}');
 }
 ",
-        "Save: no tooltip, disabled\nOpen: Open a file, enabled\nClose: no tooltip, disabled\nfallback\nAda\ntrue false false true\nhello Grace\nhello stranger\n",
+        "Save: no tooltip, disabled\nOpen: Open a file, enabled\nClose: no tooltip, disabled\nfallback\nAda\ntrue false false true\nhello Grace\nhello stranger\npicked none none later\nbravo missing\nDune\nno book\nHerbert\nno author\nno author\nSF\nAnn\nunreviewed\nfalse true true\n",
     );
 }

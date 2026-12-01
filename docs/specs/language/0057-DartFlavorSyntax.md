@@ -77,9 +77,21 @@ Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey
 - A plain `T` is accepted wherever `T?` is expected, through the existing value-to-`Success` coercion.
 - An omitted named constructor parameter whose declared or field type is nullable defaults to `null`.
 - `e ?? fallback` is `e` when present, else `fallback`; `e == null` and `e != null` (either operand order) test presence.
+- `e?.m…` evaluates the whole selector chain after `?.` on the present value and is `null` otherwise; a chain that is already `T?` (`a?.b?.c`, a nullable field) stays `T?`, never `T??`.
+- `c ? x : null` (and `c ? null : x`) is `T?`: the non-`null` branch is lifted.
 - A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
 
 Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.
+
+## Stateful widgets and `setState` — [FLAVOR-DART-STATE]
+
+Flutter's `State<W>` subclasses and `setState(VoidCallback)` lower onto Osprey algebraic effects with no mutable Dart heap objects:
+
+- `class FooState extends State<W>` emits a closed record `FooState_Fields` (carrying `widget: W` plus instance fields), a framework effect `FooState_Effect` (`read`, `write`, `markDirty`, `isDirty`), an initializer `FooState_init`, a dirty query `FooState_isDirty`, and a handler runner `FooState_run` backed by a scoped `mut` cell.
+- Instance methods of `State` lower without a `this` receiver parameter so `void _increment() { setState(() { ... }); }` has verbatim `VoidCallback` (`fn() -> Unit`) type.
+- Field reads lower to `(perform FooState_Effect.read()).<field>`, field assignments (`=`, `+=`, `++`) lower to `read` + record update + `write`, and `setState(cb)` runs `cb()` then performs `markDirty()`.
+
+Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs` and `src/osprey/tests/flavors/dart/state_setstate.dart`.
 
 ## Control flow and pattern matching — [FLAVOR-DART-CONTROL]
 

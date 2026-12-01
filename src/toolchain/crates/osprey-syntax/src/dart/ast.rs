@@ -195,6 +195,13 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         field: String,
     },
+    /// `target?.rest`: `rest` is the remaining member chain applied to
+    /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
+    NullAware {
+        target: Box<DartExpr>,
+        binder: String,
+        rest: Box<DartExpr>,
+    },
     Index {
         target: Box<DartExpr>,
         index: Box<DartExpr>,

@@ -117,6 +117,7 @@ pub(super) enum TokenKind {
     PlusPlus,
     MinusMinus,
     QuestionQuestion, // ??
+    QuestionDot,      // ?. [FLAVOR-DART-NULLABLE]
     Pipe,
 
     Eof,

@@ -40,6 +40,10 @@ pub(super) struct Lowerer<'a> {
     pub(super) static_modules: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
+    /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
+    pub(super) lifts_nullable: bool,
+    /// Whether the function being lowered is declared to return `T?`.
+    pub(super) returns_nullable: bool,
 }
 
 impl<'a> Lowerer<'a> {
@@ -53,6 +57,8 @@ impl<'a> Lowerer<'a> {
             static_modules: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
+            lifts_nullable: false,
+            returns_nullable: false,
         }
     }
 
@@ -116,6 +122,9 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        if self.lifts_nullable {
+            let _ = statements.splice(0..0, super::nullable::lift_declaration());
+        }
         let in_module = header.module.is_some();
         let statements =
             header.module_contribution(statements, |name| !name.starts_with('_'), None);
@@ -183,12 +192,12 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Some(def) = &p.default {
                     defaults.push((p.name.clone(), def.clone()));
+                } else if p.is_named && param_is_nullable(class, p) {
+                    defaults.push((p.name.clone(), DartExpr::Null));
                 }
             }
             let _ = self.ctors.insert(
                 class.name.clone(),
-                } else if p.is_named && param_is_nullable(class, p) {
-                    defaults.push((p.name.clone(), DartExpr::Null));
                 CtorSig {
                     positional,
                     defaults,
@@ -481,7 +490,7 @@ impl<'a> Lowerer<'a> {
                     inline_constraint: false,
                 })
                 .collect();
-            let lowered_body = self.lower_fn_body(body);
+            let lowered_body = self.lower_fn_body(body, false);
             out.push(Stmt::Function {
                 name: format!("{}_{named}", class.name),
                 type_params: lower_type_params(&class.type_params),
@@ -551,7 +560,8 @@ impl<'a> Lowerer<'a> {
             parameters.push(self.lower_param(p));
         }
         let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
-        let lowered_body = self.lower_fn_body(body);
+        let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
+        let lowered_body = self.lower_fn_body(body, nullable);
         Some(Stmt::Function {
             name: func.name.clone(),
             type_params: lower_type_params(&func.type_params),
@@ -586,11 +596,26 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub(super) fn lower_fn_body(&mut self, body: &DartFnBody) -> Expr {
-        match body {
-            DartFnBody::Expr(expr) => self.lower_expr(expr),
+    /// A function body; in a `T?` function every returned value is lifted.
+    pub(super) fn lower_fn_body(&mut self, body: &DartFnBody, returns_nullable: bool) -> Expr {
+        let outer = std::mem::replace(&mut self.returns_nullable, returns_nullable);
+        let lowered = match body {
+            DartFnBody::Expr(expr) => self.lower_returned(expr),
             DartFnBody::Block(stmts, pos) => self.lower_block(stmts, *pos),
+        };
+        self.returns_nullable = outer;
+        lowered
+    }
+
+    /// A returned value, lifted into `T?` when the function returns `T?`
+    /// ([FLAVOR-DART-NULLABLE]).
+    pub(super) fn lower_returned(&mut self, expr: &DartExpr) -> Expr {
+        let value = self.lower_expr(expr);
+        if !self.returns_nullable || matches!(expr, DartExpr::Null) {
+            return value;
         }
+        self.lifts_nullable = true;
+        super::nullable::lift(value)
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
@@ -606,6 +631,7 @@ impl<'a> Lowerer<'a> {
 
 fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
+        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
             if args.is_empty() {
@@ -626,7 +652,6 @@ fn dart_type_string(ty: &DartType) -> String {
 fn awaited(ty: &DartType) -> &DartType {
     match ty {
         DartType::Named { name, args, .. } if name == "Future" => match args.as_slice() {
-        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
             [inner] => awaited(inner),
             _ => ty,
         },
@@ -636,6 +661,11 @@ fn awaited(ty: &DartType) -> &DartType {
 
 fn dart_lower_type(ty: &DartType) -> TypeExpr {
     match awaited(ty) {
+        DartType::Nullable(inner) => {
+            let mut te = TypeExpr::named("Result");
+            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
+            te
+        }
         DartType::Named {
             name, args, pos, ..
         } => {
@@ -662,11 +692,6 @@ fn map_primitive(name: &str) -> &str {
     match name {
         "int" => "int",
         "double" | "num" => "float",
-        DartType::Nullable(inner) => {
-            let mut te = TypeExpr::named("Result");
-            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
-            te
-        }
         "String" => "string",
         "bool" => "bool",
         "void" => "Unit",
