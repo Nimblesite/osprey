@@ -1,0 +1,486 @@
+//! Lowering of Flutter `State<T>` subclasses and `setState(VoidCallback)` onto
+//! Osprey algebraic effects ([FLAVOR-DART-STATE]).
+use super::ast::{DartArg, DartClass, DartExpr, DartType};
+use super::lower::Lowerer;
+use osprey_ast::{
+    EffectOperation, Expr, FieldAssignment, HandlerArm, OperationMode, Parameter, Position, Stage,
+    Stmt, TypeExpr, TypeField, TypeVariant,
+};
+use std::collections::BTreeSet;
+
+/// Superclass shape for a `State` or `State<W>` subclass.
+pub(super) enum StateBase {
+    Untyped,
+    Typed(String),
+}
+
+impl StateBase {
+    pub(super) fn widget_type(&self) -> Option<&str> {
+        match self {
+            Self::Untyped => None,
+            Self::Typed(name) => Some(name.as_str()),
+        }
+    }
+}
+
+/// Returns `Some(StateBase)` when `class` extends `State<T>`, `State`, or `ChangeNotifier`.
+pub(super) fn state_base(class: &DartClass) -> Option<StateBase> {
+    match class.superclass.as_ref()? {
+        DartType::Named { name, args, .. } if name == "State" => {
+            let widget = args.first().and_then(|arg| match arg {
+                DartType::Named { name, .. } => Some(name.clone()),
+                DartType::Function { .. } | DartType::Nullable(_) => None,
+            });
+            Some(widget.map_or(StateBase::Untyped, StateBase::Typed))
+        }
+        DartType::Named { name, .. } if name == "ChangeNotifier" => Some(StateBase::Untyped),
+        _ => None,
+    }
+}
+
+pub(super) fn effect_name(class_name: &str) -> String {
+    format!("{class_name}_Effect")
+}
+
+fn fields_type_name(class_name: &str) -> String {
+    format!("{class_name}_Fields")
+}
+
+fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Position) -> Expr {
+    Expr::Perform {
+        effect: effect.to_owned(),
+        operation: operation.to_owned(),
+        arguments: args,
+        named_arguments: Vec::new(),
+        position: Some(pos),
+    }
+}
+
+fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> EffectOperation {
+    let (ty, parameters) = match param_ty {
+        Some(p) => (
+            format!("fn({p}) -> {ret_ty}"),
+            vec![Parameter {
+                name: "next".to_owned(),
+                ty: Some(TypeExpr::named(p)),
+                inline_constraint: false,
+            }],
+        ),
+        None => (format!("fn() -> {ret_ty}"), Vec::new()),
+    };
+    EffectOperation {
+        name: name.to_owned(),
+        mode: OperationMode::default(),
+        declared_multiplicity: None,
+        replayable: false,
+        ty,
+        parameters,
+        return_type: ret_ty.to_owned(),
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+impl Lowerer<'_> {
+    fn next_perform_pos(&mut self, base: Position) -> Position {
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        Position {
+            line: base.line.max(1),
+            column: 100_000_u32.saturating_add(self.synth_seq),
+        }
+    }
+
+    /// Lower a `class FooState extends State<W>` into a fields record, typed
+    /// framework effect, initializer, handler runner, and effectful methods.
+    pub(super) fn lower_state_class(
+        &mut self,
+        class: &DartClass,
+        widget_ty: Option<&str>,
+    ) -> Vec<Stmt> {
+        let fields_name = fields_type_name(&class.name);
+        let eff_name = effect_name(&class.name);
+        let handler_pos = self.next_perform_pos(class.pos);
+        let dirty_pos = self.next_perform_pos(class.pos);
+        let mut out = vec![
+            self.state_fields_type(class, &fields_name, widget_ty),
+            state_effect_stmt(&eff_name, &fields_name, class.pos),
+            self.state_init_fn(class, &fields_name, widget_ty),
+            state_runner_fn(&class.name, &eff_name, widget_ty, class.pos, handler_pos),
+            state_is_dirty_fn(&class.name, &eff_name, dirty_pos),
+        ];
+        let mut field_names: BTreeSet<String> = class
+            .fields
+            .iter()
+            .filter(|f| !f.is_static)
+            .map(|f| f.name.clone())
+            .collect();
+        if widget_ty.is_some() {
+            let _ = field_names.insert("widget".to_owned());
+        }
+        let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
+        let prev_effect = self.state_effect.replace(eff_name);
+        for method in &class.methods {
+            if let Some(stmt) = self.lower_function(method, None) {
+                out.push(stmt);
+            }
+        }
+        self.state_effect = prev_effect;
+        self.current_fields = prev_fields;
+        out
+    }
+
+    fn state_fields_type(
+        &self,
+        class: &DartClass,
+        fields_name: &str,
+        widget_ty: Option<&str>,
+    ) -> Stmt {
+        let mut fields = Vec::new();
+        if let Some(wt) = widget_ty {
+            fields.push(TypeField {
+                name: "widget".to_owned(),
+                ty: wt.to_owned(),
+                constraint: None,
+                effects: None,
+            });
+        }
+        for f in class.fields.iter().filter(|f| !f.is_static) {
+            fields.push(TypeField {
+                name: f.name.clone(),
+                ty: f
+                    .ty
+                    .as_ref()
+                    .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                constraint: None,
+                effects: None,
+            });
+        }
+        Stmt::Type {
+            name: fields_name.to_owned(),
+            type_params: Vec::new(),
+            variants: vec![TypeVariant {
+                name: fields_name.to_owned(),
+                fields,
+            }],
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: None,
+            position: Some(class.pos),
+        }
+    }
+
+    fn state_init_fn(
+        &mut self,
+        class: &DartClass,
+        fields_name: &str,
+        widget_ty: Option<&str>,
+    ) -> Stmt {
+        let mut params = Vec::new();
+        let mut assigns = Vec::new();
+        if let Some(wt) = widget_ty {
+            params.push(Parameter {
+                name: "widget".to_owned(),
+                ty: Some(TypeExpr::named(wt)),
+                inline_constraint: false,
+            });
+            assigns.push(FieldAssignment {
+                name: "widget".to_owned(),
+                value: Expr::Identifier("widget".to_owned()),
+            });
+        }
+        for f in class.fields.iter().filter(|f| !f.is_static) {
+            let value = f.init.as_ref().map_or_else(
+                || default_zero_expr(f.ty.as_ref()),
+                |expr| self.lower_expr(expr),
+            );
+            assigns.push(FieldAssignment {
+                name: f.name.clone(),
+                value,
+            });
+        }
+        Stmt::Function {
+            name: format!("{}_init", class.name),
+            type_params: Vec::new(),
+            parameters: params,
+            return_type: Some(TypeExpr::named(fields_name)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: Expr::TypeConstructor {
+                name: fields_name.to_owned(),
+                type_args: Vec::new(),
+                fields: assigns,
+            },
+            doc: None,
+            position: Some(class.pos),
+        }
+    }
+
+    /// Lower a field read inside a `State` subclass method/closure via `perform Effect.read()`.
+    pub(super) fn lower_state_read(&mut self, name: &str) -> Option<Expr> {
+        let eff = self.state_effect.clone()?;
+        if !self.current_fields.contains(name) {
+            return None;
+        }
+        let pos = self.next_perform_pos(Position::default());
+        Some(Expr::FieldAccess {
+            target: Box::new(perform_op(&eff, "read", Vec::new(), pos)),
+            field: name.to_owned(),
+        })
+    }
+
+    /// Lower a field assignment inside a `State` subclass method/closure via `read` + `write`.
+    pub(super) fn lower_state_assign(
+        &mut self,
+        name: &str,
+        op: Option<&str>,
+        value: &DartExpr,
+        pos: Position,
+    ) -> Option<Stmt> {
+        let eff = self.state_effect.clone()?;
+        if !self.current_fields.contains(name) {
+            return None;
+        }
+        let rhs = self.lower_expr(value);
+        let new_val = match op {
+            Some(bin_op) => Expr::Binary {
+                op: bin_op.to_owned(),
+                left: Box::new(Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__st".to_owned())),
+                    field: name.to_owned(),
+                }),
+                right: Box::new(rhs),
+                position: Some(pos),
+            },
+            None => rhs,
+        };
+        let read_pos = self.next_perform_pos(pos);
+        let write_pos = self.next_perform_pos(pos);
+        let read_stmt = Stmt::Let {
+            name: "__st".to_owned(),
+            mutable: false,
+            ty: None,
+            value: perform_op(&eff, "read", Vec::new(), read_pos),
+            doc: None,
+            position: Some(pos),
+        };
+        let updated = Expr::Update {
+            record: "__st".to_owned(),
+            fields: vec![FieldAssignment {
+                name: name.to_owned(),
+                value: new_val,
+            }],
+        };
+        let write_expr = perform_op(&eff, "write", vec![updated], write_pos);
+        Some(Stmt::Expr {
+            value: Expr::Block {
+                statements: vec![read_stmt],
+                value: Some(Box::new(write_expr)),
+                position: Some(pos),
+            },
+            doc: None,
+            position: Some(pos),
+        })
+    }
+
+    /// Lower `setState(() { ... })` inside a `State` subclass into executing
+    /// the callback and performing `markDirty()`.
+    pub(super) fn lower_set_state(&mut self, args: &[DartArg], pos: Position) -> Option<Expr> {
+        let eff = self.state_effect.clone()?;
+        let callback = args.first().map(|a| self.lower_expr(&a.value))?;
+        let call_stmt = Stmt::Expr {
+            value: Expr::Call {
+                function: Box::new(callback),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            },
+            doc: None,
+            position: Some(pos),
+        };
+        let dirty_pos = self.next_perform_pos(pos);
+        let dirty = perform_op(&eff, "markDirty", Vec::new(), dirty_pos);
+        Some(Expr::Block {
+            statements: vec![call_stmt],
+            value: Some(Box::new(dirty)),
+            position: Some(pos),
+        })
+    }
+
+    /// Lower `notifyListeners()` inside a `ChangeNotifier` subclass into `perform Effect.markDirty()`.
+    pub(super) fn lower_notify_listeners(&mut self, pos: Position) -> Option<Expr> {
+        let eff = self.state_effect.clone()?;
+        let dirty_pos = self.next_perform_pos(pos);
+        Some(perform_op(&eff, "markDirty", Vec::new(), dirty_pos))
+    }
+}
+
+fn state_effect_stmt(eff_name: &str, fields_name: &str, pos: Position) -> Stmt {
+    Stmt::Effect {
+        stage: Stage::Dynamic,
+        name: eff_name.to_owned(),
+        type_params: Vec::new(),
+        operations: vec![
+            op_decl("read", None, fields_name, pos),
+            op_decl("write", Some(fields_name), "Unit", pos),
+            op_decl("markDirty", None, "Unit", pos),
+            op_decl("isDirty", None, "bool", pos),
+        ],
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+fn state_is_dirty_fn(class_name: &str, eff_name: &str, pos: Position) -> Stmt {
+    Stmt::Function {
+        name: format!("{class_name}_isDirty"),
+        type_params: Vec::new(),
+        parameters: Vec::new(),
+        return_type: Some(TypeExpr::named("bool")),
+        effects: Vec::new(),
+        effect_tail: None,
+        effect_row_present: false,
+        body: perform_op(eff_name, "isDirty", Vec::new(), pos),
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+fn state_handler_arms(pos: Position) -> Vec<HandlerArm> {
+    vec![
+        HandlerArm {
+            operation: "read".to_owned(),
+            params: Vec::new(),
+            body: Expr::Identifier("__cell".to_owned()),
+            position: Some(pos),
+        },
+        HandlerArm {
+            operation: "write".to_owned(),
+            params: vec!["next".to_owned()],
+            body: Expr::Block {
+                statements: vec![Stmt::Assignment {
+                    name: "__cell".to_owned(),
+                    value: Expr::Identifier("next".to_owned()),
+                    position: Some(pos),
+                }],
+                value: None,
+                position: Some(pos),
+            },
+            position: Some(pos),
+        },
+        HandlerArm {
+            operation: "markDirty".to_owned(),
+            params: Vec::new(),
+            body: Expr::Block {
+                statements: vec![Stmt::Assignment {
+                    name: "__dirty".to_owned(),
+                    value: Expr::Bool(true),
+                    position: Some(pos),
+                }],
+                value: None,
+                position: Some(pos),
+            },
+            position: Some(pos),
+        },
+        HandlerArm {
+            operation: "isDirty".to_owned(),
+            params: Vec::new(),
+            body: Expr::Identifier("__dirty".to_owned()),
+            position: Some(pos),
+        },
+    ]
+}
+
+fn state_runner_fn(
+    class_name: &str,
+    eff_name: &str,
+    widget_ty: Option<&str>,
+    pos: Position,
+    handler_pos: Position,
+) -> Stmt {
+    let mut params = Vec::new();
+    let mut init_args = Vec::new();
+    if let Some(wt) = widget_ty {
+        params.push(Parameter {
+            name: "widget".to_owned(),
+            ty: Some(TypeExpr::named(wt)),
+            inline_constraint: false,
+        });
+        init_args.push(Expr::Identifier("widget".to_owned()));
+    }
+    params.push(Parameter {
+        name: "work".to_owned(),
+        ty: None,
+        inline_constraint: false,
+    });
+    let init_call = Expr::Call {
+        function: Box::new(Expr::Identifier(format!("{class_name}_init"))),
+        arguments: init_args,
+        named_arguments: Vec::new(),
+    };
+    let handler = Expr::Handler {
+        stage: Stage::Dynamic,
+        effect: eff_name.to_owned(),
+        arms: state_handler_arms(pos),
+        return_clause: None,
+        finally: None,
+        body: Box::new(Expr::Call {
+            function: Box::new(Expr::Identifier("work".to_owned())),
+            arguments: Vec::new(),
+            named_arguments: Vec::new(),
+        }),
+        position: Some(handler_pos),
+    };
+    Stmt::Function {
+        name: format!("{class_name}_run"),
+        type_params: Vec::new(),
+        parameters: params,
+        return_type: None,
+        effects: Vec::new(),
+        effect_tail: None,
+        effect_row_present: false,
+        body: Expr::Block {
+            statements: vec![
+                Stmt::Let {
+                    name: "__cell".to_owned(),
+                    mutable: true,
+                    ty: None,
+                    value: init_call,
+                    doc: None,
+                    position: Some(pos),
+                },
+                Stmt::Let {
+                    name: "__dirty".to_owned(),
+                    mutable: true,
+                    ty: None,
+                    value: Expr::Bool(false),
+                    doc: None,
+                    position: Some(pos),
+                },
+            ],
+            value: Some(Box::new(handler)),
+            position: Some(pos),
+        },
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+fn default_zero_expr(ty: Option<&DartType>) -> Expr {
+    match ty {
+        Some(DartType::Nullable(_)) => super::nullable::null_expr(),
+        Some(DartType::Named { name, .. }) => match name.as_str() {
+            "int" => Expr::Integer(0),
+            "double" | "num" => Expr::Float(0.0),
+            "bool" => Expr::Bool(false),
+            "String" => Expr::Str(String::new()),
+            "List" => Expr::List(Vec::new(), None),
+            _ => Expr::Block {
+                statements: Vec::new(),
+                value: None,
+                position: None,
+            },
+        },
+        _ => Expr::Integer(0),
+    }
+}

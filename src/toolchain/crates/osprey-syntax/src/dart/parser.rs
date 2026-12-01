@@ -747,24 +747,63 @@ impl Parser {
         }
     }
 
+    fn try_parse_local_fn_stmt(&mut self, pos: Position, start: usize) -> Option<DartStmt> {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        let name = self.expect_ident("function name");
+        let _ = self.parse_type_params();
+        let params = self.parse_params();
+        self.eat_async_modifier();
+        let body = if self.eat(&TokenKind::Arrow) {
+            let expr = self.parse_expr();
+            self.expect(&TokenKind::Semi, "`;`");
+            DartFnBody::Expr(expr)
+        } else if self.peek() == &TokenKind::LBrace {
+            DartFnBody::Block(self.parse_block(), pos)
+        } else {
+            self.idx = saved;
+            self.errors.truncate(saved_errs);
+            return None;
+        };
+        Some(DartStmt::Var(DartVar {
+            name,
+            ty: None,
+            init: DartExpr::Lambda {
+                params,
+                body: Box::new(body),
+                pos,
+            },
+            pos,
+            start,
+        }))
+    }
+
     fn parse_typed_var_or_expr_stmt(&mut self) -> DartStmt {
         let start = self.current().start;
         let pos = self.pos();
         let saved = self.idx;
         if let Some(ty) = self.try_parse_type_before_ident() {
-            if matches!(self.peek(), TokenKind::Ident(_)) && self.peek_at(1) == Some(&TokenKind::Eq)
-            {
-                let name = self.expect_ident("variable name");
-                self.bump();
-                let init = self.parse_expr();
-                self.expect(&TokenKind::Semi, "`;`");
-                return DartStmt::Var(DartVar {
-                    name,
-                    ty: Some(ty),
-                    init,
-                    pos,
-                    start,
-                });
+            if matches!(self.peek(), TokenKind::Ident(_)) {
+                if self.peek_at(1) == Some(&TokenKind::Eq) {
+                    let name = self.expect_ident("variable name");
+                    self.bump();
+                    let init = self.parse_expr();
+                    self.expect(&TokenKind::Semi, "`;`");
+                    return DartStmt::Var(DartVar {
+                        name,
+                        ty: Some(ty),
+                        init,
+                        pos,
+                        start,
+                    });
+                }
+                if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
+                    && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
+                {
+                    if let Some(stmt) = self.try_parse_local_fn_stmt(pos, start) {
+                        return stmt;
+                    }
+                }
             }
             self.idx = saved;
         }

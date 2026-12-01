@@ -122,3 +122,63 @@ void main() {
         "Save: no tooltip, disabled\nOpen: Open a file, enabled\nClose: no tooltip, disabled\nfallback\nAda\ntrue false false true\nhello Grace\nhello stranger\npicked none none later\nbravo missing\nDune\nno book\nHerbert\nno author\nno author\nSF\nAnn\nunreviewed\nfalse true true\n",
     );
 }
+
+/// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
+/// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
+/// both GC and ARC.
+#[test]
+fn state_and_set_state_run_under_gc_and_arc() {
+    assert_flavored_output(
+        "dart_state_setstate",
+        "dart",
+        r"
+class Counter {
+  final String title;
+  const Counter({required this.title});
+}
+
+class _CounterState extends State<Counter> {
+  int _counter = 0;
+  bool _dark = false;
+
+  void _increment() {
+    setState(() {
+      _counter = satAdd(_counter, 1);
+    });
+  }
+
+  void _addFiveAndToggle() {
+    setState(() {
+      _counter = satAdd(_counter, 5);
+      _dark = !_dark;
+    });
+  }
+
+  String describe() {
+    return '${widget.title}:$_counter:$_dark';
+  }
+}
+
+void _press(void Function() onPressed) {
+  onPressed();
+}
+
+void main() {
+  final w = Counter(title: 'Demo');
+  final out = _CounterState_run(w, () {
+    final d0 = _CounterState_isDirty();
+    final s0 = describe();
+    _press(_increment);
+    final d1 = _CounterState_isDirty();
+    final s1 = describe();
+    _press(_increment);
+    _press(_addFiveAndToggle);
+    final s2 = describe();
+    return '$d0|$s0|$d1|$s1|$s2';
+  });
+  print(out);
+}
+",
+        "false|Demo:0:false|true|Demo:1:false|Demo:7:true\n",
+    );
+}
