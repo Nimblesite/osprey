@@ -66,6 +66,10 @@ A named factory can forward positional and named arguments to a supported constr
 
 `throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.
 
+### Checked assertion statements — [FLAVOR-DART-ASSERT]
+
+`assert(condition[, message]);` evaluates its Boolean condition once. Success continues without evaluating the message. Failure evaluates the optional message once and raises the non-resuming `DartError` effect with a failed-assertion diagnostic. This lowering runs assertions in Dart-flavor programs. Release-mode elision, constructor initializer assertions, and Dart's catchable `AssertionError` object remain unsupported. [Dart assertions](https://dart.dev/language/error-handling#assert)
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |

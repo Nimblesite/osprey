@@ -53,15 +53,7 @@ impl Lowerer<'_> {
             value: Box::new(value),
             arms,
         };
-        if is_last {
-            return Some(finish_block(std::mem::take(out_stmts), Some(matched), spos));
-        }
-        out_stmts.push(Stmt::Expr {
-            value: matched,
-            doc: None,
-            position: Some(spos),
-        });
-        None
+        expression_statement(matched, spos, is_last, out_stmts)
     }
 
     pub(super) fn lower_one_stmt(
@@ -73,6 +65,14 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         match stmt {
             DartStmt::ForIn(loop_stmt) => Some(self.lower_for_in(loop_stmt, rest, out_stmts)),
+            DartStmt::Assert {
+                condition,
+                message,
+                pos,
+            } => {
+                let checked = self.lower_assert(condition, message.as_ref());
+                expression_statement(checked, *pos, false, out_stmts)
+            }
             DartStmt::MemberAssign {
                 target,
                 op,
@@ -153,20 +153,7 @@ impl Lowerer<'_> {
                 pos: spos,
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
             DartStmt::Expr(expr, epos) => {
-                let lowered = self.lower_expr(expr);
-                if is_last {
-                    return Some(finish_block(
-                        std::mem::take(out_stmts),
-                        Some(lowered),
-                        *epos,
-                    ));
-                }
-                out_stmts.push(Stmt::Expr {
-                    value: lowered,
-                    doc: None,
-                    position: Some(*epos),
-                });
-                None
+                expression_statement(self.lower_expr(expr), *epos, is_last, out_stmts)
             }
         }
     }
@@ -699,6 +686,23 @@ fn bitwise_builtin(op: &str) -> Option<&'static str> {
         "^" => Some("bitXor"),
         _ => None,
     }
+}
+
+fn expression_statement(
+    value: Expr,
+    pos: Position,
+    is_last: bool,
+    statements: &mut Vec<Stmt>,
+) -> Option<Expr> {
+    if is_last {
+        return Some(finish_block(std::mem::take(statements), Some(value), pos));
+    }
+    statements.push(Stmt::Expr {
+        value,
+        doc: None,
+        position: Some(pos),
+    });
+    None
 }
 
 fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {

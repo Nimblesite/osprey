@@ -13,6 +13,26 @@ const CASCADE_BINDER: &str = "__cascade";
 const CAST_BINDER: &str = "__cast";
 
 impl Lowerer<'_> {
+    /// [FLAVOR-DART-ASSERT] Check once and evaluate the diagnostic only on failure.
+    pub(super) fn lower_assert(
+        &mut self,
+        condition: &DartExpr,
+        message: Option<&DartExpr>,
+    ) -> Expr {
+        self.raises_null_check = true;
+        let condition = self.lower_expr(condition);
+        let failure = message.map_or_else(
+            || nullable::raise_error("Failed assertion"),
+            |message| {
+                nullable::raise_string(Expr::InterpolatedStr(vec![
+                    InterpolatedPart::Text("Failed assertion: ".to_owned()),
+                    InterpolatedPart::Expr(self.lower_expr(message)),
+                ]))
+            },
+        );
+        crate::desugar::bool_match(condition, super::lower_expr::unit_expr(), failure)
+    }
+
     /// [FLAVOR-DART-LIST-SPREAD] Group ordinary elements and concatenate in source order.
     pub(super) fn lower_list_elements(&mut self, items: &[DartExpr], pos: Position) -> Expr {
         let mut parts = Vec::new();

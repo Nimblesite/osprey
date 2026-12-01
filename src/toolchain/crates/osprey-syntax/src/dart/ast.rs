@@ -162,6 +162,11 @@ pub(super) enum DartType {
 pub(super) enum DartStmt {
     Var(DartVar),
     ForIn(DartForIn),
+    Assert {
+        condition: DartExpr,
+        message: Option<DartExpr>,
+        pos: Position,
+    },
     Return(Option<DartExpr>, Position),
     If {
         cond: DartExpr,

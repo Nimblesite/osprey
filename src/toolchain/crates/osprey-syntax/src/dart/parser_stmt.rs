@@ -24,7 +24,7 @@ impl Parser {
             _ if self.at_word("try") => self.parse_try(),
             _ if self.at_word("continue") => self.parse_jump("`continue`"),
             _ if self.at_word("rethrow") => self.parse_jump("`rethrow`"),
-            _ if self.at_word("assert") => self.parse_assert(),
+            _ if self.at_word("assert") => return Some(self.parse_assert(pos)),
             _ => return None,
         };
         Some(DartStmt::Unlowered { construct, pos })
@@ -186,11 +186,24 @@ impl Parser {
         construct
     }
 
-    fn parse_assert(&mut self) -> &'static str {
+    fn parse_assert(&mut self, pos: Position) -> DartStmt {
         self.bump();
-        let _ = self.parse_call_args();
+        self.expect(&TokenKind::LParen, "`(`");
+        let condition = self.parse_expr();
+        let message = if self.eat(&TokenKind::Comma) && self.peek() != &TokenKind::RParen {
+            let message = self.parse_expr();
+            let _ = self.eat(&TokenKind::Comma);
+            Some(message)
+        } else {
+            None
+        };
+        self.expect(&TokenKind::RParen, "`)`");
         self.expect(&TokenKind::Semi, "`;`");
-        "`assert`"
+        DartStmt::Assert {
+            condition,
+            message,
+            pos,
+        }
     }
 
     /// The binary operator of an assignment (`""` for plain `=`), consuming

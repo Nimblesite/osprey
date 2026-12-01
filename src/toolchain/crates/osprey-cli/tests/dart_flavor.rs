@@ -281,3 +281,36 @@ void main() {
         "Dune\nHerbert\ngeneric\n7\nlocal\nbefore\nUnhandled exception:\nNull check operator used on a null value\n",
     );
 }
+
+/// [FLAVOR-DART-ASSERT] Success continues. Failure evaluates the diagnostic once and exits the entry.
+#[test]
+fn dart_assertions_evaluate_each_condition_once_and_only_report_failure() {
+    assert_flavored_output(
+        "dart_assertion",
+        "dart",
+        r"
+bool condition(bool valid) {
+  print('condition=$valid');
+  return valid;
+}
+
+String failureMessage() {
+  print('computed diagnostic');
+  return 'guard denied';
+}
+
+void checked(bool valid) {
+  assert(condition(valid), failureMessage(),);
+  print('accepted');
+}
+
+void main() {
+  assert(true,);
+  checked(true);
+  checked(false);
+  print('unreachable');
+}
+",
+        "condition=true\naccepted\ncondition=false\ncomputed diagnostic\nUnhandled exception:\nFailed assertion: guard denied\n",
+    );
+}
