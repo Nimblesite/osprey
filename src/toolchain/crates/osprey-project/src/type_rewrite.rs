@@ -90,22 +90,48 @@ impl Resolver<'_> {
         context: &Context,
         locals: &mut Locals,
     ) -> String {
+        let chars: Vec<char> = text.chars().collect();
         let mut output = String::with_capacity(text.len());
-        let mut token = String::new();
-        for character in text.chars().chain(std::iter::once('\0')) {
-            if character.is_alphanumeric() || character == '_' || character == ':' {
-                token.push(character);
-                continue;
-            }
-            if !token.is_empty() {
+        let mut idx = 0;
+        while let Some(&ch) = chars.get(idx) {
+            if is_type_ident_char(ch) {
+                let start = idx;
+                while chars.get(idx).is_some_and(|&c| is_type_ident_char(c)) {
+                    idx += 1;
+                }
+                let token: String = chars.get(start..idx).unwrap_or_default().iter().collect();
+                if chars.get(idx) == Some(&'<') {
+                    if let Some((args, next_idx)) = split_angle_args(&chars, idx) {
+                        output.push_str(&self.rewrite_generic_type_token(
+                            &token, &args, context, locals,
+                        ));
+                        idx = next_idx;
+                        continue;
+                    }
+                }
                 output.push_str(&self.rewrite_type_token(&token, context, locals));
-                token.clear();
-            }
-            if character != '\0' {
-                output.push(character);
+            } else {
+                output.push(ch);
+                idx += 1;
             }
         }
         output
+    }
+
+    fn rewrite_generic_type_token(
+        &mut self,
+        token: &str,
+        arg_texts: &[String],
+        context: &Context,
+        locals: &mut Locals,
+    ) -> String {
+        let mut ty = TypeExpr::named(token);
+        ty.generic_params = arg_texts
+            .iter()
+            .map(|arg| parse_type_expr_text(arg.trim()))
+            .collect();
+        self.rewrite_type(&mut ty, context, locals);
+        render_type(&ty)
     }
 
     fn rewrite_type_token(
@@ -348,4 +374,54 @@ fn collect_alias_statements(
             _ => {}
         }
     }
+}
+
+fn is_type_ident_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_' || ch == ':'
+}
+
+fn split_angle_args(chars: &[char], open_idx: usize) -> Option<(Vec<String>, usize)> {
+    let mut depth: usize = 0;
+    let mut paren_depth: usize = 0;
+    let mut args = Vec::new();
+    let mut start = open_idx + 1;
+    let mut idx = open_idx;
+    while let Some(&ch) = chars.get(idx) {
+        match ch {
+            '<' => depth += 1,
+            '>' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 && paren_depth == 0 {
+                    args.push(chars.get(start..idx).unwrap_or_default().iter().collect());
+                    return Some((args, idx + 1));
+                }
+            }
+            '(' => paren_depth += 1,
+            ')' => paren_depth = paren_depth.saturating_sub(1),
+            ',' if depth == 1 && paren_depth == 0 => {
+                args.push(chars.get(start..idx).unwrap_or_default().iter().collect());
+                start = idx + 1;
+            }
+            _ => {}
+        }
+        idx += 1;
+    }
+    None
+}
+
+fn parse_type_expr_text(text: &str) -> TypeExpr {
+    let trimmed = text.trim();
+    if let Some(open) = trimmed.find('<') {
+        let chars: Vec<char> = trimmed.chars().collect();
+        if let Some(open_char) = chars.iter().position(|&c| c == '<') {
+            if let Some((args, end)) = split_angle_args(&chars, open_char) {
+                if end == chars.len() {
+                    let mut ty = TypeExpr::named(trimmed.get(..open).unwrap_or(trimmed).trim());
+                    ty.generic_params = args.iter().map(|a| parse_type_expr_text(a)).collect();
+                    return ty;
+                }
+            }
+        }
+    }
+    TypeExpr::named(trimmed)
 }

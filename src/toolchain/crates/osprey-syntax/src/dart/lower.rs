@@ -452,7 +452,7 @@ impl<'a> Lowerer<'a> {
                 position: Some(class.pos),
             });
         }
-        self.lower_class_members(class, &mut out);
+        self.lower_class_members(class, &class.name, &mut out);
         out
     }
 
@@ -488,7 +488,7 @@ impl<'a> Lowerer<'a> {
                     name: sub.name.clone(),
                     fields,
                 });
-                self.lower_class_members(sub, &mut extra);
+                self.lower_class_members(sub, &base.name, &mut extra);
             }
         }
         let mut out = vec![Stmt::Type {
@@ -501,7 +501,7 @@ impl<'a> Lowerer<'a> {
             doc: self.doc_before(base.start),
             position: Some(base.pos),
         }];
-        self.lower_class_members(base, &mut out);
+        self.lower_class_members(base, &base.name, &mut out);
         out.extend(extra);
         out
     }
@@ -532,7 +532,7 @@ impl<'a> Lowerer<'a> {
         out
     }
 
-    fn lower_class_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {
+    fn lower_class_members(&mut self, class: &DartClass, owner_type: &str, out: &mut Vec<Stmt>) {
         // Named constructors & factory constructors become `ClassName_ctorName` functions.
         for ctor in &class.constructors {
             let Some(named) = &ctor.named else {
@@ -555,7 +555,7 @@ impl<'a> Lowerer<'a> {
                 name: format!("{}_{named}", class.name),
                 type_params: lower_type_params(&class.type_params),
                 parameters: params,
-                return_type: Some(TypeExpr::named(class.name.clone())),
+                return_type: Some(TypeExpr::named(owner_type.to_owned())),
                 effects: Vec::new(),
                 effect_tail: None,
                 effect_row_present: false,
