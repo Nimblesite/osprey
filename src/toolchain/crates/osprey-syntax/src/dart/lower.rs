@@ -846,7 +846,7 @@ fn is_static_only_class(class: &DartClass) -> bool {
         && class.methods.iter().all(|m| m.is_static)
 }
 
-fn lower_type_params(params: &[String]) -> Vec<TypeParam> {
+pub(super) fn lower_type_params(params: &[String]) -> Vec<TypeParam> {
     params
         .iter()
         .map(|name| TypeParam {

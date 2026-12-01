@@ -74,6 +74,10 @@ A named factory can forward positional and named arguments to a supported constr
 
 The Dart frontend records the concrete class name in each non-generic vtable instance. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes. `is!` negates the check. The tested expression is evaluated once. Generic type witnesses, casts to subclasses, and runtime type tests on erased `Object` or `dynamic` values remain open.
 
+### Generic vtable specialization — [FLAVOR-DART-GENERIC-VTABLES]
+
+For a class with concrete superclass type arguments, inherited fields and method signatures substitute the arguments along each superclass edge. The vtable constructor and subclass alias retain the resulting root type arguments. A method's own type parameters shadow class type parameters in its signature. Runtime tests of generic type arguments require additional witnesses ([FLAVOR-DART-RUNTIME-TYPE]).
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |

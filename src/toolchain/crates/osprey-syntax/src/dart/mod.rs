@@ -4,6 +4,7 @@ use osprey_ast::Program;
 
 mod ast;
 mod barrels;
+mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
 mod lexer;

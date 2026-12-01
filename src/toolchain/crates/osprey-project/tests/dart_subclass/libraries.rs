@@ -215,3 +215,67 @@ void main() {
         ],
     )
 }
+
+#[test]
+// [FLAVOR-DART-GENERIC-VTABLES]
+fn dart_vtables_preserve_closed_type_arguments_across_libraries() -> Result<(), String> {
+    load_and_check(
+        "dart_generic_vtables",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "generic_vtables"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/source.dart", "lib/values.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/source.dart",
+                r"
+abstract class Source<T> {
+  Source(this.raw);
+  final T raw;
+  T read() => raw;
+}
+
+abstract class Forwarded<U> extends Source<U> {
+  Forwarded(super.raw);
+}
+",
+            ),
+            (
+                "lib/values.dart",
+                r"
+import 'source.dart';
+
+class Decimal extends Forwarded<double> {
+  Decimal(super.raw);
+}
+
+class Word extends Forwarded<String> {
+  Word(super.raw);
+}
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'source.dart';
+import 'values.dart';
+
+double readNumber(Source<double> source) => source.read();
+String readWord(Source<String> source) => source.read();
+
+void main() {
+  print(readNumber(Decimal(2.5)));
+  print(readWord(Word('value')));
+}
+",
+            ),
+        ],
+    )
+}

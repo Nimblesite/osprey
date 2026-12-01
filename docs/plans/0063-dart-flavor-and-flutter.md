@@ -89,6 +89,8 @@ Upstream `divider_test.dart` (first Material test to port unchanged) needs `find
 
 Non-generic vtable instances now retain their concrete class name. The cross-library regression matches stock Dart on GC and ARC for `runtimeType`, superclass and interface membership, negation, and one evaluation of the operand. The checker rejects attempts to project that metadata from erased `Object` values. Cast slots, generic witnesses and dynamic boxing remain open.
 
+Vtable constructors now preserve concrete generic superclass arguments across an intermediate generic class. The cross-library regression uses inherited fields and methods through both `Source<double>` and `Source<String>` ([FLAVOR-DART-GENERIC-VTABLES]). The original Divider suite still requires a runtime witness for `Animation<double>`.
+
 ## Dart static types and `Object`/`dynamic` [FLAVOR-DART-STATIC-TYPES]
 
 Verbatim `flutter_test` declares `expect(dynamic actual, dynamic matcher)` and wraps a non-`Matcher` value with `equals` at runtime (`wrapMatcher`); `go_router` passes `Object?` and `Map<String, Object?>`. Osprey has no universal type and the AST may not change, so the Dart frontend must know each expression's Dart static type, as Dart's own front end does. Owner: osprey-publish-driver.

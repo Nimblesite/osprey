@@ -405,12 +405,16 @@ impl ProjectIndex {
 
     /// Collect all non-static fields from root ancestor down to `class_name`.
     pub(super) fn inherited_fields(&self, class_name: &str) -> Vec<DartField> {
-        let chain = self.ancestor_chain(class_name);
+        let chain = self.instantiated_ancestors(class_name);
         let mut out: Vec<DartField> = Vec::new();
-        for cls in chain {
+        for (cls, instance) in chain {
             for field in cls.fields.iter().filter(|f| !f.is_static) {
                 if !out.iter().any(|existing| existing.name == field.name) {
-                    out.push(field.clone());
+                    out.push(super::generic_hierarchy::specialize_field(
+                        field.clone(),
+                        cls,
+                        &instance,
+                    ));
                 }
             }
         }
@@ -420,36 +424,20 @@ impl ProjectIndex {
     /// Collect all non-static methods from root ancestor down to `class_name`
     /// (subclass overrides replace base methods of the same name).
     pub(super) fn inherited_methods(&self, class_name: &str) -> Vec<DartFn> {
-        let chain = self.ancestor_chain(class_name);
+        let chain = self.instantiated_ancestors(class_name);
         let mut out: Vec<DartFn> = Vec::new();
-        for cls in chain {
+        for (cls, instance) in chain {
             for method in cls.methods.iter().filter(|m| !m.is_static) {
+                let method =
+                    super::generic_hierarchy::specialize_method(method.clone(), cls, &instance);
                 if let Some(slot) = out.iter_mut().find(|m| m.name == method.name) {
-                    *slot = method.clone();
+                    *slot = method;
                 } else {
-                    out.push(method.clone());
+                    out.push(method);
                 }
             }
         }
         out
-    }
-
-    fn ancestor_chain(&self, class_name: &str) -> Vec<&DartClass> {
-        let mut chain = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut cur = Some(class_name.to_owned());
-        while let Some(name) = cur {
-            if !seen.insert(name.clone()) {
-                break;
-            }
-            let Some((_, cls)) = self.classes.get(&name) else {
-                break;
-            };
-            chain.push(cls);
-            cur = superclass_name(cls);
-        }
-        chain.reverse();
-        chain
     }
 }
 

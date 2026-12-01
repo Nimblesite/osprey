@@ -2,7 +2,7 @@
 //! Flutter `StatelessWidget` subclasses ([FLAVOR-DART-SUBCLASS]).
 use super::ast::{DartArg, DartClass, DartField, DartFn};
 use super::hierarchy::{is_stateless_widget_sub, ProjectIndex, VtableBase};
-use super::lower::{dart_lower_type, dart_type_string, Lowerer};
+use super::lower::{dart_lower_type, dart_type_string, lower_type_params, Lowerer};
 use osprey_ast::{
     Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeVariant,
 };
@@ -87,7 +87,7 @@ impl Lowerer<'_> {
         }
         let mut out = vec![Stmt::Type {
             name: class.name.clone(),
-            type_params: Vec::new(),
+            type_params: lower_type_params(&class.type_params),
             variants: vec![TypeVariant {
                 name: class.name.clone(),
                 fields,
@@ -111,13 +111,41 @@ impl Lowerer<'_> {
         let fields = index.inherited_fields(&class.name);
         let methods = index.inherited_methods(&class.name);
         let fields_name = format!("{}_Fields", class.name);
+        let ancestor = index
+            .instantiated_ancestors(&class.name)
+            .into_iter()
+            .find(|(base, _)| base.name == root);
+        let Some((base, instance)) = ancestor else {
+            self.errors.push(crate::SyntaxError {
+                message: format!(
+                    "Dart flavor: could not instantiate {root} for {}",
+                    class.name
+                ),
+                position: class.pos,
+            });
+            return Vec::new();
+        };
+        let root_type = dart_lower_type(&instance);
         let mut out = vec![
-            type_alias_stmt(&class.name, root, class.pos),
+            type_alias_stmt(&class.name, root_type.clone(), class.pos),
             fields_record_stmt(&fields_name, &fields, class.pos),
         ];
         self.emit_subclass_methods(&class.name, &fields_name, &fields, &methods, &mut out);
         if let Some(vbase) = index.vtable_bases.get(root) {
-            out.push(vtable_ctor_fn(class, root, &fields_name, &fields, vbase));
+            let signatures: Vec<_> = vbase
+                .methods
+                .iter()
+                .cloned()
+                .map(|method| super::generic_hierarchy::specialize_method(method, base, &instance))
+                .collect();
+            out.push(vtable_ctor_fn(
+                class,
+                root_type,
+                &fields_name,
+                &fields,
+                vbase,
+                &signatures,
+            ));
         }
         self.lower_class_static_members(class, &mut out);
         out
@@ -128,7 +156,7 @@ impl Lowerer<'_> {
         let methods = index.inherited_methods(&class.name);
         let fields_name = format!("{}_Fields", class.name);
         let mut out = vec![
-            type_alias_stmt(&class.name, "Widget", class.pos),
+            type_alias_stmt(&class.name, TypeExpr::named("Widget"), class.pos),
             fields_record_stmt(&fields_name, &fields, class.pos),
         ];
         self.emit_subclass_methods(&class.name, &fields_name, &fields, &methods, &mut out);
@@ -188,12 +216,12 @@ impl Lowerer<'_> {
     }
 }
 
-fn type_alias_stmt(name: &str, target: &str, pos: Position) -> Stmt {
+fn type_alias_stmt(name: &str, target: TypeExpr, pos: Position) -> Stmt {
     Stmt::Type {
         name: name.to_owned(),
         type_params: Vec::new(),
         variants: Vec::new(),
-        alias: Some(TypeExpr::named(target)),
+        alias: Some(target),
         validation_func: None,
         opaque: false,
         doc: None,
@@ -250,10 +278,11 @@ fn method_fn_type_string(method: &DartFn) -> String {
 
 fn vtable_ctor_fn(
     class: &DartClass,
-    root: &str,
+    root: TypeExpr,
     fields_name: &str,
     fields: &[DartField],
     vbase: &VtableBase,
+    methods: &[DartFn],
 ) -> Stmt {
     let mut ctor_fields: Vec<FieldAssignment> = vbase
         .fields
@@ -271,7 +300,7 @@ fn vtable_ctor_fn(
             &class.name,
         ));
     }
-    for method in &vbase.methods {
+    for method in methods {
         ctor_fields.push(FieldAssignment {
             name: method.name.clone(),
             value: method_closure_expr(&class.name, method),
@@ -281,8 +310,8 @@ fn vtable_ctor_fn(
         fields_name,
         fields,
         Expr::TypeConstructor {
-            name: root.to_owned(),
-            type_args: Vec::new(),
+            name: root.name.clone(),
+            type_args: root.generic_params.clone(),
             fields: ctor_fields,
         },
         class.pos,
@@ -331,7 +360,13 @@ fn stateless_ctor_fn(
         fields: assigns,
     };
     let body = build_self_then_return(fields_name, fields, value, class.pos);
-    ctor_fn_stmt(&class.name, fields, "Widget", body, class.pos)
+    ctor_fn_stmt(
+        &class.name,
+        fields,
+        TypeExpr::named("Widget"),
+        body,
+        class.pos,
+    )
 }
 
 fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
@@ -395,7 +430,7 @@ fn build_self_then_return(
 fn ctor_fn_stmt(
     class_name: &str,
     fields: &[DartField],
-    ret_type: &str,
+    ret_type: TypeExpr,
     body: Expr,
     pos: Position,
 ) -> Stmt {
@@ -411,7 +446,7 @@ fn ctor_fn_stmt(
         name: format!("{class_name}_new"),
         type_params: Vec::new(),
         parameters,
-        return_type: Some(TypeExpr::named(ret_type)),
+        return_type: Some(ret_type),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,
