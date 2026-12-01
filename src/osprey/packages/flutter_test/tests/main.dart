@@ -19,6 +19,8 @@ import 'material/progress_indicator_test.dart' as progress_indicator_test;
 import 'material/scaffold_test.dart' as scaffold_test;
 import 'material/switch_test.dart' as switch_test;
 import 'material/text_button_test.dart' as text_button_test;
+import 'material/dialog_test.dart' as dialog_test;
+import 'material/text_field_test.dart' as text_field_test;
 import 'widgets/center_test.dart' as center_test;
 import 'widgets/container_test.dart' as container_test;
 import 'widgets/flex_test.dart' as flex_test;
@@ -42,6 +44,8 @@ void main() {
   scaffold_test.main();
   switch_test.main();
   text_button_test.main();
+  dialog_test.main();
+  text_field_test.main();
   center_test.main();
   container_test.main();
   flex_test.main();

@@ -18,4 +18,4 @@ pipeline rather than maintaining a parallel widget implementation.
 
 Run `make -C src/osprey/packages flutter-test-source` to verify the vendored files against the pinned Flutter clone. Run `make -C src/osprey/packages flutter-test` to build and execute the tests with Osprey. Each original test keeps its own setup, widget tree, actions, and assertions.
 
-The import currently contains 15 Material suites and six widget suites. Stock Flutter passes all 14 cases in the imported divider suite. Osprey still stops at the first `as BoxDecoration` cast before executing those assertions. [Porting plan](../../../../docs/plans/0063-dart-flavor-and-flutter.md) · [Source and license](NOTICE.md)
+The import currently contains 17 Material suites and six widget suites. Stock Flutter passes all 14 divider cases, all 138 dialog cases, and the focused TextField editing-completion case. Osprey still stops at the first `as BoxDecoration` cast before executing those assertions. [Porting plan](../../../../docs/plans/0063-dart-flavor-and-flutter.md) · [Source and license](NOTICE.md)
