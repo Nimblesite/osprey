@@ -7,6 +7,7 @@ mod hierarchy;
 mod hierarchy_lower;
 mod lexer;
 pub(crate) mod library;
+mod loops;
 mod lower;
 mod lower_expr;
 mod lower_forms;

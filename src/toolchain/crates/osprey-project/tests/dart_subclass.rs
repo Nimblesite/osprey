@@ -375,3 +375,24 @@ entry = "lib/main.dart"
         ("lib/main.dart", "int mask(int original, int flag) => original | flag;\nvoid main() { print([mask(16, 4), 3 | 5 & 6, -1 ^ 7, ~7]); }"),
     ])
 }
+
+#[test]
+fn dart_for_in_can_return_to_the_enclosing_function() -> Result<(), String> {
+    load_and_check("dart_for_in", &[
+        ("osprey.toml", r#"[project]
+name = "dart_loop"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+"#),
+        ("lib/main.dart", r"
+int firstOver(List<int> items, int limit) {
+  for (final int item in items) {
+    print(item);
+    if (item > limit) { return item; }
+  }
+  return -1;
+}
+void main() { print([firstOver([1, 3, 5], 2), firstOver([], 2), firstOver([1, 2], 2)]); }
+"),
+    ])
+}

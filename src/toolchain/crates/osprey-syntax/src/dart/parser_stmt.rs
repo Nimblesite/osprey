@@ -1,7 +1,7 @@
 //! Dart statements beyond declarations, `if`, `switch` and `return`: loops,
 //! `try`, jumps, `assert` and assignment to fields or indexes. Each parses to
 //! the Dart CST; lowering rejects any it cannot lower yet ([FLAVOR-DART-CST]).
-use super::ast::{DartExpr, DartStmt};
+use super::ast::{DartExpr, DartForIn, DartParam, DartStmt};
 use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Position;
@@ -11,9 +11,9 @@ impl Parser {
     pub(super) fn try_parse_control_stmt(&mut self) -> Option<DartStmt> {
         let pos = self.pos();
         let construct = match self.peek() {
-            TokenKind::For => self.parse_for(),
+            TokenKind::For => return Some(self.parse_for(pos)),
             _ if self.at_word("await") && self.peek_at(1) == Some(&TokenKind::For) => {
-                self.parse_for()
+                return Some(self.parse_for(pos));
             }
             _ if self.at_word("yield") && self.peek_at(1).is_some_and(|t| t != &TokenKind::Eq) => {
                 self.parse_yield()
@@ -30,54 +30,69 @@ impl Parser {
         Some(DartStmt::Unlowered { construct, pos })
     }
 
-    fn parse_for(&mut self) -> &'static str {
-        let construct = if self.parse_for_head() {
-            "`for`-`in` loops"
-        } else {
-            "`for` loops"
-        };
-        let _ = self.parse_loop_body();
-        construct
+    fn parse_for(&mut self, pos: Position) -> DartStmt {
+        let asynchronous = self.at_word("await");
+        let head = self.parse_for_head();
+        let body = self.parse_loop_body();
+        match head {
+            Some((variable, iterable, true)) if !asynchronous => DartStmt::ForIn(DartForIn {
+                variable,
+                iterable,
+                body,
+                pos,
+            }),
+            Some(_) => DartStmt::Unlowered {
+                construct: "`for`-`in` with an existing variable or asynchronous iterator",
+                pos,
+            },
+            None => DartStmt::Unlowered {
+                construct: "`for` loops",
+                pos,
+            },
+        }
     }
 
-    /// `for (…)` or `await for (…)` through the `)`; whether it is a `for`-`in`.
-    pub(super) fn parse_for_head(&mut self) -> bool {
+    /// Parse a loop header and preserve the iterable and declaration for `for`-`in`.
+    pub(super) fn parse_for_head(&mut self) -> Option<(DartParam, DartExpr, bool)> {
         let _ = self.at_word("await") && {
             self.bump();
             true
         };
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
-        let is_for_in = self.for_in_head();
-        if !is_for_in {
+        let for_in = self.for_in_head();
+        if for_in.is_none() {
             self.parse_for_parts();
         }
         self.expect(&TokenKind::RParen, "`)`");
-        is_for_in
+        for_in
     }
 
     /// `for (final x in xs)` / `for (T x in xs)` / `for (x in xs)`.
-    fn for_in_head(&mut self) -> bool {
+    fn for_in_head(&mut self) -> Option<(DartParam, DartExpr, bool)> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
-        let _ = matches!(self.peek(), TokenKind::Final | TokenKind::Var) && {
+        let declares = matches!(self.peek(), TokenKind::Final | TokenKind::Var) && {
             self.bump();
             true
         };
-        if self.try_parse_type_before_ident().is_none()
-            && !matches!(self.peek(), TokenKind::Ident(_))
-        {
-            self.idx = saved;
-            return false;
-        }
-        let _ = self.expect_ident("loop variable");
-        if self.eat(&TokenKind::In) {
-            let _ = self.parse_expr();
-            return true;
+        let ty = self.try_parse_type_before_ident();
+        if matches!(self.peek(), TokenKind::Ident(_)) {
+            let name = self.expect_ident("loop variable");
+            if self.eat(&TokenKind::In) {
+                let declares = declares || ty.is_some();
+                let variable = DartParam {
+                    name,
+                    ty,
+                    is_named: false,
+                    default: None,
+                };
+                return Some((variable, self.parse_expr(), declares));
+            }
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);
-        false
+        None
     }
 
     /// `init; condition; updates` of a C-style `for`.

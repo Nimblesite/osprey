@@ -36,6 +36,10 @@ Integer `&`, `^`, `|` and unary `~` lower to Osprey's corresponding bitwise buil
 
 List literals may mix ordinary elements and `...values` spreads of a `List<T>`. A `...?values` spread of a `List<T>?` contributes no elements when the value is `null`. The frontend lowers these forms to ordered list concatenation and preserves an explicit list element type.
 
+### List iteration — [FLAVOR-DART-FOR-IN]
+
+Synchronous `for (final x in values)` and the typed or `var` declaration forms can iterate a `List<T>`. The iterable is evaluated once. Each item is visited in list order until the body returns from the enclosing function. If the list ends without a return, the statements following the loop run. Assignments to local bindings, nested loops, switches and loop-control jumps in the body remain unsupported.
+
 ### Guarded switch expressions — [FLAVOR-DART-SWITCH-GUARDS]
 
 An expression arm can bind the selector with `var name` or `final name` and limit a match with `when condition`. The selector is evaluated once. The frontend checks patterns and guards in source order, scopes bindings to their own arm, and evaluates the first accepted arm's body. This lowering currently requires a final unguarded catch-all pattern when a switch contains guards.
