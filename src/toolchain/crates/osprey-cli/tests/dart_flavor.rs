@@ -6,6 +6,38 @@ mod effect_execution;
 
 use effect_execution::assert_flavored_output;
 
+#[test]
+fn explicit_instance_method_type_argument_constrains_the_value() {
+    let source = r"
+class Context {
+  final int id;
+  const Context(this.id);
+  T lookup<T>(T fallback) => fallback;
+}
+void main() {
+  final context = Context(1);
+  print(context.lookup<int>('wrong'));
+}";
+    assert_flavored_output(
+        "dart_lookup_valid",
+        "dart",
+        &source.replace("'wrong'", "42"),
+        "42\n",
+    );
+    let result = effect_execution::execute("dart_lookup_type_argument", "dart", source, "gc");
+    assert!(result.is_ok(), "{result:?}");
+    let Ok(output) = result else { return };
+    assert!(
+        !output.status.success(),
+        "accepted String as an explicit int"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("type mismatch") && stderr.contains("int"),
+        "{stderr}"
+    );
+}
+
 /// Flutter's public API passes `null` for an absent value and a plain `T`
 /// wherever `T?` is expected: an omitted nullable named parameter is `null`,
 /// `??` falls back, `== null`/`!= null` test presence, and a nullable callback

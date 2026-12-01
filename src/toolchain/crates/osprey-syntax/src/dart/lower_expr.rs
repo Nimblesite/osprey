@@ -312,7 +312,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
-        if let DartExpr::Field { target, field } = callee {
+        if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
             if let DartExpr::Ident(name) = target.as_ref() {
                 if self.static_modules.contains(name) || is_upper(name) {
                     let (pos_args, named_args) = self.lower_args(args);
