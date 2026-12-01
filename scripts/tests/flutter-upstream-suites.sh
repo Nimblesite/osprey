@@ -53,7 +53,9 @@ collect_relative_sources() {
 }
 
 status=0
-assertion_failure='^(FAIL: |not ok |# (expect|check .+) failed:)'
+# The pinned flutter_test/lib/src/test_compat.dart direct-run reporter.
+summary='^[0-9]+:[0-9]{2} \+[0-9]+( ~[0-9]+)?( -[0-9]+)?: (All tests passed!|Some tests failed\.|All tests skipped\.)$'
+complete='^[0-9]+:[0-9]{2} \+([1-9][0-9]*): All tests passed!$'
 for path in "${suites[@]}"; do
     entry=${path#"$tests/"}
     visited=
@@ -76,14 +78,15 @@ EOF
     for memory in gc arc; do
         code=0
         "$timeout_command" -k 5 "$suite_timeout" "$compiler" . --memory="$memory" --run > suite.log 2>&1 || code=$?
-        if [[ "$code" -eq 0 ]] && grep -q '^PASS: ' suite.log && ! grep -Eq "$assertion_failure" suite.log; then
-            printf 'PASS %s %s (%s cases)\n' "$memory" "$entry" "$(grep -c '^PASS: ' suite.log)"
+        report=$(grep -E "$summary" suite.log || :)
+        if [[ "$code" -eq 0 && "$report" =~ $complete ]]; then
+            printf 'PASS %s %s (%s cases)\n' "$memory" "$entry" "${BASH_REMATCH[1]}"
         else
             printf 'FAIL %s %s\n' "$memory" "$entry" >&2
             if [[ "$code" -eq 124 || "$code" -eq 137 ]]; then
                 printf 'Suite exceeded %s seconds.\n' "$suite_timeout" >&2
-            elif grep -Eq "$assertion_failure" suite.log; then
-                grep -E "$assertion_failure" suite.log >&2
+            elif [[ -n "$report" ]]; then
+                printf '%s\n' "$report" >&2
             elif [[ ! -s suite.log ]]; then
                 printf 'No widget test results were emitted.\n' >&2
             else
