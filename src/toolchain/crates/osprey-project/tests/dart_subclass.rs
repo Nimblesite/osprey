@@ -363,3 +363,15 @@ allow_wildcard_imports = true
         ("lib/main.dart", "import 'helper.dart';\nvoid main() { print(guarded(false)); final _ = guarded(true); print('unreachable'); }"),
     ])
 }
+
+#[test]
+fn dart_integer_bitmask_operators_typecheck() -> Result<(), String> {
+    load_and_check("dart_bitmask", &[
+        ("osprey.toml", r#"[project]
+name = "bitmask"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+"#),
+        ("lib/main.dart", "int mask(int original, int flag) => original | flag;\nvoid main() { print([mask(16, 4), 3 | 5 & 6, -1 ^ 7, ~7]); }"),
+    ])
+}

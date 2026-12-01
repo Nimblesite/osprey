@@ -233,6 +233,11 @@ impl Lowerer<'_> {
                     .collect();
                 Expr::Map(lowered)
             }
+            DartExpr::Unary { op, operand } if op == "~" => Expr::Call {
+                function: Box::new(Expr::Identifier("bitNot".to_owned())),
+                arguments: vec![self.lower_expr(operand)],
+                named_arguments: Vec::new(),
+            },
             DartExpr::Unary { op, operand } => Expr::Unary {
                 op: op.clone(),
                 operand: Box::new(self.lower_expr(operand)),
@@ -379,18 +384,20 @@ impl Lowerer<'_> {
         bool_match(self.lower_expr(cond), then_value, else_value)
     }
 
-    /// `==`/`!=` against `null` test presence, `??` falls back on absence
-    /// ([FLAVOR-DART-NULLABLE]); every other operator stays a binary.
+    /// Lower custom comparisons, integer bit masks and nullable operations.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
         if let Some(call) = self.lower_ordering_operator(op, left, right) {
             return call;
         }
+        if let Some(function) = bitwise_builtin(op) {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier(function.to_owned())),
+                arguments: vec![self.lower_expr(left), self.lower_expr(right)],
+                named_arguments: Vec::new(),
+            };
+        }
         match nullable::null_test(op, left, right) {
             Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
-            None if matches!(op, "&" | "|" | "^") => {
-                let _ = (self.lower_expr(left), self.lower_expr(right));
-                self.unlowered(&format!("the `{op}` operator"), pos)
-            }
             None if op == "??" => {
                 crate::desugar::result_default(self.lower_expr(left), self.lower_expr(right))
             }
@@ -672,6 +679,15 @@ impl Lowerer<'_> {
                 Pattern::Literal(Box::new(self.lower_expr(expr)))
             }
         }
+    }
+}
+
+fn bitwise_builtin(op: &str) -> Option<&'static str> {
+    match op {
+        "&" => Some("bitAnd"),
+        "|" => Some("bitOr"),
+        "^" => Some("bitXor"),
+        _ => None,
     }
 }
 

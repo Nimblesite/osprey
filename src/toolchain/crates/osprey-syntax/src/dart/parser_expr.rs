@@ -231,12 +231,10 @@ impl Parser {
             return self.parse_unary();
         }
         if self.peek() == &TokenKind::Tilde {
-            let pos = self.pos();
             self.bump();
-            let _ = self.parse_unary();
-            return DartExpr::Unlowered {
-                construct: "`~` bitwise complement",
-                pos,
+            return DartExpr::Unary {
+                op: "~".to_owned(),
+                operand: Box::new(self.parse_unary()),
             };
         }
         if let Some(op) = self.step_op() {

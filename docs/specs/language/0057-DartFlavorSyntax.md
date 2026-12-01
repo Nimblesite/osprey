@@ -28,6 +28,10 @@ The compiler parses Dart 3 in process with a hand-written lexer and recursive-de
 
 Dart class declarations for `operator <`, `operator <=`, `operator >` and `operator >=` lower to ordinary instance methods. The frontend dispatches to the declared method when the left operand is a constructor call or a static field with a declared class type. Numeric comparisons use the existing binary expressions. Dispatch through locals, parameters and inherited declarations requires further Dart static type information.
 
+### Integer bit masks — [FLAVOR-DART-BITWISE]
+
+Integer `&`, `^`, `|` and unary `~` lower to Osprey's corresponding bitwise builtins. The parser applies `&` before `^` and `|` and binds unary complement before the binary operators. Boolean and class operator dispatch remain open.
+
 ### List spreads — [FLAVOR-DART-LIST-SPREAD]
 
 List literals may mix ordinary elements and `...values` spreads of a `List<T>`. A `...?values` spread of a `List<T>?` contributes no elements when the value is `null`. The frontend lowers these forms to ordered list concatenation and preserves an explicit list element type.
