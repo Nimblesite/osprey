@@ -363,6 +363,14 @@
         "language": "osprey",
         "threshold": 100.0
       },
+      "flutter": {
+        "language": "osprey",
+        "unfinished": true
+      },
+      "flutter_test": {
+        "language": "osprey",
+        "unfinished": true
+      },
       "gguf": {
         "threshold": 94.3,
         "language": "osprey"
