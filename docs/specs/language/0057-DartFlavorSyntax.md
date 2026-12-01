@@ -50,6 +50,10 @@ Synchronous `for (final x in values)` and the typed or `var` declaration forms c
 
 An expression arm can bind the selector with `var name` or `final name` and limit a match with `when condition`. The selector is evaluated once. The frontend checks patterns and guards in source order, scopes bindings to their own arm, and evaluates the first accepted arm's body. This lowering currently requires a final unguarded catch-all pattern when a switch contains guards.
 
+### Logical-or switch patterns — [FLAVOR-DART-SWITCH-OR]
+
+Dart switch alternatives separated by `||` lower to Osprey's existing or-pattern ([PATTERN-OR-SYNTAX]). Parentheses group alternatives. Each alternative must bind the same names, and the alternatives together contribute to exhaustiveness. A guarded arm checks its guard once after a pattern matches.
+
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 
 `throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.

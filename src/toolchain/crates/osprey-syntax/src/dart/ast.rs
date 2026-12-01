@@ -191,6 +191,7 @@ pub(super) enum DartPattern {
     Wildcard,
     Binding(String),
     Literal(DartExpr),
+    Or(Vec<DartPattern>),
     Variant {
         name: String,
         fields: Vec<(String, String)>,

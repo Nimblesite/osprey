@@ -335,7 +335,11 @@ impl Lowerer<'_> {
 }
 
 fn irrefutable(pattern: &DartPattern) -> bool {
-    matches!(pattern, DartPattern::Wildcard | DartPattern::Binding(_))
+    match pattern {
+        DartPattern::Wildcard | DartPattern::Binding(_) => true,
+        DartPattern::Or(alternatives) => alternatives.iter().any(irrefutable),
+        _ => false,
+    }
 }
 
 fn match_one(value: Expr, pattern: Pattern, body: Expr) -> Expr {

@@ -397,102 +397,49 @@ void main() { print([firstOver([1, 3, 5], 2), firstOver([], 2), firstOver([1, 2]
     ])
 }
 
-#[test]
-fn unannotated_dart_barrels_resolve_export_cycles_and_diamonds() -> Result<(), String> {
-    load_and_check("dart_barrels", &[
-        ("osprey.toml", r#"[project]
-name = "barrels"
-source_roots = ["lib"]
-entry = "lib/main.dart"
-dart_sources = ["lib/api.dart", "lib/src/intermediate.dart", "lib/src/leaf.dart", "lib/src/filtered.dart"]
-[modules]
-allow_wildcard_imports = true
-"#),
-        ("lib/main.dart", "import 'api.dart';\nvoid main() { print(value()); }"),
-        ("lib/api.dart", "export 'src/intermediate.dart';\nexport 'src/leaf.dart';\nexport 'src/filtered.dart' hide value;"),
-        ("lib/src/intermediate.dart", "export '../api.dart';\nexport 'leaf.dart';"),
-        ("lib/src/leaf.dart", "String value() => 'upstream';"),
-        ("lib/src/filtered.dart", "String value() => 'hidden';"),
-    ])
-}
+#[path = "dart_subclass/libraries.rs"]
+mod libraries;
 
 #[test]
-fn dart_export_filters_compose_through_library_cycles() -> Result<(), String> {
-    load_and_check("dart_export_filters", &[
-        ("osprey.toml", r#"[project]
-name = "combinators"
-source_roots = ["lib"]
-entry = "lib/main.dart"
-dart_sources = ["lib/api.dart", "lib/nested.dart", "lib/leaf.dart"]
-[modules]
-allow_wildcard_imports = true
-"#),
-        ("lib/main.dart", "import 'api.dart';\nvoid main() { print(value()); }"),
-        ("lib/api.dart", "export 'nested.dart' show value, other hide other;"),
-        ("lib/nested.dart", "export 'leaf.dart';\nexport 'api.dart';"),
-        ("lib/leaf.dart", "String value() => 'visible';\nString other() => 'hidden';"),
-    ])
-}
-
-#[test]
-fn dart_import_show_selects_direct_and_reexported_declarations() -> Result<(), String> {
-    load_and_check("dart_import_show", &[
-        ("osprey.toml", r#"[project]
-name = "named_barrels"
-source_roots = ["lib"]
-entry = "lib/main.dart"
-dart_sources = ["lib/api.dart", "lib/leaf.dart"]
-[modules]
-allow_wildcard_imports = true
-"#),
-        ("lib/main.dart", "import 'api.dart' show own, active;\nvoid main() { print(own() + active()); }"),
-        ("lib/api.dart", "export 'leaf.dart' hide hidden;\nString own() => 'own:';"),
-        ("lib/leaf.dart", "String active() => 'active';\nString omitted() => 'omitted';\nString hidden() => 'hidden';"),
-    ])
-}
-
-#[test]
-fn dart_package_config_maps_cross_package_exports_and_relative_imports() -> Result<(), String> {
+fn dart_switch_logical_or_patterns_cover_enum_and_literal_alternatives() -> Result<(), String> {
     load_and_check(
-        "dart_package_config",
+        "dart_switch_logical_or",
         &[
             (
                 "osprey.toml",
                 r#"[project]
-name = "workspace"
-source_roots = ["lib", "vendor"]
+name = "logical_or"
+source_roots = ["lib"]
 entry = "lib/main.dart"
-dart_sources = ["vendor/outer/lib/api.dart", "vendor/core lib/sources/start.dart", "vendor/core lib/sources/src/leaf.dart"]
-[modules]
-allow_wildcard_imports = true
 "#,
             ),
             (
-                ".dart_tool/package_config.json",
-                r#"{
-  "configVersion": 2,
-  "packages": [
-    {"name": "app", "rootUri": "../", "packageUri": "lib/"},
-    {"name": "outer", "rootUri": "../vendor/outer", "packageUri": "lib"},
-    {"name": "core", "rootUri": "../vendor/core%20lib", "packageUri": "sources"}
-  ]
-}"#,
-            ),
-            (
                 "lib/main.dart",
-                "import 'package:outer/api.dart' show exposed;\nvoid main() { print(exposed()); }",
-            ),
-            (
-                "vendor/outer/lib/api.dart",
-                "export 'package:core/start.dart' show exposed;",
-            ),
-            (
-                "vendor/core lib/sources/start.dart",
-                "import 'src/leaf.dart';\nString exposed() => value();",
-            ),
-            (
-                "vendor/core lib/sources/src/leaf.dart",
-                "String value() => 'pinned source';",
+                r"
+enum Direction { idle, forward, reverse, complete }
+
+bool moving(Direction direction) => switch (direction) {
+  Direction.forward || Direction.reverse => true,
+  Direction.idle || Direction.complete => false,
+};
+
+int priority(int value, bool urgent) => switch (value) {
+  (1 || 2) || 3 when urgent => 9,
+  1 || 2 || 3 => 4,
+  _ => 0,
+};
+
+void main() {
+  print(moving(Direction.idle));
+  print(moving(Direction.forward));
+  print(moving(Direction.reverse));
+  print(moving(Direction.complete));
+  print(priority(1, true));
+  print(priority(2, false));
+  print(priority(3, true));
+  print(priority(5, true));
+}
+",
             ),
         ],
     )

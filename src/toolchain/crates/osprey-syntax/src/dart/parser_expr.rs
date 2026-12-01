@@ -678,7 +678,22 @@ impl Parser {
     }
 
     pub(super) fn parse_pattern(&mut self) -> DartPattern {
+        let first = self.parse_pattern_atom();
+        if !self.eat(&TokenKind::PipePipe) {
+            return first;
+        }
+        let mut alternatives = vec![first];
+        loop {
+            alternatives.push(self.parse_pattern_atom());
+            if !self.eat(&TokenKind::PipePipe) {
+                return DartPattern::Or(alternatives);
+            }
+        }
+    }
+
+    fn parse_pattern_atom(&mut self) -> DartPattern {
         match self.peek().clone() {
+            TokenKind::LParen => self.parse_grouped_pattern(),
             TokenKind::Var | TokenKind::Final => {
                 self.bump();
                 let name = self.expect_ident("pattern binding");
@@ -722,8 +737,19 @@ impl Parser {
                 self.expect(&TokenKind::RParen, "`)`");
                 DartPattern::Variant { name, fields }
             }
-            _ => DartPattern::Literal(self.parse_expr()),
+            _ => DartPattern::Literal(self.parse_and()),
         }
+    }
+
+    fn parse_grouped_pattern(&mut self) -> DartPattern {
+        if !self.enter() {
+            return DartPattern::Wildcard;
+        }
+        self.bump();
+        let pattern = self.parse_pattern();
+        self.expect(&TokenKind::RParen, "`)`");
+        self.leave();
+        pattern
     }
 }
 

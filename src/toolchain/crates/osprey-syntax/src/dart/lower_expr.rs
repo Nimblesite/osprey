@@ -643,6 +643,12 @@ impl Lowerer<'_> {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
             DartPattern::Binding(name) => Pattern::Binding(name.clone()),
+            DartPattern::Or(alternatives) => Pattern::Or(
+                alternatives
+                    .iter()
+                    .map(|alternative| self.lower_pattern(alternative))
+                    .collect(),
+            ),
             DartPattern::Qualified(enum_name, variant) => Pattern::Constructor {
                 name: enum_variant_name(enum_name, variant),
                 fields: Vec::new(),
