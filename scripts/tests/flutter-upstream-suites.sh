@@ -11,8 +11,8 @@ tests=$packages/flutter_test/tests
 mkdir -p target
 project=$(mktemp -d "$PWD/target/flutter-upstream-suites.XXXXXXXX")
 trap 'rm -rf "$project"' EXIT
-cp -R "$packages/flutter/src" "$project/flutter"
-cp -R "$packages/flutter_test/src" "$project/flutter_test"
+cp -R "$packages/flutter/lib" "$project/flutter"
+cp -R "$packages/flutter_test/lib" "$project/flutter_test"
 mkdir "$project/lib"
 cp -R "$tests/material" "$tests/widgets" "$project/lib/"
 
