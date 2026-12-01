@@ -332,7 +332,7 @@ test('a discipline round trip fails when the compiler crashes after printing its
 // `tail -2` plus `grep -q "failed=0"`: the runner's own status was the one thing
 // no command read, so a runner that printed a clean summary and then crashed
 // still looked green.
-const SUITE_RUN = /\$\(BIN\) test .*bounded-suite\.txt/;
+const SUITE_RUN = /\$\(abspath \$\(BIN\)\) test .*bounded-suite\.txt/;
 const SUITE_SUMMARY = '# tests=1 passed=1 failed=0 skipped=0';
 
 const suiteRecipe = () => {
@@ -346,7 +346,7 @@ const suiteRecipe = () => {
 
 const suiteRun = (status) =>
   runMakeFixture(suiteRecipe(), (root) => {
-    fs.mkdirSync(path.join(root, 'target/disciplines'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'target/disciplines/bounded-suite'), { recursive: true });
     return `printf '%s\n' '${SUITE_SUMMARY}'\nexit ${status}`;
   });
 

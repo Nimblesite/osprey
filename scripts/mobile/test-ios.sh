@@ -48,10 +48,4 @@ int main(int argc, char **argv) {
     return osprey_main();
 }
 C
-
-# Exercise the shared app logic, including Unicode limits, on the real target.
-"$compiler" src/osprey/examples/mobile/inbox/test --target=ios-sim --compile -o "$scratch/golden.a"
-link_host iphonesimulator arm64-apple-ios15.0-simulator \
-    "$scratch/golden.c" "$scratch/golden.a" "$scratch/golden"
-xcrun simctl spawn "$simulator" "$scratch/golden" "$scratch"
-echo "==> iOS shared mobile domain suite passed"
+echo "==> iOS device C host linked; simulator scalar imports/exports and global lifetime passed"

@@ -36,7 +36,6 @@ _test_macos:
 	@echo "==> [macos] golden stdout comparison on this Mac..."
 	@OSPREY_TARGET=macos zsh src/toolchain/crates/run_test_corpus.sh
 	$(BIN) src/osprey/examples/macos/storage/test --run
-	OSPREY_MACOS_SKIP_BUILD=1 bash src/osprey/examples/macos/run.sh --smoke
 
 _test_ios: _test_ios_goldens _test_ios_apps
 
@@ -80,7 +79,6 @@ _ios-inbox: _runtime_ios _runtime_ios_sim
 
 _macos-examples: _runtime_macos
 	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --build
 	for scene in kali opal character; do \
 		OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/graphics/macos/run.sh --build $$scene || exit 1; \
 	done

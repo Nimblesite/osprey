@@ -2,7 +2,7 @@
 //   node --test scripts/mobile/goldens.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -12,7 +12,19 @@ import { GoldenProblem, SIGNATURE, decode, pictureDelta, pngEncode, pngPixels } 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GOLDENS = path.join(here, "goldens.mjs");
-const GOLDEN = path.resolve(here, "../../src/osprey/examples/tally/goldens/android/1080-ready.png");
+
+function sampleScreen(width = 600, height = 600) {
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const at = (row * width + col) * 3;
+      pixels[at] = (row * 3 + col) & 255;
+      pixels[at + 1] = (row + col * 5) & 255;
+      pixels[at + 2] = (row ^ col) & 255;
+    }
+  }
+  return { width, height, pixels, png: pngEncode(width, height, pixels) };
+}
 
 function chunk(kind, body) {
   const typed = Buffer.concat([Buffer.from(kind, "latin1"), body]);
@@ -97,9 +109,13 @@ test("the decoder reads the same pixels ffmpeg does, where ffmpeg is installed",
     context.skip("ffmpeg cross-checks the decoder where it is installed");
     return;
   }
-  const { width, height, pixels } = pngPixels(GOLDEN);
-  const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", GOLDEN, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { maxBuffer: 1 << 26 });
-  assert.deepEqual([width, height], [1080, 2088]);
+  const sample = sampleScreen(64, 48);
+  const root = mkdtempSync(path.join(tmpdir(), "goldens-ffmpeg-"));
+  const file = path.join(root, "sample.png");
+  writeFileSync(file, sample.png);
+  const { width, height, pixels } = pngPixels(file);
+  const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { maxBuffer: 1 << 26 });
+  assert.deepEqual([width, height], [64, 48]);
   assert.ok(pixels.equals(decoded));
 });
 
@@ -122,10 +138,10 @@ function moved(pixels, width) {
 }
 
 test("screens compare with Node alone, named steps have their own goldens, and a moved control fails", () => {
-  const { width, height, pixels } = pngPixels(GOLDEN);
+  const { width, height, pixels, png } = sampleScreen();
   const root = mkdtempSync(path.join(tmpdir(), "goldens-"));
-  copyFileSync(GOLDEN, path.join(root, `${width}-ready.png`));
-  copyFileSync(GOLDEN, path.join(root, `${width}-deposit.png`));
+  writeFileSync(path.join(root, `${width}-ready.png`), png);
+  writeFileSync(path.join(root, `${width}-deposit.png`), png);
   writeFileSync(path.join(root, "same.png"), pngEncode(width, height, rgba(pixels), true));
   const same = compare(path.join(root, "same.png"), root);
   assert.equal(same.status, 0, same.stderr);
@@ -143,5 +159,4 @@ test("screens compare with Node alone, named steps have their own goldens, and a
   const refused = compare(path.join(root, "text.png"), root);
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /not a PNG/);
-  assert.ok(readFileSync(GOLDEN).length > 0);
 });
