@@ -12,7 +12,7 @@ pub(super) struct Barrels {
     declarations: BTreeMap<Module, Names>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Filter {
     visible: Option<Names>,
     hidden: Names,
@@ -74,30 +74,37 @@ impl Barrels {
             .push((target, combinators.to_vec()));
     }
 
-    pub(super) fn reexports(&self, root: &Module) -> Vec<(Module, ImportSelection)> {
+    pub(super) fn import_surface(
+        &self,
+        root: &Module,
+        shown: &[String],
+    ) -> Option<Vec<(Module, ImportSelection)>> {
+        self.declarations.get(root)?;
         let mut found = BTreeMap::<Module, Option<Names>>::new();
-        let mut pending = vec![(root.clone(), Filter::default())];
+        let filter = Filter {
+            visible: (!shown.is_empty()).then(|| shown.iter().cloned().collect()),
+            hidden: Names::new(),
+        };
+        let mut pending = vec![(root.clone(), filter)];
         let mut seen = BTreeSet::new();
         while let Some((module, filter)) = pending.pop() {
             if !seen.insert((module.clone(), filter.clone())) {
                 continue;
             }
-            if &module != root {
-                let selection = filter.select(self.declarations.get(&module));
-                merge_selection(
-                    found
-                        .entry(module.clone())
-                        .or_insert_with(|| Some(Names::new())),
-                    selection,
-                );
-            }
+            let selection = filter.select(self.declarations.get(&module));
+            merge_selection(
+                found
+                    .entry(module.clone())
+                    .or_insert_with(|| Some(Names::new())),
+                selection,
+            );
             for (target, combinators) in self.edges.get(&module).into_iter().flatten() {
                 if target != root {
                     pending.push((target.clone(), filter.extend(combinators)));
                 }
             }
         }
-        found.into_iter().filter_map(import_selection).collect()
+        Some(found.into_iter().filter_map(import_selection).collect())
     }
 }
 

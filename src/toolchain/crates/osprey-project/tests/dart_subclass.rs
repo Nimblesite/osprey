@@ -433,3 +433,20 @@ allow_wildcard_imports = true
         ("lib/leaf.dart", "String value() => 'visible';\nString other() => 'hidden';"),
     ])
 }
+
+#[test]
+fn dart_import_show_selects_direct_and_reexported_declarations() -> Result<(), String> {
+    load_and_check("dart_import_show", &[
+        ("osprey.toml", r#"[project]
+name = "named_barrels"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/api.dart", "lib/leaf.dart"]
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/main.dart", "import 'api.dart' show own, active;\nvoid main() { print(own() + active()); }"),
+        ("lib/api.dart", "export 'leaf.dart' hide hidden;\nString own() => 'own:';"),
+        ("lib/leaf.dart", "String active() => 'active';\nString omitted() => 'omitted';\nString hidden() => 'hidden';"),
+    ])
+}

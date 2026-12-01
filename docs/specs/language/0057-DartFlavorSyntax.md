@@ -18,7 +18,7 @@ Because `.dart` is a common extension, project discovery is opt-in ([FLAVOR-PYTH
 
 ### Library re-exports — [FLAVOR-DART-REEXPORT]
 
-An unqualified import of an unannotated Dart library under `lib/` sees public declarations re-exported within the same package. The frontend normalizes relative paths and carries `show` and `hide` filters through transitive re-exports. Cycles terminate and multiple paths contribute the union of their visible names. Conditional exports, alias imports of re-exports, and compiler-generated helpers for filtered class exports remain open.
+An unqualified import of an unannotated Dart library under `lib/` sees public declarations re-exported within the same package. The frontend normalizes relative paths and carries `show` and `hide` filters through transitive re-exports. Cycles terminate and multiple paths contribute the union of their visible names. An unaliased import with `show` selects names from both the library's declarations and those re-exports. Conditional exports, alias imports of re-exports, and compiler-generated helpers for filtered class exports remain open.
 
 ## Concrete syntax and parser — [FLAVOR-DART-CST]
 

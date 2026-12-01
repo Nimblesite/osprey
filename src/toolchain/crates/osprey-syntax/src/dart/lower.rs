@@ -330,6 +330,17 @@ impl<'a> Lowerer<'a> {
             (ns, stem.to_owned())
         };
         let mod_name = pascal_case(&stem);
+        let root = (namespace, mod_name);
+        if let Some(selections) = self
+            .project
+            .filter(|_| alias.is_none())
+            .and_then(|project| project.exports.import_surface(&root, show))
+        {
+            return selections
+                .into_iter()
+                .map(|(module, selection)| import_stmt(module, selection, None, pos))
+                .collect();
+        }
         let selection = if !show.is_empty() {
             ImportSelection::Members(
                 show.iter()
@@ -344,33 +355,7 @@ impl<'a> Lowerer<'a> {
         } else {
             ImportSelection::Wildcard
         };
-        let mut out = vec![Stmt::Import(ImportDecl {
-            target: ImportTarget {
-                namespace: NamespaceName::Identifier(namespace.clone()),
-                path: SymbolPath::single(mod_name.clone()),
-            },
-            alias: alias.map(str::to_owned),
-            selection,
-            position: Some(pos),
-        })];
-        if alias.is_none() && show.is_empty() {
-            if let Some(project) = self.project {
-                for ((exp_ns, exp_mod), selection) in
-                    project.exports.reexports(&(namespace, mod_name))
-                {
-                    out.push(Stmt::Import(ImportDecl {
-                        target: ImportTarget {
-                            namespace: NamespaceName::Identifier(exp_ns),
-                            path: SymbolPath::single(exp_mod),
-                        },
-                        alias: None,
-                        selection,
-                        position: Some(pos),
-                    }));
-                }
-            }
-        }
-        out
+        vec![import_stmt(root, selection, alias, pos)]
     }
 
     fn lower_typedef(
@@ -719,6 +704,23 @@ impl<'a> Lowerer<'a> {
         let _ = self;
         dart_lower_type(ty)
     }
+}
+
+fn import_stmt(
+    (namespace, module): (String, String),
+    selection: ImportSelection,
+    alias: Option<&str>,
+    pos: Position,
+) -> Stmt {
+    Stmt::Import(ImportDecl {
+        target: ImportTarget {
+            namespace: NamespaceName::Identifier(namespace),
+            path: SymbolPath::single(module),
+        },
+        alias: alias.map(str::to_owned),
+        selection,
+        position: Some(pos),
+    })
 }
 
 pub(super) fn dart_type_string(ty: &DartType) -> String {
