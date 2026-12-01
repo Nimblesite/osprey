@@ -373,6 +373,9 @@ impl Lowerer<'_> {
     /// `==`/`!=` against `null` test presence, `??` falls back on absence
     /// ([FLAVOR-DART-NULLABLE]); every other operator stays a binary.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
+        if let Some(call) = self.lower_ordering_operator(op, left, right) {
+            return call;
+        }
         match nullable::null_test(op, left, right) {
             Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
             None if matches!(op, "&" | "|" | "^") => {

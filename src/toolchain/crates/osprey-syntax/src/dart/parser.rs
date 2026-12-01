@@ -427,7 +427,9 @@ impl Parser {
 
         let return_type = self.try_parse_return_type();
         let is_getter = self.eat(&TokenKind::Get);
-        let name = self.expect_ident("member name");
+        let name = self
+            .parse_ordering_operator()
+            .unwrap_or_else(|| self.expect_ident("member name"));
         if is_getter {
             let body = self.parse_optional_fn_body();
             methods.push(DartFn {

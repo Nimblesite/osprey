@@ -242,3 +242,42 @@ allow_wildcard_imports = true
         ("lib/main.dart", "import 'src/data/author.dart';\nimport 'src/data/book.dart';\nList<Book> bibliography(Author a) => a.books;\nvoid main() { final a = Author(1, 'Ursula'); final b = Book(2, 'Lathe', false, true, a); print(bibliography(b.author)); }"),
     ])
 }
+
+#[test]
+fn dart_ordering_operators_dispatch_on_instance_type() -> Result<(), String> {
+    load_and_check("dart_ordering", &[
+        ("osprey.toml", r#"[project]
+name = "ordering"
+source_roots = ["lib"]
+dart_sources = ["lib/size.dart", "lib/main.dart"]
+entry = "lib/main.dart"
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/size.dart", r"
+class WindowSize {
+  const WindowSize(this.order);
+  final int order;
+  static const WindowSize narrow = WindowSize(0);
+  static const WindowSize wide = WindowSize(1);
+  bool operator <(WindowSize other) => order < other.order;
+  bool operator <=(WindowSize other) => order <= other.order;
+  bool operator >(WindowSize other) => order > other.order;
+  bool operator >=(WindowSize other) => order >= other.order;
+}
+"),
+        ("lib/main.dart", r"
+import 'size.dart';
+bool conjunction(bool a, bool b, bool c, bool d, bool e) => a && b && c && d && e;
+void main() {
+  print(conjunction(
+    WindowSize.narrow < WindowSize.wide,
+    WindowSize.narrow <= WindowSize.wide,
+    WindowSize.wide > WindowSize.narrow,
+    WindowSize.wide >= WindowSize.narrow,
+    1 <= 2,
+  ));
+}
+"),
+    ])
+}

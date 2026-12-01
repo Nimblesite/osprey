@@ -24,6 +24,10 @@ The compiler parses Dart 3 in process with a hand-written lexer and recursive-de
 - Annotations (`@override`, `@immutable`, `@protected`, `@pragma(...)`) are accepted on declarations, members and parameters.
 - Single-quoted, double-quoted, raw (`r'...'`), and triple-quoted strings are supported, including Dart interpolation (`'$ident'`, `'${expr}'`) lowered directly to `Expr::InterpolatedStr`.
 
+### Ordering operators — [FLAVOR-DART-ORDERING]
+
+Dart class declarations for `operator <`, `operator <=`, `operator >` and `operator >=` lower to ordinary instance methods. The frontend dispatches to the declared method when the left operand is a constructor call or a static field with a declared class type. Numeric comparisons use the existing binary expressions. Dispatch through locals, parameters and inherited declarations requires further Dart static type information.
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |
