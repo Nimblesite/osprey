@@ -75,6 +75,22 @@ class EdgeInsets {
   }) => EdgeInsets(left: left, top: top, right: right, bottom: bottom);
   factory EdgeInsets.symmetric({double vertical = 0.0, double horizontal = 0.0}) =>
       EdgeInsets(left: horizontal, top: vertical, right: horizontal, bottom: vertical);
+
+  /// Ported from `packages/flutter/lib/src/painting/edge_insets.dart` (`EdgeInsets.inflateRect`).
+  Rect inflateRect(Rect rect) => Rect.fromLTRB(
+    rect.left - left,
+    rect.top - top,
+    rect.right + right,
+    rect.bottom + bottom,
+  );
+
+  /// Ported from `packages/flutter/lib/src/painting/edge_insets.dart` (`EdgeInsets.deflateRect`).
+  Rect deflateRect(Rect rect) => Rect.fromLTRB(
+    rect.left + left,
+    rect.top + top,
+    rect.right - right,
+    rect.bottom - bottom,
+  );
 }
 
 /// Uniform insets on all four sides.
@@ -187,6 +203,7 @@ class BorderRadius {
 class BorderSide {
   final int color;
   final double width;
+  static const BorderSide none = BorderSide(color: 0xFF000000, width: 0.0);
   const BorderSide({this.color = 0xFF000000, this.width = 1.0});
 }
 
