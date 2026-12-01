@@ -415,3 +415,21 @@ allow_wildcard_imports = true
         ("lib/src/filtered.dart", "String value() => 'hidden';"),
     ])
 }
+
+#[test]
+fn dart_export_filters_compose_through_library_cycles() -> Result<(), String> {
+    load_and_check("dart_export_filters", &[
+        ("osprey.toml", r#"[project]
+name = "combinators"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/api.dart", "lib/nested.dart", "lib/leaf.dart"]
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/main.dart", "import 'api.dart';\nvoid main() { print(value()); }"),
+        ("lib/api.dart", "export 'nested.dart' show value, other hide other;"),
+        ("lib/nested.dart", "export 'leaf.dart';\nexport 'api.dart';"),
+        ("lib/leaf.dart", "String value() => 'visible';\nString other() => 'hidden';"),
+    ])
+}

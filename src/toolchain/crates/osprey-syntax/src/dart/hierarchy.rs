@@ -1,6 +1,7 @@
 //! Cross-file Dart class hierarchy, vtable, and Flutter widget subclass index
 //! ([FLAVOR-DART-SUBCLASS]).
 use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFn, DartParam, DartType};
+use super::barrels::Barrels;
 use super::library::DartLibrary;
 use super::lower::{param_is_nullable, pascal_case, superclass_name, CtorSig};
 use super::token::Comment;
@@ -38,8 +39,7 @@ pub(super) struct ProjectIndex {
     pub(super) subclass_ctors: BTreeMap<String, SubclassCtor>,
     pub(super) stateless_fields: Option<Vec<String>>,
     pub(super) cycles: BTreeSet<String>,
-    /// Barrel re-exports: `(namespace, module) -> Vec<(namespace, module)>`.
-    pub(super) exports: BTreeMap<(String, String), Vec<(String, String)>>,
+    pub(super) exports: Barrels,
     /// Same-file sealed subclass variants -> their non-static field names (for `final Container c = ...`).
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
@@ -54,7 +54,7 @@ impl ProjectIndex {
     /// Index all classes, constructors, inheritance chains, exports, and cycles across `files`.
     pub(super) fn build(
         files: &[(&DartFile, &[Comment])],
-        libraries: &[(Option<DartLibrary<'_>>, &[String])],
+        libraries: &[Option<DartLibrary<'_>>],
     ) -> Self {
         let mut index = Self::default();
         index.collect_classes(files);
@@ -83,9 +83,9 @@ impl ProjectIndex {
     fn collect_exports(
         &mut self,
         files: &[(&DartFile, &[Comment])],
-        libraries: &[(Option<DartLibrary<'_>>, &[String])],
+        libraries: &[Option<DartLibrary<'_>>],
     ) {
-        for ((file, comments), (library, plain_exports)) in files.iter().zip(libraries) {
+        for ((file, comments), library) in files.iter().zip(libraries) {
             let explicit = file_header_ns_mod(comments);
             let library = if explicit.is_some() { None } else { *library };
             let Some((ns, module)) =
@@ -93,11 +93,18 @@ impl ProjectIndex {
             else {
                 continue;
             };
+            let owner = (ns.clone(), module);
+            self.exports.register(owner.clone(), file);
             for decl in &file.decls {
-                let DartDecl::Export { uri } = decl else {
+                let DartDecl::Export {
+                    uri,
+                    combinators,
+                    conditional,
+                } = decl
+                else {
                     continue;
                 };
-                if uri.starts_with("dart:") || !plain_exports.contains(uri) {
+                if *conditional || uri.starts_with("dart:") || uri.is_empty() {
                     continue;
                 }
                 let target = if let Some(library) = library {
@@ -108,29 +115,9 @@ impl ProjectIndex {
                 } else {
                     resolve_export_uri(uri, &ns)
                 };
-                self.exports
-                    .entry((ns.clone(), module.clone()))
-                    .or_default()
-                    .push(target);
+                self.exports.add(owner.clone(), target, combinators);
             }
         }
-    }
-
-    pub(super) fn reexports(&self, module: (String, String)) -> Vec<(String, String)> {
-        let mut seen = BTreeSet::from([module.clone()]);
-        let mut pending = vec![module];
-        let mut found = Vec::new();
-        while let Some(owner) = pending.pop() {
-            if let Some(targets) = self.exports.get(&owner) {
-                for target in targets {
-                    if seen.insert(target.clone()) {
-                        found.push(target.clone());
-                        pending.push(target.clone());
-                    }
-                }
-            }
-        }
-        found
     }
 
     fn collect_sealed_variants(&mut self, files: &[(&DartFile, &[Comment])]) {

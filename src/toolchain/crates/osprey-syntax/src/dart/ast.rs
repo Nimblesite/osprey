@@ -20,6 +20,8 @@ pub(super) enum DartDecl {
     },
     Export {
         uri: String,
+        combinators: Vec<ExportCombinator>,
+        conditional: bool,
     },
     Typedef {
         name: String,
@@ -36,6 +38,12 @@ pub(super) enum DartDecl {
     Class(DartClass),
     Function(DartFn),
     Var(DartVar),
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum ExportCombinator {
+    Show(Vec<String>),
+    Hide(Vec<String>),
 }
 
 #[derive(Debug, Clone)]

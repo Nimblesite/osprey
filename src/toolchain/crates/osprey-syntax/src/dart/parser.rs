@@ -214,7 +214,11 @@ impl Parser {
         let pos = self.pos();
         self.bump();
         if self.eat(&TokenKind::Semi) {
-            return DartDecl::Export { uri: String::new() };
+            return DartDecl::Export {
+                uri: String::new(),
+                combinators: Vec::new(),
+                conditional: false,
+            };
         }
         let mut name = self.expect_ident("library name");
         while self.eat(&TokenKind::Dot) {
@@ -240,21 +244,15 @@ impl Parser {
         } else {
             None
         };
-        let mut show = Vec::new();
-        // `show` and `hide` are contextual words, not reserved.
-        while self.at_word("show") || self.at_word("hide") {
-            let is_show = self.at_word("show");
-            self.bump();
-            loop {
-                let name = self.expect_ident("combinator name");
-                if is_show && !name.is_empty() {
-                    show.push(name);
-                }
-                if !self.eat(&TokenKind::Comma) {
-                    break;
-                }
-            }
-        }
+        let show = self
+            .parse_combinators()
+            .into_iter()
+            .filter_map(|combinator| match combinator {
+                super::ast::ExportCombinator::Show(names) => Some(names),
+                super::ast::ExportCombinator::Hide(_) => None,
+            })
+            .flatten()
+            .collect();
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Import {
             uri,
@@ -273,11 +271,42 @@ impl Parser {
             self.error_here("expected export URI string");
             String::new()
         };
+        let combinators = self.parse_combinators();
+        let conditional = !matches!(self.peek(), TokenKind::Semi | TokenKind::Eof);
         while !matches!(self.peek(), TokenKind::Semi | TokenKind::Eof) {
             self.bump();
         }
         self.expect(&TokenKind::Semi, "`;`");
-        DartDecl::Export { uri }
+        DartDecl::Export {
+            uri,
+            combinators,
+            conditional,
+        }
+    }
+
+    fn parse_combinators(&mut self) -> Vec<super::ast::ExportCombinator> {
+        use super::ast::ExportCombinator;
+        let mut combinators = Vec::new();
+        while self.at_word("show") || self.at_word("hide") {
+            let is_show = self.at_word("show");
+            self.bump();
+            let mut names = Vec::new();
+            loop {
+                let name = self.expect_ident("combinator name");
+                if !name.is_empty() {
+                    names.push(name);
+                }
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+            }
+            combinators.push(if is_show {
+                ExportCombinator::Show(names)
+            } else {
+                ExportCombinator::Hide(names)
+            });
+        }
+        combinators
     }
 
     fn parse_typedef(&mut self) -> DartDecl {
