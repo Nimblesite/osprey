@@ -118,9 +118,14 @@ const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
 
 /// Raise a `DartError` with `message` via [`NULL_CHECK_FN`].
 pub(super) fn raise_error(message: &str) -> Expr {
+    raise_string(Expr::Str(message.to_owned()))
+}
+
+/// Raise a Dart string exception using the same non-resuming effect as a failed null check.
+pub(super) fn raise_string(message: Expr) -> Expr {
     Expr::Call {
         function: Box::new(Expr::Identifier(NULL_CHECK_FN.to_owned())),
-        arguments: vec![Expr::Str(message.to_owned())],
+        arguments: vec![message],
         named_arguments: Vec::new(),
     }
 }

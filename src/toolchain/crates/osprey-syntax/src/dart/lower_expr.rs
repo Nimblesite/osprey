@@ -213,6 +213,10 @@ impl Lowerer<'_> {
             DartExpr::Float(f) => Expr::Float(*f),
             DartExpr::Bool(b) => Expr::Bool(*b),
             DartExpr::Null => nullable::null_expr(),
+            DartExpr::Throw(value) => {
+                self.raises_null_check = true;
+                nullable::raise_string(self.lower_expr(value))
+            }
             DartExpr::Str(s) => Expr::Str(s.clone()),
             DartExpr::Interpolated(parts) => self.lower_interpolated(parts),
             DartExpr::Assign { pos, .. } => self.unlowered("assignment expressions", *pos),

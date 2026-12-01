@@ -199,6 +199,7 @@ pub(super) enum DartExpr {
     Float(f64),
     Bool(bool),
     Null,
+    Throw(Box<DartExpr>),
     Str(String),
     Interpolated(Vec<DartInterpPart>),
     Ident(String),

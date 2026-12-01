@@ -325,3 +325,24 @@ void main() { print([classify(-1), classify(5), classify(10)]); }
 "),
     ])
 }
+
+#[test]
+fn dart_string_throw_is_valid_in_a_guard_block() -> Result<(), String> {
+    load_and_check("dart_string_throw", &[
+        ("osprey.toml", r#"[project]
+name = "throw_example"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+"#),
+        ("lib/main.dart", r"
+int guarded(bool missing, String message) {
+  if (missing) { throw (message); }
+  return 7;
+}
+void main() {
+  print([guarded(false, 'present'), guarded(true, 'missing')]);
+  print('unreachable');
+}
+"),
+    ])
+}

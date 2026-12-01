@@ -36,6 +36,10 @@ List literals may mix ordinary elements and `...values` spreads of a `List<T>`. 
 
 An expression arm can bind the selector with `var name` or `final name` and limit a match with `when condition`. The selector is evaluated once. The frontend checks patterns and guards in source order, scopes bindings to their own arm, and evaluates the first accepted arm's body. This lowering currently requires a final unguarded catch-all pattern when a switch contains guards.
 
+### String exceptions — [FLAVOR-DART-STRING-THROW]
+
+`throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. When the source file defines `main`, the entry handler reports the uncaught string and ends execution. Object exceptions, catch clauses and a shared handler across Dart libraries remain open.
+
 ## Types — [FLAVOR-DART-TYPES]
 
 | Dart | Osprey |

@@ -220,13 +220,8 @@ impl Parser {
 
     fn parse_unary(&mut self) -> DartExpr {
         if self.at_word("throw") {
-            let pos = self.pos();
             self.bump();
-            let _ = self.parse_expr();
-            return DartExpr::Unlowered {
-                construct: "`throw`",
-                pos,
-            };
+            return DartExpr::Throw(Box::new(self.parse_expr()));
         }
         // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
         // awaited call has already completed. `await` followed by an operator
