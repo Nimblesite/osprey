@@ -74,6 +74,20 @@ flutter-test-source:
 	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
 	done
 
+## flutter-library-source: Verify the complete Dart source inventory of the verbatim Flutter libraries.
+.PHONY: flutter-library-source
+flutter-library-source:
+	@set -eu; for package in flutter flutter_test; do \
+	  upstream=packages/$$package/lib; local=src/osprey/$$upstream; \
+	  tree=$$(git -C "$(FLUTTER_UPSTREAM)" ls-tree -r "$(FLUTTER_TEST_REVISION)" -- "$$upstream"); \
+	  paths=$$(printf '%s\n' "$$tree" | awk -F '\t' '$$2 ~ /\.dart$$/ { print $$2 }' | LC_ALL=C sort); \
+	  actual=$$(cd src/osprey && find "$$upstream" -type f -name '*.dart' | LC_ALL=C sort); \
+	  test -n "$$paths" && test "$$actual" = "$$paths" || { echo "Flutter Dart source inventory differs: $$package" >&2; exit 1; }; \
+	  expected=$$(printf '%s\n' "$$tree" | awk '$$NF ~ /\.dart$$/ { print $$3 }'); \
+	  actual=$$(printf '%s\n' "$$tree" | awk -F '\t' '$$2 ~ /\.dart$$/ { print "src/osprey/" $$2 }' | git hash-object --stdin-paths --no-filters); \
+	  test "$$actual" = "$$expected" || { echo "Flutter Dart source content differs: $$local" >&2; exit 1; }; \
+	done
+
 ## flutter-adaptive-reference: Run Bookstore's upstream adaptive widget and package suites on Flutter.
 .PHONY: flutter-adaptive-reference
 flutter-adaptive-reference: flutter-test-source
