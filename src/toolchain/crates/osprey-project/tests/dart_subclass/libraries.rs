@@ -293,3 +293,65 @@ void main() {
         ],
     )
 }
+
+/// [FLAVOR-DART-GENERIC-VTABLES]
+#[test]
+fn dart_generic_concrete_subclass_retains_constructor_and_receiver_types() -> Result<(), String> {
+    load_and_check(
+        "dart_generic_subclass",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "generic_subclass"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/reader.dart", "lib/wrapped.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/reader.dart",
+                r"
+abstract class Reader<T> {
+  Reader({required this.raw});
+  final T raw;
+  T read();
+}
+",
+            ),
+            (
+                "lib/wrapped.dart",
+                r"
+import 'reader.dart';
+
+class Wrapped<U> extends Reader<U> {
+  Wrapped({required super.raw});
+  factory Wrapped.copy({required U raw}) = Wrapped<U>;
+  U read() => raw;
+}
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'reader.dart';
+import 'wrapped.dart';
+
+int readInt(Reader<int> value) => value.read();
+String readText(Reader<String> value) => value.read();
+
+void main() {
+  final Wrapped<int> number = Wrapped<int>(raw: 42);
+  final Wrapped<String> text = Wrapped<String>(raw: 'reified');
+  print(readInt(number));
+  print(readText(text));
+  print(readInt(Wrapped(raw: 7)));
+  print(readInt(Wrapped<int>.copy(raw: 9)));
+}
+",
+            ),
+        ],
+    )
+}

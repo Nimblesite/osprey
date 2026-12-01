@@ -91,6 +91,8 @@ Non-generic vtable instances now retain their concrete class name. The cross-lib
 
 Vtable constructors preserve concrete generic superclass arguments across intermediate generic classes ([FLAVOR-DART-GENERIC-VTABLES]). Under GC and ARC, the same `Source<num>` function distinguishes values declared with `Source<double>` and `Source<num>`, including their nested generic interfaces. Its outputs match stock Dart. Divider still stops at `this is Animation<double>` because its vtable family contains concrete classes whose type arguments are supplied at construction.
 
+Generic concrete vtable aliases, constructors, and captured receivers now retain the class parameters. Explicit and inferred constructor arguments and a generic redirecting factory produced the same output as stock Dart on GC and ARC. The compiler rejected a string passed to an explicit `int` constructor. Runtime witnesses for those constructed arguments remain open.
+
 ## Dart static types and `Object`/`dynamic` [FLAVOR-DART-STATIC-TYPES]
 
 Verbatim `flutter_test` declares `expect(dynamic actual, dynamic matcher)` and wraps a non-`Matcher` value with `equals` at runtime (`wrapMatcher`); `go_router` passes `Object?` and `Map<String, Object?>`. Osprey has no universal type and the AST may not change, so the Dart frontend must know each expression's Dart static type, as Dart's own front end does. Owner: osprey-publish-driver.

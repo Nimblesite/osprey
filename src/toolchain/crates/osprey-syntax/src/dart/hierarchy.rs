@@ -15,6 +15,7 @@ pub(super) struct SubclassCtor {
     pub(super) param_order: Vec<String>,
     pub(super) positional: Vec<String>,
     pub(super) defaults: Vec<(String, DartExpr)>,
+    pub(super) generic_vtable: bool,
 }
 
 /// Abstract/open base class lowered as a record-of-closures vtable.
@@ -332,9 +333,8 @@ impl ProjectIndex {
         if class.is_abstract || class.is_sealed || is_state_sub(class) {
             return None;
         }
-        let is_sub = is_stateless_widget_sub(self, &class.name)
-            || self.vtable_root_of(&class.name).is_some();
-        if !is_sub {
+        let stateless = is_stateless_widget_sub(self, &class.name);
+        if !stateless && self.vtable_root_of(&class.name).is_none() {
             return None;
         }
         let fields = self.inherited_fields(&class.name);
@@ -348,6 +348,7 @@ impl ProjectIndex {
             param_order,
             positional,
             defaults,
+            generic_vtable: !stateless && !class.type_params.is_empty(),
         })
     }
 

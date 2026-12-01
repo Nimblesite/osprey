@@ -527,7 +527,7 @@ impl Lowerer<'_> {
                     return expr;
                 }
             }
-            if let Some(expr) = self.lower_subclass_ctor_call(name, args) {
+            if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
                 return expr;
             }
             if let Some(ctor) = self.ctors.get(name) {

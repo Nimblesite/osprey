@@ -76,7 +76,7 @@ The Dart frontend records the concrete class name in each vtable family whose co
 
 ### Generic vtable specialization — [FLAVOR-DART-GENERIC-VTABLES]
 
-For a class with concrete superclass type arguments, inherited fields and method signatures substitute the arguments along each superclass edge. The vtable constructor and subclass alias retain the resulting root type arguments. A method's own type parameters shadow class type parameters in its signature. Runtime tests use the concrete class's declared type arguments when available ([FLAVOR-DART-RUNTIME-TYPE]).
+Inherited fields and method signatures substitute type arguments along each superclass edge. The vtable constructor, subclass alias, and captured method receiver retain the class type parameters and resulting root arguments. Direct constructor calls can supply the arguments explicitly or infer them from typed values, and redirecting factories forward explicit arguments. A method's own type parameters shadow class parameters when its signature is substituted. Runtime tests use the concrete class's declared type arguments when available ([FLAVOR-DART-RUNTIME-TYPE]).
 
 ## Types — [FLAVOR-DART-TYPES]
 
