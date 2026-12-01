@@ -65,6 +65,7 @@ impl ProjectIndex {
                 .map(|library| library.package.to_owned()),
         );
         index.collect_classes(files);
+        index.collect_enum_getters(files);
         index.collect_exports(files, libraries);
         index.collect_sealed_variants(files);
         index.collect_getters_and_statics();
@@ -82,6 +83,21 @@ impl ProjectIndex {
                     let _ = self
                         .classes
                         .insert(class.name.clone(), (file_idx, class.clone()));
+                }
+            }
+        }
+    }
+
+    fn collect_enum_getters(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, _) in files {
+            for declaration in &file.decls {
+                if let DartDecl::Enum { methods, .. } = declaration {
+                    self.getters.extend(
+                        methods
+                            .iter()
+                            .filter(|method| method.is_getter)
+                            .map(|method| method.name.clone()),
+                    );
                 }
             }
         }

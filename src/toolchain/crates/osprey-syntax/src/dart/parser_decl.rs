@@ -215,8 +215,7 @@ impl Parser {
         name
     }
 
-    /// `enum Name { a, b.named(args); members }`: a plain enum, or one with
-    /// members or constructor arguments, which lowering does not support yet.
+    /// `enum Name { a, b; members }` with payload-free cases and instance members.
     pub(super) fn parse_enum(&mut self) -> DartDecl {
         let start = self.current().start;
         let pos = self.pos();
@@ -240,24 +239,39 @@ impl Parser {
                 break;
             }
         }
-        if self.eat(&TokenKind::Semi) && self.peek() != &TokenKind::RBrace {
-            enhanced = true;
-            let _ = self.parse_members(&name);
-        } else {
-            self.expect(&TokenKind::RBrace, "`}`");
-        }
+        let methods = self.parse_enum_members(&name, &mut enhanced);
         if enhanced {
             return DartDecl::Unlowered {
-                construct: "enums with members",
+                construct: "enum fields, constructors, mixins, interfaces or static members",
                 pos,
             };
         }
         DartDecl::Enum {
             name,
             variants,
+            methods,
             pos,
             start,
         }
+    }
+
+    fn parse_enum_members(
+        &mut self,
+        name: &str,
+        unsupported: &mut bool,
+    ) -> Vec<super::ast::DartFn> {
+        if !self.eat(&TokenKind::Semi) {
+            self.expect(&TokenKind::RBrace, "`}`");
+            return Vec::new();
+        }
+        let members = self.parse_members(name);
+        *unsupported |= !members.fields.is_empty()
+            || !members.constructors.is_empty()
+            || members
+                .methods
+                .iter()
+                .any(|method| method.is_static || method.is_setter);
+        members.methods
     }
 
     /// One enum constant: its name, and whether it takes type or constructor

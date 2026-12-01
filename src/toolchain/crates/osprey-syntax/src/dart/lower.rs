@@ -18,11 +18,11 @@ pub(super) struct LowerOutput {
     pub(super) errors: Vec<SyntaxError>,
 }
 
-pub(super) fn lower_with_index(
-    file: &DartFile,
-    comments: &[Comment],
-    project: Option<&ProjectIndex>,
-    library: Option<super::library::DartLibrary<'_>>,
+pub(super) fn lower_with_index<'a>(
+    file: &'a DartFile,
+    comments: &'a [Comment],
+    project: Option<&'a ProjectIndex>,
+    library: Option<super::library::DartLibrary<'a>>,
 ) -> LowerOutput {
     let mut lowerer = Lowerer::new(comments, project);
     lowerer.library = library;
@@ -47,6 +47,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) namespace: Option<String>,
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) enum_names: BTreeSet<String>,
+    pub(super) enum_scope: Option<(&'a str, &'a [String])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
@@ -70,6 +71,7 @@ impl<'a> Lowerer<'a> {
             namespace: None,
             sealed_bases: BTreeMap::new(),
             enum_names: BTreeSet::new(),
+            enum_scope: None,
             static_modules: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
@@ -81,7 +83,7 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn lower_file(&mut self, file: &DartFile) -> Program {
+    fn lower_file(&mut self, file: &'a DartFile) -> Program {
         let mut header = self.read_directives(file);
         self.index_declarations(file);
 
@@ -120,10 +122,12 @@ impl<'a> Lowerer<'a> {
                 DartDecl::Enum {
                     name,
                     variants,
+                    methods,
                     pos,
                     start,
                 } => {
                     statements.extend(self.lower_enum(name, variants, *pos, *start));
+                    statements.extend(self.lower_enum_members(name, variants, methods));
                 }
                 DartDecl::Class(class) if class.is_mixin || !class.constraints.is_empty() => {
                     let _ = self.unlowered("mixin declarations", class.pos);
@@ -647,6 +651,7 @@ impl<'a> Lowerer<'a> {
         let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
         let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
         let lowered_body = self.lower_fn_body(body, nullable);
+        let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
         Some(Stmt::Function {
             name: func.name.clone(),
             type_params: lower_type_params(&func.type_params),

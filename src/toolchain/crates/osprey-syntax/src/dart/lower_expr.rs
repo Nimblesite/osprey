@@ -674,6 +674,9 @@ impl Lowerer<'_> {
             }
             DartPattern::Literal(expr) => {
                 if let DartExpr::Ident(name) = expr {
+                    if let Some(qualified) = self.enum_case(name) {
+                        return self.lower_pattern(&qualified);
+                    }
                     if is_upper(name) {
                         return Pattern::Constructor {
                             name: name.clone(),

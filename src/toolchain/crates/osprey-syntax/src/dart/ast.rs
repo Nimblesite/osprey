@@ -32,6 +32,7 @@ pub(super) enum DartDecl {
     Enum {
         name: String,
         variants: Vec<String>,
+        methods: Vec<DartFn>,
         pos: Position,
         start: usize,
     },

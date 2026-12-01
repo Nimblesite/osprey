@@ -438,6 +438,50 @@ void main() {
   print(priority(2, false));
   print(priority(3, true));
   print(priority(5, true));
+}",
+            ),
+        ],
+    )
+}
+
+#[test]
+fn unchanged_flutter_animation_status_enum_getters_typecheck() -> Result<(), String> {
+    let animation =
+        include_str!("../../../../osprey/packages/flutter/lib/src/animation/animation.dart");
+    let (_, declaration) = animation
+        .split_once("/// The status of an animation.\n")
+        .ok_or("missing AnimationStatus declaration")?;
+    let (declaration, _) = declaration
+        .split_once("/// Signature for listeners attached")
+        .ok_or("missing boundary after AnimationStatus")?;
+    load_and_check(
+        "flutter_animation_status",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "flutter_animation_status"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/animation.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            ("lib/animation.dart", declaration),
+            (
+                "lib/main.dart",
+                r"
+import 'animation.dart';
+
+String properties(AnimationStatus status) =>
+    '${status.isDismissed},${status.isCompleted},${status.isAnimating},${status.isForwardOrCompleted}';
+
+void main() {
+  print(properties(AnimationStatus.dismissed));
+  print(properties(AnimationStatus.forward));
+  print(properties(AnimationStatus.reverse));
+  print(properties(AnimationStatus.completed));
 }
 ",
             ),

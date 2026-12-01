@@ -54,6 +54,10 @@ An expression arm can bind the selector with `var name` or `final name` and limi
 
 Dart switch alternatives separated by `||` lower to Osprey's existing or-pattern ([PATTERN-OR-SYNTAX]). Parentheses group alternatives. Each alternative must bind the same names, and the alternatives together contribute to exhaustiveness. A guarded arm checks its guard once after a pattern matches.
 
+### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
+
+An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.
+
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 
 `throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.
