@@ -43,6 +43,8 @@ pub(super) struct ProjectIndex {
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
+    /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
+    pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
     pub(super) static_sigs: BTreeMap<String, StaticCallSig>,
 }
@@ -127,6 +129,11 @@ impl ProjectIndex {
             for m in &cls.methods {
                 if m.is_getter {
                     let _ = self.getters.insert(m.name.clone());
+                }
+                if m.is_setter {
+                    if let Some(prop) = m.name.strip_prefix("set_") {
+                        let _ = self.setters.insert(prop.to_owned());
+                    }
                 }
                 if m.is_static {
                     let key = format!("{}_{}", cls.name, m.name);

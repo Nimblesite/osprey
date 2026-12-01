@@ -73,6 +73,7 @@ pub(super) struct DartCtor {
 pub(super) struct DartFn {
     pub(super) is_static: bool,
     pub(super) is_getter: bool,
+    pub(super) is_setter: bool,
     pub(super) name: String,
     pub(super) type_params: Vec<String>,
     pub(super) params: Vec<DartParam>,
@@ -126,6 +127,7 @@ pub(super) enum DartType {
 #[derive(Debug, Clone)]
 pub(super) enum DartStmt {
     Var(DartVar),
+    ForIn(DartForIn),
     Return(Option<DartExpr>, Position),
     If {
         cond: DartExpr,
@@ -160,6 +162,14 @@ pub(super) enum DartStmt {
         construct: &'static str,
         pos: Position,
     },
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct DartForIn {
+    pub(super) variable: DartParam,
+    pub(super) iterable: DartExpr,
+    pub(super) body: Vec<DartStmt>,
+    pub(super) pos: Position,
 }
 
 #[derive(Debug, Clone)]

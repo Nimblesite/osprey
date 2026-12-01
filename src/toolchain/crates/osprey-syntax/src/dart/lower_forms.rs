@@ -123,7 +123,31 @@ impl Lowerer<'_> {
         op: Option<&str>,
         value: &DartExpr,
         pos: Position,
+        out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
+        if op.is_none() {
+            if let DartExpr::Field {
+                target: recv,
+                field,
+            } = target
+            {
+                if self.project.is_some_and(|p| p.setters.contains(field)) {
+                    let recv_expr = self.lower_expr(recv);
+                    let val_expr = self.lower_expr(value);
+                    out_stmts.push(Stmt::Expr {
+                        value: Expr::MethodCall {
+                            target: Box::new(recv_expr),
+                            method: format!("set_{field}"),
+                            arguments: vec![val_expr],
+                            named_arguments: Vec::new(),
+                        },
+                        doc: None,
+                        position: Some(pos),
+                    });
+                    return None;
+                }
+            }
+        }
         let _ = (self.lower_expr(target), self.lower_expr(value));
         let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
         self.unlowered_stmt(&construct, pos)
@@ -162,6 +186,20 @@ impl Lowerer<'_> {
     }
 }
 
+fn flush_list_part(parts: &mut Vec<Expr>, pending: &mut Vec<Expr>, pos: Position) {
+    if !pending.is_empty() {
+        parts.push(Expr::List(std::mem::take(pending), Some(pos)));
+    }
+}
+
+fn concat_list_parts(left: Expr, right: Expr) -> Expr {
+    Expr::Call {
+        function: Box::new(Expr::Identifier("listConcat".to_owned())),
+        arguments: vec![left, right],
+        named_arguments: Vec::new(),
+    }
+}
+
 impl Lowerer<'_> {
     /// An argument to a `double` parameter: an integer literal is the double
     /// it denotes, as in Dart. Only literals a double holds exactly convert;
@@ -174,20 +212,6 @@ impl Lowerer<'_> {
             },
             _ => self.lower_expr(value),
         }
-    }
-}
-
-fn flush_list_part(parts: &mut Vec<Expr>, pending: &mut Vec<Expr>, pos: Position) {
-    if !pending.is_empty() {
-        parts.push(Expr::List(std::mem::take(pending), Some(pos)));
-    }
-}
-
-fn concat_list_parts(left: Expr, right: Expr) -> Expr {
-    Expr::Call {
-        function: Box::new(Expr::Identifier("listConcat".to_owned())),
-        arguments: vec![left, right],
-        named_arguments: Vec::new(),
     }
 }
 

@@ -64,7 +64,7 @@ impl Lowerer<'_> {
         None
     }
 
-    fn lower_one_stmt(
+    pub(super) fn lower_one_stmt(
         &mut self,
         stmt: &DartStmt,
         is_last: bool,
@@ -72,12 +72,13 @@ impl Lowerer<'_> {
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
         match stmt {
+            DartStmt::ForIn(loop_stmt) => Some(self.lower_for_in(loop_stmt, rest, out_stmts)),
             DartStmt::MemberAssign {
                 target,
                 op,
                 value,
                 pos,
-            } => self.lower_member_assign(target, op.as_deref(), value, *pos),
+            } => self.lower_member_assign(target, op.as_deref(), value, *pos, out_stmts),
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
             DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
             DartStmt::Var(var) => {

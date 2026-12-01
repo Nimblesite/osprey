@@ -425,8 +425,15 @@ impl Parser {
             return;
         }
 
-        let return_type = self.try_parse_return_type();
-        let is_getter = self.eat(&TokenKind::Get);
+        let setter_decl = self.at_word("set")
+            && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
+            && self.peek_at(2) == Some(&TokenKind::LParen);
+        let (return_type, is_getter) = if setter_decl {
+            self.bump();
+            (None, false)
+        } else {
+            (self.try_parse_return_type(), self.eat(&TokenKind::Get))
+        };
         let name = self
             .parse_ordering_operator()
             .unwrap_or_else(|| self.expect_ident("member name"));
@@ -435,6 +442,7 @@ impl Parser {
             methods.push(DartFn {
                 is_static,
                 is_getter: true,
+                is_setter: false,
                 name,
                 type_params: Vec::new(),
                 params: Vec::new(),
@@ -452,7 +460,12 @@ impl Parser {
             methods.push(DartFn {
                 is_static,
                 is_getter: false,
-                name,
+                is_setter: setter_decl,
+                name: if setter_decl {
+                    format!("set_{name}")
+                } else {
+                    name
+                },
                 type_params,
                 params,
                 return_type,
@@ -515,6 +528,7 @@ impl Parser {
             return DartDecl::Function(DartFn {
                 is_static: false,
                 is_getter: false,
+                is_setter: false,
                 name,
                 type_params,
                 params,
