@@ -74,7 +74,7 @@ flutter-test-source:
 	  test "$$(git hash-object --no-filters "$$file")" = "$$expected" || { echo "Flutter source differs: $$rel" >&2; exit 1; }; \
 	done
 
-## flutter-adaptive-reference: Run Bookstore's original adaptive widget suites on Flutter with Skia Gold.
+## flutter-adaptive-reference: Run Bookstore's upstream adaptive widget and package suites on Flutter.
 .PHONY: flutter-adaptive-reference
 flutter-adaptive-reference: flutter-test-source
 	bash scripts/tests/flutter-adaptive-reference.sh "$(FLUTTER_UPSTREAM)" "$(FLUTTER_TEST_REVISION)"
