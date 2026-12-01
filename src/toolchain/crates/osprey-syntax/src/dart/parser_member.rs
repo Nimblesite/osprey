@@ -102,12 +102,12 @@ impl Parser {
             named,
             params,
             body,
+            redirect: None,
             pos,
         });
     }
 
-    /// `factory Name(…)` / `factory Name.id(…)`: a body, or `= Target.named;`
-    /// redirecting to another constructor, which lowering does not support yet.
+    /// `factory Name(…)` / `factory Name.id(…)`: a body or a redirect target.
     fn parse_factory(&mut self, pos: Position, ctors: &mut Vec<DartCtor>) {
         let _ = self.expect_ident("constructor name");
         let named = if self.eat(&TokenKind::Dot) {
@@ -116,12 +116,11 @@ impl Parser {
             None
         };
         let params = self.parse_params();
-        let body = if self.eat(&TokenKind::Eq) {
-            self.parse_redirect_target();
-            Some(super::parser::unlowered_body(
-                "redirecting factory constructors",
-                pos,
-            ))
+        let redirect = self
+            .eat(&TokenKind::Eq)
+            .then(|| self.parse_redirect_target());
+        let body = if redirect.is_some() {
+            None
         } else {
             self.parse_optional_fn_body()
         };
@@ -129,17 +128,19 @@ impl Parser {
             named,
             params,
             body,
+            redirect,
             pos,
         });
     }
 
     /// `Target<…>.named` after a redirecting factory's `=`.
-    fn parse_redirect_target(&mut self) {
-        let _ = self.parse_type();
-        if self.eat(&TokenKind::Dot) {
-            let _ = self.expect_ident("constructor name");
-        }
+    fn parse_redirect_target(&mut self) -> (DartType, Option<String>) {
+        let target = self.parse_type();
+        let member = self
+            .eat(&TokenKind::Dot)
+            .then(|| self.expect_ident("constructor name"));
         self.expect(&TokenKind::Semi, "`;`");
+        (target, member)
     }
 
     fn parse_method_or_field(

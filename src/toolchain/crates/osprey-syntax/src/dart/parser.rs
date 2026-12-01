@@ -426,7 +426,7 @@ impl Parser {
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             if self.eat(&TokenKind::LBrace) {
                 while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
-                    params.push(self.parse_one_param(true));
+                    params.push(self.parse_one_param(true, true));
                     if !self.eat(&TokenKind::Comma) {
                         break;
                     }
@@ -437,7 +437,7 @@ impl Parser {
             }
             if self.eat(&TokenKind::LBracket) {
                 while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
-                    params.push(self.parse_one_param(false));
+                    params.push(self.parse_one_param(false, true));
                     if !self.eat(&TokenKind::Comma) {
                         break;
                     }
@@ -446,7 +446,7 @@ impl Parser {
                 let _ = self.eat(&TokenKind::Comma);
                 break;
             }
-            params.push(self.parse_one_param(false));
+            params.push(self.parse_one_param(false, false));
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
@@ -455,9 +455,9 @@ impl Parser {
         params
     }
 
-    fn parse_one_param(&mut self, is_named: bool) -> DartParam {
+    fn parse_one_param(&mut self, is_named: bool, optional_group: bool) -> DartParam {
         self.skip_annotations();
-        let _required = self.eat(&TokenKind::Required);
+        let required = self.eat(&TokenKind::Required);
         // `covariant` only loosens an override's parameter type check.
         let _covariant =
             self.at_word("covariant") && matches!(self.peek_at(1), Some(TokenKind::Ident(_))) && {
@@ -480,6 +480,7 @@ impl Parser {
             name,
             ty,
             is_named,
+            is_optional: optional_group && !required,
             default,
         }
     }

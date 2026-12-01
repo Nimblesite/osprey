@@ -100,3 +100,59 @@ allow_wildcard_imports = true
         ],
     )
 }
+
+#[test]
+fn dart_redirecting_factory_forwards_to_a_cross_library_subclass() -> Result<(), String> {
+    load_and_check(
+        "dart_redirecting_factory",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "redirect"
+source_roots = ["lib"]
+entry = "lib/main.dart"
+dart_sources = ["lib/base.dart", "lib/details.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/base.dart",
+                r"
+import 'details.dart';
+
+abstract class Product {
+  Product();
+  factory Product.configured(int amount, {required String label}) = Measured;
+  String describe();
+}
+",
+            ),
+            (
+                "lib/details.dart",
+                r"
+import 'base.dart';
+
+class Measured extends Product {
+  Measured(this.number, {required this.label});
+  final int number;
+  final String label;
+  String describe() => '${label}=${number}';
+}
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'base.dart';
+
+void main() {
+  print(Product.configured(3, label: 'width').describe());
+  print(Product.configured(8, label: 'height').describe());
+}
+",
+            ),
+        ],
+    )
+}

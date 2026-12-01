@@ -86,6 +86,7 @@ pub(super) struct DartCtor {
     pub(super) named: Option<String>,
     pub(super) params: Vec<DartParam>,
     pub(super) body: Option<DartFnBody>,
+    pub(super) redirect: Option<(DartType, Option<String>)>,
     pub(super) pos: Position,
 }
 
@@ -114,6 +115,7 @@ pub(super) struct DartParam {
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
     pub(super) is_named: bool,
+    pub(super) is_optional: bool,
     pub(super) default: Option<DartExpr>,
 }
 

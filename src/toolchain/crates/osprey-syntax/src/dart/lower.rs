@@ -133,6 +133,7 @@ impl<'a> Lowerer<'a> {
                     let _ = self.unlowered("mixin declarations", class.pos);
                 }
                 DartDecl::Class(class) => {
+                    statements.extend(self.lower_redirecting_factories(class));
                     if self.is_sealed_subclass(class) {
                         continue;
                     }

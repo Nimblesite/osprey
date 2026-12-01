@@ -12,6 +12,7 @@ mod loops;
 mod lower;
 mod lower_enum;
 mod lower_expr;
+mod lower_factory;
 mod lower_forms;
 mod nullable;
 mod operators;
