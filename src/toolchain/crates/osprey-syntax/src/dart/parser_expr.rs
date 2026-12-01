@@ -1,0 +1,528 @@
+//! Expression and pattern parsing for the Dart flavor frontend.
+use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartPattern};
+use super::lexer;
+use super::parser::Parser;
+use super::token::{StrPart, TokenKind};
+
+impl Parser {
+    pub(super) fn parse_expr(&mut self) -> DartExpr {
+        if !self.enter() {
+            return DartExpr::Int(0);
+        }
+        let expr = self.parse_ternary();
+        self.leave();
+        expr
+    }
+
+    fn parse_ternary(&mut self) -> DartExpr {
+        let cond = self.parse_null_coalesce();
+        if self.eat(&TokenKind::Question) {
+            let then_expr = self.parse_expr();
+            self.expect(&TokenKind::Colon, "`:`");
+            let else_expr = self.parse_expr();
+            return DartExpr::Ternary {
+                cond: Box::new(cond),
+                then_expr: Box::new(then_expr),
+                else_expr: Box::new(else_expr),
+            };
+        }
+        cond
+    }
+
+    fn parse_null_coalesce(&mut self) -> DartExpr {
+        let mut left = self.parse_or();
+        while self.peek() == &TokenKind::QuestionQuestion {
+            let pos = self.pos();
+            self.bump();
+            let right = self.parse_or();
+            left = DartExpr::Binary {
+                op: "??".to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_or(&mut self) -> DartExpr {
+        let mut left = self.parse_and();
+        while self.peek() == &TokenKind::PipePipe {
+            let pos = self.pos();
+            self.bump();
+            let right = self.parse_and();
+            left = DartExpr::Binary {
+                op: "||".to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_and(&mut self) -> DartExpr {
+        let mut left = self.parse_equality();
+        while self.peek() == &TokenKind::AmpAmp {
+            let pos = self.pos();
+            self.bump();
+            let right = self.parse_equality();
+            left = DartExpr::Binary {
+                op: "&&".to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_equality(&mut self) -> DartExpr {
+        let mut left = self.parse_comparison();
+        while matches!(self.peek(), TokenKind::EqEq | TokenKind::BangEq) {
+            let pos = self.pos();
+            let op = if self.advance().kind == TokenKind::EqEq {
+                "=="
+            } else {
+                "!="
+            };
+            let right = self.parse_comparison();
+            left = DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_comparison(&mut self) -> DartExpr {
+        let mut left = self.parse_additive();
+        while matches!(
+            self.peek(),
+            TokenKind::Lt | TokenKind::LtEq | TokenKind::Gt | TokenKind::GtEq
+        ) {
+            let pos = self.pos();
+            let op = match self.advance().kind {
+                TokenKind::Lt => "<",
+                TokenKind::LtEq => "<=",
+                TokenKind::Gt => ">",
+                _ => ">=",
+            };
+            let right = self.parse_additive();
+            left = DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_additive(&mut self) -> DartExpr {
+        let mut left = self.parse_multiplicative();
+        while matches!(self.peek(), TokenKind::Plus | TokenKind::Minus) {
+            let pos = self.pos();
+            let op = if self.advance().kind == TokenKind::Plus {
+                "+"
+            } else {
+                "-"
+            };
+            let right = self.parse_multiplicative();
+            left = DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_multiplicative(&mut self) -> DartExpr {
+        let mut left = self.parse_unary();
+        while matches!(
+            self.peek(),
+            TokenKind::Star | TokenKind::Slash | TokenKind::TildeSlash | TokenKind::Percent
+        ) {
+            let pos = self.pos();
+            let op = match self.advance().kind {
+                TokenKind::Star => "*",
+                TokenKind::Slash | TokenKind::TildeSlash => "/",
+                _ => "%",
+            };
+            let right = self.parse_unary();
+            left = DartExpr::Binary {
+                op: op.to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+                pos,
+            };
+        }
+        left
+    }
+
+    fn parse_unary(&mut self) -> DartExpr {
+        if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
+            let op = if self.advance().kind == TokenKind::Bang {
+                "!"
+            } else {
+                "-"
+            };
+            let operand = self.parse_unary();
+            return DartExpr::Unary {
+                op: op.to_owned(),
+                operand: Box::new(operand),
+            };
+        }
+        self.parse_postfix()
+    }
+
+    fn parse_postfix(&mut self) -> DartExpr {
+        let mut expr = self.parse_primary();
+        loop {
+            let pos = self.pos();
+            if self.eat(&TokenKind::Dot) {
+                let field = self.expect_ident("member name");
+                expr = DartExpr::Field {
+                    target: Box::new(expr),
+                    field,
+                };
+                continue;
+            }
+            if self.peek() == &TokenKind::LParen {
+                let args = self.parse_call_args();
+                expr = DartExpr::Call {
+                    callee: Box::new(expr),
+                    type_args: Vec::new(),
+                    args,
+                    pos,
+                };
+                continue;
+            }
+            if self.peek() == &TokenKind::Lt {
+                if let Some(type_args) = self.try_parse_call_type_args() {
+                    let args = self.parse_call_args();
+                    expr = DartExpr::Call {
+                        callee: Box::new(expr),
+                        type_args,
+                        args,
+                        pos,
+                    };
+                    continue;
+                }
+            }
+            if self.eat(&TokenKind::LBracket) {
+                let index = self.parse_expr();
+                self.expect(&TokenKind::RBracket, "`]`");
+                expr = DartExpr::Index {
+                    target: Box::new(expr),
+                    index: Box::new(index),
+                };
+                continue;
+            }
+            break;
+        }
+        expr
+    }
+
+    fn try_parse_call_type_args(&mut self) -> Option<Vec<super::ast::DartType>> {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        self.bump();
+        let mut args = Vec::new();
+        while !matches!(self.peek(), TokenKind::Gt | TokenKind::Eof) {
+            args.push(self.parse_type());
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if self.eat(&TokenKind::Gt)
+            && self.errors.len() == saved_errs
+            && self.peek() == &TokenKind::LParen
+        {
+            Some(args)
+        } else {
+            self.idx = saved;
+            self.errors.truncate(saved_errs);
+            None
+        }
+    }
+
+    fn parse_call_args(&mut self) -> Vec<DartArg> {
+        let mut args = Vec::new();
+        self.expect(&TokenKind::LParen, "`(`");
+        while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
+            let name = if matches!(self.peek(), TokenKind::Ident(_))
+                && self.peek_at(1) == Some(&TokenKind::Colon)
+            {
+                let label = self.expect_ident("argument name");
+                self.bump();
+                Some(label)
+            } else {
+                None
+            };
+            let value = self.parse_expr();
+            args.push(DartArg { name, value });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RParen, "`)`");
+        args
+    }
+
+    fn parse_primary(&mut self) -> DartExpr {
+        let pos = self.pos();
+        match self.peek().clone() {
+            TokenKind::Const | TokenKind::New => {
+                self.bump();
+                self.parse_postfix()
+            }
+            TokenKind::IntLit(n) => {
+                self.bump();
+                DartExpr::Int(n)
+            }
+            TokenKind::FloatLit(f) => {
+                self.bump();
+                DartExpr::Float(f)
+            }
+            TokenKind::True => {
+                self.bump();
+                DartExpr::Bool(true)
+            }
+            TokenKind::False => {
+                self.bump();
+                DartExpr::Bool(false)
+            }
+            TokenKind::Null => {
+                self.bump();
+                DartExpr::Null
+            }
+            TokenKind::StrLit(mut s) => {
+                self.bump();
+                while let TokenKind::StrLit(next) = self.peek().clone() {
+                    self.bump();
+                    s.push_str(&next);
+                }
+                DartExpr::Str(s)
+            }
+            TokenKind::Interpolated(parts) => {
+                self.bump();
+                let mut lowered = Vec::new();
+                for part in parts {
+                    match part {
+                        StrPart::Text(t) => lowered.push(DartInterpPart::Text(t)),
+                        StrPart::Ident(id) => {
+                            lowered.push(DartInterpPart::Expr(DartExpr::Ident(id)));
+                        }
+                        StrPart::Expr(src, p) => {
+                            let lexed = lexer::lex(&src);
+                            self.errors.extend(lexed.errors);
+                            let mut sub = Parser::new(lexed.tokens);
+                            let e = sub.parse_expr();
+                            for mut err in sub.errors {
+                                err.position = p;
+                                self.errors.push(err);
+                            }
+                            lowered.push(DartInterpPart::Expr(e));
+                        }
+                    }
+                }
+                DartExpr::Interpolated(lowered)
+            }
+            TokenKind::This => {
+                self.bump();
+                DartExpr::Ident("this".to_owned())
+            }
+            TokenKind::Ident(name) => {
+                self.bump();
+                DartExpr::Ident(name)
+            }
+            TokenKind::LBracket => self.parse_list_literal(pos),
+            TokenKind::Lt => {
+                let saved = self.idx;
+                let saved_errs = self.errors.len();
+                self.bump();
+                let _ = self.parse_type();
+                if self.eat(&TokenKind::Gt)
+                    && self.errors.len() == saved_errs
+                    && self.peek() == &TokenKind::LBracket
+                {
+                    return self.parse_list_literal(pos);
+                }
+                self.idx = saved;
+                self.errors.truncate(saved_errs);
+                self.error_here("unexpected `<`");
+                self.bump();
+                DartExpr::Int(0)
+            }
+            TokenKind::LBrace => self.parse_map_literal(),
+            TokenKind::Switch => self.parse_switch_expr(),
+            TokenKind::LParen => self.parse_paren_or_lambda(pos),
+            _ => {
+                self.error_here("expected expression");
+                self.bump();
+                DartExpr::Int(0)
+            }
+        }
+    }
+
+    fn parse_list_literal(&mut self, pos: osprey_ast::Position) -> DartExpr {
+        self.expect(&TokenKind::LBracket, "`[`");
+        let mut items = Vec::new();
+        while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
+            items.push(self.parse_expr());
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBracket, "`]`");
+        DartExpr::List(items, pos)
+    }
+
+    fn parse_map_literal(&mut self) -> DartExpr {
+        self.expect(&TokenKind::LBrace, "`{`");
+        let mut entries = Vec::new();
+        while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            let k = self.parse_expr();
+            self.expect(&TokenKind::Colon, "`:`");
+            let v = self.parse_expr();
+            entries.push((k, v));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBrace, "`}`");
+        DartExpr::Map(entries)
+    }
+
+    fn parse_paren_or_lambda(&mut self, pos: osprey_ast::Position) -> DartExpr {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        if let Some(params) = self.try_parse_lambda_params() {
+            if self.eat(&TokenKind::Arrow) {
+                let expr = self.parse_expr();
+                return DartExpr::Lambda {
+                    params,
+                    body: Box::new(DartFnBody::Expr(expr)),
+                    pos,
+                };
+            }
+            if self.peek() == &TokenKind::LBrace {
+                let stmts = self.parse_block();
+                return DartExpr::Lambda {
+                    params,
+                    body: Box::new(DartFnBody::Block(stmts, pos)),
+                    pos,
+                };
+            }
+        }
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        self.expect(&TokenKind::LParen, "`(`");
+        let expr = self.parse_expr();
+        self.expect(&TokenKind::RParen, "`)`");
+        expr
+    }
+
+    fn try_parse_lambda_params(&mut self) -> Option<Vec<DartParam>> {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        self.bump();
+        let mut params = Vec::new();
+        while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
+            let ty = self.try_parse_type_before_ident();
+            let TokenKind::Ident(name) = self.peek().clone() else {
+                self.idx = saved;
+                self.errors.truncate(saved_errs);
+                return None;
+            };
+            self.bump();
+            params.push(DartParam {
+                name,
+                ty,
+                is_named: false,
+                default: None,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        if self.eat(&TokenKind::RParen)
+            && self.errors.len() == saved_errs
+            && matches!(self.peek(), TokenKind::Arrow | TokenKind::LBrace)
+        {
+            Some(params)
+        } else {
+            self.idx = saved;
+            self.errors.truncate(saved_errs);
+            None
+        }
+    }
+
+    fn parse_switch_expr(&mut self) -> DartExpr {
+        self.bump();
+        self.expect(&TokenKind::LParen, "`(`");
+        let scrutinee = self.parse_expr();
+        self.expect(&TokenKind::RParen, "`)`");
+        self.expect(&TokenKind::LBrace, "`{`");
+        let mut arms = Vec::new();
+        while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            let pattern = self.parse_pattern();
+            self.expect(&TokenKind::Arrow, "`=>`");
+            let body = self.parse_expr();
+            arms.push((pattern, body));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBrace, "`}`");
+        DartExpr::SwitchExpr {
+            scrutinee: Box::new(scrutinee),
+            arms,
+        }
+    }
+
+    pub(super) fn parse_pattern(&mut self) -> DartPattern {
+        match self.peek().clone() {
+            TokenKind::Ident(name) if name == "_" => {
+                self.bump();
+                DartPattern::Wildcard
+            }
+            TokenKind::Ident(name) if self.peek_at(1) == Some(&TokenKind::Dot) => {
+                self.bump();
+                self.bump();
+                let member = self.expect_ident("variant name");
+                DartPattern::Qualified(name, member)
+            }
+            TokenKind::Ident(name) if self.peek_at(1) == Some(&TokenKind::LParen) => {
+                self.bump();
+                self.bump();
+                let mut fields = Vec::new();
+                while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
+                    let _final = self.eat(&TokenKind::Final);
+                    let _var = self.eat(&TokenKind::Var);
+                    let field = self.expect_ident("pattern field");
+                    let binding = if self.eat(&TokenKind::Colon) {
+                        let _ = self.eat(&TokenKind::Final);
+                        let _ = self.eat(&TokenKind::Var);
+                        let _ = self.try_parse_type_before_ident();
+                        self.expect_ident("pattern binding")
+                    } else {
+                        field.clone()
+                    };
+                    fields.push((field, binding));
+                    if !self.eat(&TokenKind::Comma) {
+                        break;
+                    }
+                }
+                self.expect(&TokenKind::RParen, "`)`");
+                DartPattern::Variant { name, fields }
+            }
+            _ => DartPattern::Literal(self.parse_expr()),
+        }
+    }
+}

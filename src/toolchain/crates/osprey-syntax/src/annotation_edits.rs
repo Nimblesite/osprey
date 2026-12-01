@@ -62,7 +62,7 @@ pub fn annotation_edits(source: &str, flavor: Flavor) -> Vec<AnnotationEdit> {
         Flavor::Ml => crate::ml::annotation_edits(source),
         Flavor::Python => crate::python::annotation_edits(source),
         // TypeScript gets no editor annotation edits.
-        Flavor::TypeScript => Vec::new(),
+        Flavor::TypeScript | Flavor::Dart => Vec::new(),
     };
     edits.extend(crate::fragment_ranges::collect(
         source,

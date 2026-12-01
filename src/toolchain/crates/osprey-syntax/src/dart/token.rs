@@ -1,0 +1,169 @@
+//! Lexical tokens for the Dart flavor frontend.
+use osprey_ast::Position;
+
+/// A token with its source position and byte offset.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Token {
+    pub(super) kind: TokenKind,
+    pub(super) pos: Position,
+    pub(super) start: usize,
+}
+
+/// One segment of a Dart interpolated string literal.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum StrPart {
+    Text(String),
+    Ident(String),
+    Expr(String, Position),
+}
+
+/// A Dart comment captured during lexing for directives and doc comments.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Comment {
+    pub(super) text: String,
+    pub(super) is_doc: bool,
+    pub(super) pos: Position,
+    pub(super) start: usize,
+}
+
+/// Token kinds covering the Dart 3 subset needed for Flutter.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum TokenKind {
+    // Literals and identifiers
+    Ident(String),
+    IntLit(i64),
+    FloatLit(f64),
+    StrLit(String),
+    Interpolated(Vec<StrPart>),
+
+    // Keywords
+    Import,
+    Export,
+    Library,
+    Class,
+    Abstract,
+    Sealed,
+    Final,
+    Const,
+    Var,
+    Void,
+    Enum,
+    Typedef,
+    Extends,
+    Implements,
+    With,
+    Return,
+    If,
+    Else,
+    Switch,
+    Case,
+    Default,
+    Break,
+    For,
+    While,
+    True,
+    False,
+    Null,
+    This,
+    Super,
+    New,
+    Static,
+    Required,
+    Show,
+    Hide,
+    As,
+    In,
+    Function,
+    Factory,
+    Get,
+    Late,
+
+    // Punctuation
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    LBracket,
+    RBracket,
+    Comma,
+    Semi,
+    Colon,
+    Dot,
+    Question,
+    At,
+    Arrow, // =>
+
+    // Operators
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    TildeSlash, // ~/
+    Percent,
+    Eq,
+    EqEq,
+    BangEq,
+    Lt,
+    LtEq,
+    Gt,
+    GtEq,
+    AmpAmp,
+    PipePipe,
+    Bang,
+    PlusEq,
+    MinusEq,
+    StarEq,
+    SlashEq,
+    PlusPlus,
+    MinusMinus,
+    QuestionQuestion, // ??
+    Pipe,
+
+    Eof,
+}
+
+pub(super) fn keyword(word: &str) -> Option<TokenKind> {
+    Some(match word {
+        "import" => TokenKind::Import,
+        "export" => TokenKind::Export,
+        "library" => TokenKind::Library,
+        "class" => TokenKind::Class,
+        "abstract" => TokenKind::Abstract,
+        "sealed" => TokenKind::Sealed,
+        "final" => TokenKind::Final,
+        "const" => TokenKind::Const,
+        "var" => TokenKind::Var,
+        "void" => TokenKind::Void,
+        "enum" => TokenKind::Enum,
+        "typedef" => TokenKind::Typedef,
+        "extends" => TokenKind::Extends,
+        "implements" => TokenKind::Implements,
+        "with" => TokenKind::With,
+        "return" => TokenKind::Return,
+        "if" => TokenKind::If,
+        "else" => TokenKind::Else,
+        "switch" => TokenKind::Switch,
+        "case" => TokenKind::Case,
+        "default" => TokenKind::Default,
+        "break" => TokenKind::Break,
+        "for" => TokenKind::For,
+        "while" => TokenKind::While,
+        "true" => TokenKind::True,
+        "false" => TokenKind::False,
+        "null" => TokenKind::Null,
+        "this" => TokenKind::This,
+        "super" => TokenKind::Super,
+        "new" => TokenKind::New,
+        "static" => TokenKind::Static,
+        "required" => TokenKind::Required,
+        "show" => TokenKind::Show,
+        "hide" => TokenKind::Hide,
+        "as" => TokenKind::As,
+        "in" => TokenKind::In,
+        "Function" => TokenKind::Function,
+        "factory" => TokenKind::Factory,
+        "get" => TokenKind::Get,
+        "late" => TokenKind::Late,
+        _ => return None,
+    })
+}

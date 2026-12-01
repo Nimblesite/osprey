@@ -1,0 +1,705 @@
+//! Lowering from Dart CST to canonical `osprey_ast::Program`.
+use super::ast::{
+    DartClass, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartType, DartVar,
+};
+use super::token::Comment;
+use crate::file_header::{identifier, Directives};
+use crate::SyntaxError;
+use osprey_ast::{
+    DocComment, DocScope, Expr, ImportDecl, ImportMember, ImportSelection, ImportTarget,
+    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeField, TypeParam,
+    TypeVariant, Variance,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) struct LowerOutput {
+    pub(super) program: Program,
+    pub(super) errors: Vec<SyntaxError>,
+}
+
+pub(super) fn lower(file: &DartFile, comments: &[Comment]) -> LowerOutput {
+    let mut lowerer = Lowerer::new(comments);
+    let program = lowerer.lower_file(file);
+    LowerOutput {
+        program,
+        errors: lowerer.errors,
+    }
+}
+
+pub(super) struct CtorSig {
+    pub(super) positional: Vec<String>,
+    pub(super) defaults: Vec<(String, DartExpr)>,
+}
+
+pub(super) struct Lowerer<'a> {
+    comments: &'a [Comment],
+    pub(super) errors: Vec<SyntaxError>,
+    pub(super) namespace: Option<String>,
+    pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
+    pub(super) enum_names: BTreeSet<String>,
+    pub(super) static_modules: BTreeSet<String>,
+    pub(super) ctors: BTreeMap<String, CtorSig>,
+    pub(super) current_fields: BTreeSet<String>,
+}
+
+impl<'a> Lowerer<'a> {
+    fn new(comments: &'a [Comment]) -> Self {
+        Self {
+            comments,
+            errors: Vec::new(),
+            namespace: None,
+            sealed_bases: BTreeMap::new(),
+            enum_names: BTreeSet::new(),
+            static_modules: BTreeSet::new(),
+            ctors: BTreeMap::new(),
+            current_fields: BTreeSet::new(),
+        }
+    }
+
+    fn lower_file(&mut self, file: &DartFile) -> Program {
+        let mut header = self.read_directives(file);
+        self.index_declarations(file);
+
+        let mut statements = Vec::new();
+        for (idx, decl) in file.decls.iter().enumerate() {
+            match decl {
+                DartDecl::Library { name, pos } => {
+                    if header.namespace.is_none() {
+                        let ns = name.replace('.', "_");
+                        if identifier(&ns) {
+                            header.namespace = Some((ns.clone(), *pos));
+                            self.namespace = Some(ns);
+                        }
+                    }
+                }
+                DartDecl::Import {
+                    uri,
+                    alias,
+                    show,
+                    pos,
+                } => {
+                    if let Some(stmt) = self.lower_import(uri, alias.as_deref(), show, *pos) {
+                        statements.push(stmt);
+                    }
+                }
+                DartDecl::Export => {}
+                DartDecl::Typedef {
+                    name,
+                    type_params,
+                    target,
+                    pos,
+                } => {
+                    statements.push(self.lower_typedef(name, type_params, target, *pos));
+                }
+                DartDecl::Enum {
+                    name,
+                    variants,
+                    pos,
+                    start,
+                } => {
+                    statements.extend(self.lower_enum(name, variants, *pos, *start));
+                }
+                DartDecl::Class(class) => {
+                    if self.is_sealed_subclass(class) {
+                        continue;
+                    }
+                    statements.extend(self.lower_class(class, idx, file));
+                }
+                DartDecl::Function(func) => {
+                    if let Some(stmt) = self.lower_function(func, None) {
+                        statements.push(stmt);
+                    }
+                }
+                DartDecl::Var(var) => {
+                    statements.push(self.lower_top_var(var));
+                }
+            }
+        }
+
+        let in_module = header.module.is_some();
+        let statements = header.module_contribution(statements, |name| !name.starts_with('_'), None);
+        Program {
+            statements: header.namespace_contribution(statements),
+            doc: if in_module { None } else { self.file_doc(file) },
+        }
+    }
+
+    fn read_directives(&mut self, file: &DartFile) -> Directives {
+        let first_start = first_decl_start(file);
+        let mut header = Directives::default();
+        for comment in self.comments {
+            if comment.start >= first_start {
+                break;
+            }
+            let text = comment.text.trim_start_matches('/').trim();
+            let Some(directive) = text.strip_prefix("osprey:") else {
+                continue;
+            };
+            if let Err(err) = header.directive(directive.trim(), comment.pos) {
+                self.errors.push(err);
+            }
+        }
+        if let Err(err) = header.check(Position { line: 1, column: 0 }) {
+            self.errors.push(err);
+        }
+        self.namespace = header.namespace.as_ref().map(|(n, _)| n.clone());
+        header
+    }
+
+    fn index_declarations(&mut self, file: &DartFile) {
+        for decl in &file.decls {
+            if let DartDecl::Enum { name, .. } = decl {
+                let _ = self.enum_names.insert(name.clone());
+            }
+            if let DartDecl::Class(class) = decl {
+                if class.is_sealed || class.is_abstract {
+                    let _ = self.sealed_bases.entry(class.name.clone()).or_default();
+                }
+                if is_static_only_class(class) {
+                    let _ = self.static_modules.insert(class.name.clone());
+                }
+                self.register_ctor(class);
+            }
+        }
+        for (idx, decl) in file.decls.iter().enumerate() {
+            if let DartDecl::Class(class) = decl {
+                if let Some(base) = superclass_name(class) {
+                    if let Some(subs) = self.sealed_bases.get_mut(&base) {
+                        subs.push(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    fn register_ctor(&mut self, class: &DartClass) {
+        if let Some(ctor) = class.constructors.iter().find(|c| c.named.is_none()) {
+            let mut positional = Vec::new();
+            let mut defaults = Vec::new();
+            for p in &ctor.params {
+                if !p.is_named {
+                    positional.push(p.name.clone());
+                }
+                if let Some(def) = &p.default {
+                    defaults.push((p.name.clone(), def.clone()));
+                }
+            }
+            let _ = self
+                .ctors
+                .insert(class.name.clone(), CtorSig { positional, defaults });
+        }
+    }
+
+    fn is_sealed_subclass(&self, class: &DartClass) -> bool {
+        superclass_name(class).is_some_and(|base| self.sealed_bases.contains_key(&base))
+    }
+
+    fn doc_before(&self, start: usize) -> Option<DocComment> {
+        let mut lines = Vec::new();
+        for comment in self.comments.iter().rev() {
+            if comment.start >= start {
+                continue;
+            }
+            if comment.is_doc {
+                let body = comment.text.strip_prefix("///").map_or_else(
+                    || {
+                        comment
+                            .text
+                            .trim_start_matches("/**")
+                            .trim_end_matches("*/")
+                            .trim()
+                    },
+                    str::trim,
+                );
+                lines.push(body.to_owned());
+            } else {
+                break;
+            }
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        lines.reverse();
+        Some(DocComment::new(lines.join("\n"), "", DocScope::Outer))
+    }
+
+    fn file_doc(&self, file: &DartFile) -> Option<DocComment> {
+        let first = first_decl_start(file);
+        if first == usize::MAX {
+            return self.doc_before(usize::MAX);
+        }
+        None
+    }
+
+    fn lower_import(
+        &mut self,
+        uri: &str,
+        alias: Option<&str>,
+        show: &[String],
+        pos: Position,
+    ) -> Option<Stmt> {
+        if uri.starts_with("dart:") {
+            return None;
+        }
+        let (namespace, stem) = if let Some(rest) = uri.strip_prefix("package:") {
+            let mut parts = rest.splitn(2, '/');
+            let pkg = parts.next().unwrap_or("");
+            let file_part = parts.next().unwrap_or(pkg);
+            let stem = file_part
+                .rsplit('/')
+                .next()
+                .unwrap_or(file_part)
+                .strip_suffix(".dart")
+                .unwrap_or(file_part);
+            (pkg.to_owned(), stem.to_owned())
+        } else {
+            let stem = uri
+                .rsplit('/')
+                .next()
+                .unwrap_or(uri)
+                .strip_suffix(".dart")
+                .unwrap_or(uri);
+            let Some(ns) = self.namespace.clone() else {
+                self.errors.push(SyntaxError {
+                    message: "a relative Dart import needs a `// osprey: namespace=` directive"
+                        .to_owned(),
+                    position: pos,
+                });
+                return None;
+            };
+            (ns, stem.to_owned())
+        };
+        let mod_name = pascal_case(&stem);
+        let selection = if !show.is_empty() {
+            ImportSelection::Members(
+                show.iter()
+                    .map(|name| ImportMember {
+                        name: name.clone(),
+                        alias: None,
+                    })
+                    .collect(),
+            )
+        } else if alias.is_some() {
+            ImportSelection::Whole
+        } else {
+            ImportSelection::Wildcard
+        };
+        Some(Stmt::Import(ImportDecl {
+            target: ImportTarget {
+                namespace: NamespaceName::Identifier(namespace),
+                path: SymbolPath::single(mod_name),
+            },
+            alias: alias.map(str::to_owned),
+            selection,
+            position: Some(pos),
+        }))
+    }
+
+    fn lower_typedef(
+        &self,
+        name: &str,
+        type_params: &[String],
+        target: &DartType,
+        pos: Position,
+    ) -> Stmt {
+        Stmt::Type {
+            name: name.to_owned(),
+            type_params: lower_type_params(type_params),
+            variants: Vec::new(),
+            alias: Some(self.lower_type(target)),
+            validation_func: None,
+            opaque: false,
+            doc: None,
+            position: Some(pos),
+        }
+    }
+
+    fn lower_enum(
+        &self,
+        name: &str,
+        variants: &[String],
+        pos: Position,
+        start: usize,
+    ) -> Vec<Stmt> {
+        let type_variants: Vec<TypeVariant> = variants
+            .iter()
+            .map(|v| TypeVariant {
+                name: enum_variant_name(name, v),
+                fields: Vec::new(),
+            })
+            .collect();
+        let ty_stmt = Stmt::Type {
+            name: name.to_owned(),
+            type_params: Vec::new(),
+            variants: type_variants,
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: self.doc_before(start),
+            position: Some(pos),
+        };
+        vec![ty_stmt]
+    }
+
+    fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &DartFile) -> Vec<Stmt> {
+        if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned() {
+            if !sub_indices.is_empty() {
+                return self.lower_sealed_hierarchy(class, &sub_indices, file);
+            }
+        }
+        if is_static_only_class(class) {
+            return self.lower_static_class(class);
+        }
+        let mut out = Vec::new();
+        let fields: Vec<TypeField> = class
+            .fields
+            .iter()
+            .filter(|f| !f.is_static)
+            .map(|f| TypeField {
+                name: f.name.clone(),
+                ty: f
+                    .ty
+                    .as_ref()
+                    .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                constraint: None,
+                effects: None,
+            })
+            .collect();
+        if !fields.is_empty() || !class.is_abstract {
+            out.push(Stmt::Type {
+                name: class.name.clone(),
+                type_params: lower_type_params(&class.type_params),
+                variants: vec![TypeVariant {
+                    name: class.name.clone(),
+                    fields,
+                }],
+                alias: None,
+                validation_func: None,
+                opaque: false,
+                doc: self.doc_before(class.start),
+                position: Some(class.pos),
+            });
+        }
+        self.lower_class_members(class, &mut out);
+        out
+    }
+
+    fn lower_sealed_hierarchy(
+        &mut self,
+        base: &DartClass,
+        sub_indices: &[usize],
+        file: &DartFile,
+    ) -> Vec<Stmt> {
+        let mut variants = Vec::new();
+        let mut extra = Vec::new();
+        for &sub_idx in sub_indices {
+            if let Some(DartDecl::Class(sub)) = file.decls.get(sub_idx) {
+                let fields: Vec<TypeField> = sub
+                    .fields
+                    .iter()
+                    .filter(|f| !f.is_static)
+                    .map(|f| TypeField {
+                        name: f.name.clone(),
+                        ty: f
+                            .ty
+                            .as_ref()
+                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                        constraint: None,
+                        effects: None,
+                    })
+                    .collect();
+                variants.push(TypeVariant {
+                    name: sub.name.clone(),
+                    fields,
+                });
+                self.lower_class_members(sub, &mut extra);
+            }
+        }
+        let mut out = vec![Stmt::Type {
+            name: base.name.clone(),
+            type_params: lower_type_params(&base.type_params),
+            variants,
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: self.doc_before(base.start),
+            position: Some(base.pos),
+        }];
+        self.lower_class_members(base, &mut out);
+        out.extend(extra);
+        out
+    }
+
+    fn lower_static_class(&mut self, class: &DartClass) -> Vec<Stmt> {
+        let mut out = Vec::new();
+        for field in &class.fields {
+            if let Some(init) = &field.init {
+                let val = self.lower_expr(init);
+                out.push(Stmt::Let {
+                    name: format!("{}_{}", class.name, field.name),
+                    mutable: false,
+                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
+                    value: val,
+                    doc: None,
+                    position: Some(field.pos),
+                });
+            }
+        }
+        for method in &class.methods {
+            if let Some(mut stmt) = self.lower_function(method, None) {
+                if let Stmt::Function { name, .. } = &mut stmt {
+                    *name = format!("{}_{name}", class.name);
+                }
+                out.push(stmt);
+            }
+        }
+        out
+    }
+
+    fn lower_class_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {
+        // Named constructors & factory constructors become `ClassName_ctorName` functions.
+        for ctor in &class.constructors {
+            let Some(named) = &ctor.named else {
+                continue;
+            };
+            let Some(body) = &ctor.body else {
+                continue;
+            };
+            let params: Vec<Parameter> = ctor
+                .params
+                .iter()
+                .map(|p| Parameter {
+                    name: p.name.clone(),
+                    ty: p.ty.as_ref().map(|t| self.lower_type(t)),
+                    inline_constraint: false,
+                })
+                .collect();
+            let lowered_body = self.lower_fn_body(body);
+            out.push(Stmt::Function {
+                name: format!("{}_{named}", class.name),
+                type_params: lower_type_params(&class.type_params),
+                parameters: params,
+                return_type: Some(TypeExpr::named(class.name.clone())),
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body: lowered_body,
+                doc: None,
+                position: Some(ctor.pos),
+            });
+        }
+        // Static fields become `ClassName_field` bindings.
+        for field in class.fields.iter().filter(|f| f.is_static) {
+            if let Some(init) = &field.init {
+                let value = self.lower_expr(init);
+                out.push(Stmt::Let {
+                    name: format!("{}_{}", class.name, field.name),
+                    mutable: false,
+                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
+                    value,
+                    doc: None,
+                    position: Some(field.pos),
+                });
+            }
+        }
+        let field_names: BTreeSet<String> = class
+            .fields
+            .iter()
+            .filter(|f| !f.is_static)
+            .map(|f| f.name.clone())
+            .collect();
+        for method in &class.methods {
+            if method.is_static {
+                if let Some(mut stmt) = self.lower_function(method, None) {
+                    if let Stmt::Function { name, .. } = &mut stmt {
+                        *name = format!("{}_{name}", class.name);
+                    }
+                    out.push(stmt);
+                }
+            } else {
+                let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
+                if let Some(stmt) = self.lower_function(method, Some(&class.name)) {
+                    out.push(stmt);
+                }
+                self.current_fields = prev;
+            }
+        }
+    }
+
+    pub(super) fn lower_function(&mut self, func: &DartFn, self_type: Option<&str>) -> Option<Stmt> {
+        let body = func.body.as_ref()?;
+        let mut parameters = Vec::new();
+        if let Some(ty_name) = self_type {
+            parameters.push(Parameter {
+                name: "this".to_owned(),
+                ty: Some(TypeExpr::named(ty_name.to_owned())),
+                inline_constraint: false,
+            });
+        }
+        for p in &func.params {
+            parameters.push(self.lower_param(p));
+        }
+        let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
+        let lowered_body = self.lower_fn_body(body);
+        Some(Stmt::Function {
+            name: func.name.clone(),
+            type_params: lower_type_params(&func.type_params),
+            parameters,
+            return_type,
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: lowered_body,
+            doc: self.doc_before(func.start),
+            position: Some(func.pos),
+        })
+    }
+
+    pub(super) fn lower_param(&self, p: &DartParam) -> Parameter {
+        Parameter {
+            name: p.name.clone(),
+            ty: p.ty.as_ref().map(|t| self.lower_type(t)),
+            inline_constraint: false,
+        }
+    }
+
+    fn lower_top_var(&mut self, var: &DartVar) -> Stmt {
+        let value = self.lower_expr(&var.init);
+        Stmt::Let {
+            name: var.name.clone(),
+            mutable: false,
+            ty: var.ty.as_ref().map(|t| self.lower_type(t)),
+            value,
+            doc: self.doc_before(var.start),
+            position: Some(var.pos),
+        }
+    }
+
+    pub(super) fn lower_fn_body(&mut self, body: &DartFnBody) -> Expr {
+        match body {
+            DartFnBody::Expr(expr) => self.lower_expr(expr),
+            DartFnBody::Block(stmts, pos) => self.lower_block(stmts, *pos),
+        }
+    }
+
+    pub(super) fn type_string(&self, ty: &DartType) -> String {
+        let _ = self;
+        dart_type_string(ty)
+    }
+
+    pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
+        let _ = self;
+        dart_lower_type(ty)
+    }
+}
+
+fn dart_type_string(ty: &DartType) -> String {
+    match ty {
+        DartType::Named { name, args, .. } => {
+            let mapped = map_primitive(name);
+            if args.is_empty() {
+                mapped.to_owned()
+            } else {
+                let rendered: Vec<String> = args.iter().map(dart_type_string).collect();
+                format!("{mapped}<{}>", rendered.join(", "))
+            }
+        }
+        DartType::Function { params, ret, .. } => {
+            let rendered: Vec<String> = params.iter().map(dart_type_string).collect();
+            format!("fn({}) -> {}", rendered.join(", "), dart_type_string(ret))
+        }
+    }
+}
+
+fn dart_lower_type(ty: &DartType) -> TypeExpr {
+    match ty {
+        DartType::Named {
+            name, args, pos, ..
+        } => {
+            let mapped = map_primitive(name);
+            let mut te = TypeExpr::named(mapped);
+            te.generic_params = args.iter().map(dart_lower_type).collect();
+            te.position = Some(*pos);
+            te
+        }
+        DartType::Function {
+            params, ret, pos, ..
+        } => {
+            let mut te = TypeExpr::named("fn");
+            te.is_function = true;
+            te.parameter_types = params.iter().map(dart_lower_type).collect();
+            te.return_type = Some(Box::new(dart_lower_type(ret)));
+            te.position = Some(*pos);
+            te
+        }
+    }
+}
+
+fn map_primitive(name: &str) -> &str {
+    match name {
+        "int" => "int",
+        "double" | "num" => "float",
+        "String" => "string",
+        "bool" => "bool",
+        "void" => "Unit",
+        "Object" | "dynamic" => "any",
+        other => other,
+    }
+}
+
+pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
+    format!("{enum_name}_{variant}")
+}
+
+fn first_decl_start(file: &DartFile) -> usize {
+    file.decls
+        .first()
+        .map_or(usize::MAX, |d| match d {
+            DartDecl::Enum { start, .. } => *start,
+            DartDecl::Class(c) => c.start,
+            DartDecl::Function(f) => f.start,
+            DartDecl::Var(v) => v.start,
+            DartDecl::Library { .. }
+            | DartDecl::Import { .. }
+            | DartDecl::Export
+            | DartDecl::Typedef { .. } => usize::MAX,
+        })
+}
+
+fn superclass_name(class: &DartClass) -> Option<String> {
+    match class.superclass.as_ref()? {
+        DartType::Named { name, .. } => Some(name.clone()),
+        DartType::Function { .. } => None,
+    }
+}
+
+fn is_static_only_class(class: &DartClass) -> bool {
+    !class.is_sealed
+        && !class.is_abstract
+        && class.superclass.is_none()
+        && class.constructors.is_empty()
+        && (!class.fields.is_empty() || !class.methods.is_empty())
+        && class.fields.iter().all(|f| f.is_static)
+        && class.methods.iter().all(|m| m.is_static)
+}
+
+fn lower_type_params(params: &[String]) -> Vec<TypeParam> {
+    params
+        .iter()
+        .map(|name| TypeParam {
+            name: name.clone(),
+            variance: Variance::Invariant,
+        })
+        .collect()
+}
+
+pub(super) fn pascal_case(stem: &str) -> String {
+    stem.split(|ch: char| !ch.is_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            let first = chars.next().into_iter().flat_map(char::to_uppercase);
+            first.chain(chars).collect::<String>()
+        })
+        .collect()
+}

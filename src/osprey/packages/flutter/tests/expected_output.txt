@@ -1,0 +1,1 @@
+mounted=MaterialApp size=800.0x600.0 controls=3 nodes=14 texts=Flutter Demo Home Page|You have pushed the button this many times:|0 counts=0,1,2,3,2,0 frames=6 bad=Unknown control 99 key=counter-root level=info clamped=100.0x30.0

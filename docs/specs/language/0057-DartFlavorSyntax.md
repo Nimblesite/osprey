@@ -1,0 +1,93 @@
+# Dart Flavor Syntax
+
+**Status: implemented.** Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM, targeting a foundational port of Flutter (`@osprey/flutter`) that runs a basic Flutter application natively on Osprey.
+
+This specification adds a Dart surface to [Language Flavors](0023-LanguageFlavors.md), not a Dart runtime. Its first package port is `@osprey/flutter`, porting Flutter's foundational layers (`foundation`, `painting`, `rendering`, `widgets`, `material`) onto Osprey's immutable values, algebraic data types, Hindley–Milner type system and host-independent frame/event model (modeled on `@osprey/native`).
+
+## One language, no Dart VM — [FLAVOR-DART-BOUNDARY]
+
+The concrete syntax is Dart 3; the canonical AST is Osprey. The frontend parses Dart source in process, validates the supported surface, and lowers directly to `osprey_ast::Program`. Dart spelling disappears before project assembly, Hindley–Milner inference, effect checking, static specialization, memory management and LLVM generation. These phases must not inspect the source flavor ([FLAVOR-BOUNDARY]).
+
+There is no Dart VM, isolate heap, garbage-collected object graph shared with Dart, `dart:async` event loop, `Future`/`Stream` runtime, Skia/Impeller C++ engine, or `pub` dependency in a compiled program. Existing Osprey types, arithmetic policies, closures, effects, handlers and memory backends (GC and ARC) retain their meaning. Osprey never panics, aborts or exits ([FAILURE-EXPLICIT]): every fallible operation returns `Result<T, E>` or performs a handled effect.
+
+## Source selection — [FLAVOR-DART-SELECT]
+
+The extension is **`.dart`**, the CLI spelling is `--flavor dart`, and the source marker is `// osprey: flavor=dart`. The shared selection precedence is unchanged: explicit override, leading flavor marker, extension, then Default. A marker/extension conflict is an error unless an explicit override resolves it.
+
+Because `.dart` is a common extension, project discovery is opt-in ([FLAVOR-PYTHON-SELECT], [FLAVOR-TS-SELECT]). An optional `[project].dart_sources` list in `osprey.toml` names Dart-flavor files as literal paths relative to the manifest inside a declared source root. Only listed files and a `.dart` entry explicitly named by the manifest are discovered. Each file resolves its own flavor, so a project may combine `.osp`, `.ospml`, `.py`, `.ts` and `.dart` files together.
+
+## Concrete syntax and parser — [FLAVOR-DART-CST]
+
+The compiler parses Dart 3 in process with a hand-written lexer and recursive-descent parser in `src/toolchain/crates/osprey-syntax/src/dart/` (zero extra third-party crates). Recursive descent is bounded by the shared `MAX_SYNTAX_DEPTH` (512); deeper nesting returns `syntax nesting limit exceeded` at the offending position without recursing past the limit. Positions are 1-based lines and 0-based byte columns.
+
+- Leading `///` and `/** ... */` comments attach as `DocComment` to the following declaration.
+- Annotations (`@override`, `@immutable`, `@protected`, `@pragma(...)`) are accepted on declarations, members and parameters.
+- Single-quoted, double-quoted, raw (`r'...'`), and triple-quoted strings are supported, including Dart interpolation (`'$ident'`, `'${expr}'`) lowered directly to `Expr::InterpolatedStr`.
+
+## Types — [FLAVOR-DART-TYPES]
+
+| Dart | Osprey |
+| --- | --- |
+| `int` | `int` |
+| `double`, `num` | `float` |
+| `String` | `string` |
+| `bool` | `bool` |
+| `void` | `Unit` |
+| `Object`, `dynamic` | `any` |
+| `List<T>` | `List<T>` |
+| `Map<K, V>` | `Map<K, V>` |
+| `Result<T, E>` | `Result<T, E>` |
+| `R Function(A, B)` | flat function type `(A, B) -> R` |
+| `typedef Name<T> = Target;` | manifest `Stmt::Type` alias |
+
+## Classes, enums and algebraic types — [FLAVOR-DART-CLASSES]
+
+Dart's immutable data modeling maps directly onto Osprey's closed records, algebraic sum types, and modules:
+
+- **`enum Name { a, b, c }`** lowers to a `Stmt::Type` sum type with unit variants `Name_a`, `Name_b`, `Name_c`. Member access `Name.a` lowers to `Name_a`, and `case Name.a:` in `switch` lowers to `Pattern::Constructor`.
+- **`sealed class Base` / `abstract class Base` with subclasses `class Sub extends Base`** in the same file lowers to a single `Stmt::Type` sum type `Base` whose variants are each subclass with its instance fields. `switch` on `Base` checks exhaustiveness through Osprey's HM checker.
+- **Plain `class Name` with instance `final` fields** lowers to a `Stmt::Type` closed record.
+- **Static-only `class Icons` / `class Colors`** (only `static` fields and methods, no constructors or instance fields) lowers to a `Stmt::Module`, so `Icons.add` and `Colors.blue` lower to `Icons::add` and `Colors::blue`.
+- **Constructors**: `const Foo(...)` and `new Foo(...)` drop the `const`/`new` modifier. Positional `this.field` constructor parameters map to record field names; optional named parameters with default values fill in omitted defaults at call sites. Named/factory constructors (`EdgeInsets.all(...)`) lower to `ClassName_ctorName(...)` functions.
+- **Instance methods**: lower to functions taking `this: ClassName` as first parameter (enabling Osprey UFCS `obj.method(args)`), with bare instance field names resolved to `this.field`.
+- **Visibility**: Dart's leading-underscore rule governs module exports — names starting with `_` are `Visibility::Private`, all other declarations are `Visibility::Exported`.
+
+## Functions and bindings — [FLAVOR-DART-FUNCTIONS]
+
+- Top-level functions (`void main() { ... }`, `Widget build(BuildContext context) => ...;`) lower to `Stmt::Function`.
+- Arrow lambdas `(a, b) => expr` and block lambdas `(a) { ... }` lower to `Expr::Lambda`.
+- `final`, `const`, `var`, and typed local declarations lower to `Stmt::Let`.
+- Simple local rebinding (`x = v;`, `x += v;`, `x++;`, `x--;`) lowers to immutable shadowing `Stmt::Let`, matching [FLAVOR-TS-FUNCTIONS].
+
+## Control flow and pattern matching — [FLAVOR-DART-CONTROL]
+
+- `if (cond) { ... } else { ... }` and `cond ? a : b` lower to `Expr::Match` on `bool`.
+- Guard clauses (`if (bad) { return a; } return b;`) take the remaining statements as the `else` branch.
+- `switch (x) { case Pattern: ... }` and Dart 3 `switch (x) { Variant(field: final v) => expr, _ => expr }` lower to `Expr::Match` with `Pattern::Constructor`, `Pattern::Literal`, `Pattern::Binding`, and `Pattern::Wildcard`.
+
+## Modules and interoperability — [FLAVOR-DART-INTEROP]
+
+- Leading `// osprey: namespace=<ns>` and `// osprey: module=<Mod>` directives use the shared `file_header::Directives`. `library name;` supplies the namespace when no directive is present.
+- `import 'package:<pkg>/<file>.dart'` lowers to `Stmt::Import` targeting namespace `<pkg>` and module `<PascalCase(file)>`.
+- Relative `import 'widgets.dart'` lowers to `Stmt::Import` in the current file's namespace.
+- `show A, B` lowers to `ImportSelection::Members`; `as alias` sets `alias` with `ImportSelection::Whole`; plain imports lower to `ImportSelection::Wildcard`.
+- `dart:*` core imports are ignored because Osprey's prelude supplies built-in primitives and collections.
+
+## Foundational Flutter port — [FLAVOR-DART-FLUTTER]
+
+Package `@osprey/flutter` (`src/osprey/packages/flutter/`) ports enough of Flutter's foundational layers in Dart-flavor Osprey to build, lay out, render, and interactively drive a basic Flutter application (e.g., the Flutter counter app), following `@osprey/native`'s host-independent immutable frame and control-ordinal dispatch model:
+
+- **[FLAVOR-DART-FLUTTER-FOUNDATION]** `src/foundation.dart`: `Key` (`ValueKey`, `UniqueKey`, `NoKey`), `VoidCallback`, `ValueChanged<T>`, `DiagnosticLevel`, immutable state transitions.
+- **[FLAVOR-DART-FLUTTER-PAINTING]** `src/painting.dart`: `Color` (`Color.fromARGB`, `Colors` palette), `Offset`, `Size`, `Rect`, `EdgeInsets` (`all`, `symmetric`, `only`, `zero`), `FontWeight`, `TextStyle`, `Alignment`, `MainAxisAlignment`, `CrossAxisAlignment`, `Axis`, `BoxConstraints` (`tight`, `loose`, `constrain`).
+- **[FLAVOR-DART-FLUTTER-RENDERING]** `src/rendering.dart`: `DrawOp` canvas commands (`DrawRect`, `DrawCircle`, `DrawText` — `dart:ui` Canvas), `RenderNode` layout tree, `layoutWidget` box layout engine, `paintRenderTree` canvas painter, `hitTestRenderTree` pointer hit-tester, and `mapDrawOps` host sink. Hosts only render a GPU canvas (`ui::Drawing`) and forward raw `(x, y, down)` touches and viewport resizes — zero host widget mapping.
+- **[FLAVOR-DART-FLUTTER-WIDGETS]** `src/widgets.dart`: `BuildContext`, `IconData`, `Icons`, `Widget` algebraic sum type (`Text`, `Icon`, `Center`, `Padding`, `SizedBox`, `Container`, `Column`, `Row`, `ElevatedButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, `MaterialApp`, `Builder`), `FlutterApp<S>` / `runApp` session runner with control-ordinal tap dispatch (`Result`-checked, never panicking) and frame rebuilds.
+- **[FLAVOR-DART-FLUTTER-MATERIAL]** `src/material.dart`: `ColorScheme`, `ThemeData` (`light`, `dark`), Material widget constructors and re-exports matching `package:flutter/material.dart`.
+
+## Flutter testing library — [FLAVOR-DART-FLUTTER-TEST]
+
+Package `@osprey/flutter_test` (`src/osprey/packages/flutter_test/`) ports Flutter's `flutter_test` widget testing framework to Dart-flavor Osprey, driven directly against `@osprey/flutter`'s `layoutWidget`, `paintRenderTree`, and `hitTestRenderTree`:
+
+- **[FLAVOR-DART-FLUTTER-TEST-FINDERS]** `src/finders.dart`: `Finder` sum type and `find` constructors (`findText`, `findTextContaining`, `findByKind`, `findByTooltip`, `findByIcon`, `findDescendant`, `findAt`, `findFirst`, `findLast`) plus `findNodes(RenderNode, Finder) -> List<RenderNode>`.
+- **[FLAVOR-DART-FLUTTER-TEST-MATCHERS]** `src/matchers.dart`: `WidgetMatcher` (`findsNothing`, `findsOneWidget`, `findsNWidgets`, `findsWidgets`, `findsAtLeastNWidgets`), `expectFinder` returning `Result<Unit, String>`, plus geometry/value assertion helpers (`expectInt`, `expectDouble`, `expectString`, `expectSize`, `expectOffset`).
+- **[FLAVOR-DART-FLUTTER-TEST-TESTER]** `src/widget_tester.dart`: `WidgetTester<S, A>` supporting `pumpWidget`, `pump`, `tap(Finder)`, `tapAt(Offset)`, `setSurfaceSize(Size)`, `getSize(Finder)`, `getTopLeft(Finder)`, `getCenter(Finder)`, `getBottomRight(Finder)`, `paintOps()`, and `testWidgets` runner reporting pass/fail counts with zero panics ([FAILURE-EXPLICIT]).
+- **[FLAVOR-DART-FLUTTER-TEST-WIDGETS]** Ported widget test suites under `src/osprey/packages/flutter_test/tests/` covering `Text`, `Padding`, `Center`, `SizedBox`, `Container`, `Column`, `Row`, `Icon`, `ElevatedButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, and `MaterialApp`, running under both GC and ARC.
