@@ -56,6 +56,7 @@ class FindDescendant extends Finder {
 Finder findText(String text) => FindText(text: text);
 Finder findTextContaining(String substring) => FindTextContaining(substring: substring);
 Finder findByKind(String kind) => FindByKind(kind: kind);
+Finder findByType(String kind) => FindByKind(kind: kind);
 Finder findByTooltip(String tooltip) => FindByTooltip(tooltip: tooltip);
 Finder findByIcon(String iconName) => FindByIcon(iconName: iconName);
 Finder findAt(Offset point) => FindAt(point: point);
@@ -107,16 +108,25 @@ bool _isInside(PlacedNode placed, Offset point) {
       point.dy <= placed.absY + placed.node.boxSize.height;
 }
 
+bool _isTextBearing(String kind) {
+  return kind == 'Text' ||
+      kind == 'ElevatedButton' ||
+      kind == 'TextButton' ||
+      kind == 'OutlinedButton' ||
+      kind == 'Chip' ||
+      kind == 'SnackBarAction' ||
+      kind == 'BottomNavigationBarItem';
+}
+
 bool _matchesBasic(_Entry entry, Finder finder) {
   final node = entry.placed.node;
   return switch (finder) {
-    FindText(text: final text) =>
-      (node.kind == 'Text' || node.kind == 'ElevatedButton') && node.label == text,
+    FindText(text: final text) => _isTextBearing(node.kind) && node.label == text,
     FindTextContaining(substring: final part) =>
-      (node.kind == 'Text' || node.kind == 'ElevatedButton') && contains(node.label, part),
+      _isTextBearing(node.kind) && contains(node.label, part),
     FindByKind(kind: final kind) => node.kind == kind,
     FindByTooltip(tooltip: final tooltip) =>
-      node.kind == 'FloatingActionButton' && node.label == tooltip,
+      (node.kind == 'FloatingActionButton' || node.kind == 'IconButton') && node.label == tooltip,
     FindByIcon(iconName: final name) =>
       node.kind == 'Icon' && (node.label == name || (name == 'add' && node.label == '+')),
     FindAt(point: final point) => _isInside(entry.placed, point),

@@ -141,6 +141,41 @@ Result<Offset, String> getBottomRight<S, A>(WidgetTester<S, A> tester, Finder fi
   };
 }
 
+/// Bounding box of a rendered widget in absolute viewport coordinates.
+class TestRect {
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final double width;
+  final double height;
+  const TestRect(this.left, this.top, this.right, this.bottom, this.width, this.height);
+}
+
+Result<TestRect, String> getRect<S, A>(WidgetTester<S, A> tester, Finder finder) {
+  return switch (_onePlaced(tester, finder)) {
+    Success(value: final placed) => Success(
+      value: TestRect(
+        left: placed.absX,
+        top: placed.absY,
+        right: placed.absX + placed.node.boxSize.width,
+        bottom: placed.absY + placed.node.boxSize.height,
+        width: placed.node.boxSize.width,
+        height: placed.node.boxSize.height,
+      ),
+    ),
+    Error(message: final message) => Error(message: message),
+  };
+}
+
+Result<RenderNode, String> firstRenderNode<S, A>(WidgetTester<S, A> tester, Finder finder) {
+  final matches = findPlacedNodes(tester.session.root, finder);
+  return switch (listGet(matches, 0)) {
+    Success(value: final placed) => Success(value: placed.node),
+    Error(message: _) => Error(message: 'Expected at least 1 widget, found 0'),
+  };
+}
+
 List<DrawOp> paintOps<S, A>(WidgetTester<S, A> tester) {
   return paintRenderTree(tester.session.root);
 }

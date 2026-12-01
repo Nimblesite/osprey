@@ -175,3 +175,129 @@ class MaterialApp<A> extends Widget<A> {
   final Widget<A> home;
   const MaterialApp(this.title, this.theme, this.home);
 }
+
+/// Material 3 Card with surface color and outer margin (default 4.0).
+class Card<A> extends Widget<A> {
+  final int color;
+  final EdgeInsets margin;
+  final Widget<A> child;
+  const Card(this.color, this.margin, this.child);
+}
+
+/// Material horizontal Divider (default height 16.0, thickness 1.0).
+class Divider<A> extends Widget<A> {
+  final double height;
+  final double thickness;
+  final double indent;
+  final double endIndent;
+  final int color;
+  const Divider(this.height, this.thickness, this.indent, this.endIndent, this.color);
+}
+
+/// Material TextButton with enabled/disabled state.
+class TextButton<A> extends Widget<A> {
+  final String label;
+  final bool enabled;
+  final A onPressed;
+  const TextButton(this.label, this.enabled, this.onPressed);
+}
+
+/// Material OutlinedButton with enabled/disabled state.
+class OutlinedButton<A> extends Widget<A> {
+  final String label;
+  final bool enabled;
+  final A onPressed;
+  const OutlinedButton(this.label, this.enabled, this.onPressed);
+}
+
+/// Material IconButton with 48x48 minimum touch target and tooltip.
+class IconButton<A> extends Widget<A> {
+  final String iconName;
+  final String tooltip;
+  final double iconSize;
+  final bool enabled;
+  final A onPressed;
+  const IconButton(this.iconName, this.tooltip, this.iconSize, this.enabled, this.onPressed);
+}
+
+/// Material Checkbox (48x48 touch target, 18x18 visual box).
+class Checkbox<A> extends Widget<A> {
+  final bool value;
+  final bool enabled;
+  final int activeColor;
+  final A onChanged;
+  const Checkbox(this.value, this.enabled, this.activeColor, this.onChanged);
+}
+
+/// Material 3 Switch (52x32 track with sliding circular thumb).
+class Switch<A> extends Widget<A> {
+  final bool value;
+  final bool enabled;
+  final int activeColor;
+  final A onChanged;
+  const Switch(this.value, this.enabled, this.activeColor, this.onChanged);
+}
+
+/// Material Chip (32.0 height pill with label and optional delete action).
+class Chip<A> extends Widget<A> {
+  final String label;
+  final int backgroundColor;
+  final bool deletable;
+  final A onDeleted;
+  const Chip(this.label, this.backgroundColor, this.deletable, this.onDeleted);
+}
+
+/// Material ListTile (56.0 single-line, 72.0 with subtitle, 48.0 dense).
+class ListTile<A> extends Widget<A> {
+  final String title;
+  final String subtitle;
+  final String leadingIcon;
+  final bool selected;
+  final bool enabled;
+  final bool dense;
+  final A onTap;
+  const ListTile(
+    this.title,
+    this.subtitle,
+    this.leadingIcon,
+    this.selected,
+    this.enabled,
+    this.dense,
+    this.onTap,
+  );
+}
+
+/// Material LinearProgressIndicator (clamped 0.0..1.0 value, default minHeight 4.0).
+class LinearProgressIndicator<A> extends Widget<A> {
+  final double value;
+  final double minHeight;
+  final int color;
+  final int backgroundColor;
+  const LinearProgressIndicator(this.value, this.minHeight, this.color, this.backgroundColor);
+}
+
+/// Material SnackBar banner with message and optional action button.
+class SnackBar<A> extends Widget<A> {
+  final String content;
+  final String actionLabel;
+  final int backgroundColor;
+  final bool hasAction;
+  final A onAction;
+  const SnackBar(this.content, this.actionLabel, this.backgroundColor, this.hasAction, this.onAction);
+}
+
+/// Material AlertDialog with title, body content, and action buttons.
+class AlertDialog<A> extends Widget<A> {
+  final String title;
+  final String content;
+  final List<Widget<A>> actions;
+  const AlertDialog(this.title, this.content, this.actions);
+}
+
+/// Material 3 BottomNavigationBar (80.0 height, evenly distributed tab items).
+class BottomNavigationBar<A> extends Widget<A> {
+  final List<String> labels;
+  final int currentIndex;
+  final List<A> actions;
+  const BottomNavigationBar(this.labels, this.currentIndex, this.actions);
+}

@@ -151,6 +151,32 @@ LayoutStep<A> _layoutWithTheme<A>(
       _layoutScaffold(bar, body, fab, theme, constraints, priorBindings),
     MaterialApp(title: final title, theme: final appTheme, home: final home) =>
       _layoutMaterialApp(title, appTheme, home, constraints, priorBindings),
+    Card(color: final color, margin: final margin, child: final child) =>
+      _layoutCard(color, margin, child, theme, constraints, priorBindings),
+    Divider(height: final h, thickness: final th, indent: final ind, endIndent: final endInd, color: final c) =>
+      _layoutDivider(h, th, ind, endInd, c, theme, constraints, priorBindings),
+    TextButton(label: final label, enabled: final enabled, onPressed: final action) =>
+      _layoutFlatButton('TextButton', label, enabled, action, Colors.transparent, theme.colorScheme.primary, constraints, priorBindings),
+    OutlinedButton(label: final label, enabled: final enabled, onPressed: final action) =>
+      _layoutFlatButton('OutlinedButton', label, enabled, action, theme.colorScheme.surface, theme.colorScheme.primary, constraints, priorBindings),
+    IconButton(iconName: final iconName, tooltip: final tooltip, iconSize: final iconSize, enabled: final enabled, onPressed: final action) =>
+      _layoutIconButton(iconName, tooltip, iconSize, enabled, action, theme, constraints, priorBindings),
+    Checkbox(value: final value, enabled: final enabled, activeColor: final activeColor, onChanged: final action) =>
+      _layoutCheckbox(value, enabled, activeColor, action, theme, constraints, priorBindings),
+    Switch(value: final value, enabled: final enabled, activeColor: final activeColor, onChanged: final action) =>
+      _layoutSwitch(value, enabled, activeColor, action, theme, constraints, priorBindings),
+    Chip(label: final label, backgroundColor: final bg, deletable: final deletable, onDeleted: final action) =>
+      _layoutChip(label, bg, deletable, action, theme, constraints, priorBindings),
+    ListTile(title: final title, subtitle: final subtitle, leadingIcon: final icon, selected: final selected, enabled: final enabled, dense: final dense, onTap: final action) =>
+      _layoutListTile(title, subtitle, icon, selected, enabled, dense, action, theme, constraints, priorBindings),
+    LinearProgressIndicator(value: final val, minHeight: final minH, color: final c, backgroundColor: final bg) =>
+      _layoutProgress(val, minH, c, bg, theme, constraints, priorBindings),
+    SnackBar(content: final content, actionLabel: final actionLabel, backgroundColor: final bg, hasAction: final hasAction, onAction: final action) =>
+      _layoutSnackBar(content, actionLabel, bg, hasAction, action, theme, constraints, priorBindings),
+    AlertDialog(title: final title, content: final content, actions: final actions) =>
+      _layoutAlertDialog(title, content, actions, theme, constraints, priorBindings),
+    BottomNavigationBar(labels: final labels, currentIndex: final cur, actions: final actions) =>
+      _layoutBottomNav(labels, cur, actions, theme, constraints, priorBindings),
   };
 }
 
@@ -558,6 +584,557 @@ LayoutStep<A> _layoutMaterialApp<A>(
   );
 }
 
+LayoutStep<A> _layoutCard<A>(
+  int color,
+  EdgeInsets margin,
+  Widget<A> child,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final inner = deflateConstraints(constraints, margin);
+  final childStep = _layoutWithTheme(child, theme, inner, priorBindings);
+  final surface = RenderNode(
+    kind: 'CardSurface',
+    label: '',
+    boxSize: childStep.node.boxSize,
+    boxOffset: Offset(dx: margin.left, dy: margin.top),
+    controlOrdinal: 0 - 1,
+    fillColor: color == Colors.transparent ? theme.colorScheme.surface : color,
+    inkColor: theme.colorScheme.onSurface,
+    fontSize: 0.0,
+    fontWeight: 400,
+    children: [childStep.node],
+  );
+  final totalW = childStep.node.boxSize.width + edgeInsetsHorizontal(margin);
+  final totalH = childStep.node.boxSize.height + edgeInsetsVertical(margin);
+  final box = constrainSize(constraints, Size(width: totalW, height: totalH));
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'Card',
+      label: '',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: Colors.transparent,
+      inkColor: theme.colorScheme.onSurface,
+      fontSize: 0.0,
+      fontWeight: 400,
+      children: [surface],
+    ),
+    bindings: childStep.bindings,
+  );
+}
+
+LayoutStep<A> _layoutDivider<A>(
+  double height,
+  double thickness,
+  double indent,
+  double endIndent,
+  int color,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final h = height > 0.0 ? height : 16.0;
+  final th = thickness > 0.0 ? thickness : 1.0;
+  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: h));
+  final lineW = box.width - indent - endIndent;
+  final clampedW = lineW < 0.0 ? 0.0 : lineW;
+  final lineY = (box.height - th) / 2.0;
+  final line = RenderNode(
+    kind: 'DividerLine',
+    label: '',
+    boxSize: Size(width: clampedW, height: th),
+    boxOffset: Offset(dx: indent, dy: lineY < 0.0 ? 0.0 : lineY),
+    controlOrdinal: 0 - 1,
+    fillColor: color == Colors.transparent ? Colors.grey : color,
+    inkColor: theme.colorScheme.onSurface,
+    fontSize: 0.0,
+    fontWeight: 400,
+    children: [],
+  );
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'Divider',
+      label: '',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: Colors.transparent,
+      inkColor: Colors.transparent,
+      fontSize: 0.0,
+      fontWeight: 400,
+      children: [line],
+    ),
+    bindings: priorBindings,
+  );
+}
+
+LayoutStep<A> _layoutFlatButton<A>(
+  String kind,
+  String label,
+  bool enabled,
+  A action,
+  int fillColor,
+  int inkColor,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = enabled ? length(priorBindings) : 0 - 1;
+  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
+  final w = _maxDouble(88.0, _textWidth(label, 15.0) + 24.0);
+  final box = constrainSize(constraints, Size(width: w, height: 40.0));
+  return LayoutStep(
+    node: RenderNode(
+      kind: kind,
+      label: label,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: fillColor,
+      inkColor: enabled ? inkColor : Colors.grey,
+      fontSize: 15.0,
+      fontWeight: 600,
+      children: [],
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutIconButton<A>(
+  String iconName,
+  String tooltip,
+  double iconSize,
+  bool enabled,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = enabled ? length(priorBindings) : 0 - 1;
+  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
+  final sz = iconSize > 0.0 ? iconSize : 24.0;
+  final box = constrainSize(constraints, Size(width: 48.0, height: 48.0));
+  final glyph = iconName == Icons.add ? '+' : iconName;
+  final iconNode = RenderNode(
+    kind: 'Icon',
+    label: glyph,
+    boxSize: Size(width: sz, height: sz),
+    boxOffset: Offset(dx: (box.width - sz) / 2.0, dy: (box.height - sz) / 2.0),
+    controlOrdinal: 0 - 1,
+    fillColor: Colors.transparent,
+    inkColor: enabled ? theme.colorScheme.primary : Colors.grey,
+    fontSize: sz,
+    fontWeight: 600,
+    children: [],
+  );
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'IconButton',
+      label: tooltip,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: Colors.transparent,
+      inkColor: enabled ? theme.colorScheme.primary : Colors.grey,
+      fontSize: sz,
+      fontWeight: 600,
+      children: [iconNode],
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutCheckbox<A>(
+  bool value,
+  bool enabled,
+  int activeColor,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = enabled ? length(priorBindings) : 0 - 1;
+  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
+  final box = constrainSize(constraints, Size(width: 48.0, height: 48.0));
+  final fill = value ? (activeColor == Colors.transparent ? theme.colorScheme.primary : activeColor) : Colors.grey;
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'Checkbox',
+      label: value ? 'checked' : 'unchecked',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: fill,
+      inkColor: theme.colorScheme.onPrimary,
+      fontSize: 14.0,
+      fontWeight: 700,
+      children: [],
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutSwitch<A>(
+  bool value,
+  bool enabled,
+  int activeColor,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = enabled ? length(priorBindings) : 0 - 1;
+  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
+  final box = constrainSize(constraints, Size(width: 52.0, height: 32.0));
+  final trackColor = value ? (activeColor == Colors.transparent ? theme.colorScheme.primary : activeColor) : Colors.grey;
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'Switch',
+      label: value ? 'on' : 'off',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: trackColor,
+      inkColor: Colors.white,
+      fontSize: 0.0,
+      fontWeight: 400,
+      children: [],
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutChip<A>(
+  String label,
+  int bg,
+  bool deletable,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = deletable ? length(priorBindings) : 0 - 1;
+  final nextBindings = deletable ? listAppend(priorBindings, action) : priorBindings;
+  final w = _maxDouble(64.0, _textWidth(label, 14.0) + 24.0);
+  final box = constrainSize(constraints, Size(width: w, height: 32.0));
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'Chip',
+      label: label,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: bg == Colors.transparent ? Colors.grey : bg,
+      inkColor: theme.colorScheme.onSurface,
+      fontSize: 14.0,
+      fontWeight: 500,
+      children: [],
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutListTile<A>(
+  String title,
+  String subtitle,
+  String leadingIcon,
+  bool selected,
+  bool enabled,
+  bool dense,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final ordinal = enabled ? length(priorBindings) : 0 - 1;
+  final nextBindings = enabled ? listAppend(priorBindings, action) : priorBindings;
+  final hasSub = subtitle != '';
+  final baseH = dense ? 48.0 : (hasSub ? 72.0 : 56.0);
+  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: baseH));
+  final ink = selected ? theme.colorScheme.primary : (enabled ? theme.colorScheme.onSurface : Colors.grey);
+  final bg = selected ? theme.colorScheme.surface : Colors.transparent;
+  final textX = leadingIcon != '' ? 56.0 : 16.0;
+  final titleNode = RenderNode(
+    kind: 'Text',
+    label: title,
+    boxSize: Size(width: _textWidth(title, 16.0), height: 22.0),
+    boxOffset: Offset(dx: textX, dy: hasSub ? 12.0 : (box.height - 22.0) / 2.0),
+    controlOrdinal: 0 - 1,
+    fillColor: Colors.transparent,
+    inkColor: ink,
+    fontSize: 16.0,
+    fontWeight: 500,
+    children: [],
+  );
+  final withTitle = [titleNode];
+  final withSub = hasSub
+      ? listAppend(
+          withTitle,
+          RenderNode(
+            kind: 'Text',
+            label: subtitle,
+            boxSize: Size(width: _textWidth(subtitle, 13.0), height: 18.0),
+            boxOffset: Offset(dx: textX, dy: 38.0),
+            controlOrdinal: 0 - 1,
+            fillColor: Colors.transparent,
+            inkColor: Colors.grey,
+            fontSize: 13.0,
+            fontWeight: 400,
+            children: [],
+          ),
+        )
+      : withTitle;
+  final children = leadingIcon != ''
+      ? listAppend(
+          withSub,
+          RenderNode(
+            kind: 'Icon',
+            label: leadingIcon == Icons.add ? '+' : leadingIcon,
+            boxSize: Size(width: 24.0, height: 24.0),
+            boxOffset: Offset(dx: 16.0, dy: (box.height - 24.0) / 2.0),
+            controlOrdinal: 0 - 1,
+            fillColor: Colors.transparent,
+            inkColor: ink,
+            fontSize: 24.0,
+            fontWeight: 600,
+            children: [],
+          ),
+        )
+      : withSub;
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'ListTile',
+      label: title,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: ordinal,
+      fillColor: bg,
+      inkColor: ink,
+      fontSize: 16.0,
+      fontWeight: 500,
+      children: children,
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutProgress<A>(
+  double val,
+  double minH,
+  int color,
+  int bg,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final h = minH > 0.0 ? minH : 4.0;
+  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: h));
+  final clamped = val < 0.0 ? 0.0 : (val > 1.0 ? 1.0 : val);
+  final bar = RenderNode(
+    kind: 'ProgressBar',
+    label: '',
+    boxSize: Size(width: box.width * clamped, height: box.height),
+    boxOffset: offsetZero(),
+    controlOrdinal: 0 - 1,
+    fillColor: color == Colors.transparent ? theme.colorScheme.primary : color,
+    inkColor: Colors.transparent,
+    fontSize: 0.0,
+    fontWeight: 400,
+    children: [],
+  );
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'LinearProgressIndicator',
+      label: '',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: bg == Colors.transparent ? Colors.grey : bg,
+      inkColor: Colors.transparent,
+      fontSize: 0.0,
+      fontWeight: 400,
+      children: [bar],
+    ),
+    bindings: priorBindings,
+  );
+}
+
+LayoutStep<A> _layoutSnackBar<A>(
+  String content,
+  String actionLabel,
+  int bg,
+  bool hasAction,
+  A action,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: 48.0));
+  final contentNode = RenderNode(
+    kind: 'Text',
+    label: content,
+    boxSize: Size(width: _textWidth(content, 14.0), height: 20.0),
+    boxOffset: Offset(dx: 16.0, dy: 14.0),
+    controlOrdinal: 0 - 1,
+    fillColor: Colors.transparent,
+    inkColor: Colors.white,
+    fontSize: 14.0,
+    fontWeight: 400,
+    children: [],
+  );
+  final ordinal = hasAction ? length(priorBindings) : 0 - 1;
+  final nextBindings = hasAction ? listAppend(priorBindings, action) : priorBindings;
+  final actionW = _maxDouble(72.0, _textWidth(actionLabel, 14.0) + 16.0);
+  final children = hasAction
+      ? [
+          contentNode,
+          RenderNode(
+            kind: 'SnackBarAction',
+            label: actionLabel,
+            boxSize: Size(width: actionW, height: 36.0),
+            boxOffset: Offset(dx: box.width - actionW - 8.0, dy: 6.0),
+            controlOrdinal: ordinal,
+            fillColor: Colors.transparent,
+            inkColor: theme.colorScheme.primary,
+            fontSize: 14.0,
+            fontWeight: 600,
+            children: [],
+          ),
+        ]
+      : [contentNode];
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'SnackBar',
+      label: content,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: bg == Colors.transparent ? Colors.darkSurface : bg,
+      inkColor: Colors.white,
+      fontSize: 14.0,
+      fontWeight: 400,
+      children: children,
+    ),
+    bindings: nextBindings,
+  );
+}
+
+LayoutStep<A> _layoutAlertDialog<A>(
+  String title,
+  String content,
+  List<Widget<A>> actions,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final maxW = constraints.maxWidth - 48.0;
+  final dialogW = maxW < 312.0 ? (maxW < 0.0 ? 0.0 : maxW) : 312.0;
+  final bodyCol = Column<A>(
+    mainAxisAlignment: mainAxisStart(),
+    crossAxisAlignment: crossAxisStart(),
+    children: [
+      Text(data: title, style: textStyle(20.0, theme.colorScheme.onSurface, 700)),
+      Text(data: content, style: textStyle(14.0, theme.colorScheme.onSurface, 400)),
+      Row(
+        mainAxisAlignment: mainAxisEnd(),
+        crossAxisAlignment: crossAxisCenter(),
+        children: actions,
+      ),
+    ],
+  );
+  final innerStep = _layoutWithTheme(
+    Padding(padding: edgeInsetsAll(24.0), child: bodyCol),
+    theme,
+    boxConstraintsLoose(dialogW, constraints.maxHeight),
+    priorBindings,
+  );
+  final box = constrainSize(constraints, Size(width: dialogW, height: innerStep.node.boxSize.height));
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'AlertDialog',
+      label: title,
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: theme.colorScheme.surface,
+      inkColor: theme.colorScheme.onSurface,
+      fontSize: 20.0,
+      fontWeight: 700,
+      children: [innerStep.node],
+    ),
+    bindings: innerStep.bindings,
+  );
+}
+
+class _TabAcc<A> {
+  final List<RenderNode> nodes;
+  final List<A> bindings;
+  final int index;
+  const _TabAcc(this.nodes, this.bindings, this.index);
+}
+
+LayoutStep<A> _layoutBottomNav<A>(
+  List<String> labels,
+  int currentIndex,
+  List<A> actions,
+  ThemeData theme,
+  BoxConstraints constraints,
+  List<A> priorBindings,
+) {
+  final box = constrainSize(constraints, Size(width: constraints.maxWidth, height: 80.0));
+  final count = length(labels);
+  final tabW = count == 2
+      ? box.width / 2.0
+      : (count == 3 ? box.width / 3.0 : (count == 4 ? box.width / 4.0 : (count == 5 ? box.width / 5.0 : box.width)));
+  final acc = foldList(labels, _TabAcc(nodes: [], bindings: priorBindings, index: 0), (state, label) {
+    final isSelected = state.index == currentIndex;
+    final actRes = listGet(actions, state.index);
+    final hasAct = switch (actRes) {
+      Success(value: _) => true,
+      Error(message: _) => false,
+    };
+    final nextBindings = switch (actRes) {
+      Success(value: final act) => listAppend(state.bindings, act),
+      Error(message: _) => state.bindings,
+    };
+    final ord = hasAct ? length(state.bindings) : 0 - 1;
+    final tabNode = RenderNode(
+      kind: 'BottomNavigationBarItem',
+      label: label,
+      boxSize: Size(width: tabW, height: box.height),
+      boxOffset: Offset(dx: tabW * toFloat(state.index), dy: 0.0),
+      controlOrdinal: ord,
+      fillColor: isSelected ? theme.colorScheme.primary : Colors.transparent,
+      inkColor: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
+      fontSize: 13.0,
+      fontWeight: isSelected ? 700 : 400,
+      children: [],
+    );
+    return _TabAcc(
+      nodes: listAppend(state.nodes, tabNode),
+      bindings: nextBindings,
+      index: satAdd(state.index, 1),
+    );
+  });
+  return LayoutStep(
+    node: RenderNode(
+      kind: 'BottomNavigationBar',
+      label: '',
+      boxSize: box,
+      boxOffset: offsetZero(),
+      controlOrdinal: 0 - 1,
+      fillColor: theme.colorScheme.surface,
+      inkColor: theme.colorScheme.onSurface,
+      fontSize: 13.0,
+      fontWeight: 500,
+      children: acc.nodes,
+    ),
+    bindings: acc.bindings,
+  );
+}
+
 /// Paint `node` and its descendants into a flat `List<DrawOp>` canvas stream.
 List<DrawOp> paintRenderTree(RenderNode root) {
   return _paintNode(root, 0.0, 0.0, 0, []);
@@ -591,8 +1168,22 @@ List<DrawOp> _paintSelf(
     final r = w / 2.0;
     return listAppend(ops, DrawCircle(cx: x + r, cy: y + r, radius: r, color: node.fillColor, depth: depth));
   }
-  if (node.kind == 'ElevatedButton') {
-    final bg = listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth));
+  if (node.kind == 'Checkbox') {
+    final bg = listAppend(ops, DrawRect(x: x + 15.0, y: y + 15.0, w: 18.0, h: 18.0, color: node.fillColor, depth: depth));
+    if (node.label == 'checked') {
+      return listAppend(bg, DrawText(text: 'v', x: x + 24.0, y: y + 24.0, fontSize: 14.0, color: node.inkColor, weight: 700, depth: satAdd(depth, 1)));
+    }
+    return bg;
+  }
+  if (node.kind == 'Switch') {
+    final track = listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth));
+    final thumbX = node.label == 'on' ? x + w - 14.0 : x + 14.0;
+    return listAppend(track, DrawCircle(cx: thumbX, cy: y + h / 2.0, radius: 12.0, color: node.inkColor, depth: satAdd(depth, 1)));
+  }
+  if (node.kind == 'ElevatedButton' || node.kind == 'TextButton' || node.kind == 'OutlinedButton' || node.kind == 'Chip' || node.kind == 'SnackBarAction' || node.kind == 'BottomNavigationBarItem') {
+    final bg = node.fillColor != Colors.transparent
+        ? listAppend(ops, DrawRect(x: x, y: y, w: w, h: h, color: node.fillColor, depth: depth))
+        : ops;
     return listAppend(
       bg,
       DrawText(

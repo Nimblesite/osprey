@@ -20,6 +20,14 @@ TestOutcome outcome(Result<String, String> result) {
   };
 }
 
+/// Idiomatic Flutter `testWidgets` runner returning a named `TestOutcome`.
+TestOutcome testWidgets(String description, Result<String, String> Function() body) {
+  return switch (body()) {
+    Success(value: final message) => TestOutcome(passed: true, message: '$description: $message'),
+    Error(message: final message) => TestOutcome(passed: false, message: '$description -> $message'),
+  };
+}
+
 Result<T, String> atIndex<T>(List<T> values, int index) {
   return switch (listGet(values, index)) {
     Success(value: final value) => Success(value: value),
