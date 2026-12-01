@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart';
 sealed class Finder {
   Finder get first => FindFirst(finder: this);
   Finder get last => FindLast(finder: this);
+  Finder at(int index) => FindAtIndex(finder: this, index: index);
 }
 
 class FindText extends Finder {
@@ -92,7 +93,6 @@ class CommonFinders {
       FindAncestor(of: FindText(text: text), matching: FindByKind(kind: widgetType));
   Finder widgetWithIcon(String widgetType, IconData icon) =>
       FindAncestor(of: FindByIcon(icon: icon), matching: FindByKind(kind: widgetType));
-  Finder at(Finder finder, int index) => FindAtIndex(finder: finder, index: index);
 }
 
 /// Top-level `find` instance, matching Flutter's `const CommonFinders find`.
