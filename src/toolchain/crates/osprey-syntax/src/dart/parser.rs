@@ -83,6 +83,20 @@ impl Parser {
         }
     }
 
+    /// Whether the current token is the contextual word `word`.
+    pub(super) fn at_word(&self, word: &str) -> bool {
+        matches!(self.peek(), TokenKind::Ident(name) if name == word)
+    }
+
+    /// Skips an `async` body modifier before `{` or `=>` ([FLAVOR-DART-ASYNC]).
+    pub(super) fn eat_async_modifier(&mut self) {
+        if self.at_word("async")
+            && matches!(self.peek_at(1), Some(TokenKind::LBrace | TokenKind::Arrow))
+        {
+            self.bump();
+        }
+    }
+
     pub(super) fn expect(&mut self, expected: &TokenKind, label: &str) {
         if !self.eat(expected) {
             self.error_here(&format!("expected {label}"));
@@ -612,6 +626,7 @@ impl Parser {
         if self.eat(&TokenKind::Semi) {
             return None;
         }
+        self.eat_async_modifier();
         if self.eat(&TokenKind::Arrow) {
             let expr = self.parse_expr();
             self.expect(&TokenKind::Semi, "`;`");
@@ -737,8 +752,7 @@ impl Parser {
         let pos = self.pos();
         let saved = self.idx;
         if let Some(ty) = self.try_parse_type_before_ident() {
-            if matches!(self.peek(), TokenKind::Ident(_))
-                && self.peek_at(1) == Some(&TokenKind::Eq)
+            if matches!(self.peek(), TokenKind::Ident(_)) && self.peek_at(1) == Some(&TokenKind::Eq)
             {
                 let name = self.expect_ident("variable name");
                 self.bump();

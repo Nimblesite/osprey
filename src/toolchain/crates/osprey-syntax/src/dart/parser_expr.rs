@@ -165,6 +165,13 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> DartExpr {
+        // [FLAVOR-DART-ASYNC] `await e` is `e`: Osprey has no futures, so the
+        // awaited call has already completed. `await` followed by an operator
+        // or terminator stays an ordinary identifier.
+        if self.at_word("await") && self.peek_at(1).is_some_and(starts_operand) {
+            self.bump();
+            return self.parse_unary();
+        }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
                 "!"
@@ -403,6 +410,7 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         if let Some(params) = self.try_parse_lambda_params() {
+            self.eat_async_modifier();
             if self.eat(&TokenKind::Arrow) {
                 let expr = self.parse_expr();
                 return DartExpr::Lambda {
@@ -453,7 +461,9 @@ impl Parser {
         }
         if self.eat(&TokenKind::RParen)
             && self.errors.len() == saved_errs
-            && matches!(self.peek(), TokenKind::Arrow | TokenKind::LBrace)
+            && (matches!(self.peek(), TokenKind::Arrow | TokenKind::LBrace)
+                || (self.at_word("async")
+                    && matches!(self.peek_at(1), Some(TokenKind::Arrow | TokenKind::LBrace))))
         {
             Some(params)
         } else {
@@ -525,4 +535,26 @@ impl Parser {
             _ => DartPattern::Literal(self.parse_expr()),
         }
     }
+}
+
+/// Whether `kind` can begin the operand of a prefix `await` ([FLAVOR-DART-ASYNC]).
+fn starts_operand(kind: &TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Ident(_)
+            | TokenKind::IntLit(_)
+            | TokenKind::FloatLit(_)
+            | TokenKind::StrLit(_)
+            | TokenKind::Interpolated(_)
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::Null
+            | TokenKind::This
+            | TokenKind::Const
+            | TokenKind::New
+            | TokenKind::Switch
+            | TokenKind::LParen
+            | TokenKind::LBracket
+            | TokenKind::Bang
+    )
 }

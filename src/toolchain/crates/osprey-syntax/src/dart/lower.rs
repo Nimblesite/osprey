@@ -117,7 +117,8 @@ impl<'a> Lowerer<'a> {
         }
 
         let in_module = header.module.is_some();
-        let statements = header.module_contribution(statements, |name| !name.starts_with('_'), None);
+        let statements =
+            header.module_contribution(statements, |name| !name.starts_with('_'), None);
         Program {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
@@ -184,9 +185,13 @@ impl<'a> Lowerer<'a> {
                     defaults.push((p.name.clone(), def.clone()));
                 }
             }
-            let _ = self
-                .ctors
-                .insert(class.name.clone(), CtorSig { positional, defaults });
+            let _ = self.ctors.insert(
+                class.name.clone(),
+                CtorSig {
+                    positional,
+                    defaults,
+                },
+            );
         }
     }
 
@@ -526,7 +531,11 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub(super) fn lower_function(&mut self, func: &DartFn, self_type: Option<&str>) -> Option<Stmt> {
+    pub(super) fn lower_function(
+        &mut self,
+        func: &DartFn,
+        self_type: Option<&str>,
+    ) -> Option<Stmt> {
         let body = func.body.as_ref()?;
         let mut parameters = Vec::new();
         if let Some(ty_name) = self_type {
@@ -594,7 +603,7 @@ impl<'a> Lowerer<'a> {
 }
 
 fn dart_type_string(ty: &DartType) -> String {
-    match ty {
+    match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
             if args.is_empty() {
@@ -611,8 +620,19 @@ fn dart_type_string(ty: &DartType) -> String {
     }
 }
 
-fn dart_lower_type(ty: &DartType) -> TypeExpr {
+/// `Future<T>` is `T` ([FLAVOR-DART-ASYNC]): an awaited value is already there.
+fn awaited(ty: &DartType) -> &DartType {
     match ty {
+        DartType::Named { name, args, .. } if name == "Future" => match args.as_slice() {
+            [inner] => awaited(inner),
+            _ => ty,
+        },
+        other => other,
+    }
+}
+
+fn dart_lower_type(ty: &DartType) -> TypeExpr {
+    match awaited(ty) {
         DartType::Named {
             name, args, pos, ..
         } => {
@@ -652,18 +672,16 @@ pub(super) fn enum_variant_name(enum_name: &str, variant: &str) -> String {
 }
 
 fn first_decl_start(file: &DartFile) -> usize {
-    file.decls
-        .first()
-        .map_or(usize::MAX, |d| match d {
-            DartDecl::Enum { start, .. } => *start,
-            DartDecl::Class(c) => c.start,
-            DartDecl::Function(f) => f.start,
-            DartDecl::Var(v) => v.start,
-            DartDecl::Library { .. }
-            | DartDecl::Import { .. }
-            | DartDecl::Export
-            | DartDecl::Typedef { .. } => usize::MAX,
-        })
+    file.decls.first().map_or(usize::MAX, |d| match d {
+        DartDecl::Enum { start, .. } => *start,
+        DartDecl::Class(c) => c.start,
+        DartDecl::Function(f) => f.start,
+        DartDecl::Var(v) => v.start,
+        DartDecl::Library { .. }
+        | DartDecl::Import { .. }
+        | DartDecl::Export
+        | DartDecl::Typedef { .. } => usize::MAX,
+    })
 }
 
 fn superclass_name(class: &DartClass) -> Option<String> {

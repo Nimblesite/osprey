@@ -88,6 +88,68 @@ void main() {
     assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
 }
 
+/// The lowered program's debug form with every source position removed.
+fn unpositioned(program: &osprey_ast::Program) -> String {
+    let text = format!("{program:?}");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find("Position {") {
+        out.push_str(&rest[..start]);
+        rest = rest[start..]
+            .find('}')
+            .map_or("", |end| &rest[start + end + 1..]);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// [FLAVOR-DART-ASYNC] `async` bodies, `await` operands and `Future<T>` return
+/// types lower exactly as their synchronous spelling: Osprey has no futures, so
+/// every awaited call already completed. Each async source pads its synchronous
+/// twin, so the two lowered programs must be identical apart from positions.
+#[test]
+fn dart_async_await_and_future_lower_as_synchronous_code() {
+    let pairs = [
+        (
+            "int g() => 1;\nFuture<int> f() async { final x = await g(); return x; }\nvoid main() { print(f()); }",
+            "int g() => 1;\n       int  f()       { final x =       g(); return x; }\nvoid main() { print(f()); }",
+        ),
+        (
+            "int g() => 1;\nint run(int Function(int) cb) => cb(2);\nvoid main() { print(run((int t) async { await g(); return t; })); }",
+            "int g() => 1;\nint run(int Function(int) cb) => cb(2);\nvoid main() { print(run((int t)       {       g(); return t; })); }",
+        ),
+        (
+            "int g() => 1;\nFuture<void> f() async => await g();\nvoid main() { f(); }",
+            "int g() => 1;\n       void  f()       =>       g();\nvoid main() { f(); }",
+        ),
+        (
+            "int g(int a) => a;\nvoid main() { final y = await g(await g(3)); print(y); }",
+            "int g(int a) => a;\nvoid main() { final y =       g(      g(3)); print(y); }",
+        ),
+    ];
+    for (async_src, sync_src) in pairs {
+        let (with_async, without) = (parse(async_src), parse(sync_src));
+        assert!(
+            with_async.errors.is_empty(),
+            "{async_src}: {:?}",
+            with_async.errors
+        );
+        assert!(
+            without.errors.is_empty(),
+            "{sync_src}: {:?}",
+            without.errors
+        );
+        assert_eq!(
+            unpositioned(&with_async.program),
+            unpositioned(&without.program),
+            "{async_src}"
+        );
+    }
+    // `await` and `async` stay ordinary identifiers where they name a value.
+    let names = parse("int await = 1;\nint async = 2;\nvoid main() { print(await + async); }");
+    assert!(names.errors.is_empty(), "{:?}", names.errors);
+}
+
 #[test]
 fn dart_rejects_unterminated_string_and_deep_nesting() {
     let bad = parse("void main() { final s = 'unterminated; }");

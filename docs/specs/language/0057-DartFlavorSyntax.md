@@ -59,6 +59,16 @@ Dart's immutable data modeling maps directly onto Osprey's closed records, algeb
 - `final`, `const`, `var`, and typed local declarations lower to `Stmt::Let`.
 - Simple local rebinding (`x = v;`, `x += v;`, `x++;`, `x--;`) lowers to immutable shadowing `Stmt::Let`, matching [FLAVOR-TS-FUNCTIONS].
 
+## Asynchronous spelling — [FLAVOR-DART-ASYNC]
+
+Osprey has no futures, so Dart's asynchronous spelling is accepted and lowers to the synchronous program it denotes: every awaited call has already completed when it returns.
+
+- An `async` modifier before a `{` or `=>` body of a function, method or lambda is dropped.
+- `await e` lowers to `e`. `await` and `async` remain ordinary identifiers where they name a value (`await + 1`).
+- `Future<T>` lowers to `T`.
+
+This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (WidgetTester tester) async { await tester.pumpWidget(…); })` text ([FLAVOR-DART-FLUTTER-TEST]).
+
 ## Control flow and pattern matching — [FLAVOR-DART-CONTROL]
 
 - `if (cond) { ... } else { ... }` and `cond ? a : b` lower to `Expr::Match` on `bool`.
