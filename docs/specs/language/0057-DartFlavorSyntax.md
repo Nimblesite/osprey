@@ -38,7 +38,7 @@ An expression arm can bind the selector with `var name` or `final name` and limi
 
 ### String exceptions — [FLAVOR-DART-STRING-THROW]
 
-`throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. When the source file defines `main`, the entry handler reports the uncaught string and ends execution. Object exceptions, catch clauses and a shared handler across Dart libraries remain open.
+`throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.
 
 ## Types — [FLAVOR-DART-TYPES]
 

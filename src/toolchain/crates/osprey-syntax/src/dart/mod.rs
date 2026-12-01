@@ -57,7 +57,7 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
         .collect();
     let index = hierarchy::ProjectIndex::build(&valid_files);
-    parsed_files
+    let mut lowered: Vec<_> = parsed_files
         .into_iter()
         .zip(pre_errors)
         .zip(sources)
@@ -77,7 +77,9 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
                 flavor: Flavor::Dart,
             },
         })
-        .collect()
+        .collect();
+    nullable::install_library_error_handlers(&mut lowered, sources);
+    lowered
 }
 
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {

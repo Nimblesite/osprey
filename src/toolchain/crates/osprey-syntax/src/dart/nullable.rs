@@ -2,7 +2,11 @@
 //! `null` is the error case, a present value is `Success`, so a plain `T`
 //! already satisfies `T?` at every value site.
 use super::ast::DartExpr;
-use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, Stmt};
+use super::library::DartLibrary;
+use crate::Parsed;
+use osprey_ast::{
+    Expr, FieldAssignment, HandlerArm, InterpolatedPart, MatchArm, Pattern, Position, Stage, Stmt,
+};
 
 /// `null`: the absent case of `Result<T, Unit>`.
 pub(super) fn null_expr() -> Expr {
@@ -116,6 +120,9 @@ const DART_MAIN: &str = "__dartMain";
 /// Dart's message for `e!` on `null`.
 const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
 
+/// Synthetic handler sites, above the range used by Dart state effects.
+const ERROR_HANDLER_COLUMN: u32 = 200_000;
+
 /// Raise a `DartError` with `message` via [`NULL_CHECK_FN`].
 pub(super) fn raise_error(message: &str) -> Expr {
     raise_string(Expr::Str(message.to_owned()))
@@ -172,11 +179,7 @@ pub(super) fn install_null_check(statements: &mut Vec<Stmt>) {
         }
     }
     let main = if has_main {
-        format!(
-            "fn main() = {{\n    handle DartError {{\n        \
-             raise message => print(\"Unhandled exception:\\n${{message}}\")\n    }}\n    \
-             {DART_MAIN}()\n}}\n"
-        )
+        format!("fn main() = {DART_MAIN}()\n")
     } else {
         String::new()
     };
@@ -185,6 +188,115 @@ pub(super) fn install_null_check(statements: &mut Vec<Stmt>) {
          fn {NULL_CHECK_FN}<T>(message: string) -> T !DartError = {{\n    \
          perform DartError.raise(message)\n    {NULL_CHECK_FN}(message)\n}}\n{main}"
     );
-    let declarations = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    let mut declarations = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    install_entry_handlers(
+        &mut declarations.program.statements,
+        ["DartError".to_owned()],
+        ERROR_HANDLER_COLUMN,
+    );
     let _ = statements.splice(0..0, declarations.program.statements);
+}
+
+/// Catch effects of separately lowered Dart libraries at the configured Dart entry.
+pub(super) fn install_library_error_handlers(
+    outputs: &mut [Parsed],
+    sources: &[(&str, Option<DartLibrary<'_>>)],
+) {
+    let Some(entry) = sources
+        .iter()
+        .position(|(_, lib)| lib.is_some_and(|lib| lib.entry == Some(true)))
+    else {
+        return;
+    };
+    let effects: Vec<_> = outputs
+        .iter()
+        .zip(sources)
+        .enumerate()
+        .filter(|(index, _)| *index != entry)
+        .filter_map(|(_, (output, (_, library)))| library_error(output, (*library)?))
+        .collect();
+    if effects.is_empty() {
+        return;
+    }
+    let Some((_, Some(library))) = sources.get(entry) else {
+        return;
+    };
+    if let Some(output) = outputs.get_mut(entry) {
+        let namespace = library.namespace();
+        for stmt in &mut output.program.statements {
+            if let Stmt::Namespace { name, body, .. } = stmt {
+                if name.label() == namespace {
+                    install_entry_handlers(body, effects, ERROR_HANDLER_COLUMN + 1);
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn library_error(output: &Parsed, library: DartLibrary<'_>) -> Option<String> {
+    let namespace = library.namespace();
+    for stmt in &output.program.statements {
+        if let Stmt::Namespace { name, body, .. } = stmt {
+            if name.label() == namespace && body.iter().any(has_library_error) {
+                return Some(format!("{namespace}::Library::DartError"));
+            }
+        }
+    }
+    None
+}
+
+fn has_library_error(stmt: &Stmt) -> bool {
+    let Stmt::Module { path, body, .. } = stmt else {
+        return false;
+    };
+    path.segments == ["Library"]
+        && body.iter().any(|item| {
+            matches!(item.declaration.as_ref(), Stmt::Effect { name, .. } if name == "DartError")
+        })
+}
+
+fn install_entry_handlers(
+    statements: &mut [Stmt],
+    effects: impl IntoIterator<Item = String>,
+    first_column: u32,
+) {
+    for stmt in statements {
+        if let Stmt::Function { name, body, .. } = stmt {
+            if name == "main" {
+                *body = effects
+                    .into_iter()
+                    .zip(first_column..)
+                    .fold(body.clone(), |inner, (effect, column)| {
+                        uncaught_handler(inner, effect, column)
+                    });
+                return;
+            }
+        }
+    }
+}
+
+fn uncaught_handler(body: Expr, effect: String, column: u32) -> Expr {
+    let parameter = "message".to_owned();
+    Expr::Handler {
+        stage: Stage::Dynamic,
+        effect,
+        arms: vec![HandlerArm {
+            operation: "raise".to_owned(),
+            params: vec![parameter.clone()],
+            body: Expr::Call {
+                function: Box::new(Expr::Identifier("print".to_owned())),
+                arguments: vec![Expr::InterpolatedStr(vec![
+                    InterpolatedPart::Text("Unhandled exception:\n".to_owned()),
+                    InterpolatedPart::Expr(Expr::Identifier(parameter)),
+                ])],
+                named_arguments: Vec::new(),
+            },
+            position: None,
+        }],
+        return_clause: None,
+        finally: None,
+        body: Box::new(body),
+        position: Some(Position { line: 1, column }),
+    }
 }

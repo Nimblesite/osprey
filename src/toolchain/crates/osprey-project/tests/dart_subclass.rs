@@ -346,3 +346,20 @@ void main() {
 "),
     ])
 }
+
+#[test]
+fn dart_entry_handles_throws_in_other_libraries() -> Result<(), String> {
+    load_and_check("dart_shared_error", &[
+        ("osprey.toml", r#"[project]
+name = "dart_shared_error"
+source_roots = ["lib"]
+dart_sources = ["lib/helper.dart", "lib/nested.dart"]
+entry = "lib/main.dart"
+[modules]
+allow_wildcard_imports = true
+"#),
+        ("lib/helper.dart", "import 'nested.dart';\nint guarded(bool missing) => missing ? failWith('missing') : 7;"),
+        ("lib/nested.dart", "int failWith(String message) => throw message;"),
+        ("lib/main.dart", "import 'helper.dart';\nvoid main() { print(guarded(false)); final _ = guarded(true); print('unreachable'); }"),
+    ])
+}
