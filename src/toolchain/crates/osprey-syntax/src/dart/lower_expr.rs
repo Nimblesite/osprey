@@ -95,20 +95,7 @@ impl Lowerer<'_> {
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
             DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
             DartStmt::Var(var) => {
-                let value = var
-                    .init
-                    .as_ref()
-                    .map(|init| self.lower_typed_value(init, var.ty.as_ref()));
-                let _ = self.bindings.insert(var.name.clone(), var.ty.clone());
-                let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value?);
-                out_stmts.push(Stmt::Let {
-                    name: var.name.clone(),
-                    mutable: false,
-                    ty,
-                    value,
-                    doc: None,
-                    position: Some(var.pos),
-                });
+                self.lower_local(var, out_stmts);
                 None
             }
             DartStmt::Assign {
@@ -306,12 +293,7 @@ impl Lowerer<'_> {
                 arms,
                 pos,
             } => self.lower_switch_expr(scrutinee, arms, *pos),
-            DartExpr::Cascade {
-                target,
-                method,
-                args,
-                pos,
-            } => self.lower_cascade(target, method, args, *pos),
+            DartExpr::Cascade { pos, .. } => self.lower_cascade(expr, *pos),
         }
     }
 
@@ -322,7 +304,7 @@ impl Lowerer<'_> {
         nullable::null_aware(target, binder, self.lower_expr(rest))
     }
 
-    fn narrow_sealed_var(
+    pub(super) fn narrow_sealed_var(
         &mut self,
         declared: Option<&super::ast::DartType>,
         value: Expr,

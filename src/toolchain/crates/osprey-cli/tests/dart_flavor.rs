@@ -355,3 +355,44 @@ void main() {
         "moving\nstill\nother-forward\nselected-forward\n",
     );
 }
+
+/// [FLAVOR-DART-CASCADE-ASSIGN]
+#[test]
+fn dart_cascade_assignments_call_setters_and_keep_the_receiver() {
+    assert_flavored_output(
+        "dart_cascade_setter",
+        "dart",
+        r"
+class Sink {
+  final String name;
+  Sink(this.name);
+  set value(int input) { print('$name=$input'); }
+  String get observed {
+    print('read=$name');
+    return name;
+  }
+  void done() { print('done=$name'); }
+}
+
+Sink receiver() {
+  print('receiver');
+  return Sink('original');
+}
+
+int amount(int input) {
+  print('rhs=$input');
+  return input;
+}
+
+void main() {
+  final sink = receiver()
+    ..value = true ? amount(2) : amount(99)
+    ..value = amount(3)
+    ..observed
+    ..done();
+  print(sink.name);
+}
+",
+        "receiver\nrhs=2\noriginal=2\nrhs=3\noriginal=3\nread=original\ndone=original\noriginal\n",
+    );
+}

@@ -8,16 +8,24 @@ use super::token::{StrPart, TokenKind};
 
 impl Parser {
     pub(super) fn parse_expr(&mut self) -> DartExpr {
+        self.parse_assignment(true)
+    }
+
+    fn parse_assignment(&mut self, cascades: bool) -> DartExpr {
         if !self.enter() {
             return DartExpr::Int(0);
         }
-        let target = self.parse_cascade();
+        let target = if cascades {
+            self.parse_cascade()
+        } else {
+            self.parse_ternary(false)
+        };
         let pos = self.pos();
         let expr = match self.assignment_op() {
             Some(op) => DartExpr::Assign {
                 target: Box::new(target),
                 op: (!op.is_empty()).then(|| op.to_owned()),
-                value: Box::new(self.parse_expr()),
+                value: Box::new(self.parse_assignment(cascades)),
                 pos,
             },
             None => target,
@@ -27,31 +35,34 @@ impl Parser {
     }
 
     fn parse_cascade(&mut self) -> DartExpr {
-        let mut expr = self.parse_ternary();
+        use super::ast::DartCascadeStep;
+        let mut expr = self.parse_ternary(true);
         while self.eat(&TokenKind::DotDot) {
             let pos = self.pos();
-            let method = self.expect_ident("cascade member name");
-            let args = if self.peek() == &TokenKind::LParen {
-                self.parse_call_args()
+            let member = self.expect_ident("cascade member name");
+            let step = if self.peek() == &TokenKind::LParen {
+                DartCascadeStep::Call(self.parse_call_args())
+            } else if self.eat(&TokenKind::Eq) {
+                DartCascadeStep::Set(Box::new(self.parse_assignment(false)))
             } else {
-                Vec::new()
+                DartCascadeStep::Read
             };
             expr = DartExpr::Cascade {
                 target: Box::new(expr),
-                method,
-                args,
+                member,
+                step,
                 pos,
             };
         }
         expr
     }
 
-    fn parse_ternary(&mut self) -> DartExpr {
+    fn parse_ternary(&mut self, cascades: bool) -> DartExpr {
         let cond = self.parse_null_coalesce();
         if self.eat(&TokenKind::Question) {
-            let then_expr = self.parse_expr();
+            let then_expr = self.parse_assignment(cascades);
             self.expect(&TokenKind::Colon, "`:`");
-            let else_expr = self.parse_expr();
+            let else_expr = self.parse_assignment(cascades);
             return DartExpr::Ternary {
                 cond: Box::new(cond),
                 then_expr: Box::new(then_expr),

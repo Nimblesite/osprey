@@ -58,6 +58,10 @@ Dart switch alternatives separated by `||` lower to Osprey's existing or-pattern
 
 A dot-prefixed enum constant in a typed local declaration uses that declaration's enum type. A dot-prefixed switch pattern uses the declared enum type of the scrutinee when the scrutinee is a local, a parameter, or an instance field. Each member must exist on that enum. Other shorthand contexts and constructor shorthands remain open. [Dart dot shorthands](https://dart.dev/language/dot-shorthands)
 
+### Setter cascades in local declarations — [FLAVOR-DART-CASCADE-ASSIGN]
+
+A local initializer such as `final value = receiver()..property = rhs();` evaluates the receiver once, keeps it in the local binding, and executes each cascade step in source order. A setter step evaluates its right-hand side once and calls the declared setter. Reads and method calls in the chain use the same receiver. Setter cascades in other expression positions and writes to fields without a declared setter still produce diagnostics. [Dart cascade notation](https://dart.dev/language/operators#cascade-notation)
+
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 
 An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.

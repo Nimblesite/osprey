@@ -334,8 +334,8 @@ pub(super) enum DartExpr {
     },
     Cascade {
         target: Box<DartExpr>,
-        method: String,
-        args: Vec<DartArg>,
+        member: String,
+        step: DartCascadeStep,
         pos: Position,
     },
     /// `target = value` or `target op= value` used as an expression; `++x`
@@ -346,6 +346,13 @@ pub(super) enum DartExpr {
         value: Box<DartExpr>,
         pos: Position,
     },
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum DartCascadeStep {
+    Read,
+    Call(Vec<DartArg>),
+    Set(Box<DartExpr>),
 }
 
 #[derive(Debug, Clone)]
