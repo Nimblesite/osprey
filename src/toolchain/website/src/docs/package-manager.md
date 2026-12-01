@@ -12,4 +12,4 @@ Add a package from the command line or with **Osprey: Manage Packages** in VS Co
 
 {% videoPlayer "package-manager", true %}
 
-API reference for a package in this repository: [`@osprey/json`](/docs/packages/json/).
+Source: [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages). API reference for a package in this repository: [`@osprey/json`](/docs/packages/json/).

@@ -57,10 +57,10 @@ test.describe("documentation sub-page navigation", () => {
 
   // Osprey Native, Osprey Packages and Perception live in their own repositories ([REPO-SPLIT]): each
   // keeps one short page here that points to its own website and plays one or two of its films.
-  for (const [url, section, name, site, gone, films] of [
-    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://ospreynative.dev/", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native"]],
-    ["/docs/perception/", "Built with Osprey", "Perception", "https://perceptionsynth.studio/", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
-    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://packages.ospreylang.dev/", ["/docs/packages-in-vscode/"], ["package-manager"]],
+  for (const [url, section, name, site, repo, gone, films] of [
+    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://ospreynative.dev/", "https://github.com/Nimblesite/osprey-native", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native", "chromecast-from-mac"]],
+    ["/docs/perception/", "Built with Osprey", "Perception", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
+    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://packages.ospreylang.dev/", "https://github.com/Nimblesite/osprey-packages", ["/docs/packages-in-vscode/"], ["package-manager"]],
   ]) {
     test(`${name} is one page that points to its own website and plays its own films`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -69,6 +69,7 @@ test.describe("documentation sub-page navigation", () => {
       await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
       await expect(page.locator("h1")).toContainText(name);
       await expect(page.locator(`.prose a[href="${site}"]`).first()).toBeVisible();
+      await expect(page.locator(`.prose a[href="${repo}"]`).first()).toBeVisible();
       await expect(page.locator(".prose h2")).toHaveCount(0);
       // Each product's films come from its own repository; this page embeds them without watch-page markup.
       await expect(page.locator(".prose figure.video")).toHaveCount(films.length);
