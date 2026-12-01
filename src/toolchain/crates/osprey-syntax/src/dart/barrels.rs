@@ -79,7 +79,7 @@ impl Barrels {
         root: &Module,
         shown: &[String],
     ) -> Option<Vec<(Module, ImportSelection)>> {
-        self.declarations.get(root)?;
+        let _ = self.declarations.get(root)?;
         let mut found = BTreeMap::<Module, Option<Names>>::new();
         let filter = Filter {
             visible: (!shown.is_empty()).then(|| shown.iter().cloned().collect()),
