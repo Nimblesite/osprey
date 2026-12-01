@@ -190,6 +190,27 @@ class SizedBox extends Widget {
   final double? height;
   final Widget? child;
   const SizedBox({this.width, this.height, this.child});
+  factory SizedBox.expand({Widget? child}) =>
+      SizedBox(width: 1000000.0, height: 1000000.0, child: child);
+  factory SizedBox.shrink({Widget? child}) => SizedBox(width: 0.0, height: 0.0, child: child);
+  factory SizedBox.fromSize({Size? size, Widget? child}) =>
+      SizedBox(width: size?.width, height: size?.height, child: child);
+}
+
+/// A widget that draws a box representing where other widgets will one day be added.
+class Placeholder extends Widget {
+  final int color;
+  final double strokeWidth;
+  final double fallbackWidth;
+  final double fallbackHeight;
+  final Widget? child;
+  const Placeholder({
+    this.color = 0xFF455A64,
+    this.strokeWidth = 2.0,
+    this.fallbackWidth = 400.0,
+    this.fallbackHeight = 400.0,
+    this.child,
+  });
 }
 
 /// Imposes additional `BoxConstraints` on its child.
@@ -382,6 +403,39 @@ class Divider extends Widget {
   final BorderRadius? radius;
   const Divider({
     this.height,
+    this.thickness,
+    this.indent,
+    this.endIndent,
+    this.color,
+    this.radius,
+  });
+
+  /// Creates a `BorderSide` for a divider, matching Flutter's `Divider.createBorderSide`.
+  static BorderSide createBorderSide(BuildContext? context, {int? color, double? width}) {
+    final fallbackColor = switch (context) {
+      Success(value: final c) => c.theme.colorScheme.outlineVariant,
+      Error(message: _) => Colors.black,
+    };
+    final effectiveColor = color ?? fallbackColor;
+    final effectiveWidth = width ??
+        switch (context) {
+          Success(value: final c) => c.theme.useMaterial3 ? 1.0 : 0.0,
+          Error(message: _) => 0.0,
+        };
+    return BorderSide(color: effectiveColor, width: effectiveWidth);
+  }
+}
+
+/// A thin vertical line with padding on either side, matching Flutter's `VerticalDivider`.
+class VerticalDivider extends Widget {
+  final double? width;
+  final double? thickness;
+  final double? indent;
+  final double? endIndent;
+  final int? color;
+  final BorderRadius? radius;
+  const VerticalDivider({
+    this.width,
     this.thickness,
     this.indent,
     this.endIndent,

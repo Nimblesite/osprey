@@ -29,6 +29,7 @@ class Colors {
 
 /// A 2D floating-point offset `(dx, dy)`.
 class Offset {
+  static const Offset zero = Offset(0.0, 0.0);
   final double dx;
   final double dy;
   const Offset(this.dx, this.dy);
@@ -42,6 +43,7 @@ Offset offsetZero() => Offset(dx: 0.0, dy: 0.0);
 
 /// A 2D floating-point size `(width, height)`.
 class Size {
+  static const Size zero = Size(0.0, 0.0);
   final double width;
   final double height;
   const Size(this.width, this.height);
@@ -59,6 +61,7 @@ class EdgeInsets {
   final double top;
   final double right;
   final double bottom;
+  static const EdgeInsets zero = EdgeInsets(0.0, 0.0, 0.0, 0.0);
   const EdgeInsets(this.left, this.top, this.right, this.bottom);
   factory EdgeInsets.fromLTRB(double left, double top, double right, double bottom) =>
       EdgeInsets(left: left, top: top, right: right, bottom: bottom);
@@ -243,6 +246,15 @@ class BoxDecoration {
 class Alignment {
   final double x;
   final double y;
+  static const Alignment topLeft = Alignment(-1.0, -1.0);
+  static const Alignment topCenter = Alignment(0.0, -1.0);
+  static const Alignment topRight = Alignment(1.0, -1.0);
+  static const Alignment centerLeft = Alignment(-1.0, 0.0);
+  static const Alignment center = Alignment(0.0, 0.0);
+  static const Alignment centerRight = Alignment(1.0, 0.0);
+  static const Alignment bottomLeft = Alignment(-1.0, 1.0);
+  static const Alignment bottomCenter = Alignment(0.0, 1.0);
+  static const Alignment bottomRight = Alignment(1.0, 1.0);
   const Alignment(this.x, this.y);
 }
 

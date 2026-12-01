@@ -11,6 +11,8 @@ import 'widgets.dart';
 /// matching Flutter's `Element.widget` model for `flutter_test` finders.
 
 /// Canvas draw operations (`dart:ui` `Canvas` primitives).
+const String _kindDecoratedBox = 'DecoratedBox';
+
 sealed class DrawOp {}
 
 class DrawRect extends DrawOp {
@@ -328,6 +330,7 @@ RenderNode _layoutDivider(
   double? indent,
   double? endIndent,
   int? color,
+  BorderRadius? radius,
   BuildContext ctx,
   BoxConstraints constraints,
 ) {
@@ -335,25 +338,88 @@ RenderNode _layoutDivider(
   final t = thickness ?? (ctx.theme.useMaterial3 ? 1.0 : 0.0);
   final start = indent ?? 0.0;
   final end = endIndent ?? 0.0;
-  final width = constraints.maxWidth;
-  final lineW = width - start - end;
+  final boxSize = constrainSize(constraints, Size(width: constraints.maxWidth, height: h));
+  final lineW = boxSize.width - start - end;
   final lineColor = color ?? ctx.theme.colorScheme.outlineVariant;
-  final dec = BoxDecoration(border: Border(bottom: BorderSide(color: lineColor, width: t)));
+  final dec = BoxDecoration(
+    border: Border(bottom: BorderSide(color: lineColor, width: t)),
+    borderRadius: radius,
+  );
   final line = RenderNode(
     widget: DecoratedBox(decoration: dec),
-    kind: 'DecoratedBox',
-    offset: Offset(dx: start, dy: (h - t) * 0.5),
+    kind: _kindDecoratedBox,
+    offset: Offset(dx: start, dy: (boxSize.height - t) * 0.5),
     size: Size(width: lineW < 0.0 ? 0.0 : lineW, height: t),
     color: lineColor,
     thickness: t,
   );
+  final container = RenderNode(
+    widget: Container(
+      height: t,
+      margin: EdgeInsets(left: start, top: 0.0, right: end, bottom: 0.0),
+      decoration: dec,
+    ),
+    kind: 'Container',
+    size: boxSize,
+    children: [line],
+  );
   return RenderNode(
     widget: w,
     kind: 'Divider',
-    size: constrainSize(constraints, Size(width: width, height: h)),
+    size: boxSize,
     color: lineColor,
     thickness: t,
+    children: [container],
+  );
+}
+
+RenderNode _layoutVerticalDivider(
+  Widget w,
+  double? width,
+  double? thickness,
+  double? indent,
+  double? endIndent,
+  int? color,
+  BorderRadius? radius,
+  BuildContext ctx,
+  BoxConstraints constraints,
+) {
+  final divW = width ?? 16.0;
+  final t = thickness ?? (ctx.theme.useMaterial3 ? 1.0 : 0.0);
+  final start = indent ?? 0.0;
+  final end = endIndent ?? 0.0;
+  final boxSize = constrainSize(constraints, Size(width: divW, height: constraints.maxHeight));
+  final lineH = boxSize.height - start - end;
+  final lineColor = color ?? ctx.theme.colorScheme.outlineVariant;
+  final dec = BoxDecoration(
+    border: Border(left: BorderSide(color: lineColor, width: t)),
+    borderRadius: radius,
+  );
+  final line = RenderNode(
+    widget: DecoratedBox(decoration: dec),
+    kind: _kindDecoratedBox,
+    offset: Offset(dx: (boxSize.width - t) * 0.5, dy: start),
+    size: Size(width: t, height: lineH < 0.0 ? 0.0 : lineH),
+    color: lineColor,
+    thickness: t,
+  );
+  final container = RenderNode(
+    widget: Container(
+      width: t,
+      margin: EdgeInsets(left: 0.0, top: start, right: 0.0, bottom: end),
+      decoration: dec,
+    ),
+    kind: 'Container',
+    size: boxSize,
     children: [line],
+  );
+  return RenderNode(
+    widget: w,
+    kind: 'VerticalDivider',
+    size: boxSize,
+    color: lineColor,
+    thickness: t,
+    children: [container],
   );
 }
 
@@ -420,11 +486,17 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     Align(alignment: _, child: final ch) => _layoutCenter(widget, 'Align', ch, ctx, constraints),
     Padding(padding: final p, child: final ch) => _layoutPadding(widget, p, ch, ctx, constraints),
     SizedBox(width: final w, height: final h, child: final ch) => _layoutSizedBox(widget, w, h, ch, ctx, constraints),
+    Placeholder(color: final c, strokeWidth: _, fallbackWidth: final fw, fallbackHeight: final fh, child: _) => RenderNode(
+      widget: widget,
+      kind: 'Placeholder',
+      size: constrainSize(constraints, Size(width: fw, height: fh)),
+      color: c,
+    ),
     ConstrainedBox(constraints: final c, child: final ch) => _wrapChild(widget, 'ConstrainedBox', _layoutOptional(ch, ctx, c)),
     Expanded(flex: _, child: final ch) => _wrapChild(widget, 'Expanded', layoutWidget(ch, ctx, constraints)),
     Container(color: final c, padding: final p, margin: _, width: final w, height: final h, decoration: final d, alignment: _, child: final ch) =>
       _layoutContainer(widget, 'Container', c, p, w, h, d, ch, ctx, constraints),
-    DecoratedBox(decoration: final d, child: final ch) => _layoutContainer(widget, 'DecoratedBox', d.color, null, null, null, d, ch, ctx, constraints),
+    DecoratedBox(decoration: final d, child: final ch) => _layoutContainer(widget, _kindDecoratedBox, d.color, null, null, null, d, ch, ctx, constraints),
     Directionality(textDirection: _, child: final ch) => _wrapChild(widget, 'Directionality', layoutWidget(ch, ctx, constraints)),
     SafeArea(child: final ch) => _wrapChild(widget, 'SafeArea', layoutWidget(ch, ctx, constraints)),
     SingleChildScrollView(child: final ch) => _wrapChild(widget, 'SingleChildScrollView', _layoutOptional(ch, ctx, constraints)),
@@ -433,8 +505,10 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     ListView(children: final cs) => _layoutFlex(widget, 'ListView', cs, true, ctx, constraints),
     Card(color: final c, shadowColor: _, surfaceTintColor: _, elevation: final e, shape: _, margin: final m, clipBehavior: _, variant: final v, child: final ch) =>
       _layoutCard(widget, c, e, m, v, ch, ctx, constraints),
-    Divider(height: final h, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: _) =>
-      _layoutDivider(widget, h, t, ind, end, c, ctx, constraints),
+    Divider(height: final h, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: final r) =>
+      _layoutDivider(widget, h, t, ind, end, c, r, ctx, constraints),
+    VerticalDivider(width: final w, thickness: final t, indent: final ind, endIndent: final end, color: final c, radius: final r) =>
+      _layoutVerticalDivider(widget, w, t, ind, end, c, r, ctx, constraints),
     ElevatedButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'ElevatedButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
     TextButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'TextButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
     FilledButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'FilledButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
