@@ -356,7 +356,7 @@ impl<'a> Lowerer<'a> {
         if alias.is_none() && show.is_empty() {
             if let Some(project) = self.project {
                 for ((exp_ns, exp_mod), selection) in
-                    project.exports.reexports((namespace, mod_name))
+                    project.exports.reexports(&(namespace, mod_name))
                 {
                     out.push(Stmt::Import(ImportDecl {
                         target: ImportTarget {

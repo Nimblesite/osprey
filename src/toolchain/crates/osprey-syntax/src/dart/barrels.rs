@@ -74,7 +74,7 @@ impl Barrels {
             .push((target, combinators.to_vec()));
     }
 
-    pub(super) fn reexports(&self, root: Module) -> Vec<(Module, ImportSelection)> {
+    pub(super) fn reexports(&self, root: &Module) -> Vec<(Module, ImportSelection)> {
         let mut found = BTreeMap::<Module, Option<Names>>::new();
         let mut pending = vec![(root.clone(), Filter::default())];
         let mut seen = BTreeSet::new();
@@ -82,7 +82,7 @@ impl Barrels {
             if !seen.insert((module.clone(), filter.clone())) {
                 continue;
             }
-            if module != root {
+            if &module != root {
                 let selection = filter.select(self.declarations.get(&module));
                 merge_selection(
                     found
@@ -92,7 +92,7 @@ impl Barrels {
                 );
             }
             for (target, combinators) in self.edges.get(&module).into_iter().flatten() {
-                if *target != root {
+                if target != root {
                     pending.push((target.clone(), filter.extend(combinators)));
                 }
             }
