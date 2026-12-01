@@ -34,3 +34,7 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 - [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Result::Error`)
 - [x] Compile and run the Flutter E2E suite under both GC and ARC via `osprey`
 - [x] Run `cargo clippy --workspace --all-targets` and `cargo test` for touched crates; commit cleanly after each step
+
+## Headless iOS Simulator Runs (CI & Automated E2E Note)
+
+`xcrun simctl boot` + `simctl install` + `simctl launch` + `simctl io <udid> screenshot` run the full ARM64 iOS Simulator (`OspreyViewHostIOS` + Dart-flavor Flutter app) completely **headless** with no GUI (`DeviceHub.app` / `Simulator.app`) required. Pass `OSPREY_IOS_HEADLESS=1 make flutter-ios` to skip opening the simulator GUI — ideal for automated visual-regression goldens and headless CI/E2E runs on macOS runners.

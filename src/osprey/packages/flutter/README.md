@@ -14,3 +14,8 @@ Modeled on Flutter's layered architecture and `@osprey/native`'s host-independen
 | `src/rendering.dart` | Rendering | `RenderNode`, box layout engine (`layoutWidget`), control binding table, structured frame tree |
 | `src/material.dart` | Material | `FlutterApp`, `runApp`, `tapControl`, Material app/scaffold/FAB helpers |
 | `tests/main.dart` | E2E Suite | Basic Flutter counter app mounted, laid out, tapped, and verified end to end |
+
+## Running on iOS Simulator (GUI & Headless)
+
+- **GUI (opens Xcode 27 `DeviceHub.app` / `Simulator.app`):** `make flutter-ios`
+- **Headless (no GUI window, suitable for automated E2E & screenshot goldens):** `OSPREY_IOS_HEADLESS=1 make flutter-ios`, then capture frames with `xcrun simctl io <udid> screenshot <out.png>`.
