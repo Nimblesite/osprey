@@ -94,11 +94,11 @@ impl ProjectIndex {
         index.collect_enums(files);
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
-        index.collect_sealed_variants(files);
         index.collect_getters_and_statics();
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
+        index.collect_sealed_variants(files);
         index.mutable_classes = super::mutable_store::collect_mutable_classes(
             files,
             &index.classes,
@@ -292,8 +292,11 @@ impl ProjectIndex {
             for decl in &file.decls {
                 if let DartDecl::Class(sub) = decl {
                     let base = superclass_name(sub);
-                    if let Some(sealed) = base.as_ref().filter(|b| sealed.contains(*b)) {
-                        let _ = self.sealed_parents.insert(sub.name.clone(), sealed.clone());
+                    if let Some(parent) = base
+                        .as_ref()
+                        .filter(|b| sealed.contains(*b) || (bases.contains(*b) && !self.vtable_bases.contains_key(*b)))
+                    {
+                        let _ = self.sealed_parents.insert(sub.name.clone(), parent.clone());
                     }
                     if base.is_some_and(|b| bases.contains(&b)) {
                         let fields: Vec<String> = sub
@@ -520,10 +523,8 @@ impl ProjectIndex {
         for (cls, instance) in chain {
             for field in cls.fields.iter().filter(|f| !f.is_static) {
                 if !out.iter().any(|existing| existing.name == field.name) {
-                    out.push(super::generic_hierarchy::specialize_field(
-                        field.clone(),
-                        cls,
-                        &instance,
+                    out.push(self.sealed_widened_field(
+                        super::generic_hierarchy::specialize_field(field.clone(), cls, &instance),
                     ));
                 }
             }
@@ -538,8 +539,9 @@ impl ProjectIndex {
         let mut out: Vec<DartFn> = Vec::new();
         for (cls, instance) in chain {
             for method in cls.methods.iter().filter(|m| !m.is_static) {
-                let method =
-                    super::generic_hierarchy::specialize_method(method.clone(), cls, &instance);
+                let method = self.sealed_widened_method(
+                    super::generic_hierarchy::specialize_method(method.clone(), cls, &instance),
+                );
                 if let Some(slot) = out.iter_mut().find(|m| m.name == method.name) {
                     *slot = method;
                 } else {
