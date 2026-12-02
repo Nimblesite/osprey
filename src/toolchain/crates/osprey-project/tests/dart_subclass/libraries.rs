@@ -539,3 +539,42 @@ void main() {
         ],
     )
 }
+
+#[test]
+fn dart_implicit_default_constructor_initializes_declared_field_defaults() -> Result<(), String> {
+    load_and_check(
+        "dart_implicit_default_ctor",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "bag"
+source_roots = ["."]
+entry = "lib/main.dart"
+dart_sources = ["lib/bag.dart", "lib/main.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/bag.dart",
+                r"
+class Bag {
+  final List<int> items = [];
+  final String label = 'empty';
+}
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'bag.dart';
+void main() {
+  final bag = Bag();
+  print(bag.label);
+}
+",
+            ),
+        ],
+    )
+}

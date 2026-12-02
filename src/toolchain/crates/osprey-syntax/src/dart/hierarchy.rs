@@ -472,17 +472,28 @@ pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) ->
 }
 
 pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
-    let ctor = class.constructors.iter().find(|c| c.named.is_none())?;
+    let ctor = class.constructors.iter().find(|c| c.named.is_none());
+    if ctor.is_none() {
+        let has_instance_fields = all_fields.iter().any(|field| !field.is_static);
+        let static_only = !has_instance_fields
+            && (class.fields.iter().any(|f| f.is_static)
+                || class.methods.iter().any(|m| m.is_static));
+        if class.is_abstract || class.is_sealed || !class.constructors.is_empty() || static_only {
+            return None;
+        }
+    }
     let mut positional = Vec::new();
     let mut defaults = Vec::new();
-    for p in &ctor.params {
-        if !p.is_named {
-            positional.push(p.name.clone());
-        }
-        if let Some(def) = &p.default {
-            defaults.push((p.name.clone(), def.clone()));
-        } else if p.is_named && param_nullable_any(class, all_fields, p) {
-            defaults.push((p.name.clone(), DartExpr::Null));
+    if let Some(ctor) = ctor {
+        for p in &ctor.params {
+            if !p.is_named {
+                positional.push(p.name.clone());
+            }
+            if let Some(def) = &p.default {
+                defaults.push((p.name.clone(), def.clone()));
+            } else if p.is_named && param_nullable_any(class, all_fields, p) {
+                defaults.push((p.name.clone(), DartExpr::Null));
+            }
         }
     }
     defaults.extend(
