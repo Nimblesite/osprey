@@ -58,6 +58,7 @@
 /docs/specs/platforms/UiMachines.md
 /scripts/make/host-kits.mk
 /src/osprey/examples/gpui/
+/src/osc/
 /src/toolchain/hosts/kit/
 
 # Coverage and test reports
