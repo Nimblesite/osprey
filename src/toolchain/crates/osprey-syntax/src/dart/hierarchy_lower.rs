@@ -42,7 +42,18 @@ impl Lowerer<'_> {
             .iter()
             .filter_map(|p| by_name.remove(p))
             .collect();
-        ordered.extend(self.receiver_witness_arguments(name, type_args, pos));
+        let forwarded = self
+            .project?
+            .receiver_witnesses
+            .get(name)
+            .and_then(|targets| {
+                (0..targets.len())
+                    .map(|slot| by_name.remove(&super::receiver_witness::witness_field(slot)))
+                    .collect::<Option<Vec<_>>>()
+            });
+        ordered.extend(
+            forwarded.unwrap_or_else(|| self.receiver_witness_arguments(name, type_args, pos)),
+        );
         let function = Expr::Identifier(ctor.fn_name);
         let function = if ctor.generic_vtable && !type_args.is_empty() {
             Expr::TypeApply {

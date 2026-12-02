@@ -96,7 +96,7 @@ Inherited fields and method signatures substitute type arguments along each supe
 
 Inside a vtable method specialized for a concrete class, `this is Base<T>` and `this is! Base<T>` can be decided from the receiver's declared supertype when both its projected type and the tested type have closed arguments. The frontend uses the same covariant subtype check as nominal runtime tests. Checks that depend on an unresolved type parameter require a runtime witness.
 
-For a generic vtable constructor called with closed type arguments, the frontend computes the receiver's matching result for each closed target type tested by its inherited methods. The generated constructor stores those Boolean witnesses alongside the method receiver's fields. Explicit type arguments or a matching declared constructor type supply the arguments. Witness propagation through open generic calls, Dart SDK types outside the project index, and checked casts remain open.
+For a generic vtable constructor called with closed type arguments, the frontend computes the receiver's matching result for each closed target type tested by its inherited methods. The generated constructor stores those Boolean witnesses alongside the method receiver's fields. Explicit type arguments or a matching declared constructor type supply the arguments. A named redirecting factory substitutes its class arguments into the unnamed target constructor and forwards its witnesses. Calls to that factory evaluate user arguments in source order before mapping them to parameters. General open generic calls, Dart SDK types outside the project index, and checked casts remain open.
 
 ## Types — [FLAVOR-DART-TYPES]
 

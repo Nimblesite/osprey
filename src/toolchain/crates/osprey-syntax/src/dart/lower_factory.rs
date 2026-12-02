@@ -1,9 +1,12 @@
 //! Dart factory forwarding onto the existing constructor call lowering.
 use super::ast::{DartArg, DartClass, DartCtor, DartExpr, DartFn, DartFnBody, DartParam, DartType};
+use super::generic_hierarchy::patch_type;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
+use super::lower_expr::finish_block;
+use super::lower_runtime_type::closed_avoiding;
 use crate::SyntaxError;
-use osprey_ast::Stmt;
+use osprey_ast::{Expr, Position, Stmt};
 
 impl Lowerer<'_> {
     pub(super) fn lower_redirecting_factories(&mut self, class: &DartClass) -> Vec<Stmt> {
@@ -29,6 +32,160 @@ impl Lowerer<'_> {
             })
             .collect()
     }
+
+    pub(super) fn lower_witness_factory_call(
+        &mut self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        let (key, actual) = self.witness_factory_binding(callee, type_args)?;
+        let Some(DartType::Named {
+            name,
+            args: actual_args,
+            ..
+        }) = actual
+        else {
+            return Some(self.unlowered(
+                "a generic factory without constructor witness arguments",
+                pos,
+            ));
+        };
+        let witnesses = self.receiver_witness_arguments(&name, &actual_args, pos);
+        let function = self.factory_callee(&key, type_args, pos);
+        Some(self.lower_factory_invocation(&key, function, args, witnesses, pos))
+    }
+
+    fn witness_factory_binding(
+        &self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+    ) -> Option<(String, Option<DartType>)> {
+        let DartExpr::Field { target, field } = callee else {
+            return None;
+        };
+        let DartExpr::Ident(owner) = target.as_ref() else {
+            return None;
+        };
+        if self.bindings.contains_key(owner) {
+            return None;
+        }
+        let index = self.project?;
+        let (_, class) = index.classes.get(owner)?;
+        let ctor = class
+            .constructors
+            .iter()
+            .find(|ctor| ctor.named.as_ref() == Some(field))?;
+        let target = witness_target(index, ctor)?;
+        let actual = instantiate_target(index, class, ctor, target, type_args);
+        Some((format!("{owner}_{field}"), actual))
+    }
+
+    fn factory_callee(&self, name: &str, type_args: &[DartType], pos: Position) -> Expr {
+        let function = Expr::Identifier(name.to_owned());
+        if type_args.is_empty() {
+            return function;
+        }
+        Expr::TypeApply {
+            function: Box::new(function),
+            type_args: type_args.iter().map(|ty| self.lower_type(ty)).collect(),
+            position: Some(pos),
+        }
+    }
+
+    fn lower_factory_invocation(
+        &mut self,
+        key: &str,
+        function: Expr,
+        args: &[DartArg],
+        witnesses: Vec<Expr>,
+        pos: Position,
+    ) -> Expr {
+        let mut bindings = Vec::new();
+        let capture = args.len() > 1 && args.iter().any(|arg| arg.name.is_some());
+        let (mut arguments, named_arguments) =
+            self.lower_static_call_args_with(key, args, |value| {
+                if capture {
+                    bind_factory_argument(&mut bindings, value, pos)
+                } else {
+                    value
+                }
+            });
+        arguments.extend(witnesses);
+        let call = Expr::Call {
+            function: Box::new(function),
+            arguments,
+            named_arguments,
+        };
+        finish_block(bindings, Some(call), pos)
+    }
+}
+
+fn bind_factory_argument(bindings: &mut Vec<Stmt>, value: Expr, pos: Position) -> Expr {
+    let name = format!("__dart#factoryArg{}", bindings.len());
+    bindings.push(Stmt::Let {
+        name: name.clone(),
+        mutable: false,
+        ty: None,
+        value,
+        doc: None,
+        position: Some(pos),
+    });
+    Expr::Identifier(name)
+}
+
+fn witness_target<'a>(index: &ProjectIndex, ctor: &'a DartCtor) -> Option<&'a DartType> {
+    let (target @ DartType::Named { name, .. }, None) = ctor.redirect.as_ref()? else {
+        return None;
+    };
+    index
+        .receiver_witnesses
+        .contains_key(name)
+        .then_some(target)
+}
+
+fn instantiate_target(
+    index: &ProjectIndex,
+    class: &DartClass,
+    ctor: &DartCtor,
+    target: &DartType,
+    type_args: &[DartType],
+) -> Option<DartType> {
+    if class.type_params.len() == type_args.len() {
+        let owner = named_type(&class.name, type_args.to_vec(), ctor);
+        return Some(patch_type(target, class, &owner, &[]));
+    }
+    let shadowed: Vec<_> = class.type_params.iter().collect();
+    (type_args.is_empty() && closed_avoiding(index, target, &shadowed)).then(|| target.clone())
+}
+
+fn forward_witnesses(
+    index: &ProjectIndex,
+    ctor: &DartCtor,
+    body: &mut DartExpr,
+    params: &mut Vec<DartParam>,
+) {
+    let Some(DartType::Named { name, .. }) = witness_target(index, ctor) else {
+        return;
+    };
+    let (Some((_, class)), DartExpr::Call { args, .. }) = (index.classes.get(name), body) else {
+        return;
+    };
+    for field in index.receiver_witness_fields(class) {
+        args.push(DartArg {
+            name: Some(field.name.clone()),
+            value: DartExpr::Ident(field.name.clone()),
+        });
+        params.push(DartParam {
+            name: field.name,
+            ty: field.ty,
+            is_named: false,
+            is_optional: false,
+            initializes_field: false,
+            default: None,
+        });
+    }
 }
 
 fn redirecting_factory(
@@ -40,7 +197,8 @@ fn redirecting_factory(
         .named
         .as_ref()
         .ok_or("unnamed redirecting factories are unsupported")?;
-    let (body, params) = prepare_redirect(index, ctor)?;
+    let (mut body, mut params) = prepare_redirect(index, ctor)?;
+    forward_witnesses(index, ctor, &mut body, &mut params);
     let type_args = class
         .type_params
         .iter()

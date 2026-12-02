@@ -314,10 +314,14 @@ allow_wildcard_imports = true
             (
                 "lib/reader.dart",
                 r"
+import 'wrapped.dart';
+
 abstract class Reader<T> {
   Reader({required this.raw});
+  factory Reader.create({required T raw, String label}) = Reified<T>;
   final T raw;
   T read();
+  String describe() => 'reader';
   bool acceptsDouble() => this is Reader<double>;
   bool rejectsText() => this is! Reader<String>;
   bool acceptsNumber() => this is Reader<num>;
@@ -349,8 +353,10 @@ class TextReader extends Reader<String> {
 }
 
 class Reified<U> extends Reader<U> {
-  Reified({required super.raw});
+  final String label;
+  Reified({required super.raw, this.label = 'default'});
   U read() => raw;
+  String describe() => label;
 }
 ",
             ),
@@ -362,6 +368,10 @@ import 'wrapped.dart';
 
 int readInt(Reader<int> value) => value.read();
 String readText(Reader<String> value) => value.read();
+String observeFactoryArg(String value) {
+  print(value);
+  return value;
+}
 
 void main() {
   final Wrapped<int> number = Wrapped<int>(raw: 42);
@@ -380,6 +390,14 @@ void main() {
   print('${genericDecimal.acceptsDouble()} ${genericDecimal.rejectsText()} ${genericDecimal.acceptsNumber()}');
   print('${genericInteger.acceptsDouble()} ${genericInteger.rejectsText()} ${genericInteger.acceptsNumber()}');
   print('${genericText.acceptsDouble()} ${genericText.rejectsText()} ${genericText.acceptsNumber()}');
+  final Reader<double> factoryDecimal = Reader<double>.create(raw: 4.5);
+  final Reader<String> factoryText = Reader.create(
+    label: observeFactoryArg('label'),
+    raw: observeFactoryArg('raw'),
+  );
+  print('${factoryDecimal.acceptsDouble()} ${factoryDecimal.rejectsText()} ${factoryDecimal.acceptsNumber()}');
+  print('${factoryText.acceptsDouble()} ${factoryText.rejectsText()} ${factoryText.acceptsNumber()}');
+  print('${factoryDecimal.describe()}:${factoryText.describe()}');
 }
 ",
             ),

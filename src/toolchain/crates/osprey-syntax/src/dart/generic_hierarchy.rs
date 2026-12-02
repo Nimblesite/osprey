@@ -109,7 +109,7 @@ pub(super) fn specialize_method(
     method
 }
 
-fn patch_type(
+pub(super) fn patch_type(
     ty: &DartType,
     class: &DartClass,
     instance: &DartType,

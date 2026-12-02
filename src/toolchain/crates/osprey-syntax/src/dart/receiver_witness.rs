@@ -117,9 +117,6 @@ impl Lowerer<'_> {
         else {
             return None;
         };
-        let DartExpr::Ident(constructor) = callee.as_ref() else {
-            return None;
-        };
         let DartType::Named {
             name,
             args: contextual_args,
@@ -128,13 +125,20 @@ impl Lowerer<'_> {
         else {
             return None;
         };
-        if constructor != name
-            || !type_args.is_empty()
-            || !self.project?.receiver_witnesses.contains_key(name)
-        {
+        if !type_args.is_empty() {
             return None;
         }
-        self.lower_subclass_ctor_call(name, contextual_args, args, *pos)
+        match callee.as_ref() {
+            DartExpr::Ident(constructor)
+                if constructor == name && self.project?.receiver_witnesses.contains_key(name) =>
+            {
+                self.lower_subclass_ctor_call(name, contextual_args, args, *pos)
+            }
+            DartExpr::Field { target, .. } if matches!(target.as_ref(), DartExpr::Ident(owner) if owner == name) => {
+                self.lower_witness_factory_call(callee, contextual_args, args, *pos)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -146,7 +150,7 @@ fn named_type(name: &str, args: &[DartType], pos: Position) -> DartType {
     }
 }
 
-fn witness_field(slot: usize) -> String {
+pub(super) fn witness_field(slot: usize) -> String {
     format!("__dart#receiverTest{slot}")
 }
 

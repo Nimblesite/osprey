@@ -459,6 +459,15 @@ impl Lowerer<'_> {
         key: &str,
         args: &[DartArg],
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        self.lower_static_call_args_with(key, args, |value| value)
+    }
+
+    pub(super) fn lower_static_call_args_with(
+        &mut self,
+        key: &str,
+        args: &[DartArg],
+        mut bind: impl FnMut(Expr) -> Expr,
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
         let Some(sig) = self.project.and_then(|p| p.static_sigs.get(key)).cloned() else {
             return self.lower_args(args);
         };
@@ -480,7 +489,7 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 (format!("_{pos_idx}"), false)
             };
-            let val = self.lower_numeric_arg(&arg.value, is_double);
+            let val = bind(self.lower_numeric_arg(&arg.value, is_double));
             let _ = by_name.insert(pname, val);
         }
         let mut ordered = Vec::with_capacity(sig.params.len());
@@ -502,6 +511,9 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
+        if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
+            return call;
+        }
         if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
             if let DartExpr::Ident(name) = target.as_ref() {
                 if self.static_modules.contains(name) || is_upper(name) {
@@ -794,7 +806,7 @@ fn expression_statement(
     None
 }
 
-fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {
+pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {
     if statements.is_empty() {
         if let Some(v) = value {
             return v;
