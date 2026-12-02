@@ -20,8 +20,14 @@ impl Parser {
         } else {
             self.parse_ternary(false)
         };
+        let expr = self.parse_assignment_tail(target, cascades);
+        self.leave();
+        expr
+    }
+
+    fn parse_assignment_tail(&mut self, target: DartExpr, cascades: bool) -> DartExpr {
         let pos = self.pos();
-        let expr = match self.assignment_op() {
+        match self.assignment_op() {
             Some(op) => DartExpr::Assign {
                 target: Box::new(target),
                 op: (!op.is_empty()).then(|| op.to_owned()),
@@ -29,32 +35,35 @@ impl Parser {
                 pos,
             },
             None => target,
-        };
-        self.leave();
-        expr
+        }
     }
 
     fn parse_cascade(&mut self) -> DartExpr {
-        use super::ast::DartCascadeStep;
         let mut expr = self.parse_ternary(true);
         while self.eat(&TokenKind::DotDot) {
             let pos = self.pos();
-            let member = self.expect_ident("cascade member name");
-            let step = if self.peek() == &TokenKind::LParen {
-                DartCascadeStep::Call(self.parse_call_args())
-            } else if self.eat(&TokenKind::Eq) {
-                DartCascadeStep::Set(Box::new(self.parse_assignment(false)))
-            } else {
-                DartCascadeStep::Read
-            };
+            let section = self.parse_cascade_section(pos);
             expr = DartExpr::Cascade {
                 target: Box::new(expr),
-                member,
-                step,
+                section: Box::new(section),
                 pos,
             };
         }
         expr
+    }
+
+    fn parse_cascade_section(&mut self, pos: osprey_ast::Position) -> DartExpr {
+        let receiver = DartExpr::CascadeReceiver(pos);
+        let first = if self.peek() == &TokenKind::LBracket {
+            receiver
+        } else {
+            DartExpr::Field {
+                target: Box::new(receiver),
+                field: self.expect_ident("cascade member name"),
+            }
+        };
+        let target = self.parse_postfix_chain(first);
+        self.parse_assignment_tail(target, false)
     }
 
     fn parse_ternary(&mut self, cascades: bool) -> DartExpr {
@@ -355,6 +364,7 @@ impl Parser {
                 expr = DartExpr::Index {
                     target: Box::new(expr),
                     index: Box::new(index),
+                    pos,
                 };
                 continue;
             }
@@ -374,12 +384,14 @@ impl Parser {
                 field: self.expect_ident("member name"),
             }
         } else {
+            let pos = self.pos();
             self.bump();
             let index = self.parse_expr();
             self.expect(&TokenKind::RBracket, "`]`");
             DartExpr::Index {
                 target: bound,
                 index: Box::new(index),
+                pos,
             }
         };
         DartExpr::NullAware {

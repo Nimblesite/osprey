@@ -5,7 +5,8 @@ use super::ast::DartExpr;
 use super::library::DartLibrary;
 use crate::Parsed;
 use osprey_ast::{
-    Expr, FieldAssignment, HandlerArm, InterpolatedPart, MatchArm, Pattern, Position, Stage, Stmt,
+    Expr, FieldAssignment, HandlerArm, InterpolatedPart, MatchArm, Parameter, Pattern, Position,
+    Stage, Stmt, TypeExpr,
 };
 
 /// `null`: the absent case of `Result<T, Unit>`.
@@ -130,8 +131,22 @@ pub(super) fn raise_error(message: &str) -> Expr {
 
 /// Raise a Dart string exception using the same non-resuming effect as a failed null check.
 pub(super) fn raise_string(message: Expr) -> Expr {
+    raise_typed_string(message, None)
+}
+
+fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
+    let function = Expr::Identifier(NULL_CHECK_FN.to_owned());
+    let function = if let Some((ty, pos)) = ty {
+        Expr::TypeApply {
+            function: Box::new(function),
+            type_args: vec![ty],
+            position: Some(pos),
+        }
+    } else {
+        function
+    };
     Expr::Call {
-        function: Box::new(Expr::Identifier(NULL_CHECK_FN.to_owned())),
+        function: Box::new(function),
         arguments: vec![message],
         named_arguments: Vec::new(),
     }
@@ -139,7 +154,11 @@ pub(super) fn raise_string(message: Expr) -> Expr {
 
 /// `value!`: the present value, else Dart's uncaught null-check error.
 pub(super) fn null_check(value: Expr) -> Expr {
-    let binder = "__nullChecked";
+    checked_value(value, NULL_CHECK_MESSAGE, None)
+}
+
+pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Position)>) -> Expr {
+    let binder = "__dart#checked";
     let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
         pattern: Pattern::Constructor {
             name: name.to_owned(),
@@ -148,21 +167,41 @@ pub(super) fn null_check(value: Expr) -> Expr {
         },
         body,
     };
-    let failed = Expr::Call {
-        function: Box::new(Expr::Identifier(NULL_CHECK_FN.to_owned())),
-        arguments: vec![Expr::Str(NULL_CHECK_MESSAGE.to_owned())],
-        named_arguments: Vec::new(),
+    let payload = Expr::Identifier(binder.to_owned());
+    let payload = match &ty {
+        Some((ty, pos)) => fit_payload(payload, ty, *pos),
+        None => payload,
     };
     Expr::Match {
         value: Box::new(value),
         arms: vec![
+            arm("Success", vec![binder.to_owned()], payload),
             arm(
-                "Success",
-                vec![binder.to_owned()],
-                Expr::Identifier(binder.to_owned()),
+                "Error",
+                Vec::new(),
+                raise_typed_string(Expr::Str(message.to_owned()), ty),
             ),
-            arm("Error", Vec::new(), failed),
         ],
+    }
+}
+
+/// Keep the element's declared representation across the native list's word ABI.
+fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
+    let name = "__dart#payload".to_owned();
+    let function = Expr::Lambda {
+        parameters: vec![Parameter {
+            name: name.clone(),
+            ty: Some(ty.clone()),
+            inline_constraint: false,
+        }],
+        return_type: Some(ty.clone()),
+        body: Box::new(Expr::Identifier(name)),
+        position: Some(pos),
+    };
+    Expr::Call {
+        function: Box::new(function),
+        arguments: vec![value],
+        named_arguments: Vec::new(),
     }
 }
 

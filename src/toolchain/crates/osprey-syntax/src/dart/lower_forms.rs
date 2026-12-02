@@ -1,9 +1,7 @@
 //! Lowering for cascades and for Dart syntax the frontend parses but cannot
 //! lower yet: the latter is rejected with an explicit error, never run with
 //! the construct silently dropped ([FLAVOR-DART-CST]).
-use super::ast::{
-    DartCascadeStep, DartExpr, DartInterpPart, DartPattern, DartStmt, DartSwitchArm, DartType,
-};
+use super::ast::{DartExpr, DartInterpPart, DartPattern, DartStmt, DartSwitchArm, DartType};
 use super::lower::Lowerer;
 use super::nullable;
 use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, MatchArm, Pattern, Position, Stmt};
@@ -15,6 +13,22 @@ const CASCADE_BINDER: &str = "__dart#cascade";
 const CAST_BINDER: &str = "__cast";
 
 impl Lowerer<'_> {
+    pub(super) fn lower_index(&mut self, target: &DartExpr, index: &DartExpr, pos: Position) -> Expr {
+        let item_type = self.list_element_type(target).map(|ty| self.lower_type(ty));
+        let target = self.lower_expr(target);
+        let index = self.lower_expr(index);
+        if let Some(ty) = item_type {
+            self.raises_null_check = true;
+            let lookup = Expr::Call {
+                function: Box::new(Expr::Identifier("listGet".to_owned())),
+                arguments: vec![target, index],
+                named_arguments: Vec::new(),
+            };
+            return nullable::checked_value(lookup, "List index out of range", Some((ty, pos)));
+        }
+        Expr::Index { target: Box::new(target), index: Box::new(index) }
+    }
+
     pub(super) fn lower_shift(
         &mut self,
         op: &str,
@@ -87,21 +101,28 @@ impl Lowerer<'_> {
     /// Run read and call steps on a captured receiver in expression position.
     pub(super) fn lower_cascade(&mut self, expr: &DartExpr, pos: Position) -> Expr {
         let (receiver, steps) = cascade_steps(expr);
-        if steps
-            .iter()
-            .any(|(_, step, _)| matches!(step, DartCascadeStep::Set(_)))
-        {
-            return self.unlowered("cascade setter writes outside local declarations", pos);
+        for (section, section_pos) in steps.iter().rev() {
+            if let DartExpr::Assign { target, op, .. } = section {
+                let unsupported = cascade_assignment_diagnostic(target, op.as_deref(), true);
+                return self.unlowered(unsupported, *section_pos);
+            }
         }
+        let ty = self.declared_expression_type(receiver).cloned();
         let mut statements = vec![Stmt::Let {
             name: CASCADE_BINDER.to_owned(),
             mutable: false,
-            ty: None,
+            ty: ty.as_ref().map(|ty| self.lower_type(ty)),
             value: self.lower_expr(receiver),
             doc: None,
             position: Some(pos),
         }];
+        let previous_type = self.bindings.insert(CASCADE_BINDER.to_owned(), ty);
         self.append_cascade_steps(CASCADE_BINDER, steps, &mut statements);
+        if let Some(ty) = previous_type {
+            let _ = self.bindings.insert(CASCADE_BINDER.to_owned(), ty);
+        } else {
+            let _ = self.bindings.remove(CASCADE_BINDER);
+        }
         Expr::Block {
             statements,
             value: Some(Box::new(Expr::Identifier(CASCADE_BINDER.to_owned()))),
@@ -118,7 +139,11 @@ impl Lowerer<'_> {
         let (receiver, steps) = cascade_steps(init);
         let value = self.lower_typed_value(receiver, var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
-        let _ = self.bindings.insert(var.name.clone(), var.ty.clone());
+        let receiver_type = var
+            .ty
+            .clone()
+            .or_else(|| self.declared_expression_type(receiver).cloned());
+        let _ = self.bindings.insert(var.name.clone(), receiver_type);
         out.push(Stmt::Let {
             name: var.name.clone(),
             mutable: false,
@@ -133,62 +158,45 @@ impl Lowerer<'_> {
     fn append_cascade_steps(
         &mut self,
         binder: &str,
-        steps: Vec<(&str, &DartCascadeStep, Position)>,
+        steps: Vec<(&DartExpr, Position)>,
         out: &mut Vec<Stmt>,
     ) {
-        out.extend(steps.into_iter().rev().map(|(member, step, pos)| {
-            let value = self.lower_cascade_step(binder, member, step, pos);
-            if matches!(step, DartCascadeStep::Set(_)) {
-                Stmt::Expr {
-                    value,
-                    doc: None,
-                    position: Some(pos),
-                }
-            } else {
-                Stmt::Let {
-                    name: "_".to_owned(),
-                    mutable: false,
-                    ty: None,
-                    value,
-                    doc: None,
-                    position: Some(pos),
-                }
-            }
-        }));
+        if steps.is_empty() {
+            return;
+        }
+        let previous = self.cascade_receiver.replace(binder.to_owned());
+        out.extend(
+            steps
+                .into_iter()
+                .rev()
+                .map(|(section, pos)| self.lower_cascade_section(section, pos)),
+        );
+        self.cascade_receiver = previous;
     }
 
-    fn lower_cascade_step(
-        &mut self,
-        binder: &str,
-        member: &str,
-        step: &DartCascadeStep,
-        pos: Position,
-    ) -> Expr {
-        let receiver = Expr::Identifier(binder.to_owned());
-        match step {
-            DartCascadeStep::Call(args) => {
-                let (arguments, named_arguments) = self.lower_args(args);
-                Expr::MethodCall {
-                    target: Box::new(receiver),
-                    method: member.to_owned(),
-                    arguments,
-                    named_arguments,
-                }
-            }
-            DartCascadeStep::Set(value) => {
-                if self
-                    .project
-                    .is_some_and(|project| project.setters.contains(member))
-                {
-                    return setter_call(receiver, member, self.lower_expr(value));
-                }
-                let _ = self.lower_expr(value);
-                self.unlowered("cascade writes to fields without a declared setter", pos)
-            }
-            DartCascadeStep::Read => self.lower_expr(&DartExpr::Field {
-                target: Box::new(DartExpr::Ident(binder.to_owned())),
-                field: member.to_owned(),
-            }),
+    fn lower_cascade_section(&mut self, section: &DartExpr, pos: Position) -> Stmt {
+        if let DartExpr::Assign {
+            target, op, value, ..
+        } = section
+        {
+            let value = self
+                .lower_declared_setter(target, op.as_deref(), value)
+                .unwrap_or_else(|| {
+                    self.unlowered(cascade_assignment_diagnostic(target, op.as_deref(), false), pos)
+                });
+            return Stmt::Expr {
+                value,
+                doc: None,
+                position: Some(pos),
+            };
+        }
+        Stmt::Let {
+            name: "_".to_owned(),
+            mutable: false,
+            ty: None,
+            value: self.lower_expr(section),
+            doc: None,
+            position: Some(pos),
         }
     }
 
@@ -264,27 +272,46 @@ impl Lowerer<'_> {
         pos: Position,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        if op.is_none() {
-            if let DartExpr::Field {
-                target: recv,
-                field,
-            } = target
-            {
-                if self.project.is_some_and(|p| p.setters.contains(field)) {
-                    let recv_expr = self.lower_expr(recv);
-                    let val_expr = self.lower_expr(value);
-                    out_stmts.push(Stmt::Expr {
-                        value: setter_call(recv_expr, field, val_expr),
-                        doc: None,
-                        position: Some(pos),
-                    });
-                    return None;
-                }
-            }
+        if let Some(call) = self.lower_declared_setter(target, op, value) {
+            out_stmts.push(Stmt::Expr {
+                value: call,
+                doc: None,
+                position: Some(pos),
+            });
+            return None;
         }
         let _ = (self.lower_expr(target), self.lower_expr(value));
         let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
         self.unlowered_stmt(&construct, pos)
+    }
+
+    fn lower_declared_setter(
+        &mut self,
+        target: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+    ) -> Option<Expr> {
+        let (
+            DartExpr::Field {
+                target: receiver,
+                field,
+            },
+            None,
+        ) = (target, op)
+        else {
+            return None;
+        };
+        if !self
+            .project
+            .is_some_and(|project| project.setters.contains(field))
+        {
+            return None;
+        }
+        Some(setter_call(
+            self.lower_expr(receiver),
+            field,
+            self.lower_expr(value),
+        ))
     }
 
     /// A statement form lowering does not support yet.
@@ -360,19 +387,27 @@ fn shift_call(function: &str, arguments: Vec<Expr>) -> Expr {
     }
 }
 
-fn cascade_steps(mut expr: &DartExpr) -> (&DartExpr, Vec<(&str, &DartCascadeStep, Position)>) {
+fn cascade_steps(mut expr: &DartExpr) -> (&DartExpr, Vec<(&DartExpr, Position)>) {
     let mut steps = Vec::new();
     while let DartExpr::Cascade {
         target,
-        member,
-        step,
+        section,
         pos,
     } = expr
     {
-        steps.push((member.as_str(), step, *pos));
+        steps.push((section.as_ref(), *pos));
         expr = target;
     }
     (expr, steps)
+}
+
+fn cascade_assignment_diagnostic(target: &DartExpr, op: Option<&str>, as_expression: bool) -> &'static str {
+    match (target, op, as_expression) {
+        (DartExpr::Index { .. }, _, _) => "indexed cascade writes",
+        (_, Some(_), _) => "compound cascade writes",
+        (_, None, true) => "cascade setter writes outside local declarations",
+        _ => "cascade writes to fields without a declared setter",
+    }
 }
 
 fn setter_call(receiver: Expr, field: &str, value: Expr) -> Expr {

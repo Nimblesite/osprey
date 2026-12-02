@@ -31,7 +31,17 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn enum_context(&self, expr: &DartExpr) -> Option<String> {
-        let ty = match expr {
+        let DartType::Named { name, .. } = self.declared_expression_type(expr)? else {
+            return None;
+        };
+        Some(name.clone())
+    }
+
+    pub(super) fn declared_expression_type<'b>(
+        &'b self,
+        expr: &'b DartExpr,
+    ) -> Option<&'b DartType> {
+        match expr {
             DartExpr::Ident(name) => match self.bindings.get(name) {
                 Some(ty) => ty.as_ref(),
                 None => self.field_types.get(name),
@@ -39,12 +49,23 @@ impl Lowerer<'_> {
             DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(name) if name == "this") => {
                 self.field_types.get(field)
             }
+            DartExpr::List(_, _, ty) => ty.as_ref(),
+            DartExpr::CascadeReceiver(_) => {
+                self.bindings.get(self.cascade_receiver.as_ref()?)?.as_ref()
+            }
+            DartExpr::Index { target, .. } => self.list_element_type(target),
             _ => None,
-        }?;
-        let DartType::Named { name, .. } = ty else {
+        }
+    }
+
+    pub(super) fn list_element_type<'b>(
+        &'b self,
+        expression: &'b DartExpr,
+    ) -> Option<&'b DartType> {
+        let DartType::Named { name, args, .. } = self.declared_expression_type(expression)? else {
             return None;
         };
-        Some(name.clone())
+        (name == "List").then_some(args.first()).flatten()
     }
 
     pub(super) fn enum_has_member(&self, class: &str, member: &str) -> bool {

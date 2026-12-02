@@ -271,10 +271,7 @@ impl Lowerer<'_> {
                 binder,
                 rest,
             } => self.lower_null_aware(target, binder, rest),
-            DartExpr::Index { target, index } => Expr::Index {
-                target: Box::new(self.lower_expr(target)),
-                index: Box::new(self.lower_expr(index)),
-            },
+            DartExpr::Index { target, index, pos } => self.lower_index(target, index, *pos),
             DartExpr::Call {
                 callee,
                 type_args,
@@ -299,6 +296,10 @@ impl Lowerer<'_> {
                 pos,
             } => self.lower_switch_expr(scrutinee, arms, *pos),
             DartExpr::Cascade { pos, .. } => self.lower_cascade(expr, *pos),
+            DartExpr::CascadeReceiver(pos) => match &self.cascade_receiver {
+                Some(name) => Expr::Identifier(name.clone()),
+                None => self.unlowered("a selector without a cascade receiver", *pos),
+            },
         }
     }
 
