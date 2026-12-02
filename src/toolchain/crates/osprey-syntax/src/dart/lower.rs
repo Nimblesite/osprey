@@ -199,7 +199,7 @@ impl<'a> Lowerer<'a> {
             let _ = statements.splice(0..0, extra_imports);
         }
         if self.raises_null_check {
-            super::nullable::install_null_check(&mut statements);
+            super::nullable::install_null_check(&mut statements, self.library);
         }
         super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();

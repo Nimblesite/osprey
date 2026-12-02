@@ -215,7 +215,8 @@ fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
 
 /// Declares the uncaught-error effect and [`NULL_CHECK_FN`], and wraps Dart's
 /// `main` so an uncaught error prints Dart's report and ends the program.
-pub(super) fn install_null_check(statements: &mut Vec<Stmt>) {
+pub(super) fn install_null_check(statements: &mut Vec<Stmt>, library: Option<DartLibrary<'_>>) {
+    let effect_name = library_error_name(library);
     let mut has_main = false;
     for stmt in statements.iter_mut() {
         if let Stmt::Function { name, .. } = stmt {
@@ -231,17 +232,29 @@ pub(super) fn install_null_check(statements: &mut Vec<Stmt>) {
         String::new()
     };
     let source = format!(
-        "effect DartError {{\n    control raise: fn(string) -> Unit\n}}\n\
-         fn {NULL_CHECK_FN}<T>(message: string) -> T !DartError = {{\n    \
-         perform DartError.raise(message)\n    {NULL_CHECK_FN}(message)\n}}\n{main}"
+        "effect {effect_name} {{\n    control raise: fn(string) -> Unit\n}}\n\
+         fn {NULL_CHECK_FN}<T>(message: string) -> T !{effect_name} = {{\n    \
+         perform {effect_name}.raise(message)\n    {NULL_CHECK_FN}(message)\n}}\n{main}"
     );
     let mut declarations = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
     install_entry_handlers(
         &mut declarations.program.statements,
-        ["DartError".to_owned()],
+        [effect_name],
         ERROR_HANDLER_COLUMN,
     );
     let _ = statements.splice(0..0, declarations.program.statements);
+}
+
+fn library_error_name(library: Option<DartLibrary<'_>>) -> String {
+    let Some(lib) = library else {
+        return "DartError".to_owned();
+    };
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in lib.namespace().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("DartError_{hash:016x}")
 }
 
 /// Catch effects of separately lowered Dart libraries at the configured Dart entry.
@@ -286,23 +299,26 @@ pub(super) fn install_library_error_handlers(
 
 fn library_error(output: &Parsed, library: DartLibrary<'_>) -> Option<String> {
     let namespace = library.namespace();
+    let effect_name = library_error_name(Some(library));
     for stmt in &output.program.statements {
         if let Stmt::Namespace { name, body, .. } = stmt {
-            if name.label() == namespace && body.iter().any(has_library_error) {
-                return Some(format!("{namespace}::Library::DartError"));
+            if name.label() == namespace
+                && body.iter().any(|s| has_library_error(s, &effect_name))
+            {
+                return Some(format!("{namespace}::Library::{effect_name}"));
             }
         }
     }
     None
 }
 
-fn has_library_error(stmt: &Stmt) -> bool {
+fn has_library_error(stmt: &Stmt, effect_name: &str) -> bool {
     let Stmt::Module { path, body, .. } = stmt else {
         return false;
     };
     path.segments == ["Library"]
         && body.iter().any(|item| {
-            matches!(item.declaration.as_ref(), Stmt::Effect { name, .. } if name == "DartError")
+            matches!(item.declaration.as_ref(), Stmt::Effect { name, .. } if name == effect_name)
         })
 }
 
