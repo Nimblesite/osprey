@@ -48,6 +48,8 @@ pub(super) struct ProjectIndex {
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
+    /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
+    pub(super) top_getters: BTreeSet<String>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
@@ -70,6 +72,7 @@ impl ProjectIndex {
         );
         index.collect_classes(files);
         index.collect_enums(files);
+        index.collect_top_getters(files);
         index.collect_exports(files, libraries);
         index.collect_sealed_variants(files);
         index.collect_getters_and_statics();
@@ -89,6 +92,22 @@ impl ProjectIndex {
                     let _ = self
                         .classes
                         .insert(class.name.clone(), (file_idx, class.clone()));
+                }
+            }
+        }
+    }
+
+    fn collect_top_getters(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, _) in files {
+            for decl in &file.decls {
+                match decl {
+                    DartDecl::Function(func) if func.is_getter => {
+                        let _ = self.top_getters.insert(func.name.clone());
+                    }
+                    DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
+                        let _ = self.top_getters.insert(var.name.clone());
+                    }
+                    _ => {}
                 }
             }
         }
@@ -197,8 +216,10 @@ impl ProjectIndex {
                         let _ = self.setters.insert(prop.to_owned());
                     }
                 }
-                if m.is_static {
-                    let key = format!("{}_{}", cls.name, m.name);
+                // Instance methods are called directly from method copies ([FLAVOR-DART-SUBCLASS]).
+                let separator = if m.is_static { "_" } else { "#" };
+                {
+                    let key = format!("{}{separator}{}", cls.name, m.name);
                     let _ = self
                         .static_sigs
                         .insert(key, params_to_static_sig(&m.params));

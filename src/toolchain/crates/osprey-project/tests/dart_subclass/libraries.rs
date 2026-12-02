@@ -496,3 +496,46 @@ allow_wildcard_imports = true
         ],
     )
 }
+
+#[test]
+fn dart_runtime_top_level_final_and_getter_work_across_libraries() -> Result<(), String> {
+    load_and_check(
+        "dart_runtime_top_var",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "catalog"
+source_roots = ["."]
+entry = "lib/main.dart"
+dart_sources = ["lib/store.dart", "lib/main.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/store.dart",
+                r"
+class Store {
+  final String label;
+  Store(this.label);
+  String describe() => label;
+}
+Store makeStore(String name) => Store(name);
+final defaultStore = makeStore('books');
+String get storeSummary => defaultStore.describe();
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
+import 'store.dart';
+void main() {
+  print(defaultStore.describe());
+  print(storeSummary);
+}
+",
+            ),
+        ],
+    )
+}

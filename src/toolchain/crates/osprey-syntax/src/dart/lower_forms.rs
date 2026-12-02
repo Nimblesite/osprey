@@ -10,7 +10,12 @@ use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, MatchArm, Pattern, Pos
 const CASCADE_BINDER: &str = "__dart#cascade";
 
 impl Lowerer<'_> {
-    pub(super) fn lower_index(&mut self, target: &DartExpr, index: &DartExpr, pos: Position) -> Expr {
+    pub(super) fn lower_index(
+        &mut self,
+        target: &DartExpr,
+        index: &DartExpr,
+        pos: Position,
+    ) -> Expr {
         if let Some(call) = self.lower_index_operator(target, index, None) {
             return call;
         }
@@ -26,7 +31,10 @@ impl Lowerer<'_> {
             };
             return nullable::checked_value(lookup, "List index out of range", Some((ty, pos)));
         }
-        Expr::Index { target: Box::new(target), index: Box::new(index) }
+        Expr::Index {
+            target: Box::new(target),
+            index: Box::new(index),
+        }
     }
 
     pub(super) fn lower_shift(
@@ -112,7 +120,10 @@ impl Lowerer<'_> {
         let (receiver, steps) = cascade_steps(init);
         let value = self.lower_typed_value(receiver, var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
-        let receiver_type = var.ty.clone().or_else(|| self.expression_type_hint(receiver));
+        let receiver_type = var
+            .ty
+            .clone()
+            .or_else(|| self.expression_type_hint(receiver));
         let _ = self.bindings.insert(var.name.clone(), receiver_type);
         out.push(Stmt::Let {
             name: var.name.clone(),
@@ -152,7 +163,10 @@ impl Lowerer<'_> {
             let value = self
                 .lower_simple_assignment(target, op.as_deref(), value)
                 .unwrap_or_else(|| {
-                    self.unlowered(cascade_assignment_diagnostic(target, op.as_deref(), false), pos)
+                    self.unlowered(
+                        cascade_assignment_diagnostic(target, op.as_deref(), false),
+                        pos,
+                    )
                 });
             return Stmt::Expr {
                 value,
@@ -198,6 +212,9 @@ impl Lowerer<'_> {
                     test
                 };
             }
+        }
+        if let Some(result) = self.lower_static_type_test(expr, op == "is!", ty, pos) {
+            return result;
         }
         let value = self.lower_expr(expr);
         if let Some(members) = self
@@ -356,7 +373,11 @@ fn cascade_steps(mut expr: &DartExpr) -> (&DartExpr, Vec<(&DartExpr, Position)>)
     (expr, steps)
 }
 
-fn cascade_assignment_diagnostic(target: &DartExpr, op: Option<&str>, as_expression: bool) -> &'static str {
+fn cascade_assignment_diagnostic(
+    target: &DartExpr,
+    op: Option<&str>,
+    as_expression: bool,
+) -> &'static str {
     match (target, op, as_expression) {
         (DartExpr::Index { .. }, _, _) => "indexed cascade writes",
         (_, Some(_), _) => "compound cascade writes",
@@ -416,6 +437,14 @@ impl Lowerer<'_> {
             }
         } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
             Expr::Str(name.to_owned())
+        } else if self.local_top_getters.contains(name)
+            || self.project.is_some_and(|p| p.top_getters.contains(name))
+        {
+            Expr::Call {
+                function: Box::new(Expr::Identifier(name.to_owned())),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
         } else {
             Expr::Identifier(name.to_owned())
         }
@@ -436,7 +465,8 @@ impl Lowerer<'_> {
             .iter()
             .map(|arm| MatchArm {
                 pattern: self.lower_value_pattern(&arm.pattern, scrutinee),
-                body: self.with_pattern_bindings(&arm.pattern, |lowerer| lowerer.lower_expr(&arm.body)),
+                body: self
+                    .with_pattern_bindings(&arm.pattern, |lowerer| lowerer.lower_expr(&arm.body)),
             })
             .collect();
         Expr::Match {
@@ -509,7 +539,10 @@ impl Lowerer<'_> {
                 value
             }
         });
-        let mut arms = vec![MatchArm { pattern, body: value }];
+        let mut arms = vec![MatchArm {
+            pattern,
+            body: value,
+        }];
         if !irrefutable(&arm.pattern) {
             arms.push(MatchArm {
                 pattern: Pattern::Wildcard,

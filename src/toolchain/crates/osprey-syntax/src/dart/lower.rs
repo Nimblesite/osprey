@@ -49,6 +49,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) enum_names: BTreeSet<String>,
     pub(super) enum_scope: Option<(&'a str, &'a [String])>,
     pub(super) static_modules: BTreeSet<String>,
+    pub(super) local_top_getters: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
@@ -79,6 +80,7 @@ impl<'a> Lowerer<'a> {
             enum_names: BTreeSet::new(),
             enum_scope: None,
             static_modules: BTreeSet::new(),
+            local_top_getters: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
@@ -234,6 +236,16 @@ impl<'a> Lowerer<'a> {
         for decl in &file.decls {
             if let DartDecl::Enum { name, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
+            }
+            if let DartDecl::Function(func) = decl {
+                if func.is_getter {
+                    let _ = self.local_top_getters.insert(func.name.clone());
+                }
+            }
+            if let DartDecl::Var(var) = decl {
+                if !is_const_top_var(var) {
+                    let _ = self.local_top_getters.insert(var.name.clone());
+                }
             }
             if let DartDecl::Class(class) = decl {
                 if (class.is_sealed || class.is_abstract) && class.name != "StatelessWidget" {
@@ -713,11 +725,25 @@ impl<'a> Lowerer<'a> {
             .init
             .as_ref()
             .map_or_else(super::nullable::null_expr, |init| self.lower_expr(init));
-        Stmt::Let {
+        if is_const_top_var(var) {
+            return Stmt::Let {
+                name: var.name.clone(),
+                mutable: false,
+                ty: var.ty.as_ref().map(|t| self.lower_type(t)),
+                value,
+                doc: self.doc_before(var.start),
+                position: Some(var.pos),
+            };
+        }
+        Stmt::Function {
             name: var.name.clone(),
-            mutable: false,
-            ty: var.ty.as_ref().map(|t| self.lower_type(t)),
-            value,
+            type_params: Vec::new(),
+            parameters: Vec::new(),
+            return_type: var.ty.as_ref().map(|t| self.lower_type(t)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: value,
             doc: self.doc_before(var.start),
             position: Some(var.pos),
         }
@@ -913,4 +939,26 @@ pub(super) fn param_is_nullable(class: &DartClass, param: &DartParam) -> bool {
             .and_then(|f| f.ty.as_ref())
     });
     matches!(declared, Some(DartType::Nullable(_)))
+}
+
+/// Whether a top-level Dart variable's initializer is a simple compile-time
+/// constant that Osprey's module `let` accepts directly; runtime initializers
+/// lower as 0-arg functions so they evaluate without violating module constant rules.
+pub(super) fn is_const_top_var(var: &DartVar) -> bool {
+    var.init.as_ref().is_none_or(is_const_dart_expr)
+}
+
+fn is_const_dart_expr(expr: &DartExpr) -> bool {
+    match expr {
+        DartExpr::Int(_)
+        | DartExpr::Float(_)
+        | DartExpr::Bool(_)
+        | DartExpr::Str(_)
+        | DartExpr::Null => true,
+        DartExpr::Unary { operand, .. } => is_const_dart_expr(operand),
+        DartExpr::Binary { left, right, .. } => {
+            is_const_dart_expr(left) && is_const_dart_expr(right)
+        }
+        _ => false,
+    }
 }
