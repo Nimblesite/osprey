@@ -62,6 +62,9 @@ pub(super) struct Lowerer<'a> {
     pub(super) current_mutable_class: Option<String>,
     pub(super) mutable_imports: BTreeSet<(String, String)>,
     pub(super) synth_seq: u32,
+    /// Functions a body's loops lowered to, emitted after the file's
+    /// declarations ([FLAVOR-DART-IMPERATIVE]).
+    pub(super) hoisted: Vec<Stmt>,
     /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
@@ -95,6 +98,7 @@ impl<'a> Lowerer<'a> {
             current_mutable_class: None,
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
+            hoisted: Vec::new(),
             lifts_nullable: false,
             returns_nullable: false,
             raises_null_check: false,
@@ -174,6 +178,7 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        statements.append(&mut self.hoisted);
         if self.lifts_nullable {
             let _ = statements.splice(0..0, super::nullable::lift_declaration());
         }
@@ -708,6 +713,8 @@ impl<'a> Lowerer<'a> {
         func: &DartFn,
         self_type: Option<&str>,
     ) -> Option<Stmt> {
+        let typed = self.receiver_typed_equality(self_type, func);
+        let func = typed.as_ref().unwrap_or(func);
         let body = func.body.as_ref()?;
         let mut parameters = Vec::new();
         if let Some(ty_name) = self_type {

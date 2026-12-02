@@ -1,0 +1,409 @@
+//! Dart statements that change locals or leave early inside a branch
+//! ([FLAVOR-DART-IMPERATIVE]). Dart locals lower to single-assignment Osprey
+//! bindings, so a branch that assigns an outer local, or returns from inside
+//! a nested branch, becomes a join: the branch evaluates to an outcome record
+//! of the locals it may assign, plus how it left (`$flow`) and what it
+//! returned (`$ret`), and the code after it rebinds those locals from that
+//! record.
+use super::ast::{DartExpr, DartStmt};
+use super::lower::Lowerer;
+use super::lower_expr::{finish_block, unit_expr};
+use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, Position, Stmt};
+use std::collections::BTreeSet;
+
+const FLOW: &str = "$flow";
+const RET: &str = "$ret";
+const JOIN: &str = "$join";
+
+/// How a region was left.
+#[derive(Clone, Copy)]
+pub(super) enum Flow {
+    Normal,
+    Break,
+    Continue,
+    Return,
+}
+
+impl Flow {
+    /// The `$flow` value recording this exit.
+    pub(super) fn code(self) -> Expr {
+        Expr::Integer(match self {
+            Self::Normal => 0,
+            Self::Break => 1,
+            Self::Continue => 2,
+            Self::Return => 3,
+        })
+    }
+}
+
+/// What a region's outcome record carries.
+#[derive(Clone, Default)]
+pub(super) struct Shape {
+    pub(super) carried: Vec<String>,
+    /// Whether the region can leave other than by falling through.
+    pub(super) flow: bool,
+    /// Whether the region can return from the enclosing function.
+    pub(super) ret: bool,
+}
+
+impl Lowerer<'_> {
+    /// The outcome shape of `branches` at this point: the in-scope locals they
+    /// assign and how they can leave.
+    pub(super) fn branch_shape(&self, branches: &[&[DartStmt]]) -> Shape {
+        let mut assigned = BTreeSet::new();
+        let mut declared = BTreeSet::new();
+        let mut exits = Exits::default();
+        for branch in branches {
+            scan(branch, &mut assigned, &mut declared, &mut exits, false);
+        }
+        let carried = assigned
+            .into_iter()
+            .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
+            .collect();
+        Shape {
+            carried,
+            flow: exits.ret || exits.jump,
+            ret: exits.ret,
+        }
+    }
+
+    /// `stmts` evaluated to their outcome record under `shape`.
+    pub(super) fn lower_region(
+        &mut self,
+        stmts: &[DartStmt],
+        shape: &Shape,
+        pos: Position,
+    ) -> Expr {
+        let saved = self.bindings.clone();
+        let mut prefix = Vec::new();
+        let value = self.region_tail(stmts, shape, &mut prefix, pos);
+        self.bindings = saved;
+        value
+    }
+
+    fn region_tail(
+        &mut self,
+        stmts: &[DartStmt],
+        shape: &Shape,
+        prefix: &mut Vec<Stmt>,
+        pos: Position,
+    ) -> Expr {
+        for (index, stmt) in stmts.iter().enumerate() {
+            let rest = stmts.get(index + 1..).unwrap_or(&[]);
+            if let Some(exit) = self.region_exit(stmt, shape) {
+                return finish_block(std::mem::take(prefix), Some(exit), pos);
+            }
+            if let DartStmt::Block(inner, _) = stmt {
+                if !inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
+                    let joined = [inner.as_slice(), rest].concat();
+                    return self.region_tail(&joined, shape, prefix, pos);
+                }
+            }
+            if let Some(inner) = self.push_join(stmt, prefix) {
+                let after = self.region_tail(rest, shape, &mut Vec::new(), pos);
+                let value = propagate(&inner, shape, after);
+                return finish_block(std::mem::take(prefix), Some(value), pos);
+            }
+            if let Some(done) = self.lower_one_stmt(stmt, false, rest, prefix) {
+                let construct = "a statement that ends its block inside a joined branch";
+                let _ = done;
+                return self.unlowered(construct, pos);
+            }
+        }
+        let normal = outcome(shape, Flow::Normal.code(), None);
+        finish_block(std::mem::take(prefix), Some(normal), pos)
+    }
+
+    /// The outcome of a `return`, `break` or `continue` statement.
+    fn region_exit(&mut self, stmt: &DartStmt, shape: &Shape) -> Option<Expr> {
+        let (flow, value) = match stmt {
+            DartStmt::Return(value, _) => {
+                let value = value
+                    .as_ref()
+                    .map_or_else(unit_expr, |v| self.lower_returned(v));
+                (Flow::Return, Some(returned(value)))
+            }
+            DartStmt::Break(_) => (Flow::Break, None),
+            DartStmt::Continue(_) => (Flow::Continue, None),
+            _ => return None,
+        };
+        Some(outcome(shape, flow.code(), value))
+    }
+
+    /// Lowers an `if`, `switch` or loop that needs a join into `let $join =
+    /// …` and the rebinding of the locals it carries, returning its shape;
+    /// `None` when `stmt` needs no join.
+    pub(super) fn push_join(&mut self, stmt: &DartStmt, prefix: &mut Vec<Stmt>) -> Option<Shape> {
+        let (shape, value) = match stmt {
+            DartStmt::If {
+                cond,
+                then_branch,
+                else_branch,
+                pos,
+            } => {
+                let branches = [
+                    then_branch.as_slice(),
+                    else_branch.as_deref().unwrap_or(&[]),
+                ];
+                let shape = self.branch_shape(&branches);
+                if shape.carried.is_empty() && !shape.flow {
+                    return None;
+                }
+                let condition = self.lower_expr(cond);
+                let then = self.lower_region(branches[0], &shape, *pos);
+                let otherwise = self.lower_region(branches[1], &shape, *pos);
+                (
+                    shape,
+                    crate::desugar::bool_match(condition, then, otherwise),
+                )
+            }
+            DartStmt::Switch {
+                scrutinee,
+                cases,
+                pos,
+            } => {
+                let bodies: Vec<&[DartStmt]> = cases.iter().map(|c| c.body.as_slice()).collect();
+                let shape = self.branch_shape(&bodies);
+                if shape.carried.is_empty() && !shape.flow {
+                    return None;
+                }
+                (
+                    shape.clone(),
+                    self.lower_switch_region(scrutinee, cases, &shape, *pos),
+                )
+            }
+            DartStmt::Loop(loop_stmt) => self.lower_loop(loop_stmt, prefix),
+            _ => return None,
+        };
+        prefix.push(let_stmt(JOIN, value));
+        for name in &shape.carried {
+            prefix.push(let_stmt(name, field(JOIN, name)));
+        }
+        Some(shape)
+    }
+
+    /// Whether a function-level `if` or `switch` assigns no outer local: its
+    /// returns lower as plain branches, and `break` or `continue` cannot
+    /// leave it outside a loop.
+    fn assigns_nothing(&self, stmt: &DartStmt) -> bool {
+        let shape = match stmt {
+            DartStmt::If {
+                then_branch,
+                else_branch,
+                ..
+            } => self.branch_shape(&[then_branch, else_branch.as_deref().unwrap_or(&[])]),
+            DartStmt::Switch { cases, .. } => {
+                let bodies: Vec<&[DartStmt]> = cases.iter().map(|c| c.body.as_slice()).collect();
+                self.branch_shape(&bodies)
+            }
+            _ => return false,
+        };
+        shape.carried.is_empty()
+    }
+
+    fn lower_switch_region(
+        &mut self,
+        scrutinee: &DartExpr,
+        cases: &[super::ast::DartSwitchCase],
+        shape: &Shape,
+        pos: Position,
+    ) -> Expr {
+        let value = self.lower_expr(scrutinee);
+        let arms = cases
+            .iter()
+            .map(|case| MatchArm {
+                pattern: self.lower_value_pattern(&case.pattern, scrutinee),
+                body: self.with_pattern_bindings(&case.pattern, |lowerer| {
+                    lowerer.lower_region(&case.body, shape, pos)
+                }),
+            })
+            .collect();
+        Expr::Match {
+            value: Box::new(value),
+            arms,
+        }
+    }
+
+    /// A joined statement in a function body: the code after it runs unless
+    /// the statement returned.
+    pub(super) fn lower_joined_stmt(
+        &mut self,
+        stmt: &DartStmt,
+        is_last: bool,
+        rest: &[DartStmt],
+        out_stmts: &mut Vec<Stmt>,
+        pos: Position,
+    ) -> Joined {
+        if !matches!(stmt, DartStmt::Loop(_)) && self.assigns_nothing(stmt) {
+            return Joined::NotJoined;
+        }
+        let Some(shape) = self.push_join(stmt, out_stmts) else {
+            return Joined::NotJoined;
+        };
+        if !shape.ret {
+            return match is_last {
+                true => Joined::Done(finish_block(
+                    std::mem::take(out_stmts),
+                    Some(unit_expr()),
+                    pos,
+                )),
+                false => Joined::Continues,
+            };
+        }
+        let after = self.lower_block(rest, pos);
+        let value = crate::desugar::result_default(field(JOIN, RET), after);
+        Joined::Done(finish_block(std::mem::take(out_stmts), Some(value), pos))
+    }
+}
+
+/// What lowering a statement as a join did.
+pub(super) enum Joined {
+    /// The statement needs no join.
+    NotJoined,
+    /// Joined; the statements after it lower as usual.
+    Continues,
+    /// Joined, and this value ends the block.
+    Done(Expr),
+}
+
+/// The code after a joined statement inside a region: `after` when the
+/// statement fell through, else its exit passed on.
+fn propagate(inner: &Shape, outer: &Shape, after: Expr) -> Expr {
+    if !inner.flow {
+        return after;
+    }
+    let ret = inner.ret.then(|| field(JOIN, RET));
+    let passed = outcome(outer, field(JOIN, FLOW), ret);
+    Expr::Match {
+        value: Box::new(field(JOIN, FLOW)),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Literal(Box::new(Flow::Normal.code())),
+                body: after,
+            },
+            MatchArm {
+                pattern: Pattern::Wildcard,
+                body: passed,
+            },
+        ],
+    }
+}
+
+/// `{carried…, $flow, $ret}` with each carried local's current value.
+pub(super) fn outcome(shape: &Shape, flow: Expr, ret: Option<Expr>) -> Expr {
+    let mut fields: Vec<FieldAssignment> = shape
+        .carried
+        .iter()
+        .map(|name| FieldAssignment {
+            name: name.clone(),
+            value: Expr::Identifier(name.clone()),
+        })
+        .collect();
+    if shape.flow {
+        fields.push(FieldAssignment {
+            name: FLOW.to_owned(),
+            value: flow,
+        });
+    }
+    if shape.ret {
+        fields.push(FieldAssignment {
+            name: RET.to_owned(),
+            value: ret.unwrap_or_else(super::nullable::null_expr),
+        });
+    }
+    Expr::Object(fields)
+}
+
+pub(super) fn returned(value: Expr) -> Expr {
+    Expr::TypeConstructor {
+        name: "Success".to_owned(),
+        type_args: Vec::new(),
+        fields: vec![FieldAssignment {
+            name: "value".to_owned(),
+            value,
+        }],
+    }
+}
+
+pub(super) fn field(record: &str, name: &str) -> Expr {
+    Expr::FieldAccess {
+        target: Box::new(Expr::Identifier(record.to_owned())),
+        field: name.to_owned(),
+    }
+}
+
+pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
+    Stmt::Let {
+        name: name.to_owned(),
+        mutable: false,
+        ty: None,
+        value,
+        doc: None,
+        position: None,
+    }
+}
+
+#[derive(Default)]
+struct Exits {
+    ret: bool,
+    jump: bool,
+}
+
+/// Collects the locals `stmts` assign and declare, and how they can leave;
+/// `in_loop` marks statements inside a nested loop, whose jumps stay there.
+fn scan(
+    stmts: &[DartStmt],
+    assigned: &mut BTreeSet<String>,
+    declared: &mut BTreeSet<String>,
+    exits: &mut Exits,
+    in_loop: bool,
+) {
+    for stmt in stmts {
+        match stmt {
+            DartStmt::Assign { name, .. } => {
+                let _ = assigned.insert(name.clone());
+            }
+            DartStmt::Vars(vars) => declared.extend(vars.iter().map(|v| v.name.clone())),
+            DartStmt::Return(..) => exits.ret = true,
+            DartStmt::Break(_) | DartStmt::Continue(_) => exits.jump |= !in_loop,
+            DartStmt::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                scan(then_branch, assigned, declared, exits, in_loop);
+                scan(
+                    else_branch.as_deref().unwrap_or(&[]),
+                    assigned,
+                    declared,
+                    exits,
+                    in_loop,
+                );
+            }
+            DartStmt::Block(inner, _) => scan(inner, assigned, declared, exits, in_loop),
+            DartStmt::Switch { cases, .. } => {
+                for case in cases {
+                    scan(&case.body, assigned, declared, exits, in_loop);
+                }
+            }
+            DartStmt::ForIn(inner) => scan(&inner.body, assigned, declared, exits, true),
+            DartStmt::Loop(inner) => {
+                scan(&inner.init, assigned, declared, exits, true);
+                scan(&inner.body, assigned, declared, exits, true);
+                assigned.extend(inner.updates.iter().filter_map(assigned_name));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The local a loop update such as `i++` or `i = i + 2` assigns.
+pub(super) fn assigned_name(update: &DartExpr) -> Option<String> {
+    match update {
+        DartExpr::Assign { target, .. } => match target.as_ref() {
+            DartExpr::Ident(name) => Some(name.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}

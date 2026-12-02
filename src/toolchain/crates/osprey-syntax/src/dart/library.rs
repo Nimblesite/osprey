@@ -23,7 +23,9 @@ impl DartLibrary<'_> {
         has_package: impl FnOnce(&str) -> bool,
     ) -> Result<Option<String>, &'static str> {
         let (package, parts, suffix) = if uri.starts_with("package:") {
-            return Self::import_package(uri, |package| package == self.package || has_package(package));
+            return Self::import_package(uri, |package| {
+                package == self.package || has_package(package)
+            });
         } else {
             let mut parent: Vec<_> = self.path.split('/').collect();
             let _ = parent.pop();

@@ -97,7 +97,12 @@ impl Lowerer<'_> {
                 crate::desugar::bool_match(condition, then, otherwise)
             }
             DartStmt::Block(inner, _) => self.lower_loop_body(inner, pos),
-            DartStmt::Assign { .. } | DartStmt::ForIn(_) | DartStmt::Switch { .. } => {
+            DartStmt::Assign { .. }
+            | DartStmt::ForIn(_)
+            | DartStmt::Switch { .. }
+            | DartStmt::Loop(_)
+            | DartStmt::Break(_)
+            | DartStmt::Continue(_) => {
                 return Some(self.unlowered(
                     "assignment, nested iteration, or switch inside a `for`-`in` body",
                     pos,

@@ -233,6 +233,12 @@ pub(super) enum DartStmt {
     },
     /// `{ … }` nested in a body.
     Block(Vec<DartStmt>, Position),
+    /// `while`, `do`-`while` or C-style `for` ([FLAVOR-DART-IMPERATIVE]).
+    Loop(DartLoop),
+    /// An unlabeled `break;`.
+    Break(Position),
+    /// An unlabeled `continue;`.
+    Continue(Position),
     /// A statement the parser accepts but lowering does not support yet;
     /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
     Unlowered {
@@ -247,6 +253,27 @@ pub(super) struct DartForIn {
     pub(super) iterable: DartExpr,
     pub(super) body: Vec<DartStmt>,
     pub(super) pos: Position,
+}
+
+/// `while (condition) body`, `do body while (condition);` or
+/// `for (init; condition; updates) body`.
+#[derive(Debug, Clone)]
+pub(super) struct DartLoop {
+    pub(super) init: Vec<DartStmt>,
+    pub(super) condition: Option<DartExpr>,
+    pub(super) updates: Vec<DartExpr>,
+    pub(super) body: Vec<DartStmt>,
+    /// `do`-`while`: the body runs before the first test.
+    pub(super) test_after: bool,
+    pub(super) pos: Position,
+}
+
+/// `init; condition; updates` header of a C-style `for` loop or collection `for`.
+#[derive(Debug, Clone)]
+pub(super) struct DartForParts {
+    pub(super) init: Option<Box<DartStmt>>,
+    pub(super) condition: Option<Box<DartExpr>>,
+    pub(super) updates: Vec<DartExpr>,
 }
 
 #[derive(Debug, Clone)]
@@ -326,6 +353,11 @@ pub(super) enum DartExpr {
     CollectionFor {
         variable: Box<DartParam>,
         iterable: Box<DartExpr>,
+        item: Box<DartExpr>,
+        pos: Position,
+    },
+    CollectionForLoop {
+        parts: Box<DartForParts>,
         item: Box<DartExpr>,
         pos: Position,
     },

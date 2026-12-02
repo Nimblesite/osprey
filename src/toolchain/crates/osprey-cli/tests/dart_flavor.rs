@@ -5,10 +5,14 @@
 mod casts;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "dart_flavor/equality.rs"]
+mod equality;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "dart_flavor/imperative.rs"]
+mod imperative;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
 #[path = "dart_flavor/super_calls.rs"]

@@ -1,6 +1,6 @@
 //! Dart operator declarations mapped to ordinary Osprey instance methods
-//! named `operator X`, and the `<` family's dispatch to them.
-use super::ast::{DartExpr, DartType};
+//! named `operator X`, and the `<` and `==` families' dispatch to them.
+use super::ast::{DartClass, DartExpr, DartFn, DartType};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::parser::Parser;
@@ -9,6 +9,7 @@ use osprey_ast::Expr;
 
 const INDEX_GET: &str = "__dart.indexGet";
 const INDEX_SET: &str = "__dart.indexSet";
+const EQUALITY: &str = "operator ==";
 
 /// The overridable operators as the token after `operator` and the name of
 /// the method they become.
@@ -119,6 +120,64 @@ impl Lowerer<'_> {
         scoped_index_operator(&owner.name, method)
     }
 
+    /// A method of `owner` lowered as its [`receiver_typed_equality`] override.
+    pub(super) fn receiver_typed_equality(
+        &self,
+        owner: Option<&str>,
+        method: &DartFn,
+    ) -> Option<DartFn> {
+        let project = self.project?;
+        let (_, class) = project.classes.get(owner?)?;
+        receiver_typed_equality(project, class, method)
+    }
+
+    /// `a == b` / `a != b` where both operands are the same class and it
+    /// declares a [`receiver_typed_equality`] override.
+    pub(super) fn lower_equality_operator(
+        &mut self,
+        operator: &str,
+        left: &DartExpr,
+        right: &DartExpr,
+    ) -> Option<Expr> {
+        if operator != "==" && operator != "!=" {
+            return None;
+        }
+        let project = self.project?;
+        let Some(DartType::Named { name, args, .. }) = self.expression_type_hint(left) else {
+            return None;
+        };
+        let Some(DartType::Named {
+            name: other,
+            args: other_args,
+            ..
+        }) = self.expression_type_hint(right)
+        else {
+            return None;
+        };
+        let (_, class) = project.classes.get(&name)?;
+        let overrides = class
+            .methods
+            .iter()
+            .any(|method| receiver_typed_equality(project, class, method).is_some());
+        if !overrides || other != name || !args.is_empty() || !other_args.is_empty() {
+            return None;
+        }
+        let call = Expr::MethodCall {
+            target: Box::new(self.lower_expr(left)),
+            method: EQUALITY.to_owned(),
+            arguments: vec![self.lower_expr(right)],
+            named_arguments: Vec::new(),
+        };
+        Some(if operator == "!=" {
+            Expr::Unary {
+                op: "!".to_owned(),
+                operand: Box::new(call),
+            }
+        } else {
+            call
+        })
+    }
+
     pub(super) fn lower_ordering_operator(
         &mut self,
         operator: &str,
@@ -142,6 +201,42 @@ impl Lowerer<'_> {
             named_arguments: Vec::new(),
         })
     }
+}
+
+/// [FLAVOR-DART-EQUALITY] `operator ==(Object other)` on a non-generic class
+/// outside a vtable family, with `other` typed as the class itself. Equality
+/// dispatch reaches it only with an operand of that class, so `other is C`
+/// and `other.field` are decided against the class, never an erased `any`.
+pub(super) fn receiver_typed_equality(
+    project: &ProjectIndex,
+    class: &DartClass,
+    method: &DartFn,
+) -> Option<DartFn> {
+    if method.name != EQUALITY
+        || method.is_static
+        || !class.type_params.is_empty()
+        || project.vtable_family(&class.name).is_some()
+    {
+        return None;
+    }
+    let [param] = method.params.as_slice() else {
+        return None;
+    };
+    let erased = match &param.ty {
+        None => true,
+        Some(DartType::Named { name, args, .. }) => name == "Object" && args.is_empty(),
+        Some(_) => false,
+    };
+    if !erased || param.is_named || param.is_optional {
+        return None;
+    }
+    let mut typed = method.clone();
+    typed.params[0].ty = Some(DartType::Named {
+        name: class.name.clone(),
+        args: Vec::new(),
+        pos: method.pos,
+    });
+    Some(typed)
 }
 
 pub(super) fn scoped_index_operator(class: &str, method: &str) -> Option<String> {

@@ -122,6 +122,10 @@ An unnamed generative constructor on a concrete non-generic class can combine re
 
 The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
 
+### Equality overrides — [FLAVOR-DART-EQUALITY]
+
+A non-generic class outside a vtable family can override `operator ==(Object other)`. When both operands of `a == b` or `a != b` have that class as their static type, the frontend calls the override, and `!=` negates the result. Inside the override, `other` has the class as its type: `other is C` and `other is! C` are decided statically, and `other.field` reads the class's own fields. Any other operand type keeps Osprey's equality rules, which reject records, so `Object` is never compared through an erased `any`. Equality across a subclass, on a vtable family or generic class, or with an operand typed `Object`, `dynamic` or nullable remains open.
+
 ### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
 
 `as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Failure raises a Dart type-cast error naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source, and access to subclass-only fields through the shared vtable, remain open.

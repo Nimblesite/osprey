@@ -77,7 +77,23 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
+        let joinable = match stmt {
+            DartStmt::Loop(lp) => Some(lp.pos),
+            DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } if !is_last => Some(*pos),
+            _ => None,
+        };
+        if let Some(pos) = joinable {
+            match self.lower_joined_stmt(stmt, is_last, rest, out_stmts, pos) {
+                super::imperative::Joined::Done(value) => return Some(value),
+                super::imperative::Joined::Continues => return None,
+                super::imperative::Joined::NotJoined => {}
+            }
+        }
         match stmt {
+            DartStmt::Loop(lp) => Some(self.unlowered("a loop", lp.pos)),
+            DartStmt::Break(pos) | DartStmt::Continue(pos) => {
+                self.unlowered_stmt("`break` or `continue` inside `for`-`in`", *pos)
+            }
             DartStmt::ForIn(loop_stmt) => Some(self.lower_for_in(loop_stmt, rest, out_stmts)),
             DartStmt::Assert {
                 condition,
@@ -225,7 +241,9 @@ impl Lowerer<'_> {
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
-            DartExpr::CollectionIf { pos, .. } | DartExpr::CollectionFor { pos, .. } => {
+            DartExpr::CollectionIf { pos, .. }
+            | DartExpr::CollectionFor { pos, .. }
+            | DartExpr::CollectionForLoop { pos, .. } => {
                 self.unlowered("control-flow element outside a list", *pos)
             }
             DartExpr::Map(entries) => {
@@ -386,6 +404,9 @@ impl Lowerer<'_> {
 
     /// Lower custom comparisons, integer bit masks and nullable operations.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
+        if let Some(call) = self.lower_equality_operator(op, left, right) {
+            return call;
+        }
         if let Some(call) = self.lower_ordering_operator(op, left, right) {
             return call;
         }

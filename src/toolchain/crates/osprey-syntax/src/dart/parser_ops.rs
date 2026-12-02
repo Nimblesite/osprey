@@ -181,18 +181,24 @@ impl Parser {
     fn parse_collection_for(&mut self, pos: osprey_ast::Position) -> DartExpr {
         let head = self.parse_for_head();
         let item = self.parse_element();
-        if let Some((variable, iterable, true)) = head {
-            DartExpr::CollectionFor {
-                variable: Box::new(variable),
-                iterable: Box::new(iterable),
+        match head {
+            super::parser_stmt::ForHead::ForIn(variable, iterable, true) => {
+                DartExpr::CollectionFor {
+                    variable: Box::new(variable),
+                    iterable: Box::new(iterable),
+                    item: Box::new(item),
+                    pos,
+                }
+            }
+            super::parser_stmt::ForHead::CStyle(parts) => DartExpr::CollectionForLoop {
+                parts: Box::new(parts),
                 item: Box::new(item),
                 pos,
-            }
-        } else {
-            DartExpr::Unlowered {
+            },
+            super::parser_stmt::ForHead::ForIn(_, _, false) => DartExpr::Unlowered {
                 construct: "collection `for` without a `for`-`in` declaration",
                 pos,
-            }
+            },
         }
     }
 

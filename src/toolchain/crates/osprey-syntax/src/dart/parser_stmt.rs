@@ -1,10 +1,15 @@
 //! Dart statements beyond declarations, `if`, `switch` and `return`: loops,
 //! `try`, jumps, `assert` and assignment to fields or indexes. Each parses to
 //! the Dart CST; lowering rejects any it cannot lower yet ([FLAVOR-DART-CST]).
-use super::ast::{DartExpr, DartForIn, DartParam, DartStmt};
+use super::ast::{DartExpr, DartForIn, DartForParts, DartLoop, DartParam, DartStmt};
 use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Position;
+
+pub(super) enum ForHead {
+    ForIn(DartParam, DartExpr, bool),
+    CStyle(DartForParts),
+}
 
 impl Parser {
     /// A statement introduced by a keyword this module owns, if one is next.
@@ -18,11 +23,11 @@ impl Parser {
             _ if self.at_word("yield") && self.peek_at(1).is_some_and(|t| t != &TokenKind::Eq) => {
                 self.parse_yield()
             }
-            TokenKind::While => self.parse_while(),
-            TokenKind::Break => self.parse_jump("`break`"),
-            _ if self.at_word("do") => self.parse_do(),
+            TokenKind::While => return Some(self.parse_while(pos)),
+            TokenKind::Break => return Some(self.parse_break_or_continue(pos)),
+            _ if self.at_word("do") => return Some(self.parse_do(pos)),
             _ if self.at_word("try") => self.parse_try(),
-            _ if self.at_word("continue") => self.parse_jump("`continue`"),
+            _ if self.at_word("continue") => return Some(self.parse_break_or_continue(pos)),
             _ if self.at_word("rethrow") => self.parse_jump("`rethrow`"),
             _ if self.at_word("assert") => return Some(self.parse_assert(pos)),
             _ => return None,
@@ -35,37 +40,47 @@ impl Parser {
         let head = self.parse_for_head();
         let body = self.parse_loop_body();
         match head {
-            Some((variable, iterable, true)) if !asynchronous => DartStmt::ForIn(DartForIn {
-                variable,
-                iterable,
-                body,
-                pos,
-            }),
-            Some(_) => DartStmt::Unlowered {
+            ForHead::ForIn(variable, iterable, true) if !asynchronous => {
+                DartStmt::ForIn(DartForIn {
+                    variable,
+                    iterable,
+                    body,
+                    pos,
+                })
+            }
+            ForHead::ForIn(_, _, _) => DartStmt::Unlowered {
                 construct: "`for`-`in` with an existing variable or asynchronous iterator",
                 pos,
             },
-            None => DartStmt::Unlowered {
-                construct: "`for` loops",
+            ForHead::CStyle(_) if asynchronous => DartStmt::Unlowered {
+                construct: "`await for` loops",
                 pos,
             },
+            ForHead::CStyle(parts) => DartStmt::Loop(DartLoop {
+                init: parts.init.map(|init| vec![*init]).unwrap_or_default(),
+                condition: parts.condition.map(|condition| *condition),
+                updates: parts.updates,
+                body,
+                test_after: false,
+                pos,
+            }),
         }
     }
 
-    /// Parse a loop header and preserve the iterable and declaration for `for`-`in`.
-    pub(super) fn parse_for_head(&mut self) -> Option<(DartParam, DartExpr, bool)> {
+    /// Parse a loop header and preserve either `for`-`in` or C-style `for` parts.
+    pub(super) fn parse_for_head(&mut self) -> ForHead {
         let _ = self.at_word("await") && {
             self.bump();
             true
         };
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
-        let for_in = self.for_in_head();
-        if for_in.is_none() {
-            self.parse_for_parts();
-        }
+        let head = match self.for_in_head() {
+            Some((variable, iterable, declares)) => ForHead::ForIn(variable, iterable, declares),
+            None => ForHead::CStyle(self.parse_for_parts()),
+        };
         self.expect(&TokenKind::RParen, "`)`");
-        for_in
+        head
     }
 
     /// `for (final x in xs)` / `for (T x in xs)` / `for (x in xs)`.
@@ -146,43 +161,80 @@ impl Parser {
     }
 
     /// `init; condition; updates` of a C-style `for`.
-    fn parse_for_parts(&mut self) {
-        if !self.eat(&TokenKind::Semi) {
-            let _ = self.parse_stmt();
-        }
-        if !self.eat(&TokenKind::Semi) {
-            let _ = self.parse_expr();
+    fn parse_for_parts(&mut self) -> DartForParts {
+        let init = (!self.eat(&TokenKind::Semi)).then(|| Box::new(self.parse_stmt()));
+        let condition = if self.eat(&TokenKind::Semi) {
+            None
+        } else {
+            let cond = self.parse_expr();
             self.expect(&TokenKind::Semi, "`;`");
-        }
+            Some(Box::new(cond))
+        };
+        let mut updates = Vec::new();
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-            let _ = self.parse_expr();
+            updates.push(self.parse_expr());
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
-    }
-
-    fn parse_while(&mut self) -> &'static str {
-        self.bump();
-        self.expect(&TokenKind::LParen, "`(`");
-        let _ = self.parse_expr();
-        self.expect(&TokenKind::RParen, "`)`");
-        let _ = self.parse_loop_body();
-        "`while` loops"
-    }
-
-    fn parse_do(&mut self) -> &'static str {
-        self.bump();
-        let _ = self.parse_loop_body();
-        if !self.at_word("while") && self.peek() != &TokenKind::While {
-            self.error_here("expected `while`");
+        DartForParts {
+            init,
+            condition,
+            updates,
         }
+    }
+
+    fn parse_while(&mut self, pos: Position) -> DartStmt {
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
-        let _ = self.parse_expr();
+        let condition = Some(self.parse_expr());
+        self.expect(&TokenKind::RParen, "`)`");
+        let body = self.parse_loop_body();
+        DartStmt::Loop(DartLoop {
+            init: Vec::new(),
+            condition,
+            updates: Vec::new(),
+            body,
+            test_after: false,
+            pos,
+        })
+    }
+
+    fn parse_do(&mut self, pos: Position) -> DartStmt {
+        self.bump();
+        let body = self.parse_loop_body();
+        self.expect(&TokenKind::While, "`while`");
+        self.expect(&TokenKind::LParen, "`(`");
+        let condition = Some(self.parse_expr());
         self.expect(&TokenKind::RParen, "`)`");
         self.expect(&TokenKind::Semi, "`;`");
-        "`do`-`while` loops"
+        DartStmt::Loop(DartLoop {
+            init: Vec::new(),
+            condition,
+            updates: Vec::new(),
+            body,
+            test_after: true,
+            pos,
+        })
+    }
+
+    /// `break;` or `continue;`; a labeled jump is left to lowering to reject.
+    fn parse_break_or_continue(&mut self, pos: Position) -> DartStmt {
+        let is_break = self.peek() == &TokenKind::Break;
+        self.bump();
+        let labeled = self.at_identifier() && {
+            self.bump();
+            true
+        };
+        self.expect(&TokenKind::Semi, "`;`");
+        match (labeled, is_break) {
+            (true, _) => DartStmt::Unlowered {
+                construct: "labeled `break` and `continue`",
+                pos,
+            },
+            (false, true) => DartStmt::Break(pos),
+            (false, false) => DartStmt::Continue(pos),
+        }
     }
 
     fn parse_loop_body(&mut self) -> Vec<DartStmt> {

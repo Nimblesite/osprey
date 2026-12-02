@@ -164,12 +164,13 @@ class _BooksScreenState extends State<BooksScreen>
     let parsed = parse_program_with_flavor(src, Flavor::Dart);
     assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
 
-    let has_ticker_fn = parsed
-        .program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Stmt::Function { name, .. } if name == "_BooksScreenState_createTicker"));
-    assert!(has_ticker_fn, "expected generated `_BooksScreenState_createTicker`");
+    let has_ticker_fn = parsed.program.statements.iter().any(
+        |s| matches!(s, Stmt::Function { name, .. } if name == "_BooksScreenState_createTicker"),
+    );
+    assert!(
+        has_ticker_fn,
+        "expected generated `_BooksScreenState_createTicker`"
+    );
 
     let dispose_fn = parsed.program.statements.iter().find_map(|s| match s {
         Stmt::Function { name, body, .. } if name == "dispose" => Some(body),

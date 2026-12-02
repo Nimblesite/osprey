@@ -1054,38 +1054,102 @@ impl Lowerer<'_> {
         })
     }
 
-    /// Lower `obj.field = value` on a mutable-store class instance to `obj.dartSet_field(value)`.
-    pub(super) fn lower_mutable_field_assign(
+    fn resolve_mutable_field_target(
         &mut self,
         target: &DartExpr,
-        value: &DartExpr,
-    ) -> Option<Expr> {
-        let (owner_expr, field_name) = match target {
+    ) -> Option<(Expr, String, Option<String>)> {
+        match target {
             DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
                 if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
                     return None;
                 }
-                (Expr::Identifier("this".to_owned()), field.as_str())
+                Some((Expr::Identifier("this".to_owned()), field.clone(), None))
             }
             DartExpr::Field {
                 target: recv,
                 field,
             } => {
+                if matches!(recv.as_ref(), DartExpr::Ident(id) if id == "this")
+                    && self.current_mutable_class.is_some()
+                    && self.current_fields.contains(field)
+                {
+                    return Some((Expr::Identifier("this".to_owned()), field.clone(), None));
+                }
                 let DartType::Named { name, args, .. } = self.expression_type_hint(recv)? else {
                     return None;
                 };
                 if !args.is_empty() || !self.is_mutable_class(&name) {
                     return None;
                 }
-                (self.lower_expr(recv), field.as_str())
+                let (_, cls) = self.project?.classes.get(&name)?;
+                if !cls.fields.iter().any(|f| !f.is_static && f.name == *field) {
+                    return None;
+                }
+                Some((self.lower_expr(recv), field.clone(), Some(name)))
             }
-            _ => return None,
-        };
+            _ => None,
+        }
+    }
+
+    /// Lower `obj.field = value` on a mutable-store class instance to `obj.dartSet_field(value)`.
+    pub(super) fn lower_mutable_field_assign(
+        &mut self,
+        target: &DartExpr,
+        value: &DartExpr,
+    ) -> Option<Expr> {
+        let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
+        let setter = format!("dartSet_{field_name}");
+        if let Some(cls) = owner_class {
+            self.record_mutable_import(&cls, &setter);
+        }
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
-            method: format!("dartSet_{field_name}"),
+            method: setter,
             arguments: vec![self.lower_expr(value)],
             named_arguments: Vec::new(),
+        })
+    }
+
+    /// Lower `obj.field op= value` on a mutable-store class instance (evaluating receiver once).
+    pub(super) fn lower_mutable_field_compound_assign(
+        &mut self,
+        target: &DartExpr,
+        op: &str,
+        value: &DartExpr,
+        pos: Position,
+    ) -> Option<Expr> {
+        let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
+        let getter = format!("dartGet_{field_name}");
+        let setter = format!("dartSet_{field_name}");
+        if let Some(cls) = owner_class {
+            self.record_mutable_import(&cls, &getter);
+            self.record_mutable_import(&cls, &setter);
+        }
+        let recv_name = "__dart#mut_recv";
+        let current = Expr::MethodCall {
+            target: Box::new(Expr::Identifier(recv_name.to_owned())),
+            method: getter,
+            arguments: Vec::new(),
+            named_arguments: Vec::new(),
+        };
+        let next = super::lower_forms::apply_compound_op(op, current, self.lower_expr(value), pos);
+        let write = Expr::MethodCall {
+            target: Box::new(Expr::Identifier(recv_name.to_owned())),
+            method: setter,
+            arguments: vec![next],
+            named_arguments: Vec::new(),
+        };
+        Some(Expr::Block {
+            statements: vec![Stmt::Let {
+                name: recv_name.to_owned(),
+                mutable: false,
+                ty: None,
+                value: owner_expr,
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(write)),
+            position: Some(pos),
         })
     }
 

@@ -324,6 +324,87 @@ impl Lowerer<'_> {
             position: Some(pos),
         }
     }
+
+    /// Sound `e is T` / `e is! T` lowering when `e`'s static type is closed:
+    /// covers `T <: U`, `T? is T`, `T? is Null`, and disjoint leaf primitives.
+    pub(super) fn lower_static_type_test(
+        &mut self,
+        expr: &DartExpr,
+        negated: bool,
+        ty: &DartType,
+    ) -> Option<Expr> {
+        let source = self.expression_type_hint(expr)?;
+        let fallback = ProjectIndex::default();
+        let index = self.project.unwrap_or(&fallback);
+        let shadowed: Vec<_> = self.type_scope.iter().collect();
+        if !closed_avoiding(index, &source, &shadowed) || !closed_avoiding(index, ty, &shadowed) {
+            return None;
+        }
+        let outcome = static_type_test_outcome(index, &source, ty)?;
+        let value = self.lower_expr(expr);
+        Some(match outcome {
+            StaticTestOutcome::Always(answer) => discard_and_bool(value, answer ^ negated),
+            StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
+            StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
+        })
+    }
+}
+
+enum StaticTestOutcome {
+    Always(bool),
+    PresentIfNotNull,
+    PresentIfNull,
+}
+
+fn static_type_test_outcome(
+    index: &ProjectIndex,
+    source: &DartType,
+    target: &DartType,
+) -> Option<StaticTestOutcome> {
+    if closed_subtype(index, source, target) == Some(true) {
+        return Some(StaticTestOutcome::Always(true));
+    }
+    if let DartType::Nullable(inner) = source {
+        if named(target, "Null") {
+            return Some(StaticTestOutcome::PresentIfNull);
+        }
+        if !matches!(target, DartType::Nullable(_)) {
+            if closed_subtype(index, inner, target) == Some(true) {
+                return Some(StaticTestOutcome::PresentIfNotNull);
+            }
+            if is_disjoint_leaf(index, inner, target) {
+                return Some(StaticTestOutcome::Always(false));
+            }
+        }
+        return None;
+    }
+    if is_disjoint_leaf(index, source, target) {
+        return Some(StaticTestOutcome::Always(false));
+    }
+    None
+}
+
+fn is_disjoint_leaf(index: &ProjectIndex, actual: &DartType, target: &DartType) -> bool {
+    let DartType::Named { name, args, .. } = actual else {
+        return false;
+    };
+    args.is_empty()
+        && matches!(name.as_str(), "bool" | "int" | "double" | "String" | "Null")
+        && closed_subtype(index, actual, target) == Some(false)
+        && closed_subtype(index, target, actual) == Some(false)
+}
+
+fn discard_and_bool(value: Expr, answer: bool) -> Expr {
+    if matches!(value, Expr::Identifier(_)) {
+        return Expr::Bool(answer);
+    }
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![MatchArm {
+            pattern: Pattern::Wildcard,
+            body: Expr::Bool(answer),
+        }],
+    }
 }
 
 fn cast_guard(value: Expr, members: Vec<String>, ty: &DartType, pos: Position) -> Stmt {

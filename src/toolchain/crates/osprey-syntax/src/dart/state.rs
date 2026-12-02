@@ -382,12 +382,7 @@ fn has_ticker_mixin(class: &DartClass) -> bool {
     })
 }
 
-fn state_effect_stmt(
-    eff_name: &str,
-    fields_name: &str,
-    has_ticker: bool,
-    pos: Position,
-) -> Stmt {
+fn state_effect_stmt(eff_name: &str, fields_name: &str, has_ticker: bool, pos: Position) -> Stmt {
     let mut operations = vec![
         op_decl("read", None, fields_name, pos),
         op_decl("write", Some(fields_name), "Unit", pos),
