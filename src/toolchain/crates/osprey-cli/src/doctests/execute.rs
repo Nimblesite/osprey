@@ -107,14 +107,28 @@ fn compare(output: &Output, example: &DocExample, memory: &str) -> Result<(), St
         ));
     }
     let expected = expected_bytes(example)?;
-    if output.stdout != expected {
+    let stdout = text_stdout(&output.stdout);
+    if stdout != expected {
         return Err(format!(
             "stdout mismatch\nexpected: {:?}\nactual: {:?}",
             String::from_utf8_lossy(&expected),
-            String::from_utf8_lossy(&output.stdout)
+            String::from_utf8_lossy(&stdout)
         ));
     }
     check_arc(&output.stderr, memory)
+}
+
+/// The example's stdout as the text it printed: a Windows program's stdout is in text mode, so
+/// the C runtime writes each `\n` as `\r\n`, which the stated output never carries.
+fn text_stdout(stdout: &[u8]) -> Vec<u8> {
+    let mut text = Vec::with_capacity(stdout.len());
+    for (at, byte) in stdout.iter().enumerate() {
+        let crlf = cfg!(windows) && *byte == b'\r' && stdout.get(at + 1) == Some(&b'\n');
+        if !crlf {
+            text.push(*byte);
+        }
+    }
+    text
 }
 
 fn expected_bytes(example: &DocExample) -> Result<Vec<u8>, String> {
