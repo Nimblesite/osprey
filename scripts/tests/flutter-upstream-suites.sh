@@ -23,7 +23,7 @@ cp -R "$packages/flutter_test/lib" "$project/flutter_test/"
 git -C "$upstream" archive "$revision:packages/flutter/test" | tar -x -C "$tests"
 
 if [[ -n "$suite" ]]; then
-    case "$suite" in material/*_test.dart|widgets/*_test.dart) ;; *) exit 2 ;; esac
+    case "$suite" in foundation/*_test.dart|physics/*_test.dart|painting/*_test.dart|rendering/*_test.dart|material/*_test.dart|widgets/*_test.dart) ;; *) exit 2 ;; esac
     [[ -f "$tests/$suite" && "/$suite/" != *"/../"* && "/$suite/" != *"/./"* ]] || exit 2
     suites=("$tests/$suite")
 else

@@ -14,6 +14,8 @@ class PinnedFlutterPackages
     @cache = cache
     @locked = YAML.safe_load(git_show('pubspec.lock')).fetch('packages')
     @roots = { 'flutter_upstream_suite' => '.' }
+    @excludes = load_excludes(ENV['FLUTTER_EXCLUDE_FILES'].to_s)
+    @includes = load_excludes(ENV['FLUTTER_INCLUDE_FILES'].to_s)
   end
 
   def resolve(inputs)
@@ -27,12 +29,74 @@ class PinnedFlutterPackages
       pending.concat(YAML.safe_load(manifest).fetch('dependencies', {}).keys)
     end
     write_config
-    @roots.values.reject { |root| root == '.' }.each do |root|
-      puts Dir.glob("#{root}/lib/**/*.dart")
+    if !@excludes.empty? || ENV['FLUTTER_SCOPE'] == 'reachable'
+      reachable_files(inputs).each { |path| puts path }
+    else
+      @roots.values.reject { |root| root == '.' }.each do |root|
+        puts Dir.glob("#{root}/lib/**/*.dart")
+      end
     end
   end
 
   private
+
+  def load_excludes(spec)
+    return [] if spec.empty?
+
+    raw = File.file?(spec) ? File.readlines(spec) : spec.split(',')
+    raw.map { |line| line.sub(/#.*/, '').strip }.reject(&:empty?)
+  end
+
+  def excluded?(path)
+    return false if @includes.any? { |prefix| path == prefix || path.start_with?(prefix) }
+
+    @excludes.any? { |prefix| path == prefix || path.start_with?(prefix) }
+  end
+
+  def resolve_uri(from_file, uri)
+    return nil if uri.start_with?('dart:')
+
+    if uri.start_with?('package:')
+      pkg, rest = uri.delete_prefix('package:').split('/', 2)
+      root = @roots[pkg]
+      return nil unless root && rest
+
+      path = "#{root}/lib/#{rest}"
+      File.file?(path) ? path : nil
+    else
+      resolved = File.expand_path(uri, File.dirname(from_file))
+      rel = resolved.delete_prefix("#{Dir.pwd}/")
+      File.file?(rel) ? rel : nil
+    end
+  end
+
+  def reachable_files(inputs)
+    visited = {}
+    package_files = []
+    queue = inputs.dup
+    until queue.empty?
+      file = queue.shift
+      next if visited[file] || !File.file?(file)
+
+      visited[file] = true
+      package_files << file unless file.start_with?('lib/')
+      src = File.read(file)
+      modified = false
+      rewritten = src.gsub(/^(\s*(?:import|export|part)\s+['"])([^'"]+)(['"][^;]*;)/) do |match|
+        prefix, uri, suffix = Regexp.last_match[1], Regexp.last_match[2], Regexp.last_match[3]
+        target = resolve_uri(file, uri)
+        if target && excluded?(target)
+          modified = true
+          match.gsub(/^/, '// excluded: ')
+        else
+          queue << target if target && !visited[target]
+          match
+        end
+      end
+      File.write(file, rewritten) if modified && !file.start_with?('lib/')
+    end
+    package_files.sort.uniq
+  end
 
   def imported_packages(inputs)
     inputs.flat_map do |file|
