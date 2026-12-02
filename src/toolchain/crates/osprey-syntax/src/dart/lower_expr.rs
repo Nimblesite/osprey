@@ -522,6 +522,11 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
             return call;
         }
+        if type_args.is_empty() {
+            if let Some(call) = self.lower_self_call(callee, args, pos) {
+                return call;
+            }
+        }
         if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
             if let DartExpr::Ident(name) = target.as_ref() {
                 if name == "super" {
@@ -539,7 +544,7 @@ impl Lowerer<'_> {
                     };
                 }
             }
-            let (pos_args, named_args) = self.lower_args(args);
+            let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
                 method: field.clone(),
@@ -730,11 +735,15 @@ impl Lowerer<'_> {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
             DartPattern::Binding(name) => Pattern::Binding(name.clone()),
-            DartPattern::TypedBinding { pos, .. } => Pattern::Literal(Box::new(
-                self.unlowered("a typed pattern without a matching declared slot type", *pos)
-            )),
+            DartPattern::TypedBinding { pos, .. } => Pattern::Literal(Box::new(self.unlowered(
+                "a typed pattern without a matching declared slot type",
+                *pos,
+            ))),
             DartPattern::Record(slots) => osprey_ast::tuple_pattern(
-                slots.iter().map(|slot| self.lower_pattern(slot, None)).collect()
+                slots
+                    .iter()
+                    .map(|slot| self.lower_pattern(slot, None))
+                    .collect(),
             ),
             DartPattern::Or(alternatives) => Pattern::Or(
                 alternatives
@@ -768,7 +777,9 @@ impl Lowerer<'_> {
             DartPattern::Literal(expr) => {
                 if matches!(expr, DartExpr::Null) {
                     return Pattern::Constructor {
-                        name: "Error".to_owned(), fields: Vec::new(), sub_patterns: Vec::new(),
+                        name: "Error".to_owned(),
+                        fields: Vec::new(),
+                        sub_patterns: Vec::new(),
                     };
                 }
                 if let DartExpr::DotShorthand { member, pos } = expr {

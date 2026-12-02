@@ -221,26 +221,72 @@ impl Lowerer<'_> {
         let field_names: BTreeSet<String> = fields.iter().map(|f| f.name.clone()).collect();
         let old_types = self.install_field_types(fields);
         let prev = std::mem::replace(&mut self.current_fields, field_names);
+        let dispatch = super::super_calls::SelfDispatch::new(&class.name, methods);
+        let previous_dispatch = self.self_dispatch.replace(dispatch);
+        let index = self.project;
         for method in methods {
-            if let Some(mut stmt) = self.lower_function(method, Some(&receiver.name)) {
-                if let Stmt::Function {
-                    name,
-                    parameters,
-                    type_params,
-                    ..
-                } = &mut stmt
-                {
-                    *name = format!("{}_{name}", class.name);
-                    if let Some(first) = parameters.first_mut() {
-                        first.ty = Some(receiver.clone());
-                    }
-                    let _ = type_params.splice(0..0, class_params.iter().cloned());
+            let owner = index
+                .and_then(|p| p.method_definer(&class.name, &method.name))
+                .unwrap_or_else(|| class.name.clone());
+            let name = format!("{}_{}", class.name, method.name);
+            self.emit_method_copy(method, &owner, name, receiver, class_params, out);
+        }
+        let mut emitted = BTreeSet::new();
+        loop {
+            let pending = self.take_super_needs(&emitted);
+            if pending.is_empty() {
+                break;
+            }
+            for (definer, method_name) in pending {
+                let found = index.and_then(|p| p.method_in(&class.name, &definer, &method_name));
+                if let Some(method) = found {
+                    let name =
+                        super::super_calls::super_fn_name(&class.name, &definer, &method_name);
+                    self.emit_method_copy(&method, &definer, name, receiver, class_params, out);
                 }
-                out.push(stmt);
+                let _ = emitted.insert((definer, method_name));
             }
         }
+        self.self_dispatch = previous_dispatch;
         self.current_fields = prev;
         self.field_types = old_types;
+    }
+
+    /// `method`, written in `owner`, lowered against `receiver` as `name`.
+    fn emit_method_copy(
+        &mut self,
+        method: &DartFn,
+        owner: &str,
+        name: String,
+        receiver: &TypeExpr,
+        class_params: &[TypeParam],
+        out: &mut Vec<Stmt>,
+    ) {
+        let lowered = self.with_method_owner(owner, |this| {
+            this.lower_function(method, Some(&receiver.name))
+        });
+        let Some(mut stmt) = lowered else {
+            return;
+        };
+        let reads_receiver = super::super_calls::reads_this(&stmt);
+        if let Stmt::Function {
+            name: fn_name,
+            parameters,
+            type_params,
+            ..
+        } = &mut stmt
+        {
+            *fn_name = name;
+            if let Some(first) = parameters.first_mut() {
+                first.ty = Some(receiver.clone());
+                if !reads_receiver {
+                    // A body that never reads its receiver binds it unnamed.
+                    "_this".clone_into(&mut first.name);
+                }
+            }
+            let _ = type_params.splice(0..0, class_params.iter().cloned());
+        }
+        out.push(stmt);
     }
 
     fn lower_class_static_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {

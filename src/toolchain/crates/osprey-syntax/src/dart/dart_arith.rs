@@ -1,0 +1,84 @@
+//! Dart's numeric semantics at a Dart entry point ([FLAVOR-DART-ARITH]).
+//! Osprey integer `+ - *` request `Arith.overflow` and every `/` requests
+//! `Arith.divideByZero` on a zero divisor ([ARITH-EFFECTS]); Dart instead
+//! wraps native `int` arithmetic to 64-bit two's complement and gives IEEE
+//! results for double division. The entry `main` handles both with Dart's
+//! answer. Integer `%` by zero throws in Dart, so `remainderByZero` stays
+//! unhandled and such a program is rejected.
+use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt};
+
+/// Synthetic handler site, clear of the Dart error handlers' columns.
+const ARITH_HANDLER_COLUMN: u32 = 210_000;
+
+/// Dart's double result of `lhs / 0` or `lhs % 0`.
+const DIVIDE_BY_ZERO_FN: &str = "__dartDivideByZero";
+
+/// `x % 0.0` is NaN; `x / 0.0` is infinity signed like `x`, or NaN for a zero
+/// or NaN `x` (the payload omits the divisor's sign, so `x / -0.0` takes `x`'s).
+/// Infinity is `exp(1000.0)`: float arithmetic is total, so no effect recurs.
+const DIVIDE_BY_ZERO_SOURCE: &str = "fn __dartDivideByZero(op: string, lhs: float) -> float = {
+    let inf = exp(1000.0)
+    match op == \"/\" && lhs > 0.0 {
+        true => inf
+        false => match op == \"/\" && lhs < 0.0 {
+            true => 0.0 - inf
+            false => 0.0 * inf
+        }
+    }
+}
+";
+
+/// Wrap the entry `main` in Dart's arithmetic policy and declare its helper.
+pub(super) fn install(statements: &mut Vec<Stmt>) {
+    let Some(body) = statements.iter_mut().find_map(|stmt| match stmt {
+        Stmt::Function { name, body, .. } if name == "main" => Some(body),
+        _ => None,
+    }) else {
+        return;
+    };
+    *body = arith_handler(std::mem::replace(body, unit()));
+    let helper = crate::parse_program_with_flavor(DIVIDE_BY_ZERO_SOURCE, crate::Flavor::Default);
+    let _ = statements.splice(0..0, helper.program.statements);
+}
+
+fn arith_handler(body: Expr) -> Expr {
+    let ident = |name: &str| Expr::Identifier(name.to_owned());
+    let params = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect();
+    Expr::Handler {
+        stage: Stage::Dynamic,
+        effect: "Arith".to_owned(),
+        arms: vec![
+            HandlerArm {
+                operation: "overflow".to_owned(),
+                params: params(&["_", "_", "_", "wrapped"]),
+                body: ident("wrapped"),
+                position: None,
+            },
+            HandlerArm {
+                operation: "divideByZero".to_owned(),
+                params: params(&["op", "lhs"]),
+                body: Expr::Call {
+                    function: Box::new(ident(DIVIDE_BY_ZERO_FN)),
+                    arguments: vec![ident("op"), ident("lhs")],
+                    named_arguments: Vec::new(),
+                },
+                position: None,
+            },
+        ],
+        return_clause: None,
+        finally: None,
+        body: Box::new(body),
+        position: Some(Position {
+            line: 1,
+            column: ARITH_HANDLER_COLUMN,
+        }),
+    }
+}
+
+fn unit() -> Expr {
+    Expr::Block {
+        statements: Vec::new(),
+        value: None,
+        position: None,
+    }
+}

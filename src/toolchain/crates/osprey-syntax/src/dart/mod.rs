@@ -5,6 +5,7 @@ use osprey_ast::Program;
 mod ast;
 mod barrels;
 mod collection_lists;
+mod dart_arith;
 mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
@@ -31,6 +32,7 @@ mod parser_stmt;
 mod receiver_witness;
 mod record_patterns;
 mod state;
+mod super_calls;
 mod token;
 
 pub(crate) fn parse(source: &str) -> Parsed {

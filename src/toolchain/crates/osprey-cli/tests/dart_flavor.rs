@@ -1,12 +1,14 @@
 //! Dart flavor programs compiled and run end to end under GC and ARC.
 //! Implements [FLAVOR-DART-NULLABLE].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
-#[path = "dart_flavor/declarations.rs"]
-mod declarations;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
+#[path = "dart_flavor/declarations.rs"]
+mod declarations;
+#[path = "common/effect_execution.rs"]
+mod effect_execution;
+#[path = "dart_flavor/super_calls.rs"]
+mod super_calls;
 
 use effect_execution::assert_flavored_output;
 
