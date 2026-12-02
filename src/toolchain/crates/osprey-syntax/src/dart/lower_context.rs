@@ -91,6 +91,11 @@ impl Lowerer<'_> {
                 self.project?.instance_member_type(&owner, field)
             }
             DartExpr::Call { callee, .. } => {
+                if let DartExpr::Ident(name) = callee.as_ref() {
+                    if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
+                        return Some(ret.clone());
+                    }
+                }
                 if let DartExpr::Field { target, field } = callee.as_ref() {
                     if let Some(owner) = self.expression_type_hint(target) {
                         if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {

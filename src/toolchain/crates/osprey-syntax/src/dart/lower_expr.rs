@@ -611,7 +611,40 @@ impl Lowerer<'_> {
             }
         }
 
-        let (pos_args, named_args) = self.lower_args(args);
+        let (mut pos_args, named_args) = self.lower_args(args);
+        if let DartExpr::Ident(name) = callee {
+            if let Some(param_tys) = self
+                .project
+                .and_then(|p| p.top_fn_params.get(name))
+                .cloned()
+            {
+                let mut pos_i = 0;
+                for arg in args {
+                    if arg.name.is_some() {
+                        continue;
+                    }
+                    let expects_matcher = param_tys.get(pos_i).and_then(Option::as_ref).is_some_and(
+                        |t| matches!(t, super::ast::DartType::Named { name, .. } if name == "Matcher"),
+                    );
+                    if expects_matcher {
+                        let is_matcher = self.expression_type_hint(&arg.value).is_some_and(|t| {
+                            matches!(t, super::ast::DartType::Named { name, .. } if name == "Matcher")
+                        });
+                        if !is_matcher {
+                            if let Some(slot) = pos_args.get_mut(pos_i) {
+                                let raw = std::mem::replace(slot, unit_expr());
+                                *slot = Expr::Call {
+                                    function: Box::new(Expr::Identifier("equals".to_owned())),
+                                    arguments: vec![raw],
+                                    named_arguments: Vec::new(),
+                                };
+                            }
+                        }
+                    }
+                    pos_i += 1;
+                }
+            }
+        }
         let mut func = self.lower_expr(callee);
         if !type_args.is_empty() {
             let targs = type_args.iter().map(|t| self.lower_type(t)).collect();

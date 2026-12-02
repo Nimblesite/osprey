@@ -56,6 +56,10 @@ pub(super) struct ProjectIndex {
     pub(super) class_namespaces: BTreeMap<String, String>,
     /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
     pub(super) top_var_types: BTreeMap<String, DartType>,
+    /// Positional parameter Dart types for top-level functions (e.g. `expect`, `isNot`).
+    pub(super) top_fn_params: BTreeMap<String, Vec<Option<DartType>>>,
+    /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
+    pub(super) top_fn_returns: BTreeMap<String, DartType>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
@@ -117,8 +121,24 @@ impl ProjectIndex {
         for (file, _) in files {
             for decl in &file.decls {
                 match decl {
-                    DartDecl::Function(func) if func.is_getter => {
-                        let _ = self.top_getters.insert(func.name.clone());
+                    DartDecl::Function(func) => {
+                        if func.is_getter {
+                            let _ = self.top_getters.insert(func.name.clone());
+                        } else {
+                            let params: Vec<Option<DartType>> = func
+                                .params
+                                .iter()
+                                .filter(|p| !p.is_named)
+                                .map(|p| p.ty.clone())
+                                .collect();
+                            let _ = self.top_fn_params.insert(func.name.clone(), params);
+                        }
+                        if let Some(ret) = &func.return_type {
+                            let _ = self.top_fn_returns.insert(func.name.clone(), ret.clone());
+                            if func.is_getter {
+                                let _ = self.top_var_types.insert(func.name.clone(), ret.clone());
+                            }
+                        }
                     }
                     DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
                         let _ = self.top_getters.insert(var.name.clone());
