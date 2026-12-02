@@ -209,6 +209,17 @@ test('failed coverage producers stop report retrieval and comparison', () => {
   assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
 })
 
+// Osprey Native's casting player gets two smoke journeys on each platform; its full suite runs in its CI.
+test('the casting smoke runs on Linux, macOS and Windows and nothing more of Native runs here [REPO-SPLIT-CANARY]', () => {
+  const smoke = 'make -C src/toolchain/targets/tests casting'
+  assert.ok(ciJob('test-ui-suites').includes(`${smoke} OSPREY_PREBUILT=1`), 'Linux')
+  assert.match(ciJob('test-apple'), /- part: Casting\n {12}minutes: 15\n {12}run: make -C src\/toolchain\/targets\/tests casting$/m)
+  assert.ok(readFileSync('.github/workflows/ci-windows.yml', 'utf8').includes(`${smoke} OSPREY_PREBUILT=1`), 'Windows')
+  const recipe = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  assert.match(recipe, /^CASTING_SMOKE := "a whole cast: [^"]+" \\\n\t"skins change the palette, never the controls"$/m)
+  assert.match(recipe, /grep -q '\^# tests=1 passed=1 failed=0'/)
+})
+
 test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPLIT]', () => {
   const ui = ciJob('test-ui-suites')
   assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
@@ -222,8 +233,10 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   assert.ok(!existsSync('.github/workflows/winui.yml'), 'the WinUI workflow runs in Osprey Native')
   assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
   for (const name of readdirSync('.github/workflows')) {
-    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml|workflows\/winui\.yml/, name)
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|hosts\/gpui|examples\/gpui|gpui-host|gpui\.yml|workflows\/winui\.yml/, name)
   }
+  // Perception's canary runs its GPUI smoke on a Mac, so no macOS job runs the canaries.
+  assert.doesNotMatch(ciJob('test-apple'), /_canaries|perception/)
   // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
   for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
@@ -252,8 +265,8 @@ test('local CI and hosted CI run both split repositories\' canaries once with th
     '$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
-  // Every platform runs them: Linux here, macOS in the Apple gate, Windows in ci-windows.
-  assert.match(ciText, /- part: Perception\n +minutes: \d+\n +run: \|\n(?: +.*\n)*? +make _canaries OSPREY_PREBUILT=1\n/)
+  // Linux here and Windows in ci-windows; never on a Mac, where Perception's canary runs its GPUI smoke.
+  assert.doesNotMatch(ciJob('test-apple'), /_canaries/)
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
   assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: Both canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
   // They read each repository's main, never a pinned commit.

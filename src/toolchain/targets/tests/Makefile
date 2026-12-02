@@ -7,11 +7,23 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank cleanarch cms python-app-ports qwen qwen-pull-headless signal-flow workbench workbench-proof-assets
+.PHONY: bank casting cleanarch cms python-app-ports qwen qwen-pull-headless signal-flow workbench workbench-proof-assets
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
 	$(MAKE) _bank_test
+
+## casting: Two smoke journeys of Osprey Native's casting player (laid by `make downstream`), host-free:
+##          a whole cast and the skins; each must run exactly one passing test. Native's CI runs the
+##          player's full suite. [REPO-SPLIT-CANARY]
+CASTING_SMOKE := "a whole cast: find TVs, open a file, play, pause, seek, change volume and speed, stop and replay" \
+	"skins change the palette, never the controls"
+casting: _runtime
+	$(COMPILER_BUILD)
+	for journey in $(CASTING_SMOKE); do \
+	  $(BIN) test src/osprey/examples/casting/test --filter "$$journey" > target/casting-smoke.txt || { cat target/casting-smoke.txt; exit 1; }; \
+	  cat target/casting-smoke.txt; grep -q '^# tests=1 passed=1 failed=0' target/casting-smoke.txt || { echo "FAIL: casting smoke ran no '$$journey'"; exit 1; }; \
+	done
 
 ## cms: The Git CMS server's HTTP API under GC and ARC over a throwaway site: edit, save, publish,
 ##      upload in parts and every unsafe path. [CMS-E2E]

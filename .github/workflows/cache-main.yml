@@ -1,11 +1,9 @@
 name: Seed main's caches
 
 # [CI-CACHE-MAIN] CI runs only on pull requests, so every cache it saves is scoped to that PR's
-# merge ref, and a new PR can restore only its own caches or main's. Main had none, so each new PR
-# built cold: PR #452's GPUI host (ubuntu-latest) spent its whole 20 minutes compiling and was
-# cancelled. This job builds the slow Linux caches once per merge, under main, where every PR can
-# restore them: Linux and the Mac, whose cold GPUI builds outrun their 20-minute budgets (PR #453's
-# Mac job was cancelled the same way). Windows' cold builds fit its 25 minutes, so it is not seeded.
+# merge ref, and a new PR can restore only its own caches or main's. This job builds the compiler's
+# Linux and Mac caches once per merge, under main, where every PR can restore them. GPUI runs only
+# in Osprey Native's CI [REPO-SPLIT].
 on:
   push:
     branches: [main]
@@ -32,36 +30,6 @@ jobs:
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
 
-      - name: GPUI system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
-            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
-
-      # The same key gpui.yml restores; a hit means main already holds this lock file's build.
-      - name: Restore GPUI host
-        id: gpui-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ runner.os }}-gpui-host-${{ hashFiles('src/toolchain/hosts/gpui/Cargo.lock', 'src/toolchain/hosts/gpui/rust-toolchain*') }}
-
-      # What gpui.yml's Linux job compiles: the release host, its tests and its clippy pass.
-      - name: Build the GPUI host
-        if: steps.gpui-cache.outputs.cache-hit != 'true'
-        working-directory: src/toolchain/hosts/gpui
-        run: |
-          cargo build --release
-          cargo test --release --no-run
-          cargo clippy --release -- -D warnings
-
-      - name: Save GPUI host
-        if: steps.gpui-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ steps.gpui-cache.outputs.cache-primary-key }}
-
   macos:
     name: Seed macOS caches
     runs-on: macos-latest
@@ -80,25 +48,3 @@ jobs:
 
       - name: Mac app-library runtime
         run: make _runtime_macos
-
-      - name: Restore GPUI host
-        id: gpui-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ runner.os }}-gpui-host-${{ hashFiles('src/toolchain/hosts/gpui/Cargo.lock', 'src/toolchain/hosts/gpui/rust-toolchain*') }}
-
-      # What gpui.yml's Mac job compiles: the release host and its clippy pass.
-      - name: Build the GPUI host
-        if: steps.gpui-cache.outputs.cache-hit != 'true'
-        working-directory: src/toolchain/hosts/gpui
-        run: |
-          cargo build --release
-          cargo clippy --release -- -D warnings
-
-      - name: Save GPUI host
-        if: steps.gpui-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ steps.gpui-cache.outputs.cache-primary-key }}
