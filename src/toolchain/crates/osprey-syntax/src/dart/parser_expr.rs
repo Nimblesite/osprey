@@ -502,10 +502,7 @@ impl Parser {
             }
             TokenKind::Super => {
                 self.bump();
-                DartExpr::Unlowered {
-                    construct: "`super` member access",
-                    pos,
-                }
+                DartExpr::Ident("super".to_owned())
             }
             TokenKind::This => {
                 self.bump();
@@ -525,10 +522,15 @@ impl Parser {
             TokenKind::LBrace => self.parse_map_literal(),
             TokenKind::Switch => self.parse_switch_expr(),
             TokenKind::LParen => self.parse_paren_or_lambda(pos),
-            _ => {
-                self.error_here("expected expression");
-                self.bump();
-                DartExpr::Int(0)
+            other => {
+                if let Some(name) = other.builtin_identifier() {
+                    self.bump();
+                    DartExpr::Ident(name.to_owned())
+                } else {
+                    self.error_here("expected expression");
+                    self.bump();
+                    DartExpr::Int(0)
+                }
             }
         }
     }

@@ -221,6 +221,25 @@ fn upstream_flutter_tests_parse_without_syntax_errors() {
 }
 
 #[test]
+fn builtin_identifiers_parse_as_primary_expressions() {
+    let source = r#"
+void main() {
+  final library = 1;
+  final get = 2;
+  final factory = 3;
+  final result = library + get + factory;
+  print(result);
+}
+"#;
+    let parsed = parse_program_with_flavor(source, Flavor::Dart);
+    assert!(
+        parsed.errors.is_empty(),
+        "unexpected parse errors: {:?}",
+        parsed.errors
+    );
+}
+
+#[test]
 fn zz_frontier() {
     let Ok(root) = std::env::var("DART_TREE") else { return };
     let mut stack = vec![std::path::PathBuf::from(root)];
