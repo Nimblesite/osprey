@@ -62,10 +62,14 @@ _test_ios_goldens:
 ## _ios-inbox: The inbox app for iOS devices and the simulator.
 ## _macos-examples: The Mac runtime, the compiler and every macOS example: the storage app and the three
 ##                  graphics scenes, each a Swift host linked to the Mac slice. [IOS-TARGET-MACOS]
-.PHONY: _ios-examples _ios-inbox _macos-examples flutter-ios
+.PHONY: _ios-examples _ios-inbox _macos-examples flutter-ios bookstore-ios
 ## flutter-ios: Build and deploy the Dart-flavor Flutter Counter app to the iOS Simulator.
 flutter-ios: _runtime_ios_sim_arc
 	bash scripts/mobile/flutter-ios.sh
+
+## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
+bookstore-ios: _runtime_ios_sim_arc
+	bash scripts/mobile/bookstore-ios.sh
 
 _ios-examples: _runtime_ios _runtime_ios_sim
 	$(COMPILER_BUILD)
