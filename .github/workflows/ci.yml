@@ -1274,7 +1274,7 @@ jobs:
   # The showcases that exercise the compiler as a PRODUCT rather than a
   # library: the `osprey test` subcommand over the bank's native suites, a real
   # Chromium against the compiled binary serving its HTTP API, the profiler,
-  # the containerised web compiler and the shared mobile domain. Osprey Native's
+  # the containerised web compiler and the shared mobile build tools. Osprey Native's
   # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
     name: "Tests: integration (bank, profiler, web compiler)"

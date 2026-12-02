@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank examples inbox tally
+.PHONY: bank examples tally
 
 ## bank: Build Talon Bank, the same Osprey Native app as the web and Android, and open it in the iPhone
 ##       simulator. Start its API first (`make -C src/toolchain/targets/web bank`).
@@ -17,9 +17,6 @@ bank:
 ## examples: Build the iPhone and simulator libraries and SwiftUI example apps.
 ##           Requires macOS, Xcode and both iOS SDKs. Device output is unsigned.
 examples: _ios-examples
-
-## inbox: Build the inbox app for iOS devices and the simulator.
-inbox: _ios-inbox
 
 ## tally: Build Tally on the SwiftUI host and open it in an iPhone simulator.
 tally:

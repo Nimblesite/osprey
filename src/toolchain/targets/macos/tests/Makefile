@@ -7,7 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-.PHONY: examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
+.PHONY: examples graphics qwen qwen-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -19,9 +19,8 @@ tally-headless:
 tally:
 	$(MAKE) -C $(ROOT) _tally-swift VIEW_ARGS=--view-check
 
-## examples: The iPhone C ABI fixture, the whole corpus against the same goldens and skip manifest,
-##           and the storage example, on this Mac. The storage domain suite runs natively, so it needs
-##           `_runtime`.
+## examples: The iPhone C ABI fixture and the whole corpus against the same goldens and skip manifest,
+##           on this Mac.
 examples: _macos-examples _runtime
 	$(MAKE) _test_macos
 
@@ -42,12 +41,6 @@ qwen: _runtime
 qwen-headless: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) -C $(ROOT) _qwen-suite MEMORY=arc QWEN_GPU=metal
-
-## storage-headless: The Mac storage app's smoke test through its Swift host.
-# The Mac storage app through its Swift host.
-storage-headless: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --smoke
 
 # The Workbench on the SwiftUI host with no window opens and draws a checked frame ([NATIVE-SHM-VIEW]),
 # which also links its archive for the suites that drive the real Workbench.

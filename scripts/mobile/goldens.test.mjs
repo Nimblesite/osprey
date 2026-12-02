@@ -12,7 +12,28 @@ import { GoldenProblem, SIGNATURE, decode, pictureDelta, pngEncode, pngPixels } 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GOLDENS = path.join(here, "goldens.mjs");
-const GOLDEN = path.resolve(here, "../../src/osprey/examples/tally/goldens/android/1080-ready.png");
+const SCREEN_WIDTH = 1080;
+const SCREEN_HEIGHT = 2088;
+
+// A phone-sized screen drawn here, so the suite needs no application's golden: a vertical
+// gradient behind a column of solid controls, each control a different colour.
+function screen() {
+  const pixels = Buffer.alloc(SCREEN_WIDTH * SCREEN_HEIGHT * 3);
+  for (let row = 0; row < SCREEN_HEIGHT; row += 1) {
+    const control = row % 240 < 160 ? Math.floor(row / 240) : -1;
+    for (let column = 0; column < SCREEN_WIDTH; column += 1) {
+      const at = (row * SCREEN_WIDTH + column) * 3;
+      const inside = control >= 0 && column >= 120 && column < 960;
+      pixels[at] = inside ? (control * 53) % 256 : Math.floor((row * 255) / SCREEN_HEIGHT);
+      pixels[at + 1] = inside ? (control * 97 + 40) % 256 : 230;
+      pixels[at + 2] = inside ? (control * 31 + 200) % 256 : Math.floor((column * 255) / SCREEN_WIDTH);
+    }
+  }
+  return pixels;
+}
+
+const GOLDEN = path.join(mkdtempSync(path.join(tmpdir(), "goldens-screen-")), `${SCREEN_WIDTH}-ready.png`);
+writeFileSync(GOLDEN, pngEncode(SCREEN_WIDTH, SCREEN_HEIGHT, screen()));
 
 function chunk(kind, body) {
   const typed = Buffer.concat([Buffer.from(kind, "latin1"), body]);
@@ -99,7 +120,7 @@ test("the decoder reads the same pixels ffmpeg does, where ffmpeg is installed",
   }
   const { width, height, pixels } = pngPixels(GOLDEN);
   const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", GOLDEN, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { maxBuffer: 1 << 26 });
-  assert.deepEqual([width, height], [1080, 2088]);
+  assert.deepEqual([width, height], [SCREEN_WIDTH, SCREEN_HEIGHT]);
   assert.ok(pixels.equals(decoded));
 });
 
