@@ -115,6 +115,16 @@ impl ProjectIndex {
     }
 
     pub(super) fn nominal_runtime_members(&self, expected: &DartType) -> Option<Vec<String>> {
+        let key = super::receiver_witness::witness_key(expected)?;
+        if let Some(cached) = self.nominal_members.borrow().get(&key) {
+            return cached.clone();
+        }
+        let members = self.compute_nominal_members(expected);
+        let _ = self.nominal_members.borrow_mut().insert(key, members.clone());
+        members
+    }
+
+    fn compute_nominal_members(&self, expected: &DartType) -> Option<Vec<String>> {
         let DartType::Named { name, .. } = expected else {
             return None;
         };

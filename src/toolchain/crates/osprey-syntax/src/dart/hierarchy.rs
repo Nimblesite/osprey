@@ -5,6 +5,7 @@ use super::barrels::Barrels;
 use super::library::DartLibrary;
 use super::lower::{param_is_nullable, pascal_case, superclass_name, CtorSig};
 use super::token::Comment;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Project-wide constructor call metadata for a cross-file subclass whose
@@ -41,6 +42,7 @@ pub(super) struct ProjectIndex {
     pub(super) subclass_ctors: BTreeMap<String, SubclassCtor>,
     pub(super) receiver_witnesses: BTreeMap<String, Vec<(String, DartType)>>,
     pub(super) stateless_fields: Option<Vec<String>>,
+    pub(super) nominal_members: RefCell<BTreeMap<String, Option<Vec<String>>>>,
     pub(super) cycles: BTreeSet<String>,
     pub(super) exports: Barrels,
     pub(super) library_packages: BTreeSet<String>,
