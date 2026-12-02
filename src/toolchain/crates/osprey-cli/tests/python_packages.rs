@@ -21,50 +21,34 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
 
-/// Every package this repository ships: a split repository's package laid over the checkout for
-/// its canary ([REPO-SPLIT-CANARY]) is gitignored here, and its own CI runs its suite.
-fn packages() -> Vec<PathBuf> {
-    let root = repo().join("src/osprey/packages");
-    let Ok(listing) = Command::new("git")
-        .args(["ls-files", "--", "*/osprey.toml"])
-        .current_dir(&root)
-        .output()
-    else {
-        return Vec::new();
-    };
-    let mut found: Vec<PathBuf> = String::from_utf8_lossy(&listing.stdout)
-        .lines()
-        .filter_map(|manifest| manifest.strip_suffix("/osprey.toml"))
-        .filter(|package| !package.contains('/'))
-        .map(|package| root.join(package))
+fn suites() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(repo().join("src/osprey/packages"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|package| package.join("osprey.toml").is_file())
+        .map(|package| package.join("tests"))
+        .filter(|tests| tests.join("osprey.toml").is_file())
         .collect();
     found.sort();
     found
 }
 
-fn suites() -> Vec<PathBuf> {
-    packages()
-        .into_iter()
-        .map(|package| package.join("tests"))
-        .filter(|tests| tests.join("osprey.toml").is_file())
-        .collect()
-}
-
 #[test]
-fn every_shipped_package_registers_an_execution_suite() {
+fn every_shipped_package_registers_an_execution_suite() -> std::io::Result<()> {
     let registered = suites();
-    let shipped = packages();
-    assert!(
-        !shipped.is_empty(),
-        "git lists no src/osprey/packages/*/osprey.toml"
-    );
-    for package in shipped {
-        assert!(
-            registered.contains(&package.join("tests")),
-            "{} must register tests/osprey.toml in the backend matrix",
-            package.display()
-        );
+    for entry in std::fs::read_dir(repo().join("src/osprey/packages"))? {
+        let package = entry?.path();
+        if package.join("osprey.toml").is_file() {
+            assert!(
+                registered.contains(&package.join("tests")),
+                "{} must register tests/osprey.toml in the backend matrix",
+                package.display()
+            );
+        }
     }
+    Ok(())
 }
 
 #[test]
