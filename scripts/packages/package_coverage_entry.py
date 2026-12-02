@@ -19,6 +19,8 @@ from pathlib import Path
 from package_coverage_projects import APPS_DIR, PACKAGES_DIR, declared_roots
 
 ORACLE = "entry.expectedoutput"
+SHARED_ENTRY_DIRS = (PACKAGES_DIR, "src/toolchain/hosts")
+"""Where an app's shared entry may live: a package, or a host kit laid from Osprey Native [REPO-SPLIT]."""
 
 
 def entry_oracle(root, kind, name):
@@ -143,10 +145,10 @@ def entry_source(root, kind, name):
     own = (manifest.parent / "src").resolve()
     if source.is_relative_to(own):
         return source, source.relative_to(own).as_posix()
-    if kind == APPS_DIR and source.is_relative_to(root / PACKAGES_DIR):
+    if kind == APPS_DIR and any(source.is_relative_to(root / shared) for shared in SHARED_ENTRY_DIRS):
         if any(source.is_relative_to(path) for path in declared_roots(manifest.parent, project)):
             return source, None
-    raise ValueError(f"{manifest} project.entry {entry!r} is not under src/ or a declared shared package root")
+    raise ValueError(f"{manifest} project.entry {entry!r} is not under src/ or a declared shared package or host root")
 
 
 def counter_problems(entries, entry, log):
