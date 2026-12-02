@@ -23,20 +23,6 @@ class SystemUiOverlayStyle {
   final Brightness? statusBarBrightness;
   final Brightness? statusBarIconBrightness;
 
-  static SystemUiOverlayStyle get light => const SystemUiOverlayStyle(
-    systemNavigationBarColor: Color(0xFF000000),
-    systemNavigationBarIconBrightness: Brightness.light,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-  );
-
-  static SystemUiOverlayStyle get dark => const SystemUiOverlayStyle(
-    systemNavigationBarColor: Color(0xFF000000),
-    systemNavigationBarIconBrightness: Brightness.light,
-    statusBarIconBrightness: Brightness.dark,
-    statusBarBrightness: Brightness.light,
-  );
-
   const SystemUiOverlayStyle({
     this.systemNavigationBarColor,
     this.systemNavigationBarDividerColor,

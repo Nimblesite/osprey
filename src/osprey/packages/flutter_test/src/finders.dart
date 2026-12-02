@@ -107,10 +107,10 @@ class PlacedNode {
 }
 
 class _Entry {
-  final int index;
+  final int nodeIndex;
   final PlacedNode placed;
   final List<int> ancestors;
-  const _Entry(this.index, this.placed, this.ancestors);
+  const _Entry(this.nodeIndex, this.placed, this.ancestors);
 }
 
 List<_Entry> _collectEntries(
@@ -124,7 +124,7 @@ List<_Entry> _collectEntries(
   final x = originX + node.offset.dx;
   final y = originY + node.offset.dy;
   final placed = PlacedNode(node: node, absX: x, absY: y);
-  final withSelf = listAppend(entries, _Entry(index: index, placed: placed, ancestors: ancestors));
+  final withSelf = listAppend(entries, _Entry(nodeIndex: index, placed: placed, ancestors: ancestors));
   final childAncestors = listAppend(ancestors, index);
   return foldList(node.children, withSelf, (acc, child) {
     return _collectEntries(child, x, y, childAncestors, acc);
@@ -202,7 +202,7 @@ List<int> _select(List<_Entry> entries, Finder finder) {
       _selectDescendants(entries, ancestor, descendant),
     FindAncestor(of: final descendant, matching: final ancestor) =>
       _selectAncestors(entries, descendant, ancestor),
-    _ => mapList(filterList(entries, (entry) => _matchesBasic(entry, finder)), (entry) => entry.index),
+    _ => mapList(filterList(entries, (entry) => _matchesBasic(entry, finder)), (entry) => entry.nodeIndex),
   };
 }
 
@@ -226,21 +226,21 @@ List<int> _selectDescendants(List<_Entry> entries, Finder ancestor, Finder desce
   final descendantIndices = _select(entries, descendant);
   final matches = filterList(entries, (entry) {
     final below = foldList(entry.ancestors, false, (found, idx) => found || _containsInt(ancestorIndices, idx));
-    return below && _containsInt(descendantIndices, entry.index);
+    return below && _containsInt(descendantIndices, entry.nodeIndex);
   });
-  return mapList(matches, (entry) => entry.index);
+  return mapList(matches, (entry) => entry.nodeIndex);
 }
 
 List<int> _selectAncestors(List<_Entry> entries, Finder descendant, Finder ancestor) {
   final descIndices = _select(entries, descendant);
   final ancIndices = _select(entries, ancestor);
-  final descEntries = filterList(entries, (entry) => _containsInt(descIndices, entry.index));
+  final descEntries = filterList(entries, (entry) => _containsInt(descIndices, entry.nodeIndex));
   final matches = filterList(entries, (entry) {
-    final isAnc = _containsInt(ancIndices, entry.index);
-    final aboveDesc = foldList(descEntries, false, (found, d) => found || _containsInt(d.ancestors, entry.index));
+    final isAnc = _containsInt(ancIndices, entry.nodeIndex);
+    final aboveDesc = foldList(descEntries, false, (found, d) => found || _containsInt(d.ancestors, entry.nodeIndex));
     return isAnc && aboveDesc;
   });
-  return mapList(matches, (entry) => entry.index);
+  return mapList(matches, (entry) => entry.nodeIndex);
 }
 
 /// Evaluate `finder` against `root` and return all matched `PlacedNode`s.
