@@ -230,7 +230,8 @@ abstract class RouteInformationParser<T> {
 /// Provides `RouteInformation` updates to a `Router`, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
 abstract class RouteInformationProvider extends ChangeNotifier {
-  RouteInformation get value;
+  final RouteInformation value;
+  RouteInformationProvider({this.value = const RouteInformation()});
   void routerReportsNewRouteInformation(RouteInformation routeInformation) {
     final _ = routeInformation;
   }
