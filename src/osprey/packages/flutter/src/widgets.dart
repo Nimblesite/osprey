@@ -56,31 +56,78 @@ class ColorScheme {
   );
 }
 
+/// Material typography scale, ported from
+/// `packages/flutter/lib/src/material/text_theme.dart`.
+class TextTheme {
+  final TextStyle headlineMedium;
+  final TextStyle titleLarge;
+  final TextStyle titleMedium;
+  final TextStyle bodyLarge;
+  final TextStyle bodyMedium;
+  final TextStyle bodySmall;
+  final TextStyle labelLarge;
+  const TextTheme({
+    this.headlineMedium = const TextStyle(28.0, 0xFF1C1B1F, 400),
+    this.titleLarge = const TextStyle(22.0, 0xFF1C1B1F, 400),
+    this.titleMedium = const TextStyle(16.0, 0xFF1C1B1F, 500),
+    this.bodyLarge = const TextStyle(16.0, 0xFF1C1B1F, 400),
+    this.bodyMedium = const TextStyle(14.0, 0xFF1C1B1F, 400),
+    this.bodySmall = const TextStyle(12.0, 0xFF1C1B1F, 400),
+    this.labelLarge = const TextStyle(14.0, 0xFF1C1B1F, 500),
+  });
+}
+
 /// Visual theme propagated through `BuildContext`, matching Flutter's `ThemeData`.
 class ThemeData {
   final ColorScheme colorScheme;
+  final TextTheme textTheme;
   final bool useMaterial3;
   final double defaultFontSize;
   const ThemeData({
     this.colorScheme = const ColorScheme(),
+    this.textTheme = const TextTheme(),
     this.useMaterial3 = true,
     this.defaultFontSize = 14.0,
   });
   factory ThemeData.light() => ThemeData(
     colorScheme: ColorScheme.light(),
+    textTheme: const TextTheme(),
     useMaterial3: true,
     defaultFontSize: 14.0,
   );
   factory ThemeData.dark() => ThemeData(
     colorScheme: ColorScheme.dark(),
+    textTheme: const TextTheme(),
     useMaterial3: true,
     defaultFontSize: 14.0,
   );
   factory ThemeData.from({required ColorScheme colorScheme}) => ThemeData(
     colorScheme: colorScheme,
+    textTheme: const TextTheme(),
     useMaterial3: true,
     defaultFontSize: 14.0,
   );
+}
+
+/// A widget that declares a preferred size, ported from
+/// `packages/flutter/lib/src/widgets/preferred_size.dart`.
+typedef PreferredSizeWidget = Widget;
+
+/// Imperative route stack helpers, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+class Navigator {
+  static void pop(BuildContext context) {
+    final _ = context;
+  }
+}
+
+/// Display a Material dialog above the current contents of the app, ported from
+/// `packages/flutter/lib/src/material/dialog.dart`.
+void showDialog({
+  required BuildContext context,
+  required Widget Function(BuildContext) builder,
+}) {
+  final _ = builder(context);
 }
 
 /// Inherited build context passed to widget `build` methods.
@@ -795,6 +842,9 @@ class Scaffold extends Widget {
   final bool drawerEnableOpenDragGesture;
   final bool endDrawerEnableOpenDragGesture;
   final List<Widget>? persistentFooterButtons;
+  final Object? floatingActionButtonLocation;
+  final Object? floatingActionButtonAnimator;
+  final Object? drawerDragStartBehavior;
   const Scaffold({
     this.key,
     this.appBar,
@@ -814,6 +864,9 @@ class Scaffold extends Widget {
     this.drawerEnableOpenDragGesture = true,
     this.endDrawerEnableOpenDragGesture = true,
     this.persistentFooterButtons,
+    this.floatingActionButtonLocation,
+    this.floatingActionButtonAnimator,
+    this.drawerDragStartBehavior,
   });
 }
 

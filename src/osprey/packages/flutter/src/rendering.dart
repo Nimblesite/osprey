@@ -684,6 +684,9 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       drawerEnableOpenDragGesture: _,
       endDrawerEnableOpenDragGesture: _,
       persistentFooterButtons: _,
+      floatingActionButtonLocation: _,
+      floatingActionButtonAnimator: _,
+      drawerDragStartBehavior: _,
     ) =>
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
     MaterialApp(title: _, theme: final th, home: final h) => RenderNode(

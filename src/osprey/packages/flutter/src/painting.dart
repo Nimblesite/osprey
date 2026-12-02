@@ -41,6 +41,14 @@ Offset offset(double dx, double dy) => Offset(dx: dx, dy: dy);
 /// Origin offset `(0.0, 0.0)`.
 Offset offsetZero() => Offset(dx: 0.0, dy: 0.0);
 
+/// A start and end value representing a range of values, ported from
+/// `packages/flutter/lib/src/material/slider_theme.dart`.
+class RangeValues {
+  final double start;
+  final double end;
+  const RangeValues(this.start, this.end);
+}
+
 /// A 2D floating-point size `(width, height)`.
 class Size {
   static const Size zero = Size(0.0, 0.0);

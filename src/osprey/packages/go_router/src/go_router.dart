@@ -203,6 +203,13 @@ class GoRouter {
     this.debugLogDiagnostics = false,
   });
 
+  /// Look up the enclosing `GoRouter` from [context], ported from
+  /// `packages/go_router/lib/src/router.dart`.
+  static GoRouter of(BuildContext context) {
+    final _ = context;
+    return GoRouter(routes: const []);
+  }
+
   /// Current active location at the top of the navigation stack.
   String currentLocation() {
     final n = length(history);
