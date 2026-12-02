@@ -343,20 +343,152 @@ impl Lowerer<'_> {
         negated: bool,
         ty: &DartType,
     ) -> Option<Expr> {
-        let source = self.expression_type_hint(expr)?;
         let fallback = ProjectIndex::default();
         let index = self.project.unwrap_or(&fallback);
         let shadowed: Vec<_> = self.type_scope.iter().collect();
-        if !closed_avoiding(index, &source, &shadowed) || !closed_avoiding(index, ty, &shadowed) {
+        if !closed_avoiding(index, ty, &shadowed) {
             return None;
         }
-        let outcome = static_type_test_outcome(index, &source, ty)?;
+        if let Some(source) = self.expression_type_hint(expr) {
+            if closed_avoiding(index, &source, &shadowed) {
+                if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
+                    let value = self.lower_expr(expr);
+                    return Some(match outcome {
+                        StaticTestOutcome::Always(answer) => {
+                            discard_and_bool(value, answer ^ negated)
+                        }
+                        StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
+                        StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
+                    });
+                }
+                if let Some((variants, source_nullable)) = same_file_sum_variants(index, &source, ty)
+                {
+                    let value = self.lower_expr(expr);
+                    return Some(match_sum_variants(value, variants, source_nullable, negated));
+                }
+            }
+        }
+        let variants = target_sum_variants(index, ty)?;
         let value = self.lower_expr(expr);
-        Some(match outcome {
-            StaticTestOutcome::Always(answer) => discard_and_bool(value, answer ^ negated),
-            StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
-            StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
+        Some(match_sum_variants(value, variants, false, negated))
+    }
+}
+
+/// Concrete variants for `target` when `target` belongs to a same-file
+/// abstract/sealed sum type (even if the receiver's static type is unannotated,
+/// e.g. an untyped lambda parameter like `(tester) async { if (tester.binding is Sub) ... }`).
+fn target_sum_variants(index: &ProjectIndex, target: &DartType) -> Option<Vec<String>> {
+    let target_inner = nonnullable(target);
+    let DartType::Named { name: tgt_name, .. } = target_inner else {
+        return None;
+    };
+    let (tgt_file, tgt_cls) = index.classes.get(tgt_name)?;
+    let parent_name = super::lower::superclass_name(tgt_cls)?;
+    let (parent_file, parent_cls) = index.classes.get(&parent_name)?;
+    if parent_file != tgt_file
+        || (!parent_cls.is_abstract && !parent_cls.is_sealed)
+        || index.vtable_bases.contains_key(&parent_name)
+    {
+        return None;
+    }
+    let variants: Vec<String> = index
+        .classes
+        .values()
+        .filter(|(f, cls)| {
+            f == tgt_file
+                && !cls.is_abstract
+                && !cls.is_sealed
+                && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
         })
+        .map(|(_, cls)| cls.name.clone())
+        .collect();
+    (!variants.is_empty()).then_some(variants)
+}
+
+fn same_file_sum_variants(
+    index: &ProjectIndex,
+    source: &DartType,
+    target: &DartType,
+) -> Option<(Vec<String>, bool)> {
+    let (source_inner, source_nullable) = match source {
+        DartType::Nullable(inner) => (inner.as_ref(), true),
+        other => (other, false),
+    };
+    let target_inner = nonnullable(target);
+    let DartType::Named { name: src_name, .. } = source_inner else {
+        return None;
+    };
+    let DartType::Named { name: tgt_name, .. } = target_inner else {
+        return None;
+    };
+    let (src_file, src_cls) = index.classes.get(src_name)?;
+    if (!src_cls.is_abstract && !src_cls.is_sealed) || index.vtable_bases.contains_key(src_name) {
+        return None;
+    }
+    let (tgt_file, _) = index.classes.get(tgt_name)?;
+    if tgt_file != src_file || closed_subtype(index, target_inner, source_inner) != Some(true) {
+        return None;
+    }
+    let variants: Vec<String> = index
+        .classes
+        .values()
+        .filter(|(f, cls)| {
+            f == src_file
+                && !cls.is_abstract
+                && !cls.is_sealed
+                && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
+        })
+        .map(|(_, cls)| cls.name.clone())
+        .collect();
+    (!variants.is_empty()).then_some((variants, source_nullable))
+}
+
+fn match_sum_variants(
+    value: Expr,
+    variants: Vec<String>,
+    source_nullable: bool,
+    negated: bool,
+) -> Expr {
+    let inner_match = |scrutinee: Expr| {
+        let mut arms: Vec<_> = variants
+            .into_iter()
+            .map(|name| MatchArm {
+                pattern: Pattern::Constructor {
+                    name,
+                    fields: Vec::new(),
+                    sub_patterns: Vec::new(),
+                },
+                body: Expr::Bool(!negated),
+            })
+            .collect();
+        arms.push(MatchArm {
+            pattern: Pattern::Wildcard,
+            body: Expr::Bool(negated),
+        });
+        Expr::Match {
+            value: Box::new(scrutinee),
+            arms,
+        }
+    };
+    if !source_nullable {
+        return inner_match(value);
+    }
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec!["value".to_owned()],
+                    sub_patterns: Vec::new(),
+                },
+                body: inner_match(Expr::Identifier("value".to_owned())),
+            },
+            MatchArm {
+                pattern: Pattern::Wildcard,
+                body: Expr::Bool(negated),
+            },
+        ],
     }
 }
 
