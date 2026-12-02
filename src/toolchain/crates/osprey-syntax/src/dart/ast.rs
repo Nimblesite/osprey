@@ -304,6 +304,12 @@ pub(super) enum DartExpr {
         else_item: Option<Box<DartExpr>>,
         pos: Position,
     },
+    CollectionFor {
+        variable: Box<DartParam>,
+        iterable: Box<DartExpr>,
+        item: Box<DartExpr>,
+        pos: Position,
+    },
     Map(Vec<(DartExpr, DartExpr)>),
     Unary {
         op: String,

@@ -200,3 +200,39 @@ void main() {
         "first\nouter\nalpha\nbeta\nskip\nempty\nnullable spread\nlast\nout first\nout alpha\nout beta\nout last\nfirst\nouter\ninner\nother\nskip\nempty\nnullable spread\nlast\nout first\nout other\nout last\n",
     );
 }
+
+/// [FLAVOR-DART-LIST-FOR-IN]
+#[test]
+fn dart_list_iteration_preserves_order_and_lexical_scope() {
+    assert_flavored_output(
+        "dart_list_for_in",
+        "dart",
+        r"
+List<String> seen(String trace, List<String> values) {
+  print(trace);
+  return values;
+}
+String label(String value) {
+  print('label $value');
+  return value;
+}
+List<String> options(bool multi) {
+  final String value = 'outside';
+  return <String>[
+    for (final String value in seen('plain source', <String>['one', 'two'])) label(value),
+    if (multi)
+      for (var value in seen('outer source', <String>['three', 'skip', 'four']))
+        if (value != 'skip')
+          for (final suffix in seen('nested $value', <String>['a', 'b']))
+            ...<String>[label('$value$suffix'), '$value$suffix end'],
+    for (final String empty in seen('empty source', <String>[])) label(empty),
+    label(value),
+  ];
+}
+void main() {
+  for (final String value in options(true)) print('out $value');
+  for (final String value in options(false)) print('out $value');
+}",
+        "plain source\nlabel one\nlabel two\nouter source\nnested three\nlabel threea\nlabel threeb\nnested four\nlabel foura\nlabel fourb\nempty source\nlabel outside\nout one\nout two\nout threea\nout threea end\nout threeb\nout threeb end\nout foura\nout foura end\nout fourb\nout fourb end\nout outside\nplain source\nlabel one\nlabel two\nempty source\nlabel outside\nout one\nout two\nout outside\n",
+    );
+}

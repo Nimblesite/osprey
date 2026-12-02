@@ -154,25 +154,38 @@ impl Parser {
 
     fn parse_element_body(&mut self) -> DartExpr {
         let pos = self.pos();
-        let construct = match self.peek() {
+        match self.peek() {
             TokenKind::DotDotDot => {
                 self.bump();
                 let null_aware = self.eat(&TokenKind::Question);
-                return DartExpr::Spread {
+                DartExpr::Spread {
                     value: Box::new(self.parse_expr()),
                     null_aware,
                     pos,
-                };
+                }
             }
-            TokenKind::If => return self.parse_collection_if(pos),
-            TokenKind::For => {
-                let _ = self.parse_for_head();
-                let _ = self.parse_element();
-                "collection `for` elements"
+            TokenKind::If => self.parse_collection_if(pos),
+            TokenKind::For => self.parse_collection_for(pos),
+            _ => self.parse_expr(),
+        }
+    }
+
+    fn parse_collection_for(&mut self, pos: osprey_ast::Position) -> DartExpr {
+        let head = self.parse_for_head();
+        let item = self.parse_element();
+        if let Some((variable, iterable, true)) = head {
+            DartExpr::CollectionFor {
+                variable: Box::new(variable),
+                iterable: Box::new(iterable),
+                item: Box::new(item),
+                pos,
             }
-            _ => return self.parse_expr(),
-        };
-        DartExpr::Unlowered { construct, pos }
+        } else {
+            DartExpr::Unlowered {
+                construct: "collection `for` without a `for`-`in` declaration",
+                pos,
+            }
+        }
     }
 
     fn parse_collection_if(&mut self, pos: osprey_ast::Position) -> DartExpr {

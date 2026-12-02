@@ -45,7 +45,7 @@ impl Lowerer<'_> {
         let value = self.lower_expr(left);
         let count = self.lower_expr(right);
         if matches!(right, DartExpr::Int(amount) if *amount >= 0) {
-            return Some(shift_call(function, vec![value, count]));
+            return Some(positional_call(function, vec![value, count]));
         }
         self.raises_null_check = true;
         Some(checked_shift(function, value, count, pos))
@@ -69,61 +69,6 @@ impl Lowerer<'_> {
             },
         );
         crate::desugar::bool_match(condition, super::lower_expr::unit_expr(), failure)
-    }
-
-    /// [FLAVOR-DART-LIST-SPREAD] Group ordinary elements and concatenate in source order.
-    pub(super) fn lower_list_elements(&mut self, items: &[DartExpr], pos: Position) -> Expr {
-        let mut parts = Vec::new();
-        let mut pending = Vec::new();
-        for item in items {
-            if let Some(part) = self.lower_list_part(item, pos) {
-                flush_list_part(&mut parts, &mut pending, pos);
-                parts.push(part);
-            } else {
-                pending.push(self.lower_expr(item));
-            }
-        }
-        flush_list_part(&mut parts, &mut pending, pos);
-        parts
-            .into_iter()
-            .reduce(concat_list_parts)
-            .unwrap_or_else(|| Expr::List(Vec::new(), Some(pos)))
-    }
-
-    fn lower_list_part(&mut self, item: &DartExpr, pos: Position) -> Option<Expr> {
-        match item {
-            DartExpr::Spread {
-                value, null_aware, ..
-            } => {
-                let value = self.lower_expr(value);
-                Some(if *null_aware {
-                    crate::desugar::result_default(value, Expr::List(Vec::new(), Some(pos)))
-                } else {
-                    value
-                })
-            }
-            DartExpr::CollectionIf {
-                condition,
-                then_item,
-                else_item,
-                ..
-            } => {
-                let condition = self.lower_expr(condition);
-                let yes = self.lower_list_branch(Some(then_item), pos);
-                let no = self.lower_list_branch(else_item.as_deref(), pos);
-                Some(crate::desugar::bool_match(condition, yes, no))
-            }
-            _ => None,
-        }
-    }
-
-    fn lower_list_branch(&mut self, item: Option<&DartExpr>, pos: Position) -> Expr {
-        match item {
-            Some(item) => self
-                .lower_list_part(item, pos)
-                .unwrap_or_else(|| Expr::List(vec![self.lower_expr(item)], Some(pos))),
-            None => Expr::List(Vec::new(), Some(pos)),
-        }
     }
 
     /// Run read and call steps on a captured receiver in expression position.
@@ -384,12 +329,12 @@ fn checked_shift(function: &str, value: Expr, count: Expr, pos: Position) -> Exp
     let result = crate::desugar::bool_match(
         negative,
         nullable::raise_error("Negative shift count"),
-        shift_call(function, operands),
+        positional_call(function, operands),
     );
     super::lower_expr::finish_block(statements, Some(result), pos)
 }
 
-fn shift_call(function: &str, arguments: Vec<Expr>) -> Expr {
+pub(super) fn positional_call(function: &str, arguments: Vec<Expr>) -> Expr {
     Expr::Call {
         function: Box::new(Expr::Identifier(function.to_owned())),
         arguments,
@@ -425,20 +370,6 @@ fn setter_call(receiver: Expr, field: &str, value: Expr) -> Expr {
         target: Box::new(receiver),
         method: format!("set_{field}"),
         arguments: vec![value],
-        named_arguments: Vec::new(),
-    }
-}
-
-fn flush_list_part(parts: &mut Vec<Expr>, pending: &mut Vec<Expr>, pos: Position) {
-    if !pending.is_empty() {
-        parts.push(Expr::List(std::mem::take(pending), Some(pos)));
-    }
-}
-
-fn concat_list_parts(left: Expr, right: Expr) -> Expr {
-    Expr::Call {
-        function: Box::new(Expr::Identifier("listConcat".to_owned())),
-        arguments: vec![left, right],
         named_arguments: Vec::new(),
     }
 }

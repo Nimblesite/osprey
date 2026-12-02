@@ -56,7 +56,11 @@ List literals may mix ordinary elements and `...values` spreads of a `List<T>`. 
 
 ### Conditional list elements — [FLAVOR-DART-LIST-CONDITIONALS]
 
-A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, or another conditional element. Collection `for`, pattern conditions and conditional map and set elements remain open.
+A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, an iteration or another conditional element. Pattern conditions and conditional map and set elements remain open.
+
+### List iteration elements — [FLAVOR-DART-LIST-FOR-IN]
+
+A list literal may include `for (final value in values) element`, or use a typed declaration or `var` for the loop variable. The list-backed iterable evaluates once before the binding enters scope. Each item contributes its element in iteration order. A conditional body can omit items, a spread can contribute several, and iteration elements can nest. C-style headers, assignment into existing variables, general Dart `Iterable` values, and map and set iteration elements remain open.
 
 ### List iteration — [FLAVOR-DART-FOR-IN]
 

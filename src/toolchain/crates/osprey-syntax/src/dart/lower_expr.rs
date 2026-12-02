@@ -225,8 +225,8 @@ impl Lowerer<'_> {
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
-            DartExpr::CollectionIf { pos, .. } => {
-                self.unlowered("conditional element outside a list", *pos)
+            DartExpr::CollectionIf { pos, .. } | DartExpr::CollectionFor { pos, .. } => {
+                self.unlowered("control-flow element outside a list", *pos)
             }
             DartExpr::Map(entries) => {
                 let lowered = entries
