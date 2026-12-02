@@ -24,13 +24,12 @@ const CAUGHT: &str = "__dart#caught";
 const PENDING: &str = "__dart#pending";
 
 impl Lowerer<'_> {
-    /// `t` as its outcome under `shape`, or `None` (after reporting) when a
-    /// clause needs what lowering cannot express yet.
-    pub(super) fn lower_try(&mut self, t: &DartTry, shape: &Shape) -> Option<Expr> {
+    /// `t` as its outcome under `shape`; a clause lowering cannot express yet
+    /// is reported once, as itself.
+    pub(super) fn lower_try(&mut self, t: &DartTry, shape: &Shape) -> Expr {
         self.raises_null_check = true;
         if let Some(problem) = unsupported(t) {
-            let _ = self.unlowered(problem, t.pos);
-            return None;
+            return self.unlowered(problem, t.pos);
         }
         let body = self.lower_region(&t.body, shape, t.pos);
         let caught = match t.catches.first() {
@@ -40,7 +39,7 @@ impl Lowerer<'_> {
             }
             None => body,
         };
-        Some(match &t.finally {
+        match &t.finally {
             Some(cleanup) => {
                 let cleanup = self.lower_region(cleanup, &Shape::default(), t.pos);
                 let pending = Expr::Identifier(PENDING.to_owned());
@@ -50,7 +49,7 @@ impl Lowerer<'_> {
                 handler(arm, caught, site(t.pos, 1))
             }
             None => caught,
-        })
+        }
     }
 
     /// The `finally` cleanup on the normal way out, after the join.
@@ -115,9 +114,7 @@ fn catches_everything(ty: &super::ast::DartType) -> bool {
 /// definite-completion rules, so code after them is unreachable.
 pub(super) fn always_exits(stmts: &[DartStmt]) -> bool {
     stmts.iter().any(|stmt| match stmt {
-        DartStmt::Return(..)
-        | DartStmt::Rethrow(_)
-        | DartStmt::Expr(DartExpr::Throw(_), _) => true,
+        DartStmt::Return(..) | DartStmt::Rethrow(_) | DartStmt::Expr(DartExpr::Throw(_), _) => true,
         DartStmt::Block(inner, _) => always_exits(inner),
         DartStmt::If {
             then_branch,

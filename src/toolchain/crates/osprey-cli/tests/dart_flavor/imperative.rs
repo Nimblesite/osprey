@@ -77,3 +77,110 @@ void main() {
         "1 10 25 8 -1 small medium big 10 499999500000\n",
     );
 }
+
+
+/// [FLAVOR-DART-IMPERATIVE]: `for`-`in` walks its list through the same
+/// hoisted loop as C-style `for`, so bodies that assign outer locals, nest
+/// loops, `switch`, `try`, `break`, `continue` and `return` behave as in
+/// stock Dart; nested loops that redeclare a name keep each loop's own.
+/// Expected output is stock `dart run`'s.
+#[test]
+fn dart_for_in_bodies_and_nested_loop_scopes_match_dart() {
+    let source = r"
+int total(List<int> items) {
+  var sum = 0;
+  var seen = 0;
+  for (final int item in items) {
+    seen++;
+    if (item < 0) {
+      continue;
+    }
+    if (item > 100) {
+      break;
+    }
+    sum += item;
+  }
+  return sum * 10 + seen;
+}
+
+String firstLong(List<String> words, int limit) {
+  for (final word in words) {
+    if (word.length > limit) {
+      return word;
+    }
+  }
+  return 'none';
+}
+
+int pairs(List<int> rows, List<int> cols) {
+  var count = 0;
+  for (final r in rows) {
+    for (final c in cols) {
+      if (c > r) {
+        break;
+      }
+      count += r * c;
+    }
+  }
+  return count;
+}
+
+String grade(List<int> scores) {
+  var label = '';
+  for (final s in scores) {
+    switch (s) {
+      case 0:
+        label = '${label}z';
+      case 1:
+        label = '${label}o';
+      default:
+        label = '${label}m';
+    }
+  }
+  return label;
+}
+
+int risky(int n) {
+  if (n == 3) {
+    throw 'bad $n';
+  }
+  return n;
+}
+
+int guarded(List<int> items) {
+  var ok = 0;
+  var failed = 0;
+  for (final n in items) {
+    try {
+      ok += risky(n);
+    } catch (e) {
+      failed++;
+    }
+  }
+  return ok * 100 + failed;
+}
+
+int shadow() {
+  var total = 0;
+  for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 2; i++) {
+      total += 1;
+    }
+    total += i * 10;
+  }
+  return total;
+}
+
+void main() {
+  print(total([1, -2, 3, 200, 5]));
+  print(total([]));
+  print(firstLong(['a', 'bbb', 'cccc'], 2));
+  print(firstLong(['a'], 2));
+  print(pairs([1, 2, 3], [1, 2, 3]));
+  print(grade([0, 1, 7, 0]));
+  print(guarded([1, 2, 3, 4, 3]));
+  print(shadow());
+}
+";
+    assert_flavored_output("dart_for_each", "dart", source, "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n");
+}

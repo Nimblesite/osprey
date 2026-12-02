@@ -177,12 +177,13 @@ impl Lowerer<'_> {
                     self.lower_switch_region(scrutinee, cases, &shape, *pos),
                 )
             }
-            DartStmt::Loop(loop_stmt) => self.lower_loop(loop_stmt, prefix),
+            DartStmt::Loop(loop_stmt) => self.lower_loop(loop_stmt),
+            DartStmt::ForIn(each) => self.lower_for_each(each),
             DartStmt::Try(t) => {
                 let mut branches = vec![t.body.as_slice()];
                 branches.extend(t.catches.iter().map(|c| c.body.as_slice()));
                 let shape = self.branch_shape(&branches);
-                let value = self.lower_try(t, &shape)?;
+                let value = self.lower_try(t, &shape);
                 (shape, value)
             }
             _ => return None,

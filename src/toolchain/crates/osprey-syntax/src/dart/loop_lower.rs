@@ -4,7 +4,7 @@
 //! region, then the updates, then calls itself with the locals' new values.
 //! The call evaluates to the loop's outcome record: the assigned locals and,
 //! when the body can `return`, what it returned.
-use super::ast::{DartExpr, DartLoop, DartStmt};
+use super::ast::{DartArg, DartExpr, DartForIn, DartLoop, DartStmt, DartType, DartVar};
 use super::imperative::{assigned_name, field, let_stmt, Flow, Shape};
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
@@ -13,11 +13,21 @@ use std::collections::BTreeSet;
 
 const STEP: &str = "$step";
 
+/// The list a `for`-`in` walks and its index; `#` keeps them out of Dart's
+/// namespace.
+const EACH_LIST: &str = "__dart#each_list";
+const EACH_INDEX: &str = "__dart#each_index";
+
 impl Lowerer<'_> {
     /// `lp` as a call to its hoisted function, with the loop's outcome shape.
-    pub(super) fn lower_loop(&mut self, lp: &DartLoop, prefix: &mut Vec<Stmt>) -> (Shape, Expr) {
-        for init in &lp.init {
-            if self.lower_one_stmt(init, false, &[], prefix).is_some() {
+    /// Its initializers bind in a block around the call, so they neither
+    /// outlive the loop nor shadow an enclosing loop's locals of the same
+    /// name, as Dart scopes them.
+    pub(super) fn lower_loop(&mut self, lp: &DartLoop) -> (Shape, Expr) {
+        let saved = self.bindings.clone();
+        let mut init = Vec::new();
+        for stmt in &lp.init {
+            if self.lower_one_stmt(stmt, false, &[], &mut init).is_some() {
                 let _ = self.unlowered("a `for` initializer that ends its block", lp.pos);
             }
         }
@@ -38,7 +48,67 @@ impl Lowerer<'_> {
         let params = self.loop_params(&function, &result, &name);
         fill_recursion(&mut function, &name, &params);
         self.hoist_loop(&name, &params, function, lp.pos);
-        (result, recursion(&name, &params))
+        self.bindings = saved;
+        let outer = Shape {
+            carried: result
+                .carried
+                .iter()
+                .filter(|local| !declares(&lp.init, local))
+                .cloned()
+                .collect(),
+            ..result
+        };
+        let call = finish_block(init, Some(recursion(&name, &params)), lp.pos);
+        (outer, call)
+    }
+
+    /// `for (T x in items) body` as the C-style loop that walks `items` by
+    /// index: `items` evaluates once, and `x` binds each element in turn.
+    /// Each generated node has its own source site, since inference keys
+    /// binding types by position.
+    pub(super) fn lower_for_each(&mut self, each: &DartForIn) -> (Shape, Expr) {
+        let site = |slot| each_site(each.pos, slot);
+        let element_ty = each
+            .variable
+            .ty
+            .clone()
+            .or_else(|| self.element_type(&each.iterable));
+        let list_ty = element_ty.clone().map(|element| DartType::Named {
+            name: "List".to_owned(),
+            args: vec![element],
+            pos: site(0),
+        });
+        let element = DartExpr::Index {
+            target: Box::new(ident(EACH_LIST)),
+            index: Box::new(ident(EACH_INDEX)),
+            pos: site(1),
+        };
+        let mut body = vec![local(&each.variable.name, element_ty, element, site(2))];
+        body.extend(each.body.iter().cloned());
+        let walk = DartLoop {
+            init: vec![
+                local(EACH_LIST, list_ty, each.iterable.clone(), site(3)),
+                local(EACH_INDEX, None, DartExpr::Int(0), site(4)),
+            ],
+            condition: Some(index_in_range(site(5))),
+            updates: vec![step_index(site(6))],
+            body,
+            test_after: false,
+            pos: each.pos,
+        };
+        self.lower_loop(&walk)
+    }
+
+    /// `T` when `items` is statically a `List<T>`, `Iterable<T>` or `Set<T>`.
+    fn element_type(&self, items: &DartExpr) -> Option<DartType> {
+        match self.expression_type_hint(items)? {
+            DartType::Named { name, mut args, .. }
+                if args.len() == 1 && matches!(name.as_str(), "List" | "Iterable" | "Set") =>
+            {
+                args.pop()
+            }
+            _ => None,
+        }
     }
 
     fn next_loop_name(&mut self) -> String {
@@ -140,7 +210,11 @@ impl Lowerer<'_> {
                 .iter()
                 .map(|param| Parameter {
                     name: param.clone(),
-                    ty: None,
+                    ty: self
+                        .bindings
+                        .get(param)
+                        .and_then(Option::as_ref)
+                        .map(|ty| self.lower_type(ty)),
                     inline_constraint: false,
                 })
                 .collect(),
@@ -188,6 +262,68 @@ fn flow_match(flow: Expr, broken: Expr, left: Expr, next: Expr) -> Expr {
             },
         ],
     }
+}
+
+/// Generated `for`-`in` sites, above the `try` handler band.
+const EACH_COLUMN: u32 = 400_000;
+
+fn each_site(pos: Position, slot: u32) -> Position {
+    Position {
+        line: pos.line,
+        column: EACH_COLUMN
+            .saturating_add(pos.column.saturating_mul(8))
+            .saturating_add(slot),
+    }
+}
+
+fn ident(name: &str) -> DartExpr {
+    DartExpr::Ident(name.to_owned())
+}
+
+fn local(name: &str, ty: Option<DartType>, init: DartExpr, pos: Position) -> DartStmt {
+    DartStmt::Vars(vec![DartVar {
+        name: name.to_owned(),
+        ty,
+        init: Some(init),
+        pos,
+        start: 0,
+    }])
+}
+
+/// `index < listLength(list)`.
+fn index_in_range(pos: Position) -> DartExpr {
+    let length = DartExpr::Call {
+        callee: Box::new(ident("listLength")),
+        type_args: Vec::new(),
+        args: vec![DartArg {
+            name: None,
+            value: ident(EACH_LIST),
+        }],
+        pos,
+    };
+    DartExpr::Binary {
+        op: "<".to_owned(),
+        left: Box::new(ident(EACH_INDEX)),
+        right: Box::new(length),
+        pos,
+    }
+}
+
+/// `index += 1`.
+fn step_index(pos: Position) -> DartExpr {
+    DartExpr::Assign {
+        target: Box::new(ident(EACH_INDEX)),
+        op: Some("+".to_owned()),
+        value: Box::new(DartExpr::Int(1)),
+        pos,
+    }
+}
+
+/// Whether `stmts` declare the local `name`.
+fn declares(stmts: &[DartStmt], name: &str) -> bool {
+    stmts
+        .iter()
+        .any(|stmt| matches!(stmt, DartStmt::Vars(vars) if vars.iter().any(|var| var.name == name)))
 }
 
 fn recursion(name: &str, params: &[String]) -> Expr {
