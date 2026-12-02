@@ -136,3 +136,51 @@ void main() {
     let parsed = parse_program_with_flavor(src, Flavor::Dart);
     assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
 }
+
+#[test]
+fn state_with_single_ticker_mixin_dispatches_super_init_and_dispose() {
+    let src = r"
+class BooksScreen {
+  final int selectedIndex;
+  const BooksScreen({required this.selectedIndex});
+}
+
+class _BooksScreenState extends State<BooksScreen>
+    with SingleTickerProviderStateMixin {
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.selectedIndex;
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+}
+";
+    let parsed = parse_program_with_flavor(src, Flavor::Dart);
+    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
+
+    let has_ticker_fn = parsed
+        .program
+        .statements
+        .iter()
+        .any(|s| matches!(s, Stmt::Function { name, .. } if name == "_BooksScreenState_createTicker"));
+    assert!(has_ticker_fn, "expected generated `_BooksScreenState_createTicker`");
+
+    let dispose_fn = parsed.program.statements.iter().find_map(|s| match s {
+        Stmt::Function { name, body, .. } if name == "dispose" => Some(body),
+        _ => None,
+    });
+    let Some(body) = dispose_fn else {
+        panic!("expected `dispose` function");
+    };
+    let debug = format!("{body:?}");
+    assert!(
+        debug.contains("Perform") && debug.contains("dispose"),
+        "expected `super.dispose()` to perform `dispose`, got: {debug}"
+    );
+}

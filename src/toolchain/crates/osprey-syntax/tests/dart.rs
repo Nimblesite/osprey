@@ -219,3 +219,25 @@ fn upstream_flutter_tests_parse_without_syntax_errors() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn zz_frontier() {
+    let Ok(root) = std::env::var("DART_TREE") else { return };
+    let mut stack = vec![std::path::PathBuf::from(root)];
+    let (mut ok, mut bad) = (0, 0);
+    while let Some(p) = stack.pop() {
+        for e in std::fs::read_dir(&p).unwrap().flatten() {
+            let path = e.path();
+            if path.is_dir() { stack.push(path); continue; }
+            if path.extension().is_none_or(|x| x != "dart") { continue; }
+            let src = std::fs::read_to_string(&path).unwrap_or_default();
+            let lib = osprey_syntax::DartLibrary { package: "flutter", path: "x.dart", entry: None };
+            let parsed = osprey_syntax::parse_dart_libraries(&[(src.as_str(), Some(lib))]);
+            match parsed[0].errors.iter().find(|e| !e.message.starts_with("Dart flavor:")) {
+                Some(e) => { bad += 1; println!("BAD {} {} {:?}", path.display(), e.message, e.position); }
+                None => ok += 1,
+            }
+        }
+    }
+    println!("TOTAL ok={ok} bad={bad}");
+}

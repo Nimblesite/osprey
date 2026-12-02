@@ -101,13 +101,47 @@ impl Lowerer<'_> {
         let eff_name = effect_name(&class.name);
         let handler_pos = self.next_perform_pos(class.pos);
         let dirty_pos = self.next_perform_pos(class.pos);
+        let disposed_pos = self.next_perform_pos(class.pos);
+        let has_ticker = has_ticker_mixin(class);
         let mut out = vec![
             self.state_fields_type(class, &fields_name, widget_ty),
-            state_effect_stmt(&eff_name, &fields_name, class.pos),
+            state_effect_stmt(&eff_name, &fields_name, has_ticker, class.pos),
             self.state_init_fn(class, &fields_name, widget_ty),
-            state_runner_fn(&class.name, &eff_name, widget_ty, class.pos, handler_pos),
-            state_is_dirty_fn(&class.name, &eff_name, dirty_pos),
+            state_runner_fn(
+                &class.name,
+                &eff_name,
+                widget_ty,
+                has_ticker,
+                class.pos,
+                handler_pos,
+            ),
+            state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
+            state_flag_fn(
+                &class.name,
+                "isDisposed",
+                &eff_name,
+                "isDisposed",
+                disposed_pos,
+            ),
         ];
+        if has_ticker {
+            let create_pos = self.next_perform_pos(class.pos);
+            let active_pos = self.next_perform_pos(class.pos);
+            out.push(state_flag_fn(
+                &class.name,
+                "createTicker",
+                &eff_name,
+                "createTicker",
+                create_pos,
+            ));
+            out.push(state_flag_fn(
+                &class.name,
+                "tickerActive",
+                &eff_name,
+                "tickerActive",
+                active_pos,
+            ));
+        }
         let mut field_names: BTreeSet<String> = class
             .fields
             .iter()
@@ -313,41 +347,121 @@ impl Lowerer<'_> {
         let dirty_pos = self.next_perform_pos(pos);
         Some(perform_op(&eff, "markDirty", Vec::new(), dirty_pos))
     }
+
+    /// Lower `super.dispose()` / `super.initState()` / `super.didUpdateWidget(...)`
+    /// inside a `State` (including `SingleTickerProviderStateMixin`) or `ChangeNotifier` subclass.
+    pub(super) fn lower_state_super_call(&mut self, method: &str, pos: Position) -> Option<Expr> {
+        let eff = self.state_effect.clone()?;
+        match method {
+            "dispose" => {
+                let dispose_pos = self.next_perform_pos(pos);
+                Some(perform_op(&eff, "dispose", Vec::new(), dispose_pos))
+            }
+            "initState"
+            | "didUpdateWidget"
+            | "didChangeDependencies"
+            | "reassemble"
+            | "deactivate"
+            | "activate" => Some(Expr::Block {
+                statements: Vec::new(),
+                value: None,
+                position: Some(pos),
+            }),
+            _ => None,
+        }
+    }
 }
 
-fn state_effect_stmt(eff_name: &str, fields_name: &str, pos: Position) -> Stmt {
+fn has_ticker_mixin(class: &DartClass) -> bool {
+    class.mixins.iter().any(|m| {
+        matches!(
+            m,
+            DartType::Named { name, .. }
+                if name == "SingleTickerProviderStateMixin" || name == "TickerProviderStateMixin"
+        )
+    })
+}
+
+fn state_effect_stmt(
+    eff_name: &str,
+    fields_name: &str,
+    has_ticker: bool,
+    pos: Position,
+) -> Stmt {
+    let mut operations = vec![
+        op_decl("read", None, fields_name, pos),
+        op_decl("write", Some(fields_name), "Unit", pos),
+        op_decl("markDirty", None, "Unit", pos),
+        op_decl("isDirty", None, "bool", pos),
+        op_decl("dispose", None, "Unit", pos),
+        op_decl("isDisposed", None, "bool", pos),
+    ];
+    if has_ticker {
+        operations.push(op_decl("createTicker", None, "bool", pos));
+        operations.push(op_decl("tickerActive", None, "bool", pos));
+    }
     Stmt::Effect {
         stage: Stage::Dynamic,
         name: eff_name.to_owned(),
         type_params: Vec::new(),
-        operations: vec![
-            op_decl("read", None, fields_name, pos),
-            op_decl("write", Some(fields_name), "Unit", pos),
-            op_decl("markDirty", None, "Unit", pos),
-            op_decl("isDirty", None, "bool", pos),
-        ],
+        operations,
         doc: None,
         position: Some(pos),
     }
 }
 
-fn state_is_dirty_fn(class_name: &str, eff_name: &str, pos: Position) -> Stmt {
+fn state_flag_fn(
+    class_name: &str,
+    suffix: &str,
+    eff_name: &str,
+    op_name: &str,
+    pos: Position,
+) -> Stmt {
     Stmt::Function {
-        name: format!("{class_name}_isDirty"),
+        name: format!("{class_name}_{suffix}"),
         type_params: Vec::new(),
         parameters: Vec::new(),
         return_type: Some(TypeExpr::named("bool")),
         effects: Vec::new(),
         effect_tail: None,
         effect_row_present: false,
-        body: perform_op(eff_name, "isDirty", Vec::new(), pos),
+        body: perform_op(eff_name, op_name, Vec::new(), pos),
         doc: None,
         position: Some(pos),
     }
 }
 
-fn state_handler_arms(pos: Position) -> Vec<HandlerArm> {
-    vec![
+fn assign_arm(operation: &str, target: &str, value: Expr, pos: Position) -> HandlerArm {
+    HandlerArm {
+        operation: operation.to_owned(),
+        params: Vec::new(),
+        body: Expr::Block {
+            statements: vec![Stmt::Assignment {
+                name: target.to_owned(),
+                value,
+                position: Some(pos),
+            }],
+            value: None,
+            position: Some(pos),
+        },
+        position: Some(pos),
+    }
+}
+
+fn state_handler_arms(has_ticker: bool, pos: Position) -> Vec<HandlerArm> {
+    let mut dispose_stmts = vec![Stmt::Assignment {
+        name: "__disposed".to_owned(),
+        value: Expr::Bool(true),
+        position: Some(pos),
+    }];
+    if has_ticker {
+        dispose_stmts.push(Stmt::Assignment {
+            name: "__tickerActive".to_owned(),
+            value: Expr::Bool(false),
+            position: Some(pos),
+        });
+    }
+    let mut arms = vec![
         HandlerArm {
             operation: "read".to_owned(),
             params: Vec::new(),
@@ -368,33 +482,60 @@ fn state_handler_arms(pos: Position) -> Vec<HandlerArm> {
             },
             position: Some(pos),
         },
-        HandlerArm {
-            operation: "markDirty".to_owned(),
-            params: Vec::new(),
-            body: Expr::Block {
-                statements: vec![Stmt::Assignment {
-                    name: "__dirty".to_owned(),
-                    value: Expr::Bool(true),
-                    position: Some(pos),
-                }],
-                value: None,
-                position: Some(pos),
-            },
-            position: Some(pos),
-        },
+        assign_arm("markDirty", "__dirty", Expr::Bool(true), pos),
         HandlerArm {
             operation: "isDirty".to_owned(),
             params: Vec::new(),
             body: Expr::Identifier("__dirty".to_owned()),
             position: Some(pos),
         },
-    ]
+        HandlerArm {
+            operation: "dispose".to_owned(),
+            params: Vec::new(),
+            body: Expr::Block {
+                statements: dispose_stmts,
+                value: None,
+                position: Some(pos),
+            },
+            position: Some(pos),
+        },
+        HandlerArm {
+            operation: "isDisposed".to_owned(),
+            params: Vec::new(),
+            body: Expr::Identifier("__disposed".to_owned()),
+            position: Some(pos),
+        },
+    ];
+    if has_ticker {
+        arms.push(HandlerArm {
+            operation: "createTicker".to_owned(),
+            params: Vec::new(),
+            body: Expr::Block {
+                statements: vec![Stmt::Assignment {
+                    name: "__tickerActive".to_owned(),
+                    value: Expr::Bool(true),
+                    position: Some(pos),
+                }],
+                value: Some(Box::new(Expr::Bool(true))),
+                position: Some(pos),
+            },
+            position: Some(pos),
+        });
+        arms.push(HandlerArm {
+            operation: "tickerActive".to_owned(),
+            params: Vec::new(),
+            body: Expr::Identifier("__tickerActive".to_owned()),
+            position: Some(pos),
+        });
+    }
+    arms
 }
 
 fn state_runner_fn(
     class_name: &str,
     eff_name: &str,
     widget_ty: Option<&str>,
+    has_ticker: bool,
     pos: Position,
     handler_pos: Position,
 ) -> Stmt {
@@ -421,7 +562,7 @@ fn state_runner_fn(
     let handler = Expr::Handler {
         stage: Stage::Dynamic,
         effect: eff_name.to_owned(),
-        arms: state_handler_arms(pos),
+        arms: state_handler_arms(has_ticker, pos),
         return_clause: None,
         finally: None,
         body: Box::new(Expr::Call {
@@ -431,6 +572,42 @@ fn state_runner_fn(
         }),
         position: Some(handler_pos),
     };
+    let mut locals = vec![
+        Stmt::Let {
+            name: "__cell".to_owned(),
+            mutable: true,
+            ty: None,
+            value: init_call,
+            doc: None,
+            position: Some(pos),
+        },
+        Stmt::Let {
+            name: "__dirty".to_owned(),
+            mutable: true,
+            ty: None,
+            value: Expr::Bool(false),
+            doc: None,
+            position: Some(pos),
+        },
+        Stmt::Let {
+            name: "__disposed".to_owned(),
+            mutable: true,
+            ty: None,
+            value: Expr::Bool(false),
+            doc: None,
+            position: Some(pos),
+        },
+    ];
+    if has_ticker {
+        locals.push(Stmt::Let {
+            name: "__tickerActive".to_owned(),
+            mutable: true,
+            ty: None,
+            value: Expr::Bool(false),
+            doc: None,
+            position: Some(pos),
+        });
+    }
     Stmt::Function {
         name: format!("{class_name}_run"),
         type_params: Vec::new(),
@@ -440,24 +617,7 @@ fn state_runner_fn(
         effect_tail: None,
         effect_row_present: false,
         body: Expr::Block {
-            statements: vec![
-                Stmt::Let {
-                    name: "__cell".to_owned(),
-                    mutable: true,
-                    ty: None,
-                    value: init_call,
-                    doc: None,
-                    position: Some(pos),
-                },
-                Stmt::Let {
-                    name: "__dirty".to_owned(),
-                    mutable: true,
-                    ty: None,
-                    value: Expr::Bool(false),
-                    doc: None,
-                    position: Some(pos),
-                },
-            ],
+            statements: locals,
             value: Some(Box::new(handler)),
             position: Some(pos),
         },

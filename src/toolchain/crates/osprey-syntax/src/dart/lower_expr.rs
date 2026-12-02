@@ -524,6 +524,11 @@ impl Lowerer<'_> {
         }
         if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
             if let DartExpr::Ident(name) = target.as_ref() {
+                if name == "super" {
+                    if let Some(expr) = self.lower_state_super_call(field, pos) {
+                        return expr;
+                    }
+                }
                 if self.static_modules.contains(name) || is_upper(name) {
                     let key = format!("{name}_{field}");
                     let (pos_args, named_args) = self.lower_static_call_args(&key, args);
