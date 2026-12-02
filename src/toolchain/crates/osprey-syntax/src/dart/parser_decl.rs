@@ -46,7 +46,7 @@ impl Parser {
         let (mut is_sealed, mut is_abstract) = (false, false);
         loop {
             match self.peek() {
-                TokenKind::Sealed => is_sealed = true,
+                TokenKind::Ident(word) if word == "sealed" => is_sealed = true,
                 TokenKind::Abstract => is_abstract = true,
                 TokenKind::Final => {}
                 TokenKind::Ident(word)

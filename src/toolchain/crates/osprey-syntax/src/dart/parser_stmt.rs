@@ -392,10 +392,10 @@ impl Parser {
         let mut offset = 0;
         while matches!(
             self.peek_at(offset),
-            Some(TokenKind::Final | TokenKind::Sealed | TokenKind::Abstract)
+            Some(TokenKind::Final | TokenKind::Abstract)
         ) || self
             .peek_at(offset)
-            .is_some_and(|kind| matches!(kind, TokenKind::Ident(word) if matches!(word.as_str(), "base" | "interface" | "mixin")))
+            .is_some_and(|kind| matches!(kind, TokenKind::Ident(word) if matches!(word.as_str(), "base" | "interface" | "mixin" | "sealed")))
         {
             offset += 1;
         }

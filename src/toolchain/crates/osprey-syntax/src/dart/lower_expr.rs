@@ -478,17 +478,7 @@ impl Lowerer<'_> {
                 || self.static_modules.contains(name)
                 || is_upper(name)
             {
-                let ident = enum_variant_name(name, field);
-                let is_getter = self.local_top_getters.contains(&ident)
-                    || self.project.is_some_and(|p| p.top_getters.contains(&ident));
-                if is_getter {
-                    return Expr::Call {
-                        function: Box::new(Expr::Identifier(ident)),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    };
-                }
-                return Expr::Identifier(ident);
+                return self.lower_static_member_reference(name, field);
             }
         }
         if self.project.is_some_and(|p| p.getters.contains(field)) {
@@ -505,6 +495,23 @@ impl Lowerer<'_> {
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
             field: field.to_owned(),
+        }
+    }
+
+    pub(super) fn lower_static_member_reference(&self, owner: &str, member: &str) -> Expr {
+        let name = enum_variant_name(owner, member);
+        if self.local_top_getters.contains(&name)
+            || self
+                .project
+                .is_some_and(|index| index.top_getters.contains(&name))
+        {
+            Expr::Call {
+                function: Box::new(Expr::Identifier(name)),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
+        } else {
+            Expr::Identifier(name)
         }
     }
 
@@ -609,7 +616,7 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
-            if let Some(expr) = self.lower_initialized_call(name, args) {
+            if let Some(expr) = self.lower_initialized_call(name, args, pos) {
                 return expr;
             }
             if name == "setState" {
@@ -732,6 +739,9 @@ impl Lowerer<'_> {
     fn constructor_tear_off_params(&self, name: &str) -> Option<Vec<osprey_ast::Parameter>> {
         let (_, class) = self.project?.classes.get(name)?;
         let ctor = class.unnamed_constructor()?;
+        if ctor.params.iter().any(|param| param.is_optional) {
+            return None;
+        }
         if self.project?.initialized_constructor(name).is_none()
             && (class.is_abstract
                 || class.superclass.is_some()

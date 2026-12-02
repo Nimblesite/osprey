@@ -241,7 +241,7 @@ impl Parser {
             TokenKind::Export => vec![self.parse_export()],
             TokenKind::Typedef => vec![self.parse_typedef()],
             TokenKind::Enum => vec![self.parse_enum()],
-            TokenKind::Sealed | TokenKind::Abstract | TokenKind::Class => {
+            TokenKind::Abstract | TokenKind::Class => {
                 vec![DartDecl::Class(self.parse_class())]
             }
             _ if self.class_ahead() => vec![DartDecl::Class(self.parse_class())],

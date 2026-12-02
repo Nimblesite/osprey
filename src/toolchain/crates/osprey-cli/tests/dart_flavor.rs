@@ -461,6 +461,17 @@ class Range {
         low = observe('low', start);
 }
 
+class Note {
+  final String caption;
+  final String? details;
+  const Note([this.caption = 'empty']) : details = null;
+}
+
+String caption() {
+  print('caption evaluated');
+  return 'supplied';
+}
+
 void main() {
   final make = Range.new;
   print('bound');
@@ -468,9 +479,13 @@ void main() {
   final second = Range(10, 12);
   print('${first.low}..${first.high}');
   print('${second.low}..${second.high}');
+  const omitted = Note();
+  final explicit = Note(caption());
+  print('${omitted.caption} ${omitted.details == null}');
+  print('${explicit.caption} ${explicit.details == null}');
 }
 ",
-        "bound\nhigh=7\nlow=3\nhigh=12\nlow=10\n3..7\n10..12\n",
+        "bound\nhigh=7\nlow=3\nhigh=12\nlow=10\n3..7\n10..12\ncaption evaluated\nempty true\nsupplied true\n",
     );
 }
 

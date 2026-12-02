@@ -49,6 +49,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) errors: Vec<SyntaxError>,
     pub(super) namespace: Option<String>,
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
+    pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
     pub(super) enum_scope: Option<(&'a str, &'a [String])>,
     pub(super) static_modules: BTreeSet<String>,
@@ -88,6 +89,7 @@ impl<'a> Lowerer<'a> {
             errors: Vec::new(),
             namespace: None,
             sealed_bases: BTreeMap::new(),
+            class_scope: None,
             enum_names: BTreeSet::new(),
             enum_scope: None,
             static_modules: BTreeSet::new(),
@@ -164,16 +166,16 @@ impl<'a> Lowerer<'a> {
                         let _ = self.unlowered("mixin declarations outside a project", class.pos);
                     }
                 }
-                DartDecl::Class(class) => {
-                    let scope = self.type_scope.len();
-                    self.type_scope.extend(class.type_params.iter().cloned());
-                    statements.extend(self.lower_redirecting_factories(class));
-                    statements.extend(self.lower_initialized_constructor(class));
-                    if !self.is_sealed_subclass(class) {
-                        statements.extend(self.lower_class(class, idx, file));
+                DartDecl::Class(class) => self.with_class_scope(Some(class), |this| {
+                    let scope = this.type_scope.len();
+                    this.type_scope.extend(class.type_params.iter().cloned());
+                    statements.extend(this.lower_redirecting_factories(class));
+                    statements.extend(this.lower_initialized_constructor(class));
+                    if !this.is_sealed_subclass(class) {
+                        statements.extend(this.lower_class(class, idx, file));
                     }
-                    self.type_scope.truncate(scope);
-                }
+                    this.type_scope.truncate(scope);
+                }),
                 DartDecl::Function(func) => {
                     if let Some(stmt) = self.lower_function(func, None) {
                         statements.push(stmt);
@@ -498,7 +500,18 @@ impl<'a> Lowerer<'a> {
         vec![ty_stmt]
     }
 
-    fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &DartFile) -> Vec<Stmt> {
+    pub(super) fn with_class_scope<T>(
+        &mut self,
+        class: Option<&'a DartClass>,
+        lower: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = std::mem::replace(&mut self.class_scope, class);
+        let value = lower(self);
+        self.class_scope = previous;
+        value
+    }
+
+    fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &'a DartFile) -> Vec<Stmt> {
         if let Some(base) = super::state::state_base(class) {
             return self.lower_state_class(class, base.widget_type());
         }
@@ -558,7 +571,7 @@ impl<'a> Lowerer<'a> {
         &mut self,
         base: &DartClass,
         sub_indices: &[usize],
-        file: &DartFile,
+        file: &'a DartFile,
     ) -> Vec<Stmt> {
         let mut variants = Vec::new();
         let mut extra = Vec::new();
@@ -599,7 +612,9 @@ impl<'a> Lowerer<'a> {
                     doc: None,
                     position: Some(sub.pos),
                 });
-                self.lower_class_members(sub, &base.name, &mut extra);
+                self.with_class_scope(Some(sub), |this| {
+                    this.lower_class_members(sub, &base.name, &mut extra);
+                });
             }
         }
         let mut out = vec![Stmt::Type {

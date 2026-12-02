@@ -94,6 +94,14 @@ A cascade section may start with an index or follow a member with another select
 
 A receiver whose class declares or inherits `operator []` or `operator []=` can invoke it through an index read or a statement-level assignment. The frontend resolves the receiver from declared types or supported constructor calls. Standalone class methods have class-qualified symbols. Vtable methods dispatch through the receiver, including through a variable declared as the base type. Assignments in local cascade initializers use the same setter and evaluate the receiver, index and value once in source order. Built-in shared storage writes, compound index assignments, and indexed writes in other cascade expression positions remain open.
 
+### Contextual class modifiers — [FLAVOR-DART-CONTEXTUAL-KEYWORDS]
+
+The Dart frontend recognizes `sealed` in the modifier sequence before `class`. Elsewhere it is parsed as an ordinary identifier, including as a declaration name and in expressions. [Dart keywords](https://dart.dev/language/keywords)
+
+### Class static field scope — [FLAVOR-DART-CLASS-STATIC-SCOPE]
+
+An unqualified name in a class can refer to a static field of its declaring class. Lexically bound names and instance fields take precedence where in scope. Qualified and unqualified references to the same static field use the same lowered binding. Method bodies copied into other classes retain their declaring class's static field scope.
+
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 
 An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.
@@ -112,7 +120,7 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Constructor field initializers — [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
 
-An unnamed generative constructor on a concrete non-generic class can combine required positional parameters and field formals with a list of field assignments. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
+An unnamed generative constructor on a concrete non-generic class can combine positional parameters and field formals with a list of field assignments. Direct calls accept optional positional parameters with scalar literal defaults or implicit null defaults for nullable parameters. Tear-offs require positional parameters without defaults. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
 
 ### Exceptions — [FLAVOR-DART-THROW]
 

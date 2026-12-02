@@ -1,5 +1,63 @@
 use super::assert_flavored_output;
 
+/// [FLAVOR-DART-CLASS-STATIC-SCOPE]
+#[test]
+fn dart_class_static_fields_follow_lexical_scope() {
+    assert_flavored_output(
+        "dart_class_static_scope",
+        "dart",
+        r"
+const int seed = 99;
+
+class Counter {
+  static const int seed = 7;
+  static const List<int> values = [seed, 11];
+  final int value;
+  const Counter(this.value);
+
+  int fromClass() => seed;
+  int withArgument(int seed) => seed + value;
+}
+
+void main() {
+  final counter = Counter(3);
+  print(seed);
+  print(Counter.values);
+  print(counter.fromClass());
+  print(counter.withArgument(15));
+}",
+        "99\n[7, 11]\n7\n18\n",
+    );
+}
+
+/// [FLAVOR-DART-CONTEXTUAL-KEYWORDS]
+#[test]
+fn dart_sealed_is_accepted_in_declarations_and_expressions() {
+    assert_flavored_output(
+        "dart_contextual_sealed",
+        "dart",
+        r"
+const int sealed = 11;
+
+sealed class Choice {}
+class First extends Choice {}
+
+class Label {
+  final int sealed;
+  const Label(this.sealed);
+}
+
+void main() {
+  final choice = First();
+  final label = Label(17);
+  print(sealed);
+  print(label.sealed);
+  print(switch (choice) { First() => 23 });
+}",
+        "11\n17\n23\n",
+    );
+}
+
 /// [FLAVOR-DART-LOCAL-DECLARATORS]
 #[test]
 fn dart_local_declarators_share_types_and_evaluate_in_order() {

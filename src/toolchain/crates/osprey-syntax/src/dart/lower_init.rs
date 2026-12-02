@@ -17,10 +17,10 @@ impl ProjectIndex {
             || ctor.initializers.is_empty()
             || ctor.body.is_some()
             || ctor.redirect.is_some()
-            || ctor
-                .params
-                .iter()
-                .any(|p| p.is_named || p.is_optional || p.default.is_some())
+            || ctor.params.iter().any(|p| {
+                p.is_named
+                    || (p.is_optional && constructor_default(class, p, &DartExpr::Null).is_none())
+            })
         {
             return None;
         }
@@ -54,13 +54,32 @@ impl ProjectIndex {
 }
 
 impl Lowerer<'_> {
-    pub(super) fn lower_initialized_call(&mut self, name: &str, args: &[DartArg]) -> Option<Expr> {
-        let _ = self.project?.initialized_constructor(name)?;
-        let (arguments, named_arguments) = self.lower_args(args);
+    pub(super) fn lower_initialized_call(
+        &mut self,
+        name: &str,
+        args: &[DartArg],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        let index = self.project?;
+        let ctor = index.initialized_constructor(name)?;
+        let (_, class) = index.classes.get(name)?;
+        let absent = DartExpr::Null;
+        let Some(bound) = bind_constructor_arguments(class, ctor, args, &absent) else {
+            return Some(
+                self.unlowered("arguments for a constructor with field initializers", pos),
+            );
+        };
+        let arguments = bound
+            .into_iter()
+            .zip(&ctor.params)
+            .map(|((_, value), param)| {
+                self.lower_constructor_arg(value, constructor_parameter_type(class, param))
+            })
+            .collect();
         Some(Expr::Call {
             function: Box::new(Expr::Identifier(initializer_name(name))),
             arguments,
-            named_arguments,
+            named_arguments: Vec::new(),
         })
     }
 
@@ -70,23 +89,10 @@ impl Lowerer<'_> {
         let parameters = ctor
             .params
             .iter()
-            .map(|param| {
-                let field_type = class
-                    .fields
-                    .iter()
-                    .find(|field| {
-                        param.initializes_field() && !field.is_static && field.name == param.name
-                    })
-                    .and_then(|field| field.ty.as_ref());
-                Parameter {
-                    name: param.name.clone(),
-                    ty: param
-                        .ty
-                        .as_ref()
-                        .or(field_type)
-                        .map(|ty| self.lower_type(ty)),
-                    inline_constraint: false,
-                }
+            .map(|param| Parameter {
+                name: param.name.clone(),
+                ty: constructor_parameter_type(class, param).map(|ty| self.lower_type(ty)),
+                inline_constraint: false,
             })
             .collect();
         let previous = self.install_parameter_types(&ctor.params);
@@ -245,7 +251,7 @@ impl Lowerer<'_> {
             return None;
         }
         let absent = DartExpr::Null;
-        let fields = direct_arguments(class, ctor, args, &absent)?
+        let fields = bind_constructor_arguments(class, ctor, args, &absent)?
             .into_iter()
             .map(|(field, value)| FieldAssignment {
                 name: field.to_owned(),
@@ -271,6 +277,14 @@ impl Lowerer<'_> {
                     .find(|entry| !entry.is_static && entry.name == field)
             })
             .and_then(|entry| entry.ty.as_ref());
+        self.lower_constructor_arg(value, expected)
+    }
+
+    fn lower_constructor_arg(
+        &mut self,
+        value: &DartExpr,
+        expected: Option<&super::ast::DartType>,
+    ) -> Expr {
         if matches!(expected, Some(super::ast::DartType::Named { name, .. }) if name == "double") {
             self.lower_numeric_arg(value, true)
         } else {
@@ -309,7 +323,7 @@ fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
         && fields.all(|field| field.init.is_none() && formals.contains(field.name.as_str()))
 }
 
-fn direct_arguments<'a>(
+fn bind_constructor_arguments<'a>(
     class: &'a DartClass,
     ctor: &'a DartCtor,
     args: &'a [DartArg],
@@ -338,13 +352,26 @@ fn direct_arguments<'a>(
         .iter()
         .filter(|param| !seen.contains(param.name.as_str()))
     {
-        let default = direct_default(class, param, absent)?;
+        let default = constructor_default(class, param, absent)?;
         fields.push((param.name.as_str(), default));
     }
     Some(fields)
 }
 
-fn direct_default<'a>(
+fn constructor_parameter_type<'a>(
+    class: &'a DartClass,
+    param: &'a super::ast::DartParam,
+) -> Option<&'a super::ast::DartType> {
+    param.ty.as_ref().or_else(|| {
+        class
+            .fields
+            .iter()
+            .find(|field| param.initializes_field() && !field.is_static && field.name == param.name)
+            .and_then(|field| field.ty.as_ref())
+    })
+}
+
+fn constructor_default<'a>(
     class: &DartClass,
     param: &'a super::ast::DartParam,
     absent: &'a DartExpr,
@@ -363,10 +390,11 @@ fn direct_default<'a>(
             | DartExpr::Null),
         ) => Some(value),
         Some(_) => None,
-        None => {
-            let field = class.fields.iter().find(|field| field.name == param.name)?;
-            matches!(field.ty, Some(DartType::Nullable(_))).then_some(absent)
-        }
+        None => matches!(
+            constructor_parameter_type(class, param),
+            Some(DartType::Nullable(_))
+        )
+        .then_some(absent),
     }
 }
 

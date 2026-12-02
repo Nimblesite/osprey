@@ -234,7 +234,8 @@ impl Lowerer<'_> {
             .self_dispatch
             .as_mut()
             .map(|d| std::mem::replace(&mut d.owner, owner.to_owned()));
-        let value = lower(self);
+        let class = self.project.and_then(|index| index.classes.get(owner));
+        let value = self.with_class_scope(class.map(|(_, class)| class), lower);
         if let (Some(dispatch), Some(previous)) = (self.self_dispatch.as_mut(), previous) {
             dispatch.owner = previous;
         }

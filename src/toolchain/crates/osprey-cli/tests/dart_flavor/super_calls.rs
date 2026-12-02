@@ -19,7 +19,8 @@ abstract class Base {
   int count();
   int twice() => count() * 2;
   int thrice() => this.count() * 3;
-  String describe() => 'base';
+  static const String labelPrefix = 'base';
+  String describe() => labelPrefix;
   String label(String prefix, {String suffix = '!'}) => prefix + describe() + suffix;
 }
 ",
@@ -29,10 +30,11 @@ abstract class Base {
         r"
 import 'base.dart';
 class Mid extends Base {
+  static const String labelPrefix = 'mid<';
   @override
   int count() => 1;
   @override
-  String describe() => 'mid<' + super.describe() + '>';
+  String describe() => labelPrefix + super.describe() + '>';
 }
 ",
     ),

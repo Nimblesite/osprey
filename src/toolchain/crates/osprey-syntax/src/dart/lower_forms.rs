@@ -991,6 +991,13 @@ impl Lowerer<'_> {
                     field: name.to_owned(),
                 }
             }
+        } else if let Some(class) = self.class_scope.filter(|class| {
+            class
+                .fields
+                .iter()
+                .any(|field| field.is_static && field.name == name)
+        }) {
+            self.lower_static_member_reference(&class.name, name)
         } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
             Expr::Str(name.to_owned())
         } else if self.local_top_getters.contains(name)
