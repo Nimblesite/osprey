@@ -7,16 +7,11 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank bank-app cleanarch cms python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
+.PHONY: bank cleanarch cms python-app-ports qwen qwen-pull-headless signal-flow workbench workbench-proof-assets
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
 	$(MAKE) _bank_test
-
-## bank-app: Talon Bank's one Osprey Native app, driven through the host boundary with no host: loading,
-##           tabs, filters, validation and every ledger request.
-bank-app:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/talon/app/test
 
 ## cms: The Git CMS server's HTTP API under GC and ARC over a throwaway site: edit, save, publish,
 ##      upload in parts and every unsafe path. [CMS-E2E]
@@ -49,14 +44,6 @@ qwen-pull-headless:
 ## signal-flow: The signal-flow editor, driven by accessible label. [UI-MACHINE-TEST]
 signal-flow:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/packages/signal_flow/tests
-
-## storage: Osprey Storage's domain.
-storage:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/storage/test
-
-## tally: Tally's views and updates, drawn through the shared-memory view stream. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/tally/test
 
 ## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
 workbench: build

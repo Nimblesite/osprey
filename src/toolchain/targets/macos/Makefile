@@ -8,17 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank examples graphics qwen-server qwen-server-quick qwen-client signal-flow tally
-
-## bank: Open Talon Bank, the same Osprey Native app as the web, Android and iPhone, in a SwiftUI window.
-##       Start its API first (`make -C src/toolchain/targets/web bank`).
-bank:
-	OSPREY_SWIFT_APP=$(BANK_APP) bash src/toolchain/hosts/swift/view.sh
-
-## tally: Open Tally, the counter whose whole interface crosses the bridge as shared memory, in a
-##        SwiftUI window. Its look is decided in Osprey; the host holds no style. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _tally-swift
+.PHONY: examples graphics qwen-server qwen-server-quick qwen-client signal-flow
 
 ## examples: Build the Mac runtime, the compiler and the three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
 ##           Mac with Xcode. [IOS-TARGET-MACOS]

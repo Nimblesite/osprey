@@ -133,7 +133,6 @@ jobs:
             src/toolchain/vscode-extension/package-lock.json
             src/toolchain/webcompiler/package-lock.json
             src/toolchain/website/package-lock.json
-            src/osprey/examples/talon/playwright-e2e-tests/package-lock.json
             src/toolchain/hosts/web/package-lock.json
 
       # Rust toolchain + clang/LLVM + lldb-dap + the C runtime archives + the
@@ -1328,19 +1327,13 @@ jobs:
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
       # exporter writes; only a browser asserts what a reader gets — and every
-      # defect this step has caught passed those unit tests first. It reuses the
-      # Chromium and node_modules the bank e2e step above already installed.
+      # defect this step has caught passed those unit tests first. Chromium comes
+      # from the website's Playwright install.
       - name: Documentation HTML browser acceptance
-        run: node scripts/ci/verify-docs-html.mjs target/release/osprey
-
-      - name: Upload bank e2e results on failure
-        uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: bank-e2e-results
-          path: src/osprey/examples/talon/playwright-e2e-tests/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+        run: |
+          make src/toolchain/website/node_modules/.package-lock.json
+          (cd src/toolchain/website && npx playwright install --with-deps chromium)
+          node scripts/ci/verify-docs-html.mjs target/release/osprey
 
       - name: Test Web Compiler
         run: |
