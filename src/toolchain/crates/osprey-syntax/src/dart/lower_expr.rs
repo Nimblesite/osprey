@@ -384,6 +384,9 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_ordering_operator(op, left, right) {
             return call;
         }
+        if let Some(call) = self.lower_shift(op, left, right, pos) {
+            return call;
+        }
         if let Some(function) = bitwise_builtin(op) {
             return Expr::Call {
                 function: Box::new(Expr::Identifier(function.to_owned())),

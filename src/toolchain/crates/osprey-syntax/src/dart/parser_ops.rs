@@ -17,7 +17,7 @@ impl Parser {
             0 => (TokenKind::Pipe, "|"),
             1 => (TokenKind::Caret, "^"),
             2 => (TokenKind::Amp, "&"),
-            _ => return self.parse_additive(),
+            _ => return self.parse_shift(),
         };
         let mut left = self.parse_bitwise_level(level + 1);
         while self.peek() == &token {
@@ -32,6 +32,42 @@ impl Parser {
             };
         }
         left
+    }
+
+    fn parse_shift(&mut self) -> DartExpr {
+        let mut left = self.parse_additive();
+        while let Some((operator, width)) = self.shift_operator() {
+            let pos = self.pos();
+            self.idx += width;
+            left = DartExpr::Binary {
+                op: operator.to_owned(),
+                left: Box::new(left),
+                right: Box::new(self.parse_additive()),
+                pos,
+            };
+        }
+        left
+    }
+
+    // Keep individual angle tokens so the type parser can consume nested `>`s.
+    fn shift_operator(&self) -> Option<(&'static str, usize)> {
+        let first = self.current();
+        if !matches!(first.kind, TokenKind::Lt | TokenKind::Gt) {
+            return None;
+        }
+        let follows = |offset: usize| {
+            self.tokens.get(self.idx + offset).is_some_and(|token| {
+                token.kind == first.kind && token.start == first.start + offset
+            })
+        };
+        if !follows(1) {
+            return None;
+        }
+        Some(match first.kind {
+            TokenKind::Lt => ("<<", 2),
+            _ if follows(2) => (">>>", 3),
+            _ => (">>", 2),
+        })
     }
 
     /// `#name`, or `None` when no symbol literal is next.

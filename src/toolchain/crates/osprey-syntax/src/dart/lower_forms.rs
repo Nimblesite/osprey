@@ -15,6 +15,28 @@ const CASCADE_BINDER: &str = "__dart#cascade";
 const CAST_BINDER: &str = "__cast";
 
 impl Lowerer<'_> {
+    pub(super) fn lower_shift(
+        &mut self,
+        op: &str,
+        left: &DartExpr,
+        right: &DartExpr,
+        pos: Position,
+    ) -> Option<Expr> {
+        let function = match op {
+            "<<" => "shiftLeft",
+            ">>" => "shiftRight",
+            ">>>" => "shiftRightLogical",
+            _ => return None,
+        };
+        let value = self.lower_expr(left);
+        let count = self.lower_expr(right);
+        if matches!(right, DartExpr::Int(amount) if *amount >= 0) {
+            return Some(shift_call(function, vec![value, count]));
+        }
+        self.raises_null_check = true;
+        Some(checked_shift(function, value, count, pos))
+    }
+
     /// [FLAVOR-DART-ASSERT] Check once and evaluate the diagnostic only on failure.
     pub(super) fn lower_assert(
         &mut self,
@@ -295,6 +317,46 @@ impl Lowerer<'_> {
             position: pos,
         });
         super::lower_expr::unit_expr()
+    }
+}
+
+fn checked_shift(function: &str, value: Expr, count: Expr, pos: Position) -> Expr {
+    let names = ["__dart#shiftValue", "__dart#shiftCount"];
+    let statements = names
+        .into_iter()
+        .zip([value, count])
+        .map(|(name, value)| Stmt::Let {
+            name: name.to_owned(),
+            mutable: false,
+            ty: None,
+            value,
+            doc: None,
+            position: Some(pos),
+        })
+        .collect();
+    let negative = Expr::Binary {
+        op: "<".to_owned(),
+        left: Box::new(Expr::Identifier("__dart#shiftCount".to_owned())),
+        right: Box::new(Expr::Integer(0)),
+        position: Some(pos),
+    };
+    let operands = names
+        .into_iter()
+        .map(|name| Expr::Identifier(name.to_owned()))
+        .collect();
+    let result = crate::desugar::bool_match(
+        negative,
+        nullable::raise_error("Negative shift count"),
+        shift_call(function, operands),
+    );
+    super::lower_expr::finish_block(statements, Some(result), pos)
+}
+
+fn shift_call(function: &str, arguments: Vec<Expr>) -> Expr {
+    Expr::Call {
+        function: Box::new(Expr::Identifier(function.to_owned())),
+        arguments,
+        named_arguments: Vec::new(),
     }
 }
 
