@@ -32,6 +32,7 @@ mod parser_stmt;
 mod receiver_witness;
 mod record_patterns;
 mod state;
+mod stdlib_methods;
 mod super_calls;
 mod token;
 

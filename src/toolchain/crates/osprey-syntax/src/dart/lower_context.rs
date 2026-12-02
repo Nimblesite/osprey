@@ -78,14 +78,43 @@ impl Lowerer<'_> {
                 DartType::Nullable(inner) => Some(*inner),
                 existing => Some(existing),
             },
-            DartExpr::Field { target, field } => self
-                .project?
-                .instance_member_type(&self.expression_type_hint(target)?, field),
+            DartExpr::Field { target, field } => {
+                let owner = self.expression_type_hint(target)?;
+                if matches!(field.as_str(), "first" | "last") {
+                    if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
+                        return Some(elem.clone());
+                    }
+                }
+                self.project?.instance_member_type(&owner, field)
+            }
+            DartExpr::Call { callee, .. } => {
+                if let DartExpr::Field { target, field } = callee.as_ref() {
+                    if let Some(owner) = self.expression_type_hint(target) {
+                        if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
+                            if field == "firstWhere" {
+                                return Some(elem.clone());
+                            }
+                            if matches!(field.as_str(), "where" | "toList") {
+                                return Some(owner);
+                            }
+                        }
+                    }
+                }
+                self.constructor_type(expression)
+            }
             DartExpr::NullAware {
                 target,
                 binder,
                 rest,
             } => self.null_aware_member_type(target, binder, rest),
+            DartExpr::List(items, pos, None) => items.first().and_then(|first| match first {
+                DartExpr::Spread { value, .. } => self.expression_type_hint(value),
+                other => self.expression_type_hint(other).map(|elem| DartType::Named {
+                    name: "List".to_owned(),
+                    args: vec![elem],
+                    pos: *pos,
+                }),
+            }),
             _ => self.constructor_type(expression),
         }
     }

@@ -437,6 +437,9 @@ impl Lowerer<'_> {
     }
 
     fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+        if let Some(expr) = self.lower_stdlib_field(target, field) {
+            return expr;
+        }
         if let DartExpr::Ident(name) = target {
             if self.enum_names.contains(name)
                 || self.static_modules.contains(name)
@@ -528,6 +531,9 @@ impl Lowerer<'_> {
             }
         }
         if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
+            if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
+                return expr;
+            }
             if let DartExpr::Ident(name) = target.as_ref() {
                 if name == "super" {
                     if let Some(expr) = self.lower_state_super_call(field, pos) {

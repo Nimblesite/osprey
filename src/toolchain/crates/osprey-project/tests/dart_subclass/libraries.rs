@@ -578,3 +578,45 @@ void main() {
         ],
     )
 }
+
+#[test]
+fn dart_list_iterable_properties_methods_and_int_parse_typecheck() -> Result<(), String> {
+    load_and_check(
+        "dart_list_stdlib",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "list_stdlib"
+source_roots = ["."]
+entry = "lib/main.dart"
+dart_sources = ["lib/main.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                "lib/main.dart",
+                r"
+class Shelf {
+  final List<String> titles;
+  Shelf(this.titles);
+}
+
+void main() {
+  final shelves = <Shelf>[Shelf(<String>['Left Hand', 'Lathe'])];
+  final firstShelf = shelves.first;
+  final count = firstShelf.titles.length;
+  final matched = firstShelf.titles.firstWhere(
+    (t) => t == 'Lathe',
+    orElse: () => 'missing',
+  );
+  final filtered = [...firstShelf.titles.where((t) => t != 'Lathe')];
+  final idx = int.parse('1');
+  print('$count $matched ${filtered.first} ${firstShelf.titles[idx]} ${shelves.isEmpty} ${shelves.isNotEmpty}');
+}
+",
+            ),
+        ],
+    )
+}
