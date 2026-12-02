@@ -20,6 +20,7 @@ pub(super) struct Members {
 struct Modifiers {
     is_static: bool,
     is_factory: bool,
+    is_const: bool,
 }
 
 impl Parser {
@@ -46,7 +47,6 @@ impl Parser {
         let start = self.current().start;
         let pos = self.pos();
         let modifiers = self.eat_member_modifiers();
-        let is_const = self.eat(&TokenKind::Const);
         let is_final = self.eat(&TokenKind::Final);
         if modifiers.is_factory {
             return self.parse_factory(pos, &mut members.constructors);
@@ -54,7 +54,7 @@ impl Parser {
         if !modifiers.is_static && !is_final && self.at_constructor(class_name) {
             return self.parse_constructor(pos, &mut members.constructors);
         }
-        if is_final || is_const {
+        if is_final || modifiers.is_const {
             let ty = self.try_parse_type_before_ident();
             return self.parse_field_list(
                 modifiers.is_static,
@@ -72,6 +72,7 @@ impl Parser {
             match self.peek() {
                 TokenKind::Static => modifiers.is_static = true,
                 TokenKind::Factory => modifiers.is_factory = true,
+                TokenKind::Const => modifiers.is_const = true,
                 TokenKind::Abstract | TokenKind::Late => {}
                 TokenKind::Ident(word) if matches!(word.as_str(), "external" | "covariant") => {}
                 _ => break,

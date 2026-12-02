@@ -317,8 +317,8 @@ allow_wildcard_imports = true
 import 'wrapped.dart';
 
 abstract class Reader<T> {
-  Reader({required this.raw});
-  factory Reader.create({required T raw, String label}) = Reified<T>;
+  const Reader({required this.raw});
+  const factory Reader.create({required T raw, String label}) = Reified<T>;
   final T raw;
   T read();
   String describe() => 'reader';
@@ -354,7 +354,7 @@ class TextReader extends Reader<String> {
 
 class Reified<U> extends Reader<U> {
   final String label;
-  Reified({required super.raw, this.label = 'default'});
+  const Reified({required super.raw, this.label = 'default'});
   U read() => raw;
   String describe() => label;
 }
@@ -390,7 +390,7 @@ void main() {
   print('${genericDecimal.acceptsDouble()} ${genericDecimal.rejectsText()} ${genericDecimal.acceptsNumber()}');
   print('${genericInteger.acceptsDouble()} ${genericInteger.rejectsText()} ${genericInteger.acceptsNumber()}');
   print('${genericText.acceptsDouble()} ${genericText.rejectsText()} ${genericText.acceptsNumber()}');
-  final Reader<double> factoryDecimal = Reader<double>.create(raw: 4.5);
+  final Reader<double> factoryDecimal = const Reader<double>.create(raw: 4.5);
   final Reader<String> factoryText = Reader.create(
     label: observeFactoryArg('label'),
     raw: observeFactoryArg('raw'),

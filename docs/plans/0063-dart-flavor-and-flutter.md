@@ -137,6 +137,7 @@ Generic vtable constructors with explicit or contextually declared closed argume
 Named redirecting factories now forward the target constructor's witnesses ([FLAVOR-DART-FACTORY-REDIRECT], [FLAVOR-DART-GENERIC-VTABLES]). The cross-library regression matches stock Dart on GC and ARC for explicit and contextual type arguments, an omitted default, and reordered named arguments with observable evaluation order. The unchanged Divider suite advances past the factory diagnostic in `Animation.fromValueListenable` and still stops at the type check in `Animation<T>.drive`.
 
 - [x] Lower the positional record switch forms used in Flutter's `Container`, including nullable slot types and arm-local bindings ([FLAVOR-DART-RECORD-PATTERNS]). The compiler regression matches stock Dart under GC and ARC. The unchanged Divider suite no longer reports the `Container` record parse failure or its own decoration cast diagnostic. Neither backend reaches a widget assertion.
+- [x] Parse and lower named `const factory` redirects ([FLAVOR-DART-FACTORY-REDIRECT]). Flutter's original `tween.dart` now reaches lowering, including `Animatable.fromCallback`, and reports open generic receiver construction at line 84. The unchanged Divider suite still fails before widget assertions under GC and ARC, first at `Animation<T>.drive`.
 
 The unchanged 17-file Bookstore application graph reaches unsupported runtime type tests in `lib/src/auth.dart:31`, superclass member access in `lib/src/screens/books.dart:29`, and field assignment in `books.dart:38` on the same worktree.
 
