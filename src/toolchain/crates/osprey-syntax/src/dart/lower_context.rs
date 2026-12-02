@@ -115,6 +115,11 @@ impl Lowerer<'_> {
                 binder,
                 rest,
             } => self.null_aware_member_type(target, binder, rest),
+            DartExpr::List(_, pos, Some(elem)) => Some(DartType::Named {
+                name: "List".to_owned(),
+                args: vec![elem.clone()],
+                pos: *pos,
+            }),
             DartExpr::List(items, pos, None) => items.first().and_then(|first| match first {
                 DartExpr::Spread { value, .. } => self.expression_type_hint(value),
                 other => self.expression_type_hint(other).map(|elem| DartType::Named {
@@ -122,6 +127,42 @@ impl Lowerer<'_> {
                     args: vec![elem],
                     pos: *pos,
                 }),
+            }),
+            DartExpr::Map(entries) => {
+                let args = entries
+                    .first()
+                    .and_then(|(k, v)| {
+                        Some(vec![
+                            self.expression_type_hint(k)?,
+                            self.expression_type_hint(v)?,
+                        ])
+                    })
+                    .unwrap_or_default();
+                Some(DartType::Named {
+                    name: "Map".to_owned(),
+                    args,
+                    pos: osprey_ast::Position { line: 1, column: 1 },
+                })
+            }
+            DartExpr::Int(_) => Some(DartType::Named {
+                name: "int".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Float(_) => Some(DartType::Named {
+                name: "double".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Bool(_) => Some(DartType::Named {
+                name: "bool".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(DartType::Named {
+                name: "String".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
             }),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
             _ => self.constructor_type(expression),

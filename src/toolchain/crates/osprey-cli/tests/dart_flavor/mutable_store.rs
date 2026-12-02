@@ -177,3 +177,69 @@ fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
     }
     Ok(())
 }
+
+/// [FLAVOR-DART-CLASSES]
+#[test]
+fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root =
+        std::env::temp_dir().join(format!("osprey_dart_compound_assign_{}", std::process::id()));
+    std::fs::create_dir_all(&root)?;
+    std::fs::write(
+        root.join("osprey.toml"),
+        r#"[project]
+name = "dart_compound_assign"
+entry = "main.dart"
+source_roots = ["."]
+dart_sources = ["main.dart"]
+"#,
+    )?;
+    std::fs::write(
+        root.join("main.dart"),
+        r#"
+class Counter {
+  int value;
+  int? label;
+
+  Counter(this.value, this.label);
+
+  void bump(int delta) {
+    this.value += delta;
+  }
+}
+
+Counter makeCounter() {
+  return Counter(1, null)
+    ..value = 10
+    ..value += 5
+    ..label ??= 42;
+}
+
+void main() {
+  final c = makeCounter();
+  c.bump(3);
+  c.value -= 2;
+  c.value *= 2;
+  c.label ??= 99;
+
+  var nums = <int>[1, 2, 3];
+  nums[1] = 20;
+  nums[2] += 7;
+
+  var scores = <String, int>{'a': 1};
+  scores['b'] = 2;
+  scores['a'] ??= 99;
+  scores['c'] ??= 3;
+  scores['b'] += 8;
+
+  print('${c.value}|${c.label!}|${nums[0]},${nums[1]},${nums[2]}|${scores['a']!},${scores['b']!},${scores['c']!}');
+}
+"#,
+    )?;
+    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
+    std::fs::remove_dir_all(root)?;
+    for (memory, run) in runs {
+        assert_run(&run?, "32|42|1,20,10|1,10,3\n", memory, memory);
+    }
+    Ok(())
+}

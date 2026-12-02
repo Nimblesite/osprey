@@ -1272,18 +1272,21 @@ fn wrap_main_with_runners(
     }
 }
 
+fn unwrap_entry_handlers(expr: &mut Expr) -> &mut Expr {
+    if matches!(expr, Expr::Handler { effect, .. } if effect == "Arith" || effect.contains("DartError"))
+    {
+        if let Expr::Handler { body, .. } = expr {
+            return unwrap_entry_handlers(body.as_mut());
+        }
+    }
+    expr
+}
+
 fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
     for stmt in statements {
         if let Stmt::Function { name, body, .. } = stmt {
             if name == "main" {
-                let target = match body {
-                    Expr::Handler {
-                        effect,
-                        body: inner,
-                        ..
-                    } if effect == "Arith" => inner.as_mut(),
-                    other => other,
-                };
+                let target = unwrap_entry_handlers(body);
                 for (idx, runner) in runners.iter().rev().enumerate() {
                     let inner = target.clone();
                     let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));

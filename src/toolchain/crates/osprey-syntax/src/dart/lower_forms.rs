@@ -420,30 +420,47 @@ impl Lowerer<'_> {
         let Some(bound_ty) = self.bindings.get(name).cloned() else {
             return false;
         };
-        let kind = match bound_ty.as_ref() {
-            Some(DartType::Named { name: ty_name, .. }) if ty_name == "Map" => LocalIndexKind::Map,
-            Some(DartType::Named { name: ty_name, .. })
-                if matches!(
-                    ty_name.as_str(),
-                    "List"
-                        | "Float64List"
-                        | "Float32List"
-                        | "Int32List"
-                        | "Uint32List"
-                        | "Uint8List"
-                        | "Uint16List"
-                        | "Int64List"
-                ) =>
+        let (kind, elem_ty) = match bound_ty.as_ref() {
+            Some(DartType::Named {
+                name: ty_name,
+                args,
+                ..
+            }) if ty_name == "Map" => (
+                LocalIndexKind::Map,
+                args.get(1).map(|t| self.lower_type(t)),
+            ),
+            Some(DartType::Named {
+                name: ty_name,
+                args,
+                ..
+            }) if matches!(
+                ty_name.as_str(),
+                "List"
+                    | "Float64List"
+                    | "Float32List"
+                    | "Int32List"
+                    | "Uint32List"
+                    | "Uint8List"
+                    | "Uint16List"
+                    | "Int64List"
+            ) =>
             {
-                LocalIndexKind::List
+                (
+                    LocalIndexKind::List,
+                    args.first().map(|t| self.lower_type(t)),
+                )
             }
             _ => return false,
         };
         let key_expr = self.lower_expr(index);
         let val_expr = self.lower_expr(value);
         let updated = match kind {
-            LocalIndexKind::Map => self.build_map_index_update(name, key_expr, op, val_expr, pos),
-            LocalIndexKind::List => self.build_list_index_update(name, key_expr, op, val_expr, pos),
+            LocalIndexKind::Map => {
+                self.build_map_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
+            LocalIndexKind::List => {
+                self.build_list_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
         };
         out_stmts.push(Stmt::Let {
             name: name.clone(),
@@ -462,6 +479,7 @@ impl Lowerer<'_> {
         key: Expr,
         op: Option<&str>,
         val: Expr,
+        val_ty: Option<osprey_ast::TypeExpr>,
         pos: Position,
     ) -> Expr {
         let Some(bin_op) = op else {
@@ -480,7 +498,7 @@ impl Lowerer<'_> {
                     MatchArm {
                         pattern: Pattern::Constructor {
                             name: "Success".to_owned(),
-                            fields: vec!["value".to_owned()],
+                            fields: Vec::new(),
                             sub_patterns: Vec::new(),
                         },
                         body: map_ident.clone(),
@@ -500,7 +518,7 @@ impl Lowerer<'_> {
             let current = nullable::checked_value(
                 positional_call("mapGet", vec![map_ident.clone(), key_ident.clone()]),
                 "Map key not found",
-                None,
+                val_ty.map(|ty| (ty, pos)),
             );
             let next = apply_compound_op(bin_op, current, val, pos);
             positional_call("mapSet", vec![map_ident, key_ident, next])
@@ -525,12 +543,17 @@ impl Lowerer<'_> {
         index: Expr,
         op: Option<&str>,
         val: Expr,
+        elem_ty: Option<osprey_ast::TypeExpr>,
         pos: Position,
     ) -> Expr {
         let idx_binder = "__dart#list_idx";
         let next_binder = "__dart#list_next";
         let idx_ident = Expr::Identifier(idx_binder.to_owned());
         let list_ident = Expr::Identifier(name.to_owned());
+        let list_ty = elem_ty.as_ref().map(|t| osprey_ast::TypeExpr {
+            generic_params: vec![t.clone()],
+            ..osprey_ast::TypeExpr::named("List")
+        });
         let next_expr = match op {
             None => val,
             Some(bin_op) => {
@@ -538,55 +561,139 @@ impl Lowerer<'_> {
                 let current = nullable::checked_value(
                     positional_call("listGet", vec![list_ident.clone(), idx_ident.clone()]),
                     "List index out of range",
-                    None,
+                    elem_ty.clone().map(|ty| (ty, pos)),
                 );
                 apply_compound_op(bin_op, current, val, pos)
             }
         };
-        let lambda = Expr::Lambda {
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        let helper = format!("__dart#lset_{}", self.synth_seq);
+        let xs_param = Expr::Identifier("__dart#xs".to_owned());
+        let idx_param = Expr::Identifier("__dart#idx".to_owned());
+        let next_param = Expr::Identifier("__dart#next".to_owned());
+        let i_ident = Expr::Identifier("__dart#i".to_owned());
+        let acc_ident = Expr::Identifier("__dart#acc".to_owned());
+        let i_plus_one = Expr::Binary {
+            op: "+".to_owned(),
+            left: Box::new(i_ident.clone()),
+            right: Box::new(Expr::Integer(1)),
+            position: Some(pos),
+        };
+        let keep_item = Expr::Match {
+            value: Box::new(positional_call(
+                "listGet",
+                vec![xs_param.clone(), i_ident.clone()],
+            )),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: "Success".to_owned(),
+                        fields: vec!["value".to_owned()],
+                        sub_patterns: Vec::new(),
+                    },
+                    body: positional_call(
+                        &helper,
+                        vec![
+                            xs_param.clone(),
+                            idx_param.clone(),
+                            next_param.clone(),
+                            i_plus_one.clone(),
+                            positional_call(
+                                "listAppend",
+                                vec![acc_ident.clone(), Expr::Identifier("value".to_owned())],
+                            ),
+                        ],
+                    ),
+                },
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: "Error".to_owned(),
+                        fields: Vec::new(),
+                        sub_patterns: Vec::new(),
+                    },
+                    body: acc_ident.clone(),
+                },
+            ],
+        };
+        let replace_item = positional_call(
+            &helper,
+            vec![
+                xs_param.clone(),
+                idx_param.clone(),
+                next_param.clone(),
+                i_plus_one,
+                positional_call("listAppend", vec![acc_ident.clone(), next_param]),
+            ],
+        );
+        let step = crate::desugar::bool_match(
+            Expr::Binary {
+                op: "==".to_owned(),
+                left: Box::new(i_ident.clone()),
+                right: Box::new(idx_param),
+                position: Some(pos),
+            },
+            replace_item,
+            keep_item,
+        );
+        let loop_body = crate::desugar::bool_match(
+            Expr::Binary {
+                op: "==".to_owned(),
+                left: Box::new(i_ident),
+                right: Box::new(positional_call("listLength", vec![xs_param])),
+                position: Some(pos),
+            },
+            acc_ident,
+            step,
+        );
+        let helper_fn = Stmt::Function {
+            name: helper.clone(),
+            type_params: Vec::new(),
             parameters: vec![
                 Parameter {
-                    name: "__dart#acc".to_owned(),
-                    ty: None,
+                    name: "__dart#xs".to_owned(),
+                    ty: list_ty.clone(),
                     inline_constraint: false,
                 },
                 Parameter {
-                    name: "__dart#item".to_owned(),
-                    ty: None,
+                    name: "__dart#idx".to_owned(),
+                    ty: Some(osprey_ast::TypeExpr::named("int")),
+                    inline_constraint: false,
+                },
+                Parameter {
+                    name: "__dart#next".to_owned(),
+                    ty: elem_ty,
+                    inline_constraint: false,
+                },
+                Parameter {
+                    name: "__dart#i".to_owned(),
+                    ty: Some(osprey_ast::TypeExpr::named("int")),
+                    inline_constraint: false,
+                },
+                Parameter {
+                    name: "__dart#acc".to_owned(),
+                    ty: list_ty.clone(),
                     inline_constraint: false,
                 },
             ],
-            return_type: None,
-            body: Box::new(crate::desugar::bool_match(
-                Expr::Binary {
-                    op: "==".to_owned(),
-                    left: Box::new(positional_call(
-                        "listLength",
-                        vec![Expr::Identifier("__dart#acc".to_owned())],
-                    )),
-                    right: Box::new(idx_ident),
-                    position: Some(pos),
-                },
-                positional_call(
-                    "listAppend",
-                    vec![
-                        Expr::Identifier("__dart#acc".to_owned()),
-                        Expr::Identifier(next_binder.to_owned()),
-                    ],
-                ),
-                positional_call(
-                    "listAppend",
-                    vec![
-                        Expr::Identifier("__dart#acc".to_owned()),
-                        Expr::Identifier("__dart#item".to_owned()),
-                    ],
-                ),
-            )),
+            return_type: list_ty.clone(),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: loop_body,
+            doc: None,
             position: Some(pos),
         };
-        let folded = positional_call(
-            "foldList",
-            vec![list_ident, Expr::List(Vec::new(), Some(pos)), lambda],
+        self.hoisted.push(helper_fn);
+        let empty_binder = "__dart#list_empty";
+        let call = positional_call(
+            &helper,
+            vec![
+                list_ident,
+                idx_ident,
+                Expr::Identifier(next_binder.to_owned()),
+                Expr::Integer(0),
+                Expr::Identifier(empty_binder.to_owned()),
+            ],
         );
         Expr::Block {
             statements: vec![
@@ -606,8 +713,16 @@ impl Lowerer<'_> {
                     doc: None,
                     position: Some(pos),
                 },
+                Stmt::Let {
+                    name: empty_binder.to_owned(),
+                    mutable: false,
+                    ty: list_ty,
+                    value: Expr::List(Vec::new(), Some(pos)),
+                    doc: None,
+                    position: Some(pos),
+                },
             ],
-            value: Some(Box::new(folded)),
+            value: Some(Box::new(call)),
             position: Some(pos),
         }
     }
