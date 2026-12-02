@@ -500,7 +500,7 @@ Implementation is staged in [plan 0055](../../plans/0055-targets.md), which carr
 
 Osprey reaches the GPU in two unrelated ways, and neither depends on the other.
 
-| | GPU compute (this document) | GPUI rendering ([0046](../platforms/0046-GpuiDesktopHost.md)) |
+| | GPU compute (this document) | GPUI rendering ([0046](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/0046-GpuiDesktopHost.md)) |
 | --- | --- | --- |
 | What runs on the GPU | Osprey's own kernels: `gpuMap`, `gpuFold`, `gpuMatMul` and extracted kernels, compiled by Osprey to the device dialect | Zed's GPUI renderer, written in Rust: its shaders rasterize quads, paths, glyphs and sprites |
 | Who writes the GPU code | The Osprey compiler, from Osprey source the purity checker accepted | GPUI's authors; Osprey never emits a shader for drawing |

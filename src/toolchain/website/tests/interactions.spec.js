@@ -314,7 +314,7 @@ test.describe("diagrams", () => {
   });
 
   test("no diagram ships as an unrendered code block", async ({ page }) => {
-    for (const path of ["/spec/0036-structuredconcurrency/", "/docs/web-apps/"]) {
+    for (const path of ["/spec/0036-structuredconcurrency/", "/docs/my-first-app/"]) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
       await expect(page.locator("figure.diagram, figure.diagram-type").first()).toBeVisible();
       await expect(page.locator("pre.mermaid:not(:has(svg))")).toHaveCount(0);

@@ -7,21 +7,19 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank bank-app casting cleanarch cms flock inbox painting python-app-ports qwen qwen-pull-headless signal-flow storage tally web-host workbench workbench-proof-assets
-
-## agent: Osprey Agent's turn logic and its real update path, with scripted completions.
-agent: _runtime
-	$(COMPILER_BUILD)
-	$(MAKE) _test_agent
+.PHONY: bank casting cleanarch cms packages perception python-app-ports qwen qwen-pull-headless signal-flow workbench workbench-proof-assets
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
 	$(MAKE) _bank_test
 
-## bank-app: Talon Bank's one Osprey Native app, driven through the host boundary with no host: loading,
-##           tabs, filters, validation and every ledger request.
-bank-app:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/talon/app/test
+## casting: Two smoke journeys of Osprey Native's casting player (laid by `make downstream`), host-free:
+##          a whole cast and the skins. Its full suite runs in Native's CI. [REPO-SPLIT-CANARY]
+casting: _runtime
+	$(COMPILER_BUILD)
+	bash scripts/ci/app-smoke.sh $(BIN) . src/osprey/examples/casting/test default \
+	  "a whole cast: find TVs, open a file, play, pause, seek, change volume and speed, stop and replay" \
+	  "skins change the palette, never the controls"
 
 ## cms: The Git CMS server's HTTP API under GC and ARC over a throwaway site: edit, save, publish,
 ##      upload in parts and every unsafe path. [CMS-E2E]
@@ -34,39 +32,21 @@ cleanarch: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) _test_cleanarch
 
-## casting: The casting player, driven by accessible label. [UI-MACHINE-TEST]
-casting:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/casting/test
-
-## casting-mobile-build: Cross-compile the casting C ABI; TARGET selects ios, ios-sim, android-arm64 or android-x64.
-.PHONY: casting-mobile-build
-casting-mobile-build:
-	bash $(ROOT)/src/osprey/examples/casting/mobile-build.sh $(or $(TARGET),ios-sim)
-
-## casting-mobile-tools: The unfinished mobile apps' tool and bridge regressions, which CI does not run.
-.PHONY: casting-mobile-tools
-casting-mobile-tools:
-	python3 $(ROOT)/src/osprey/examples/casting/test_mobile_tools.py
-	cargo test --manifest-path $(ROOT)/src/toolchain/hosts/gpui/Cargo.toml --features mobile-bridge-tests adapters::mobile
-
-## casting-mobile-transport: Exercise the native Cast TLS transport against a real loopback receiver.
-.PHONY: casting-mobile-transport
-casting-mobile-transport:
-	bash $(ROOT)/src/osprey/examples/casting/mobile-transport-test.sh $(or $(PLATFORM),ios)
-
-## flock: Flock's herding game logic.
-flock:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/gpui/flock/test
-
-## inbox: The shared mobile inbox domain and its build tools.
-inbox: _runtime
-	python3 scripts/mobile/test-mobile-tools.py
+## packages: Two smoke journeys of the package manager's CLI (Nimblesite/osprey-packages, laid by `make
+##           downstream`) under GC: doctor on a healthy host and verified installed bytes. Its full suite
+##           runs in its own CI. [REPO-SPLIT-CANARY]
+packages: _runtime
 	$(COMPILER_BUILD)
-	$(BIN) src/osprey/examples/mobile/inbox/test --run
+	OSPREY_E2E_COMPILER="$(abspath $(BIN))" OSPREY_E2E_MEMORY=gc bash scripts/ci/app-smoke.sh $(BIN) target/downstream/osprey-packages \
+	  src/manager/cli/tests gc "dispatch: doctor on a healthy host" "fetch: installed bytes are verified"
 
-## painting: The painting port's stroke logic.
-painting:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/gpui/painting/test
+## perception: Two smoke journeys of Perception Studio (Nimblesite/perception, laid by `make downstream`):
+##             every example song opens, and the note cache's SHA-256 address. Its full suite runs in
+##             its own CI. [REPO-SPLIT-CANARY]
+perception: _runtime
+	$(COMPILER_BUILD)
+	bash scripts/ci/app-smoke.sh $(BIN) . src/studio/test default \
+	  "every example song opens with playable tracks" "the note cache's content address is the FIPS 180-4 SHA-256 of the key"
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.
 python-app-ports: build
@@ -88,23 +68,6 @@ qwen-pull-headless:
 ## signal-flow: The signal-flow editor, driven by accessible label. [UI-MACHINE-TEST]
 signal-flow:
 	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/packages/signal_flow/tests
-
-## storage: Osprey Storage's domain.
-storage:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/storage/test
-
-## tally: Tally's views and updates, drawn through the shared-memory view stream. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/tally/test
-
-.PHONY: pocket-orchestra
-## pocket-orchestra: Shared ensemble session journeys: admission, touch ownership and expiry.
-pocket-orchestra:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/pocket_orchestra/test
-
-## web-host: The browser host's WASI imports and bounded `http` capability, with no browser.
-web-host:
-	node --test src/toolchain/hosts/web/test/host.test.ts
 
 ## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
 workbench: build

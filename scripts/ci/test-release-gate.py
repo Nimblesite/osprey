@@ -150,6 +150,9 @@ def package_failures(text):
     # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT].
     if re.search(r"cp [^\n]*(osprey-pkg|osprey-registry|package-workspace)|packages/manager|actions/downstream|package-workspace-wasm", text):
         failures.append("the release builds or ships the package manager, which osprey-packages ships")
+    # The workbench reads @osprey/native from a pinned, digest-checked commit, never a split repo's main.
+    if "run: bash scripts/ci/native-source.sh" not in text:
+        failures.append("the release must lay @osprey/native from its pinned commit (scripts/ci/native-source.sh)")
     return failures
 
 
@@ -259,7 +262,7 @@ def windows_compiler_failures():
     failures = []
     ci = pathlib.Path(".github/workflows/ci-windows.yml")
     text = ci.read_text()
-    build = re.search(r"^      - name: Both canaries$", text, re.MULTILINE)
+    build = re.search(r"^      - name: App smoke canaries$", text, re.MULTILINE)
     setup = -1 if build is None else text.rfind(WINDOWS_TOOLCHAIN_STEP, 0, build.start())
     # The setup must be in the canaries' own job: no job header between them.
     if setup == -1 or re.search(r"^  [\w-]+:$", text[setup:build.start()], re.MULTILINE):
@@ -268,7 +271,6 @@ def windows_compiler_failures():
 
 
 def main():
-    subprocess.run([sys.executable, "src/toolchain/hosts/gpui/dependencies_test.py"], check=True)
     text = WORKFLOW.read_text()
     failures = package_failures(text) + windows_compiler_failures() + proof_staging_failures(text)
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:

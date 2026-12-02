@@ -28,6 +28,7 @@ mod builtin_docs_lang;
 mod builtin_docs_native;
 mod builtin_docs_signals;
 mod builtin_docs_sys;
+mod builtin_docs_transport;
 mod builtins;
 mod callback;
 #[cfg(test)]

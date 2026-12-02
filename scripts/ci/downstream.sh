@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Brings the split repositories' main branches into target/downstream/<name> [REPO-SPLIT-CANARY].
 # osprey-packages builds there with its own Makefile (BIN=<this compiler>), so it only gets its
-# released toolchain's packages. A repository with a `paths` file (perception) is also laid over this
+# released toolchain's packages. A repository with a `paths` file (osprey-native, perception) is also laid over this
 # checkout, each file at the path it had before the split; those paths are gitignored here. Only CI
 # tests read them: the canaries, the compiler-side tests that build their programs and the checks
 # that the package manager still builds on each platform.
@@ -10,7 +10,7 @@
 # main is cloned, or fetched and reset when the clone exists.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-[ "$#" -gt 0 ] || set -- osprey-packages perception
+[ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"
     if [ ! -e "$dir/.git" ]; then
@@ -34,14 +34,24 @@ for name in "$@"; do
     fi
     paths=()
     # A Windows checkout gives `paths` CRLF line ends: read them as LF.
-    while IFS= read -r path; do path=${path%$'\r'}; [ -n "$path" ] && paths+=("$path"); done < "$dir/paths"
+    # `|| [ -n "$path" ]` keeps a last line with no newline.
+    while IFS= read -r path || [ -n "$path" ]; do path=${path%$'\r'}; [ -n "$path" ] && paths+=("$path"); done < "$dir/paths"
+    # A path ospreylang still tracks keeps ospreylang's copy, so either repository can merge a move
+    # first: nothing tracked is ever overwritten, and the next ospreylang commit that drops it is laid.
+    laid=()
     for path in "${paths[@]}"; do
         if [ -n "$(git -C "$root" ls-files -- "$path")" ]; then
-            echo "downstream: $path is tracked by ospreylang; $name cannot own it" >&2
-            exit 1
+            echo "downstream: $path is still tracked by ospreylang; keeping its copy" >&2
+            continue
         fi
         rm -rf "${root:?}/${path:?}"
+        laid+=("$path")
     done
+    if [ "${#laid[@]}" -eq 0 ]; then
+        echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD), every path still tracked here"
+        continue
+    fi
+    paths=("${laid[@]}")
     files=$(git -C "$dir" ls-files -- "${paths[@]}" | wc -l | tr -d " ")
     [ "$files" -gt 0 ] || { echo "downstream: $name lays no files; its paths match nothing" >&2; exit 1; }
     git -C "$dir" ls-files -z -- "${paths[@]}" | tar -C "$dir" --null -T - -cf - | tar -C "$root" -xf -

@@ -177,16 +177,19 @@ endef
 # erases them; `leanexport` re-checks the pinned Lean certificates a module cites with
 # the same kernel ([PROOF-DISCIPLINE]). Each round trip links the erased module into
 # an `hm` program. The bounded checker's assertion suite then drives its built
-# binary through the protocol, and `passthrough` proves the identity discipline.
+# binary through the protocol, on a copy under target/ so an editor's language
+# server cannot build a second checker into the same cache mid-run, and
+# `passthrough` proves the identity discipline.
 _test_disciplines:
 	$(call discipline_roundtrip,bounded,bounded_roundtrip,percent.ospml)
 	$(call discipline_roundtrip,dependent,dependent_roundtrip,access.ospml)
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
-	@$(RM) src/osprey/examples/disciplines/bounded/.osprey
-	@OSPREY_BIN="$(abspath $(BIN))" ./$(BIN) test src/osprey/examples/disciplines/bounded --memory=gc 2>/dev/null > target/disciplines/bounded-suite.txt; status=$$?; tail -2 target/disciplines/bounded-suite.txt; exit $$status
+	@$(RM) target/disciplines/bounded-suite
+	cp -R src/osprey/examples/disciplines/bounded target/disciplines/bounded-suite
+	@$(RM) target/disciplines/bounded-suite/.osprey
+	@cd target/disciplines/bounded-suite && OSPREY_BIN="$(abspath $(BIN))" $(abspath $(BIN)) test . --memory=gc 2>/dev/null > ../bounded-suite.txt; status=$$?; tail -2 ../bounded-suite.txt; exit $$status
 	grep -q "failed=0" target/disciplines/bounded-suite.txt
-	@$(RM) src/osprey/examples/disciplines/bounded/.osprey
 	$(MAKE) _test_disciplines_passthrough
 
 .PHONY: _test_proof_kernel _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_kernel_wasm

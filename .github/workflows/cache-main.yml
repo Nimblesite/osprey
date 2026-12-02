@@ -1,0 +1,50 @@
+name: Seed main's caches
+
+# [CI-CACHE-MAIN] CI runs only on pull requests, so every cache it saves is scoped to that PR's
+# merge ref, and a new PR can restore only its own caches or main's. This job builds the compiler's
+# Linux and Mac caches once per merge, under main, where every PR can restore them. GPUI runs only
+# in Osprey Native's CI [REPO-SPLIT].
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cache-main
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Seed Linux caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Saves the cargo registry and apt caches under main in its post steps.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey Compiler
+        uses: ./.github/actions/setup-osprey-compiler
+
+  macos:
+    name: Seed macOS caches
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Saves the cargo registry cache under main in its post step.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Setup Osprey Compiler
+        uses: ./.github/actions/setup-osprey-compiler
+
+      - name: Mac app-library runtime
+        run: make _runtime_macos

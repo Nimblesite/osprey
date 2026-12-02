@@ -208,6 +208,17 @@ fn native_lookup(name: &str) -> Option<Sig> {
             Ret::Int,
         ),
         "nativeAsk" => sig("osp_native_ask", &[I64, I64, Str], Ret::Int),
+        // --- Cast transport (tls_client_runtime.c, file_server.c, media_render.c) ---
+        "tlsConnect" => sig("osprey_tls_connect", &[Str, I64, I64], Ret::Int),
+        "tlsSendHex" => sig("osprey_tls_send_hex", &[I64, Str], Ret::Int),
+        "tlsRecvHex" => sig("osprey_tls_recv_hex", &[I64, I64, I64], Ret::Str),
+        "tlsStatus" => sig("osprey_tls_status", &[I64], Ret::Int),
+        "tlsClose" => sig("osprey_tls_close", &[I64], Ret::Int),
+        "netLocalAddress" => sig("osprey_net_local_address", &[Str, I64], Ret::Str),
+        "fileServerStart" => sig("osprey_file_server_start", &[Str, Str, Str], Ret::Int),
+        "fileServerStop" => sig("osprey_file_server_stop", &[I64], Ret::Int),
+        "mediaRender" => sig("osprey_media_render", &[Str], Ret::Str),
+        "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::Int),
         _ => return None,
     })
 }

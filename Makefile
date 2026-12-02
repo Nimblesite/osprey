@@ -35,22 +35,18 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 downstream:
 	bash scripts/ci/downstream.sh
 
-## canaries: Each split repository's `make canary` against this compiler: the package manager's
-##         fixtures, client and consumer flow; Perception's synth journeys and song renderer.
+## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
+##           casting player, Perception Studio and the package manager's CLI. Expect two
+##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
 canaries: build downstream
 	$(MAKE) _canaries
 
-# Windows has no released toolchain packages to lay (see scripts/ci/downstream.sh), and its canary
-# needs none: TOOLCHAIN= drops that prerequisite there.
 _canaries:
-	$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)
-	$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1
+	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit
 audit:
-	python3 src/toolchain/hosts/gpui/dependencies.py
-	python3 src/toolchain/hosts/gpui/dependencies_test.py
 	osv-scanner scan source --recursive --all-vulns --config=src/toolchain/osv-scanner.toml .
 
 ## test: Fail-fast tests + coverage + per-project threshold enforcement.
@@ -66,7 +62,6 @@ test: build _build_c_runtime_tests
 	$(MAKE) _coverage_check_packages
 	$(MAKE) _canaries
 	$(MAKE) _test_python_app_ports
-	$(MAKE) _test_agent
 	$(MAKE) _test_c_runtime
 	$(MAKE) _test_hunt_mock
 # The KLEE engine gates (_test_hunt, _test_hunt_crashes, _test_hunt_clean) are

@@ -373,6 +373,14 @@ async fn excluded_until_overridden(
         !reports.iter().any(|p| p["uri"] == uri("failscompilation")),
         "an open excluded file stays quiet: {reports:?}"
     );
+    // An unsaved buffer has no path for a glob to match, so the excludes never hide it.
+    let untitled = json!({"textDocument":{"uri":"untitled:Untitled-1","languageId":"osprey","version":1,"text":"fn broken() { missing }\n"}});
+    h.notify("textDocument/didOpen", untitled).await;
+    let reports = settled(h, 408).await;
+    assert!(
+        reports_code(&reports, "untitled:Untitled-1", "type-error"),
+        "an unsaved buffer is reported despite the excludes: {reports:?}"
+    );
     h.notify(
         "workspace/didChangeConfiguration",
         json!({"settings":{"osprey":{"diagnostics":{"exclude":["oth?r/*.osp", "/**/tw*/bad.osp"]}}}}),

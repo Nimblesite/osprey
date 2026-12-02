@@ -7,38 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-GPUI_APPS := casting flock painting probe signal-flow
-
-app_casting := src/osprey/examples/casting
-script_casting := src/osprey/examples/casting
-app_flock := src/osprey/examples/gpui/flock
-script_flock := src/osprey/examples/gpui/flock
-app_painting := src/osprey/examples/gpui/painting
-script_painting := src/osprey/examples/gpui/painting
-app_probe := src/toolchain/hosts/gpui
-script_probe := src/toolchain/hosts/gpui/probe
-app_signal-flow := src/osprey/packages/signal_flow/app
-script_signal-flow := src/osprey/packages/signal_flow/app
-
-.PHONY: $(GPUI_APPS) $(GPUI_APPS:%=%-headless) agent-headless agent-live agent-qwen examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
-
-.PHONY: pocket-orchestra pocket-orchestra-headless
-## pocket-orchestra-headless: Real native orchestra server and phone browser journeys, capturing PCM without an audio device.
-pocket-orchestra-headless: _pocket-orchestra-ring
-	bash src/toolchain/hosts/swift/orchestra/build.sh
-	node src/toolchain/targets/macos/tests/pocket-orchestra.mjs
-
-## pocket-orchestra: The same controller journeys with the native window, visible browsers and the Mac's audio device.
-pocket-orchestra: _pocket-orchestra-ring
-	bash src/toolchain/hosts/swift/orchestra/build.sh
-	ORCHESTRA_DEVICE_TEST=1 node src/toolchain/targets/macos/tests/pocket-orchestra.mjs
-
-# _pocket-orchestra-ring: Race the audio producer/callback under memory and undefined-behaviour sanitizers.
-.PHONY: _pocket-orchestra-ring
-_pocket-orchestra-ring:
-	@mkdir -p target/orchestra
-	clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g src/toolchain/targets/macos/tests/orchestra-ring.c src/toolchain/hosts/swift/orchestra/audio_ring.c -o target/orchestra/ring-test
-	python3 -c 'import subprocess; subprocess.run(["target/orchestra/ring-test"], check=True, timeout=20)'
+.PHONY: examples graphics qwen qwen-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -50,17 +19,8 @@ tally-headless:
 tally:
 	$(MAKE) -C $(ROOT) _tally-swift VIEW_ARGS=--view-check
 
-## casting: The casting player's self-test in a real GPUI window; casting-headless runs it with no
-##          window. The same goes for flock, painting, probe and signal-flow.
-$(GPUI_APPS):
-	$(MAKE) -C $(ROOT) _gpui-app-self-test APP_DIR=$(app_$@) SCRIPT_DIR=$(script_$@) GPUI_WINDOW=
-
-$(GPUI_APPS:%=%-headless): %-headless:
-	$(MAKE) -C $(ROOT) _gpui-app-self-test APP_DIR=$(app_$*) SCRIPT_DIR=$(script_$*)
-
-## examples: The iPhone C ABI fixture, the whole corpus against the same goldens and skip manifest,
-##           and the storage example, on this Mac. The storage domain suite runs natively, so it needs
-##           `_runtime`.
+## examples: The iPhone C ABI fixture and the whole corpus against the same goldens and skip manifest,
+##           on this Mac.
 examples: _macos-examples _runtime
 	$(MAKE) _test_macos
 
@@ -82,34 +42,6 @@ qwen-headless: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) -C $(ROOT) _qwen-suite MEMORY=arc QWEN_GPU=metal
 
-## storage-headless: The Mac storage app's smoke test through its Swift host.
-# The Mac storage app through its Swift host.
-storage-headless: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --smoke
-
-## agent-headless: Osprey Agent's whole UI on the SwiftUI host, the model a test double: its process
-##                 adapter's tests, a real coding task and every control, against its goldens.
-# [UI-MACHINE-SELF-TEST] Osprey Agent's whole UI on the SwiftUI host, the model a test double, against its goldens.
-agent-headless: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/agent/self-test.sh
-	# The Agent's archive is linked, so the suites that drive the real Workbench run under `workbench`.
-	swift test --package-path src/toolchain/hosts/swift --skip WorkbenchLayout
-
-## agent-live: Osprey Agent in a real window with real DeepSeek calls, checked by acceptance tests the
-##             agent never sees and an LLM judge. Spends tokens; the key is DEEPSEEKKEY in .env.
-# The same script and harder tasks in a real window with real DeepSeek calls. Spends tokens.
-agent-live: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/agent/self-test.sh --live
-
-## agent-qwen: Local-only full E2E: actual Agent window and Osprey Qwen GGUF, real coding/tools,
-##             independent project checks, screenshot goldens and direct Qwen judgement. No doubles.
-agent-qwen: _runtime _runtime_macos_arc
-	$(COMPILER_BUILD)
-	$(MAKE) -C $(ROOT) _qwen-lanes LANES=ui
-
 # The Workbench on the SwiftUI host with no window opens and draws a checked frame ([NATIVE-SHM-VIEW]),
 # which also links its archive for the suites that drive the real Workbench.
 _workbench_linked: _runtime _runtime_macos
@@ -122,7 +54,7 @@ WORKBENCH_SOAK = WorkbenchLayoutTests/testActualApplicationImportDispatchAndCanc
 ## workbench: The Workbench opens and draws a checked frame with no window; then `0 failures` from all
 ##            suites that drive the real Workbench, including the import memory soak.
 workbench: _workbench_linked
-	# The rest of the host's suite runs once, under `agent-headless`.
+	# The rest of the host's suite runs once, in Osprey Native's `agent-headless`.
 	swift test --package-path src/toolchain/hosts/swift --filter WorkbenchLayout
 
 # CI runs these two partitions in parallel, with every Workbench test in exactly one.

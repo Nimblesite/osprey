@@ -9,8 +9,8 @@
 .deslop
 .mcp.json
 
-# The split repositories' main branches (target/downstream) and Perception's files laid over this
-# checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
+# The split repositories' main branches (target/downstream), and Perception's and Osprey Native's files laid
+# over this checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
 /target/downstream/
 /src/osprey/packages/manager/
 /src/studio/
@@ -31,7 +31,35 @@
 /src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in
 /src/toolchain/benchmarks/proof/tools/ProductionTransform.lean.in
 /src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in
-/src/osprey/packages/ferroui/docs
+/src/osprey/packages/native/
+/src/osprey/packages/ferroui/
+/src/toolchain/osprey-native-website/
+/src/toolchain/hosts/gpui/
+/src/toolchain/hosts/winui/
+/src/toolchain/hosts/swift/
+/src/toolchain/hosts/android/
+/src/toolchain/hosts/web/
+/scripts/make/osprey-native.mk
+/src/osprey/examples/casting/
+/src/osprey/examples/agent/
+/src/osprey/examples/tally/
+/src/osprey/examples/storage/
+/src/osprey/examples/mobile/
+/src/osprey/examples/talon/app/
+/src/osprey/examples/talon/playwright-e2e-tests/
+/src/osprey/examples/talon/README.md
+/docs/messaging/osprey-native.md
+/docs/plans/0037-osprey-native.md
+/docs/specs/applications/0047-OspreyNativeHosts.md
+/docs/specs/applications/0053-NativeSharedViews.md
+/docs/specs/applications/OspreyAgent.md
+/docs/specs/platforms/0046-GpuiDesktopHost.md
+/docs/specs/platforms/0048-WinUiHost.md
+/docs/specs/platforms/UiMachines.md
+/scripts/make/host-kits.mk
+/src/osprey/examples/gpui/
+/src/osc/
+/src/toolchain/hosts/kit/
 
 # Coverage and test reports
 coverage/

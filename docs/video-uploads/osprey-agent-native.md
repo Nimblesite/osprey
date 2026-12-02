@@ -23,7 +23,7 @@ Watch Osprey Agent, an AI coding agent in a native macOS app, inspect failing ca
 The app uses native SwiftUI controls and Osprey application logic compiled ahead of time through LLVM; this video records a live run with real tool outputs.
 
 Explore Osprey: https://www.ospreylang.dev/
-Source code: https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/agent
+Source code: https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/agent
 
 Osprey is actively evolving; the agent is not sandboxed and can run commands or change files with your account's permissions.
 

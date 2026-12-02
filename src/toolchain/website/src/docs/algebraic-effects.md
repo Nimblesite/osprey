@@ -19,7 +19,7 @@ tags: [algebraic-effects, handlers, applications, testing]
 
 ## A real example: the package manager's file system
 
-The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/core/host/host.osp`](https://nimblesite.github.io/osprey-packages/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
+The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/core/host/host.osp`](https://packages.ospreylang.dev/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
 
 ```osprey
 // The file-system effect from the package manager's host boundary
@@ -108,7 +108,7 @@ not ok 1 - a full disk rolls the manifest back
 
 ## A real test from the package manager
 
-The package manager's CLI tests never touch a real disk, process or terminal. Read [`dispatch_tests.osp`](https://github.com/Nimblesite/osprey-packages/blob/main/src/manager/cli/tests/src/dispatch_tests.osp) in the [package manager](https://nimblesite.github.io/osprey-packages/)'s repository. Its `healthyFiles` and `brokenFiles` are two stubs for the same `Host::Files` effect shown above. Its `doctorBroken` runs the real `osprey-pkg doctor` command against a host where every file write and process fails, then checks that the report names each failure.
+The package manager's CLI tests never touch a real disk, process or terminal. Read [`dispatch_tests.osp`](https://github.com/Nimblesite/osprey-packages/blob/main/src/manager/cli/tests/src/dispatch_tests.osp) in the [package manager](https://packages.ospreylang.dev/)'s repository. Its `healthyFiles` and `brokenFiles` are two stubs for the same `Host::Files` effect shown above. Its `doctorBroken` runs the real `osprey-pkg doctor` command against a host where every file write and process fails, then checks that the report names each failure.
 
 `osprey-pkg doctor` performs `Host::Files.write` and `Host::Process.run` just as it does in production. The nested calls install one test handler per effect (`Files`, `Process`, `Tree`, `Web`) around it. In an osprey-packages workspace (its `make workspace`), run the suite with:
 
@@ -450,8 +450,8 @@ Write the lock after the search finishes, or mark an operation `replayable` when
 
 ## Where effects are used
 
-- [Talon Bank](/docs/web-apps/#requests-are-capabilities) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
-- [Issue Inbox](/docs/mobile-apps/#application-effects) turns application requests into commands for its Swift and Android hosts.
+- [Talon Bank](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) uses handlers for server storage and auditing; its one Native app asks its host for HTTP as a typed capability.
+- [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
 [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

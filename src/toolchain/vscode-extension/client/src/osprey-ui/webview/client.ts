@@ -28,7 +28,7 @@ interface FieldEdit {
 }
 
 
-/** A focused field keeps its draft until a frame shows the sent draft's own value, which settles it, or
+/** A field keeps its draft until a frame shows the sent draft's own value, which settles it, or
  * re-authors the field with a higher focus epoch. A settled field reports its caret again. */
 function drafting(client: Client, field: Element, framed: string): boolean {
   const signature = fieldSignature(field);

@@ -1,30 +1,5 @@
 {
   "_comment": "One source for video players, VideoObject markup and the video sitemap. durationSeconds is measured from the delivered MP4 with ffprobe; captions and chapters are WebVTT. Preserve original upload dates when updating metadata.",
-  "swift-interop": {
-    "name": "Osprey exports and externs: one app for the Mac and iPhone with Swift",
-    "description": "A four-minute tutorial. Osprey exports compile to a C header that Swift calls, Swift @_cdecl functions become Osprey externs, an effect keeps the boundary testable, and one Xcode target ships the app to the Mac and the iPhone. Then the Osprey tests, and an edit to the hidden-files rule that they catch.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-swift-interop.mp4",
-    "poster": "/assets/videos/osprey-swift-interop-poster.jpg",
-    "posterAlt": "Osprey + Swift title card with the Osprey bird, the Osprey Storage app icon and the words One app, Mac and iPhone",
-    "captions": "/assets/videos/osprey-swift-interop.en.vtt",
-    "chapters": "/assets/videos/osprey-swift-interop.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-10-20T20:32:57+11:00",
-    "tags": [
-      "Osprey",
-      "Swift",
-      "SwiftUI",
-      "macOS",
-      "iOS",
-      "C interop",
-      "@_cdecl",
-      "Xcode",
-      "algebraic effects"
-    ],
-    "durationSeconds": 261.417
-  },
   "profiler": {
     "name": "Profiling Osprey programs in VS Code: CPU, memory and leaks",
     "description": "A four-minute tutorial. Read two sample programs and predict where the time goes, then profile them in VS Code, read the flame graph and the heat on the source, attach to a running program, compare Osprey's memory backends, and check for leaks with ARC.",
@@ -398,28 +373,6 @@
     ],
     "durationSeconds": 401.684
   },
-  "rust-ui-framework-without-rust": {
-    "name": "GPUI apps in Osprey: a Rust UI framework without writing Rust",
-    "description": "A five-minute tutorial. GPUI's own painting example ported to Osprey, file by file: the two-function boundary the Rust host calls, the store, the drawing rules and the view. Then its tests and headless self-test with no window, and an edit to the dash pattern that one test catches.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-rust-ui-framework-without-rust.mp4",
-    "poster": "/assets/videos/osprey-rust-ui-framework-without-rust-poster.jpg",
-    "posterAlt": "Title card with the Osprey bird and the words A Rust UI framework, no Rust",
-    "captions": "/assets/videos/osprey-rust-ui-framework-without-rust.en.vtt",
-    "chapters": "/assets/videos/osprey-rust-ui-framework-without-rust.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-11-01T13:40:00+11:00",
-    "tags": [
-      "Osprey",
-      "GPUI",
-      "Rust",
-      "UI framework",
-      "state machines",
-      "Osprey Native"
-    ],
-    "durationSeconds": 316.139
-  },
   "agent-native": {
     "name": "Osprey Agent: a native coding agent in action",
     "description": "Watch the real macOS SwiftUI agent, recorded live: it runs failing calculator tests, fixes the code, verifies the fix and shows the corrected code, with native controls and AOT Osprey application logic.",
@@ -440,31 +393,6 @@
       "native applications"
     ],
     "durationSeconds": 80.439
-  },
-  "native-bridge": {
-    "name": "The Osprey Native bridge: one frame in shared memory",
-    "description": "A seven-minute code tutorial. One typeDiagram model defines fixed rows that an Osprey app writes into shared memory; the SwiftUI, GPUI, WinUI, Android and VS Code hosts lease, check and read them in place, with no serialization. Then Tally's reference host runs, and a one-word change that it catches.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-native-bridge.mp4",
-    "poster": "/assets/videos/osprey-native-bridge-poster.jpg",
-    "posterAlt": "Title card reading One frame, shared memory, with the Osprey bird and the words Osprey Native, the bridge",
-    "captions": "/assets/videos/osprey-native-bridge.en.vtt",
-    "chapters": "/assets/videos/osprey-native-bridge.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-11-14T15:32:00+11:00",
-    "tags": [
-      "Osprey",
-      "Osprey Native",
-      "shared memory",
-      "SwiftUI",
-      "WinUI",
-      "GPUI",
-      "Android",
-      "WebAssembly",
-      "typeDiagram"
-    ],
-    "durationSeconds": 411.451
   },
   "light-orchestra": {
     "name": "Light Orchestra: play your Mac from your phone",
@@ -532,5 +460,26 @@
       "FerroUI"
     ],
     "durationSeconds": 150.0
+  },
+  "prism-daw-editing": {
+    "name": "Perception: edit a song, then hear it",
+    "description": "Perception edits a song on macOS: a note's velocity and a reverb send on the Timeline, a Delay wired in and auditioned on the Patch page, a send into the side-chained bus on the Mix page, then the edited bars render with @osprey/synth and play.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-prism-daw-editing.mp4",
+    "poster": "/assets/videos/osprey-prism-daw-editing-poster.jpg",
+    "posterAlt": "Perception's Timeline page during a song edit",
+    "captions": "/assets/videos/osprey-prism-daw-editing.en.vtt",
+    "chapters": "/assets/videos/osprey-prism-daw-editing.chapters.vtt",
+    "width": 1920,
+    "height": 1312,
+    "uploadDate": "2026-11-21T01:10:00+11:00",
+    "tags": [
+      "Osprey",
+      "Perception",
+      "synthesis",
+      "audio",
+      "daw"
+    ],
+    "durationSeconds": 59.0
   }
 }

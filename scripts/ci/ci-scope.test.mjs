@@ -131,8 +131,8 @@ test('LFS fetches cover every workbench source asset the bundle stages', () => {
 
 test('the required macOS gate runs every Apple part, the native Workbench host among them', () => {
   const apple = ciJob('test-apple')
-  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/ios/tests inbox\n', 'make -C src/toolchain/targets/ios/tests tally-headless\n', 'make -C src/toolchain/targets/macos/tests examples tally-headless tally', 'make -C src/toolchain/targets/ios/tests bank',
-    'make -C src/toolchain/targets/macos/tests _workbench_interactions', 'make -C src/toolchain/targets/macos/tests _workbench_memory']) {
+  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples',
+    'make -C src/toolchain/targets/macos/tests _workbench_interactions']) {
     assert.ok(apple.includes(command), command)
   }
   // The Workbench part builds both runtimes before it opens, exactly as its own host build did.
@@ -147,15 +147,12 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.match(apple, /^ {8}run: \$\{\{ matrix\.run \}\}$/m)
   assert.match(apple, /^ {10}OSPREY_BIN: \$\{\{ github\.workspace \}\}\/target\/release\/osprey$/m)
   assert.doesNotMatch(apple, /continue-on-error/)
-  // The four iOS parts and the Talon Bank journey use macos-26: its iOS SDK, and the Swift the shared host's
-  // isolated conformances need. Inbox and Tally each build their own host.
-  assert.match(apple, /^    runs-on: \$\{\{ matrix\.runner \|\| 'macos-15' \}\}$/m)
-  assert.match(apple, /^ {10}- part: iOS Inbox\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests inbox$/m)
-  assert.match(apple, /^ {10}- part: iOS Tally\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests tally-headless$/m)
-  assert.match(apple, /^ {10}- part: Talon Bank\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests bank$/m)
-  assert.match(apple, /^ {10}- part: iOS\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
-  assert.match(apple, /^ {10}- part: iOS apps\n {12}runner: macos-26\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
-  assert.equal(apple.match(/^ {12}runner: /gm).length, 5, 'only the iOS parts and Talon Bank leave macos-15')
+  // Every part runs on macos-26: its iOS SDK, and the Swift tools 6.2 Osprey Native's SwiftUI host package needs.
+  assert.match(apple, /^    runs-on: macos-26$/m)
+  assert.doesNotMatch(apple, /runner:/)
+  assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
+  assert.match(apple, /^ {10}- part: iOS apps\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
+  assert.match(apple, /^ {10}- part: Workbench\n {12}minutes: 15\n/m)
   assert.match(apple, /^ {10}lfs: true$/m)
   assert.match(ciJob('ci'), /^ {6}- test-apple$/m)
 })
@@ -175,26 +172,15 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   // COMPILER_BUILD compiles only osprey-cli, or with OSPREY_PREBUILT (CI) checks the downloaded binary.
   assert.match(readFileSync('scripts/make/config.mk', 'utf8'), /^COMPILER_BUILD = \$\(if \$\(OSPREY_PREBUILT\),test -x \$\(BIN\),cargo build --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli\)$/m)
   assert.match(recipe, /^\tOSPREY_BIN="\$\(CURDIR\)\/\$\(BIN\)" OSPREY_SWIFT_APP=src\/osprey\/workbench bash src\/toolchain\/hosts\/swift\/view\.sh --open-check$/m)
-  // Every Swift test runs once: the Workbench suites but the memory soak, the soak in its own part,
-  // and the rest under agent-headless.
+  // The Workbench's Swift suites run once: all but the memory soak, then the soak in its own part. The
+  // host's own suites are Osprey Native's, run in its CI [REPO-SPLIT].
   assert.match(recipe, /^WORKBENCH_SOAK = WorkbenchLayoutTests\/testActualApplicationImportDispatchAndCancellationMemoryPlateau\$\$$/m)
   assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter WorkbenchLayout --skip '\$\(WORKBENCH_SOAK\)'$/m)
   assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter '\$\(WORKBENCH_SOAK\)'$/m)
-  assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --skip WorkbenchLayout$/m)
+  assert.doesNotMatch(recipe, /--skip WorkbenchLayout/)
   // The gate's Workbench parts are the only places those recipes run, so a windowed host can never slip into CI.
   assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
-  assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_memory$/m)
-  assert.match(ciText, /- part: Workbench memory\n {12}minutes: 15\n/)
-  assert.match(ciText, /^ {12}target\/orchestra\/diagnostics\/\*\.jsonl$/m)
   assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
-})
-
-test('the Android emulator is the Pixel 7 the phone goldens were taken on', () => {
-  const android = ciJob('test-android')
-  assert.match(android, /^ {10}profile: pixel_7$/m)
-  assert.ok(android.includes('make -C src/toolchain/targets/android/tests tally-headless'))
-  // Goldens are named by width: a golden for any other phone width would mean CI runs another device.
-  assert.deepEqual(readdirSync('src/osprey/examples/tally/goldens/android'), ['1080-ready.png'])
 })
 
 // [CAST-MOBILE-GPUI] iOS and Android casting are unfinished: no CI job may build, run or test them.
@@ -205,9 +191,6 @@ test('unfinished mobile casting stays out of every CI path', () => {
     assert.doesNotMatch(readFileSync(join('.github/workflows', name), 'utf8'), unfinished, name)
   }
   assert.doesNotMatch(readFileSync('scripts/mobile/test-mobile-tools.py', 'utf8'), /src\/osprey\/examples\/casting|src\/toolchain\/targets\/ios\/tests/)
-  const adapters = readFileSync('src/toolchain/hosts/gpui/src/adapters.rs', 'utf8')
-  assert.match(adapters, /feature = "mobile-bridge-tests"/)
-  assert.doesNotMatch(adapters, /target_os = "android", test\)/)
 })
 
 test('the coverage gate only compares collected reports and never builds or tests', () => {
@@ -226,23 +209,44 @@ test('failed coverage producers stop report retrieval and comparison', () => {
   assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
 })
 
-test('GPUI smoke and self-tests reuse the app libraries already compiled by the job', () => {
-  const workflow = '.github/workflows/gpui.yml'
-  for (const [host, preparation] of [['macos', /make _gpui-apps\n/], ['ubuntu', /make _gpui-smoke\n/]]) {
-    const hostJob = job(host, workflow)
-    assert.match(hostJob, preparation)
-    const ready = hostJob.search(preparation)
-    const selfTest = hostJob.indexOf('make -o _gpui-apps _gpui-self-test')
-    assert.ok(selfTest > ready, `${host} self-test must reuse the earlier build`)
+// [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.
+test('the app smoke canaries run two named journeys per app, each required to run one passing test', () => {
+  const recipe = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  for (const [app, suite] of [['casting', 'src/osprey/examples/casting/test'], ['perception', 'src/studio/test'], ['packages', 'src/manager/cli/tests']]) {
+    const body = recipe.slice(recipe.indexOf(`\n${app}: _runtime\n`))
+    const call = body.slice(0, body.indexOf('\n\n'))
+    assert.match(call, /bash scripts\/ci\/app-smoke\.sh \$\(BIN\) /, app)
+    assert.ok(call.includes(suite), app)
+    assert.equal([...call.matchAll(/"[^"]+"/g)].filter(([name]) => !name.startsWith('"$(')).length, 2, `${app} runs two journeys`)
   }
-  const planned = spawnSync('make', ['-n', '-o', '_gpui-apps', '_gpui-self-test', 'UNAME_S=Linux'], { encoding: 'utf8' })
-  assert.equal(planned.status, 0, planned.stderr)
-  assert.match(planned.stdout, /--self-test/)
-  assert.doesNotMatch(planned.stdout, /--compile/)
+  const smoke = readFileSync('scripts/ci/app-smoke.sh', 'utf8')
+  assert.match(smoke, /grep -q '\^# tests=1 passed=1 failed=0'/)
 })
 
-test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {
-  // [REPO-SPLIT-CANARY] The main branches of Nimblesite/osprey-packages and Nimblesite/perception.
+test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPLIT]', () => {
+  const ui = ciJob('test-ui-suites')
+  assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
+  assert.match(ui, /^ {10}name: osprey-native$/m)
+  for (const suite of ['src/osprey/packages/uitest/tests', 'src/osprey/packages/signal_flow/tests']) {
+    assert.ok(ui.includes(suite), suite)
+  }
+  assert.match(ui, /\.\/target\/release\/osprey test "\$suite" \|\| exit 1/)
+  assert.match(ciJob('ci'), /^ {6}- test-ui-suites$/m)
+  assert.ok(!existsSync('.github/workflows/gpui.yml'), 'the GPUI workflow runs in Osprey Native')
+  assert.ok(!existsSync('.github/workflows/winui.yml'), 'the WinUI workflow runs in Osprey Native')
+  assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
+  for (const name of readdirSync('.github/workflows')) {
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|hosts\/gpui|examples\/gpui|gpui-host|gpui\.yml|workflows\/winui\.yml/, name)
+  }
+  // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
+  const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
+    assert.doesNotMatch(workflows, gone, String(gone))
+  }
+})
+
+test('local CI and hosted CI run the app smoke canaries once on each platform with their built compiler', () => {
+  // [REPO-SPLIT-CANARY] Osprey Native's, Perception's and the package manager's main branches.
   assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
   const laid = testRecipe.indexOf('$(MAKE) downstream')
   assert.ok(laid >= 0, 'make test lays the split repositories')
@@ -257,15 +261,15 @@ test('local CI and hosted CI run both split repositories\' canaries once with th
   assert.ok(setup >= 0 && packages > setup && perception > packages && run > perception, hosted)
   assert.doesNotMatch(hosted, /ssh-key|DEPLOY_KEY/, 'the split repositories are read keyless, as public repositories')
   assert.match(job('ci', '.github/workflows/ci.yml'), /^      - test-canary$/m)
-  // Each repository's own `make canary`, never a copy of its recipe, with the prebuilt compiler.
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)',
-    '$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1'])
+  // Each app's smoke target, never a repository's full `make canary`, with the prebuilt compiler.
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
-  // Every platform runs them: Linux here, macOS in the Apple gate, Windows in ci-windows.
-  assert.match(ciText, /- part: Perception\n +minutes: \d+\n +run: \|\n(?: +.*\n)*? +make _canaries OSPREY_PREBUILT=1\n/)
+  // Linux here, macOS in the Apple gate and Windows in ci-windows.
+  assert.match(ciJob('test-apple'), /- part: Canaries\n {12}minutes: 15\n {12}run: make _canaries$/m)
+  assert.match(ciJob('test-apple'), /if: \$\{\{ matrix\.part == 'Canaries' \}\}\n +uses: \.\/\.github\/actions\/downstream\n +with:\n +name: perception/)
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
-  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: Both canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
+  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: App smoke canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
   // They read each repository's main, never a pinned commit.
   const action = readFileSync('.github/actions/downstream/action.yml', 'utf8')
   assert.match(action, /repository: Nimblesite\/\$\{\{ inputs\.name \}\}\n +ref: main\n/)
@@ -608,7 +612,7 @@ test('main requires one root job that needs every job, so the ruleset lists none
   const jobs = ciText.split(/^jobs:\s*$/m)[1]
   const others = [...jobs.matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1]).filter((key) => key !== 'ci')
   assert.deepEqual([...needs].sort(), [...others].sort())
-  for (const called of ['ci-windows.yml', 'gpui.yml', 'winui.yml']) {
+  for (const called of ['ci-windows.yml']) {
     assert.ok(ciText.includes(`uses: ./.github/workflows/${called}`), called)
   }
   const beside = readdirSync('.github/workflows').filter((f) => f !== 'ci.yml' && /\.ya?ml$/.test(f))

@@ -5,7 +5,7 @@
 # platform: tests.
 ROOT ?= ../../../../..
 APP_PS1 ?= pwsh -NoProfile -File $(ROOT)/src/toolchain/hosts/winui/app.ps1
-APPS := agent casting flock painting probe signal-flow storage synth tally
+APPS := flock painting probe signal-flow storage synth tally
 
 .PHONY: $(APPS) $(APPS:%=%-headless) $(APPS:%=%-update) graphics
 
@@ -15,8 +15,7 @@ graphics:
 	$(MAKE) -C $(ROOT) _graphics-smoke
 
 ## storage: Storage's self-test in a real window on screen, each picture compared with its goldens and
-##          with what the screen shows. The same goes for agent, casting, flock, painting, probe, signal-flow, synth (Perception Studio, laid by `make downstream`, CI only) and tally;
-##          agent runs unsandboxed, its model a test double and its tools real, through its self-test.ps1.
+##          with what the screen shows. The same goes for flock, painting, probe, signal-flow, synth (Perception Studio, laid by `make downstream`, CI only) and tally;
 $(APPS):
 	$(APP_PS1) -App $@ -Test
 

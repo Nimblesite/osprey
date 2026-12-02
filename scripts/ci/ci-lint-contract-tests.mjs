@@ -49,20 +49,6 @@ test('Only the Linux profiler suite installs glibc debug symbols', () => {
   assert.match(workflow, /- name: Profiler suite\n        run: \|\n[\s\S]*?install -y libc6-dbg\n          make _test_profiler/)
 })
 
-// The staged GPUI dependency sources come from pinned archives; a cached copy from an older
-// inventory fails dependencies.py's integrity check, so the cached target never carries them.
-test('the compiler setup restores no staged GPUI dependency sources', () => {
-  const setup = readFileSync('.github/actions/setup-osprey-compiler/action.yml', 'utf8')
-  const cache = setup.indexOf('- name: Cache cargo registry + target')
-  const drop = setup.indexOf('- name: Drop cached GPUI dependency sources')
-  assert.ok(cache >= 0 && drop > cache, 'the drop step follows the cargo cache restore')
-  assert.match(setup.slice(drop), /^ {6}shell: bash\n {6}run: rm -rf target\/gpui-dependencies$/m)
-  for (const name of readdirSync('.github/workflows')) {
-    const workflow = readFileSync(join('.github/workflows', name), 'utf8')
-    if (/_gpui-|gpui\/run\.sh/.test(workflow)) assert.match(workflow, /uses: \.\/\.github\/actions\/setup-osprey-compiler/, name)
-  }
-})
-
 test('analysis checks the workspace without rebuilding the release compiler', () => {
   const analyse = job('analyse', ciFile)
   assert.match(analyse, /uses: \.\/\.github\/actions\/setup-osprey-compiler\n        with:\n          build: 'false'/)
@@ -130,7 +116,7 @@ export const registerLintContracts = (build) => {
   test('the run-line guard rejects a commented, gated, suppressed or missing lint command', assertGuardRejectsEvasions)
 }
 
-function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs', library = '', descendants = {} } = {}) {
+function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs', library = '', descendants = {}, ignored = {} } = {}) {
   return withTempDir('dead-code', (root) => {
     mkdirSync(join(root, 'scripts/ci'), { recursive: true })
     const source = join(root, 'src/toolchain/crates/fixture/src')
@@ -146,6 +132,13 @@ function deadCodeFixture(product, tests, { nested = false, testFile = 'tests.rs'
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, contents)
     }
+    // The gate reads the repository's own files through git, as in a real checkout.
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0)
+    writeFileSync(join(root, '.gitignore'), Object.keys(ignored).map(name => `/${name}`).join('\n'))
+    for (const [name, contents] of Object.entries(ignored)) {
+      mkdirSync(dirname(join(root, name)), { recursive: true })
+      writeFileSync(join(root, name), contents)
+    }
     return spawnSync(process.execPath, [join(root, 'scripts/ci/check.mjs')], { encoding: 'utf8' })
   })
 }
@@ -155,6 +148,15 @@ function assertOrphanWithoutHelper(result, helperName) {
   assert.match(result.stderr, /fn orphan/)
   assert.doesNotMatch(result.stderr, helperName)
 }
+
+test('dead-code gate never counts a name in a gitignored file, such as a split-out repository laid over this one', () => {
+  const product = 'pub fn orphan() {}\nfn main() {}'
+  const lay = { 'src/toolchain/hosts/gpui/src/lib.rs': 'fn host() { orphan(); }' }
+  const laid = deadCodeFixture(product, '', { ignored: lay })
+  assertOrphanWithoutHelper(laid, /fn host/)
+  const tracked = deadCodeFixture(product, '', { descendants: { '../../../hosts/gpui/src/lib.rs': lay['src/toolchain/hosts/gpui/src/lib.rs'] } })
+  assert.equal(tracked.status, 0, tracked.stderr)
+})
 
 test('dead-code gate distinguishes test module helpers from unused product code', () => {
   for (const nested of [false, true]) {

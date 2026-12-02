@@ -5,11 +5,10 @@ Start with algebraic effects: declare an operation, request it with `perform`, a
 | Example | What to try |
 | --- | --- |
 | [Handlers](handlers/README.md) | Reusable policies, return transformations, static selection, and comparisons with Koka and OCaml |
-| [Talon Bank](talon/README.md) | Shared web/iOS/Android application, SQLite and mock storage, auditing, metrics, and platform rendering |
-| [Issue Inbox](mobile/README.md) | Shared iOS/Android state and UI, with SQL/HTTP requests interpreted by a platform-command handler |
+| [Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) (Osprey Native) | Shared web/iOS/Android application; its [server](talon/backend) is here: SQLite and mock storage, auditing, metrics, and platform rendering |
+| [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) (Osprey Native) | Shared iOS/Android state and UI, with SQL/HTTP requests interpreted by a platform-command handler |
 | [iPhone counter](ios/README.md) | A native logging callback behind a value effect |
 | [Storage browser](macos/README.md) | One SwiftUI app for the Mac and iPhone: Osprey owns every screen of a folder-by-folder storage browser, with hidden files on or off |
-| [Osprey Agent](agent/README.md) | A coding agent on `@osprey/native` and `@osprey/pydantic-ai`: conversations, tools that edit and run your project, and a SwiftUI host |
 | [Graphics scenes](graphics/README.md) | Osprey runs three real-time scenes; a Swift Metal host draws them on macOS and a Direct3D 12 bridge on Windows |
 | [GPT-2](llms/gpt2/README.md) | The published GPT-2 weights, generation and a training step written once against a static `Tensor` effect and run by two handlers — host lists or the GPU surface, on the CPU or on Metal or OpenCL — with identical output on the CPU, checked against a pure-Python reference |
 | [Python application ports](python/ports/README.md) | Train a micrograd classifier, rank vectors with a FAISS-style index, and evaluate text with ROUGE using Osprey's Python syntax flavor |
@@ -30,7 +29,7 @@ A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentati
 | `# osprey: flavor=python` marker | Python flavor |
 | `--flavor python` CLI flag | Python flavor |
 
-Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/python/flavor.md). The [mobile application](mobile/README.md) combines a Default C ABI entry file with shared ML modules.
+Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/python/flavor.md). Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) combines a Default C ABI entry file with shared ML modules.
 
 The differential harness ([`../../toolchain/crates/run_test_corpus.sh`](../../toolchain/crates/run_test_corpus.sh))
 discovers programs additively across both flavors. A `.osp`/`.ospml` twin that
@@ -51,13 +50,11 @@ proving both flavors print the same bytes.
 - **`bugs/`** — regression reproductions.
 - **[`ios/`](ios)** — a SwiftUI iPhone app calling Osprey logic through a generated C header, with device/simulator builds and executable smoke checks.
 - **[`macos/`](macos/README.md)** — a SwiftUI storage browser for the Mac and iPhone on the same C boundary: Osprey owns the screens, Swift draws them and measures the disk.
-- **[`mobile/`](mobile/README.md)** — the same reactive issue inbox on iOS and Android, with Osprey modules defining the native screen tree, state, SQLite persistence, GitHub requests, and triage workflows.
+- **[Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md)** (Osprey Native) — the same reactive issue inbox on iOS and Android, with Osprey modules defining the native screen tree, state, SQLite persistence, GitHub requests, and triage workflows.
 
-## Native mobile application
+## Mobile targets
 
-[Issue Inbox](mobile/README.md) has been exercised on a physical iPhone 16 and an Android ARM64 emulator. Its Osprey modules own the application UI and behavior; SwiftUI and Android hosts render the UI tree and execute platform commands. The [screenshots and run instructions](mobile/README.md) include issue details, local notes, priorities, and SQLite cache recovery.
-
-See the [iOS target](../../../docs/specs/platforms/0038-iOSTarget.md), [Android target](../../../docs/specs/platforms/0039-AndroidTarget.md), and [shared application boundary](../../../docs/specs/applications/0040-ReactiveMobileApplications.md). WebAssembly and mobile C ABI targets reject unsupported capabilities, including resumable effects, during compilation.
+The compiler builds for iPhone and Android: see the [iOS target](../../../docs/specs/platforms/0038-iOSTarget.md), the [Android target](../../../docs/specs/platforms/0039-AndroidTarget.md) and the [shared application boundary](../../../docs/specs/applications/0040-ReactiveMobileApplications.md). WebAssembly and the mobile C ABI targets reject unsupported capabilities, including resumable effects, at compile time. Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) is a full app on both.
 
 ## Paired flavor tests (`../tests/flavors/`)
 

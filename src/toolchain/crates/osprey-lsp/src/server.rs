@@ -48,7 +48,7 @@ type BoxedReader = Box<dyn AsyncRead + Unpin + Send>;
 pub enum ServerError {
     /// A fatal transport failure.
     #[error(transparent)]
-    Framing(#[from] FramingError),
+    Framing(FramingError),
     /// The ordered analysis worker stopped before accepting a message.
     #[error("language server analysis worker stopped: {0}")]
     AnalysisStopped(String),
@@ -95,7 +95,7 @@ async fn serve(
         let message = match read_message(reader).await {
             Ok(message) => message,
             Err(FramingError::Closed) => return Ok(()),
-            Err(other) => return Err(other.into()),
+            Err(other) => return Err(ServerError::Framing(other)),
         };
         if queue.route(message, host).await? {
             return Ok(());

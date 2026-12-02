@@ -72,6 +72,24 @@ pub(super) fn native_frame(e: &mut TypeEnv) {
     mono(e, "nativeAsk", vec![i(), i(), s()], i());
 }
 
+/// The Cast sender's transport ([FFI-TLS-CLIENT], [FFI-FILE-SERVER],
+/// [FFI-MEDIA-RENDER]): TLS sessions as hex bytes, the local route to a host,
+/// the one-file HTTP server and the visualiser render. Typed builtins whose C
+/// signatures the compiler fixes, so `@osprey/chromecast` declares no raw
+/// extern and the registry classifies each one [PACKAGE-CAPABILITY-CONFINEMENT].
+pub(super) fn transport(e: &mut TypeEnv) {
+    mono(e, "tlsConnect", vec![s(), i(), i()], i());
+    mono(e, "tlsSendHex", vec![i(), s()], i());
+    mono(e, "tlsRecvHex", vec![i(), i(), i()], s());
+    mono(e, "tlsStatus", vec![i()], i());
+    mono(e, "tlsClose", vec![i()], i());
+    mono(e, "netLocalAddress", vec![s(), i()], s());
+    mono(e, "fileServerStart", vec![s(), s(), s()], i());
+    mono(e, "fileServerStop", vec![i()], i());
+    mono(e, "mediaRender", vec![s()], s());
+    mono(e, "mediaUnrender", vec![s()], i());
+}
+
 pub(super) fn terminal(e: &mut TypeEnv) {
     mono(e, "termReadKey", vec![], res(s()));
     mono(e, "termRawMode", vec![i()], u());

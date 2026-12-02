@@ -9,7 +9,7 @@ Osprey's core graphics primitives ([UI-SCENE]). A scene is a flat list of `Primi
 | `Outline`, `Paint`, `Tint` | A path's stroke, whether it is filled or lined, and an `Rgb` or `Hsl` colour |
 | `Scenes` | Constructors for each primitive, and `hex`, `rgba` and `rgb` for packed `0xRRGGBBAA` colours |
 
-`@osprey/native` puts a scene in a `Scene` node and encodes it for every host; a UI machine's canvas skin ([UI-MACHINE-CANVAS](../../../../docs/specs/platforms/UiMachines.md)) renders its shapes to these primitives. A project that uses the native framework lists both source roots:
+`@osprey/native` puts a scene in a `Scene` node and encodes it for every host; a UI machine's canvas skin ([UI-MACHINE-CANVAS](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/UiMachines.md)) renders its shapes to these primitives. A project that uses the native framework lists both source roots:
 
 ```toml
 source_roots = ["src", "../../packages/native/src", "../../packages/graphics/src"]

@@ -4,13 +4,15 @@
 
 # Osprey
 
-A functional language built on three pillars: **safety, elegance and performance**. It is algebraic with no panics, so failures are `Result` values you must handle; inferred types and **algebraic effects** express more program with less text; and it compiles through LLVM to native code. Write your application logic once; handlers connect it to storage, platform services and deterministic tests.
+Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production. It compiles through LLVM to native binaries, WebAssembly and C ABI libraries for iOS, macOS and Android.
+Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
+
+Osprey is actively evolving. Try it on your own projects and check it against your workload before you rely on it in production.
 
 ## Write the logic once; the edge picks the disk
 
-This is the package manager's install, trimmed. `install` and `writeLock` ask for a logger and a file write with `perform`, but nothing passes them a disk or a logger:
+This is a package install, trimmed. `install` and `writeLock` ask for a logger and a file write with `perform`, but nothing passes them a disk or a logger:
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }
@@ -79,9 +81,9 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 
 | Start here | What you will find |
 | --- | --- |
-| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, Talon Bank, Issue Inbox and GPT-2 |
+| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs, effect handlers, GPT-2 and the iPhone and Mac targets |
 | [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
-| [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor. The [package manager](https://nimblesite.github.io/osprey-packages/) and [Perception](https://nimblesite.github.io/perception/) live in their own repositories, laid here by `make downstream` |
+| [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |
 | [src/toolchain/tree-sitter-osprey/](src/toolchain/tree-sitter-osprey) | Default-flavor grammar |
 | [src/osprey/tests/](src/osprey/tests) | Default and ML language suites with shared golden output |
@@ -90,6 +92,16 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 | [src/toolchain/vscode-extension/](src/toolchain/vscode-extension/README.md), [src/toolchain/webcompiler/](src/toolchain/webcompiler) | Editor integration and online compiler |
 | [scripts/](scripts/README.md) | Build rules, validation, platform tooling and packaging support |
 | [docs/book/](docs/book/README.md), [src/toolchain/benchmarks/](src/toolchain/benchmarks/README.md) | The Osprey book and measured comparisons |
+
+## Built with Osprey
+
+Each has its own repository and website. `make canaries` tests each one against this compiler.
+
+| Product | What it is |
+| --- | --- |
+| [Osprey Native](https://ospreynative.dev/) | One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser |
+| [Osprey Packages](https://packages.ospreylang.dev/) | The package registry and package manager |
+| [Perception](https://perceptionsynth.studio/) | A music studio written in Osprey |
 
 The [repository map](docs/contributing/repository-map.md) explains the compilation pipeline, build entry points and where a change belongs. The [contributing guide](CONTRIBUTING.md) covers setup and coordination.
 
@@ -104,20 +116,18 @@ make ci
 
 Run these from the repository root. The compiler is written to `target/release/osprey`. The root Makefile defines every public target; their configuration and private steps live in `scripts/make/`.
 
-[Hunt](src/toolchain/website/src/docs/hunt.md) explores symbolic inputs with KLEE: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds input `"9"` and reproduces the demo's deliberately planted C abort. Open the printed HTML report; exit status 1 is expected. The [package guide](src/toolchain/website/src/docs/package-manager.md) covers the working folder registry, locked builds and planned package website; `make -C src/osprey/packages registry-test` runs its separate suites.
+[Hunt](src/toolchain/website/src/docs/hunt.md) finds inputs that crash a program: `make -C src/osprey/tests/hunt hunt FILE=src/osprey/tests/hunt/crash.osp HUNT_ARGS="--input-bytes 1 --max-time 10"` finds the input `"9"`, which triggers the demo's deliberate crash. Exit status 1 is expected; open the printed HTML report.
 
-## Language and applications
+## Language
 
-- **Effects:** typed requests, reusable value handlers, native single-shot control operations and static interpretation. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
-- **Types:** inference, algebraic data types, exhaustive matching and explicit `Result` failures.
-- **Any syntax, one language:** every flavor's concrete syntax tree lowers into one canonical AST, so types, effects and project modules are shared. Default braces (`.osp`), ML layout (`.ospml`) and the [Python flavor](https://www.ospreylang.dev/docs/python/flavor/) (`.py`, Osprey that looks like Python) ship today and mix in one project.
-- **Arithmetic:** integer faults require an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
-- **Native concurrency and memory:** isolated fibers; tracing GC by default, or reference counting with `--memory=arc`. Use `--memory=ownership` for compile-time ownership checking.
+- **Effects:** a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
+- **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
+- **Four flavors, one language:** Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/python/flavor/) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/typescript/flavor/) (`.ts`) share one compiler, type system and effects, and mix in one project.
+- **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
+- **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
 
-GC is the native default to avoid ARC's per-ownership-change reference-count work, at the cost of deferred reclamation and collection pauses. Choose ARC for prompt reclamation, Windows or allocating fibers; neither backend is universally faster. See [memory choices and limits](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
+[Talon Bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) shares its logic between web and mobile. [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) runs the same state and screens on iOS and Android. [GPT-2](src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
 
-[Talon Bank](src/osprey/examples/talon/README.md) shares web and mobile application logic; [Issue Inbox](src/osprey/examples/mobile/README.md) shares iOS and Android state, UI descriptions and platform commands. Native hosts execute mobile SQL and HTTP commands and return completion events. [GPT-2](src/osprey/examples/llms/gpt2/README.md) uses two static tensor handlers for host lists and the GPU surface.
-
-Multi-shot (`many`) continuations run on every target, WebAssembly included, with identical output. A `once` control continuation outside a `many` region requires native execution; WebAssembly and mobile reject that capability by name, and support value handlers, static discharge and `many` regions. Full scoped effect rows and owned escaping continuations remain unfinished. See [feature status](src/toolchain/website/src/status.md), [specifications](docs/specs/README.md) and [active plans](docs/plans/) for the precise limits.
+[Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 
 MIT licensed. See [LICENSE](LICENSE) and the [release process](docs/RELEASING.md).

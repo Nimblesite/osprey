@@ -449,7 +449,7 @@ cycles. Unknown import targets and members include up to three visible candidate
 
 ## Tested Example
 
-[`src/osprey/examples/talon/`](../../../src/osprey/examples/talon) is the
+[`src/osprey/examples/talon/`](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/talon) is the
 end-to-end project fixture. `src/toolchain/crates/osprey-cli/tests/project_e2e.rs` checks
 directory/manifest inputs, AST flattening, LLVM output, source-name restoration,
 and byte-exact execution. `src/toolchain/crates/osprey-project/tests/` covers graph,

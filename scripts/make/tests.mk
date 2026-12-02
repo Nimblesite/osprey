@@ -579,12 +579,6 @@ _test_packages:
 _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
 
-.PHONY: _test_agent 
-# Osprey Agent's turn logic and real update path: no network and no window.
-_test_agent:
-	set -o pipefail && $(BIN) src/osprey/examples/agent/test --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
-	$(BIN) src/osprey/examples/agent/test-app --run --quiet --no-warnings
-
 .PHONY: _test_cleanarch
 # The Clean Architecture todo port's use cases, multi-shot handlers included, under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
 _test_cleanarch:

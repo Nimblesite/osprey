@@ -1,6 +1,7 @@
 // [NATIVE-SHM-WASM]: one worker thread holds a real Osprey application instance. `_start` runs
 // once, every call is an export of the same module, and each call's four runs are copied out of
-// linear memory. The fixture is the Tally reference application, built from its own sources.
+// linear memory. The fixture is the Tally counter in test/fixtures/tally, built from its own sources
+// against the laid @osprey/native package [REPO-SPLIT-CANARY].
 import * as assert from "assert";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -22,7 +23,7 @@ function compiler(): string {
 }
 
 async function tallyModule(): Promise<WebAssembly.Module> {
-  const project = path.resolve(extension, "..", "..", "osprey", "examples", "tally");
+  const project = path.resolve(extension, "test", "fixtures", "tally");
   assert.ok(fs.existsSync(path.join(project, "osprey.toml")), `the tally fixture exists: ${project}`);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-native-wasm-"));
   const wasm = path.join(directory, "tally.wasm");

@@ -27,9 +27,3 @@ $(eval $(call android_tracked_runtime,x64,x86_64-linux-android26,ownership,MOBIL
 _test_android_goldens:
 	@echo "==> [$(ANDROID_GOLDEN_TARGET)] golden stdout comparison on the device..."
 	@OSPREY_TARGET=$(ANDROID_GOLDEN_TARGET) zsh src/toolchain/crates/run_test_corpus.sh
-
-## _android-inbox: The inbox app for Android.
-.PHONY: _android-inbox
-_android-inbox: _runtime_android
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/mobile/android/build.sh

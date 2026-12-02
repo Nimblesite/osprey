@@ -1,11 +1,11 @@
 name: "Lay a split repository"
 description: >-
-  Checks out the main branch of a split repository (Nimblesite/osprey-packages or
+  Checks out the main branch of a split repository (Nimblesite/osprey-native, Nimblesite/osprey-packages or
   Nimblesite/perception) and lays its files over this checkout at their original paths, for CI
   tests only [REPO-SPLIT-CANARY].
 inputs:
   name:
-    description: "osprey-packages or perception"
+    description: "osprey-native, osprey-packages or perception"
     required: true
 runs:
   using: "composite"

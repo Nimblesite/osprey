@@ -92,10 +92,10 @@ wasm-serve: wasm
 ##                 Chromium over file:// — the strictest case, and the one a
 ##                 reader hits first — covering every theme, custom stylesheet
 ##                 ordering, user guides, search with no server behind it, the
-##                 mobile disclosure and keyboard navigation. Reuses the bank
-##                 e2e project's Playwright install rather than adding another.
-docs-html-test: build $(BANK_E2E_NODE_DEPS)
+##                 mobile disclosure and keyboard navigation. Uses the website's
+##                 Playwright install.
+docs-html-test: build $(WEBSITE_NODE_DEPS)
 	@echo "==> Documentation HTML browser acceptance..."
-	cd src/osprey/examples/talon/playwright-e2e-tests && npx playwright install chromium
+	cd src/toolchain/website && npx playwright install chromium
 	node scripts/ci/verify-docs-html.mjs $(BIN)
 endif

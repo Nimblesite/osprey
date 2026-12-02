@@ -33,7 +33,7 @@ name: CI
 #
 # ─── Required-check note ────────────────────────────────────────────────────
 # Ruleset 6154907 requires one check, "CI": the root `ci` job at the end. It `needs:` every other job in this workflow, and this workflow
-# calls the Windows, GPUI and WinUI workflows as jobs, so every check on a PR
+# calls the Windows and WinUI workflows as jobs, so every check on a PR
 # sits under that one root job. It runs `if: always()` and fails when any job
 # it needs failed or was cancelled. A new job goes into its `needs:` list;
 # scripts/ci/ci-scope.test.mjs fails if one is missing, and
@@ -120,6 +120,11 @@ jobs:
         with:
           lfs: true
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -128,7 +133,6 @@ jobs:
             src/toolchain/vscode-extension/package-lock.json
             src/toolchain/webcompiler/package-lock.json
             src/toolchain/website/package-lock.json
-            src/osprey/examples/talon/playwright-e2e-tests/package-lock.json
             src/toolchain/hosts/web/package-lock.json
 
       # Rust toolchain + clang/LLVM + lldb-dap + the C runtime archives + the
@@ -156,12 +160,6 @@ jobs:
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
-
-      - name: Build Talon Bank for the web host
-        run: |
-          npm ci --prefix src/toolchain/hosts/web
-          node src/toolchain/hosts/web/scripts/build.mjs --app src/osprey/examples/talon/app --title "Talon Bank" --out src/toolchain/hosts/web/build/talon \
-            --argument http://127.0.0.1:18790
 
       # The extension's CI tests drive its package features against the laid package manager's
       # main; the shipped VSIX bundles none of it [REPO-SPLIT].
@@ -209,9 +207,6 @@ jobs:
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
             target/wasm32-wasip2/debug/osprey_zed.wasm
-            src/toolchain/hosts/web/build/talon/index.html
-            src/toolchain/hosts/web/build/talon/host.js
-            src/toolchain/hosts/web/build/talon/host.css
           retention-days: 7
           if-no-files-found: error
 
@@ -352,6 +347,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -361,11 +361,6 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
-      # The pocket orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
       - name: Every Osprey program compiles
         run: make _check_programs
 
@@ -385,6 +380,11 @@ jobs:
         shard: [packages, workbench, rest]
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -467,18 +467,23 @@ jobs:
 
   # [PKG-COVERAGE-GATE] Each package has its own source threshold. Keep this
   # collection independent of the Rust workspace's existing time budget.
-  # The split repositories' canaries [REPO-SPLIT-CANARY]: the main branches of
-  # Nimblesite/osprey-packages and Nimblesite/perception, laid over this checkout, each running its
-  # own `make canary` with this build's compiler. A change here that turns one red is fixed on that
-  # repository's main first.
+  # The split repositories' app smoke canaries [REPO-SPLIT-CANARY]: two journeys each of Osprey Native's
+  # casting player, Perception Studio and the package manager's CLI, laid from each repository's main,
+  # with this build's compiler; their full suites run in their own CI. A change here that turns one red
+  # is fixed on that repository's main first.
   test-canary:
-    name: "Tests: package manager and Perception canaries"
+    name: "Tests: app smoke canaries"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -496,7 +501,7 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: perception
-      - name: Both canaries
+      - name: App smoke canaries
         run: make _canaries
       # Every project built on @osprey/signal_flow, Perception Studio and its test project included, so a
       # package change that breaks Perception fails here. Studio's sources also take json, native and
@@ -514,6 +519,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -553,6 +563,38 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Python application ports under every memory backend
         run: make _test_python_app_ports
+
+  # [UI-MACHINE-TEST] The UI-machine suites and the apps that live here, host-free: the same suites as
+  # `make _ui-test`. Osprey Native's own suites and GPUI run in its repository.
+  test-ui-suites:
+    name: "Tests: UI suites"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # The suites import @osprey/native, laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - name: Pull the apps' LFS pictures
+        run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/osprey/packages/**"
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: UI-machine suites
+        run: |
+          for suite in src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests; do
+            ./target/release/osprey test "$suite" || exit 1
+          done
 
   # [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on
   # every surface the runner has (the GPU kernels on the host, host lists). The Rust test is
@@ -908,6 +950,11 @@ jobs:
       # `pretest` compiles the extension, which copies its icon from this
       # LFS-stored logo; packaging also requires the README GIFs and the workbench
       # assets/lessons media it stages verbatim. Refuse pointers.
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Fetch extension icon, README media and workbench assets
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**,src/osprey/workbench/assets/**,src/osprey/workbench/lessons/media/**"
       - uses: actions/setup-node@v7
@@ -1226,8 +1273,8 @@ jobs:
   # The showcases that exercise the compiler as a PRODUCT rather than a
   # library: the `osprey test` subcommand over the bank's native suites, a real
   # Chromium against the compiled binary serving its HTTP API, the profiler,
-  # the containerised web compiler and the shared mobile domain. The Android
-  # host runs in test-android.
+  # the containerised web compiler and the shared mobile build tools. Osprey Native's
+  # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
     name: "Tests: integration (bank, profiler, web compiler)"
     needs: [changes, build]
@@ -1236,14 +1283,14 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
-      # scripts/mobile/goldens.test.mjs and the Talon browser journey decode LFS-stored goldens; a pointer is not a picture.
-      - name: Fetch the Android phone and Talon browser goldens
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**,src/osprey/examples/talon/app/goldens/web/linux/**"
+      # Osprey Native's packages, hosts and apps (with their LFS goldens) are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-          cache-dependency-path: src/osprey/examples/talon/playwright-e2e-tests/package-lock.json
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -1269,51 +1316,24 @@ jobs:
           sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y libc6-dbg
           make _test_profiler
 
-      - name: Shared mobile domain and build-tool regressions
+      - name: Shared mobile build-tool regressions
         run: |
           python3 scripts/mobile/test-mobile-tools.py
           node --test scripts/mobile/goldens.test.mjs
-          target/release/osprey src/osprey/examples/mobile/inbox/test --run
-          target/release/osprey test src/osprey/examples/talon/app/test
-
-      - name: Osprey Agent suites
-        run: make _test_agent
 
       - name: Clean Architecture todo suite (GC and ARC)
         run: make _test_cleanarch
 
-      - name: Web host WASI and http boundaries
-        run: make -C src/toolchain/targets/tests web-host
-
-      - name: Install bank e2e dependencies
-        run: npm ci
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Bank e2e (Playwright)
-        run: npx playwright test
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-      - name: Bank journey and goldens (Playwright)
-        run: npx playwright test -c journey.config.js
-        working-directory: ./src/osprey/examples/talon/playwright-e2e-tests
-
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
       # exporter writes; only a browser asserts what a reader gets — and every
-      # defect this step has caught passed those unit tests first. It reuses the
-      # Chromium and node_modules the bank e2e step above already installed.
+      # defect this step has caught passed those unit tests first. Chromium comes
+      # from the website's Playwright install.
       - name: Documentation HTML browser acceptance
-        run: node scripts/ci/verify-docs-html.mjs target/release/osprey
-
-      - name: Upload bank e2e results on failure
-        uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: bank-e2e-results
-          path: src/osprey/examples/talon/playwright-e2e-tests/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+        run: |
+          make src/toolchain/website/node_modules/.package-lock.json
+          (cd src/toolchain/website && npx playwright install --with-deps chromium)
+          node scripts/ci/verify-docs-html.mjs target/release/osprey
 
       - name: Test Web Compiler
         run: |
@@ -1332,114 +1352,6 @@ jobs:
           docker stop osprey-web-compiler-ci
           docker rm osprey-web-compiler-ci
 
-  # The Android host on a real emulator: ABI, language goldens, app persistence
-  # and lint. Its own job so neither it nor the integration showcases share one
-  # timeout.
-  test-android:
-    name: "Tests: Android (ABI, goldens, persistence, lint)"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v7
-      # The phone goldens are LFS-stored; a pointer would reach scripts/mobile/goldens.mjs as a picture.
-      - name: Fetch the Android phone goldens
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/tally/goldens/android/**"
-
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-
-      - name: Set up Java for Android
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      # The runner image ships the Android SDK but leaves cmdline-tools off
-      # PATH, so a bare `sdkmanager` exits 127 and the whole Android gate never
-      # runs. Resolve the newest installed cmdline-tools rather than assuming a
-      # `latest/` symlink, and fail loudly when there is none: a gate that
-      # cannot install its NDK must not report success.
-      #
-      # The emulator's system image is installed here, not left to the
-      # emulator action: the action downloads it once with no retry, so one
-      # truncated archive from the SDK mirror ("Error on ZipFile unknown
-      # archive") failed the whole job. Each retry discards the partial
-      # download, and the action then finds the image already installed.
-      - name: Install Android build tools and enable emulator acceleration
-        run: |
-          set -euo pipefail
-          sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
-          sdk_tools="$sdk_root/cmdline-tools"
-          [ -d "$sdk_tools" ] || { echo "::error::no cmdline-tools directory under $sdk_root"; exit 1; }
-          sdkmanager=$(find "$sdk_tools" -maxdepth 3 -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
-          [ -x "$sdkmanager" ] || { echo "::error::no sdkmanager under $sdk_tools"; exit 1; }
-          "$sdkmanager" "ndk;28.2.13676358" "platforms;android-34" "build-tools;34.0.0"
-          image="system-images;android-34;google_apis;x86_64"
-          image_dir="$sdk_root/system-images/android-34/google_apis/x86_64"
-          for attempt in 1 2 3; do
-            if "$sdkmanager" --install "$image" --channel=0 > /dev/null && [ -f "$image_dir/system.img" ]; then
-              break
-            fi
-            echo "::warning::system image download $attempt failed; retrying"
-            rm -rf "$sdk_root/.temp" "$HOME/.android/cache" "$image_dir"
-          done
-          [ -f "$image_dir/system.img" ] || { echo "::error::could not install $image"; exit 1; }
-          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$sdk_root/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Android ABI, language goldens, app persistence and lint
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          # The phone goldens are named by width (tally's is 1080-ready.png), so CI runs the Pixel 7
-          # they were taken on; the runner's default device is 320 pixels wide and has no golden.
-          profile: pixel_7
-          script: |
-            make -C src/toolchain/targets/android/tests inbox
-            make -C src/toolchain/targets/android/tests tally-headless
-            mkdir -p src/toolchain/hosts/android/build
-            adb logcat -v threadtime > src/toolchain/hosts/android/build/logcat.txt &
-            make -C src/toolchain/targets/android/tests bank
-            scripts/mobile/gradlew -p src/osprey/examples/mobile/android --console=plain :app:lintDebug
-
-      - name: Native bank Android results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: bank-android-results
-          path: |
-            src/toolchain/hosts/android/build/logcat.txt
-            src/toolchain/hosts/android/build/*.png
-          if-no-files-found: ignore
-          retention-days: 7
-
-      # The emulator can vanish without a word in its own log; only the host
-      # can say whether the kernel killed it.
-      - name: Host state after a failed Android step
-        if: failure()
-        run: |
-          sudo dmesg -T | grep -iE 'out of memory|oom|killed process|segfault|qemu|kvm' | tail -40
-          free -h
-          df -h /
-          find /tmp/android-*/emu-crash-* -type f -printf '%p %s\n'
-          pgrep -a qemu || echo "No qemu process is running"
-          tail -80 src/toolchain/hosts/android/build/logcat.txt || echo "No logcat was captured"
-
   # iOS/macOS device and simulator builds, simulator tests and the native
   # Workbench host. The iOS parts run on macos-26. Both images are ARM64,
   # matching the simulator archive.
@@ -1455,6 +1367,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@1.100.0
@@ -1496,7 +1413,9 @@ jobs:
     name: "Tests: Apple (${{ matrix.part }})"
     needs: [changes, build, build-macos]
     if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ${{ matrix.runner || 'macos-15' }}
+    # Every part runs on macos-26: the iOS SDK, and the Swift tools 6.2 that Osprey Native's SwiftUI host
+    # package needs (every warning an error); macos-15's Xcode ships 6.1.
+    runs-on: macos-26
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
@@ -1505,62 +1424,35 @@ jobs:
           # The simulator corpus alone takes most of a part, so the apps run beside it, not after it: on a
           # slow runner (a 5-7 minute simulator boot) corpus and apps together outran 22 minutes (PR #437).
           - part: iOS
-            runner: macos-26
             minutes: 22
             run: make -C src/toolchain/targets/ios/tests corpus
           - part: iOS apps
-            runner: macos-26
             minutes: 22
             run: make -C src/toolchain/targets/ios/tests apps
-          # Inbox and Tally each build their own iOS host; on a slow runner the two do not fit one part.
-          - part: iOS Inbox
-            runner: macos-26
-            minutes: 22
-            run: make -C src/toolchain/targets/ios/tests inbox
-          - part: iOS Tally
-            runner: macos-26
-            minutes: 22
-            run: make -C src/toolchain/targets/ios/tests tally-headless
           - part: macOS
             minutes: 15
-            run: make -C src/toolchain/targets/macos/tests examples tally-headless tally
-          - part: Light Orchestra
+            run: make -C src/toolchain/targets/macos/tests examples
+          - part: Canaries
             minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              target/release/osprey test src/osprey/examples/pocket_orchestra/test --memory=gc
-              target/release/osprey test src/osprey/examples/pocket_orchestra/test --memory=arc
-              make -C src/toolchain/targets/macos/tests pocket-orchestra-headless
-              make -C src/toolchain/targets/macos/tests pocket-orchestra
-          - part: Perception
-            minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              make _canaries OSPREY_PREBUILT=1
+            run: make _canaries
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
-          - part: Talon Bank
-            runner: macos-26
-            minutes: 22
-            run: make -C src/toolchain/targets/ios/tests bank
           - part: Workbench
             minutes: 15
             run: |
               make _runtime _runtime_macos
               make -C src/toolchain/targets/macos/tests _workbench_interactions
-          # The import memory soak renders the whole app 40,000 times, about seven minutes on a
-          # hosted runner, so it runs beside the other Workbench suites rather than after them.
-          - part: Workbench memory
-            minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              make -C src/toolchain/targets/macos/tests _workbench_memory
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: true
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install jq
         run: command -v jq >/dev/null || brew install jq
 
@@ -1573,44 +1465,13 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v7
-        if: matrix.part == 'Light Orchestra'
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install orchestra controller browsers
-        if: matrix.part == 'Light Orchestra'
-        run: |
-          npm ci --prefix src/toolchain/website
-          npx --prefix src/toolchain/website playwright install chromium webkit
-
-      # Perception's renderer bounds every host command with `timeout` (its README prerequisites);
-      # macOS ships none, so only coreutils' gtimeout goes on the path under that name.
-      - name: timeout for Perception's canary
-        if: ${{ matrix.part == 'Perception' }}
-        run: |
-          command -v gtimeout >/dev/null || brew install coreutils
-          mkdir -p "$RUNNER_TEMP/bin"
-          ln -sf "$(command -v gtimeout)" "$RUNNER_TEMP/bin/timeout"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      # The canary's GPUI smoke links the GPUI host, which gpui.yml builds and caches; built cold it
-      # outran the part (PR #439), so it restores that cache read-only.
-      - name: Restore GPUI host
-        if: ${{ matrix.part == 'Perception' }}
-        uses: actions/cache/restore@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ runner.os }}-gpui-host-${{ hashFiles('src/toolchain/hosts/gpui/Cargo.lock', 'src/toolchain/hosts/gpui/rust-toolchain*') }}
-          restore-keys: ${{ runner.os }}-gpui-host-
-
-      - name: Lay the package manager and Perception for their canary
-        if: ${{ matrix.part == 'Perception' }}
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        if: ${{ matrix.part == 'Canaries' }}
         uses: ./.github/actions/downstream
         with:
           name: osprey-packages
-      # The orchestra kernel builds on Perception's synth, laid at src/synth. [REPO-SPLIT-CANARY]
-      - if: ${{ matrix.part == 'Perception' || matrix.part == 'Light Orchestra' }}
+      - name: Lay Perception (Nimblesite/perception)
+        if: ${{ matrix.part == 'Canaries' }}
         uses: ./.github/actions/downstream
         with:
           name: perception
@@ -1620,17 +1481,6 @@ jobs:
           OSPREY_BIN: ${{ github.workspace }}/target/release/osprey
         run: ${{ matrix.run }}
 
-      - name: Orchestra controller screenshots and captured audio
-        if: ${{ always() && matrix.part == 'Light Orchestra' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: orchestra-integration
-          path: |
-            target/orchestra/*.png
-            target/orchestra/controller-audio.f32
-            target/orchestra/diagnostics/*.jsonl
-          if-no-files-found: error
-          retention-days: 7
 
   # ═══ STAGE 4 ════════════════════════════════════════════════════════════════
   # Thresholds are enforced HERE, against reports the test jobs produced. This
@@ -1651,6 +1501,11 @@ jobs:
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/download-artifact@v8
         with:
           pattern: coverage-rust-*
@@ -1704,67 +1559,11 @@ jobs:
             src/toolchain/compiler/bin/cov/*/summary.txt
           retention-days: 7
 
-  # Osprey Agent's whole UI against its goldens, which exist per macOS release: only macos-26 for now.
-  test-agent:
-    name: "Tests: Osprey Agent UI (macos-26)"
-    needs: [changes, build, build-macos]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: true
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-macos
-          path: target/release
-
-      # OSPREY_PREBUILT tells every make recipe to use this binary rather than compile its own.
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
-
-      - name: Host tests and the self-test against goldens
-        id: agent-check
-        env:
-          # The hosted macOS renderer and local Retina captures rasterize text differently.
-          OSPREY_AGENT_GOLDENS: ${{ github.workspace }}/src/osprey/examples/agent/goldens/macos-26-ci
-        run: |
-          make _runtime
-          OSPREY_AGENT_RECORDS="$PWD/target/agent-self-test" make -C src/toolchain/targets/macos/tests agent-headless
-
-      - name: Collect the remaining Agent screenshots after a failed comparison
-        if: failure() && steps.agent-check.outcome == 'failure'
-        run: |
-          if test -f target/agent-self-test/coding/01-ready.png; then
-            OSPREY_AGENT_RECORDS="$PWD/target/agent-self-test/diagnostics" \
-              OSPREY_AGENT_GOLDENS="$RUNNER_TEMP/agent-golden-diagnostics" \
-              bash src/osprey/examples/agent/self-test.sh --update-goldens
-          fi
-
-      - name: Osprey Agent self-test pictures
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: agent-self-test
-          path: target/agent-self-test/
-          if-no-files-found: ignore
-
-  # ─── The Windows, GPUI and WinUI workflows ─────────────────────────────────
-  # Called here rather than run by themselves, so the root job below needs them.
+  # ─── The Windows workflow ──────────────────────────────────────────────────
+  # Called here rather than run by itself, so the root job below needs it.
   windows:
     name: CI (Windows)
     uses: ./.github/workflows/ci-windows.yml
-    secrets: inherit
-
-  gpui:
-    name: GPUI host
-    uses: ./.github/workflows/gpui.yml
-
-  winui:
-    name: WinUI host
-    uses: ./.github/workflows/winui.yml
     secrets: inherit
 
   # The release gate's own audit, so a PR cannot merge what `make audit` will refuse to release.
@@ -1790,6 +1589,7 @@ jobs:
       - test-canary
       - test-packages
       - test-python-app-ports
+      - test-ui-suites
       - test-gpt2-parity
       - test-corpus-gc
       - test-instructions
@@ -1804,13 +1604,9 @@ jobs:
       - test-doctests
       - test-website
       - test-integration
-      - test-android
       - test-apple
-      - test-agent
       - coverage
       - windows
-      - gpui
-      - winui
       - audit
     runs-on: ubuntu-latest
     timeout-minutes: 5

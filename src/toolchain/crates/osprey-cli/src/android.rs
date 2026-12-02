@@ -47,7 +47,7 @@ pub(crate) fn validate(cli: &Cli) -> Result<(), ExitCode> {
     crate::reject_cross_target_options(
         cli,
         "Android",
-        Some("an Android host (see src/osprey/examples/mobile/android/)"),
+        Some("an Android host (see Osprey Native's Issue Inbox, src/osprey/examples/mobile/android/)"),
     )
 }
 

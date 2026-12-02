@@ -79,7 +79,7 @@ const find = (pattern) => checks.find((check) => pattern.test(check.command))
 
 test('the preflight reads ci.yml and every workflow it calls', () => {
   assert.deepEqual(workflowFiles(), ['.github/workflows/ci.yml', '.github/workflows/ci-windows.yml',
-    '.github/workflows/gpui.yml', '.github/workflows/winui.yml', '.github/workflows/ci-audit.yml'])
+    '.github/workflows/ci-audit.yml'])
   assert.ok(commands.includes('make audit'), 'the PR preflight runs the release audit')
   assert.equal(commands.filter((command) => command === 'make _deslop').length, 1,
     'the hosted and local duplication check install and run the same pinned binary')
@@ -110,14 +110,12 @@ test('every make check in the PR workflows is planned, inside the step that runs
 
 test('checks that are not make targets run too: static analysis, browsers, the emulator and the containers', () => {
   for (const [pattern, directory] of [[/^cargo fmt .* --check$/, '.'], [/^cargo clippy .*-D warnings$/, '.'], [/^npm run lint$/, './src/toolchain/vscode-extension'],
-    [/^npm test$/, './src/toolchain/website'], [/^npx playwright test$/, './src/osprey/examples/talon/playwright-e2e-tests']]) {
+    [/^npm test$/, './src/toolchain/website']]) {
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
-  const android = find(/targets\/android\/tests inbox/)
-  assert.ok(android?.command.includes('tally-headless') && android.command.includes(':app:lintDebug'), 'the emulator action script runs whole')
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
-  const orchestra = find(/pocket_orchestra\/test --memory=arc/)
-  assert.ok(orchestra?.command.includes('pocket-orchestra-headless'), 'a matrix row runs its whole script')
+  const workbench = find(/^make _runtime _runtime_macos\nmake -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/)
+  assert.ok(workbench?.command.includes('_workbench_interactions'), 'a matrix row runs its whole script')
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {
@@ -146,11 +144,11 @@ test('each check keeps the host CI gives it', () => {
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests apps$/)?.host, 'macos')
   assert.equal(find(/^make _canaries$/)?.host, 'linux')
   assert.equal(skipReason(find(/^make _canaries$/), 'macos'), undefined, 'a Mac runs the Linux checks')
-  const windows = checks.filter((check) => /^(ci-windows|winui)\.yml/.test(check.job))
+  const windows = checks.filter((check) => /^ci-windows\.yml/.test(check.job))
   assert.ok(windows.length > 5 && windows.every((check) => skipReason(check, 'macos')), 'a Mac skips every Windows check, naming why')
-  assert.equal(skipReason(windows.find((check) => /dotnet test/.test(check.command)), 'macos'), 'needs a windows host')
-  assert.equal(windows.find((check) => /dotnet test/.test(check.command))?.shell, 'pwsh')
-  assert.equal(checks.find((check) => check.host === 'windows' && /git lfs pull/.test(check.command))?.shell, 'pwsh')
+  const cargoBuild = windows.find((check) => /^cargo build --manifest-path src\/toolchain\/Cargo\.toml --release/.test(check.command))
+  assert.equal(skipReason(cargoBuild, 'macos'), 'needs a windows host')
+  assert.equal(cargoBuild?.shell, 'pwsh', 'a Windows step with no shell runs in PowerShell')
   assert.equal(windows.find((check) => /make _runtime CC=gcc AR=ar/.test(check.command))?.shell, 'msys2')
   assert.equal(find(/^make _canaries$/)?.shell, 'bash')
 })
@@ -168,7 +166,9 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
   assert.deepEqual(rows, [{ part: 'one', runner: 'windows-latest', run: 'make one' }, { part: 'two', run: 'make two\n./check two' }])
   assert.deepEqual([jobHost(block, rows[0]), jobHost(block, rows[1])], ['windows', 'macos'])
   assert.deepEqual(steps(block).map((step) => [step.run, step.condition, step.directory, step.env]), [
-    ['${{ matrix.run }}', '', '.', { MODE: 'fast' }], ['make after\necho done', 'failure()', './sub', {}], ['make scripted', '', '.', {}]])
+    ['${{ matrix.run }}', '', '.', { MODE: 'fast' }], ['make after\necho done', 'failure()', './sub', {}]])
+  // An action's inputs are its own business: only `run:` steps are checks.
+  assert.ok(!steps(block).some((step) => step.run.includes('make scripted')))
   assert.deepEqual(matrixRows('    strategy:\n      matrix:\n        shard: [a, b]\n        memory: [gc, arc]\n    steps:\n'),
     [{ shard: 'a', memory: 'gc' }, { shard: 'a', memory: 'arc' }, { shard: 'b', memory: 'gc' }, { shard: 'b', memory: 'arc' }])
 })

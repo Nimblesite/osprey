@@ -11,8 +11,8 @@ Contributions are welcome, including vibe-coded ones, but the gates are strict: 
 The best first contribution is a cool app in Osprey. It shows where the language is strong and where it needs work, which is the feedback we want most. See these real apps:
 
 - [Vigil](https://github.com/Nimblesite/vigil)
-- [Perception](https://nimblesite.github.io/perception/)
-- [The package manager](https://nimblesite.github.io/osprey-packages/)
+- [Perception](https://perceptionsynth.studio/)
+- [The package manager](https://packages.ospreylang.dev/)
 
 The [installation guide](src/toolchain/website/src/docs/installation.md) lists the toolchain you need.
 

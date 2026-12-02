@@ -72,32 +72,9 @@ The registry checks that declared Python-flavor files are inside a source root a
 
 A dependency names an **epoch**, its compatibility lineage, and a minimum release ordinal. Resolution selects exact releases and pins them in `osprey.lock`. Ordinary build preparation verifies that lock and the installed trees instead of selecting new releases.
 
-## Try the folder registry today
+## Try it
 
-The registry server, client, manifest parser and resolver are written in Osprey. A local registry is a folder of validated releases; it needs no account or database.
-
-From the repository root:
-
-```sh
-make build
-./target/release/osprey build src/osprey/packages/manager/cli -o target/osprey-pkg
-make -C src/osprey/packages registry-serve
-```
-
-Leave the server running. In another terminal, use the checked-in consumer to exercise resolution, installation and a locked build:
-
-```sh
-echo "lock --project $PWD/src/osprey/packages/manager/e2e/consumer --registry http://127.0.0.1:8787" | ./target/osprey-pkg
-echo "fetch --project $PWD/src/osprey/packages/manager/e2e/consumer --registry http://127.0.0.1:8787" | ./target/osprey-pkg
-echo "verify --offline --project $PWD/src/osprey/packages/manager/e2e/consumer" | ./target/osprey-pkg
-echo "build --run --project $PWD/src/osprey/packages/manager/e2e/consumer" | ./target/osprey-pkg
-```
-
-That consumer demonstrates the registry flow with `@demo/report`; it does not install NumPy or PyTorch. The client currently reads commands from stdin and prints `status: N`. Check for `status: 0`; its process exit status does not yet carry the command's result.
-
-The sample consumer uses Default-flavor source. Locked builds also accept Python-flavor sources; both flavors have passed real compiler checks for `build`, `build --run`, and relative or absolute `--project` paths. The client generates the compiler project inside the selected project's `.osprey/build/` directory.
-
-For your own packages, the same client supports `publish --folder`, local checkout overrides and release updates. A folder server reads its catalog at startup, so restart it after publishing. The [package manager guide](/docs/package-manager/) covers those commands and their current limits.
+The registry, the package client and their guides now live in [Osprey Packages](https://packages.ospreylang.dev/). Its [package guide](https://packages.ospreylang.dev/guide/) shows how to add a package, lock it and build offline.
 
 ## Where uv fits in Python dependency management
 
@@ -113,10 +90,8 @@ Osprey resolves Osprey packages; uv resolves the CPython requirements. A graph w
 
 If you usually reach for `pip install`, the first decision here is which code you want to run: an Osprey port compiled with the rest of your program, or a CPython library reached through the bridge. The names can be familiar while the runtime and supported API remain different.
 
-## What the package website will add
+## Trust
 
-The dedicated package website is planned for package discovery, release history, dependencies, capabilities and verification evidence. It will use the versioned Osprey registry API; Supabase is the planned hosted data layer behind that API. The working folder registry remains useful for local and private deployments.
+Today's source digest verifies bytes, not publisher identity. Dependency capability grants constrain which releases can enter your graph; they do not establish that every library is benign. Osprey packages have no install hooks, while CPython environment installation remains uv's separate responsibility.
 
-Public authenticated publishing and the public trust services are still planned. Today's source digest verifies bytes, not publisher identity. Dependency capability grants constrain which releases can enter your graph; they do not establish that every library is benign. Osprey packages have no install hooks, while CPython environment installation remains uv's separate responsibility.
-
-Osprey is actively evolving. Start with a small operation from your project, compare it with the Python result, and inspect the package's current scope. Use the [folder-registry quick start](/docs/package-manager/) to make that source dependency reproducible.
+Osprey is actively evolving. Start with a small operation from your project, compare it with the Python result, and inspect the package's current scope. The [package guide](https://packages.ospreylang.dev/guide/) makes that source dependency reproducible.

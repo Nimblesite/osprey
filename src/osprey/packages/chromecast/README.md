@@ -30,7 +30,7 @@ def main():
 
 `Cast.cast` runs a `Player` to the end for a script. A UI drives `Player` itself: `begin(device, path, now)` starts without waiting, `poll(player, now, wait_ms)` folds in every available reply, and `elapsed(player, now)` estimates the current position. `pause`, `play`, `seek`, `rate`, `volume` and `stop` send commands; displayed state changes only when the device reports it. Call `end(player)` to close the session and stop serving the file.
 
-`src/osprey/examples/casting` is a native GPUI app built on `Player`. Its UI is a state-machine document, `src/osprey/examples/casting/player.machine.json`.
+The [casting player](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting), an Osprey Native app, is built on `Player`. Its UI is a state-machine document, `player.machine.json`.
 
 ### Testing with a fake device
 

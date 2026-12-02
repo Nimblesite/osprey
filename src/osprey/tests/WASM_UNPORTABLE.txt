@@ -73,8 +73,8 @@ src/osprey/tests/regressions/http/http_response_handle.test.osp HTTP builtin `ht
 src/osprey/tests/regressions/http/http_response_handle.test.ospml HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/http/http_server_example.test.osp HTTP builtin `httpClientGone`
 src/osprey/tests/regressions/http/http_server_example.test.ospml HTTP builtin `httpClientGone`
-src/osprey/tests/regressions/http/net_local_address.test.osp foreign C import `osprey_net_local_address`
-src/osprey/tests/regressions/http/net_local_address.test.ospml foreign C import `osprey_net_local_address`
+src/osprey/tests/regressions/http/net_local_address.test.osp TLS, file serving and media render builtin `netLocalAddress`
+src/osprey/tests/regressions/http/net_local_address.test.ospml TLS, file serving and media render builtin `netLocalAddress`
 src/osprey/tests/regressions/http/tui_repo_table.test.osp HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/http/tui_repo_table.test.ospml HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/http/websocket_connections.test.osp foreign C import `websocket_stop_server`

@@ -183,7 +183,7 @@ The current GC supports Apple and glibc-Linux. On Windows, select ARC. GC also s
   `OSPREY_CC`.
 - **WebAssembly build can't find `wasm-ld`** — install `lld` (`brew install lld`
   on macOS, your distro's `lld` package on Linux). See the
-  [Web Apps guide](/docs/web-apps/) for the full Wasm toolchain.
+  [WebAssembly studio](/wasm/) to try Wasm in the browser.
 
 ## No install required
 

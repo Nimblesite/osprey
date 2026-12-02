@@ -86,7 +86,23 @@ const FS_FNS: &[&str] = &[
     "kindOf",
     "makeDir",
 ];
+/// Raw TLS sessions, the local route and the file server: network reach beyond
+/// HTTP, gated with it.
+pub(crate) const NETWORK_FNS: &[&str] = &[
+    "tlsConnect",
+    "tlsSendHex",
+    "tlsRecvHex",
+    "tlsStatus",
+    "tlsClose",
+    "netLocalAddress",
+    "fileServerStart",
+    "fileServerStop",
+];
 pub(crate) const PROCESS_FNS: &[&str] = &["spawnProcess", "awaitProcess", "cleanupProcess"];
+/// The visualiser render runs ffmpeg, so it is process spawning.
+pub(crate) const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
+/// The transport builtins that read a file: the file server and the render.
+const TRANSPORT_FILE_FNS: &[&str] = &["fileServerStart", "mediaRender"];
 
 /// Every policy violation in `program`, as ready-to-print messages. Empty means
 /// the program is allowed to compile under `policy`.
@@ -95,9 +111,12 @@ pub(crate) fn violations(program: &Program, policy: Policy) -> Vec<String> {
     let mut out = Vec::new();
     let gated: &[(bool, &[&str], &str)] = &[
         (policy.http, HTTP_FNS, "--no-http"),
+        (policy.http, NETWORK_FNS, "--no-http"),
         (policy.websocket, WEBSOCKET_FNS, "--no-websocket"),
         (policy.fs, FS_FNS, "--no-fs"),
         (policy.process, PROCESS_FNS, "--sandbox"),
+        (policy.process, MEDIA_FNS, "--sandbox"),
+        (policy.fs, TRANSPORT_FILE_FNS, "--no-fs"),
     ];
     for (allowed, fns, flag) in gated {
         if *allowed {
@@ -210,6 +229,7 @@ mod tests {
         // [SECURITY-CAPABILITY-GATES] Every network builtin belongs to
         // exactly its own independently controlled capability group.
         only_flag_gates(HTTP_FNS, "--no-http", |policy| policy.http = false);
+        only_flag_gates(NETWORK_FNS, "--no-http", |policy| policy.http = false);
         // websocket builtin is NOT gated when only http is off.
         let mut http_off = Policy::allow_all();
         http_off.http = false;
@@ -244,6 +264,24 @@ mod tests {
         assert!(v
             .iter()
             .any(|m| m.contains("spawnProcess") && m.contains("--sandbox")));
+        let mut process_off = Policy::allow_all();
+        process_off.process = false;
+        let messages = violations(&refs(MEDIA_FNS), process_off);
+        assert_eq!(messages.len(), MEDIA_FNS.len());
+        assert!(messages
+            .iter()
+            .any(|m| m == "security: `mediaRender` is disabled by --sandbox"));
+        // Serving or rendering a file reads it, so --no-fs refuses both too.
+        let mut fs_off = Policy::allow_all();
+        fs_off.fs = false;
+        let fs = violations(
+            &refs(&["fileServerStart", "mediaRender", "tlsConnect"]),
+            fs_off,
+        );
+        assert_eq!(fs.len(), 2, "{fs:?}");
+        assert!(fs
+            .iter()
+            .all(|m| m.ends_with("is disabled by --no-fs") && !m.contains("tlsConnect")));
     }
 
     #[test]

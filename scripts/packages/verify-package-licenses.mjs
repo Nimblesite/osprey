@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Retain the reviewed license bundle when package source or metadata changes.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,9 +16,11 @@ const requireThat = (ok, message) => { if (!ok) throw new Error(message) }
 const filesIn = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? filesIn(join(dir, entry.name)) : [join(dir, entry.name)])
 
-const packageNames = readdirSync(ROOT, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && existsSync(join(ROOT, entry.name, 'osprey.toml')))
-  .map((entry) => entry.name).sort()
+// Packages this repository owns, through git: a gitignored lay of a split-out package (Osprey
+// Native's) must not count, or this passes locally what CI fails.
+const packageNames = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*/osprey.toml'], { cwd: ROOT, encoding: 'utf8' })
+  .split('\n').filter((path) => /^[^./][^/]*\/osprey\.toml$/.test(path))
+  .map((path) => path.split('/')[0]).sort()
 requireThat(JSON.stringify(packageNames) === JSON.stringify(Object.keys(AUDIT.packages).sort()),
   'Every package needs an entry in src/osprey/packages/license-audit.json')
 requireThat(AUDIT.copyright_holder === HOLDER, 'Unexpected Osprey copyright holder')

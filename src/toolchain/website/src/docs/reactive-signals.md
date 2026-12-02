@@ -6,8 +6,6 @@ description: "Osprey signals record what each value depends on, cache immutable 
 permalink: /docs/reactive-signals/
 ---
 
-{% from "native-capture.njk" import capture %}
-
 # Rebuild only the views that depend on a change
 
 Declare signal reads as static effects. A handler supplies their current values; the compiler derives each computation's possible signal reads through helpers and callbacks. You do not maintain a dependency array.
@@ -51,8 +49,6 @@ Supply every changed signal identity together in one refresh to batch an update.
 
 Dependencies are conservative **may-read** sets. Both arms of a runtime choice contribute possible reads, including an arm not taken on this execution. A resolved callback keeps its actual requirements. An unresolved callback, generic instance or open remainder contributes `<unknown>`, which forces refresh rather than risk retaining a stale value. Builtin I/O is still checked as an effect obligation; metadata queries do not make their argument expressions pure.
 
-{{ capture("/assets/images/native/macos-synth.png", "Prism Synth patch editor and keyboard on macOS", "Prism Synth · patch editor and keyboard on macOS.", 2304, 1512) }}
-
 ## The built-in signals layer
 
 Use the prelude's `Signal<T>`, `SignalFrame`, `KeyedSnapshot<T>` and keyed refresh functions for cached regions. The compiler includes this layer on demand. Declaring your own `Signal` disables the standard layer.
@@ -94,8 +90,6 @@ print "nav@${toString (signalRevisionOf second "nav")} kept@${toString (signalRe
 
 This prints `nav@2 kept@2`: the region rebuilt because `Route` changed, and the frames read back from JSON keep that revision for the next render. `signalRetained` supplies the snapshot to refresh for a key — an unseen or forced key carries `<unknown>` dependencies and therefore rebuilds, and its placeholder value is never reused unless nothing the region read changed. `signalForced(frames, key)` rebuilds one key at its next refresh whatever changed, and `signalRevisionOf(frames, key)` reads a key's kept revision.
 
-Run the [complete dashboard examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers), in Default and ML, with `python3 src/osprey/examples/handlers/run.py all --demo staged-rows --check`. They update counter and cursor views independently, rebuild a combined status view for either change, and retain all three on an idle update. Native programs can also rebuild computations that use fibers and deep one-shot continuations.
-
-{{ capture("/assets/images/native/windows-flock.png", "Flock on Windows · a live scene with pause and resume controls; this capture is not a cache-performance measurement.", "Flock on Windows · a live scene with pause and resume controls; this capture is not a cache-performance measurement.", 1168, 745) }}
+Run the [complete dashboard examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers), in Default and ML, with `python3 src/osprey/examples/handlers/run.py all --demo staged-rows --check`. They rebuild only the views a change affects, and keep the rest.
 
 The [effects specification](/spec/0017-algebraiceffects/#reactive-signals--stage-signals) defines the contract.

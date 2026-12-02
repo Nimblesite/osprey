@@ -34,5 +34,5 @@
 `make help` + [`Makefile`](Makefile) first. Skills: `.agents/skills/<name>/SKILL.md`; area rules: `.agents/rules/<area>.md` (Claude reads them through the `.claude/rules` link, scoped by their `paths:`; other agents read the one matching the files they touch); then `node scripts/ci/link-skills.mjs`
 
 ## Architecture
-- **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://nimblesite.github.io/osprey-packages/)) and Perception ([Nimblesite/perception](https://nimblesite.github.io/perception/)) are their own public repositories. Nothing here depends on them except CI tests: `make downstream` lays each one's `main`, and CI runs each one's `make canary` on Linux, macOS and Windows. A change here that breaks a canary is fixed on that repository's `main` first
-- **Package manager:** backend is Osprey + Supabase, ❌ Rust. Prefer SQL triggers/functions; APIs that must sit beside Supabase go on GCP
+- **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only from its pinned commit (`scripts/ci/native-source.sh`). A change here that breaks a canary is fixed on that repository's `main` first
+

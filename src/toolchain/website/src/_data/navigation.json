@@ -86,10 +86,6 @@
         {
           "text": "CPU profiler",
           "url": "/docs/tutorials/profiler/"
-        },
-        {
-          "text": "Osprey and Swift (video)",
-          "url": "/docs/tutorials/swift-interop/"
         }
       ]
     },
@@ -118,30 +114,6 @@
       "title": "Build applications",
       "items": [
         {
-          "text": "Osprey Native",
-          "url": "/docs/osprey-native/"
-        },
-        {
-          "text": "Build a counter with Osprey Native",
-          "url": "/docs/osprey-native/first-app/"
-        },
-        {
-          "text": "The Osprey Native bridge",
-          "url": "/docs/osprey-native/bridge/"
-        },
-        {
-          "text": "Web apps",
-          "url": "/docs/web-apps/"
-        },
-        {
-          "text": "iOS and Android apps",
-          "url": "/docs/mobile-apps/"
-        },
-        {
-          "text": "Mac and iPhone apps",
-          "url": "/docs/mac-and-iphone-apps/"
-        },
-        {
           "text": "WebAssembly studio",
           "url": "/wasm/"
         },
@@ -160,24 +132,19 @@
       ]
     },
     {
-      "title": "Perception",
+      "title": "Built with Osprey",
       "items": [
         {
-          "text": "Perception",
-          "url": "/docs/perception/"
-        }
-      ]
-    },
-    {
-      "title": "Packages",
-      "items": [
+          "text": "Osprey Native",
+          "url": "/docs/osprey-native/"
+        },
         {
           "text": "Osprey Packages",
           "url": "/docs/package-manager/"
         },
         {
-          "text": "@osprey/json API",
-          "url": "/docs/packages/json/"
+          "text": "Perception",
+          "url": "/docs/perception/"
         }
       ]
     },
@@ -208,6 +175,10 @@
         {
           "text": "API overview",
           "url": "/docs/stdlib/"
+        },
+        {
+          "text": "@osprey/json API",
+          "url": "/docs/packages/json/"
         },
         {
           "text": "Functions",
@@ -282,24 +253,29 @@
           "url": "/docs/python/flavor/"
         },
         {
-          "text": "Osprey Packages",
-          "url": "/docs/package-manager/"
-        },
-        {
-          "text": "Web Apps Guide",
-          "url": "/docs/web-apps/"
-        },
-        {
-          "text": "Mobile Apps Guide",
-          "url": "/docs/mobile-apps/"
-        },
-        {
           "text": "Feature Status",
           "url": "/status/"
         },
         {
           "text": "Specification",
           "url": "/spec/"
+        }
+      ]
+    },
+    {
+      "title": "Built with Osprey",
+      "items": [
+        {
+          "text": "Osprey Native",
+          "url": "https://ospreynative.dev/"
+        },
+        {
+          "text": "Osprey Packages",
+          "url": "https://packages.ospreylang.dev/"
+        },
+        {
+          "text": "Perception",
+          "url": "https://perceptionsynth.studio/"
         }
       ]
     },

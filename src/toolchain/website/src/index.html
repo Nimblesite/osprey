@@ -21,7 +21,7 @@ date: "git Last Modified"
         <a href="#install" class="btn btn-primary btn-lg">Install Osprey <span aria-hidden="true">→</span></a>
         <a href="/playground/" class="btn btn-secondary btn-lg">Try Osprey Online <span aria-hidden="true">↗</span></a>
       </div>
-      <nav class="target-links" aria-label="Platforms"><a href="/docs/installation/#macos">macOS</a><a href="/docs/installation/#windows">Windows</a><a href="/docs/installation/#linux">Linux</a><a href="/docs/web-apps/">WebAssembly</a><a href="/docs/mobile-apps/#run-on-ios">iOS</a><a href="/docs/mobile-apps/#run-on-android">Android</a></nav>
+      <nav class="target-links" aria-label="Platforms"><a href="/docs/installation/#macos">macOS</a><a href="/docs/installation/#windows">Windows</a><a href="/docs/installation/#linux">Linux</a><a href="/wasm/">WebAssembly</a><a href="https://ospreynative.dev/">iOS</a><a href="https://ospreynative.dev/">Android</a></nav>
     </div>
     <div class="hero-code">
       <div class="flight-code">
@@ -50,7 +50,7 @@ date: "git Last Modified"
     </div>
     <div class="native-copy">
       <div><p>With <a href="/docs/osprey-native/"><code>@osprey/native</code></a>, one Osprey app compiles ahead of time to native code, and each host draws it with the platform's own native widgets (SwiftUI, WinUI, Android) or on a GPU canvas. Flutter and Compose Multiplatform draw their own widgets everywhere, and React Native runs JavaScript in an engine; Osprey Native does neither.</p><p class="native-platforms">macOS · Windows · Linux · WebAssembly · iOS · Android</p></div>
-      <div class="mobile-actions"><a class="btn btn-primary" href="/docs/osprey-native/">Explore Osprey Native ↗</a><a class="text-link" href="https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/mobile">Issue Inbox source →</a></div>
+      <div class="mobile-actions"><a class="btn btn-primary" href="/docs/osprey-native/">Explore Osprey Native ↗</a><a class="text-link" href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile">Issue Inbox source →</a></div>
     </div>
     <p class="showcase-credits">Real footage: Talon Bank on web, Android and iPhone, Issue Inbox, Data Studio, Osprey Storage, Vigil, Metal scenes, Flock, Prism Synth, Casting and the Proof Workbench; the Windows shots are screen captures of the signal-flow editor, Storage and Casting in the WinUI host. The phones are Issue Inbox in the iPhone simulator and Android emulator. WebAssembly and mobile reject unsupported dynamic control effects. Music: “Raving Energy” by Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
   </div>
@@ -67,6 +67,17 @@ date: "git Last Modified"
 scoop install osprey</code></pre></div>
     </div>
     <p class="install-alt">The extension bundles the compiler, runtime and tools. Native builds also need clang (LLVM 15+). Or <a href="/playground/">try Osprey online ↗</a></p>
+  </div>
+</section>
+
+<section class="section pillars-section" id="products" aria-labelledby="products-title">
+  <div class="container">
+    <div class="section-heading"><p class="home-eyebrow">Built with Osprey</p><h2 id="products-title">Three products.<br><span class="muted-heading">Each with its own home.</span></h2><p>Each is written in Osprey and has its own website.</p></div>
+    <div class="pillars-grid">
+      <article><span class="feature-mark" aria-hidden="true">Apps</span><h3>Osprey Native</h3><p>One Osprey app, drawn with SwiftUI, WinUI and Android widgets, or in the browser. <a href="https://ospreynative.dev/">Osprey Native website ↗</a></p></article>
+      <article><span class="feature-mark" aria-hidden="true">Registry</span><h3>Osprey Packages</h3><p>The package registry, a full web app written in Osprey, and the package manager. Every package is pinned to its exact bytes and builds offline. <a href="https://packages.ospreylang.dev/">Osprey Packages website ↗</a></p></article>
+      <article><span class="feature-mark" aria-hidden="true">DAW</span><h3>Perception</h3><p>A music studio: synth voices, effects, mixing and song rendering, on <code>@osprey/synth</code>. <a href="https://perceptionsynth.studio/">Perception website ↗</a></p></article>
+    </div>
   </div>
 </section>
 

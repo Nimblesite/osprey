@@ -28,18 +28,6 @@ jobs:
       - uses: ./.github/actions/detect-ci-scope
         id: filter
 
-  # The WinUI host and its examples in a real window (plan 0037), and the GPUI host on each desktop
-  # system (plan 0037). ci.yml calls winui.yml and gpui.yml on every pull request; a manual run of
-  # this workflow also runs them, because a workflow not yet on main cannot be dispatched by itself.
-  winui:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    uses: ./.github/workflows/winui.yml
-    secrets: inherit
-
-  gpui:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    uses: ./.github/workflows/gpui.yml
-
   # The runtime archives and the release osprey.exe, built once. The smoke tests
   # and corpora, and the type disciplines, run beside each other on that build.
   windows-build:
@@ -55,6 +43,11 @@ jobs:
       # platform-independent, so running it on a second OS would only duplicate
       # ci.yml's required `ci` job. The gate lives there.
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@1.100.0
@@ -176,10 +169,9 @@ jobs:
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
 
-  # The split repositories' canaries on Windows [REPO-SPLIT-CANARY]: the main branches of
-  # Nimblesite/osprey-packages (the package frontend) and Nimblesite/perception (the synth journeys
-  # and the song renderer), each running its own `make canary` with this build's compiler, as Linux
-  # and macOS do. They take about seven minutes, so they run beside the corpora, not before them.
+  # The split repositories' app smoke canaries on Windows [REPO-SPLIT-CANARY], as Linux and macOS
+  # run them: two journeys each of Osprey Native's casting player, Perception Studio and the package
+  # manager's CLI, from each repository's main, with this build's compiler. They take about seven minutes, so they run beside the corpora, not before them.
   windows-canaries:
     name: Windows Canaries
     needs: [changes, windows-build]
@@ -189,6 +181,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: ./.github/actions/setup-windows-msys2
 
       - uses: actions/download-artifact@v8
@@ -203,7 +200,7 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: perception
-      - name: Both canaries
+      - name: App smoke canaries
         shell: msys2 {0}
         run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
 

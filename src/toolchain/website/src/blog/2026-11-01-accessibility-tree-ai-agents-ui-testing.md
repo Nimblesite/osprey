@@ -81,7 +81,7 @@ The second journey switches skins and checks that the controls are still offered
 
 ## The same tree reaches screen readers
 
-The tests read the tree from the envelope the app sends its host, so they read exactly what the host gets. The GPUI desktop host lays one invisible AccessKit element over the canvas for each entry, with its role, label and, for a slider, its value and range ([`access.rs`](https://github.com/Nimblesite/osprey/blob/main/src/toolchain/hosts/gpui/src/scene/access.rs)). A screen reader's click becomes a pointer press and release at the element's centre, and setting a slider lands at that value along it, so the app cannot tell a screen reader or an agent from a hand.
+The tests read the tree from the envelope the app sends its host, so they read exactly what the host gets. The GPUI desktop host lays one invisible AccessKit element over the canvas for each entry, with its role, label and, for a slider, its value and range ([`access.rs`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/gpui/src/scene/access.rs)). A screen reader's click becomes a pointer press and release at the element's centre, and setting a slider lands at that value along it, so the app cannot tell a screen reader or an agent from a hand.
 
 ## Why this suits AI agents
 
@@ -95,12 +95,10 @@ An agent operating this app does not need vision or coordinates. It reads a shor
 
 ## Try it
 
-From a checkout of [the repository](https://github.com/Nimblesite/osprey), after `make build`:
+From a checkout of [Osprey Native](https://github.com/Nimblesite/osprey-native), where the player lives, with `osprey` installed:
 
 ```bash
-./target/release/osprey src/osprey/examples/casting/test --run
+osprey src/osprey/examples/casting/test --run
 ```
 
-Then read the test, [`src/osprey/examples/casting/test/main.ospml`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/casting/test/main.ospml), and the [UI machines spec](https://github.com/Nimblesite/osprey/blob/main/docs/specs/platforms/UiMachines.md#accessibility-ui-machine-a11y).
-
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Then read the test, [`src/osprey/examples/casting/test/main.ospml`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/casting/test/main.ospml), and [Self-tests and goldens](https://ospreynative.dev/docs/self-tests-and-goldens/) on the Osprey Native website.

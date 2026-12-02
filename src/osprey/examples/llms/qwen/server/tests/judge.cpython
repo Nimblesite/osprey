@@ -1,0 +1,21 @@
+"""A direct call to the real Osprey Qwen server, apart from any agent: the judge the Pydantic AI lane
+and Osprey Native's Agent window lane both ask for a verdict."""
+import json
+
+
+def judge_local(payload, system, port, timeout):
+    """Direct real Osprey Qwen call with the model's nonthinking generation prefix."""
+    import httpx
+
+    prompt = (
+        f"<|im_start|>system\n{system}<|im_end|>\n"
+        f"<|im_start|>user\n{json.dumps(payload)}<|im_end|>\n"
+        "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    )
+    reply = httpx.post(f"http://127.0.0.1:{port}/api/generate", timeout=timeout, trust_env=False,
+                       json={"model": "qwen3.8:27b", "prompt": prompt, "raw": True, "stream": False,
+                             "options": {"temperature": 0, "num_predict": 512}})
+    reply.raise_for_status()
+    result = reply.json()
+    return {"text": result["response"], "finish_reason": result["done_reason"], "model": result["model"],
+            "input_tokens": result["prompt_eval_count"], "output_tokens": result["eval_count"]}

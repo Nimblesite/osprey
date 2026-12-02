@@ -6,7 +6,6 @@ import json
 import shlex
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,65 +20,6 @@ BASE_PATH = "/usr/bin:/bin"
 # name starts with a letter; private steps start with `_`.
 PANEL_ENTRY = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_-]*)\s*:", re.M)
 RULE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_-]*)[ \t]*:(?!=)", re.M)
-# Compile the actual host; doubles isolate string ownership from platform services.
-STORAGE_HOST_PROBE = r'''
-struct NativeNode: Decodable { let kind: String }
-final class DiskTree {
-    struct Guard { let apps: Set<String> }
-    static var current: DiskTree?
-    static func measure(_ root: String, guarding: Guard, progress: (Int64, Int64) -> Void) -> DiskTree? { nil }
-    func graft(_ tree: DiskTree, at: String) {}
-}
-enum PhotoLibrary { static func measure(_ done: @escaping () -> Void) { done() } }
-func canonical(_ path: String) -> String { path }
-func fullDiskAccess() -> Bool { false }
-@MainActor enum HostProbe {
-    static var mode = "valid"
-    static var live = Set<UnsafeRawPointer>()
-    static var releases = 0
-    static func output() -> UnsafePointer<CChar>? {
-        if mode == "nil" { return nil }
-        let value = mode == "valid" ? #"{"model":"state","ui":{"kind":"ready"},"commands":[]}"# : "{broken"
-        guard let pointer = strdup(value) else { fatalError("test allocation failed") }
-        live.insert(UnsafeRawPointer(pointer))
-        return UnsafePointer(pointer)
-    }
-}
-@MainActor func osprey_main() -> Int32 { 0 }
-@MainActor func osprey_storage_start(_ home: String, _ platform: String, _ full: Bool) -> UnsafePointer<CChar>? { HostProbe.output() }
-@MainActor func osprey_storage_dispatch(_ model: String, _ event: String) -> UnsafePointer<CChar>? { HostProbe.output() }
-@MainActor func osprey_release_string(_ pointer: UnsafePointer<CChar>?) {
-    guard let pointer else { preconditionFailure("released null output") }
-    precondition(HostProbe.live.remove(UnsafeRawPointer(pointer)) != nil, "released foreign or duplicate output")
-    HostProbe.releases += 1
-    free(UnsafeMutablePointer(mutating: pointer))
-}
-@main struct StorageOwnershipProbe {
-    @MainActor static func validOutputs() {
-        let store = StorageStore()
-        store.start()
-        precondition(store.ui?.kind == "ready" && store.failure == nil, "valid screen lost")
-        precondition(HostProbe.live.isEmpty && HostProbe.releases == 1, "StorageStore leaked successful output")
-        for index in 0..<100 { store.send(["index": index]) }
-        precondition(HostProbe.live.isEmpty && HostProbe.releases == 101, "StorageStore dispatch leaked output")
-    }
-    @MainActor static func failedOutputs() {
-        HostProbe.mode = "broken"
-        let invalid = StorageStore()
-        invalid.start()
-        precondition(invalid.failure != nil && HostProbe.live.isEmpty && HostProbe.releases == 102, "StorageStore leaked malformed output")
-        HostProbe.mode = "nil"
-        let absent = StorageStore()
-        absent.start()
-        precondition(absent.failure != nil && HostProbe.live.isEmpty && HostProbe.releases == 102, "StorageStore mishandled null output")
-    }
-    @MainActor static func main() {
-        validOutputs()
-        failedOutputs()
-        print("Storage host output ownership: PASS")
-    }
-}
-'''
 
 COUNTER_HOST_PROBE = r'''
 @_silgen_name("osp_arc_live_objects") func liveObjects() -> UInt64
@@ -115,14 +55,6 @@ def run_swift_probe(source, binary, *inputs):
                    check=True, timeout=60)
     subprocess.run([str(binary)], check=True, timeout=10)
 
-def storage_host_probe():
-    host = ROOT / "src/osprey/examples/macos/OspreyStorage/StorageStore.swift"
-    with tempfile.TemporaryDirectory(prefix="osprey-storage-ownership-") as scratch:
-        source = Path(scratch) / "probe.swift"
-        binary = Path(scratch) / "probe"
-        source.write_text("import Foundation\nimport Darwin\n" + STORAGE_HOST_PROBE)
-        run_swift_probe(source, binary, str(host))
-
 def counter_host_probe():
     host = ROOT / "src/osprey/examples/ios/OspreyCounter/OspreyCounterApp.swift"
     compiler = os.environ.get("OSPREY_BIN", str(ROOT / "target/release/osprey"))
@@ -149,36 +81,7 @@ def corpus_jobs(target, override=None):
         capture_output=True, text=True, check=False,
     )
 
-def swift_packaging_result(root):
-    host = root / "src/toolchain/hosts/swift"
-    host.mkdir(parents=True)
-    launcher = host / "run.sh"
-    shutil.copyfile(ROOT / "src/toolchain/hosts/swift/run.sh", launcher)
-    compiler = root / "src" / "toolchain" / "compiler"
-    compiler.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CAPTURE\"\n"
-                        "echo 'compile error sentinel' >&2\nexit 37\n")
-    compiler.chmod(0o755)
-    return subprocess.run(
-        ["bash", str(launcher), "--build"], timeout=10,
-        env=dict(os.environ, OSPREY_BIN=str(compiler),
-                 OSPREY_SWIFT_APP=str(root / "app with spaces"),
-                 CAPTURE=str(root / "arguments")), capture_output=True, text=True,
-    )
-
 class BuildFragments(unittest.TestCase):
-    def test_swift_packaging_skips_advice_and_preserves_compile_errors(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            result = swift_packaging_result(root)
-            host, app = root / "src/toolchain/hosts/swift", root / "app with spaces"
-            self.assertEqual(result.returncode, 37, result.stderr)
-            self.assertIn("compile error sentinel", result.stderr)
-            self.assertEqual((root / "arguments").read_text().splitlines(), [
-                str(app), "--compile", "--target=macos", "--memory=arc", "--quiet",
-                "--no-warnings", "-o", str(host / "build/app/libOspreyApp.a"),
-            ])
-            self.assertFalse((host / "build/app with spaces.app").exists())
-
     def test_task_panels_list_every_public_target_and_no_variable(self):
         # Tracked fragments only: a split repository's laid perception.mk is its own [REPO-SPLIT-CANARY].
         tracked = subprocess.run(["git", "ls-files", "scripts/make/*.mk"], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -320,9 +223,7 @@ class GradleSelection(unittest.TestCase):
             self.assertEqual(result.stdout.strip(), "Gradle 9.6.0")
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--storage-host"]:
-        storage_host_probe()
-    elif sys.argv[1:] == ["--counter-host"]:
+    if sys.argv[1:] == ["--counter-host"]:
         counter_host_probe()
     else:
         unittest.main()

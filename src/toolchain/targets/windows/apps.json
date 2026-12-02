@@ -3,26 +3,6 @@
   "publisherName": "Osprey",
   "version": "1.0.0.0",
   "apps": {
-    "flock": {
-      "source": "src/osprey/examples/gpui/flock",
-      "name": "Flock",
-      "description": "Herd the flock into the pen.",
-      "capabilities": [],
-      "files": [
-        "self-test.json"
-      ],
-      "arguments": []
-    },
-    "painting": {
-      "source": "src/osprey/examples/gpui/painting",
-      "name": "Painting",
-      "description": "Draw with the mouse, solid or dashed.",
-      "capabilities": [],
-      "files": [
-        "self-test.json"
-      ],
-      "arguments": []
-    },
     "signal-flow": {
       "source": "src/osprey/packages/signal_flow/app",
       "name": "Signal flow",
@@ -63,41 +43,6 @@
         "{app}\\play-wav.exe"
       ]
     },
-    "storage": {
-      "source": "src/osprey/examples/storage",
-      "name": "Storage",
-      "description": "See where your disk space goes, folder by folder.",
-      "capabilities": [
-        "broadFileSystemAccess"
-      ],
-      "files": [
-        "self-test.json"
-      ],
-      "arguments": [],
-      "fixture": "fixture.ps1"
-    },
-    "talon": {
-      "source": "src/osprey/examples/talon/app",
-      "name": "Talon Bank",
-      "description": "Open accounts, move money and audit the journal of a demo bank.",
-      "capabilities": [
-        "internetClient",
-        "privateNetworkClientServer"
-      ],
-      "loopback": true,
-      "files": [],
-      "arguments": []
-    },
-    "tally": {
-      "source": "src/osprey/examples/tally",
-      "name": "Tally",
-      "description": "Count things, name your tally and switch its colours.",
-      "capabilities": [],
-      "files": [
-        "self-test.json"
-      ],
-      "arguments": []
-    },
     "probe": {
       "source": "src/toolchain/hosts/gpui/probe",
       "name": "Probe",
@@ -106,44 +51,6 @@
       "files": [
         "self-test.json"
       ],
-      "arguments": []
-    },
-    "casting": {
-      "source": "src/osprey/examples/casting",
-      "name": "Casting",
-      "description": "Play an audio file on a TV, with a turning disc and a visualiser.",
-      "capabilities": [
-        "privateNetworkClientServer",
-        "internetClientServer"
-      ],
-      "files": [
-        "self-test.json",
-        "player.machine.json",
-        "skins"
-      ],
-      "helpers": [
-        {
-          "source": "windows/cast-browse.c",
-          "libraries": [
-            "dnsapi"
-          ]
-        }
-      ],
-      "arguments": [
-        "--machine",
-        "{app}\\player.machine.json",
-        "--browse",
-        "{app}\\cast-browse.exe"
-      ]
-    },
-    "agent": {
-      "source": "src/osprey/examples/agent",
-      "name": "Osprey Agent",
-      "description": "A coding agent that reads, edits and runs commands in the folder you give it.",
-      "sandboxed": false,
-      "selfTest": "self-test.ps1",
-      "capabilities": [],
-      "files": [],
       "arguments": []
     }
   }

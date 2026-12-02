@@ -1,7 +1,6 @@
-# The desktop apps on macOS, each in the GPUI host. Recipes run from the repo root through scripts/make/forward.mk;
+# The desktop apps on macOS. Recipes run from the repo root through scripts/make/forward.mk;
 # `make help` at the root lists these too. Windows: windows.
 # Each app's tests: src/toolchain/targets/macos/tests, and with no host at all, src/toolchain/targets/tests.
-# The Flock and painting measurements: src/toolchain/benchmarks.
 ROOT ?= ../../../..
 ifeq ($(wildcard scripts/make/forward.mk),)
 include $(ROOT)/scripts/make/forward.mk
@@ -9,50 +8,9 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: agent bank casting examples flock graphics painting qwen-server qwen-server-quick qwen-client signal-flow storage tally probe
+.PHONY: examples graphics qwen-server qwen-server-quick qwen-client signal-flow
 
-.PHONY: pocket-orchestra _pocket-orchestra-models
-## pocket-orchestra: Open Light Orchestra: this Mac plays audio, phones join by QR and WebSocket.
-pocket-orchestra: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/toolchain/hosts/swift/orchestra/build.sh
-	open "$(CURDIR)/target/orchestra/Light Orchestra.app"
-
-.PHONY: _pocket-orchestra-quick
-# _pocket-orchestra-quick: Build and open Light Orchestra with an existing compiler (OSPREY_BIN, default target/debug/osprey).
-_pocket-orchestra-quick:
-	bash src/toolchain/hosts/swift/orchestra/build.sh
-	open "$(CURDIR)/target/orchestra/Light Orchestra.app"
-
-# _pocket-orchestra-models: Generate the native audio models from typeDiagram; set TYPEDIAGRAM_DIST.
-_pocket-orchestra-models:
-	node scripts/make/osprey-schema.mjs "$(TYPEDIAGRAM_DIST)" src/toolchain/hosts/swift/orchestra/audio.td src/toolchain/hosts/swift/orchestra/AudioModels.swift orchestra
-
-## agent: Open Osprey Agent, the coding agent on @osprey/native, on the SwiftUI host. PROJECT names the
-##        folder it works in; the key comes from DEEPSEEKKEY in the repository's .env.
-PROJECT ?= $(CURDIR)
-agent:
-	$(MAKE) -C $(ROOT) build _runtime_macos
-	bash $(ROOT)/src/osprey/examples/agent/run.sh "$(PROJECT)"
-
-## bank: Open Talon Bank, the same Osprey Native app as the web, Android and iPhone, in a SwiftUI window.
-##       Start its API first (`make -C src/toolchain/targets/web bank`).
-bank:
-	OSPREY_SWIFT_APP=$(BANK_APP) bash src/toolchain/hosts/swift/view.sh
-
-## tally: Open Tally, the counter whose whole interface crosses the bridge as shared memory, in a
-##        SwiftUI window. Its look is decided in Osprey; the host holds no style. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _tally-swift
-
-## casting: Open the casting player: pick a file or stream and cast it to a TV
-##          found on the network, with the HLS visualiser. [CAST-DESIGN-NATIVE]
-casting: _runtime_macos _runtime
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/casting/run.sh
-
-## examples: Build the Mac runtime, the compiler and every macOS example: the storage app and the
-##           three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
+## examples: Build the Mac runtime, the compiler and the three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
 ##           Mac with Xcode. [IOS-TARGET-MACOS]
 examples: _macos-examples
 
@@ -62,16 +20,6 @@ examples: _macos-examples
 ##           the scene; GFX_WARN overrides the C warning set. See src/osprey/examples/graphics/README.md.
 graphics:
 	$(MAKE) _graphics
-
-## flock: Open Flock, the boids herding game. [GPUI-HOST-SCENE]
-flock: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/flock/run.sh
-
-## painting: Open the Osprey port of GPUI's painting example.
-painting: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/gpui/painting/run.sh
 
 ## qwen-server: Rebuild the compiler and the runtime, then serve Qwen3.8-27B from the real weights on Metal at
 ##       http://127.0.0.1:11435 (QWEN_PORT), answering the Ollama and OpenAI routes; Ctrl-C stops it. The
@@ -96,16 +44,5 @@ qwen-client:
 signal-flow: _runtime_macos
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/packages/signal_flow/app/run.sh
-
-## storage: Rebuild the compiler, the Mac runtime and the Osprey Storage app,
-##          then open it: where your disk space goes, folder by folder.
-storage: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh
-
-## probe: Open the GPUI host's probe application (counter, note, load).
-probe: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/toolchain/hosts/gpui/run.sh
 
 endif

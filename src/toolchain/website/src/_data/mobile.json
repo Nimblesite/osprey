@@ -34,23 +34,5 @@
       "caption": "Pixel 7 emulator · description, labels, priority, and notes",
       "alt": "Android Issue Inbox detail screen with GitHub issue labels, a Normal or High priority choice, a local note field, and the issue description."
     }
-  ],
-  "casting": [
-    {
-      "src": "/assets/images/native/ios-casting.png",
-      "width": 1206,
-      "height": 2622,
-      "platform": "iOS · Casting",
-      "caption": "iPhone simulator · launch, document-picker cancellation and restart verified",
-      "alt": "iOS · Casting player showing the Sherbet skin, playback controls and native file selection"
-    },
-    {
-      "src": "/assets/images/native/android-casting.png",
-      "width": 1080,
-      "height": 2400,
-      "platform": "Android · Casting",
-      "caption": "Emulator · MP3 import and scene-title update verified",
-      "alt": "Android · Casting player showing the Sherbet skin, playback controls and native file selection"
-    }
   ]
 }

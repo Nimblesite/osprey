@@ -4,8 +4,8 @@
 
 | Question | Answer |
 |---|---|
-| Split now? | **Yes, two of the three: done.** |
-| How many now? | **2: the Package manager ([Nimblesite/osprey-packages](https://nimblesite.github.io/osprey-packages/)) and Perception ([Nimblesite/perception](https://nimblesite.github.io/perception/)).** Both are public. Osprey Native stays until the conditions in [REPO-SPLIT-NATIVE-GATE] are met. |
+| Split now? | **Yes, all three: done.** |
+| How many now? | **3: the Package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)).** All are public. Native split before its gate ([REPO-SPLIT-NATIVE-GATE]) by the owner's decision. |
 | Submodules? | **No.** Only CI tests read the split repos: `make downstream` clones each one's `main` and lays its files over this checkout at their original, gitignored paths ([REPO-SPLIT-MAIN]). Nothing else here depends on them. |
 
 ### Goals [REPO-SPLIT-GOALS]
@@ -22,7 +22,7 @@ Measured with `git ls-files | xargs cat | wc -l`, the moved code is: Perception 
 - **They deploy on their own.** The manager ships to Supabase and GCP. Perception ships as a VST3, a DAW and device images. Neither release has to wait for the compiler's release.
 - **Less CI spend.** Today every ospreylang PR runs `build-registry-hosted` plus `test-registry-gc/arc/hosted`, and the full DAW suites on every platform. After the split, ospreylang runs only the canaries ([REPO-SPLIT-CANARY]).
 
-### Why Native waits [REPO-SPLIT-NATIVE-GATE]
+### Native's gate, overridden [REPO-SPLIT-NATIVE-GATE]
 
 Native is small (about 11k lines), so splitting it now would barely cut the repo's size or CI time. Its tests would still run here, because every app example uses it. Native is also not a leaf. **19 example apps** load `../../packages/native/...` through `source_roots`, and **15 files** in `src/toolchain/crates` and `src/toolchain/hosts` (GPUI, WinUI, Swift, Android, FerroUI) depend on it. Splitting it now would turn every app example and host into a cross-repo change. Native splits when all three of these hold:
 
@@ -30,7 +30,7 @@ Native is small (about 11k lines), so splitting it now would barely cut the repo
 2. The compiler-side Native code is generated from `src/toolchain/schemas/native.td` and is the only interface the hosts link against.
 3. The Perception split has run for 4 weeks without a cross-repo red build on `main`.
 
-Until then, ospreylang CI covers Native. Native's rule that it must pass the Perception canary is met by ospreylang running that canary.
+The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The release's `build` job needs `@osprey/native` too, because the VSIX's `workbench.wasm` is built from its sources. It never reads Native's `main`: `scripts/ci/native-source.sh` lays the package from a pinned commit, checked against the SHA-256 of its source archive, and the release gate requires that step.
 
 ### Why CI tests clone main, not submodules [REPO-SPLIT-MAIN]
 
@@ -46,17 +46,17 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 | Repo | Moved in | Make targets | Website |
 |---|---|---|---|
-| `Nimblesite/osprey-packages` | `src/osprey/packages/manager/`, `src/toolchain/schemas/package-registry.td`, `src/toolchain/hosts/web/src/registry-{form,catalog}.mjs`, `scripts/ci/ci-registry-contract-tests.mjs`, the registry scripts in `scripts/packages/` | `scripts/make/osprey-packages.mk` | <https://nimblesite.github.io/osprey-packages/> (the registry site, `registry-pages`) |
-| `Nimblesite/perception` | `src/osprey/examples/daw/`, `src/toolchain/hosts/synth_vst/` (FerroUI stays here: `src/osprey/packages/ferroui/` is an Osprey Native package and the preferred renderer), `scripts/make/daw-{profile,video}.sh`, `scripts/make/daw-playback-rate.mjs`, `src/toolchain/targets/macos/tests/prism-icon.sh` | `scripts/make/perception.mk` | <https://nimblesite.github.io/perception/> (`daw/website`) |
-| `Nimblesite/osprey-native` *(later)* | `src/osprey/packages/native/`, `src/toolchain/osprey-native-website/`, `src/toolchain/schemas/native.td`, the Native hosts | | `osprey-native-website` |
+| `Nimblesite/osprey-packages` | `src/osprey/packages/manager/`, `src/toolchain/schemas/package-registry.td`, `src/toolchain/hosts/web/src/registry-{form,catalog}.mjs`, `scripts/ci/ci-registry-contract-tests.mjs`, the registry scripts in `scripts/packages/` | `scripts/make/osprey-packages.mk` | <https://packages.ospreylang.dev/> (the registry site, `registry-pages`) |
+| `Nimblesite/perception` | `src/osprey/examples/daw/`, `src/toolchain/hosts/synth_vst/` (FerroUI, an Osprey Native package and the preferred renderer, moved to `Nimblesite/osprey-native`), `scripts/make/daw-{profile,video}.sh`, `scripts/make/daw-playback-rate.mjs`, `src/toolchain/targets/macos/tests/prism-icon.sh` | `scripts/make/perception.mk` | <https://perceptionsynth.studio/> (`daw/website`) |
+| `Nimblesite/osprey-native` | `src/osprey/packages/{native,ferroui}/`, `src/toolchain/osprey-native-website/`, `src/toolchain/hosts/{gpui,winui,swift,android,web}/` | `scripts/make/osprey-native.mk` | <https://ospreynative.dev/> (`osprey-native-website`) |
 
-`@osprey/synth` and `@osprey/signal_flow` stay here as standard packages, because synth must never depend on Perception ([DAW]). The package manager is osprey-packages' to ship: neither the releases nor the VSIX carry `osprey-pkg`, `osprey-registry` or the package workspace. The extension reads them from `osprey.packages.frontendPath`, `osprey.packages.appPath` and `osprey.packages.localRegistry.serverPath`. The package hashing test, the local registry stager and `registry-serve` moved to osprey-packages. `daw-clicks.swift` and `sample-attribution.py` moved to Perception.
+`@osprey/signal_flow` stays here as a standard package; `@osprey/synth` moved to Perception (`src/synth`, c20ce2c9e). The package manager is osprey-packages' to ship: neither the releases nor the VSIX carry `osprey-pkg`, `osprey-registry` or the package workspace. The extension reads them from `osprey.packages.frontendPath`, `osprey.packages.appPath` and `osprey.packages.localRegistry.serverPath`. The package hashing test, the local registry stager and `registry-serve` moved to osprey-packages. `daw-clicks.swift` and `sample-attribution.py` moved to Perception.
 
 **Moved, verified** against pre-split `main` (edea7658c): osprey-packages holds all 377 files its `paths` own, and Perception all 186 (now 188 with the two tools). None is still tracked here. The only content changes are the split's own edits: the registry contract test, Perception's Pages path prefix and each repo's new make file.
 
 ### Light Orchestra becomes Perception Studio's controller [REPO-SPLIT-ORCHESTRA]
 
-`@osprey/synth` moved to Perception (`src/synth`), so Light Orchestra (`src/osprey/examples/pocket_orchestra`, its Swift host `src/toolchain/hosts/swift/orchestra` and its macOS tests) moves there too. Light Orchestra stops being a separate app. Its phone controller becomes a controller for Perception Studio, and Studio takes over its capabilities: QR invites, authenticated WebSocket sessions, multitouch ribbons, per-controller instruments and effects, and silencing every note. Until it moves, nothing in ospreylang changes Light Orchestra. When it moves, ospreylang deletes the app's files, its Makefile targets, its `test-apple` matrix row and the orchestra assertions in `ci-scope.test.mjs`, `preflight.test.mjs` and `package-consumers.test.mjs`.
+`@osprey/synth` moved to Perception (`src/synth`), so Light Orchestra moved there too: its kernel, session, controller, macOS host and journeys are Perception's `src/orchestra`, and ospreylang holds none of it. Light Orchestra stops being a separate app. Its phone controller becomes a controller for Perception Studio, and Studio takes over its capabilities: QR invites, authenticated WebSocket sessions, multitouch ribbons, per-controller instruments and effects, and silencing every note.
 
 ## Canary tests ospreylang keeps [REPO-SPLIT-CANARY]
 
@@ -91,7 +91,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Create `Nimblesite/perception` (private) with filter-repo history, its own CI, Git LFS (135 objects) and its website on GitHub Pages
 - [x] Add a `make canary` target to perception
 - [x] In ospreylang, delete the moved files, add `make downstream` (each repo's `main`) and `make canary`, delete the registry jobs, and run the canaries on Linux, macOS and Windows
-- [x] Point the docs here at the product websites; the specs and designs stay here
+- [x] Point the docs here at the product websites; each split repo keeps its own specs and plans, which the docs here link to
 - [x] Both split repos build, test and gate coverage keyless: Perception reads no private repository
 - [x] Make both repos public
 - [x] Nothing but CI tests depends on the split repos: releases and the VSIX ship no package manager, and the website links instead of copying
@@ -99,5 +99,13 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [ ] Bump each split repo's `osprey-version` to the first release without the moved files, so its workspace stops carrying ospreylang's old copies; Perception then names `Nimblesite/osprey-packages` in `requires` again for `bytes.osp` and `sha256.osp`, read keyless now that it is public
 - [x] Give each split repo the three CI phases, with its own `coverage-thresholds.json` and coverage gate (osprey-packages 91.1%, Perception 85.4%, merged by `scripts/coverage.mjs` over the repo's own files)
 - [x] Run `_check_programs` over each split repo's programs in its own CI (the Build job narrows the index to the repo's `paths`)
-- [ ] Move Light Orchestra to Perception, make its phone controller a Perception Studio controller with Studio holding its capabilities, then delete it here ([REPO-SPLIT-ORCHESTRA])
-- [ ] Check each Native gate condition ([REPO-SPLIT-NATIVE-GATE]), then repeat these steps for `Nimblesite/osprey-native`, whose canary also runs `perception`'s `make canary`
+- [x] Move Light Orchestra to Perception (`src/orchestra`) and delete it here ([REPO-SPLIT-ORCHESTRA])
+- [ ] Make its phone controller a Perception Studio controller, with Studio holding its capabilities
+- [x] Split `Nimblesite/osprey-native` (gate overridden, [REPO-SPLIT-NATIVE-GATE]): its own CI phases, 98.1% coverage gate and Pages site; CI jobs here lay it
+- [x] Move Native's specs (0046 GPUI, 0047 hosts, 0048 WinUI, 0053 shared views, UI machines) and plan 0037 and its messaging brief to osprey-native at the same paths; every link here points there
+- [x] Move everything GPUI to osprey-native: the Flock and painting examples, `gpui.yml`, the `_gpui-*` recipes and their make targets leave ospreylang; the UI-machine suites and Storage run host-free in ci.yml's `Tests: UI suites`
+- [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
+- [x] Strip Osprey Native's app journeys from ospreylang CI: only a handful run on Linux, macOS and Windows (the canaries and UI suites, macOS Tally and the Workbench, WinUI Storage and Tally); the Android host job leaves
+- [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
+- [ ] Merge `native-split` (PR #454) on green CI
+- [ ] Make every example and the workbench depend on a released `@osprey/native`, replacing the release's pinned source

@@ -22,7 +22,7 @@ tapAt (label, fraction) =
     pointer (p.pointX, p.pointY, false)
 ```
 
-`make _ui-test` runs the suites built on it: `src/osprey/packages/uitest/tests`, `src/osprey/examples/casting/test` and `src/osprey/packages/signal_flow/tests`. To drive the same app through a real host, with or without a window, write its `self-test.json` ([UI-MACHINE-SELF-TEST]).
+`make _ui-test` runs the suites built on it: `src/osprey/packages/uitest/tests` and `src/osprey/packages/signal_flow/tests`; Osprey Native runs the [casting player's tests](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting/test). To drive the same app through a real host, with or without a window, write its `self-test.json` ([UI-MACHINE-SELF-TEST]).
 
 ## Origin and license
 

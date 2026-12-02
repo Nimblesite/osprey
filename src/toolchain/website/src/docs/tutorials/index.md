@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "Osprey video tutorials"
-description: Video tutorials that teach Osprey through real code - effects for I/O, Python-flavor type inference, GPUI apps, Swift interop, UI testing by label and profiling.
+description: Video tutorials that teach Osprey through real code - effects for I/O, Python-flavor type inference, UI testing by label and profiling.
 permalink: /docs/tutorials/
 tags: [tutorials, video]
 ---
@@ -27,4 +27,4 @@ The series follows the [Lean oracle relationship](/docs/proofs/#lean-as-an-oracl
 
 ## More to read
 
-The [documentation home](/docs/) lists the written guides, including [web apps](/docs/web-apps/), [iOS and Android apps](/docs/mobile-apps/) and [algebraic effects](/docs/effects/).
+The [documentation home](/docs/) lists the written guides, including [algebraic effects](/docs/effects/). Mac, iPhone, web and Android app guides and their films are on the [Osprey Native website](https://ospreynative.dev/).

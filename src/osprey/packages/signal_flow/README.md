@@ -1,6 +1,6 @@
 # @osprey/signal-flow
 
-A signal-flow graph editor whose whole interface is data ([UI-MACHINE-FLOW](../../../../docs/specs/platforms/UiMachines.md)). [signal_flow.machine.json](signal_flow.machine.json) holds the inputs, the `commands` and `menu` layers, a native fallback view and four canvas skins. `ui::Machines` and `ui::Templates` in [@osprey/native](../native/README.md) play it on any host. The only code is the adapter, [src/flow.ospml](src/flow.ospml). It evaluates the signal path and keeps the undo history.
+A signal-flow graph editor whose whole interface is data ([UI-MACHINE-FLOW](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/platforms/UiMachines.md)). [signal_flow.machine.json](signal_flow.machine.json) holds the inputs, the `commands` and `menu` layers, a native fallback view and four canvas skins. `ui::Machines` and `ui::Templates` in [@osprey/native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) play it on any host. The only code is the adapter, [src/flow.ospml](src/flow.ospml). It evaluates the signal path and keeps the undo history.
 
 | Skin | Design | Nodes: control, source, process, output, monitor |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # @osprey/vscode
 
-An Osprey SDK for hosting [Osprey Native](../native/README.md) applications inside an existing VS Code extension. Application state, typed component trees, signals, bindings and capability decisions stay in Osprey. The VS Code adapter draws the shared rows each frame leases, returns typed events that name a control by its number, and executes authorized host operations. The session never leaves the application.
+An Osprey SDK for hosting [Osprey Native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) applications inside an existing VS Code extension. Application state, typed component trees, signals, bindings and capability decisions stay in Osprey. The VS Code adapter draws the shared rows each frame leases, returns typed events that name a control by its number, and executes authorized host operations. The session never leaves the application.
 
 ## Capabilities [VSCODE-SDK-CAPABILITIES]
 
@@ -17,7 +17,7 @@ target/release/osprey src/osprey/packages/vscode/tests --run --quiet
 python3 scripts/packages/package_coverage.py --collect --package vscode
 ```
 
-Expect five passing cases and 100% own-source line coverage. [Tests](tests/main.ospml) cover resource scopes, subprocess input and bounds, and invalid requests. [The package-manager application](../manager/web/editor/) is the first consumer. `OSPREY_TEST_GREP='package workspace|compiled SDK renderer E2E' npm test --prefix src/toolchain/vscode-extension` exercises its actual VS Code/WASM host.
+Expect five passing cases and 100% own-source line coverage. [Tests](tests/main.ospml) cover resource scopes, subprocess input and bounds, and invalid requests. [The package-manager application](https://github.com/Nimblesite/osprey-packages/tree/main/src/manager/web/editor) is the first consumer. `OSPREY_TEST_GREP='package workspace|compiled SDK renderer E2E' npm test --prefix src/toolchain/vscode-extension` exercises its actual VS Code/WASM host.
 
 ## Origin and license
 

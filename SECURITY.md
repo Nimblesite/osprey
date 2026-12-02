@@ -12,12 +12,12 @@ acknowledgement, with credit to the reporter unless they ask otherwise.
 
 - The Osprey compiler and runtime, including the HTTP, process and file
   builtins.
-- The package system, which every release ships ([osprey-packages](https://nimblesite.github.io/osprey-packages/),
+- The package system, which every release ships ([osprey-packages](https://packages.ospreylang.dev/),
   laid at `src/osprey/packages/manager/` by `make downstream`): the folder-registry server, the
   package frontend (`fetch`, `lock`, `verify`, `build`), the manifest and lock
   parsers and the resolver. Its threat model and the gates a report can test
   against are in
-  [spec 0029](https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/0029-PackageManagement.md), sections
+  [spec 0029](https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/PackageManagement.md), sections
   `[PACKAGE-THREATS]` and `[PACKAGE-HARDENING]`.
 - The VS Code extension and the website build.
 

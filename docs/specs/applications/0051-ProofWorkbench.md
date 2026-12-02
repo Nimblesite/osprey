@@ -1,7 +1,7 @@
 # Proof Workbench
 
 
-**Status:** rewritten for `.lean`; the application at `src/osprey/workbench/` still carries the deleted formats and is brought into line by [plan 0041](../../plans/0041-dependent-types-and-mathlib.md#proof-workbench-and-lessons-workbench-aim). Learn mode: [spec 0052](0052-WorkbenchLessons.md). The workbench depends on the proof kernel and tooling of [spec 0049](../language/0049-DependentTypesAndProofs.md) for its verdicts and on [`@osprey/native`](../../../src/osprey/packages/native/README.md) for everything it draws; it adds nothing to either that another editor could not use.
+**Status:** rewritten for `.lean`; the application at `src/osprey/workbench/` still carries the deleted formats and is brought into line by [plan 0041](../../plans/0041-dependent-types-and-mathlib.md#proof-workbench-and-lessons-workbench-aim). Learn mode: [spec 0052](0052-WorkbenchLessons.md). The workbench depends on the proof kernel and tooling of [spec 0049](../language/0049-DependentTypesAndProofs.md) for its verdicts and on [`@osprey/native`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) for everything it draws; it adds nothing to either that another editor could not use.
 
 ## Aim [WORKBENCH-AIM]
 
@@ -122,7 +122,7 @@ The reading view lays the file out as a page: each declaration's statement as di
 | --- | --- |
 | VS Code | [`@osprey/vscode`](../../../src/osprey/packages/vscode/README.md): the application compiled to a live WebAssembly module whose rows the webview leases and draws; the `Lean` capability runs the pinned toolchain the extension finds or installs |
 | Browser | the same renderer as a standalone page, on the browser host extracted from the webview host (not started yet); the `Lean` capability is a local service or Unavailable |
-| macOS and iPadOS | the SwiftUI host under [`src/toolchain/hosts/swift`](../../../src/toolchain/hosts/swift/README.md), `--target=macos`, `ios`, `ios-sim`; the toolchain bundled with the macOS app, Unavailable on iPadOS until stage 2 |
+| macOS and iPadOS | the SwiftUI host under [`src/toolchain/hosts/swift`](https://github.com/Nimblesite/osprey-native/blob/main/src/toolchain/hosts/swift/README.md), `--target=macos`, `ios`, `ios-sim`; the toolchain bundled with the macOS app, Unavailable on iPadOS until stage 2 |
 
 One application, three hosts, proved by the same fixture-driven `update` tests; a host adds adapters and a renderer, never a decision.
 

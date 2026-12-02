@@ -19,7 +19,7 @@ The browser and native app share the Osprey application built on `@osprey/native
 | `src/verdict.ospml` | Elaborating steps and asking the shared kernel for a verdict |
 | `src/imported.ospml`, `src/workspace.ospml` | Checking bundled and imported proof exports; the library pane |
 | `src/shelf.ospml`, `src/learnview.ospml` | Lesson catalogue and guided exercises |
-| `src/app.ospml`, `src/main.ospml` | The store, `update`, regions and host entry points over [`@osprey/native`](../packages/native/README.md) |
+| `src/app.ospml`, `src/main.ospml` | The store, `update`, regions and host entry points over [`@osprey/native`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md) |
 | `tests/` | Fixture-driven suite |
 
 ## Running

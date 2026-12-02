@@ -8,7 +8,7 @@ eleventyComputed:
 tags: [tutorials, video, chromecast, macos, casting]
 ---
 
-Learn how Osprey handles input and output with algebraic effects. Every byte the [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) package sends or receives goes through one effect, `Wire`. The app answers it with a real handler, and the tests answer it with a fake TV. The worked example is the [casting player](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/casting), which plays an MP3 from a Mac on a Chromecast or Google TV.
+Learn how Osprey handles input and output with algebraic effects. Every byte the [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) package sends or receives goes through one effect, `Wire`. The app answers it with a real handler, and the tests answer it with a fake TV. The worked example is the [casting player](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting), which plays an MP3 from a Mac on a Chromecast or Google TV.
 
 {% videoPlayer video %}
 
@@ -22,9 +22,10 @@ Learn how Osprey handles input and output with algebraic effects. Every byte the
 
 ## Try it
 
+From a checkout of [Osprey Native](https://github.com/Nimblesite/osprey-native), where the player lives:
+
 ```sh
 osprey src/osprey/examples/casting/test --run          # no TV needed
-make -C src/toolchain/targets/macos casting            # open the player
 ```
 
 The longer write-up, with the player's limits, is [How to Chromecast from a Mac to a TV](/blog/2026-11-01-chromecast-from-mac-to-tv/). Osprey is actively evolving.

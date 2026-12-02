@@ -25,42 +25,38 @@ Osprey is uncompromising: safe, elegant and fast, with no trade between them. It
 ## Tutorials
 
 - **[Video tutorials](/docs/tutorials/)** — real apps on film, with the commands to run them.
-- **[Osprey and Swift interop on the Mac and iPhone](/docs/tutorials/swift-interop/)** — Storage calls Swift through a generated C interface.
+- **[Effects for I/O: a Chromecast sender you can test with no TV](/docs/tutorials/chromecast-from-mac/)** — one effect carries every byte; tests answer it with a fake TV.
 
 ## Proofs and mathematics
 
-Osprey checks proofs with its own kernel and uses [Lean as an oracle](/docs/proofs/#lean-as-an-oracle) while it is built.
+Osprey checks proofs with its own kernel, and [compares its answers with Lean](/docs/proofs/#lean-as-an-oracle) while the kernel matures.
 
 - **[Proof films](/docs/proofs/)** — twelve short films on six topics, one cut for programmers and one for mathematicians.
 - **[Proof Workbench](/docs/proof-workbench/)** — write an argument and watch its hypotheses and goals.
 - **[Mathlib port progress](/docs/mathlib-port/)** — which imports check today, and the commands to recheck them.
 
+{{ capture("/assets/images/guides/mathlib-check.png", "Osprey's kernel checking a Mathlib result in the Proof Workbench, with the outcome beside it", "Osprey's own kernel checks a real Mathlib result.", 1920, 1080) }}
+
 ## Build applications
 
-- **[Perception](/docs/perception/)** — a DAW written in Osprey, documented on [its own website](https://nimblesite.github.io/perception/).
-- **[Osprey Native](/docs/osprey-native/)** — the app framework: one store, signals and typed screens, drawn by SwiftUI, VS Code or GPU hosts.
-- **[Build a Mac and iPhone app](/docs/mac-and-iphone-apps/)** — Storage, with its logic in Osprey and its screens in SwiftUI.
-- **[Build an iOS and Android app](/docs/mobile-apps/)** — native commands for SQLite, GitHub and reactive controls.
-- **[Build a web app](/docs/web-apps/)** — Talon Bank: one Osprey Native app compiled to WebAssembly, the same source on Android and iOS.
 - **[WebAssembly studio](/wasm/)** — the Default and ML flavors side by side in the browser.
 - **[Examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/)** — native, HTTP, WebSocket, terminal, graphics and WebAssembly programs.
 - **[Document your modules](/docs/documentation/)** — HTML API references, Markdown guides and tested examples.
 
-{{ capture("/assets/images/native/prism-mix-bus.webp", "Prism Mix page on macOS: tracks routed to group buses, a kick-keyed compressor, the Space reverb and Master", "Prism, the DAW written in Osprey, on its Mix page.", 1400, 914) }}
-
 ## Test and investigate
 
-- **[Hunt for bugs](/docs/hunt/)** — KLEE explores symbolic inputs; replay each finding on a native build.
+- **[Hunt for bugs](/docs/hunt/)** — find inputs that crash your program, then replay each one.
 
-## Packages
+## Built with Osprey
 
-- **[Osprey Packages](/docs/package-manager/)** — locked, verified source packages, documented on [their own website](https://nimblesite.github.io/osprey-packages/).
-- **[Package specification](https://github.com/Nimblesite/osprey-packages/blob/main/docs/specs/ecosystem/0029-PackageManagement.md)** — registry, manifests, resolution, locks, REST API and commands.
+- **[Osprey Native](/docs/osprey-native/)** — one Osprey app, drawn with each platform's own controls.
+- **[Osprey Packages](/docs/package-manager/)** — the package registry and package manager.
+- **[Perception](/docs/perception/)** — a music studio written in Osprey.
 
 ## Language
 
-- **[Language specification](/spec/)** — the language as designed; feature status says what is built.
-- **[GPU computation](/spec/0034-gpucomputation/)** — typed buffers and pure kernels on Metal, OpenCL or the CPU, picked by `OSPREY_GPU`.
+- **[Language specification](/spec/)** — the language as designed.
+- **[GPU computation](/spec/0034-gpucomputation/)** — run kernels on the GPU (Metal or OpenCL) or the CPU.
 - **[Feature status](/status/)** — what works today, its limits, and what is planned.
 
 Osprey has four **syntax flavors** with one compiler, type system and effect system: Default (`.osp`, braces), ML (`.ospml`, indentation), [Python](/docs/python/flavor/) (`.py` marked `# osprey: flavor=python`) and [TypeScript](/docs/typescript/flavor/) (`.ts` files a project lists). Python and TypeScript files compile as Osprey, not CPython or JavaScript.
