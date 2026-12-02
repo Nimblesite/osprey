@@ -511,8 +511,9 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
   return switch (widget) {
     Stateless(typeName: final tn, build: final b) => _wrapChild(widget, tn, layoutWidget(b(ctx), ctx, constraints)),
     Builder(builder: final b) => _wrapChild(widget, 'Builder', layoutWidget(b(ctx), ctx, constraints)),
-    Text(data: final d, style: final s) => _layoutText(widget, d, s, constraints),
+    Text(data: final d, style: final s, textDirection: _) => _layoutText(widget, d, s, constraints),
     Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),
+    FadeTransition(opacity: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
     Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),
     Align(alignment: _, child: final ch) => _layoutCenter(widget, 'Align', ch, ctx, constraints),
     Padding(padding: final p, child: final ch) => _layoutPadding(widget, p, ch, ctx, constraints),
@@ -525,14 +526,21 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     ),
     ConstrainedBox(constraints: final c, child: final ch) => _wrapChild(widget, 'ConstrainedBox', _layoutOptional(ch, ctx, c)),
     Expanded(flex: _, child: final ch) => _wrapChild(widget, 'Expanded', layoutWidget(ch, ctx, constraints)),
-    Container(color: final c, padding: final p, margin: _, width: final w, height: final h, decoration: final d, alignment: _, child: final ch) =>
+    Container(color: final c, padding: final p, margin: _, width: final w, height: final h, decoration: final d, alignment: _, constraints: _, child: final ch) =>
       _layoutContainer(widget, 'Container', c, p, w, h, d, ch, ctx, constraints),
     DecoratedBox(decoration: final d, child: final ch) => _layoutContainer(widget, _kindDecoratedBox, d.color, null, null, null, d, ch, ctx, constraints),
     Directionality(textDirection: _, child: final ch) => _wrapChild(widget, 'Directionality', layoutWidget(ch, ctx, constraints)),
     SafeArea(child: final ch) => _wrapChild(widget, 'SafeArea', layoutWidget(ch, ctx, constraints)),
     SingleChildScrollView(child: final ch) => _wrapChild(widget, 'SingleChildScrollView', _layoutOptional(ch, ctx, constraints)),
-    Column(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Column', cs, true, ctx, constraints),
-    Row(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, children: final cs) => _layoutFlex(widget, 'Row', cs, false, ctx, constraints),
+    Column(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, textDirection: _, spacing: _, children: final cs) => _layoutFlex(widget, 'Column', cs, true, ctx, constraints),
+    Row(mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, textDirection: _, spacing: _, children: final cs) => _layoutFlex(widget, 'Row', cs, false, ctx, constraints),
+    Flex(direction: final dir, mainAxisAlignment: _, mainAxisSize: _, crossAxisAlignment: _, textDirection: _, clipBehavior: _, spacing: _, children: final cs) =>
+      _layoutFlex(widget, 'Flex', cs, dir == Axis.vertical, ctx, constraints),
+    Flexible(flex: _, fit: _, child: final ch) => _wrapChild(widget, 'Flexible', layoutWidget(ch, ctx, constraints)),
+    Stack(alignment: _, textDirection: _, fit: _, clipBehavior: _, children: final cs) => _layoutFlex(widget, 'Stack', cs, true, ctx, constraints),
+    Positioned(left: _, top: _, right: _, bottom: _, width: _, height: _, child: final ch) => _wrapChild(widget, 'Positioned', layoutWidget(ch, ctx, constraints)),
+    ColoredBox(color: final c, child: final ch) => _layoutContainer(widget, 'ColoredBox', switch (c) { Color(value: final v) => v }, null, null, null, null, ch, ctx, constraints),
+    GestureDetector(onTap: _, child: final ch) => _wrapChild(widget, 'GestureDetector', _layoutOptional(ch, ctx, constraints)),
     ListView(children: final cs) => _layoutFlex(widget, 'ListView', cs, true, ctx, constraints),
     Card(color: final c, shadowColor: final sc, surfaceTintColor: final st, elevation: final e, shape: final sh, margin: final m, clipBehavior: final cb, variant: final v, child: final ch) =>
       _layoutCard(widget, c, sc, st, e, sh, m, cb, v, ch, ctx, constraints),
@@ -657,8 +665,33 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       size: constrainSize(constraints, Size(width: 96.0, height: 48.0)),
       children: [_layoutOptional(ic, ctx, BoxConstraints.loose(Size(width: 48.0, height: 48.0)))],
     ),
-    TabBar(tabs: final ts, currentIndex: _, onTap: _) => _layoutFlex(widget, 'TabBar', ts, false, ctx, constraints),
-    AppBar(title: final t, backgroundColor: final bg, actions: _, bottom: _) => RenderNode(
+    TabBar(tabs: final ts, currentIndex: _, onTap: _, controller: _) => _layoutFlex(widget, 'TabBar', ts, false, ctx, constraints),
+    AppBar(
+      key: _,
+      leading: _,
+      automaticallyImplyLeading: _,
+      title: final t,
+      actions: _,
+      flexibleSpace: _,
+      bottom: _,
+      elevation: _,
+      shadowColor: _,
+      shape: _,
+      backgroundColor: final bg,
+      iconTheme: _,
+      actionsIconTheme: _,
+      primary: _,
+      centerTitle: _,
+      excludeHeaderSemantics: _,
+      titleSpacing: _,
+      toolbarOpacity: _,
+      bottomOpacity: _,
+      toolbarHeight: _,
+      leadingWidth: _,
+      toolbarTextStyle: _,
+      titleTextStyle: _,
+      systemOverlayStyle: _,
+    ) => RenderNode(
       widget: widget,
       kind: 'AppBar',
       size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
@@ -689,7 +722,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       drawerDragStartBehavior: _,
     ) =>
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
-    MaterialApp(title: _, theme: final th, home: final h) => RenderNode(
+    MaterialApp(title: _, theme: final th, home: final h, routerConfig: _) => RenderNode(
       widget: widget,
       kind: 'MaterialApp',
       size: Size(width: constraints.maxWidth, height: constraints.maxHeight),
@@ -745,7 +778,7 @@ List<DrawOp> _paintNode(RenderNode node, double ox, double oy, List<DrawOp> acc)
       ? listAppend(acc, DrawRect(x: x, y: y, width: node.size.width, height: node.size.height, color: node.color))
       : acc;
   final afterText = switch (node.widget) {
-    Text(data: final d, style: _) => length(d) > 0
+    Text(data: final d, style: _, textDirection: _) => length(d) > 0
         ? listAppend(afterBg, DrawText(x: x, y: y, text: d, fontSize: node.fontSize, color: node.color))
         : afterBg,
     _ => afterBg,

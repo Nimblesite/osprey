@@ -116,9 +116,154 @@ typedef PreferredSizeWidget = Widget;
 /// Imperative route stack helpers, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
 class Navigator {
+  static Navigator of(BuildContext context) {
+    final _ = context;
+    return const Navigator();
+  }
+
   static void pop(BuildContext context) {
     final _ = context;
   }
+
+  const Navigator();
+
+  void push<T>(Route<T> route) {
+    final _ = route;
+  }
+}
+
+/// Abstract route in a `Navigator`, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+abstract class Route<T> {
+  final Object? settings;
+  const Route({this.settings});
+}
+
+/// Modal route that replaces the entire screen, ported from
+/// `packages/flutter/lib/src/widgets/pages.dart`.
+abstract class PageRoute<T> extends Route<T> {
+  const PageRoute({super.settings});
+}
+
+/// Material adaptive page route, ported from
+/// `packages/flutter/lib/src/material/page.dart`.
+class MaterialPageRoute<T> extends PageRoute<T> {
+  final Widget Function(BuildContext) builder;
+  const MaterialPageRoute({required this.builder, super.settings});
+}
+
+/// Describes the configuration of a `Route`, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+abstract class Page<T> {
+  final Key? key;
+  final String? name;
+  final Object? arguments;
+  final String? restorationId;
+  const Page({this.key, this.name, this.arguments, this.restorationId});
+  Route<T> createRoute(BuildContext context);
+}
+
+/// Ambient media query data lookup, ported from
+/// `packages/flutter/lib/src/widgets/media_query.dart`.
+class MediaQuery {
+  static Size sizeOf(BuildContext context) => context.viewportSize;
+}
+
+/// Easing curve descriptor, ported from
+/// `packages/flutter/lib/src/animation/curves.dart`.
+class Curve {
+  final String name;
+  const Curve(this.name);
+}
+
+/// Common Material easing curves, ported from
+/// `packages/flutter/lib/src/animation/curves.dart`.
+class Curves {
+  static const Curve easeIn = Curve('easeIn');
+  static const Curve easeOut = Curve('easeOut');
+  static const Curve easeInOut = Curve('easeInOut');
+  static const Curve linear = Curve('linear');
+}
+
+/// Transforms a double animation with a `Curve`, ported from
+/// `packages/flutter/lib/src/animation/tween.dart`.
+class CurveTween {
+  final Curve curve;
+  const CurveTween({required this.curve});
+}
+
+/// Minimal animation handle, ported from
+/// `packages/flutter/lib/src/animation/animation.dart`.
+class Animation<T> {
+  final T value;
+  const Animation(this.value);
+  Animation<double> drive(CurveTween tween) {
+    final _ = tween;
+    return const Animation<double>(1.0);
+  }
+}
+
+/// Animates the opacity of a widget, ported from
+/// `packages/flutter/lib/src/widgets/transitions.dart`.
+class FadeTransition extends Widget {
+  final Animation<double> opacity;
+  final Widget? child;
+  const FadeTransition({required this.opacity, this.child});
+}
+
+/// A piece of routing information, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+class RouteInformation {
+  final Object? uri;
+  final Object? state;
+  const RouteInformation({this.uri, this.state});
+}
+
+/// Parses `RouteInformation` into a configuration of type `T`, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+abstract class RouteInformationParser<T> {
+  const RouteInformationParser();
+  T parseRouteInformation(RouteInformation routeInformation);
+  RouteInformation? restoreRouteInformation(T configuration) => null;
+}
+
+/// Provides `RouteInformation` updates to a `Router`, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+abstract class RouteInformationProvider extends ChangeNotifier {
+  RouteInformation get value;
+  void routerReportsNewRouteInformation(RouteInformation routeInformation) {
+    final _ = routeInformation;
+  }
+}
+
+/// Dispatches system back button events, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+class BackButtonDispatcher {
+  const BackButtonDispatcher();
+}
+
+/// Delegate that builds the widget tree for a `Router`, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+abstract class RouterDelegate<T> extends ChangeNotifier {
+  Widget build(BuildContext context);
+  bool popRoute();
+  void setNewRoutePath(T configuration);
+  T? get currentConfiguration => null;
+}
+
+/// Configuration bundle passed to `Router.withConfig` / `MaterialApp.router`,
+/// ported from `packages/flutter/lib/src/widgets/router.dart`.
+class RouterConfig<T> {
+  final RouteInformationProvider? routeInformationProvider;
+  final RouteInformationParser<T>? routeInformationParser;
+  final RouterDelegate<T> routerDelegate;
+  final BackButtonDispatcher? backButtonDispatcher;
+  const RouterConfig({
+    this.routeInformationProvider,
+    this.routeInformationParser,
+    required this.routerDelegate,
+    this.backButtonDispatcher,
+  });
 }
 
 /// Display a Material dialog above the current contents of the app, ported from
@@ -168,6 +313,9 @@ class Icons {
   static const IconData favorite = IconData('favorite', 0xe25b);
   static const IconData info = IconData('info', 0xe33c);
   static const IconData warning = IconData('warning', 0xe6cb);
+  static const IconData people = IconData('people', 0xe486);
+  static const IconData new_releases = IconData('new_releases', 0xe41d);
+  static const IconData list = IconData('list', 0xe384);
 }
 
 /// Signature for a function that creates a widget, ported from
@@ -228,7 +376,8 @@ class Builder extends Widget {
 class Text extends Widget {
   final String data;
   final TextStyle? style;
-  const Text(this.data, {this.style});
+  final TextDirection? textDirection;
+  const Text(this.data, {this.style, this.textDirection});
 }
 
 /// A graphical icon widget, matching Flutter's `Icon`.
@@ -315,6 +464,7 @@ class Container extends Widget {
   final double? height;
   final BoxDecoration? decoration;
   final Alignment? alignment;
+  final BoxConstraints? constraints;
   final Widget? child;
   const Container({
     this.color,
@@ -324,6 +474,7 @@ class Container extends Widget {
     this.height,
     this.decoration,
     this.alignment,
+    this.constraints,
     this.child,
   });
 }
@@ -359,11 +510,15 @@ class Column extends Widget {
   final MainAxisAlignment mainAxisAlignment;
   final MainAxisSize mainAxisSize;
   final CrossAxisAlignment crossAxisAlignment;
+  final TextDirection? textDirection;
+  final double spacing;
   final List<Widget> children;
   const Column({
     this.mainAxisAlignment = MainAxisAlignment.start,
     this.mainAxisSize = MainAxisSize.max,
     this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.textDirection,
+    this.spacing = 0.0,
     this.children = const [],
   });
 }
@@ -373,13 +528,103 @@ class Row extends Widget {
   final MainAxisAlignment mainAxisAlignment;
   final MainAxisSize mainAxisSize;
   final CrossAxisAlignment crossAxisAlignment;
+  final TextDirection? textDirection;
+  final double spacing;
   final List<Widget> children;
   const Row({
     this.mainAxisAlignment = MainAxisAlignment.start,
     this.mainAxisSize = MainAxisSize.max,
     this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.textDirection,
+    this.spacing = 0.0,
     this.children = const [],
   });
+}
+
+/// Displays its children in a one-dimensional array, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`Flex`).
+class Flex extends Widget {
+  final Axis direction;
+  final MainAxisAlignment mainAxisAlignment;
+  final MainAxisSize mainAxisSize;
+  final CrossAxisAlignment crossAxisAlignment;
+  final TextDirection? textDirection;
+  final Clip clipBehavior;
+  final double spacing;
+  final List<Widget> children;
+  const Flex({
+    required this.direction,
+    this.mainAxisAlignment = MainAxisAlignment.start,
+    this.mainAxisSize = MainAxisSize.max,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    this.textDirection,
+    this.clipBehavior = Clip.none,
+    this.spacing = 0.0,
+    this.children = const [],
+  });
+}
+
+/// Controls how a child of a `Row`, `Column`, or `Flex` flexes, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`Flexible`).
+class Flexible extends Widget {
+  final int flex;
+  final FlexFit fit;
+  final Widget child;
+  const Flexible({this.flex = 1, this.fit = FlexFit.loose, required this.child});
+}
+
+/// Positions its children relative to the edges of its box, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`Stack`).
+class Stack extends Widget {
+  final Alignment alignment;
+  final TextDirection? textDirection;
+  final StackFit fit;
+  final Clip clipBehavior;
+  final List<Widget> children;
+  const Stack({
+    this.alignment = const Alignment(-1.0, -1.0),
+    this.textDirection,
+    this.fit = StackFit.loose,
+    this.clipBehavior = Clip.hardEdge,
+    this.children = const [],
+  });
+}
+
+/// Controls where a child of a `Stack` is positioned, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`Positioned`).
+class Positioned extends Widget {
+  final double? left;
+  final double? top;
+  final double? right;
+  final double? bottom;
+  final double? width;
+  final double? height;
+  final Widget child;
+  const Positioned({
+    this.left,
+    this.top,
+    this.right,
+    this.bottom,
+    this.width,
+    this.height,
+    required this.child,
+  });
+}
+
+/// Paints its area with a specified `Color`, ported from
+/// `packages/flutter/lib/src/widgets/basic.dart` (`ColoredBox`).
+class ColoredBox extends Widget {
+  final Color color;
+  final Widget? child;
+  const ColoredBox({required this.color, this.child});
+}
+
+/// Detects gestures on its child, ported from
+/// `packages/flutter/lib/src/widgets/gesture_detector.dart`.
+class GestureDetector extends Widget {
+  final VoidCallback? onTap;
+  final Widget? child;
+  const GestureDetector({this.onTap, this.child});
 }
 
 /// A scrollable list of widgets arranged linearly, matching Flutter's `ListView`.
@@ -409,13 +654,6 @@ class Spacer extends Widget {
 class Drawer extends Widget {
   final Widget? child;
   const Drawer({this.child});
-}
-
-/// Defines how a `BottomNavigationBar` lays out its items, ported from
-/// `packages/flutter/lib/src/material/bottom_navigation_bar.dart`.
-enum BottomNavigationBarType {
-  fixed,
-  shifting,
 }
 
 /// Destination item inside a `NavigationRail`, ported from
@@ -450,11 +688,11 @@ class NavigationRail extends Widget {
   });
 }
 
-/// Flutter widgets binding, ported from
-/// `packages/flutter/lib/src/widgets/binding.dart`.
-class WidgetsFlutterBinding {
-  const WidgetsFlutterBinding();
-  static void ensureInitialized() {}
+/// Defines how a `BottomNavigationBar` lays out its items, ported from
+/// `packages/flutter/lib/src/material/bottom_navigation_bar.dart`.
+enum BottomNavigationBarType {
+  fixed,
+  shifting,
 }
 
 /// The various kinds of material in Material Design, ported from
@@ -805,20 +1043,61 @@ class TabBar extends Widget {
   final List<Widget> tabs;
   final int currentIndex;
   final void Function(int)? onTap;
-  const TabBar({required this.tabs, this.currentIndex = 0, this.onTap});
+  final TabController? controller;
+  const TabBar({required this.tabs, this.currentIndex = 0, this.onTap, this.controller});
 }
 
 /// A Material Design app bar, matching Flutter's `AppBar`.
 class AppBar extends Widget {
+  final Key? key;
+  final Widget? leading;
+  final bool automaticallyImplyLeading;
   final Widget? title;
-  final int? backgroundColor;
   final List<Widget> actions;
+  final Widget? flexibleSpace;
   final Widget? bottom;
+  final double? elevation;
+  final Color? shadowColor;
+  final ShapeBorder? shape;
+  final int? backgroundColor;
+  final Object? iconTheme;
+  final Object? actionsIconTheme;
+  final bool primary;
+  final bool? centerTitle;
+  final bool excludeHeaderSemantics;
+  final double? titleSpacing;
+  final double toolbarOpacity;
+  final double bottomOpacity;
+  final double? toolbarHeight;
+  final double? leadingWidth;
+  final TextStyle? toolbarTextStyle;
+  final TextStyle? titleTextStyle;
+  final Object? systemOverlayStyle;
   const AppBar({
+    this.key,
+    this.leading,
+    this.automaticallyImplyLeading = true,
     this.title,
-    this.backgroundColor,
     this.actions = const [],
+    this.flexibleSpace,
     this.bottom,
+    this.elevation,
+    this.shadowColor,
+    this.shape,
+    this.backgroundColor,
+    this.iconTheme,
+    this.actionsIconTheme,
+    this.primary = true,
+    this.centerTitle,
+    this.excludeHeaderSemantics = false,
+    this.titleSpacing,
+    this.toolbarOpacity = 1.0,
+    this.bottomOpacity = 1.0,
+    this.toolbarHeight,
+    this.leadingWidth,
+    this.toolbarTextStyle,
+    this.titleTextStyle,
+    this.systemOverlayStyle,
   });
 }
 
@@ -875,7 +1154,17 @@ class MaterialApp extends Widget {
   final String title;
   final ThemeData? theme;
   final Widget? home;
-  const MaterialApp({this.title = '', this.theme, this.home});
+  final Object? routerConfig;
+  const MaterialApp({this.title = '', this.theme, this.home, this.routerConfig});
+  factory MaterialApp.router({
+    String title = '',
+    ThemeData? theme,
+    Object? routerConfig,
+    Widget Function(BuildContext, Widget?)? builder,
+  }) {
+    final _ = builder != null;
+    return MaterialApp(title: title, theme: theme, routerConfig: routerConfig);
+  }
 }
 
 /// Construct a `Material` widget from `rendering.dart` without colliding with

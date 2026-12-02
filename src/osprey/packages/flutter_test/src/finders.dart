@@ -143,14 +143,14 @@ bool _isInside(PlacedNode placed, Offset point) {
 /// Mirrors Flutter's `_MatchTextFinder` matching `Text.data` directly on `candidate.widget`.
 bool _matchesTextExact(RenderNode candidate, String expected) =>
     switch (candidate.widget) {
-      Text(data: final data, style: _) => data == expected,
+      Text(data: final data, style: _, textDirection: _) => data == expected,
       _ => false,
     };
 
 /// Mirrors Flutter's `find.textContaining` matching `Text.data` directly on `candidate.widget`.
 bool _matchesTextContains(RenderNode candidate, String part) =>
     switch (candidate.widget) {
-      Text(data: final data, style: _) => contains(data, part),
+      Text(data: final data, style: _, textDirection: _) => contains(data, part),
       _ => false,
     };
 
