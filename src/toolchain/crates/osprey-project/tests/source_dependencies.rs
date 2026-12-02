@@ -53,20 +53,45 @@ fn allowed_wildcard_imports_track_only_the_selected_module() {
 
 #[test]
 fn wildcard_and_alias_member_collisions_never_choose_an_import() {
-    for imports in [
-        "import shared::One::*\nimport shared::Two::*",
-        "import shared::One as answer\nimport shared::Two::{answer}",
+    for (imports, eager) in [
+        ("import shared::One::*\nimport shared::Two::*", false),
+        ("import shared::One as answer\nimport shared::Two::{answer}", true),
     ] {
         let messages = support::error_messages(&wildcard_config(), &wildcard_sources(imports));
-        assert!(
+        assert_eq!(
             support::contains(&messages, "ambiguous import binding"),
+            eager,
             "{messages:?}"
         );
         assert!(
-            support::contains(&messages, "ambiguous imported name"),
+            support::contains(&messages, "ambiguous imported name `answer`"),
             "{messages:?}"
         );
     }
+}
+
+/// [MODULES-IMPORT] A name two wildcard imports both bind is an error only
+/// where it is used; every other name of both modules stays usable.
+#[test]
+fn an_unused_wildcard_collision_leaves_the_other_names_usable() {
+    let mut sources = wildcard_sources("");
+    sources[0] = parsed(
+        "main.osp",
+        Flavor::Default,
+        "namespace app;\nimport shared::One::*\nimport shared::Two::*\nfn main() = only() + 1\n",
+    );
+    sources[2] = parsed(
+        "two.osp",
+        Flavor::Default,
+        "namespace shared;\nmodule Two { export fn answer() = 9\n export fn only() = 4 }\n",
+    );
+    let project = assemble(&wildcard_config(), &sources).expect("unused wildcard collision");
+    let errors = osprey_types::check_program(&project.program);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(project
+        .source_dependencies
+        .iter()
+        .any(|edge| edge.target.ends_with("two.osp")));
 }
 
 #[test]

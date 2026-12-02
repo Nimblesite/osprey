@@ -152,8 +152,10 @@ require `as Alias` for whole imports.
 
 Wildcard imports require `[modules].allow_wildcard_imports = true` and are
 always forbidden for a state module or a namespace containing one. Duplicate
-import bindings are ambiguous errors; imports never replace a nearer local or
-module declaration.
+explicit import bindings (aliases and selected members) are ambiguous errors.
+A name that two wildcard imports both bind is an error only where it is used
+(`ambiguous imported name`); every other name of both modules stays usable.
+Imports never replace a nearer local or module declaration.
 
 ### Name Resolution `[MODULES-RESOLUTION]`
 
