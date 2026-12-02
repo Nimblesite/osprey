@@ -153,7 +153,13 @@ impl Lowerer<'_> {
         }
         let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
         let prev_effect = self.state_effect.replace(eff_name);
-        for method in &class.methods {
+        // The fields live in the effect handler, so no `==` dispatch reaches
+        // an equality override ([FLAVOR-DART-EQUALITY]).
+        for method in class
+            .methods
+            .iter()
+            .filter(|method| method.name != super::operators::EQUALITY)
+        {
             if let Some(stmt) = self.lower_function(method, None) {
                 out.push(stmt);
             }

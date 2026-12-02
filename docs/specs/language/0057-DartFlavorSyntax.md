@@ -124,7 +124,7 @@ The Dart frontend records the concrete class name in each vtable family whose co
 
 ### Equality overrides — [FLAVOR-DART-EQUALITY]
 
-A non-generic class outside a vtable family can override `operator ==(Object other)`. When both operands of `a == b` or `a != b` have that class as their static type, the frontend calls the override, and `!=` negates the result. Inside the override, `other` has the class as its type: `other is C` and `other is! C` are decided statically, and `other.field` reads the class's own fields. Any other operand type keeps Osprey's equality rules, which reject records, so `Object` is never compared through an erased `any`. Equality across a subclass, on a vtable family or generic class, or with an operand typed `Object`, `dynamic` or nullable remains open.
+A non-generic class outside a vtable family can override `operator ==(Object other)`. When both operands of `a == b` or `a != b` have that class as their static type, the frontend calls the override, and `!=` negates the result. Inside the override, `other` has the class as its type: `other is C` and `other is! C` are decided statically, and `other.field` reads the class's own fields. Any other operand type keeps Osprey's equality rules, which reject records, so `Object` is never compared through an erased `any`. A `State` or `ChangeNotifier` subclass keeps its fields in its effect handler, so no `==` dispatch reaches its override, and the frontend does not lower that override; comparing two such objects with `==` remains a compile error. Equality across a subclass, on a vtable family or generic class, or with an operand typed `Object`, `dynamic` or nullable remains open.
 
 ### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
 

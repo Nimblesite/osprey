@@ -9,7 +9,7 @@ use osprey_ast::Expr;
 
 const INDEX_GET: &str = "__dart.indexGet";
 const INDEX_SET: &str = "__dart.indexSet";
-const EQUALITY: &str = "operator ==";
+pub(super) const EQUALITY: &str = "operator ==";
 
 /// The overridable operators as the token after `operator` and the name of
 /// the method they become.

@@ -122,6 +122,53 @@ class BookstoreAuth extends ChangeNotifier {
     );
 }
 
+/// Bookstore's `BookstoreAuth` verbatim: a `ChangeNotifier` keeps its fields
+/// in its effect handler, so no `==` dispatch reaches its `operator ==`
+/// ([FLAVOR-DART-EQUALITY]). The override is not lowered; `hashCode`,
+/// `signIn` and `signOut` still are.
+#[test]
+fn change_notifier_equality_override_is_not_lowered_and_raises_no_error() {
+    let src = r"
+class BookstoreAuth extends ChangeNotifier {
+  bool _signedIn = false;
+
+  bool get signedIn => _signedIn;
+
+  void signOut() {
+    _signedIn = false;
+    notifyListeners();
+  }
+
+  void signIn(String username, String password) {
+    _signedIn = true;
+    notifyListeners();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BookstoreAuth && other._signedIn == _signedIn;
+
+  @override
+  int get hashCode => _signedIn.hashCode;
+}
+";
+    let parsed = parse_program_with_flavor(src, Flavor::Dart);
+    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
+    let functions: Vec<&str> = parsed
+        .program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Function { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(!functions.contains(&"operator =="), "{functions:?}");
+    for lowered in ["hashCode", "signedIn", "signIn", "signOut", "BookstoreAuth_init"] {
+        assert!(functions.contains(&lowered), "missing `{lowered}` in {functions:?}");
+    }
+}
+
 #[test]
 fn local_nested_functions_inside_blocks_parse_cleanly() {
     let src = r"
