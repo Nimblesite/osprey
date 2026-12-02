@@ -35,4 +35,5 @@
 
 ## Architecture
 - **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only from its pinned commit (`scripts/ci/native-source.sh`). A change here that breaks a canary is fixed on that repository's `main` first
+- **Every Osprey Native app lives in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]):** its source, every test and its required CI. ospreylang CI runs only two smoke journeys per app per platform (`make canaries`). Moving an app out moves all of its tests into that repository's required CI in the same change: a test that lands nowhere is a deleted test
 
