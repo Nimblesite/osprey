@@ -262,7 +262,7 @@ def windows_compiler_failures():
     failures = []
     ci = pathlib.Path(".github/workflows/ci-windows.yml")
     text = ci.read_text()
-    build = re.search(r"^      - name: Both canaries$", text, re.MULTILINE)
+    build = re.search(r"^      - name: App smoke canaries$", text, re.MULTILINE)
     setup = -1 if build is None else text.rfind(WINDOWS_TOOLCHAIN_STEP, 0, build.start())
     # The setup must be in the canaries' own job: no job header between them.
     if setup == -1 or re.search(r"^  [\w-]+:$", text[setup:build.start()], re.MULTILINE):

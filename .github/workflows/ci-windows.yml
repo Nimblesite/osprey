@@ -169,10 +169,9 @@ jobs:
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
 
-  # The split repositories' canaries on Windows [REPO-SPLIT-CANARY]: the main branches of
-  # Nimblesite/osprey-packages (the package frontend) and Nimblesite/perception (the synth journeys
-  # and the song renderer), each running its own `make canary` with this build's compiler, as Linux
-  # and macOS do, then the casting player's smoke journeys. They take about seven minutes, so they run beside the corpora, not before them.
+  # The split repositories' app smoke canaries on Windows [REPO-SPLIT-CANARY], as Linux and macOS
+  # run them: two journeys each of Osprey Native's casting player, Perception Studio and the package
+  # manager's CLI, from each repository's main, with this build's compiler. They take about seven minutes, so they run beside the corpora, not before them.
   windows-canaries:
     name: Windows Canaries
     needs: [changes, windows-build]
@@ -201,12 +200,9 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: perception
-      - name: Both canaries
+      - name: App smoke canaries
         shell: msys2 {0}
         run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
-      - name: Casting smoke journeys
-        shell: msys2 {0}
-        run: make -C src/toolchain/targets/tests casting OSPREY_PREBUILT=1 CC=gcc AR=ar BIN=target/release/osprey.exe
 
   # [TYPES-DISCIPLINE-REFERENCE] Every reference discipline through the whole seam on
   # Windows: each checker built by osprey.exe and spawned through cmd.exe, the
