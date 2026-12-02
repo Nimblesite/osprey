@@ -38,7 +38,24 @@ impl ProjectIndex {
                 .superclass
                 .as_ref()
                 .map(|base| patch_type(base, class, &ty, &[]));
+            // `extends S with M1, M2` runs as the chain S, M1, M2, C.
+            let mixins: Vec<DartType> = class
+                .mixins
+                .iter()
+                .rev()
+                .map(|mixin| patch_type(mixin, class, &ty, &[]))
+                .collect();
             chain.push((class, ty));
+            for mixin in mixins {
+                let DartType::Named { name, .. } = &mixin else {
+                    continue;
+                };
+                if let Some((_, applied)) = self.classes.get(name) {
+                    if seen.insert(name.clone()) {
+                        chain.push((applied, mixin));
+                    }
+                }
+            }
         }
         chain.reverse();
         chain

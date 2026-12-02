@@ -91,13 +91,17 @@ impl ProjectIndex {
         })
     }
 
-    /// The implementation `super.method` reaches from a body written in `owner`.
-    fn super_definer(&self, owner: &str, method: &str) -> Option<String> {
-        let parent = self.classes.get(owner)?.1.superclass.as_ref()?;
-        let super::ast::DartType::Named { name, .. } = parent else {
-            return None;
-        };
-        self.method_definer(name, method)
+    /// The implementation `super.method` reaches from a body written in
+    /// `owner`: the nearest implementer before `owner` in `class`'s chain,
+    /// where each applied mixin sits between its class and that superclass.
+    fn super_definer(&self, class: &str, owner: &str, method: &str) -> Option<String> {
+        self.instantiated_ancestors(class)
+            .into_iter()
+            .rev()
+            .skip_while(|(cls, _)| cls.name != owner)
+            .skip(1)
+            .find(|(cls, _)| implements(cls.methods.as_slice(), method))
+            .map(|(cls, _)| cls.name.clone())
     }
 
     /// `definer`'s `method`, specialized to `class`'s instantiation of it.
@@ -197,7 +201,7 @@ impl Lowerer<'_> {
                 method.clone(),
             ));
         }
-        let Some(definer) = project.super_definer(&dispatch.owner, method) else {
+        let Some(definer) = project.super_definer(&dispatch.class, &dispatch.owner, method) else {
             let _ = self.unlowered("`super` calls to a member no superclass implements", pos);
             return None;
         };

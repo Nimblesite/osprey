@@ -94,3 +94,96 @@ fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
     }
     Ok(())
 }
+
+const MIXIN_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "dart_mixin_super"
+entry = "lib/main.dart"
+source_roots = ["lib"]
+dart_sources = ["lib/animation.dart", "lib/eager.dart", "lib/local.dart", "lib/controller.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+    ),
+    (
+        "lib/animation.dart",
+        r"
+abstract class Animation {
+  String dispose() => 'animation';
+  String status();
+  String extra();
+  String report() => status() + ':' + dispose();
+}
+",
+    ),
+    (
+        "lib/eager.dart",
+        r"
+import 'animation.dart';
+mixin Eager on Animation {
+  @override
+  String dispose() => 'eager>' + super.dispose();
+  @override
+  String status() => 'eager';
+}
+",
+    ),
+    (
+        "lib/local.dart",
+        r"
+import 'animation.dart';
+mixin Local on Animation {
+  @override
+  String dispose() => 'local>' + super.dispose();
+  String listeners() => 'local listeners';
+}
+",
+    ),
+    (
+        "lib/controller.dart",
+        r"
+import 'animation.dart';
+import 'eager.dart';
+import 'local.dart';
+class Controller extends Animation with Eager, Local {
+  @override
+  String dispose() => 'controller>' + super.dispose();
+  @override
+  String extra() => listeners() + ' ' + this.status();
+}
+",
+    ),
+    (
+        "lib/main.dart",
+        r"
+import 'animation.dart';
+import 'controller.dart';
+
+void main() {
+  final Animation animation = Controller();
+  print('${animation.dispose()} ${animation.status()} ${animation.report()} ${animation.extra()}');
+}
+",
+    ),
+];
+
+/// [FLAVOR-DART-SUBCLASS]: `class C extends S with M1, M2` runs as the chain
+/// S, M1, M2, C, so `super` in each body reaches the entry before it.
+#[test]
+fn dart_mixins_linearize_into_the_superclass_chain() -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("osprey_dart_mixin_{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib"))?;
+    for (path, source) in MIXIN_FILES {
+        std::fs::write(root.join(path), source)?;
+    }
+    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
+    std::fs::remove_dir_all(root)?;
+    let disposed = "controller>local>eager>animation";
+    let expected = format!("{disposed} eager eager:{disposed} local listeners eager\n");
+    for (memory, run) in runs {
+        assert_run(&run?, &expected, memory, memory);
+    }
+    Ok(())
+}

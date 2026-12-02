@@ -143,8 +143,11 @@ impl<'a> Lowerer<'a> {
                     statements.extend(self.lower_enum(name, variants, *pos, *start));
                     statements.extend(self.lower_enum_members(name, variants, methods));
                 }
+                // A mixin's members are lowered into each class applying it.
                 DartDecl::Class(class) if class.is_mixin || !class.constraints.is_empty() => {
-                    let _ = self.unlowered("mixin declarations", class.pos);
+                    if self.project.is_none() || class.methods.iter().any(|m| m.is_static) {
+                        let _ = self.unlowered("mixin declarations outside a project", class.pos);
+                    }
                 }
                 DartDecl::Class(class) => {
                     let scope = self.type_scope.len();
