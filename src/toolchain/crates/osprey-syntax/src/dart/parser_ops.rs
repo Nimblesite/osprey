@@ -164,6 +164,14 @@ impl Parser {
                     pos,
                 }
             }
+            TokenKind::Question => {
+                self.bump();
+                let _ = self.parse_expr();
+                DartExpr::Unlowered {
+                    construct: "null-aware collection elements",
+                    pos,
+                }
+            }
             TokenKind::If => self.parse_collection_if(pos),
             TokenKind::For => self.parse_collection_for(pos),
             _ => self.parse_expr(),
@@ -210,5 +218,78 @@ impl Parser {
             else_item,
             pos,
         }
+    }
+
+    /// `{k: v, …}`: a map literal. Its `if`, `for`, spread and null-aware
+    /// entries, and a `{a, b}` set, parse in full; lowering supports plain
+    /// entries only.
+    pub(super) fn parse_map_literal(&mut self) -> DartExpr {
+        let pos = self.pos();
+        self.expect(&TokenKind::LBrace, "`{`");
+        let mut entries = Vec::new();
+        let mut unsupported = None;
+        while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            match self.parse_map_element() {
+                Ok(entry) => entries.push(entry),
+                Err(construct) => unsupported = unsupported.or(Some(construct)),
+            }
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RBrace, "`}`");
+        match unsupported {
+            Some(construct) => DartExpr::Unlowered { construct, pos },
+            None => DartExpr::Map(entries),
+        }
+    }
+
+    fn parse_map_element(&mut self) -> Result<(DartExpr, DartExpr), &'static str> {
+        if !self.enter() {
+            return Err("deeply nested map elements");
+        }
+        let element = self.parse_map_element_body();
+        self.leave();
+        element
+    }
+
+    fn parse_map_element_body(&mut self) -> Result<(DartExpr, DartExpr), &'static str> {
+        match self.peek() {
+            TokenKind::DotDotDot => {
+                self.bump();
+                let _ = self.eat(&TokenKind::Question);
+                let _ = self.parse_expr();
+                return Err("map spread elements");
+            }
+            TokenKind::If => {
+                self.bump();
+                self.expect(&TokenKind::LParen, "`(`");
+                let _ = self.parse_expr();
+                let _ = self.parse_if_case();
+                self.expect(&TokenKind::RParen, "`)`");
+                let _ = self.parse_map_element();
+                if self.eat(&TokenKind::Else) {
+                    let _ = self.parse_map_element();
+                }
+                return Err("map `if` elements");
+            }
+            TokenKind::For => {
+                let _ = self.parse_for_head();
+                let _ = self.parse_map_element();
+                return Err("map `for` elements");
+            }
+            _ => {}
+        }
+        let null_key = self.eat(&TokenKind::Question);
+        let key = self.parse_expr();
+        if !self.eat(&TokenKind::Colon) {
+            return Err("set literals");
+        }
+        let null_value = self.eat(&TokenKind::Question);
+        let value = self.parse_expr();
+        if null_key || null_value {
+            return Err("null-aware map entries");
+        }
+        Ok((key, value))
     }
 }

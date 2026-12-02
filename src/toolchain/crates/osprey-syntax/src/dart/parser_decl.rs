@@ -137,9 +137,10 @@ impl Parser {
             .then(|| self.expect_ident("constructor name"));
         self.expect(&TokenKind::LParen, "`(`");
         let _ = self.parse_type();
-        if matches!(self.peek(), TokenKind::Ident(_)) {
+        if self.at_identifier() {
             self.bump();
         }
+        let _ = self.eat(&TokenKind::Comma);
         self.expect(&TokenKind::RParen, "`)`");
         if self.at_word("on") {
             self.bump();
@@ -152,7 +153,7 @@ impl Parser {
 
     /// `[Name<TypeParams>] on Type implements … { … }` after `extension`.
     fn parse_extension_body(&mut self) {
-        let name = if self.at_identifier() {
+        let name = if self.at_identifier() && !self.at_word("on") {
             self.expect_ident("extension name")
         } else {
             String::new()

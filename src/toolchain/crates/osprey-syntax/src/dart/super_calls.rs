@@ -64,8 +64,26 @@ impl ProjectIndex {
     /// differs between `method`'s declarations below `class`: Dart applies the
     /// runtime implementation's default, which the call site cannot know.
     fn overridden_defaults_differ(&self, class: &str, method: &str, args: &[DartArg]) -> bool {
-        let declarations: Vec<&DartFn> = self
-            .classes
+        let Some(declared) = self
+            .method_declarer(class, method)
+            .and_then(|declarer| self.method_in(class, &declarer, method))
+        else {
+            return false;
+        };
+        let positional = args.iter().filter(|a| a.name.is_none()).count();
+        let omitted: Vec<_> = declared
+            .params
+            .iter()
+            .enumerate()
+            .filter(|(index, param)| {
+                *index >= positional && !args.iter().any(|a| a.name.as_deref() == Some(&param.name))
+            })
+            .map(|(_, param)| (param.name.as_str(), unpositioned(param.default.as_ref())))
+            .collect();
+        if omitted.is_empty() {
+            return false;
+        }
+        self.classes
             .values()
             .filter(|(_, c)| {
                 self.instantiated_ancestors(&c.name)
@@ -73,22 +91,12 @@ impl ProjectIndex {
                     .any(|(ancestor, _)| ancestor.name == class)
             })
             .filter_map(|(_, c)| c.methods.iter().find(|m| m.name == method && !m.is_static))
-            .collect();
-        let Some(first) = declarations.first() else {
-            return false;
-        };
-        let passed = |index: usize, name: &str| {
-            args.iter().any(|a| a.name.as_deref() == Some(name))
-                || args.iter().filter(|a| a.name.is_none()).count() > index
-        };
-        first.params.iter().enumerate().any(|(index, param)| {
-            !passed(index, &param.name)
-                && declarations.iter().any(|other| {
-                    let theirs = other.params.iter().find(|p| p.name == param.name);
-                    theirs.map(|p| unpositioned(p.default.as_ref()))
-                        != Some(unpositioned(param.default.as_ref()))
+            .any(|other| {
+                omitted.iter().any(|(name, default)| {
+                    let theirs = other.params.iter().find(|p| p.name == *name);
+                    theirs.map(|p| unpositioned(p.default.as_ref())).as_ref() != Some(default)
                 })
-        })
+            })
     }
 
     /// The implementation `super.method` reaches from a body written in

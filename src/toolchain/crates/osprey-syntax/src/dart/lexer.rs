@@ -390,6 +390,14 @@ impl<'a> Lexer<'a> {
             self.bump();
             return Some(TokenKind::QuestionQuestionEq);
         }
+        if let Some((op, len)) = compound_assignment(&self.text.as_bytes()[self.idx..]) {
+            (0..len).for_each(|_| self.bump());
+            return Some(TokenKind::OpEq(op));
+        }
+        if byte == b'?' && next == Some(b'.') && self.peek_at(2) == Some(b'.') {
+            (0..3).for_each(|_| self.bump());
+            return Some(TokenKind::QuestionDotDot);
+        }
         if byte == b'.' && next == Some(b'.') && self.peek_at(2) == Some(b'.') {
             self.bump();
             self.bump();
@@ -455,6 +463,23 @@ impl<'a> Lexer<'a> {
         self.bump();
         Some(one)
     }
+}
+
+/// The compound assignment operator `rest` starts with, and its length.
+fn compound_assignment(rest: &[u8]) -> Option<(&'static str, usize)> {
+    const OPS: [(&str, &str); 8] = [
+        (">>>=", ">>>"),
+        ("<<=", "<<"),
+        (">>=", ">>"),
+        ("~/=", "~/"),
+        ("%=", "%"),
+        ("|=", "|"),
+        ("&=", "&"),
+        ("^=", "^"),
+    ];
+    OPS.iter()
+        .find(|(text, _)| rest.starts_with(text.as_bytes()))
+        .map(|(text, op)| (*op, text.len()))
 }
 
 fn is_ident_start(b: u8) -> bool {

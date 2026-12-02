@@ -112,7 +112,7 @@ impl Parser {
                 self.bump();
                 DartPattern::Wildcard
             }
-            TokenKind::Ident(_) => self.parse_named_pattern(pos),
+            TokenKind::Ident(_) | TokenKind::Void => self.parse_named_pattern(pos),
             _ => DartPattern::Literal(self.parse_bitwise_or()),
         }
     }
@@ -121,13 +121,17 @@ impl Parser {
     fn parse_variable_pattern(&mut self) -> DartPattern {
         let keyword = self.advance();
         if keyword.kind == TokenKind::Final {
+            let saved = self.idx;
             if let Some(ty) = self.try_parse_type_before_ident() {
-                let name = self.expect_ident("pattern binding");
-                return DartPattern::TypedBinding {
-                    name,
-                    ty,
-                    pos: keyword.pos,
-                };
+                if !self.at_word("when") && !self.at_word("as") {
+                    let name = self.expect_ident("pattern binding");
+                    return DartPattern::TypedBinding {
+                        name,
+                        ty,
+                        pos: keyword.pos,
+                    };
+                }
+                self.idx = saved;
             }
         }
         match self.expect_ident("pattern binding") {
@@ -148,8 +152,7 @@ impl Parser {
             self.idx = saved;
         }
         let mut path = vec![self.expect_ident("pattern name")];
-        while self.peek() == &TokenKind::Dot && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
-        {
+        while self.peek() == &TokenKind::Dot && self.ident_at(1) {
             self.bump();
             path.push(self.expect_ident("pattern name"));
         }

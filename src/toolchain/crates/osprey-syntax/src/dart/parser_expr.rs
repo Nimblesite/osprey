@@ -38,13 +38,26 @@ impl Parser {
 
     fn parse_cascade(&mut self) -> DartExpr {
         let mut expr = self.parse_ternary(true);
-        while self.eat(&TokenKind::DotDot) {
+        let start = self.pos();
+        let mut null_aware = false;
+        loop {
+            if self.eat(&TokenKind::QuestionDotDot) {
+                null_aware = true;
+            } else if !self.eat(&TokenKind::DotDot) {
+                break;
+            }
             let pos = self.pos();
             let section = self.parse_cascade_section(pos);
             expr = DartExpr::Cascade {
                 target: Box::new(expr),
                 section: Box::new(section),
                 pos,
+            };
+        }
+        if null_aware {
+            return DartExpr::Unlowered {
+                construct: "null-aware cascades",
+                pos: start,
             };
         }
         expr
@@ -509,11 +522,14 @@ impl Parser {
                 DartExpr::Ident(name)
             }
             TokenKind::LBracket => self.parse_list_literal(pos, None),
-            TokenKind::Lt => self.try_parse_typed_collection().unwrap_or_else(|| {
-                self.error_here("unexpected `<`");
-                self.bump();
-                DartExpr::Int(0)
-            }),
+            TokenKind::Lt => self
+                .try_parse_typed_collection()
+                .or_else(|| self.try_parse_generic_lambda(pos))
+                .unwrap_or_else(|| {
+                    self.error_here("unexpected `<`");
+                    self.bump();
+                    DartExpr::Int(0)
+                }),
             TokenKind::Symbol(_) => self.try_parse_symbol().unwrap_or(DartExpr::Int(0)),
             TokenKind::LBrace => self.parse_map_literal(),
             TokenKind::Switch => self.parse_switch_expr(),
@@ -587,22 +603,6 @@ impl Parser {
         DartExpr::List(items, pos, ty)
     }
 
-    pub(super) fn parse_map_literal(&mut self) -> DartExpr {
-        self.expect(&TokenKind::LBrace, "`{`");
-        let mut entries = Vec::new();
-        while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
-            let k = self.parse_expr();
-            self.expect(&TokenKind::Colon, "`:`");
-            let v = self.parse_expr();
-            entries.push((k, v));
-            if !self.eat(&TokenKind::Comma) {
-                break;
-            }
-        }
-        self.expect(&TokenKind::RBrace, "`}`");
-        DartExpr::Map(entries)
-    }
-
     fn parse_paren_or_lambda(&mut self, pos: osprey_ast::Position) -> DartExpr {
         let saved = self.idx;
         let saved_errs = self.errors.len();
@@ -634,27 +634,49 @@ impl Parser {
         self.idx = saved;
         self.errors.truncate(saved_errs);
         self.expect(&TokenKind::LParen, "`(`");
-        if self.eat(&TokenKind::RParen) {
-            return DartExpr::Record(Vec::new());
-        }
-        let expr = self.parse_expr();
-        if self.eat(&TokenKind::Comma) {
-            return DartExpr::Record(self.parse_record_tail(expr, Self::parse_expr));
-        }
-        self.expect(&TokenKind::RParen, "`)`");
-        expr
-    }
-
-    fn parse_record_tail<T>(&mut self, first: T, parse_item: fn(&mut Self) -> T) -> Vec<T> {
-        let mut items = vec![first];
+        let mut items = Vec::new();
+        let mut named = false;
+        let mut comma = false;
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-            items.push(parse_item(self));
-            if !self.eat(&TokenKind::Comma) {
+            if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                self.bump();
+                self.bump();
+                named = true;
+            }
+            items.push(self.parse_expr());
+            comma = self.eat(&TokenKind::Comma);
+            if !comma {
                 break;
             }
         }
         self.expect(&TokenKind::RParen, "`)`");
-        items
+        match items.len() {
+            _ if named => DartExpr::Unlowered {
+                construct: "records with named fields",
+                pos,
+            },
+            1 if !comma => items.pop().unwrap_or(DartExpr::Null),
+            _ => DartExpr::Record(items),
+        }
+    }
+
+    /// `<T>(T x) => …`: a generic function literal, which lowering does not
+    /// support yet; else `None` with the parser rewound.
+    fn try_parse_generic_lambda(&mut self, pos: osprey_ast::Position) -> Option<DartExpr> {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        let _ = self.parse_type_params();
+        if self.peek() == &TokenKind::LParen && self.errors.len() == saved_errs {
+            if let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos) {
+                return Some(DartExpr::Unlowered {
+                    construct: "generic function literals",
+                    pos,
+                });
+            }
+        }
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        None
     }
 
     /// A lambda's parameter list, when a lambda body follows it; else `None`
@@ -745,6 +767,7 @@ fn starts_operand(kind: &TokenKind) -> bool {
             | TokenKind::False
             | TokenKind::Null
             | TokenKind::This
+            | TokenKind::Super
             | TokenKind::Const
             | TokenKind::New
             | TokenKind::Switch

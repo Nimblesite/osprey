@@ -120,9 +120,12 @@ pub(super) enum TokenKind {
     QuestionDot,        // ?. [FLAVOR-DART-NULLABLE]
     QuestionBracket,    // ?[ directly after an operand [FLAVOR-DART-NULLABLE]
     QuestionQuestionEq, // ??=
-    Amp,                // &
-    Caret,              // ^
-    Tilde,              // ~
+    QuestionDotDot,     // ?.. [FLAVOR-DART-NULLABLE]
+    /// `%=`, `~/=`, `|=`, `&=`, `^=`, `<<=`, `>>=` or `>>>=`: the binary operator.
+    OpEq(&'static str),
+    Amp,   // &
+    Caret, // ^
+    Tilde, // ~
     /// `#name`: a Dart symbol literal.
     Symbol(String),
     Pipe,

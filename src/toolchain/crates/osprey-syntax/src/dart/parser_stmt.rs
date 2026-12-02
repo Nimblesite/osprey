@@ -94,7 +94,55 @@ impl Parser {
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);
+        self.pattern_for_in_head(saved_errs)
+    }
+
+    /// `for (final (a, b) in xs)` or `for (final T(:x) in xs)`: lowering has
+    /// no destructuring loop variable, so the head reports as not declaring.
+    fn pattern_for_in_head(&mut self, saved_errs: usize) -> Option<(DartParam, DartExpr, bool)> {
+        let saved = self.idx;
+        if !matches!(self.peek(), TokenKind::Final | TokenKind::Var) || !self.pattern_follows(1) {
+            return None;
+        }
+        self.bump();
+        let _ = self.parse_pattern();
+        if self.errors.len() == saved_errs && self.eat(&TokenKind::In) {
+            let variable = DartParam {
+                name: "_".to_owned(),
+                ty: None,
+                is_named: false,
+                is_optional: false,
+                formal: super::ast::ParamFormal::Plain,
+                default: None,
+            };
+            return Some((variable, self.parse_expr(), false));
+        }
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
         None
+    }
+
+    /// Whether `final T x`, with `T` possibly a record type, comes next.
+    pub(super) fn typed_declarator_follows(&mut self) -> bool {
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
+        self.bump();
+        let typed = self.try_parse_type_before_ident().is_some();
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        typed
+    }
+
+    /// Whether a destructuring pattern starts `offset` tokens ahead.
+    pub(super) fn pattern_follows(&self, offset: usize) -> bool {
+        match self.peek_at(offset) {
+            Some(TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace) => true,
+            Some(TokenKind::Ident(_)) => matches!(
+                self.peek_at(offset + 1),
+                Some(TokenKind::LParen | TokenKind::Lt | TokenKind::Dot)
+            ),
+            _ => false,
+        }
     }
 
     /// `init; condition; updates` of a C-style `for`.
@@ -216,6 +264,7 @@ impl Parser {
             TokenKind::StarEq => "*",
             TokenKind::SlashEq => "/",
             TokenKind::QuestionQuestionEq => "??",
+            TokenKind::OpEq(op) => op,
             _ => return None,
         };
         self.bump();
@@ -248,26 +297,12 @@ impl Parser {
         stmt
     }
 
-    /// `final [a, b] = e;`: a destructuring declaration, which lowering does
-    /// not support yet.
+    /// `final [a, b] = e;` or `var (x, y) = e;`: a destructuring
+    /// declaration, which lowering does not support yet.
     pub(super) fn parse_pattern_var_decl(&mut self) -> DartStmt {
         let pos = self.pos();
         self.bump();
-        let mut depth = 0_usize;
-        loop {
-            match self.peek() {
-                TokenKind::LBracket | TokenKind::LParen | TokenKind::LBrace => depth += 1,
-                TokenKind::RBracket | TokenKind::RParen | TokenKind::RBrace => {
-                    depth = depth.saturating_sub(1);
-                }
-                TokenKind::Eof => break,
-                _ => {}
-            }
-            self.bump();
-            if depth == 0 {
-                break;
-            }
-        }
+        let _ = self.parse_pattern();
         self.expect(&TokenKind::Eq, "`=`");
         let _ = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");

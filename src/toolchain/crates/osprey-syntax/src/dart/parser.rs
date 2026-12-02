@@ -160,6 +160,33 @@ impl Parser {
         getter
     }
 
+    /// `<A, B Function(C)>`: type arguments, as in an annotation.
+    pub(super) fn parse_type_params_as_types(&mut self) -> Vec<DartType> {
+        self.expect(&TokenKind::Lt, "`<`");
+        let mut types = Vec::new();
+        while !matches!(self.peek(), TokenKind::Gt | TokenKind::Eof) {
+            types.push(self.parse_type());
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::Gt, "`>`");
+        types
+    }
+
+    /// `name:` labelling the next `case` or `default`.
+    fn case_label_follows(&self) -> bool {
+        self.at_identifier()
+            && self.peek_at(1) == Some(&TokenKind::Colon)
+            && matches!(self.peek_at(2), Some(TokenKind::Case | TokenKind::Default))
+    }
+
+    /// Whether an identifier, possibly a built-in one, is `offset` tokens ahead.
+    pub(super) fn ident_at(&self, offset: usize) -> bool {
+        self.peek_at(offset)
+            .is_some_and(|k| matches!(k, TokenKind::Ident(_)) || k.builtin_identifier().is_some())
+    }
+
     /// Whether an identifier, including a built-in one such as `library`, is next.
     pub(super) fn at_identifier(&self) -> bool {
         matches!(self.peek(), TokenKind::Ident(_)) || self.peek().builtin_identifier().is_some()
@@ -170,6 +197,9 @@ impl Parser {
             let _ = self.expect_ident("annotation name");
             while self.eat(&TokenKind::Dot) {
                 let _ = self.expect_ident("annotation member");
+            }
+            if self.peek() == &TokenKind::Lt {
+                let _ = self.parse_type_params_as_types();
             }
             if self.eat(&TokenKind::LParen) {
                 let mut depth: usize = 1;
@@ -189,9 +219,7 @@ impl Parser {
         let mut decls = Vec::new();
         while !matches!(self.peek(), TokenKind::Eof) {
             let before = self.idx;
-            if let Some(decl) = self.parse_top_level() {
-                decls.push(decl);
-            }
+            decls.extend(self.parse_top_level());
             if self.idx == before {
                 self.error_here("unexpected token at top level");
                 self.bump();
@@ -200,7 +228,7 @@ impl Parser {
         decls
     }
 
-    fn parse_top_level(&mut self) -> Option<DartDecl> {
+    fn parse_top_level(&mut self) -> Vec<DartDecl> {
         self.skip_annotations();
         // `late` and `external` precede any declaration and change nothing a
         // single program observes.
@@ -208,23 +236,25 @@ impl Parser {
             self.bump();
         }
         match self.peek() {
-            TokenKind::Library => Some(self.parse_library()),
-            TokenKind::Import => Some(self.parse_import()),
-            TokenKind::Export => Some(self.parse_export()),
-            TokenKind::Typedef => Some(self.parse_typedef()),
-            TokenKind::Enum => Some(self.parse_enum()),
+            TokenKind::Library => vec![self.parse_library()],
+            TokenKind::Import => vec![self.parse_import()],
+            TokenKind::Export => vec![self.parse_export()],
+            TokenKind::Typedef => vec![self.parse_typedef()],
+            TokenKind::Enum => vec![self.parse_enum()],
             TokenKind::Sealed | TokenKind::Abstract | TokenKind::Class => {
-                Some(DartDecl::Class(self.parse_class()))
+                vec![DartDecl::Class(self.parse_class())]
             }
-            _ if self.class_ahead() => Some(DartDecl::Class(self.parse_class())),
-            _ if self.at_word("mixin") => Some(self.parse_mixin()),
-            _ if self.at_word("extension") => Some(self.parse_extension()),
-            _ if self.at_word("part") => Some(self.parse_part()),
-            TokenKind::Const | TokenKind::Final | TokenKind::Var => {
-                Some(DartDecl::Var(self.parse_var_decl()))
-            }
-            TokenKind::Eof => None,
-            _ => Some(self.parse_top_fn_or_var()),
+            _ if self.class_ahead() => vec![DartDecl::Class(self.parse_class())],
+            _ if self.at_word("mixin") => vec![self.parse_mixin()],
+            _ if self.at_word("extension") => vec![self.parse_extension()],
+            _ if self.at_word("part") => vec![self.parse_part()],
+            TokenKind::Const | TokenKind::Final | TokenKind::Var => self
+                .parse_var_decls()
+                .into_iter()
+                .map(DartDecl::Var)
+                .collect(),
+            TokenKind::Eof => Vec::new(),
+            _ => vec![self.parse_top_fn_or_var()],
         }
     }
 
@@ -420,14 +450,18 @@ impl Parser {
         })
     }
 
-    fn parse_var_decl(&mut self) -> DartVar {
+    /// `const T a = 1, b = 2;` at the top level.
+    fn parse_var_decls(&mut self) -> Vec<DartVar> {
         let start = self.current().start;
         let pos = self.pos();
         self.bump();
         let ty = self.try_parse_type_before_ident();
-        let variable = self.parse_declarator(ty, pos, start);
+        let mut variables = vec![self.parse_declarator(ty.clone(), pos, start)];
+        while self.eat(&TokenKind::Comma) {
+            variables.push(self.parse_declarator(ty.clone(), pos, start));
+        }
         self.expect(&TokenKind::Semi, "`;`");
-        variable
+        variables
     }
 
     fn parse_declarator(&mut self, ty: Option<DartType>, pos: Position, start: usize) -> DartVar {
@@ -594,6 +628,17 @@ impl Parser {
     }
 
     pub(super) fn parse_stmt(&mut self) -> DartStmt {
+        self.skip_annotations();
+        if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+            let pos = self.pos();
+            self.bump();
+            self.bump();
+            let _ = self.parse_stmt();
+            return DartStmt::Unlowered {
+                construct: "labeled statements",
+                pos,
+            };
+        }
         if let Some(stmt) = self.try_parse_control_stmt() {
             return stmt;
         }
@@ -602,13 +647,13 @@ impl Parser {
             let pos = self.pos();
             return self.finish_expr_stmt(pos);
         }
-        match self.peek() {
+        let destructures = matches!(
+            self.peek(),
             TokenKind::Final | TokenKind::Const | TokenKind::Var
-                if matches!(
-                    self.peek_at(1),
-                    Some(TokenKind::LBracket | TokenKind::LParen | TokenKind::LBrace)
-                ) =>
-            {
+        ) && self.pattern_follows(1)
+            && !self.typed_declarator_follows();
+        match self.peek() {
+            TokenKind::Final | TokenKind::Const | TokenKind::Var if destructures => {
                 self.parse_pattern_var_decl()
             }
             TokenKind::Final | TokenKind::Const | TokenKind::Var => {
@@ -681,7 +726,14 @@ impl Parser {
         self.expect(&TokenKind::RParen, "`)`");
         self.expect(&TokenKind::LBrace, "`{`");
         let mut cases = Vec::new();
+        let mut labeled = false;
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+            if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                self.bump();
+                self.bump();
+                labeled = true;
+                continue;
+            }
             let pattern = if self.eat(&TokenKind::Case) {
                 let case_pos = self.pos();
                 match self.parse_guarded_pattern() {
@@ -703,7 +755,8 @@ impl Parser {
             while !matches!(
                 self.peek(),
                 TokenKind::Case | TokenKind::Default | TokenKind::RBrace | TokenKind::Eof
-            ) {
+            ) && !self.case_label_follows()
+            {
                 if self.eat(&TokenKind::Break) {
                     self.expect(&TokenKind::Semi, "`;`");
                     break;
@@ -713,6 +766,12 @@ impl Parser {
             cases.push(DartSwitchCase { pattern, body });
         }
         self.expect(&TokenKind::RBrace, "`}`");
+        if labeled {
+            return DartStmt::Unlowered {
+                construct: "labeled switch cases",
+                pos,
+            };
+        }
         DartStmt::Switch {
             scrutinee,
             cases,
@@ -819,9 +878,7 @@ impl Parser {
         } else {
             let mut name = self.expect_ident("type name");
             // `ui.Image`: a type through an import prefix keeps its prefix.
-            if self.peek() == &TokenKind::Dot
-                && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
-            {
+            if self.peek() == &TokenKind::Dot && self.ident_at(1) {
                 self.bump();
                 name = format!("{name}.{}", self.expect_ident("type name"));
             }
