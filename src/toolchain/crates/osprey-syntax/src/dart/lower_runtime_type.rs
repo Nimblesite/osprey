@@ -343,13 +343,17 @@ impl Lowerer<'_> {
         negated: bool,
         ty: &DartType,
     ) -> Option<Expr> {
+        let ty = super::lower::awaited(ty);
         let fallback = ProjectIndex::default();
         let index = self.project.unwrap_or(&fallback);
         let shadowed: Vec<_> = self.type_scope.iter().collect();
         if !closed_avoiding(index, ty, &shadowed) {
             return None;
         }
-        if let Some(source) = self.expression_type_hint(expr) {
+        if let Some(source) = self
+            .expression_type_hint(expr)
+            .map(|hint| super::lower::awaited(&hint).clone())
+        {
             if closed_avoiding(index, &source, &shadowed) {
                 if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
                     let value = self.lower_expr(expr);
@@ -361,10 +365,16 @@ impl Lowerer<'_> {
                         StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
                     });
                 }
-                if let Some((variants, source_nullable)) = same_file_sum_variants(index, &source, ty)
+                if let Some((variants, source_nullable)) =
+                    same_file_sum_variants(index, &source, ty)
                 {
                     let value = self.lower_expr(expr);
-                    return Some(match_sum_variants(value, variants, source_nullable, negated));
+                    return Some(match_sum_variants(
+                        value,
+                        variants,
+                        source_nullable,
+                        negated,
+                    ));
                 }
             }
         }

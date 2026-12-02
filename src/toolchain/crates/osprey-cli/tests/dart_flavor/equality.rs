@@ -91,3 +91,36 @@ void main() {
         "label:home\nsome\nnone\nfab:add\n",
     );
 }
+
+/// `FutureOr<T>` is `T`, as `Future<T>` is ([FLAVOR-DART-ASYNC]), so testing
+/// it against `T` is decided statically: go_router's
+/// `if (prevMatchListFuture is RouteMatchList)`.
+#[test]
+fn future_or_values_are_their_awaited_type() {
+    let program = r"
+import 'dart:async';
+class Match {
+  final String path;
+  const Match(this.path);
+}
+FutureOr<Match> resolve(String path) => Match(path);
+FutureOr<String?> redirect(bool go) => go ? '/home' : null;
+String describe(FutureOr<Match> value) {
+  if (value is Match) {
+    return 'match ${value.path}';
+  }
+  return 'pending';
+}
+void main() {
+  print(describe(resolve('/books')));
+  final r = redirect(true);
+  final n = redirect(false);
+  print('${r is String?} ${n is String?} ${r is String} ${n is String}');
+}";
+    assert_flavored_output(
+        "dart_future_or",
+        "dart",
+        program,
+        "match /books\ntrue true true false\n",
+    );
+}

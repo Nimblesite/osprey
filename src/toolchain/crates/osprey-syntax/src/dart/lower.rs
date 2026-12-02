@@ -900,13 +900,16 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     }
 }
 
-/// `Future<T>` is `T` ([FLAVOR-DART-ASYNC]): an awaited value is already there.
-fn awaited(ty: &DartType) -> &DartType {
+/// `Future<T>` and `FutureOr<T>` are `T` ([FLAVOR-DART-ASYNC]): an awaited
+/// value is already there.
+pub(super) fn awaited(ty: &DartType) -> &DartType {
     match ty {
-        DartType::Named { name, args, .. } if name == "Future" => match args.as_slice() {
-            [inner] => awaited(inner),
-            _ => ty,
-        },
+        DartType::Named { name, args, .. } if name == "Future" || name == "FutureOr" => {
+            match args.as_slice() {
+                [inner] => awaited(inner),
+                _ => ty,
+            }
+        }
         other => other,
     }
 }
