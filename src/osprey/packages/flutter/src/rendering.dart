@@ -516,7 +516,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),
     Align(alignment: _, child: final ch) => _layoutCenter(widget, 'Align', ch, ctx, constraints),
     Padding(padding: final p, child: final ch) => _layoutPadding(widget, p, ch, ctx, constraints),
-    SizedBox(width: final w, height: final h, child: final ch) => _layoutSizedBox(widget, w, h, ch, ctx, constraints),
+    SizedBox(key: _, width: final w, height: final h, child: final ch) => _layoutSizedBox(widget, w, h, ch, ctx, constraints),
     Placeholder(color: final c, strokeWidth: _, fallbackWidth: final fw, fallbackHeight: final fh, child: _) => RenderNode(
       widget: widget,
       kind: 'Placeholder',
@@ -627,10 +627,28 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       color: ctx.theme.colorScheme.surface,
       children: listAppend(listAppend([_layoutOptional(t, ctx, constraints)], _layoutOptional(c, ctx, constraints)), _layoutFlex(widget, 'Row', acts, false, ctx, constraints)),
     ),
-    BottomNavigationBar(items: _, currentIndex: _, onTap: _) => RenderNode(
+    BottomNavigationBar(items: _, currentIndex: _, onTap: _, type: _) => RenderNode(
       widget: widget,
       kind: 'BottomNavigationBar',
       size: constrainSize(constraints, Size(width: constraints.maxWidth, height: 56.0)),
+      color: ctx.theme.colorScheme.surface,
+    ),
+    Spacer(flex: _) => RenderNode(
+      widget: widget,
+      kind: 'Spacer',
+      size: constrainSize(constraints, Size(width: 0.0, height: 0.0)),
+    ),
+    Drawer(child: final ch) => RenderNode(
+      widget: widget,
+      kind: 'Drawer',
+      size: constrainSize(constraints, Size(width: 304.0, height: constraints.maxHeight)),
+      color: ctx.theme.colorScheme.surface,
+      children: [_layoutOptional(ch, ctx, BoxConstraints.loose(Size(width: 304.0, height: constraints.maxHeight)))],
+    ),
+    NavigationRail(destinations: _, selectedIndex: _, onDestinationSelected: _, leading: _, trailing: _, extended: final ext) => RenderNode(
+      widget: widget,
+      kind: 'NavigationRail',
+      size: constrainSize(constraints, Size(width: ext ? 256.0 : 72.0, height: constraints.maxHeight)),
       color: ctx.theme.colorScheme.surface,
     ),
     Tab(text: _, icon: final ic) => RenderNode(
@@ -647,7 +665,26 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       color: bg ?? ctx.theme.colorScheme.primary,
       children: [_shiftNode(_layoutOptional(t, ctx, BoxConstraints.loose(Size(width: constraints.maxWidth - 32.0, height: 56.0))), Offset(dx: 16.0, dy: 16.0))],
     ),
-    Scaffold(appBar: final ab, body: final b, floatingActionButton: final f, bottomNavigationBar: final bn) =>
+    Scaffold(
+      key: _,
+      appBar: final ab,
+      body: final b,
+      floatingActionButton: final f,
+      bottomNavigationBar: final bn,
+      drawer: _,
+      endDrawer: _,
+      bottomSheet: _,
+      backgroundColor: _,
+      resizeToAvoidBottomInset: _,
+      primary: _,
+      extendBody: _,
+      extendBodyBehindAppBar: _,
+      drawerScrimColor: _,
+      drawerEdgeDragWidth: _,
+      drawerEnableOpenDragGesture: _,
+      endDrawerEnableOpenDragGesture: _,
+      persistentFooterButtons: _,
+    ) =>
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
     MaterialApp(title: _, theme: final th, home: final h) => RenderNode(
       widget: widget,

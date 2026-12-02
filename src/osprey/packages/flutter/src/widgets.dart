@@ -214,15 +214,19 @@ class Padding extends Widget {
 
 /// A box with a specified size, matching Flutter's `SizedBox`.
 class SizedBox extends Widget {
+  final Key? key;
   final double? width;
   final double? height;
   final Widget? child;
-  const SizedBox({this.width, this.height, this.child});
-  factory SizedBox.expand({Widget? child}) =>
-      SizedBox(width: 1000000.0, height: 1000000.0, child: child);
-  factory SizedBox.shrink({Widget? child}) => SizedBox(width: 0.0, height: 0.0, child: child);
-  factory SizedBox.fromSize({Size? size, Widget? child}) =>
-      SizedBox(width: size?.width, height: size?.height, child: child);
+  const SizedBox({this.key, this.width, this.height, this.child});
+  factory SizedBox.expand({Key? key, Widget? child}) =>
+      SizedBox(key: key, width: 1000000.0, height: 1000000.0, child: child);
+  factory SizedBox.shrink({Key? key, Widget? child}) =>
+      SizedBox(key: key, width: 0.0, height: 0.0, child: child);
+  factory SizedBox.fromSize({Key? key, Size? size, Widget? child}) =>
+      SizedBox(key: key, width: size?.width, height: size?.height, child: child);
+  factory SizedBox.square({Key? key, double? dimension, Widget? child}) =>
+      SizedBox(key: key, width: dimension, height: dimension, child: child);
 }
 
 /// A widget that draws a box representing where other widgets will one day be added.
@@ -335,6 +339,75 @@ class Row extends Widget {
 class ListView extends Widget {
   final List<Widget> children;
   const ListView({this.children = const []});
+  factory ListView.builder({
+    required int itemCount,
+    required Widget Function(BuildContext, int) itemBuilder,
+  }) {
+    final ctx = BuildContext(theme: ThemeData.light(), viewportSize: Size(width: 800.0, height: 600.0));
+    return ListView(
+      children: [for (int i = 0; i < itemCount; i++) itemBuilder(ctx, i)],
+    );
+  }
+}
+
+/// A flexible space that can be used to adjust spacing in a `Row` or `Column`,
+/// ported from `packages/flutter/lib/src/widgets/spacer.dart`.
+class Spacer extends Widget {
+  final int flex;
+  const Spacer({this.flex = 1});
+}
+
+/// A Material Design panel that slides in horizontally from the edge of a
+/// `Scaffold`, ported from `packages/flutter/lib/src/material/drawer.dart`.
+class Drawer extends Widget {
+  final Widget? child;
+  const Drawer({this.child});
+}
+
+/// Defines how a `BottomNavigationBar` lays out its items, ported from
+/// `packages/flutter/lib/src/material/bottom_navigation_bar.dart`.
+enum BottomNavigationBarType {
+  fixed,
+  shifting,
+}
+
+/// Destination item inside a `NavigationRail`, ported from
+/// `packages/flutter/lib/src/material/navigation_rail.dart`.
+class NavigationRailDestination {
+  final Widget icon;
+  final Widget? selectedIcon;
+  final Widget label;
+  const NavigationRailDestination({
+    required this.icon,
+    this.selectedIcon,
+    required this.label,
+  });
+}
+
+/// A Material Design navigation rail, ported from
+/// `packages/flutter/lib/src/material/navigation_rail.dart`.
+class NavigationRail extends Widget {
+  final List<NavigationRailDestination> destinations;
+  final int? selectedIndex;
+  final void Function(int)? onDestinationSelected;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool extended;
+  const NavigationRail({
+    required this.destinations,
+    this.selectedIndex,
+    this.onDestinationSelected,
+    this.leading,
+    this.trailing,
+    this.extended = false,
+  });
+}
+
+/// Flutter widgets binding, ported from
+/// `packages/flutter/lib/src/widgets/binding.dart`.
+class WidgetsFlutterBinding {
+  const WidgetsFlutterBinding();
+  static void ensureInitialized() {}
 }
 
 /// The various kinds of material in Material Design, ported from
@@ -664,10 +737,12 @@ class BottomNavigationBar extends Widget {
   final List<BottomNavigationBarItem> items;
   final int currentIndex;
   final void Function(int)? onTap;
+  final BottomNavigationBarType? type;
   const BottomNavigationBar({
     required this.items,
     this.currentIndex = 0,
     this.onTap,
+    this.type,
   });
 }
 
@@ -702,15 +777,43 @@ class AppBar extends Widget {
 
 /// Implements the basic Material Design visual layout structure.
 class Scaffold extends Widget {
+  final Key? key;
   final Widget? appBar;
   final Widget? body;
   final Widget? floatingActionButton;
   final Widget? bottomNavigationBar;
+  final Widget? drawer;
+  final Widget? endDrawer;
+  final Widget? bottomSheet;
+  final Color? backgroundColor;
+  final bool? resizeToAvoidBottomInset;
+  final bool primary;
+  final bool extendBody;
+  final bool extendBodyBehindAppBar;
+  final Color? drawerScrimColor;
+  final double? drawerEdgeDragWidth;
+  final bool drawerEnableOpenDragGesture;
+  final bool endDrawerEnableOpenDragGesture;
+  final List<Widget>? persistentFooterButtons;
   const Scaffold({
+    this.key,
     this.appBar,
     this.body,
     this.floatingActionButton,
     this.bottomNavigationBar,
+    this.drawer,
+    this.endDrawer,
+    this.bottomSheet,
+    this.backgroundColor,
+    this.resizeToAvoidBottomInset,
+    this.primary = true,
+    this.extendBody = false,
+    this.extendBodyBehindAppBar = false,
+    this.drawerScrimColor,
+    this.drawerEdgeDragWidth,
+    this.drawerEnableOpenDragGesture = true,
+    this.endDrawerEnableOpenDragGesture = true,
+    this.persistentFooterButtons,
   });
 }
 
@@ -773,4 +876,30 @@ MaterialProps? unwrapMaterial(Widget widget) {
       Success(value: MaterialProps(color: c, elevation: e, child: ch)),
     _ => null,
   };
+}
+
+/// Mixin providing a single Ticker for `State`, ported from
+/// `packages/flutter/lib/src/widgets/ticker_provider.dart`.
+abstract class SingleTickerProviderStateMixin {
+  const SingleTickerProviderStateMixin();
+}
+
+/// Coordinates tab selection between a `TabBar` and a `TabBarView`, ported from
+/// `packages/flutter/lib/src/material/tab_controller.dart`.
+class TabController extends ChangeNotifier {
+  final int length;
+  int _index = 0;
+
+  TabController({int initialIndex = 0, required this.length}) {
+    _index = initialIndex;
+  }
+
+  int get index => _index;
+
+  set index(int value) {
+    if (_index != value) {
+      _index = value;
+      notifyListeners();
+    }
+  }
 }

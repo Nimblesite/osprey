@@ -47,6 +47,7 @@ class Size {
   final double width;
   final double height;
   const Size(this.width, this.height);
+  factory Size.square(double dimension) => Size(width: dimension, height: dimension);
 }
 
 /// Construct a `Size`.
@@ -286,6 +287,17 @@ class Rect {
       Rect(left: left, top: top, right: left + width, bottom: top + height);
   factory Rect.fromLTRB(double left, double top, double right, double bottom) =>
       Rect(left: left, top: top, right: right, bottom: bottom);
+  factory Rect.fromCenter({
+    required Offset center,
+    required double width,
+    required double height,
+  }) => Rect(
+    left: center.dx - width / 2.0,
+    top: center.dy - height / 2.0,
+    right: center.dx + width / 2.0,
+    bottom: center.dy + height / 2.0,
+  );
+  Offset get center => Offset(dx: (left + right) / 2.0, dy: (top + bottom) / 2.0);
 }
 
 /// MainAxisAlignment constructors for cross-module Dart callers.

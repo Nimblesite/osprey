@@ -10,6 +10,8 @@ import 'package:flutter/widgets.dart';
 class _HarnessState extends ChangeNotifier {
   MountedApp current = runApp(const SizedBox(width: 0.0, height: 0.0));
   Size viewport = Size(width: 800.0, height: 600.0);
+  double devicePixelRatio = 1.0;
+  double expectedPaintStroke = -1.0;
   bool failed = false;
   String firstMsg = '';
 
@@ -23,6 +25,18 @@ class _HarnessState extends ChangeNotifier {
 
   void harnessSetViewport(Size next) {
     viewport = next;
+  }
+
+  double harnessGetDevicePixelRatio() => devicePixelRatio;
+
+  void harnessSetDevicePixelRatio(double next) {
+    devicePixelRatio = next;
+  }
+
+  double harnessGetPaintStroke() => expectedPaintStroke;
+
+  void harnessSetPaintStroke(double next) {
+    expectedPaintStroke = next;
   }
 
   void harnessFail(String msg) {
