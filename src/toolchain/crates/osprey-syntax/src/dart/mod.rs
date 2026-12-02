@@ -29,6 +29,7 @@ mod parser_decl;
 mod parser_expr;
 mod parser_member;
 mod parser_ops;
+mod parser_pattern;
 mod parser_stmt;
 mod receiver_witness;
 mod record_patterns;

@@ -740,6 +740,9 @@ impl Lowerer<'_> {
     ) -> Pattern {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
+            DartPattern::Unlowered { construct, pos } => {
+                Pattern::Literal(Box::new(self.unlowered(construct, *pos)))
+            }
             DartPattern::Binding(name) => Pattern::Binding(name.clone()),
             DartPattern::TypedBinding { pos, .. } => Pattern::Literal(Box::new(self.unlowered(
                 "a typed pattern without a matching declared slot type",

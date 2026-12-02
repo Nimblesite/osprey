@@ -166,7 +166,7 @@ impl Parser {
         } else {
             (
                 self.try_parse_type_before_ident(),
-                self.eat(&TokenKind::Get),
+                self.eat_getter_keyword(),
             )
         };
         let name = self

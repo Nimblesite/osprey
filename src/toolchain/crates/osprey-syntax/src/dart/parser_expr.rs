@@ -1,7 +1,5 @@
 //! Expression and pattern parsing for the Dart flavor frontend.
-use super::ast::{
-    DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartPattern, DartSwitchArm,
-};
+use super::ast::{DartArg, DartExpr, DartFnBody, DartInterpPart, DartParam, DartSwitchArm};
 use super::lexer;
 use super::parser::Parser;
 use super::token::{StrPart, TokenKind};
@@ -445,9 +443,7 @@ impl Parser {
         let mut args = Vec::new();
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-            let name = if matches!(self.peek(), TokenKind::Ident(_))
-                && self.peek_at(1) == Some(&TokenKind::Colon)
-            {
+            let name = if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
                 let label = self.expect_ident("argument name");
                 self.bump();
                 Some(label)
@@ -705,13 +701,7 @@ impl Parser {
         self.expect(&TokenKind::LBrace, "`{`");
         let mut arms = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
-            let pattern = self.parse_pattern();
-            let guard = if self.at_word("when") {
-                self.bump();
-                Some(self.parse_expr())
-            } else {
-                None
-            };
+            let (pattern, guard) = self.parse_guarded_pattern();
             self.expect(&TokenKind::Arrow, "`=>`");
             let body = self.parse_expr();
             arms.push(DartSwitchArm {
@@ -729,99 +719,6 @@ impl Parser {
             arms,
             pos,
         }
-    }
-
-    pub(super) fn parse_pattern(&mut self) -> DartPattern {
-        let first = self.parse_pattern_atom();
-        if !self.eat(&TokenKind::PipePipe) {
-            return first;
-        }
-        let mut alternatives = vec![first];
-        loop {
-            alternatives.push(self.parse_pattern_atom());
-            if !self.eat(&TokenKind::PipePipe) {
-                return DartPattern::Or(alternatives);
-            }
-        }
-    }
-
-    fn parse_pattern_atom(&mut self) -> DartPattern {
-        match self.peek().clone() {
-            TokenKind::LParen => self.parse_grouped_pattern(),
-            TokenKind::Var | TokenKind::Final => {
-                let keyword = self.advance();
-                let ty = (keyword.kind == TokenKind::Final)
-                    .then(|| self.try_parse_type_before_ident())
-                    .flatten();
-                let name = self.expect_ident("pattern binding");
-                if let Some(ty) = ty {
-                    DartPattern::TypedBinding {
-                        name,
-                        ty,
-                        pos: keyword.pos,
-                    }
-                } else if name == "_" {
-                    DartPattern::Wildcard
-                } else {
-                    DartPattern::Binding(name)
-                }
-            }
-            TokenKind::Ident(name) if name == "_" => {
-                self.bump();
-                DartPattern::Wildcard
-            }
-            TokenKind::Ident(name) if self.peek_at(1) == Some(&TokenKind::Dot) => {
-                self.bump();
-                self.bump();
-                let member = self.expect_ident("variant name");
-                DartPattern::Qualified(name, member)
-            }
-            TokenKind::Ident(name) if self.peek_at(1) == Some(&TokenKind::LParen) => {
-                self.bump();
-                self.bump();
-                let mut fields = Vec::new();
-                while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-                    let _final = self.eat(&TokenKind::Final);
-                    let _var = self.eat(&TokenKind::Var);
-                    let field = self.expect_ident("pattern field");
-                    let binding = if self.eat(&TokenKind::Colon) {
-                        let _ = self.eat(&TokenKind::Final);
-                        let _ = self.eat(&TokenKind::Var);
-                        let _ = self.try_parse_type_before_ident();
-                        self.expect_ident("pattern binding")
-                    } else {
-                        field.clone()
-                    };
-                    fields.push((field, binding));
-                    if !self.eat(&TokenKind::Comma) {
-                        break;
-                    }
-                }
-                self.expect(&TokenKind::RParen, "`)`");
-                DartPattern::Variant { name, fields }
-            }
-            _ => DartPattern::Literal(self.parse_and()),
-        }
-    }
-
-    fn parse_grouped_pattern(&mut self) -> DartPattern {
-        if !self.enter() {
-            return DartPattern::Wildcard;
-        }
-        self.bump();
-        let pattern = if self.eat(&TokenKind::RParen) {
-            DartPattern::Record(Vec::new())
-        } else {
-            let first = self.parse_pattern();
-            if self.eat(&TokenKind::Comma) {
-                DartPattern::Record(self.parse_record_tail(first, Self::parse_pattern))
-            } else {
-                self.expect(&TokenKind::RParen, "`)`");
-                first
-            }
-        };
-        self.leave();
-        pattern
     }
 }
 

@@ -148,6 +148,18 @@ impl Parser {
         }
     }
 
+    /// `get` introducing a getter, not a member named `get`.
+    pub(super) fn eat_getter_keyword(&mut self) -> bool {
+        let getter = self.peek() == &TokenKind::Get
+            && self.peek_at(1).is_some_and(|k| {
+                matches!(k, TokenKind::Ident(_)) || k.builtin_identifier().is_some()
+            });
+        if getter {
+            self.bump();
+        }
+        getter
+    }
+
     /// Whether an identifier, including a built-in one such as `library`, is next.
     pub(super) fn at_identifier(&self) -> bool {
         matches!(self.peek(), TokenKind::Ident(_)) || self.peek().builtin_identifier().is_some()
@@ -239,6 +251,13 @@ impl Parser {
         let pos = self.pos();
         self.bump();
         let uri = self.parse_uri("import URI string");
+        // A native build takes the default URI: no `dart.library.*` test
+        // names a library only the web provides ([FLAVOR-DART-CST]).
+        let _ = self.parse_configurations();
+        let _deferred = self.at_word("deferred") && {
+            self.bump();
+            true
+        };
         let alias = if self.eat(&TokenKind::As) {
             Some(self.expect_ident("import alias"))
         } else {
@@ -265,17 +284,34 @@ impl Parser {
     fn parse_export(&mut self) -> DartDecl {
         self.bump();
         let uri = self.parse_uri("export URI string");
+        let conditional = self.parse_configurations();
         let combinators = self.parse_combinators();
-        let conditional = !matches!(self.peek(), TokenKind::Semi | TokenKind::Eof);
-        while !matches!(self.peek(), TokenKind::Semi | TokenKind::Eof) {
-            self.bump();
-        }
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Export {
             uri,
             combinators,
             conditional,
         }
+    }
+
+    /// `if (dart.library.io) 'uri'` or `if (a.b == 'v') 'uri'` clauses after
+    /// an import or export URI; whether there were any.
+    fn parse_configurations(&mut self) -> bool {
+        let mut any = false;
+        while self.eat(&TokenKind::If) {
+            any = true;
+            self.expect(&TokenKind::LParen, "`(`");
+            let _ = self.expect_ident("configuration name");
+            while self.eat(&TokenKind::Dot) {
+                let _ = self.expect_ident("configuration name");
+            }
+            if self.eat(&TokenKind::EqEq) {
+                let _ = self.parse_uri("configuration value");
+            }
+            self.expect(&TokenKind::RParen, "`)`");
+            let _ = self.parse_uri("configuration URI");
+        }
+        any
     }
 
     pub(super) fn parse_uri(&mut self, label: &str) -> String {
@@ -335,7 +371,7 @@ impl Parser {
         let start = self.current().start;
         let pos = self.pos();
         let return_type = self.try_parse_type_before_ident();
-        let is_getter = self.eat(&TokenKind::Get);
+        let is_getter = self.eat_getter_keyword();
         let setter_decl = self.at_word("set")
             && matches!(self.peek_at(1), Some(TokenKind::Ident(_)))
             && self.peek_at(2) == Some(&TokenKind::LParen);
@@ -607,6 +643,7 @@ impl Parser {
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let cond = self.parse_expr();
+        let if_case = self.parse_if_case();
         self.expect(&TokenKind::RParen, "`)`");
         let then_branch = self.parse_branch_body();
         let else_branch = if self.eat(&TokenKind::Else) {
@@ -614,6 +651,12 @@ impl Parser {
         } else {
             None
         };
+        if if_case {
+            return DartStmt::Unlowered {
+                construct: "`if`-`case` statements",
+                pos,
+            };
+        }
         DartStmt::If {
             cond,
             then_branch,
@@ -640,7 +683,14 @@ impl Parser {
         let mut cases = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             let pattern = if self.eat(&TokenKind::Case) {
-                self.parse_pattern()
+                let case_pos = self.pos();
+                match self.parse_guarded_pattern() {
+                    (pattern, None) => pattern,
+                    (_, Some(_)) => super::ast::DartPattern::Unlowered {
+                        construct: "guarded `case` clauses",
+                        pos: case_pos,
+                    },
+                }
             } else if self.eat(&TokenKind::Default) {
                 super::ast::DartPattern::Wildcard
             } else {
@@ -757,7 +807,10 @@ impl Parser {
 
     pub(super) fn parse_type(&mut self) -> DartType {
         let pos = self.pos();
-        let base = if self.eat(&TokenKind::Void) {
+        let base = if self.peek() == &TokenKind::LParen {
+            let record = self.parse_record_type();
+            nullable_if(self.eat(&TokenKind::Question), record)
+        } else if self.eat(&TokenKind::Void) {
             DartType::Named {
                 name: "void".to_owned(),
                 args: Vec::new(),
@@ -787,35 +840,73 @@ impl Parser {
                 DartType::Named { name, args, pos },
             )
         };
-        if self.eat(&TokenKind::Function) {
+        let mut ty = base;
+        while self.eat(&TokenKind::Function) {
             let _ = self.parse_type_params();
-            self.expect(&TokenKind::LParen, "`(`");
-            let mut params = Vec::new();
-            while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
-                let pty = self.parse_type();
-                if matches!(self.peek(), TokenKind::Ident(_)) {
-                    self.bump();
-                }
-                params.push(pty);
-                if !self.eat(&TokenKind::Comma) {
-                    break;
-                }
-            }
-            self.expect(&TokenKind::RParen, "`)`");
-            return nullable_if(
+            let params = self.parse_function_type_params();
+            ty = nullable_if(
                 self.eat(&TokenKind::Question),
                 DartType::Function {
                     params,
-                    ret: Box::new(base),
+                    ret: Box::new(ty),
                     pos,
                 },
             );
         }
-        base
+        ty
     }
 }
 
 /// `ty`, or `ty?` when the source marked it nullable ([FLAVOR-DART-NULLABLE]).
+impl Parser {
+    /// `(A, B)`, `(A a, {B b})` or `({A a})`: Dart's record types, carried as
+    /// the `Record` supertype every record has; lowering has no record types
+    /// yet ([FLAVOR-DART-CST]).
+    fn parse_record_type(&mut self) -> DartType {
+        let pos = self.pos();
+        let _ = self.parse_function_type_params();
+        DartType::Named {
+            name: "Record".to_owned(),
+            args: Vec::new(),
+            pos,
+        }
+    }
+
+    /// `(A a, [B b])` or `(A, {required B b})`: each parameter's type in
+    /// order, named ones included.
+    fn parse_function_type_params(&mut self) -> Vec<DartType> {
+        self.expect(&TokenKind::LParen, "`(`");
+        let mut params = Vec::new();
+        self.parse_type_param_group(&TokenKind::RParen, &mut params);
+        self.expect(&TokenKind::RParen, "`)`");
+        params
+    }
+
+    fn parse_type_param_group(&mut self, close: &TokenKind, params: &mut Vec<DartType>) {
+        while self.peek() != close && self.peek() != &TokenKind::Eof {
+            let group_close = match self.peek() {
+                TokenKind::LBrace => Some(TokenKind::RBrace),
+                TokenKind::LBracket => Some(TokenKind::RBracket),
+                _ => None,
+            };
+            if let Some(group_close) = group_close {
+                self.bump();
+                self.parse_type_param_group(&group_close, params);
+                self.expect(&group_close, "closing bracket");
+            } else {
+                let _ = self.eat(&TokenKind::Required);
+                params.push(self.parse_type());
+                if self.at_identifier() {
+                    self.bump();
+                }
+            }
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+    }
+}
+
 fn nullable_if(nullable: bool, ty: DartType) -> DartType {
     if nullable {
         DartType::Nullable(Box::new(ty))

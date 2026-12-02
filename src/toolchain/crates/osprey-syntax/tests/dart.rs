@@ -167,31 +167,29 @@ fn dart_rejects_unterminated_string_and_deep_nesting() {
         .any(|e| e.message.contains("nesting limit")));
 }
 
-/// Flutter's own widget tests, copied unchanged from flutter/flutter into
-/// `@osprey/flutter_test`, parse with no syntax errors: the Dart flavor accepts
-/// full Dart syntax before lowering ([FLAVOR-DART-CST]).
-#[test]
-fn upstream_flutter_tests_parse_without_syntax_errors() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../osprey/packages/flutter_test/tests");
-    let mut files = Vec::new();
-    for dir in ["material", "widgets"] {
-        let entries: Vec<_> = std::fs::read_dir(root.join(dir))
-            .map_or_else(|_| Vec::new(), |d| d.flatten().collect());
-        assert!(!entries.is_empty(), "no upstream tests under {dir}");
-        for entry in entries {
-            let name = entry.file_name().to_string_lossy().into_owned();
+/// Every Dart file under `dir`, with its path relative to `dir`.
+fn dart_files(dir: &std::path::Path, prefix: &str, out: &mut Vec<(String, String)>) {
+    let entries: Vec<_> =
+        std::fs::read_dir(dir).map_or_else(|_| Vec::new(), |d| d.flatten().collect());
+    for entry in entries {
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            dart_files(&entry.path(), &format!("{name}/"), out);
+        } else if name.ends_with(".dart") {
             let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
-            files.push((format!("{dir}/{name}"), source));
+            out.push((name, source));
         }
     }
-    // Parsed as one project with library identities, as the build does, so
-    // relative imports between the copied files resolve.
+}
+
+/// The first syntax error of each file of `package` that fails to parse,
+/// parsed as one project with library identities, as the build does.
+fn syntax_failures(package: &'static str, files: &[(String, String)]) -> Vec<String> {
     let sources: Vec<_> = files
         .iter()
         .map(|(path, source)| {
             let library = osprey_syntax::DartLibrary {
-                package: "flutter_test_tests",
+                package,
                 path,
                 entry: None,
             };
@@ -200,8 +198,8 @@ fn upstream_flutter_tests_parse_without_syntax_errors() {
         .collect();
     let parsed = osprey_syntax::parse_dart_libraries(&sources);
     // Lowering's explicit "not supported yet" errors are tracked by the
-    // Flutter suites themselves; this test is about syntax.
-    let failures: Vec<_> = files
+    // Flutter suites themselves; these gates are about syntax.
+    files
         .iter()
         .zip(&parsed)
         .filter_map(|((path, _), parsed)| {
@@ -211,7 +209,53 @@ fn upstream_flutter_tests_parse_without_syntax_errors() {
                 .find(|e| !e.message.starts_with("Dart flavor:"))?;
             Some(format!("{path}: {} at {:?}", first.message, first.position))
         })
-        .collect();
+        .collect()
+}
+
+fn packages_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../osprey/packages")
+}
+
+/// Flutter's own widget tests, copied unchanged from flutter/flutter into
+/// `@osprey/flutter_test`, parse with no syntax errors: the Dart flavor accepts
+/// full Dart syntax before lowering ([FLAVOR-DART-CST]).
+#[test]
+fn upstream_flutter_tests_parse_without_syntax_errors() {
+    let root = packages_dir().join("flutter_test/tests");
+    let mut files = Vec::new();
+    for dir in ["material", "widgets"] {
+        let before = files.len();
+        dart_files(&root.join(dir), &format!("{dir}/"), &mut files);
+        assert!(files.len() > before, "no upstream tests under {dir}");
+    }
+    let failures = syntax_failures("flutter_test_tests", &files);
+    assert!(
+        failures.is_empty(),
+        "{} file(s) fail to parse:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// The Flutter framework and `flutter_test` libraries, copied verbatim from
+/// flutter/flutter, parse with no syntax errors ([FLAVOR-DART-CST]).
+#[test]
+fn upstream_flutter_libraries_parse_without_syntax_errors() {
+    let mut failures = Vec::new();
+    for package in ["flutter", "flutter_test"] {
+        let mut files = Vec::new();
+        dart_files(
+            &packages_dir().join(package).join("lib"),
+            "lib/",
+            &mut files,
+        );
+        assert!(files.len() > 10, "no {package} library sources");
+        failures.extend(
+            syntax_failures(package, &files)
+                .into_iter()
+                .map(|failure| format!("{package}/{failure}")),
+        );
+    }
     assert!(
         failures.is_empty(),
         "{} file(s) fail to parse:\n{}",

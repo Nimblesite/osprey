@@ -272,6 +272,11 @@ pub(super) enum DartPattern {
         fields: Vec<(String, String)>,
     },
     Qualified(String, String),
+    /// A pattern the parser accepts but lowering does not support yet.
+    Unlowered {
+        construct: &'static str,
+        pos: Position,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -192,11 +192,18 @@ impl Parser {
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let condition = Box::new(self.parse_expr());
+        let if_case = self.parse_if_case();
         self.expect(&TokenKind::RParen, "`)`");
         let then_item = Box::new(self.parse_element());
         let else_item = self
             .eat(&TokenKind::Else)
             .then(|| Box::new(self.parse_element()));
+        if if_case {
+            return DartExpr::Unlowered {
+                construct: "collection `if`-`case` elements",
+                pos,
+            };
+        }
         DartExpr::CollectionIf {
             condition,
             then_item,
