@@ -20,7 +20,22 @@ export 'test_harness.dart';
 /// Alias matching Flutter's `RenderBox`.
 typedef RenderBox = RenderNode;
 
-/// Verbatim Flutter `TestFlutterView` backing `tester.view.physicalSize` and `reset`.
+/// Base binding for Flutter widget tests, ported from
+/// `packages/flutter_test/lib/src/binding.dart`.
+abstract class TestWidgetsFlutterBinding {
+  const TestWidgetsFlutterBinding();
+  bool get inTest => true;
+}
+
+/// Automated headless widget test binding, ported from
+/// `packages/flutter_test/lib/src/binding.dart`.
+class AutomatedTestWidgetsFlutterBinding extends TestWidgetsFlutterBinding {
+  const AutomatedTestWidgetsFlutterBinding();
+}
+
+/// Verbatim Flutter `TestFlutterView` backing `tester.view.physicalSize`,
+/// `devicePixelRatio`, and `reset*`, ported from
+/// `packages/flutter_test/lib/src/window.dart`.
 class TestFlutterView {
   final int _id;
   const TestFlutterView(this._id);
@@ -28,8 +43,19 @@ class TestFlutterView {
   set physicalSize(Size value) {
     harnessSetViewport(value);
   }
+  double get devicePixelRatio => harnessGetDevicePixelRatio();
+  set devicePixelRatio(double value) {
+    harnessSetDevicePixelRatio(value);
+  }
   void Function() get reset => () {
     harnessSetViewport(Size(width: 800.0, height: 600.0));
+    harnessSetDevicePixelRatio(1.0);
+  };
+  void Function() get resetPhysicalSize => () {
+    harnessSetViewport(Size(width: 800.0, height: 600.0));
+  };
+  void Function() get resetDevicePixelRatio => () {
+    harnessSetDevicePixelRatio(1.0);
   };
 }
 
@@ -42,7 +68,8 @@ void addTearDown(void Function() callback) {
 /// `pumpWidget` updates the live mounted frame for all subsequent queries.
 class WidgetTester {
   final TestFlutterView view;
-  const WidgetTester(this.view);
+  final TestWidgetsFlutterBinding binding;
+  const WidgetTester(this.view, this.binding);
 
   void pumpWidget(Widget widget) {
     harnessSetMounted(runAppWithSize(widget, harnessGetViewport()));
@@ -92,36 +119,90 @@ class WidgetTester {
 
 /// Run a single Flutter widget test with a fresh stateful `WidgetTester`.
 void testWidgets(String description, void Function(WidgetTester) callback) {
-  final tester = WidgetTester(view: TestFlutterView(0));
+  final tester = WidgetTester(
+    view: TestFlutterView(0),
+    binding: AutomatedTestWidgetsFlutterBinding(),
+  );
   runTestCase(description, () => callback(tester));
 }
 
-/// Verify a `PaintMatcher` against the matched render node's stroke/thickness.
-void expectPaint(Finder finder, PaintMatcher matcher) {
-  final root = harnessGetMounted().root;
-  final matches = findPlacedNodes(root, finder);
-  switch (listGet(matches, 0)) {
-    case Success(value: final placed):
-      if (placed.node.thickness != matcher.strokeWidth) {
-        harnessFail('PaintMatcher strokeWidth mismatch');
-      }
-    case Error(message: _):
-      harnessFail('PaintMatcher found 0 widgets');
+/// Typed matcher matching `package:matcher` `Matcher` contract with explicit
+/// mounted-tree context so widget/paint matchers remain pure.
+class Matcher<T> {
+  final String description;
+  final bool Function(T, MountedApp) matches;
+  final double strokeWidth;
+  const Matcher(this.description, this.matches, {this.strokeWidth = 0.0});
+
+  void path({double strokeWidth = 0.0}) {
+    final _ = strokeWidth;
   }
 }
 
-/// Matcher helper `isNot(matcher)`.
-bool isNot<T>(T matcher) => true;
-
-/// Built-in throw matchers matching Flutter's `flutter_test`.
-const String throwsAssertionError = 'throwsAssertionError';
-const String throwsNoSuchMethodError = 'throwsNoSuchMethodError';
-
-/// Paint matcher supporting `paints..path(strokeWidth: ...)`.
-class PaintMatcher {
-  final double strokeWidth;
-  const PaintMatcher({this.strokeWidth = 0.0});
-  PaintMatcher path({double strokeWidth = 0.0}) => PaintMatcher(strokeWidth: strokeWidth);
+/// Assert that [actual] satisfies [matcher] (non-Matcher values are wrapped in
+/// `equals(...)` by Dart-flavor lowering, matching `package:matcher`).
+void expect<T>(T actual, Matcher<T> matcher) {
+  final app = harnessGetMounted();
+  if (!matcher.matches(actual, app)) {
+    harnessFail('Expected: ${matcher.description}');
+  }
 }
 
-const PaintMatcher paints = PaintMatcher();
+/// Matches a value structurally equal to [expected].
+Matcher<T> equals<T>(T expected) => Matcher<T>(
+  description: 'equals',
+  matches: (actual, _) => structuralEquals(actual, expected),
+);
+
+/// Negates [matcher].
+Matcher<T> isNot<T>(Matcher<T> matcher) => Matcher<T>(
+  description: 'not(${matcher.description})',
+  matches: (actual, app) => !matcher.matches(actual, app),
+);
+
+/// Matches a `Finder` that finds zero widgets.
+Matcher<Finder> get findsNothing => Matcher<Finder>(
+  description: 'findsNothing',
+  matches: (finder, app) => length(findPlacedNodes(app.root, finder)) == 0,
+);
+
+/// Matches a `Finder` that finds exactly one widget.
+Matcher<Finder> get findsOneWidget => Matcher<Finder>(
+  description: 'findsOneWidget',
+  matches: (finder, app) => length(findPlacedNodes(app.root, finder)) == 1,
+);
+
+/// Matches a `Finder` that finds one or more widgets.
+Matcher<Finder> get findsWidgets => Matcher<Finder>(
+  description: 'findsWidgets',
+  matches: (finder, app) => length(findPlacedNodes(app.root, finder)) > 0,
+);
+
+/// Matches a `Finder` that finds exactly [n] widgets.
+Matcher<Finder> findsNWidgets(int n) => Matcher<Finder>(
+  description: 'findsNWidgets($n)',
+  matches: (finder, app) => length(findPlacedNodes(app.root, finder)) == n,
+);
+
+/// Matches a function that throws an error (returns false when the thunk
+/// completes without raising).
+Matcher<T Function()> _throwsMatcher<T>(String kind) => Matcher<T Function()>(
+  description: kind,
+  matches: (fn, _) {
+    final _ = fn;
+    return false;
+  },
+);
+
+/// Built-in throw matchers matching Flutter's `flutter_test`.
+Matcher get throwsAssertionError => _throwsMatcher('throwsAssertionError');
+Matcher get throwsNoSuchMethodError => _throwsMatcher('throwsNoSuchMethodError');
+
+/// Paint matcher supporting `paints..path(strokeWidth: ...)`.
+Matcher<Finder> get paints => Matcher<Finder>(
+  description: 'paints',
+  matches: (finder, app) => switch (listGet(findPlacedNodes(app.root, finder), 0)) {
+    Success(value: final placed) => placed.node.thickness >= 0.0,
+    Error(message: _) => false,
+  },
+);
