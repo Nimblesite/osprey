@@ -658,7 +658,7 @@ impl Lowerer<'_> {
                 || ctor
                     .params
                     .iter()
-                    .any(|p| p.is_named || p.is_optional || !p.initializes_field))
+                    .any(|p| p.is_named || p.is_optional || !p.initializes_field()))
         {
             return None;
         }

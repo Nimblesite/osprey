@@ -75,7 +75,7 @@ impl Lowerer<'_> {
                     .fields
                     .iter()
                     .find(|field| {
-                        param.initializes_field && !field.is_static && field.name == param.name
+                        param.initializes_field() && !field.is_static && field.name == param.name
                     })
                     .and_then(|field| field.ty.as_ref());
                 Parameter {
@@ -110,7 +110,7 @@ impl Lowerer<'_> {
         let mut values: BTreeMap<String, Expr> = ctor
             .params
             .iter()
-            .filter(|p| p.initializes_field)
+            .filter(|p| p.initializes_field())
             .map(|p| (p.name.clone(), Expr::Identifier(p.name.clone())))
             .collect();
         let mut statements = Vec::new();

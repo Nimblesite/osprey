@@ -493,7 +493,11 @@ impl Parser {
             };
         let _final = self.eat(&TokenKind::Final);
         let ty = self.try_parse_param_type();
-        let initializes_field = self.peek() == &TokenKind::This && self.at_field_param();
+        let formal = match self.peek() {
+            TokenKind::This if self.at_field_param() => super::ast::ParamFormal::This,
+            TokenKind::Super if self.at_field_param() => super::ast::ParamFormal::Super,
+            _ => super::ast::ParamFormal::Plain,
+        };
         if self.at_field_param() {
             self.bump();
             self.bump();
@@ -509,7 +513,7 @@ impl Parser {
             ty,
             is_named,
             is_optional: optional_group && !required,
-            initializes_field,
+            formal,
             default,
         }
     }

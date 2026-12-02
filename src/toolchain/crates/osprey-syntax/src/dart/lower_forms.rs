@@ -81,6 +81,12 @@ impl Lowerer<'_> {
 
     /// Run read and call steps on a captured receiver in expression position.
     pub(super) fn lower_cascade(&mut self, expr: &DartExpr, pos: Position) -> Expr {
+        if let Some(folded) = self
+            .project
+            .and_then(|p| super::fresh_cascade::fold(p, expr))
+        {
+            return self.lower_expr(&folded);
+        }
         let (receiver, steps) = cascade_steps(expr);
         for (section, section_pos) in steps.iter().rev() {
             if let DartExpr::Assign { target, op, .. } = section {
@@ -117,7 +123,10 @@ impl Lowerer<'_> {
             let _ = self.bindings.insert(var.name.clone(), var.ty.clone());
             return;
         };
-        let (receiver, steps) = cascade_steps(init);
+        let folded = self
+            .project
+            .and_then(|p| super::fresh_cascade::fold(p, init));
+        let (receiver, steps) = cascade_steps(folded.as_ref().unwrap_or(init));
         let value = self.lower_typed_value(receiver, var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
         let receiver_type = var

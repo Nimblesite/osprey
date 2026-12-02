@@ -381,7 +381,7 @@ impl ProjectIndex {
             fn_name: format!("{}_new", class.name),
             param_order,
             positional,
-            defaults,
+            defaults: self.with_super_param_defaults(class, defaults),
             generic_vtable: !stateless && !class.type_params.is_empty(),
         })
     }

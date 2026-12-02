@@ -140,14 +140,28 @@ pub(super) struct DartParam {
     pub(super) ty: Option<DartType>,
     pub(super) is_named: bool,
     pub(super) is_optional: bool,
-    pub(super) initializes_field: bool,
+    pub(super) formal: ParamFormal,
     pub(super) default: Option<DartExpr>,
 }
 
+/// Whether a constructor parameter is plain, `this.name` or `super.name`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ParamFormal {
+    Plain,
+    /// `this.name` initializes the field `name`.
+    This,
+    /// `super.name` passes its argument to the superclass constructor.
+    Super,
+}
+
 impl DartParam {
+    pub(super) fn initializes_field(&self) -> bool {
+        self.formal == ParamFormal::This
+    }
+
     /// A private named initializing formal binds a private field using a public label.
     pub(super) fn argument_label(&self) -> &str {
-        if self.is_named && self.initializes_field {
+        if self.is_named && self.initializes_field() {
             self.name.strip_prefix('_').unwrap_or(&self.name)
         } else {
             &self.name

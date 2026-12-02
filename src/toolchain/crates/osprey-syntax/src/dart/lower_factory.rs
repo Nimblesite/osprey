@@ -182,7 +182,7 @@ fn forward_witnesses(
             ty: field.ty,
             is_named: false,
             is_optional: false,
-            initializes_field: false,
+            formal: super::ast::ParamFormal::Plain,
             default: None,
         });
     }

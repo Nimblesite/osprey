@@ -6,6 +6,7 @@ mod ast;
 mod barrels;
 mod collection_lists;
 mod dart_arith;
+mod fresh_cascade;
 mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
@@ -34,6 +35,7 @@ mod record_patterns;
 mod state;
 mod stdlib_methods;
 mod super_calls;
+mod super_params;
 mod token;
 
 pub(crate) fn parse(source: &str) -> Parsed {
