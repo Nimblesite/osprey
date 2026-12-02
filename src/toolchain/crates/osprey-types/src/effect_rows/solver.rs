@@ -241,12 +241,7 @@ pub(super) fn converge(
     let mut reads = super::worklist::Inputs::new(index.functions.len());
     let mut dirty: BTreeSet<usize> = (0..index.functions.len()).collect();
     let mut previous_scope = None;
-    let mut __sweeps = 0_usize;
     while !dirty.is_empty() {
-        __sweeps += 1;
-        if std::env::var_os("OSPREY_TRACE_SWEEPS").is_some() {
-            eprintln!("TRACE sweep {__sweeps} dirty={} of {} first={:?}", dirty.len(), index.functions.len(), dirty.iter().take(6).map(|id| index.functions.get(*id).map(|f| f.name.clone())).collect::<Vec<_>>());
-        }
         dirty = solve.sweep(
             dirty,
             (rows, returns),
