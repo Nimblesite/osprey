@@ -55,16 +55,16 @@ module Screen
     export view store =
         colours = palette store.night
         ui::Column(columnLook = page colours, columnItems = [
-            ui::Wording(wordsLook = title colours, wordsText = heading store),
-            ui::Wording(wordsLook = figure colours, wordsText = toString store.count),
-            ui::Across(acrossLook = spaced, acrossItems = [
-                ui::Press(pressLook = soft colours, pressWords = "Take one", pressAction = Take),
-                ui::Press(pressLook = strong colours, pressWords = "Add one", pressAction = Add),
-                ui::Press(pressLook = soft colours, pressWords = "Clear", pressAction = Clear),
-            ]),
-            ui::Typing(typingLook = soft colours, typingText = store.owner, typingAction = Named),
-            ui::Gap,
-            ui::Press(pressLook = soft colours, pressWords = restyle store, pressAction = Restyled),
+        ui::Wording(wordsLook = title colours, wordsText = heading store),
+        ui::Wording(wordsLook = figure colours, wordsText = toString store.count),
+        ui::Across(acrossLook = spaced, acrossItems = [
+        ui::Press(pressLook = soft colours, pressWords = "Take one", pressAction = Take),
+        ui::Press(pressLook = strong colours, pressWords = "Add one", pressAction = Add),
+        ui::Press(pressLook = soft colours, pressWords = "Clear", pressAction = Clear),
+        ]),
+        ui::Typing(typingLook = soft colours, typingText = store.owner, typingAction = Named),
+        ui::Gap,
+        ui::Press(pressLook = soft colours, pressWords = restyle store, pressAction = Restyled),
         ])
 
     lowered count = match count > 0

@@ -21,21 +21,21 @@ effect Keep
 
 mut live = Live(store = Screen::first, bound = [])
 
-// Draws `store` into the shared frame and keeps it with the actions its controls deliver.
+(** Draws `store` into the shared frame and keeps it with the actions its controls deliver. *)
 shown store =
     next = Live(store = store, bound = Views::render (Screen::view store))
     perform Keep.keep next
     0
 
-// `held`'s control numbered `ordinal`, delivered with its edited `words`; anything else is drawn again and refused.
+(** `held`'s control numbered `ordinal`, delivered with its edited `words`; anything else is drawn again and refused. *)
 delivered (held, ordinal, words) = match listGet held.bound ordinal
     Error _ => refused held
     Success action => shown (Screen::update (held.store, action, words))
 
 refused held = satAdd (shown held.store) 1
 
-// Only a control's value changes Tally; the window's own events, such as becoming active or being
-// resized, are taken and leave the same store drawn.
+(** Only a control's value changes Tally; the window's own events, such as becoming active or being
+    resized, are taken and leave the same store drawn. *)
 touched (held, kind, ordinal, words) = match kind == Hosting::control
     true => delivered (held, ordinal, words)
     false => shown held.store
