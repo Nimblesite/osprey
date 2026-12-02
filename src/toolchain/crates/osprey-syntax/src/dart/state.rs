@@ -38,6 +38,72 @@ pub(super) fn state_base(class: &DartClass) -> Option<StateBase> {
     }
 }
 
+fn method_uses_this(method: &super::ast::DartFn) -> bool {
+    match &method.body {
+        Some(super::ast::DartFnBody::Expr(expr)) => expr_uses_this(expr),
+        Some(super::ast::DartFnBody::Block(stmts, _)) => stmts.iter().any(stmt_uses_this),
+        None => false,
+    }
+}
+
+fn stmt_uses_this(stmt: &super::ast::DartStmt) -> bool {
+    use super::ast::DartStmt;
+    match stmt {
+        DartStmt::Vars(vars) => vars
+            .iter()
+            .any(|v| v.init.as_ref().is_some_and(expr_uses_this)),
+        DartStmt::Return(Some(e), _) | DartStmt::Expr(e, _) | DartStmt::Assign { value: e, .. } => {
+            expr_uses_this(e)
+        }
+        DartStmt::MemberAssign { target, value, .. } => {
+            expr_uses_this(target) || expr_uses_this(value)
+        }
+        DartStmt::If {
+            cond,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            expr_uses_this(cond)
+                || then_branch.iter().any(stmt_uses_this)
+                || else_branch
+                    .as_deref()
+                    .is_some_and(|b| b.iter().any(stmt_uses_this))
+        }
+        DartStmt::Block(stmts, _) => stmts.iter().any(stmt_uses_this),
+        _ => false,
+    }
+}
+
+fn expr_uses_this(expr: &DartExpr) -> bool {
+    match expr {
+        DartExpr::Ident(name) => name == "this",
+        DartExpr::Call { callee, args, .. } => {
+            expr_uses_this(callee) || args.iter().any(|a| expr_uses_this(&a.value))
+        }
+        DartExpr::Field { target, .. }
+        | DartExpr::Unary { operand: target, .. }
+        | DartExpr::Cast { expr: target, .. }
+        | DartExpr::NullCheck(target, _)
+        | DartExpr::Throw(target) => expr_uses_this(target),
+        DartExpr::Binary { left, right, .. } => expr_uses_this(left) || expr_uses_this(right),
+        DartExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+        } => expr_uses_this(cond) || expr_uses_this(then_expr) || expr_uses_this(else_expr),
+        DartExpr::List(items, _, _) | DartExpr::Record(items) => items.iter().any(expr_uses_this),
+        DartExpr::Cascade {
+            target, section, ..
+        } => expr_uses_this(target) || expr_uses_this(section),
+        DartExpr::Lambda { body, .. } => match body.as_ref() {
+            super::ast::DartFnBody::Expr(e) => expr_uses_this(e),
+            super::ast::DartFnBody::Block(s, _) => s.iter().any(stmt_uses_this),
+        },
+        _ => false,
+    }
+}
+
 pub(super) fn effect_name(class_name: &str) -> String {
     format!("{class_name}_Effect")
 }
@@ -104,6 +170,19 @@ impl Lowerer<'_> {
         let disposed_pos = self.next_perform_pos(class.pos);
         let has_ticker = has_ticker_mixin(class);
         let mut out = vec![
+            Stmt::Type {
+                name: class.name.clone(),
+                type_params: Vec::new(),
+                variants: vec![TypeVariant {
+                    name: class.name.clone(),
+                    fields: Vec::new(),
+                }],
+                alias: None,
+                validation_func: None,
+                opaque: false,
+                doc: None,
+                position: Some(class.pos),
+            },
             self.state_fields_type(class, &fields_name, widget_ty),
             state_effect_stmt(&eff_name, &fields_name, has_ticker, class.pos),
             self.state_init_fn(class, &fields_name, widget_ty),
@@ -161,8 +240,34 @@ impl Lowerer<'_> {
             .filter(|method| method.name != super::operators::EQUALITY)
         {
             if let Some(mut stmt) = self.lower_function(method, None) {
-                if let (true, Stmt::Function { name, .. }) = (method.is_static, &mut stmt) {
-                    *name = format!("{}_{name}", class.name);
+                if let Stmt::Function {
+                    name,
+                    body,
+                    position,
+                    ..
+                } = &mut stmt
+                {
+                    if method.is_static {
+                        *name = format!("{}_{name}", class.name);
+                    } else if method_uses_this(method) {
+                        let inner = body.clone();
+                        *body = Expr::Block {
+                            statements: vec![Stmt::Let {
+                                name: "this".to_owned(),
+                                mutable: false,
+                                ty: None,
+                                value: Expr::TypeConstructor {
+                                    name: class.name.clone(),
+                                    type_args: Vec::new(),
+                                    fields: Vec::new(),
+                                },
+                                doc: None,
+                                position: *position,
+                            }],
+                            value: Some(Box::new(inner)),
+                            position: *position,
+                        };
+                    }
                 }
                 out.push(stmt);
             }

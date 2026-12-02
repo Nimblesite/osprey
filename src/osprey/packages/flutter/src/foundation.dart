@@ -98,6 +98,53 @@ String keyLabel(Key key) {
   };
 }
 
+/// A constant that is true if the application was compiled to run on the web,
+/// ported from `packages/flutter/lib/src/foundation/constants.dart`.
+const bool kIsWeb = false;
+
+/// An object that maintains a list of listeners, ported from
+/// `packages/flutter/lib/src/foundation/change_notifier.dart`.
+abstract class Listenable {
+  const Listenable();
+  void addListener(void Function() listener);
+  void removeListener(void Function() listener);
+}
+
+/// A class that can be extended or mixed in that provides a change notification
+/// API, ported from `packages/flutter/lib/src/foundation/change_notifier.dart`.
+class ChangeNotifier {
+  const ChangeNotifier();
+  void addListener(void Function() listener) {
+    final _ = listener;
+  }
+  void removeListener(void Function() listener) {
+    final _ = listener;
+  }
+  void notifyListeners() {}
+  void dispose() {}
+}
+
+/// Error thrown by the runtime system when an assert statement fails, ported
+/// from `dart:core`.
+class AssertionError {
+  final String? message;
+  const AssertionError([this.message]);
+}
+
+/// Synchronous `Future.delayed` shim for Dart-flavor Osprey where `async`/`await`
+/// lowers synchronously ([FLAVOR-DART-ASYNC]).
+class Future {
+  static void delayed(Duration duration, [void Function()? computation]) {
+    final _ = duration;
+    switch (computation) {
+      case Success(value: final fn):
+        fn();
+      case Error(message: _):
+        return;
+    }
+  }
+}
+
 /// Diagnostic label string for a `DiagnosticLevel`.
 String diagnosticLevelName(DiagnosticLevel level) {
   return switch (level) {
