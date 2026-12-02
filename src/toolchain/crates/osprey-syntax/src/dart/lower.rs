@@ -858,31 +858,9 @@ impl<'a> Lowerer<'a> {
         dart_lower_type(&self.sealed_widened(ty))
     }
 
-    /// A sealed class's subclass names a variant, not a type: values of it
-    /// are values of the sealed union ([FLAVOR-DART-SEALED]).
     fn sealed_widened(&self, ty: &DartType) -> DartType {
-        eprintln!("DBG widen {:?} parents={}", dart_type_string(ty), self.project.map_or(0, |p| p.sealed_parents.len()));
-        let Some(project) = self.project else {
-            return ty.clone();
-        };
-        match ty {
-            DartType::Named { name, args, pos } => DartType::Named {
-                name: project
-                    .sealed_parents
-                    .get(name)
-                    .filter(|_| args.is_empty())
-                    .unwrap_or(name)
-                    .clone(),
-                args: args.iter().map(|arg| self.sealed_widened(arg)).collect(),
-                pos: *pos,
-            },
-            DartType::Function { params, ret, pos } => DartType::Function {
-                params: params.iter().map(|p| self.sealed_widened(p)).collect(),
-                ret: Box::new(self.sealed_widened(ret)),
-                pos: *pos,
-            },
-            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.sealed_widened(inner))),
-        }
+        self.project
+            .map_or_else(|| ty.clone(), |project| project.sealed_widened(ty))
     }
 }
 

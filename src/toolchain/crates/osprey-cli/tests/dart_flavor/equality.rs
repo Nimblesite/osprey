@@ -50,3 +50,44 @@ const EXPECTED: &str = "true false false true\nfalse true true false\ntrue true 
 fn equality_override_tests_its_erased_object_operand_against_the_class() {
     assert_flavored_output("dart_equality_is", "dart", PROGRAM, EXPECTED);
 }
+
+/// A field, parameter or return typed as a sealed class's subclass holds a
+/// value of the sealed union ([FLAVOR-DART-SEALED]): adaptive_navigation's
+/// `final FloatingActionButton? floatingActionButton`.
+#[test]
+fn sealed_variant_types_hold_values_of_their_union() {
+    let program = r"
+sealed class Widget {}
+class Fab extends Widget {
+  final String tooltip;
+  const Fab(this.tooltip);
+}
+class Label extends Widget {
+  final String text;
+  const Label(this.text);
+}
+class Shell {
+  final Fab? fab;
+  final Label title;
+  const Shell(this.title, this.fab);
+}
+Fab plus() => const Fab('add');
+String describe(Widget w) => switch (w) {
+  Fab(tooltip: final t) => 'fab:$t',
+  Label(text: final t) => 'label:$t',
+};
+void main() {
+  final withFab = Shell(const Label('home'), plus());
+  final without = Shell(const Label('away'), null);
+  print(describe(withFab.title));
+  print(withFab.fab == null ? 'none' : 'some');
+  print(without.fab == null ? 'none' : 'some');
+  print(describe(plus()));
+}";
+    assert_flavored_output(
+        "dart_sealed_variant_types",
+        "dart",
+        program,
+        "label:home\nsome\nnone\nfab:add\n",
+    );
+}

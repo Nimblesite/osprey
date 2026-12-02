@@ -700,7 +700,8 @@ List<DrawOp> paintRenderTree(RenderNode root) => _paintNode(root, 0.0, 0.0, []);
 List<DrawOp> _paintNode(RenderNode node, double ox, double oy, List<DrawOp> acc) {
   final x = ox + node.offset.dx;
   final y = oy + node.offset.dy;
-  final afterBg = node.color != Colors.transparent
+  // A Text node's colour is its glyph colour, never a background.
+  final afterBg = node.color != Colors.transparent && node.kind != 'Text'
       ? listAppend(acc, DrawRect(x: x, y: y, width: node.size.width, height: node.size.height, color: node.color))
       : acc;
   final afterText = switch (node.widget) {
@@ -710,4 +711,25 @@ List<DrawOp> _paintNode(RenderNode node, double ox, double oy, List<DrawOp> acc)
     _ => afterBg,
   };
   return foldList(node.children, afterText, (ops, child) => _paintNode(child, x, y, ops));
+}
+
+/// Hand each `DrawOp` to the host canvas's primitive builder in paint order
+/// (the `dart:ui` `Canvas` sink). The last argument is the paint-order depth.
+List<T> mapDrawOps<T>(
+  List<DrawOp> ops,
+  T Function(double, double, double, double, int, int) onRect,
+  T Function(double, double, double, int, int) onCircle,
+  T Function(String, double, double, double, int, int) onText,
+) {
+  return foldList(ops, <T>[], (shapes, op) {
+    final depth = listLength(shapes);
+    return listAppend(shapes, switch (op) {
+      DrawRect(x: final x, y: final y, width: final w, height: final h, color: final c) =>
+        onRect(x, y, w, h, c, depth),
+      DrawCircle(cx: final cx, cy: final cy, radius: final r, color: final c) =>
+        onCircle(cx, cy, r, c, depth),
+      DrawText(x: final x, y: final y, text: final t, fontSize: final sz, color: final c) =>
+        onText(t, x, y, sz, c, depth),
+    });
+  });
 }
