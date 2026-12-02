@@ -154,13 +154,17 @@ impl Lowerer<'_> {
                 if shape.carried.is_empty() && !shape.flow {
                     return None;
                 }
-                let condition = self.lower_expr(cond);
-                let then = self.lower_region(branches[0], &shape, *pos);
-                let otherwise = self.lower_region(branches[1], &shape, *pos);
-                (
-                    shape,
-                    crate::desugar::bool_match(condition, then, otherwise),
-                )
+                let promoted =
+                    self.lower_promoting_if(cond, branches[0], branches[1], *pos, |this, stmts| {
+                        this.lower_region(stmts, &shape, *pos)
+                    });
+                let value = promoted.unwrap_or_else(|| {
+                    let condition = self.lower_expr(cond);
+                    let then = self.lower_region(branches[0], &shape, *pos);
+                    let otherwise = self.lower_region(branches[1], &shape, *pos);
+                    crate::desugar::bool_match(condition, then, otherwise)
+                });
+                (shape, value)
             }
             DartStmt::Switch {
                 scrutinee,
@@ -384,6 +388,13 @@ pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
 struct Exits {
     ret: bool,
     jump: bool,
+}
+
+/// Whether `stmts` assign the local `name` anywhere, nested blocks included.
+pub(super) fn assigns(stmts: &[DartStmt], name: &str) -> bool {
+    let (mut assigned, mut declared) = (BTreeSet::new(), BTreeSet::new());
+    scan(stmts, &mut assigned, &mut declared, &mut Exits::default(), false);
+    assigned.contains(name)
 }
 
 /// Collects the locals `stmts` assign and declare, and how they can leave;

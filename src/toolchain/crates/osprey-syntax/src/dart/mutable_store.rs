@@ -160,7 +160,11 @@ fn scan_stmt(
             scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
         }
         DartStmt::MemberAssign { target, value, .. } => {
-            if let DartExpr::Field { target: recv, field } = target {
+            if let DartExpr::Field {
+                target: recv,
+                field,
+            } = target
+            {
                 if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
                     if let Some((cls, fields)) = owner {
                         if fields.contains(field.as_str()) {
@@ -266,7 +270,9 @@ fn scan_expr(
             scan_fn_body(body, owner, mutable_classes, list_fields, assign_fields);
         }
         DartExpr::Field { target, .. }
-        | DartExpr::Unary { operand: target, .. }
+        | DartExpr::Unary {
+            operand: target, ..
+        }
         | DartExpr::NullCheck(target, _)
         | DartExpr::Cast { expr: target, .. }
         | DartExpr::Is { expr: target, .. }
@@ -969,7 +975,11 @@ impl Lowerer<'_> {
     }
 
     /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`.
-    pub(super) fn lower_mutable_field_read(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
+    pub(super) fn lower_mutable_field_read(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+    ) -> Option<Expr> {
         let DartType::Named { name, args, .. } = self.expression_type_hint(target)? else {
             return None;
         };
@@ -1027,7 +1037,10 @@ impl Lowerer<'_> {
                 target: recv,
                 field,
             } => {
-                let DartType::Named { name, args: targs, .. } = self.expression_type_hint(recv)? else {
+                let DartType::Named {
+                    name, args: targs, ..
+                } = self.expression_type_hint(recv)?
+                else {
                     return None;
                 };
                 if !targs.is_empty() || !self.is_mutable_class(&name) {
@@ -1296,7 +1309,10 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
                             parameters: Vec::new(),
                             return_type: Some(TypeExpr::named("Unit")),
                             body: Box::new(inner),
-                            position: Some(Position { line: 1, column: col }),
+                            position: Some(Position {
+                                line: 1,
+                                column: col,
+                            }),
                         }],
                         named_arguments: Vec::new(),
                     };

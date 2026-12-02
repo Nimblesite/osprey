@@ -1,3 +1,5 @@
+// Copyright 2014 The Flutter Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be found in the LICENSES/ directory.
 // osprey: namespace=flutter_test
 // osprey: module=TestHarness
 
@@ -5,13 +7,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart';
 
+/// Per-matcher recorded paint stroke expectation.
+class _PaintStrokeEntry {
+  final int id;
+  final double strokeWidth;
+  const _PaintStrokeEntry(this.id, this.strokeWidth);
+}
+
+/// Look up the latest recorded stroke width for [id], or -1.0 if none.
+double _findPaintStroke(List<_PaintStrokeEntry> entries, int id) {
+  for (final e in entries) {
+    if (e.id == id) {
+      return e.strokeWidth;
+    }
+  }
+  return -1.0;
+}
+
 /// Stateful algebraic-effect harness for verbatim Flutter `testWidgets`
 /// ([FLAVOR-DART-FLUTTER-TEST]).
 class _HarnessState extends ChangeNotifier {
   MountedApp current = runApp(const SizedBox(width: 0.0, height: 0.0));
   Size viewport = Size(width: 800.0, height: 600.0);
   double devicePixelRatio = 1.0;
-  double expectedPaintStroke = -1.0;
+  int nextPaintId = 1;
+  List<_PaintStrokeEntry> paintStrokes = [];
   bool failed = false;
   String firstMsg = '';
 
@@ -33,11 +53,20 @@ class _HarnessState extends ChangeNotifier {
     devicePixelRatio = next;
   }
 
-  double harnessGetPaintStroke() => expectedPaintStroke;
-
-  void harnessSetPaintStroke(double next) {
-    expectedPaintStroke = next;
+  int harnessAllocPaintMatcher() {
+    final id = nextPaintId;
+    nextPaintId = nextPaintId + 1;
+    return id;
   }
+
+  void harnessRecordPaintStroke(int id, double strokeWidth) {
+    paintStrokes = listPrepend(
+      paintStrokes,
+      _PaintStrokeEntry(id: id, strokeWidth: strokeWidth),
+    );
+  }
+
+  double harnessLookupPaintStroke(int id) => _findPaintStroke(paintStrokes, id);
 
   void harnessFail(String msg) {
     if (!failed) {
@@ -56,12 +85,6 @@ void expectEquals<T>(T actual, T expected) {
   if (!structuralEquals(actual, expected)) {
     harnessFail('expectEquals failed');
   }
-}
-
-/// Execute a thunk and verify it completes without raising an error.
-void expectNoThrow<T, M>(T Function() body, M matcher) {
-  final _ = body();
-  final _ = matcher;
 }
 
 /// Run `callback` inside a fresh `_HarnessState` effect handler and report PASS/FAIL.

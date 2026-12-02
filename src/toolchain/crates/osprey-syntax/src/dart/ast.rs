@@ -464,6 +464,7 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         op: Option<String>,
         value: Box<DartExpr>,
+        postfix: bool,
         pos: Position,
     },
 }

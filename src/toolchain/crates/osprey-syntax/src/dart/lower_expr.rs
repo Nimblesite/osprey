@@ -11,7 +11,7 @@ impl Lowerer<'_> {
         self.lower_stmts_tail(stmts, pos)
     }
 
-    fn lower_stmts_tail(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
+    pub(super) fn lower_stmts_tail(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
         self.lower_stmts_into(stmts, Vec::new(), pos)
     }
 
@@ -37,8 +37,27 @@ impl Lowerer<'_> {
         for (i, stmt) in stmts.iter().enumerate() {
             let is_last = i + 1 == stmts.len();
             let rest = stmts.get(i + 1..).unwrap_or(&[]);
-            if let Some(done) = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts) {
+            let start = out_stmts.len();
+            let prev_pending = self.pending_stmts.replace(Vec::new());
+            let result = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts);
+            let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+            if let Some(mut done) = result {
+                if !pending.is_empty() {
+                    if let Expr::Block { statements, .. } = &mut done {
+                        let insert_at = start.min(statements.len());
+                        let _ = statements.splice(insert_at..insert_at, pending);
+                    } else {
+                        done = Expr::Block {
+                            statements: pending,
+                            value: Some(Box::new(done)),
+                            position: Some(pos),
+                        };
+                    }
+                }
                 return done;
+            }
+            if !pending.is_empty() {
+                let _ = out_stmts.splice(start..start, pending);
             }
         }
         finish_block(out_stmts, Some(unit_expr()), pos)
@@ -199,6 +218,21 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
+        let rest_is_else = else_branch.is_none() && !is_last && ends_in_return(then_branch);
+        let else_stmts = else_branch.unwrap_or(if rest_is_else { rest } else { &[] });
+        if let Some(matched) = self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
+            this.lower_stmts_tail(stmts, ipos)
+        }) {
+            if rest_is_else || is_last {
+                return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
+            }
+            out_stmts.push(Stmt::Expr {
+                value: matched,
+                doc: None,
+                position: Some(ipos),
+            });
+            return None;
+        }
         let c = self.lower_expr(cond);
         let t = self.lower_stmts_tail(then_branch, ipos);
         let e = if let Some(el) = else_branch {
@@ -225,6 +259,95 @@ impl Lowerer<'_> {
         None
     }
 
+    fn lower_assign_expr(
+        &mut self,
+        target: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        postfix: bool,
+        pos: Position,
+    ) -> Expr {
+        if let DartExpr::Ident(name) = target {
+            if self.bindings.contains_key(name) && self.pending_stmts.is_some() {
+                let rhs = self.lower_expr(value);
+                let bound = match op {
+                    Some(bin_op) => super::lower_forms::apply_compound_op(
+                        bin_op,
+                        Expr::Identifier(name.clone()),
+                        rhs,
+                        pos,
+                    ),
+                    None => rhs,
+                };
+                if postfix {
+                    self.synth_seq = self.synth_seq.saturating_add(1);
+                    let old = format!("__dart#post_{}", self.synth_seq);
+                    if let Some(pending) = self.pending_stmts.as_mut() {
+                        pending.push(Stmt::Let {
+                            name: old.clone(),
+                            mutable: false,
+                            ty: None,
+                            value: Expr::Identifier(name.clone()),
+                            doc: None,
+                            position: Some(pos),
+                        });
+                        pending.push(Stmt::Let {
+                            name: name.clone(),
+                            mutable: false,
+                            ty: None,
+                            value: bound,
+                            doc: None,
+                            position: Some(pos),
+                        });
+                    }
+                    return Expr::Identifier(old);
+                }
+                if let Some(pending) = self.pending_stmts.as_mut() {
+                    pending.push(Stmt::Let {
+                        name: name.clone(),
+                        mutable: false,
+                        ty: None,
+                        value: bound,
+                        doc: None,
+                        position: Some(pos),
+                    });
+                }
+                return Expr::Identifier(name.clone());
+            }
+            if let Some(state_stmt) = self.lower_state_assign(name, op, value, pos) {
+                if postfix {
+                    if let Some(read) = self.lower_state_read(name) {
+                        self.synth_seq = self.synth_seq.saturating_add(1);
+                        let old = format!("__dart#post_{}", self.synth_seq);
+                        return Expr::Block {
+                            statements: vec![
+                                Stmt::Let {
+                                    name: old.clone(),
+                                    mutable: false,
+                                    ty: None,
+                                    value: read,
+                                    doc: None,
+                                    position: Some(pos),
+                                },
+                                state_stmt,
+                            ],
+                            value: Some(Box::new(Expr::Identifier(old))),
+                            position: Some(pos),
+                        };
+                    }
+                }
+                if let Some(read) = self.lower_state_read(name) {
+                    return Expr::Block {
+                        statements: vec![state_stmt],
+                        value: Some(Box::new(read)),
+                        position: Some(pos),
+                    };
+                }
+            }
+        }
+        self.unlowered("assignment expressions", pos)
+    }
+
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
@@ -243,7 +366,13 @@ impl Lowerer<'_> {
             }
             DartExpr::Str(s) => Expr::Str(s.clone()),
             DartExpr::Interpolated(parts) => self.lower_interpolated(parts),
-            DartExpr::Assign { pos, .. } => self.unlowered("assignment expressions", *pos),
+            DartExpr::Assign {
+                target,
+                op,
+                value,
+                postfix,
+                pos,
+            } => self.lower_assign_expr(target, op.as_deref(), value, *postfix, *pos),
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
@@ -308,7 +437,9 @@ impl Lowerer<'_> {
             DartExpr::Lambda { params, body, pos } => {
                 let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
                 let previous = self.install_parameter_types(params);
+                let prev_pending = self.pending_stmts.take();
                 let lowered_body = self.lower_fn_body(body, false);
+                self.pending_stmts = prev_pending;
                 self.bindings = previous;
                 Expr::Lambda {
                     parameters: lowered_params,
@@ -398,7 +529,9 @@ impl Lowerer<'_> {
         let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
         self.lifts_nullable |= lift_then || lift_else;
         let mut branch = |expr: &DartExpr, lift: bool| {
+            let saved_pending = self.pending_stmts.take();
             let lowered = self.lower_expr(expr);
+            self.pending_stmts = saved_pending;
             if lift {
                 nullable::lift(lowered)
             } else {

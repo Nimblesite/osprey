@@ -205,7 +205,6 @@ fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
 }
 
 impl ProjectIndex {
-
     fn collect_enums(&mut self, files: &[(&DartFile, &[Comment])]) {
         for (file, _) in files {
             for declaration in &file.decls {
@@ -292,10 +291,10 @@ impl ProjectIndex {
             for decl in &file.decls {
                 if let DartDecl::Class(sub) = decl {
                     let base = superclass_name(sub);
-                    if let Some(parent) = base
-                        .as_ref()
-                        .filter(|b| sealed.contains(*b) || (bases.contains(*b) && !self.vtable_bases.contains_key(*b)))
-                    {
+                    if let Some(parent) = base.as_ref().filter(|b| {
+                        sealed.contains(*b)
+                            || (bases.contains(*b) && !self.vtable_bases.contains_key(*b))
+                    }) {
                         let _ = self.sealed_parents.insert(sub.name.clone(), parent.clone());
                     }
                     if base.is_some_and(|b| bases.contains(&b)) {

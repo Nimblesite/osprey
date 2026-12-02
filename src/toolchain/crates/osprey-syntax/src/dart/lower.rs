@@ -69,6 +69,9 @@ pub(super) struct Lowerer<'a> {
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
+    /// Statements hoisted out of assignment expressions (`x++`, `++x`, `a = b = c`)
+    /// to run immediately before the enclosing statement.
+    pub(super) pending_stmts: Option<Vec<Stmt>>,
     /// Exception binders of the enclosing `catch` clauses, innermost last,
     /// for `rethrow` ([FLAVOR-DART-THROW]).
     pub(super) catching: Vec<String>,
@@ -107,6 +110,7 @@ impl<'a> Lowerer<'a> {
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
             hoisted: Vec::new(),
+            pending_stmts: None,
             catching: Vec::new(),
             lifts_nullable: false,
             returns_nullable: false,
@@ -297,7 +301,11 @@ impl<'a> Lowerer<'a> {
                     let _ = self.static_modules.insert(class.name.clone());
                 }
                 for field in class.fields.iter().filter(|f| f.is_static) {
-                    if field.init.as_ref().is_some_and(|init| !is_const_dart_expr(init)) {
+                    if field
+                        .init
+                        .as_ref()
+                        .is_some_and(|init| !is_const_dart_expr(init))
+                    {
                         let _ = self
                             .local_top_getters
                             .insert(format!("{}_{}", class.name, field.name));

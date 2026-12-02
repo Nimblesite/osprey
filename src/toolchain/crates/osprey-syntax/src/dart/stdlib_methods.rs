@@ -7,8 +7,18 @@ use super::nullable;
 use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt};
 
 impl Lowerer<'_> {
-    /// Lower built-in property reads on Dart `List<T>` and `String` receivers.
+    /// Lower built-in property reads on Dart `Platform`, `List<T>`, and `String` receivers.
     pub(super) fn lower_stdlib_field(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
+        if matches!(target, DartExpr::Ident(name) if name == "Platform") {
+            return match field {
+                "isMacOS" => Some(Expr::Bool(cfg!(target_os = "macos"))),
+                "isLinux" => Some(Expr::Bool(cfg!(target_os = "linux"))),
+                "isWindows" => Some(Expr::Bool(cfg!(target_os = "windows"))),
+                "isIOS" => Some(Expr::Bool(cfg!(target_os = "ios"))),
+                "isAndroid" => Some(Expr::Bool(cfg!(target_os = "android"))),
+                _ => None,
+            };
+        }
         let ty = self.expression_type_hint(target)?;
         if is_list_type(&ty) {
             return match field {
@@ -71,6 +81,45 @@ impl Lowerer<'_> {
                 "FormatException: Invalid radix-10 number",
             ));
         }
+        if matches!(target, DartExpr::Ident(name) if name == "math")
+            && matches!(field, "min" | "max")
+            && args.len() == 2
+            && args.iter().all(|a| a.name.is_none())
+        {
+            let a = self.lower_expr(&args[0].value);
+            let b = self.lower_expr(&args[1].value);
+            return Some(lower_min_max(a, b, field == "min", pos));
+        }
+        if field == "call" {
+            let func = self.lower_expr(target);
+            let mut pos_args = Vec::new();
+            let mut named_args = Vec::new();
+            for arg in args {
+                let val = self.lower_expr(&arg.value);
+                if let Some(name) = &arg.name {
+                    named_args.push(osprey_ast::NamedArgument {
+                        name: name.clone(),
+                        value: val,
+                    });
+                } else {
+                    pos_args.push(val);
+                }
+            }
+            return Some(Expr::Call {
+                function: Box::new(func),
+                arguments: pos_args,
+                named_arguments: named_args,
+            });
+        }
+        if field == "then" && args.len() == 1 && args[0].name.is_none() {
+            let receiver = self.lower_expr(target);
+            let callback = self.lower_expr(&args[0].value);
+            return Some(Expr::Call {
+                function: Box::new(callback),
+                arguments: vec![receiver],
+                named_arguments: Vec::new(),
+            });
+        }
         let ty = self.expression_type_hint(target)?;
         if !is_list_type(&ty) {
             return None;
@@ -96,17 +145,19 @@ impl Lowerer<'_> {
                 vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
             )),
             "toList" if args.is_empty() => Some(self.lower_expr(target)),
+            "sublist" if (1..=2).contains(&args.len()) && args.iter().all(|a| a.name.is_none()) => {
+                let list = self.lower_expr(target);
+                let start = self.lower_expr(&args[0].value);
+                let end = args.get(1).map(|a| self.lower_expr(&a.value));
+                Some(lower_sublist(list, start, end, pos))
+            }
             "firstWhere" => self.lower_first_where(target, args, elem_ty.as_ref(), pos),
             _ => None,
         }
     }
 
     fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
-        if let (
-            DartExpr::Lambda { params, body, pos },
-            Some(elem_ty),
-        ) = (expr, elem_ty)
-        {
+        if let (DartExpr::Lambda { params, body, pos }, Some(elem_ty)) = (expr, elem_ty) {
             if let Some(first) = params.first() {
                 if first.ty.is_none() {
                     let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
@@ -203,7 +254,7 @@ pub(super) fn list_element_of(ty: &DartType) -> Option<&DartType> {
     let DartType::Named { name, args, .. } = ty else {
         return None;
     };
-    matches!(name.as_str(), "List" | "Iterable")
+    matches!(name.as_str(), "List" | "Iterable" | "Set")
         .then(|| args.first())
         .flatten()
 }
@@ -211,7 +262,7 @@ pub(super) fn list_element_of(ty: &DartType) -> Option<&DartType> {
 fn is_list_type(ty: &DartType) -> bool {
     matches!(
         ty,
-        DartType::Named { name, .. } if matches!(name.as_str(), "List" | "Iterable")
+        DartType::Named { name, .. } if matches!(name.as_str(), "List" | "Iterable" | "Set")
     )
 }
 
@@ -286,5 +337,119 @@ fn last_list_element(list: Expr) -> Expr {
         }],
         value: Some(Box::new(unwrap_list_element(get, "Bad state: No element"))),
         position: None,
+    }
+}
+
+fn lower_min_max(a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
+    const LHS: &str = "__dart#minmax_a";
+    const RHS: &str = "__dart#minmax_b";
+    let cmp = Expr::Binary {
+        op: if is_min { "<" } else { ">" }.to_owned(),
+        left: Box::new(Expr::Identifier(LHS.to_owned())),
+        right: Box::new(Expr::Identifier(RHS.to_owned())),
+        position: Some(pos),
+    };
+    let chosen = crate::desugar::bool_match(
+        cmp,
+        Expr::Identifier(LHS.to_owned()),
+        Expr::Identifier(RHS.to_owned()),
+    );
+    Expr::Block {
+        statements: vec![
+            Stmt::Let {
+                name: LHS.to_owned(),
+                mutable: false,
+                ty: None,
+                value: a,
+                doc: None,
+                position: None,
+            },
+            Stmt::Let {
+                name: RHS.to_owned(),
+                mutable: false,
+                ty: None,
+                value: b,
+                doc: None,
+                position: None,
+            },
+        ],
+        value: Some(Box::new(chosen)),
+        position: Some(pos),
+    }
+}
+
+fn lower_sublist(list: Expr, start: Expr, end: Option<Expr>, pos: Position) -> Expr {
+    const XS: &str = "__dart#sublist_xs";
+    const ACC: &str = "__dart#sublist_acc";
+    const IDX: &str = "__dart#sublist_i";
+    let end_expr =
+        end.unwrap_or_else(|| positional_call("listLength", vec![Expr::Identifier(XS.to_owned())]));
+    let get = positional_call(
+        "listGet",
+        vec![
+            Expr::Identifier(XS.to_owned()),
+            Expr::Identifier(IDX.to_owned()),
+        ],
+    );
+    let step_body = Expr::Match {
+        value: Box::new(get),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec!["value".to_owned()],
+                    sub_patterns: Vec::new(),
+                },
+                body: positional_call(
+                    "listPrepend",
+                    vec![
+                        Expr::Identifier(ACC.to_owned()),
+                        Expr::Identifier("value".to_owned()),
+                    ],
+                ),
+            },
+            MatchArm {
+                pattern: Pattern::Wildcard,
+                body: Expr::Identifier(ACC.to_owned()),
+            },
+        ],
+    };
+    let empty_pos = Position {
+        line: pos.line,
+        column: pos.column.saturating_add(1),
+    };
+    let step = Expr::Lambda {
+        parameters: vec![
+            osprey_ast::Parameter {
+                name: ACC.to_owned(),
+                ty: None,
+                inline_constraint: false,
+            },
+            osprey_ast::Parameter {
+                name: IDX.to_owned(),
+                ty: None,
+                inline_constraint: false,
+            },
+        ],
+        return_type: None,
+        body: Box::new(step_body),
+        position: Some(pos),
+    };
+    let iter = positional_call("range", vec![start, end_expr]);
+    let reversed = positional_call(
+        "fold",
+        vec![iter, Expr::List(Vec::new(), Some(empty_pos)), step],
+    );
+    Expr::Block {
+        statements: vec![Stmt::Let {
+            name: XS.to_owned(),
+            mutable: false,
+            ty: None,
+            value: list,
+            doc: None,
+            position: None,
+        }],
+        value: Some(Box::new(positional_call("listReverse", vec![reversed]))),
+        position: Some(pos),
     }
 }

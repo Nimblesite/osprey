@@ -164,8 +164,17 @@ class BookstoreAuth extends ChangeNotifier {
         })
         .collect();
     assert!(!functions.contains(&"operator =="), "{functions:?}");
-    for lowered in ["hashCode", "signedIn", "signIn", "signOut", "BookstoreAuth_init"] {
-        assert!(functions.contains(&lowered), "missing `{lowered}` in {functions:?}");
+    for lowered in [
+        "hashCode",
+        "signedIn",
+        "signIn",
+        "signOut",
+        "BookstoreAuth_init",
+    ] {
+        assert!(
+            functions.contains(&lowered),
+            "missing `{lowered}` in {functions:?}"
+        );
     }
 }
 

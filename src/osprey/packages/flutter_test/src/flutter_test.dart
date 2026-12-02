@@ -1,3 +1,5 @@
+// Copyright 2014 The Flutter Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be found in the LICENSES/ directory.
 // osprey: namespace=flutter_test
 // osprey: module=FlutterTest
 
@@ -75,45 +77,37 @@ class WidgetTester {
     harnessSetMounted(runAppWithSize(widget, harnessGetViewport()));
   }
 
-  RenderBox firstRenderObject(Finder finder) {
-    final root = harnessGetMounted().root;
-    final matches = findPlacedNodes(root, finder);
-    return switch (listGet(matches, 0)) {
-      Success(value: final placed) => placed.node,
-      Error(message: _) => root,
-    };
-  }
+  RenderBox firstRenderObject(Finder finder) => this._requireMatch(finder, false).node;
 
-  Widget widget(Finder finder) {
-    final root = harnessGetMounted().root;
-    final matches = findPlacedNodes(root, finder);
-    return switch (listGet(matches, 0)) {
-      Success(value: final placed) => placed.node.widget,
-      Error(message: _) => root.widget,
-    };
-  }
+  Widget widget(Finder finder) => this._requireMatch(finder, true).node.widget;
 
   Rect getRect(Finder finder) {
+    final placed = this._requireMatch(finder, true);
+    return Rect.fromLTWH(
+      placed.absX,
+      placed.absY,
+      placed.node.size.width,
+      placed.node.size.height,
+    );
+  }
+
+  Size getSize(Finder finder) => this._requireMatch(finder, true).node.size;
+
+  PlacedNode _requireMatch(Finder finder, bool requireSingle) {
     final root = harnessGetMounted().root;
     final matches = findPlacedNodes(root, finder);
+    if (requireSingle && listLength(matches) > 1) {
+      harnessFail('Finder matched more than one widget');
+    }
     return switch (listGet(matches, 0)) {
-      Success(value: final placed) => Rect.fromLTWH(
-        placed.absX,
-        placed.absY,
-        placed.node.size.width,
-        placed.node.size.height,
-      ),
-      Error(message: _) => Rect.fromLTWH(0.0, 0.0, 0.0, 0.0),
+      Success(value: final placed) => placed,
+      Error(message: _) => this._missingMatch(root),
     };
   }
 
-  Size getSize(Finder finder) {
-    final root = harnessGetMounted().root;
-    final matches = findPlacedNodes(root, finder);
-    return switch (listGet(matches, 0)) {
-      Success(value: final placed) => placed.node.size,
-      Error(message: _) => root.size,
-    };
+  PlacedNode _missingMatch(RenderNode root) {
+    harnessFail('Finder did not match any widgets');
+    return PlacedNode(node: root, absX: 0.0, absY: 0.0);
   }
 }
 
@@ -127,14 +121,19 @@ void testWidgets(String description, void Function(WidgetTester) callback) {
 }
 
 /// Typed matcher matching `package:matcher` `Matcher` contract with explicit
-/// mounted-tree context so widget/paint matchers remain pure.
+/// mounted-tree context and per-instance paint expectation ID.
 class Matcher<T> {
   final String description;
   final bool Function(T, MountedApp, double) matches;
-  const Matcher(this.description, this.matches);
+  final int paintId;
+  const Matcher(this.description, this.matches, {this.paintId = 0});
 
   void path({double strokeWidth = 0.0}) {
-    harnessSetPaintStroke(strokeWidth);
+    if (paintId == 0) {
+      harnessFail('path() called on non-paint matcher');
+    } else {
+      harnessRecordPaintStroke(paintId, strokeWidth);
+    }
   }
 }
 
@@ -142,8 +141,8 @@ class Matcher<T> {
 /// `equals(...)` by Dart-flavor lowering, matching `package:matcher`).
 void expect<T>(T actual, Matcher<T> matcher) {
   final app = harnessGetMounted();
-  final expectedStroke = harnessGetPaintStroke();
-  harnessSetPaintStroke(-1.0);
+  final expectedStroke =
+      matcher.paintId > 0 ? harnessLookupPaintStroke(matcher.paintId) : -1.0;
   if (!matcher.matches(actual, app, expectedStroke)) {
     harnessFail('Expected: ${matcher.description}');
   }
@@ -152,39 +151,41 @@ void expect<T>(T actual, Matcher<T> matcher) {
 /// Matches a value structurally equal to [expected].
 Matcher<T> equals<T>(T expected) => Matcher<T>(
   description: 'equals',
-  matches: (actual, _, _) => structuralEquals(actual, expected),
+  matches: (actual, _, __) => structuralEquals(actual, expected),
 );
 
 /// Matches `null`, ported from `package:matcher/lib/src/core_matchers.dart`.
 Matcher<T?> _isNullMatcher<T>() => Matcher<T?>(
   description: 'null',
-  matches: (actual, _, _) => actual == null,
+  matches: (actual, _, __) => actual == null,
 );
 Matcher get isNull => _isNullMatcher();
 
 /// Matches any non-null value, ported from `package:matcher/lib/src/core_matchers.dart`.
 Matcher<T?> _isNotNullMatcher<T>() => Matcher<T?>(
   description: 'not null',
-  matches: (actual, _, _) => actual != null,
+  matches: (actual, _, __) => actual != null,
 );
 Matcher get isNotNull => _isNotNullMatcher();
 
 /// Matches `true`, ported from `package:matcher/lib/src/core_matchers.dart`.
 Matcher<bool> get isTrue => Matcher<bool>(
   description: 'true',
-  matches: (actual, _, _) => actual,
+  matches: (actual, _, __) => actual,
 );
 
 /// Matches `false`, ported from `package:matcher/lib/src/core_matchers.dart`.
 Matcher<bool> get isFalse => Matcher<bool>(
   description: 'false',
-  matches: (actual, _, _) => !actual,
+  matches: (actual, _, __) => !actual,
 );
 
 /// Negates [matcher].
 Matcher<T> isNot<T>(Matcher<T> matcher) => Matcher<T>(
   description: 'not(${matcher.description})',
-  matches: (actual, app, stroke) => !matcher.matches(actual, app, stroke),
+  paintId: matcher.paintId,
+  matches: (actual, app, expectedStroke) =>
+      !matcher.matches(actual, app, expectedStroke),
 );
 
 /// Matches a `Finder` that finds zero widgets.
@@ -211,13 +212,17 @@ Matcher<Finder> findsNWidgets(int n) => Matcher<Finder>(
   matches: (finder, app, _) => length(findPlacedNodes(app.root, finder)) == n,
 );
 
-/// Matches a function that throws an error (returns false when the thunk
-/// completes without raising).
+/// Matches a function that throws via Dart `DartThrow` algebraic effect.
 Matcher<T Function()> _throwsMatcher<T>(String kind) => Matcher<T Function()>(
   description: kind,
-  matches: (fn, _, _) {
-    final _ = fn;
-    return false;
+  matches: (fn, _, __) {
+    var threw = false;
+    try {
+      final _ = fn();
+    } catch (_) {
+      threw = true;
+    }
+    return threw;
   },
 );
 
@@ -225,11 +230,29 @@ Matcher<T Function()> _throwsMatcher<T>(String kind) => Matcher<T Function()>(
 Matcher get throwsAssertionError => _throwsMatcher('throwsAssertionError');
 Matcher get throwsNoSuchMethodError => _throwsMatcher('throwsNoSuchMethodError');
 
-/// Paint matcher supporting `paints..path(strokeWidth: ...)`.
-Matcher<Finder> get paints => Matcher<Finder>(
-  description: 'paints',
-  matches: (finder, app, expectedStroke) => switch (listGet(findPlacedNodes(app.root, finder), 0)) {
-    Success(value: final placed) => expectedStroke < 0.0 || placed.node.thickness == expectedStroke,
-    Error(message: _) => false,
-  },
-);
+/// Whether [node] actually paints a stroke path (rejects unpainted widgets
+/// like `SizedBox` whose default `thickness` is 0.0).
+bool _paintsPath(RenderNode node) =>
+    node.kind == 'Divider' || node.kind == 'VerticalDivider';
+
+/// Paint matcher with per-instance expectation state supporting
+/// `paints..path(strokeWidth: ...)`.
+Matcher<Finder> get paints {
+  final id = harnessAllocPaintMatcher();
+  return Matcher<Finder>(
+    description: 'paints',
+    paintId: id,
+    matches: (finder, app, expectedStroke) {
+      final matches = findPlacedNodes(app.root, finder);
+      if (listLength(matches) != 1) {
+        return false;
+      }
+      return switch (listGet(matches, 0)) {
+        Success(value: final placed) =>
+          _paintsPath(placed.node) &&
+              (expectedStroke < 0.0 || placed.node.thickness == expectedStroke),
+        Error(message: _) => false,
+      };
+    },
+  );
+}

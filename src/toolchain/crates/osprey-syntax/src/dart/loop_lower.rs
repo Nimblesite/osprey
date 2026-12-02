@@ -315,6 +315,7 @@ fn step_index(pos: Position) -> DartExpr {
         target: Box::new(ident(EACH_INDEX)),
         op: Some("+".to_owned()),
         value: Box::new(DartExpr::Int(1)),
+        postfix: false,
         pos,
     }
 }

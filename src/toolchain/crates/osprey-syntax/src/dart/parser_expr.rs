@@ -30,6 +30,7 @@ impl Parser {
                 target: Box::new(target),
                 op: (!op.is_empty()).then(|| op.to_owned()),
                 value: Box::new(self.parse_assignment(cascades)),
+                postfix: false,
                 pos,
             },
             None => target,
@@ -276,7 +277,7 @@ impl Parser {
         if let Some(op) = self.step_op() {
             let pos = self.pos();
             self.bump();
-            return step(self.parse_unary(), op, pos);
+            return step(self.parse_unary(), op, false, pos);
         }
         if matches!(self.peek(), TokenKind::Bang | TokenKind::Minus) {
             let op = if self.advance().kind == TokenKind::Bang {
@@ -309,7 +310,7 @@ impl Parser {
             }
             if let Some(op) = self.step_op() {
                 self.bump();
-                return step(expr, op, pos);
+                return step(expr, op, true, pos);
             }
             if matches!(
                 self.peek(),
@@ -746,11 +747,12 @@ impl Parser {
 
 /// Whether `kind` can begin the operand of a prefix `await` ([FLAVOR-DART-ASYNC]).
 /// `++target` / `target++` as `target op= 1`.
-fn step(target: DartExpr, op: &str, pos: osprey_ast::Position) -> DartExpr {
+fn step(target: DartExpr, op: &str, postfix: bool, pos: osprey_ast::Position) -> DartExpr {
     DartExpr::Assign {
         target: Box::new(target),
         op: Some(op.to_owned()),
         value: Box::new(DartExpr::Int(1)),
+        postfix,
         pos,
     }
 }

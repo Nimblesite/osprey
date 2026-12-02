@@ -390,7 +390,9 @@ impl<'a> Lexer<'a> {
             self.bump();
             return Some(TokenKind::QuestionQuestionEq);
         }
-        if let Some((op, len)) = compound_assignment(self.text.as_bytes().get(self.idx..).unwrap_or_default()) {
+        if let Some((op, len)) =
+            compound_assignment(self.text.as_bytes().get(self.idx..).unwrap_or_default())
+        {
             (0..len).for_each(|_| self.bump());
             return Some(TokenKind::OpEq(op));
         }

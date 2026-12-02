@@ -1,4 +1,4 @@
-// Verbatim Dart `package:test/test.dart` and `package:matcher` surface for
+// Dart `package:test/test.dart` and `package:matcher` surface for
 // Dart-flavor Osprey ([FLAVOR-DART-FLUTTER-TEST]).
 import 'src/predicates.dart';
 

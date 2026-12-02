@@ -44,11 +44,15 @@ static void baton_wait(pthread_cond_t *cond, pthread_mutex_t *lock) {
 // mailbox releases exactly the managed slots, so an operand cannot outlive the
 // perform that sent it (a dangling read after `resume` returns) nor survive it
 // (a leak, #185). Implements [EFFECTS-OPERATION-MAILBOX].
+struct OspreyCoro;
+
 typedef struct {
     int64_t op_id;
     int64_t *words;
     uint8_t *kinds;
     int64_t count;
+    // The continuation whose dispatcher took this mailbox, until it is retired.
+    struct OspreyCoro *dispatcher;
 } OpMailbox;
 
 typedef struct OspreyCoro {
@@ -68,6 +72,9 @@ typedef struct OspreyCoro {
     bool in_flight;
     // The current suspension's payload, owned until a dispatcher takes it.
     OpMailbox *mail;
+    // The mailbox a dispatcher took and has not retired yet: its arm may still
+    // be reading the operands when an outer handler abandons this stack.
+    OpMailbox *dispatched;
     int64_t resume_value;
     int64_t result;
     void *region_env;
@@ -82,14 +89,72 @@ typedef struct CoroStartArgs {
 
 static void abandon_body(void);
 void __osprey_coro_free(void *raw);
+static void *checked_malloc(size_t size, const char *what);
 
+// The handled regions this thread is driving, innermost last: each one's
+// continuation is started here and freed here once its drive returns. When an
+// outer handler abandons this thread's stack, those drives never return, so
+// abandonment frees each continuation (ending its body thread and retiring the
+// mailbox its arm was reading) and releases its environment. (#470)
+// Implements [MULTI-COST-ABORT].
+typedef struct {
+    OspreyCoro **items;
+    size_t count;
+    size_t capacity;
+} ActivationStack;
+
+static __thread ActivationStack g_activations = {NULL, 0, 0};
+
+static void activation_push(OspreyCoro *coro) {
+    if (g_activations.count == g_activations.capacity) {
+        size_t capacity = g_activations.capacity == 0 ? 8 : g_activations.capacity * 2;
+        OspreyCoro **grown = (OspreyCoro **)checked_malloc(capacity * sizeof(OspreyCoro *),
+                                                           "handler activation stack");
+        for (size_t i = 0; i < g_activations.count; i++) {
+            grown[i] = g_activations.items[i];
+        }
+        free(g_activations.items);
+        g_activations.items = grown;
+        g_activations.capacity = capacity;
+    }
+    g_activations.items[g_activations.count++] = coro;
+}
+
+/// Forget `coro`, wherever it sits; a continuation another thread frees was
+/// never on this stack.
+static void activation_retire(OspreyCoro *coro) {
+    for (size_t i = g_activations.count; i > 0; i--) {
+        if (g_activations.items[i - 1] == coro) {
+            for (size_t j = i; j < g_activations.count; j++) {
+                g_activations.items[j - 1] = g_activations.items[j];
+            }
+            g_activations.count--;
+            break;
+        }
+    }
+    if (g_activations.count == 0) {
+        free(g_activations.items);
+        g_activations.items = NULL;
+        g_activations.capacity = 0;
+    }
+}
+
+static void activations_unwind(void) {
+    while (g_activations.count > 0) {
+        OspreyCoro *coro = g_activations.items[g_activations.count - 1];
+        void *env = coro->region_env;
+        __osprey_coro_free(coro);
+        osp_release(env);
+    }
+}
+
+// The body this thread was waiting on was itself abandoned, so this stack is
+// too; abandonment frees `coro`, which is this thread's innermost activation.
 static void finish_wait(OspreyCoro *coro) {
     bool abandoned = coro->abandoned && coro->done;
     pthread_mutex_unlock(&coro->lock);
     if (abandoned) {
-        pthread_cleanup_push(__osprey_coro_free, coro);
         abandon_body();
-        pthread_cleanup_pop(1);
     }
 }
 
@@ -111,6 +176,7 @@ static OpMailbox *mailbox_new(int64_t op_id, const int64_t *args, const uint8_t 
     mail->count = count > 0 ? count : 0;
     mail->words = NULL;
     mail->kinds = NULL;
+    mail->dispatcher = NULL;
     if (mail->count == 0) {
         return mail;
     }
@@ -151,6 +217,9 @@ static void mailbox_free(OpMailbox *mail) {
     if (mail == NULL) {
         return;
     }
+    if (mail->dispatcher != NULL) {
+        mail->dispatcher->dispatched = NULL;
+    }
     release_operands(mail->words, mail->kinds, mail->count);
     free(mail->words);
     free(mail->kinds);
@@ -169,6 +238,7 @@ void *__osprey_coro_new(void *env) {
     coro->abort = false;
     coro->in_flight = false;
     coro->mail = NULL;
+    coro->dispatched = NULL;
     coro->resume_value = 0;
     coro->result = 0;
     coro->region_env = env;
@@ -236,6 +306,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     // resumable effect raced ARC's refcounts. [MEM-BACKENDS]
     osp_mem_notify_multithreaded();
     osp_mem_baton_prepare();
+    activation_push(coro);
 
     if (osp_thread_start(&coro->thread, __osprey_coro_thread, args, false) != 0) {
         free(args);
@@ -256,6 +327,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
 // Implements [MULTI-COST-ABORT] and [EFFECTS-FINALIZATION].
 static void abandon_body(void) {
     __osprey_finalizer_unwind();
+    activations_unwind();
     __osprey_owner_frames_unwind();
     pthread_exit(NULL);
 }
@@ -322,6 +394,10 @@ void *__osprey_coro_take_args(void *raw) {
     pthread_mutex_lock(&coro->lock);
     OpMailbox *mail = coro->mail;
     coro->mail = NULL;
+    if (mail != NULL) {
+        mail->dispatcher = coro;
+        coro->dispatched = mail;
+    }
     pthread_mutex_unlock(&coro->lock);
     return mail;
 }
@@ -444,6 +520,8 @@ void __osprey_coro_free(void *raw) {
     // they outlive the program. [EFFECTS-OPERATION-MAILBOX]
     mailbox_free(coro->mail);
     coro->mail = NULL;
+    mailbox_free(coro->dispatched);
+    activation_retire(coro);
     pthread_cond_destroy(&coro->cond);
     pthread_mutex_destroy(&coro->lock);
     free(coro);

@@ -218,6 +218,9 @@ impl Lowerer<'_> {
                 };
             }
         }
+        if let Some(result) = self.lower_erased_scalar_test(expr, op == "is!", ty) {
+            return result;
+        }
         if let Some(result) = self.lower_static_type_test(expr, op == "is!", ty) {
             return result;
         }
@@ -425,10 +428,9 @@ impl Lowerer<'_> {
                 name: ty_name,
                 args,
                 ..
-            }) if ty_name == "Map" => (
-                LocalIndexKind::Map,
-                args.get(1).map(|t| self.lower_type(t)),
-            ),
+            }) if ty_name == "Map" => {
+                (LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))
+            }
             Some(DartType::Named {
                 name: ty_name,
                 args,

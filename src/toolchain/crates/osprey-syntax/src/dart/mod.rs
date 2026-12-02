@@ -18,6 +18,7 @@ mod loop_lower;
 mod lower;
 mod lower_context;
 mod lower_enum;
+mod lower_erased_test;
 mod lower_expr;
 mod lower_factory;
 mod lower_forms;

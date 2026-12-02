@@ -100,12 +100,7 @@ impl Lowerer<'_> {
     /// Lower C-style counting collection `for (int i = start; i < end; i += step) elem`
     /// onto Osprey `range` + `fold` so each iteration gets a fresh immutable loop binding
     /// (matching Dart closure capture semantics) under GC and ARC.
-    fn lower_list_c_for(
-        &mut self,
-        parts: &DartForParts,
-        item: &DartExpr,
-        pos: Position,
-    ) -> Expr {
+    fn lower_list_c_for(&mut self, parts: &DartForParts, item: &DartExpr, pos: Position) -> Expr {
         let Some(spec) = extract_counting_loop(parts) else {
             return self.unlowered("collection `for` with unsupported header", pos);
         };
@@ -124,7 +119,9 @@ impl Lowerer<'_> {
         let elem_part = self.lower_list_branch(Some(item), pos);
         let var_param = self.lower_param(&variable);
         self.bindings = previous;
-        build_counting_fold(&spec, var_param, start_val, end_val, step_val, elem_part, pos)
+        build_counting_fold(
+            &spec, var_param, start_val, end_val, step_val, elem_part, pos,
+        )
     }
 }
 
@@ -172,10 +169,7 @@ fn extract_counting_loop(parts: &DartForParts) -> Option<CountingLoopSpec> {
 
 fn extract_counting_step(name: &str, updates: &[DartExpr]) -> Option<(bool, DartExpr)> {
     let [DartExpr::Assign {
-        target,
-        op,
-        value,
-        ..
+        target, op, value, ..
     }] = updates
     else {
         return None;
@@ -191,7 +185,10 @@ fn extract_counting_step(name: &str, updates: &[DartExpr]) -> Option<(bool, Dart
 }
 
 fn extract_counting_bound(name: &str, cond: &DartExpr) -> Option<(bool, bool, DartExpr)> {
-    let DartExpr::Binary { op, left, right, .. } = cond else {
+    let DartExpr::Binary {
+        op, left, right, ..
+    } = cond
+    else {
         return None;
     };
     if matches!(left.as_ref(), DartExpr::Ident(id) if id == name) {
@@ -361,10 +358,7 @@ fn fold_collection_parts(
         column: pos.column.saturating_add(2),
     };
     let prepend = list_callback(
-        vec![
-            generated_parameter(INNER_ACC),
-            generated_parameter(ELEMENT),
-        ],
+        vec![generated_parameter(INNER_ACC), generated_parameter(ELEMENT)],
         positional_call(
             "listPrepend",
             vec![inner_acc, Expr::Identifier(ELEMENT.to_owned())],

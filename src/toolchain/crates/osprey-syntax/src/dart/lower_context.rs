@@ -122,11 +122,13 @@ impl Lowerer<'_> {
             }),
             DartExpr::List(items, pos, None) => items.first().and_then(|first| match first {
                 DartExpr::Spread { value, .. } => self.expression_type_hint(value),
-                other => self.expression_type_hint(other).map(|elem| DartType::Named {
-                    name: "List".to_owned(),
-                    args: vec![elem],
-                    pos: *pos,
-                }),
+                other => self
+                    .expression_type_hint(other)
+                    .map(|elem| DartType::Named {
+                        name: "List".to_owned(),
+                        args: vec![elem],
+                        pos: *pos,
+                    }),
             }),
             DartExpr::Map(entries) => {
                 let args = entries
