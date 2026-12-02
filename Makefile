@@ -42,7 +42,7 @@ canaries: build downstream
 	$(MAKE) _canaries
 
 _canaries:
-	$(MAKE) -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
+	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit

@@ -11,7 +11,7 @@ flags=()
 [ "$memory" = default ] || flags=(--memory="$memory")
 cd "$dir"
 for journey in "$@"; do
-    report=$("$osprey" test "$suite" "${flags[@]}" --filter "$journey") || { printf '%s\n' "$report"; exit 1; }
+    report=$("$osprey" test "$suite" ${flags[@]+"${flags[@]}"} --filter "$journey") || { printf '%s\n' "$report"; exit 1; }
     printf '%s\n' "$report"
     grep -q '^# tests=1 passed=1 failed=0' <<<"$report" || { echo "FAIL: $suite ran no '$journey'" >&2; exit 1; }
 done

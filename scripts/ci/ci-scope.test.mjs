@@ -262,7 +262,7 @@ test('local CI and hosted CI run the app smoke canaries once on each platform wi
   assert.doesNotMatch(hosted, /ssh-key|DEPLOY_KEY/, 'the split repositories are read keyless, as public repositories')
   assert.match(job('ci', '.github/workflows/ci.yml'), /^      - test-canary$/m)
   // Each app's smoke target, never a repository's full `make canary`, with the prebuilt compiler.
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
   // Linux here, macOS in the Apple gate and Windows in ci-windows.
