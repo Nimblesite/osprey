@@ -440,6 +440,9 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_stdlib_field(target, field) {
             return expr;
         }
+        if let Some(expr) = self.lower_mutable_field_read(target, field) {
+            return expr;
+        }
         if let DartExpr::Ident(name) = target {
             if self.enum_names.contains(name)
                 || self.static_modules.contains(name)
@@ -531,6 +534,9 @@ impl Lowerer<'_> {
             }
         }
         if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
+            if let Some(expr) = self.lower_mutable_list_call(target, field, args) {
+                return expr;
+            }
             if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
                 return expr;
             }
@@ -575,6 +581,11 @@ impl Lowerer<'_> {
             }
             if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
                 return expr;
+            }
+            if type_args.is_empty() {
+                if let Some(expr) = self.lower_mutable_ctor_call(name, args) {
+                    return expr;
+                }
             }
             if let Some(ctor) = self.ctors.get(name) {
                 let positional_names = ctor.positional.clone();

@@ -75,29 +75,64 @@ impl Lowerer<'_> {
         if !is_list_type(&ty) {
             return None;
         }
+        let elem_ty = list_element_of(&ty).cloned();
         match field {
             "where" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
                 "filterList",
-                vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
+                vec![
+                    self.lower_expr(target),
+                    self.lower_list_callback(&args[0].value, elem_ty.as_ref()),
+                ],
             )),
             "map" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
                 "mapList",
-                vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
+                vec![
+                    self.lower_expr(target),
+                    self.lower_list_callback(&args[0].value, elem_ty.as_ref()),
+                ],
             )),
             "contains" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
                 "listContains",
                 vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
             )),
             "toList" if args.is_empty() => Some(self.lower_expr(target)),
-            "firstWhere" => self.lower_first_where(target, args, pos),
+            "firstWhere" => self.lower_first_where(target, args, elem_ty.as_ref(), pos),
             _ => None,
         }
+    }
+
+    fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
+        if let (
+            DartExpr::Lambda { params, body, pos },
+            Some(elem_ty),
+        ) = (expr, elem_ty)
+        {
+            if let Some(first) = params.first() {
+                if first.ty.is_none() {
+                    let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
+                    let previous = self.install_parameter_types(params);
+                    let _ = self
+                        .bindings
+                        .insert(first.name.clone(), Some(elem_ty.clone()));
+                    let lowered_body = self.lower_fn_body(body, false);
+                    self.bindings = previous;
+                    return Expr::Lambda {
+                        parameters: lowered_params,
+                        return_type: None,
+                        body: Box::new(lowered_body),
+                        position: Some(*pos),
+                    };
+                }
+            }
+        }
+        self.lower_expr(expr)
     }
 
     fn lower_first_where(
         &mut self,
         target: &DartExpr,
         args: &[DartArg],
+        elem_ty: Option<&DartType>,
         pos: Position,
     ) -> Option<Expr> {
         let predicate = args.iter().find(|a| a.name.is_none())?;
@@ -107,7 +142,10 @@ impl Lowerer<'_> {
             .map(|a| &a.value);
         let filtered = positional_call(
             "filterList",
-            vec![self.lower_expr(target), self.lower_expr(&predicate.value)],
+            vec![
+                self.lower_expr(target),
+                self.lower_list_callback(&predicate.value, elem_ty),
+            ],
         );
         let fallback = match or_else {
             Some(cb) => Expr::Call {

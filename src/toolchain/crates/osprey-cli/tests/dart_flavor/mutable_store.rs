@@ -1,0 +1,179 @@
+use super::effect_execution::{assert_run, execute_path};
+
+const FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "dart_mutable_store"
+entry = "test/library_test.dart"
+source_roots = ["."]
+dart_sources = ["lib/src/data/author.dart", "lib/src/data/book.dart", "lib/src/data/library.dart", "test/library_test.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+    ),
+    (
+        ".dart_tool/package_config.json",
+        r#"{
+  "configVersion": 2,
+  "packages": [
+    {"name": "bookstore", "rootUri": "../", "packageUri": "lib/"}
+  ]
+}"#,
+    ),
+    (
+        "lib/src/data/author.dart",
+        r"
+import 'book.dart';
+
+class Author {
+  final int id;
+  final String name;
+  final books = <Book>[];
+
+  Author(this.id, this.name);
+}
+",
+    ),
+    (
+        "lib/src/data/book.dart",
+        r"
+import 'author.dart';
+
+class Book {
+  final int id;
+  final String title;
+  final Author author;
+  final bool isPopular;
+  final bool isNew;
+
+  Book(this.id, this.title, this.isPopular, this.isNew, this.author);
+}
+",
+    ),
+    (
+        "lib/src/data/library.dart",
+        r"
+import 'author.dart';
+import 'book.dart';
+
+final libraryInstance = Library()
+  ..addBook(
+    title: 'Left Hand of Darkness',
+    authorName: 'Ursula K. Le Guin',
+    isPopular: true,
+    isNew: true,
+  )
+  ..addBook(
+    title: 'The Lathe of Heaven',
+    authorName: 'Ursula K. Le Guin',
+    isPopular: false,
+    isNew: false,
+  );
+
+class Library {
+  final List<Book> allBooks = [];
+  final List<Author> allAuthors = [];
+
+  void addBook({
+    required String title,
+    required String authorName,
+    required bool isPopular,
+    required bool isNew,
+  }) {
+    var author = allAuthors.firstWhere(
+      (author) => author.name == authorName,
+      orElse: () {
+        final value = Author(allAuthors.length, authorName);
+        allAuthors.add(value);
+        return value;
+      },
+    );
+    var book = Book(allBooks.length, title, isPopular, isNew, author);
+
+    author.books.add(book);
+    allBooks.add(book);
+  }
+
+  Book getBook(String id) {
+    return allBooks[int.parse(id)];
+  }
+
+  List<Book> get popularBooks => [
+    ...allBooks.where((book) => book.isPopular),
+  ];
+
+  List<Book> get newBooks => [...allBooks.where((book) => book.isNew)];
+}
+",
+    ),
+    (
+        "test/library_test.dart",
+        r"
+import 'package:bookstore/src/data/library.dart';
+
+void main() {
+  final library = Library();
+  library.addBook(
+    title: 'Left Hand of Darkness',
+    authorName: 'Ursula K. Le Guin',
+    isPopular: true,
+    isNew: true,
+  );
+  library.addBook(
+    title: 'Too Like the Lightning',
+    authorName: 'Ada Palmer',
+    isPopular: false,
+    isNew: true,
+  );
+  library.addBook(
+    title: 'Kindred',
+    authorName: 'Octavia E. Butler',
+    isPopular: true,
+    isNew: false,
+  );
+  library.addBook(
+    title: 'The Lathe of Heaven',
+    authorName: 'Ursula K. Le Guin',
+    isPopular: false,
+    isNew: false,
+  );
+  print(
+    '${library.allAuthors.length}|'
+    '${library.allAuthors.first.books.length}|'
+    '${library.allBooks.length}|'
+    '${library.allBooks.first.author.name}|'
+    '${library.getBook('2').title}|'
+    '${library.popularBooks.length}|'
+    '${library.newBooks.length}|'
+    '${libraryInstance.allBooks.length}',
+  );
+}
+",
+    ),
+];
+
+/// [FLAVOR-DART-CLASSES]
+#[test]
+fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root =
+        std::env::temp_dir().join(format!("osprey_dart_mutable_store_{}", std::process::id()));
+    std::fs::create_dir_all(root.join("lib/src/data"))?;
+    std::fs::create_dir_all(root.join("test"))?;
+    std::fs::create_dir_all(root.join(".dart_tool"))?;
+    for (path, source) in FILES {
+        std::fs::write(root.join(path), source)?;
+    }
+    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
+    std::fs::remove_dir_all(root)?;
+    for (memory, run) in runs {
+        assert_run(
+            &run?,
+            "3|2|4|Ursula K. Le Guin|Kindred|2|2|2\n",
+            memory,
+            memory,
+        );
+    }
+    Ok(())
+}

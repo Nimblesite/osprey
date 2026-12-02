@@ -44,7 +44,10 @@ impl Lowerer<'_> {
         match expr {
             DartExpr::Ident(name) => match self.bindings.get(name) {
                 Some(ty) => ty.as_ref(),
-                None => self.field_types.get(name),
+                None => self
+                    .field_types
+                    .get(name)
+                    .or_else(|| self.project.and_then(|p| p.top_var_types.get(name))),
             },
             DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(name) if name == "this") => {
                 self.field_types.get(field)
@@ -115,6 +118,7 @@ impl Lowerer<'_> {
                     pos: *pos,
                 }),
             }),
+            DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
             _ => self.constructor_type(expression),
         }
     }

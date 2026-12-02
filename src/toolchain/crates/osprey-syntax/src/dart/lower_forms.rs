@@ -101,7 +101,7 @@ impl Lowerer<'_> {
             ty: ty.as_ref().map(|ty| self.lower_type(ty)),
             value: self.lower_expr(receiver),
             doc: None,
-            position: Some(pos),
+            position: None,
         }];
         let previous_type = self.bindings.insert(CASCADE_BINDER.to_owned(), ty);
         self.append_cascade_steps(CASCADE_BINDER, steps, &mut statements);
@@ -248,6 +248,16 @@ impl Lowerer<'_> {
         pos: Position,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
+        if op.is_none() {
+            if let Some(call) = self.lower_mutable_field_assign(target, value) {
+                out_stmts.push(Stmt::Expr {
+                    value: call,
+                    doc: None,
+                    position: Some(pos),
+                });
+                return None;
+            }
+        }
         if let Some(call) = self.lower_simple_assignment(target, op, value) {
             out_stmts.push(Stmt::Expr {
                 value: call,
@@ -440,9 +450,18 @@ impl Lowerer<'_> {
         } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.current_fields.contains(name) {
-            Expr::FieldAccess {
-                target: Box::new(Expr::Identifier("this".to_owned())),
-                field: name.to_owned(),
+            if self.current_mutable_class.is_some() {
+                Expr::MethodCall {
+                    target: Box::new(Expr::Identifier("this".to_owned())),
+                    method: format!("dartGet_{name}"),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }
+            } else {
+                Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("this".to_owned())),
+                    field: name.to_owned(),
+                }
             }
         } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
             Expr::Str(name.to_owned())

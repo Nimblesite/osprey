@@ -249,10 +249,7 @@ pub(super) fn install_library_error_handlers(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<DartLibrary<'_>>)],
 ) {
-    let Some(entry) = sources
-        .iter()
-        .position(|(_, lib)| lib.is_some_and(|lib| lib.entry == Some(true)))
-    else {
+    let Some(entry) = super::mutable_store::find_entry_index(outputs, sources) else {
         return;
     };
     let effects: Vec<_> = outputs
@@ -265,18 +262,24 @@ pub(super) fn install_library_error_handlers(
     if effects.is_empty() {
         return;
     }
-    let Some((_, Some(library))) = sources.get(entry) else {
-        return;
-    };
+    let entry_library = sources.get(entry).and_then(|(_, lib)| *lib);
     if let Some(output) = outputs.get_mut(entry) {
-        let namespace = library.namespace();
-        for stmt in &mut output.program.statements {
-            if let Stmt::Namespace { name, body, .. } = stmt {
-                if name.label() == namespace {
-                    install_entry_handlers(body, effects, ERROR_HANDLER_COLUMN + 1);
-                    return;
+        if let Some(library) = entry_library {
+            let namespace = library.namespace();
+            for stmt in &mut output.program.statements {
+                if let Stmt::Namespace { name, body, .. } = stmt {
+                    if name.label() == namespace {
+                        install_entry_handlers(body, effects, ERROR_HANDLER_COLUMN + 1);
+                        return;
+                    }
                 }
             }
+        } else {
+            install_entry_handlers(
+                &mut output.program.statements,
+                effects,
+                ERROR_HANDLER_COLUMN + 1,
+            );
         }
     }
 }

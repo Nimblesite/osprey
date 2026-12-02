@@ -50,6 +50,12 @@ pub(super) struct ProjectIndex {
     pub(super) getters: BTreeSet<String>,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
     pub(super) top_getters: BTreeSet<String>,
+    /// Concrete classes backed by an algebraic-effect mutable store (`C_Store`).
+    pub(super) mutable_classes: BTreeSet<String>,
+    /// Defining library namespace for each class (`Author` -> mangled `author.dart` namespace).
+    pub(super) class_namespaces: BTreeMap<String, String>,
+    /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
+    pub(super) top_var_types: BTreeMap<String, DartType>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
@@ -71,6 +77,11 @@ impl ProjectIndex {
                 .map(|library| library.package.to_owned()),
         );
         index.collect_classes(files);
+        for (name, (file_idx, _)) in &index.classes {
+            if let Some(Some(lib)) = libraries.get(*file_idx) {
+                let _ = index.class_namespaces.insert(name.clone(), lib.namespace());
+            }
+        }
         index.collect_enums(files);
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
@@ -79,6 +90,11 @@ impl ProjectIndex {
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
+        index.mutable_classes = super::mutable_store::collect_mutable_classes(
+            files,
+            &index.classes,
+            &index.vtable_bases,
+        );
         index.exclude_open_runtime_types();
         index.collect_ctors();
         index.collect_receiver_witnesses();
@@ -106,12 +122,51 @@ impl ProjectIndex {
                     }
                     DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
                         let _ = self.top_getters.insert(var.name.clone());
+                        if let Some(ty) = top_var_inferred_type(var) {
+                            let _ = self.top_var_types.insert(var.name.clone(), ty);
+                        }
+                    }
+                    DartDecl::Var(var) => {
+                        if let Some(ty) = top_var_inferred_type(var) {
+                            let _ = self.top_var_types.insert(var.name.clone(), ty);
+                        }
                     }
                     _ => {}
                 }
             }
         }
     }
+}
+
+fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
+    if let Some(ty) = &var.ty {
+        return Some(ty.clone());
+    }
+    let mut expr = var.init.as_ref()?;
+    while let DartExpr::Cascade { target, .. } = expr {
+        expr = target;
+    }
+    if let DartExpr::Call {
+        callee,
+        type_args,
+        pos,
+        ..
+    } = expr
+    {
+        if let DartExpr::Ident(name) = callee.as_ref() {
+            if name.chars().next().is_some_and(char::is_uppercase) {
+                return Some(DartType::Named {
+                    name: name.clone(),
+                    args: type_args.clone(),
+                    pos: *pos,
+                });
+            }
+        }
+    }
+    None
+}
+
+impl ProjectIndex {
 
     fn collect_enums(&mut self, files: &[(&DartFile, &[Comment])]) {
         for (file, _) in files {

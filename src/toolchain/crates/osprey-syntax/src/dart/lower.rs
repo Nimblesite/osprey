@@ -41,7 +41,7 @@ pub(super) struct CtorSig {
 
 pub(super) struct Lowerer<'a> {
     comments: &'a [Comment],
-    library: Option<super::library::DartLibrary<'a>>,
+    pub(super) library: Option<super::library::DartLibrary<'a>>,
     pub(super) project: Option<&'a ProjectIndex>,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) namespace: Option<String>,
@@ -59,6 +59,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) cascade_receiver: Option<String>,
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
+    pub(super) current_mutable_class: Option<String>,
+    pub(super) mutable_imports: BTreeSet<(String, String)>,
     pub(super) synth_seq: u32,
     /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
     pub(super) lifts_nullable: bool,
@@ -90,6 +92,8 @@ impl<'a> Lowerer<'a> {
             cascade_receiver: None,
             bindings: BTreeMap::new(),
             state_effect: None,
+            current_mutable_class: None,
+            mutable_imports: BTreeSet::new(),
             synth_seq: 0,
             lifts_nullable: false,
             returns_nullable: false,
@@ -172,6 +176,27 @@ impl<'a> Lowerer<'a> {
 
         if self.lifts_nullable {
             let _ = statements.splice(0..0, super::nullable::lift_declaration());
+        }
+        if !self.mutable_imports.is_empty() {
+            let extra_imports: Vec<Stmt> = self
+                .mutable_imports
+                .iter()
+                .map(|(ns, member)| {
+                    Stmt::Import(ImportDecl {
+                        target: ImportTarget {
+                            namespace: NamespaceName::Identifier(ns.clone()),
+                            path: SymbolPath::single("Library".to_owned()),
+                        },
+                        selection: ImportSelection::Members(vec![ImportMember {
+                            name: member.clone(),
+                            alias: None,
+                        }]),
+                        alias: None,
+                        position: None,
+                    })
+                })
+                .collect();
+            let _ = statements.splice(0..0, extra_imports);
         }
         if self.raises_null_check {
             super::nullable::install_null_check(&mut statements);
@@ -460,6 +485,9 @@ impl<'a> Lowerer<'a> {
         }
         if let Some(stmts) = self.lower_hierarchy_class(class) {
             return stmts;
+        }
+        if self.is_mutable_class(&class.name) {
+            return self.lower_mutable_class(class);
         }
         if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned() {
             if !sub_indices.is_empty() {

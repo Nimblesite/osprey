@@ -1,0 +1,1241 @@
+//! Algebraic-effect backing store for Dart classes with mutable fields or
+//! in-place mutated `List<T>` fields (`.add` / `.clear`) ([FLAVOR-DART-CLASSES]).
+//!
+//! Each mutable class `C` lowers to a handle record `type C = C { __id: int }`,
+//! a fields record `type C_Fields = C_Fields { ... }`, a typed `effect C_Store`,
+//! UFCS field getters/setters/list mutators (`__get_f`, `__set_f`, `__add_f`,
+//! `__clear_f`), and an entry handler `C_Store_run` installed around `main()`.
+use super::ast::{DartArg, DartClass, DartDecl, DartExpr, DartField, DartFile, DartStmt, DartType};
+use super::hierarchy::ProjectIndex;
+use super::library::DartLibrary;
+use super::lower::Lowerer;
+use super::lower_forms::positional_call;
+use super::nullable;
+use crate::Parsed;
+use osprey_ast::{
+    EffectOperation, Expr, FieldAssignment, HandlerArm, ImportDecl, ImportMember, ImportSelection,
+    ImportTarget, MatchArm, NamespaceName, OperationMode, Parameter, Pattern, Position, Stage,
+    Stmt, SymbolPath, TypeExpr, TypeField, TypeVariant,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+const HANDLE_FIELD: &str = "__id";
+
+/// Discover concrete non-generic, non-vtable, non-State classes whose fields
+/// are mutated directly or via `List.add` / `List.clear`.
+pub(super) fn collect_mutable_classes(
+    files: &[(&DartFile, &[super::token::Comment])],
+    classes: &BTreeMap<String, (usize, DartClass)>,
+    vtable_bases: &BTreeMap<String, super::hierarchy::VtableBase>,
+) -> BTreeSet<String> {
+    let candidates: BTreeMap<String, &DartClass> = classes
+        .iter()
+        .filter(|(name, (_, c))| {
+            !c.is_abstract
+                && !c.is_sealed
+                && c.type_params.is_empty()
+                && c.superclass.is_none()
+                && !vtable_bases.contains_key(*name)
+                && c.fields.iter().any(|f| !f.is_static)
+        })
+        .map(|(name, (_, c))| (name.clone(), c))
+        .collect();
+    let mut mutated_list_fields: BTreeSet<String> = BTreeSet::new();
+    let mut mutated_assign_fields: BTreeSet<String> = BTreeSet::new();
+    let mut mutable_classes: BTreeSet<String> = BTreeSet::new();
+    for (file, _) in files {
+        for decl in &file.decls {
+            match decl {
+                DartDecl::Class(class) => {
+                    let own_fields: BTreeSet<&str> = class
+                        .fields
+                        .iter()
+                        .filter(|f| !f.is_static)
+                        .map(|f| f.name.as_str())
+                        .collect();
+                    let is_candidate = candidates.contains_key(&class.name);
+                    for method in &class.methods {
+                        if let Some(body) = &method.body {
+                            scan_fn_body(
+                                body,
+                                is_candidate.then_some((class.name.as_str(), &own_fields)),
+                                &mut mutable_classes,
+                                &mut mutated_list_fields,
+                                &mut mutated_assign_fields,
+                            );
+                        }
+                    }
+                }
+                DartDecl::Function(func) => {
+                    if let Some(body) = &func.body {
+                        scan_fn_body(
+                            body,
+                            None,
+                            &mut mutable_classes,
+                            &mut mutated_list_fields,
+                            &mut mutated_assign_fields,
+                        );
+                    }
+                }
+                DartDecl::Var(var) => {
+                    if let Some(init) = &var.init {
+                        scan_expr(
+                            init,
+                            None,
+                            &mut mutable_classes,
+                            &mut mutated_list_fields,
+                            &mut mutated_assign_fields,
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    for (name, class) in &candidates {
+        for field in class.fields.iter().filter(|f| !f.is_static) {
+            if is_list_field(field) && mutated_list_fields.contains(&field.name) {
+                let _ = mutable_classes.insert(name.clone());
+            }
+            if mutated_assign_fields.contains(&field.name)
+                && !class
+                    .methods
+                    .iter()
+                    .any(|m| m.is_setter && m.name == format!("set_{}", field.name))
+            {
+                let _ = mutable_classes.insert(name.clone());
+            }
+        }
+    }
+    mutable_classes
+}
+
+fn is_list_field(field: &DartField) -> bool {
+    if let Some(DartType::Named { name, .. }) = &field.ty {
+        return name == "List";
+    }
+    matches!(field.init, Some(DartExpr::List(..)))
+}
+
+fn scan_fn_body(
+    body: &super::ast::DartFnBody,
+    owner: Option<(&str, &BTreeSet<&str>)>,
+    mutable_classes: &mut BTreeSet<String>,
+    list_fields: &mut BTreeSet<String>,
+    assign_fields: &mut BTreeSet<String>,
+) {
+    match body {
+        super::ast::DartFnBody::Expr(expr) => {
+            scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
+        }
+        super::ast::DartFnBody::Block(stmts, _) => {
+            for stmt in stmts {
+                scan_stmt(stmt, owner, mutable_classes, list_fields, assign_fields);
+            }
+        }
+    }
+}
+
+fn scan_stmt(
+    stmt: &DartStmt,
+    owner: Option<(&str, &BTreeSet<&str>)>,
+    mutable_classes: &mut BTreeSet<String>,
+    list_fields: &mut BTreeSet<String>,
+    assign_fields: &mut BTreeSet<String>,
+) {
+    match stmt {
+        DartStmt::Vars(vars) => {
+            for var in vars {
+                if let Some(init) = &var.init {
+                    scan_expr(init, owner, mutable_classes, list_fields, assign_fields);
+                }
+            }
+        }
+        DartStmt::Assign { name, value, .. } => {
+            if let Some((cls, fields)) = owner {
+                if fields.contains(name.as_str()) {
+                    let _ = mutable_classes.insert(cls.to_owned());
+                }
+            }
+            scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartStmt::MemberAssign { target, value, .. } => {
+            if let DartExpr::Field { target: recv, field } = target {
+                if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
+                    if let Some((cls, fields)) = owner {
+                        if fields.contains(field.as_str()) {
+                            let _ = mutable_classes.insert(cls.to_owned());
+                        }
+                    }
+                } else {
+                    let _ = assign_fields.insert(field.clone());
+                }
+            }
+            scan_expr(target, owner, mutable_classes, list_fields, assign_fields);
+            scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartStmt::Return(Some(expr), _) | DartStmt::Expr(expr, _) => {
+            scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartStmt::If {
+            cond,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            scan_expr(cond, owner, mutable_classes, list_fields, assign_fields);
+            for s in then_branch {
+                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+            }
+            if let Some(else_stmts) = else_branch {
+                for s in else_stmts {
+                    scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+                }
+            }
+        }
+        DartStmt::Block(stmts, _) => {
+            for s in stmts {
+                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+            }
+        }
+        DartStmt::ForIn(loop_stmt) => {
+            scan_expr(
+                &loop_stmt.iterable,
+                owner,
+                mutable_classes,
+                list_fields,
+                assign_fields,
+            );
+            for s in &loop_stmt.body {
+                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn scan_expr(
+    expr: &DartExpr,
+    owner: Option<(&str, &BTreeSet<&str>)>,
+    mutable_classes: &mut BTreeSet<String>,
+    list_fields: &mut BTreeSet<String>,
+    assign_fields: &mut BTreeSet<String>,
+) {
+    match expr {
+        DartExpr::Call { callee, args, .. } => {
+            if let DartExpr::Field { target, field } = callee.as_ref() {
+                if matches!(field.as_str(), "add" | "clear") {
+                    match target.as_ref() {
+                        DartExpr::Ident(name) => {
+                            if let Some((cls, fields)) = owner {
+                                if fields.contains(name.as_str()) {
+                                    let _ = mutable_classes.insert(cls.to_owned());
+                                }
+                            }
+                        }
+                        DartExpr::Field {
+                            target: recv,
+                            field: f,
+                        } => {
+                            if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
+                                if let Some((cls, fields)) = owner {
+                                    if fields.contains(f.as_str()) {
+                                        let _ = mutable_classes.insert(cls.to_owned());
+                                    }
+                                }
+                            } else {
+                                let _ = list_fields.insert(f.clone());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            scan_expr(callee, owner, mutable_classes, list_fields, assign_fields);
+            for arg in args {
+                scan_expr(
+                    &arg.value,
+                    owner,
+                    mutable_classes,
+                    list_fields,
+                    assign_fields,
+                );
+            }
+        }
+        DartExpr::Lambda { body, .. } => {
+            scan_fn_body(body, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartExpr::Field { target, .. }
+        | DartExpr::Unary { operand: target, .. }
+        | DartExpr::NullCheck(target, _)
+        | DartExpr::Cast { expr: target, .. }
+        | DartExpr::Is { expr: target, .. }
+        | DartExpr::Spread { value: target, .. } => {
+            scan_expr(target, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartExpr::Binary { left, right, .. }
+        | DartExpr::Cascade {
+            target: left,
+            section: right,
+            ..
+        }
+        | DartExpr::Index {
+            target: left,
+            index: right,
+            ..
+        } => {
+            scan_expr(left, owner, mutable_classes, list_fields, assign_fields);
+            scan_expr(right, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+        } => {
+            scan_expr(cond, owner, mutable_classes, list_fields, assign_fields);
+            scan_expr(
+                then_expr,
+                owner,
+                mutable_classes,
+                list_fields,
+                assign_fields,
+            );
+            scan_expr(
+                else_expr,
+                owner,
+                mutable_classes,
+                list_fields,
+                assign_fields,
+            );
+        }
+        DartExpr::List(items, _, _) | DartExpr::Record(items) => {
+            for item in items {
+                scan_expr(item, owner, mutable_classes, list_fields, assign_fields);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn store_effect_name(class_name: &str) -> String {
+    format!("{class_name}_Store")
+}
+
+pub(super) fn store_runner_name(class_name: &str) -> String {
+    format!("{class_name}_Store_run")
+}
+
+pub(super) fn alloc_fn_name(class_name: &str) -> String {
+    format!("{class_name}_alloc")
+}
+
+pub(super) fn fields_type_name(class_name: &str) -> String {
+    format!("{class_name}_Fields")
+}
+
+fn inferred_field_type(field: &DartField) -> Option<DartType> {
+    if let Some(ty) = &field.ty {
+        return Some(ty.clone());
+    }
+    if let Some(DartExpr::List(_, _, Some(ty))) = &field.init {
+        return Some(ty.clone());
+    }
+    None
+}
+
+fn perform_op(effect: &str, operation: &str, arguments: Vec<Expr>, pos: Position) -> Expr {
+    Expr::Perform {
+        effect: effect.to_owned(),
+        operation: operation.to_owned(),
+        arguments,
+        named_arguments: Vec::new(),
+        position: Some(pos),
+    }
+}
+
+fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> EffectOperation {
+    let param_tys: Vec<&str> = params.iter().map(|(_, ty)| *ty).collect();
+    let ty = format!("fn({}) -> {ret}", param_tys.join(", "));
+    let parameters = params
+        .into_iter()
+        .map(|(pname, pty)| Parameter {
+            name: pname.to_owned(),
+            ty: Some(TypeExpr::named(pty)),
+            inline_constraint: false,
+        })
+        .collect();
+    EffectOperation {
+        name: name.to_owned(),
+        mode: OperationMode::default(),
+        declared_multiplicity: None,
+        replayable: false,
+        ty,
+        parameters,
+        return_type: ret.to_owned(),
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn is_mutable_class(&self, name: &str) -> bool {
+        self.project
+            .is_some_and(|p| p.mutable_classes.contains(name))
+    }
+
+    /// Lower a mutable-store class `C` into its handle type, fields record,
+    /// `C_Store` effect, `C_alloc`, `C_Store_run`, field getters/setters/list
+    /// mutators, and instance methods.
+    pub(super) fn lower_mutable_class(&mut self, class: &DartClass) -> Vec<Stmt> {
+        self.raises_null_check = true;
+        let eff = store_effect_name(&class.name);
+        let fields_name = fields_type_name(&class.name);
+        let instance_fields: Vec<&DartField> =
+            class.fields.iter().filter(|f| !f.is_static).collect();
+        let mut out = vec![
+            Stmt::Type {
+                name: class.name.clone(),
+                type_params: Vec::new(),
+                variants: vec![TypeVariant {
+                    name: class.name.clone(),
+                    fields: vec![TypeField {
+                        name: HANDLE_FIELD.to_owned(),
+                        ty: "int".to_owned(),
+                        constraint: None,
+                        effects: None,
+                    }],
+                }],
+                alias: None,
+                validation_func: None,
+                opaque: false,
+                doc: None,
+                position: Some(class.pos),
+            },
+            Stmt::Type {
+                name: fields_name.clone(),
+                type_params: Vec::new(),
+                variants: vec![TypeVariant {
+                    name: fields_name.clone(),
+                    fields: instance_fields
+                        .iter()
+                        .map(|f| TypeField {
+                            name: f.name.clone(),
+                            ty: inferred_field_type(f)
+                                .as_ref()
+                                .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
+                            constraint: None,
+                            effects: None,
+                        })
+                        .collect(),
+                }],
+                alias: None,
+                validation_func: None,
+                opaque: false,
+                doc: None,
+                position: Some(class.pos),
+            },
+            Stmt::Effect {
+                stage: Stage::Dynamic,
+                name: eff.clone(),
+                type_params: Vec::new(),
+                operations: vec![
+                    op_decl("alloc", vec![("init", &fields_name)], "int", class.pos),
+                    op_decl("read", vec![("id", "int")], &fields_name, class.pos),
+                    op_decl(
+                        "write",
+                        vec![("id", "int"), ("next", &fields_name)],
+                        "Unit",
+                        class.pos,
+                    ),
+                ],
+                doc: None,
+                position: Some(class.pos),
+            },
+            self.build_alloc_fn(class, &eff, &fields_name, &instance_fields),
+            self.build_store_runner(class, &eff, &fields_name),
+        ];
+        for field in &instance_fields {
+            self.emit_field_accessors(class, field, &instance_fields, &eff, &fields_name, &mut out);
+        }
+        let prev_fields = std::mem::replace(
+            &mut self.current_fields,
+            instance_fields.iter().map(|f| f.name.clone()).collect(),
+        );
+        let prev_types = self.install_field_types(&class.fields);
+        let prev_mutable = self.current_mutable_class.replace(class.name.clone());
+        for method in &class.methods {
+            if !method.is_static {
+                if let Some(stmt) = self.lower_function(method, Some(&class.name)) {
+                    out.push(stmt);
+                }
+            }
+        }
+        self.current_mutable_class = prev_mutable;
+        self.current_fields = prev_fields;
+        self.field_types = prev_types;
+        out
+    }
+
+    fn build_alloc_fn(
+        &mut self,
+        class: &DartClass,
+        eff: &str,
+        fields_name: &str,
+        instance_fields: &[&DartField],
+    ) -> Stmt {
+        let ctor = class.constructors.iter().find(|c| c.named.is_none());
+        let params: Vec<Parameter> = ctor
+            .map(|c| {
+                c.params
+                    .iter()
+                    .map(|p| {
+                        let ty = p.ty.clone().or_else(|| {
+                            instance_fields
+                                .iter()
+                                .find(|f| f.name == p.name)
+                                .and_then(|f| inferred_field_type(f))
+                        });
+                        Parameter {
+                            name: p.name.clone(),
+                            ty: ty.as_ref().map(|t| self.lower_type(t)),
+                            inline_constraint: false,
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let param_names: BTreeSet<String> = params.iter().map(|p| p.name.clone()).collect();
+        let field_assigns: Vec<FieldAssignment> = instance_fields
+            .iter()
+            .map(|f| {
+                let value = if param_names.contains(&f.name) {
+                    Expr::Identifier(f.name.clone())
+                } else if let Some(init) = &f.init {
+                    self.lower_expr(init)
+                } else {
+                    nullable::null_expr()
+                };
+                FieldAssignment {
+                    name: f.name.clone(),
+                    value,
+                }
+            })
+            .collect();
+        let alloc_pos = self.next_synth_pos(class.pos);
+        let id_expr = perform_op(
+            eff,
+            "alloc",
+            vec![Expr::TypeConstructor {
+                name: fields_name.to_owned(),
+                type_args: Vec::new(),
+                fields: field_assigns,
+            }],
+            alloc_pos,
+        );
+        Stmt::Function {
+            name: alloc_fn_name(&class.name),
+            type_params: Vec::new(),
+            parameters: params,
+            return_type: Some(TypeExpr::named(&class.name)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: Expr::TypeConstructor {
+                name: class.name.clone(),
+                type_args: Vec::new(),
+                fields: vec![FieldAssignment {
+                    name: HANDLE_FIELD.to_owned(),
+                    value: id_expr,
+                }],
+            },
+            doc: None,
+            position: Some(class.pos),
+        }
+    }
+
+    fn build_store_runner(&mut self, class: &DartClass, eff: &str, fields_name: &str) -> Stmt {
+        let handler_pos = self.next_synth_pos(class.pos);
+        let lambda_pos = self.next_synth_pos(class.pos);
+        let alloc_body = Expr::Block {
+            statements: vec![
+                Stmt::Let {
+                    name: "__id".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: positional_call(
+                        "listLength",
+                        vec![Expr::Identifier("__store".to_owned())],
+                    ),
+                    doc: None,
+                    position: Some(class.pos),
+                },
+                Stmt::Assignment {
+                    name: "__store".to_owned(),
+                    value: positional_call(
+                        "listAppend",
+                        vec![
+                            Expr::Identifier("__store".to_owned()),
+                            Expr::Identifier("init".to_owned()),
+                        ],
+                    ),
+                    position: Some(class.pos),
+                },
+            ],
+            value: Some(Box::new(Expr::Identifier("__id".to_owned()))),
+            position: Some(class.pos),
+        };
+        let read_body = Expr::Match {
+            value: Box::new(positional_call(
+                "listGet",
+                vec![
+                    Expr::Identifier("__store".to_owned()),
+                    Expr::Identifier("id".to_owned()),
+                ],
+            )),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: "Success".to_owned(),
+                        fields: vec!["value".to_owned()],
+                        sub_patterns: Vec::new(),
+                    },
+                    body: Expr::Identifier("value".to_owned()),
+                },
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: "Error".to_owned(),
+                        fields: Vec::new(),
+                        sub_patterns: Vec::new(),
+                    },
+                    body: nullable::raise_error("Invalid mutable object handle"),
+                },
+            ],
+        };
+        let list_ty = TypeExpr {
+            generic_params: vec![TypeExpr::named(fields_name)],
+            ..TypeExpr::named("List")
+        };
+        let update_lambda = Expr::Lambda {
+            parameters: vec![
+                Parameter {
+                    name: "__acc".to_owned(),
+                    ty: Some(list_ty.clone()),
+                    inline_constraint: false,
+                },
+                Parameter {
+                    name: "__item".to_owned(),
+                    ty: Some(TypeExpr::named(fields_name)),
+                    inline_constraint: false,
+                },
+            ],
+            return_type: Some(list_ty.clone()),
+            body: Box::new(Expr::Match {
+                value: Box::new(Expr::Binary {
+                    op: "==".to_owned(),
+                    left: Box::new(positional_call(
+                        "listLength",
+                        vec![Expr::Identifier("__acc".to_owned())],
+                    )),
+                    right: Box::new(Expr::Identifier("id".to_owned())),
+                    position: Some(class.pos),
+                }),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
+                        body: positional_call(
+                            "listAppend",
+                            vec![
+                                Expr::Identifier("__acc".to_owned()),
+                                Expr::Identifier("next".to_owned()),
+                            ],
+                        ),
+                    },
+                    MatchArm {
+                        pattern: Pattern::Literal(Box::new(Expr::Bool(false))),
+                        body: positional_call(
+                            "listAppend",
+                            vec![
+                                Expr::Identifier("__acc".to_owned()),
+                                Expr::Identifier("__item".to_owned()),
+                            ],
+                        ),
+                    },
+                ],
+            }),
+            position: Some(lambda_pos),
+        };
+        let write_body = Expr::Block {
+            statements: vec![Stmt::Assignment {
+                name: "__store".to_owned(),
+                value: positional_call(
+                    "foldList",
+                    vec![
+                        Expr::Identifier("__store".to_owned()),
+                        Expr::List(Vec::new(), Some(class.pos)),
+                        update_lambda,
+                    ],
+                ),
+                position: Some(class.pos),
+            }],
+            value: None,
+            position: Some(class.pos),
+        };
+        let body = Expr::Block {
+            statements: vec![Stmt::Let {
+                name: "__store".to_owned(),
+                mutable: true,
+                ty: Some(list_ty),
+                value: Expr::List(Vec::new(), Some(class.pos)),
+                doc: None,
+                position: Some(class.pos),
+            }],
+            value: Some(Box::new(Expr::Handler {
+                stage: Stage::Dynamic,
+                effect: eff.to_owned(),
+                arms: vec![
+                    HandlerArm {
+                        operation: "alloc".to_owned(),
+                        params: vec!["init".to_owned()],
+                        body: alloc_body,
+                        position: Some(class.pos),
+                    },
+                    HandlerArm {
+                        operation: "read".to_owned(),
+                        params: vec!["id".to_owned()],
+                        body: read_body,
+                        position: Some(class.pos),
+                    },
+                    HandlerArm {
+                        operation: "write".to_owned(),
+                        params: vec!["id".to_owned(), "next".to_owned()],
+                        body: write_body,
+                        position: Some(class.pos),
+                    },
+                ],
+                return_clause: None,
+                finally: None,
+                body: Box::new(Expr::Call {
+                    function: Box::new(Expr::Identifier("work".to_owned())),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }),
+                position: Some(handler_pos),
+            })),
+            position: Some(class.pos),
+        };
+        Stmt::Function {
+            name: store_runner_name(&class.name),
+            type_params: Vec::new(),
+            parameters: vec![Parameter {
+                name: "work".to_owned(),
+                ty: Some(TypeExpr::named("() -> Unit")),
+                inline_constraint: false,
+            }],
+            return_type: Some(TypeExpr::named("Unit")),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body,
+            doc: None,
+            position: Some(class.pos),
+        }
+    }
+
+    fn emit_field_accessors(
+        &mut self,
+        class: &DartClass,
+        field: &DartField,
+        all_fields: &[&DartField],
+        eff: &str,
+        fields_name: &str,
+        out: &mut Vec<Stmt>,
+    ) {
+        let field_ty = inferred_field_type(field);
+        let this_id = Expr::FieldAccess {
+            target: Box::new(Expr::Identifier("this".to_owned())),
+            field: HANDLE_FIELD.to_owned(),
+        };
+        let get_pos = self.next_synth_pos(field.pos);
+        out.push(Stmt::Function {
+            name: format!("dartGet_{}", field.name),
+            type_params: Vec::new(),
+            parameters: vec![Parameter {
+                name: "this".to_owned(),
+                ty: Some(TypeExpr::named(&class.name)),
+                inline_constraint: false,
+            }],
+            return_type: field_ty.as_ref().map(|t| self.lower_type(t)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: Expr::FieldAccess {
+                target: Box::new(perform_op(eff, "read", vec![this_id.clone()], get_pos)),
+                field: field.name.clone(),
+            },
+            doc: None,
+            position: Some(field.pos),
+        });
+        let set_read_pos = self.next_synth_pos(field.pos);
+        let set_write_pos = self.next_synth_pos(field.pos);
+        out.push(self.build_update_fn(
+            class,
+            format!("dartSet_{}", field.name),
+            Some(Parameter {
+                name: "value".to_owned(),
+                ty: field_ty.as_ref().map(|t| self.lower_type(t)),
+                inline_constraint: false,
+            }),
+            &field.name,
+            Expr::Identifier("value".to_owned()),
+            all_fields,
+            eff,
+            fields_name,
+            set_read_pos,
+            set_write_pos,
+            field.pos,
+        ));
+        if let Some(elem_ty) = field_ty
+            .as_ref()
+            .and_then(super::stdlib_methods::list_element_of)
+        {
+            let add_read_pos = self.next_synth_pos(field.pos);
+            let add_write_pos = self.next_synth_pos(field.pos);
+            let appended = positional_call(
+                "listAppend",
+                vec![
+                    Expr::FieldAccess {
+                        target: Box::new(Expr::Identifier("__cur".to_owned())),
+                        field: field.name.clone(),
+                    },
+                    Expr::Identifier("item".to_owned()),
+                ],
+            );
+            out.push(self.build_update_fn(
+                class,
+                format!("dartAdd_{}", field.name),
+                Some(Parameter {
+                    name: "item".to_owned(),
+                    ty: Some(self.lower_type(elem_ty)),
+                    inline_constraint: false,
+                }),
+                &field.name,
+                appended,
+                all_fields,
+                eff,
+                fields_name,
+                add_read_pos,
+                add_write_pos,
+                field.pos,
+            ));
+            let clr_read_pos = self.next_synth_pos(field.pos);
+            let clr_write_pos = self.next_synth_pos(field.pos);
+            out.push(self.build_update_fn(
+                class,
+                format!("dartClear_{}", field.name),
+                None,
+                &field.name,
+                Expr::List(Vec::new(), Some(field.pos)),
+                all_fields,
+                eff,
+                fields_name,
+                clr_read_pos,
+                clr_write_pos,
+                field.pos,
+            ));
+        }
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn build_update_fn(
+        &self,
+        class: &DartClass,
+        fn_name: String,
+        extra_param: Option<Parameter>,
+        target_field: &str,
+        replacement: Expr,
+        all_fields: &[&DartField],
+        eff: &str,
+        fields_name: &str,
+        read_pos: Position,
+        write_pos: Position,
+        pos: Position,
+    ) -> Stmt {
+        let this_id = Expr::FieldAccess {
+            target: Box::new(Expr::Identifier("this".to_owned())),
+            field: HANDLE_FIELD.to_owned(),
+        };
+        let mut params = vec![Parameter {
+            name: "this".to_owned(),
+            ty: Some(TypeExpr::named(&class.name)),
+            inline_constraint: false,
+        }];
+        if let Some(p) = extra_param {
+            params.push(p);
+        }
+        let assigns: Vec<FieldAssignment> = all_fields
+            .iter()
+            .map(|f| FieldAssignment {
+                name: f.name.clone(),
+                value: if f.name == target_field {
+                    replacement.clone()
+                } else {
+                    Expr::FieldAccess {
+                        target: Box::new(Expr::Identifier("__cur".to_owned())),
+                        field: f.name.clone(),
+                    }
+                },
+            })
+            .collect();
+        let body = Expr::Block {
+            statements: vec![
+                Stmt::Let {
+                    name: "__cur".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: perform_op(eff, "read", vec![this_id.clone()], read_pos),
+                    doc: None,
+                    position: Some(pos),
+                },
+                Stmt::Expr {
+                    value: perform_op(
+                        eff,
+                        "write",
+                        vec![
+                            this_id,
+                            Expr::TypeConstructor {
+                                name: fields_name.to_owned(),
+                                type_args: Vec::new(),
+                                fields: assigns,
+                            },
+                        ],
+                        write_pos,
+                    ),
+                    doc: None,
+                    position: Some(pos),
+                },
+            ],
+            value: None,
+            position: Some(pos),
+        };
+        Stmt::Function {
+            name: fn_name,
+            type_params: Vec::new(),
+            parameters: params,
+            return_type: Some(TypeExpr::named("Unit")),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body,
+            doc: None,
+            position: Some(pos),
+        }
+    }
+
+    /// Lower a constructor call `C(...)` for a mutable-store class to `C_alloc(...)`.
+    pub(super) fn lower_mutable_ctor_call(&mut self, name: &str, args: &[DartArg]) -> Option<Expr> {
+        if !self.is_mutable_class(name) {
+            return None;
+        }
+        let ctor = self.ctors.get(name)?.clone();
+        let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
+        let mut pos_idx = 0;
+        for arg in args {
+            let key = if let Some(n) = &arg.name {
+                n.clone()
+            } else if let Some(n) = ctor.positional.get(pos_idx) {
+                pos_idx += 1;
+                n.clone()
+            } else {
+                pos_idx += 1;
+                format!("_{pos_idx}")
+            };
+            let _ = by_name.insert(key, self.lower_expr(&arg.value));
+        }
+        for (def_name, def_expr) in &ctor.defaults {
+            if !by_name.contains_key(def_name) {
+                let _ = by_name.insert(def_name.clone(), self.lower_expr(def_expr));
+            }
+        }
+        let ordered: Vec<Expr> = ctor
+            .positional
+            .iter()
+            .filter_map(|p| by_name.remove(p))
+            .collect();
+        Some(Expr::Call {
+            function: Box::new(Expr::Identifier(alloc_fn_name(name))),
+            arguments: ordered,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`.
+    pub(super) fn lower_mutable_field_read(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
+        let DartType::Named { name, args, .. } = self.expression_type_hint(target)? else {
+            return None;
+        };
+        if !args.is_empty() || !self.is_mutable_class(&name) {
+            return None;
+        }
+        let (_, cls) = self.project?.classes.get(&name)?;
+        if !cls.fields.iter().any(|f| !f.is_static && f.name == field) {
+            return None;
+        }
+        let method = format!("dartGet_{field}");
+        self.record_mutable_import(&name, &method);
+        Some(Expr::MethodCall {
+            target: Box::new(self.lower_expr(target)),
+            method,
+            arguments: Vec::new(),
+            named_arguments: Vec::new(),
+        })
+    }
+
+    fn record_mutable_import(&mut self, class_name: &str, member: &str) {
+        let Some(ns) = self
+            .project
+            .and_then(|p| p.class_namespaces.get(class_name))
+            .cloned()
+        else {
+            return;
+        };
+        if self.library.is_some_and(|l| l.namespace() == ns) {
+            return;
+        }
+        let _ = self.mutable_imports.insert((ns, member.to_owned()));
+    }
+
+    /// Lower `obj.listField.add(x)` / `listField.add(x)` / `.clear()` on a mutable-store class.
+    pub(super) fn lower_mutable_list_call(
+        &mut self,
+        target: &DartExpr,
+        method: &str,
+        args: &[DartArg],
+    ) -> Option<Expr> {
+        let prefix = match method {
+            "add" if args.len() == 1 && args[0].name.is_none() => "dartAdd_",
+            "clear" if args.is_empty() => "dartClear_",
+            _ => return None,
+        };
+        let (owner_expr, field_name, owner_class) = match target {
+            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
+                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
+                    return None;
+                }
+                (Expr::Identifier("this".to_owned()), field.as_str(), None)
+            }
+            DartExpr::Field {
+                target: recv,
+                field,
+            } => {
+                let DartType::Named { name, args: targs, .. } = self.expression_type_hint(recv)? else {
+                    return None;
+                };
+                if !targs.is_empty() || !self.is_mutable_class(&name) {
+                    return None;
+                }
+                (self.lower_expr(recv), field.as_str(), Some(name))
+            }
+            _ => return None,
+        };
+        let lowered_args = if prefix == "dartAdd_" {
+            vec![self.lower_expr(&args[0].value)]
+        } else {
+            Vec::new()
+        };
+        let full_method = format!("{prefix}{field_name}");
+        if let Some(cls) = owner_class {
+            self.record_mutable_import(&cls, &full_method);
+        }
+        Some(Expr::MethodCall {
+            target: Box::new(owner_expr),
+            method: full_method,
+            arguments: lowered_args,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    /// Lower `obj.field = value` on a mutable-store class instance to `obj.dartSet_field(value)`.
+    pub(super) fn lower_mutable_field_assign(
+        &mut self,
+        target: &DartExpr,
+        value: &DartExpr,
+    ) -> Option<Expr> {
+        let (owner_expr, field_name) = match target {
+            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
+                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
+                    return None;
+                }
+                (Expr::Identifier("this".to_owned()), field.as_str())
+            }
+            DartExpr::Field {
+                target: recv,
+                field,
+            } => {
+                let DartType::Named { name, args, .. } = self.expression_type_hint(recv)? else {
+                    return None;
+                };
+                if !args.is_empty() || !self.is_mutable_class(&name) {
+                    return None;
+                }
+                (self.lower_expr(recv), field.as_str())
+            }
+            _ => return None,
+        };
+        Some(Expr::MethodCall {
+            target: Box::new(owner_expr),
+            method: format!("dartSet_{field_name}"),
+            arguments: vec![self.lower_expr(value)],
+            named_arguments: Vec::new(),
+        })
+    }
+
+    fn next_synth_pos(&mut self, base: Position) -> Position {
+        self.synth_seq = self.synth_seq.saturating_add(1);
+        Position {
+            line: base.line.max(1),
+            column: 200_000_u32.saturating_add(self.synth_seq),
+        }
+    }
+}
+
+/// Wrap the Dart entry `main()` in every `C_Store_run` handler needed by
+/// mutable-store classes across all project libraries.
+pub(super) fn install_store_handlers(
+    outputs: &mut [Parsed],
+    sources: &[(&str, Option<DartLibrary<'_>>)],
+    index: &ProjectIndex,
+) {
+    if index.mutable_classes.is_empty() {
+        return;
+    }
+    let Some(entry) = find_entry_index(outputs, sources) else {
+        return;
+    };
+    let mut runners: Vec<(Option<String>, String)> = Vec::new();
+    for (idx, (_, library)) in sources.iter().enumerate() {
+        let Some(output) = outputs.get(idx) else {
+            continue;
+        };
+        for class_name in &index.mutable_classes {
+            let runner = store_runner_name(class_name);
+            if has_runner_fn(&output.program.statements, &runner) {
+                runners.push((library.map(DartLibrary::namespace), runner));
+            }
+        }
+    }
+    if runners.is_empty() {
+        return;
+    }
+    let entry_lib = sources.get(entry).and_then(|(_, l)| *l);
+    if let Some(output) = outputs.get_mut(entry) {
+        let imports: Vec<Stmt> = runners
+            .iter()
+            .filter_map(|(ns, runner)| {
+                let ns = ns.as_ref()?;
+                if entry_lib.is_some_and(|l| l.namespace() == *ns) {
+                    return None;
+                }
+                Some(Stmt::Import(ImportDecl {
+                    target: ImportTarget {
+                        namespace: NamespaceName::Identifier(ns.clone()),
+                        path: SymbolPath::single("Library".to_owned()),
+                    },
+                    selection: ImportSelection::Members(vec![ImportMember {
+                        name: runner.clone(),
+                        alias: None,
+                    }]),
+                    alias: None,
+                    position: None,
+                }))
+            })
+            .collect();
+        let runner_names: Vec<String> = runners.into_iter().map(|(_, r)| r).collect();
+        wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
+        if !imports.is_empty() {
+            let _ = output.program.statements.splice(0..0, imports);
+        }
+    }
+}
+
+pub(super) fn find_entry_index(
+    outputs: &[Parsed],
+    sources: &[(&str, Option<DartLibrary<'_>>)],
+) -> Option<usize> {
+    if let Some(pos) = sources
+        .iter()
+        .position(|(_, lib)| lib.is_some_and(|lib| lib.entry == Some(true)))
+    {
+        return Some(pos);
+    }
+    outputs.iter().zip(sources).position(|(output, (_, lib))| {
+        lib.is_none()
+            && output
+                .program
+                .statements
+                .iter()
+                .any(|s| matches!(s, Stmt::Function { name, .. } if name == "main"))
+    })
+}
+
+fn has_runner_fn(statements: &[Stmt], target: &str) -> bool {
+    statements.iter().any(|stmt| match stmt {
+        Stmt::Function { name, .. } => name == target,
+        Stmt::Namespace { body, .. } => has_runner_fn(body, target),
+        Stmt::Module { body, .. } => body
+            .iter()
+            .any(|item| matches!(item.declaration.as_ref(), Stmt::Function { name, .. } if name == target)),
+        _ => false,
+    })
+}
+
+fn wrap_main_with_runners(
+    statements: &mut [Stmt],
+    entry_lib: Option<DartLibrary<'_>>,
+    runners: &[String],
+) {
+    if let Some(lib) = entry_lib {
+        let ns = lib.namespace();
+        for stmt in statements {
+            if let Stmt::Namespace { name, body, .. } = stmt {
+                if name.label() == ns {
+                    wrap_main_in_slice(body, runners);
+                    return;
+                }
+            }
+        }
+    } else {
+        wrap_main_in_slice(statements, runners);
+    }
+}
+
+fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
+    for stmt in statements {
+        if let Stmt::Function { name, body, .. } = stmt {
+            if name == "main" {
+                let target = match body {
+                    Expr::Handler {
+                        effect,
+                        body: inner,
+                        ..
+                    } if effect == "Arith" => inner.as_mut(),
+                    other => other,
+                };
+                for (idx, runner) in runners.iter().rev().enumerate() {
+                    let inner = target.clone();
+                    let col = 220_000_u32.saturating_add(u32::try_from(idx).unwrap_or(0));
+                    *target = Expr::Call {
+                        function: Box::new(Expr::Identifier(runner.clone())),
+                        arguments: vec![Expr::Lambda {
+                            parameters: Vec::new(),
+                            return_type: Some(TypeExpr::named("Unit")),
+                            body: Box::new(inner),
+                            position: Some(Position { line: 1, column: col }),
+                        }],
+                        named_arguments: Vec::new(),
+                    };
+                }
+                return;
+            }
+        }
+    }
+}

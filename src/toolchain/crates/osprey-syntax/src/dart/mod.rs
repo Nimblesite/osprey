@@ -7,6 +7,7 @@ mod barrels;
 mod collection_lists;
 mod dart_arith;
 mod fresh_cascade;
+mod super_params;
 mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
@@ -22,6 +23,7 @@ mod lower_factory;
 mod lower_forms;
 mod lower_init;
 mod lower_runtime_type;
+mod mutable_store;
 mod nullable;
 mod operators;
 mod parser;
@@ -36,7 +38,6 @@ mod record_patterns;
 mod state;
 mod stdlib_methods;
 mod super_calls;
-mod super_params;
 mod token;
 
 pub(crate) fn parse(source: &str) -> Parsed {
@@ -102,6 +103,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         })
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
+    mutable_store::install_store_handlers(&mut lowered, sources, &index);
     nullable::install_library_error_handlers(&mut lowered, sources);
     DartLibraryBatch {
         files: lowered,
