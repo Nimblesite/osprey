@@ -213,14 +213,21 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
 /// ([FLAVOR-DART-SUBCLASS]).
 #[must_use]
 pub fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
-    dart::parse_project(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>())
+    dart::parse_project(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>()).files
 }
 
 pub use dart::library::DartLibrary;
+pub use dart::DartLibraryBatch;
 
 /// Lower project sources with their Dart package library identities.
 #[must_use]
 pub fn parse_dart_libraries(sources: &[(&str, Option<DartLibrary<'_>>)]) -> Vec<Parsed> {
+    parse_dart_library_batch(sources).files
+}
+
+/// Lower Dart libraries and return the joined source text for library owners.
+#[must_use]
+pub fn parse_dart_library_batch(sources: &[(&str, Option<DartLibrary<'_>>)]) -> DartLibraryBatch {
     dart::parse_project(sources)
 }
 

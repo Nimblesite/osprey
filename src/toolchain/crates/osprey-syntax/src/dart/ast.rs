@@ -23,6 +23,14 @@ pub(super) enum DartDecl {
         combinators: Vec<ExportCombinator>,
         conditional: bool,
     },
+    Part {
+        uri: String,
+        pos: Position,
+    },
+    PartOf {
+        owner: PartOwner,
+        pos: Position,
+    },
     Typedef {
         name: String,
         type_params: Vec<String>,
@@ -45,6 +53,12 @@ pub(super) enum DartDecl {
         construct: &'static str,
         pos: Position,
     },
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum PartOwner {
+    Uri(String),
+    Name(String),
 }
 
 #[derive(Debug, Clone)]

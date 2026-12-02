@@ -399,6 +399,8 @@ void main() { print([firstOver([1, 3, 5], 2), firstOver([], 2), firstOver([1, 2]
 
 #[path = "dart_subclass/libraries.rs"]
 mod libraries;
+#[path = "dart_subclass/parts.rs"]
+mod parts;
 
 #[test]
 fn dart_switch_logical_or_patterns_cover_enum_and_literal_alternatives() -> Result<(), String> {

@@ -9,6 +9,7 @@ mod hierarchy;
 mod hierarchy_lower;
 mod lexer;
 pub(crate) mod library;
+mod library_parts;
 mod loops;
 mod lower;
 mod lower_context;
@@ -32,6 +33,7 @@ mod token;
 
 pub(crate) fn parse(source: &str) -> Parsed {
     parse_project(&[(source, None)])
+        .files
         .into_iter()
         .next()
         .unwrap_or(Parsed {
@@ -41,27 +43,25 @@ pub(crate) fn parse(source: &str) -> Parsed {
         })
 }
 
-pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]) -> Vec<Parsed> {
+/// Parsed Dart programs and the logical source text of libraries with parts.
+#[derive(Debug)]
+pub struct DartLibraryBatch {
+    /// One result for each input file.
+    pub files: Vec<Parsed>,
+    /// Logical owner source text, indexed by the owner input's position.
+    pub joined: std::collections::BTreeMap<usize, String>,
+}
+
+pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLibraryBatch {
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
-        if let Some(position) = exceeds_nesting(source) {
-            parsed_files.push(None);
-            pre_errors.push(vec![crate::nesting_error(position)]);
-            continue;
-        }
-        let lexed = lexer::lex(source);
-        let mut errors = lexed.errors;
-        let parsed = parser::parse_tokens(lexed.tokens);
-        errors.extend(parsed.errors);
-        if errors.is_empty() {
-            parsed_files.push(Some((parsed.file, lexed.comments)));
-            pre_errors.push(Vec::new());
-        } else {
-            parsed_files.push(None);
-            pre_errors.push(errors);
-        }
+        let (file, errors) = parse_source(source);
+        parsed_files.push(file);
+        pre_errors.push(errors);
     }
+    let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
+    let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
@@ -93,10 +93,56 @@ pub(crate) fn parse_project(sources: &[(&str, Option<library::DartLibrary<'_>>)]
             },
         })
         .collect();
+    library_parts::remap_diagnostics(&groups, sources, &mut lowered);
     nullable::install_library_error_handlers(&mut lowered, sources);
-    lowered
+    DartLibraryBatch {
+        files: lowered,
+        joined,
+    }
 }
 
+fn parse_source(source: &str) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
+    if let Some(position) = exceeds_nesting(source) {
+        return (None, vec![crate::nesting_error(position)]);
+    }
+    let lexed = lexer::lex(source);
+    let mut errors = lexed.errors;
+    let parsed = parser::parse_tokens(lexed.tokens);
+    errors.extend(parsed.errors);
+    (
+        errors.is_empty().then_some((parsed.file, lexed.comments)),
+        errors,
+    )
+}
+
+fn join_parts(
+    sources: &library_parts::SourceInputs<'_>,
+    groups: &library_parts::PartGroups,
+    files: &mut [library_parts::SyntaxFile],
+    errors: &mut [Vec<crate::SyntaxError>],
+) -> std::collections::BTreeMap<usize, String> {
+    let mut joined = std::collections::BTreeMap::new();
+    for (&owner, parts) in groups {
+        let Some((source, _)) = sources.get(owner) else {
+            continue;
+        };
+        let mut text = source.to_string();
+        for &part in parts {
+            if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
+                text.push('\n');
+                text.push_str(source);
+                *file = None;
+            }
+        }
+        let (file, diagnostics) = parse_source(&text);
+        if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
+            *slot = file;
+            owner_errors.extend(diagnostics);
+        }
+        let _ = joined.insert(owner, text);
+    }
+    joined
+}
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {
     let mut depth: usize = 0;
     let mut line: u32 = 1;

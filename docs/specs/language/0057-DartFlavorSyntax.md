@@ -22,6 +22,10 @@ When the project has a local [Dart package configuration](https://github.com/dar
 
 An unqualified import of an unannotated Dart library under `lib/` sees public declarations re-exported within the same package. The frontend normalizes relative paths and carries `show` and `hide` filters through transitive re-exports. Cycles terminate and multiple paths contribute the union of their visible names. An unaliased import with `show` selects names from both the library's declarations and those re-exports. Conditional exports, alias imports of re-exports, and compiler-generated helpers for filtered class exports remain open.
 
+### Library parts — [FLAVOR-DART-PARTS]
+
+A selected library can declare other selected files in the same package with `part 'uri';`. Each file must identify its owner with `part of 'uri';` or with the owner's declared Dart library name. A part may belong to one library and uses the owner's imports and private declarations. The Dart frontend joins the selected sources in directive order and lowers one Osprey module. Dart frontend diagnostics retain the physical part filename and line. Later compiler diagnostics use the joined library's source positions.
+
 ## Concrete syntax and parser — [FLAVOR-DART-CST]
 
 The compiler parses Dart 3 in process with a hand-written lexer and recursive-descent parser in `src/toolchain/crates/osprey-syntax/src/dart/` (zero extra third-party crates). Recursive descent is bounded by the shared `MAX_SYNTAX_DEPTH` (512); deeper nesting returns `syntax nesting limit exceeded` at the offending position without recursing past the limit. Positions are 1-based lines and 0-based byte columns.

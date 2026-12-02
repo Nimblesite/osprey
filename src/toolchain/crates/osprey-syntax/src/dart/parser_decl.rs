@@ -186,25 +186,26 @@ impl Parser {
         }
     }
 
-    /// `part 'uri';` / `part of library;`: a library split over files, which
-    /// lowering does not support yet.
+    /// `part 'uri';` / `part of library;` declarations for a split library.
     pub(super) fn parse_part(&mut self) -> DartDecl {
         let pos = self.pos();
         self.bump();
-        let construct = if self.at_word("of") {
+        let declaration = if self.at_word("of") {
             self.bump();
-            if matches!(self.peek(), TokenKind::StrLit(_)) {
-                let _ = self.parse_uri("part URI string");
+            let owner = if matches!(self.peek(), TokenKind::StrLit(_)) {
+                super::ast::PartOwner::Uri(self.parse_uri("part URI string"))
             } else {
-                let _ = self.parse_dotted_name();
-            }
-            "part of directives"
+                super::ast::PartOwner::Name(self.parse_dotted_name())
+            };
+            DartDecl::PartOf { owner, pos }
         } else {
-            let _ = self.parse_uri("part URI string");
-            "part directives"
+            DartDecl::Part {
+                uri: self.parse_uri("part URI string"),
+                pos,
+            }
         };
         self.expect(&TokenKind::Semi, "`;`");
-        DartDecl::Unlowered { construct, pos }
+        declaration
     }
 
     /// `a.b.c` through the dots.

@@ -502,8 +502,8 @@ fn parse_dart_batch(
             (source.as_str(), library)
         })
         .collect();
-    let parsed = osprey_syntax::parse_dart_libraries(&inputs);
-    for ((idx, path, source), file) in entries.into_iter().zip(parsed) {
+    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs);
+    for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
         let outline_only = discipline::marker(&source)
             .or(types)
             .unwrap_or(discipline::HM)
@@ -521,7 +521,7 @@ fn parse_dart_batch(
             *slot = Some(SourceFile {
                 path,
                 flavor: Flavor::Dart,
-                source,
+                source: batch.joined.remove(&input).unwrap_or(source),
                 program: file.program,
                 discipline: None,
             });

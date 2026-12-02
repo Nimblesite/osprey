@@ -115,7 +115,7 @@ impl<'a> Lowerer<'a> {
                 } => {
                     statements.extend(self.lower_import(uri, alias.as_deref(), show, *pos));
                 }
-                DartDecl::Export { .. } => {}
+                DartDecl::Export { .. } | DartDecl::Part { .. } | DartDecl::PartOf { .. } => {}
                 DartDecl::Unlowered { construct, pos } => {
                     let _ = self.unlowered(construct, *pos);
                 }
@@ -842,6 +842,8 @@ fn first_decl_start(file: &DartFile) -> usize {
         DartDecl::Library { .. }
         | DartDecl::Import { .. }
         | DartDecl::Export { .. }
+        | DartDecl::Part { .. }
+        | DartDecl::PartOf { .. }
         | DartDecl::Unlowered { .. }
         | DartDecl::Typedef { .. } => usize::MAX,
     })
