@@ -169,6 +169,34 @@ class BookstoreAuth extends ChangeNotifier {
     }
 }
 
+/// A static method of a `ChangeNotifier` or `State` class is
+/// `ClassName_method`, as `BookstoreAuth.of(context)` calls it.
+#[test]
+fn change_notifier_static_methods_are_class_scoped() {
+    let src = r"
+class BookstoreAuth extends ChangeNotifier {
+  bool _signedIn = false;
+  bool get signedIn => _signedIn;
+  static int answer(int x) => x + 1;
+}
+int probe() => BookstoreAuth.answer(41);
+";
+    let parsed = parse_program_with_flavor(src, Flavor::Dart);
+    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
+    let functions: Vec<&str> = parsed
+        .program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Function { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(functions.contains(&"BookstoreAuth_answer"), "{functions:?}");
+    assert!(!functions.contains(&"answer"), "{functions:?}");
+    assert!(functions.contains(&"signedIn"), "{functions:?}");
+}
+
 #[test]
 fn local_nested_functions_inside_blocks_parse_cleanly() {
     let src = r"

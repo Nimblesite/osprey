@@ -160,7 +160,10 @@ impl Lowerer<'_> {
             .iter()
             .filter(|method| method.name != super::operators::EQUALITY)
         {
-            if let Some(stmt) = self.lower_function(method, None) {
+            if let Some(mut stmt) = self.lower_function(method, None) {
+                if let (true, Stmt::Function { name, .. }) = (method.is_static, &mut stmt) {
+                    *name = format!("{}_{name}", class.name);
+                }
                 out.push(stmt);
             }
         }
