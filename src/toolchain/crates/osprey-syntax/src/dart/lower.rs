@@ -53,6 +53,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
     pub(super) vtable_receiver_type: Option<DartType>,
+    pub(super) self_dispatch: Option<super::super_calls::SelfDispatch>,
     pub(super) type_scope: Vec<String>,
     pub(super) cascade_receiver: Option<String>,
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
@@ -82,6 +83,7 @@ impl<'a> Lowerer<'a> {
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
             vtable_receiver_type: None,
+            self_dispatch: None,
             type_scope: Vec::new(),
             cascade_receiver: None,
             bindings: BTreeMap::new(),
@@ -169,6 +171,7 @@ impl<'a> Lowerer<'a> {
         if self.raises_null_check {
             super::nullable::install_null_check(&mut statements);
         }
+        super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
         let mut statements =
             header.module_contribution(statements, |name| !name.starts_with('_'), None);
@@ -313,21 +316,24 @@ impl<'a> Lowerer<'a> {
         if uri.starts_with("dart:") {
             return Vec::new();
         }
-        let resolved = self.library.and_then(|lib| {
-            match lib.import(uri, |package| {
-                self.project
-                    .is_some_and(|index| index.library_packages.contains(package))
-            }) {
-                Ok(module) => module,
-                Err(message) => {
-                    self.errors.push(SyntaxError {
-                        message: message.to_owned(),
-                        position: pos,
-                    });
-                    None
-                }
+        let has_package = |package: &str| {
+            self.project
+                .is_some_and(|index| index.library_packages.contains(package))
+        };
+        let resolved_result = match self.library {
+            Some(lib) => lib.import(uri, has_package),
+            None => super::library::DartLibrary::import_package(uri, has_package),
+        };
+        let resolved = match resolved_result {
+            Ok(module) => module,
+            Err(message) => {
+                self.errors.push(SyntaxError {
+                    message: message.to_owned(),
+                    position: pos,
+                });
+                None
             }
-        });
+        };
         let (namespace, stem) = if let Some(namespace) = resolved {
             (namespace, "Library".to_owned())
         } else if let Some(rest) = uri.strip_prefix("package:") {

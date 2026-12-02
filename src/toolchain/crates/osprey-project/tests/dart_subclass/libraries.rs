@@ -459,3 +459,40 @@ void main() { print(makeItem(Item.new)); }
         ],
     )
 }
+
+#[test]
+fn dart_test_file_outside_lib_resolves_package_imports() -> Result<(), String> {
+    load_and_check(
+        "dart_test_outside_lib",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
+name = "bookstore"
+source_roots = ["."]
+entry = "test/library_test.dart"
+dart_sources = ["lib/src/data/book.dart", "test/library_test.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+            ),
+            (
+                ".dart_tool/package_config.json",
+                r#"{
+  "configVersion": 2,
+  "packages": [
+    {"name": "bookstore", "rootUri": "../", "packageUri": "lib/"}
+  ]
+}"#,
+            ),
+            (
+                "lib/src/data/book.dart",
+                "String bookTitle() => 'Left Hand of Darkness';",
+            ),
+            (
+                "test/library_test.dart",
+                "import 'package:bookstore/src/data/book.dart';\nvoid main() { print(bookTitle()); }",
+            ),
+        ],
+    )
+}
