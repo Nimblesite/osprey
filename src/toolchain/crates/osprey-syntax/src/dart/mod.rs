@@ -42,6 +42,7 @@ mod state;
 mod stdlib_methods;
 mod super_calls;
 mod token;
+mod try_lower;
 
 pub(crate) fn parse(source: &str) -> Parsed {
     parse_project(&[(source, None)])
@@ -84,6 +85,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         .filter_map(|(file, (_, library))| file.as_ref().map(|_| *library))
         .collect();
     let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
+    let mut throws = false;
     let mut lowered: Vec<_> = parsed_files
         .into_iter()
         .zip(pre_errors)
@@ -92,6 +94,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
             Some((file, comments)) => {
                 let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
                 errors.extend(lowered.errors);
+                throws |= lowered.throws;
                 Parsed {
                     program: lowered.program,
                     errors,
@@ -107,7 +110,9 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
     mutable_store::install_store_handlers(&mut lowered, sources, &index);
-    nullable::install_library_error_handlers(&mut lowered, sources);
+    if throws {
+        nullable::install_throw_effect(&mut lowered, sources);
+    }
     DartLibraryBatch {
         files: lowered,
         joined,

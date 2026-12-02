@@ -1,7 +1,9 @@
 //! Dart statements beyond declarations, `if`, `switch` and `return`: loops,
 //! `try`, jumps, `assert` and assignment to fields or indexes. Each parses to
 //! the Dart CST; lowering rejects any it cannot lower yet ([FLAVOR-DART-CST]).
-use super::ast::{DartExpr, DartForIn, DartForParts, DartLoop, DartParam, DartStmt};
+use super::ast::{
+    DartCatch, DartExpr, DartForIn, DartForParts, DartLoop, DartParam, DartStmt, DartTry,
+};
 use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Position;
@@ -26,9 +28,13 @@ impl Parser {
             TokenKind::While => return Some(self.parse_while(pos)),
             TokenKind::Break => return Some(self.parse_break_or_continue(pos)),
             _ if self.at_word("do") => return Some(self.parse_do(pos)),
-            _ if self.at_word("try") => self.parse_try(),
+            _ if self.at_word("try") => return Some(self.parse_try(pos)),
             _ if self.at_word("continue") => return Some(self.parse_break_or_continue(pos)),
-            _ if self.at_word("rethrow") => self.parse_jump("`rethrow`"),
+            _ if self.at_word("rethrow") => {
+                self.bump();
+                self.expect(&TokenKind::Semi, "`;`");
+                return Some(DartStmt::Rethrow(pos));
+            }
             _ if self.at_word("assert") => return Some(self.parse_assert(pos)),
             _ => return None,
         };
@@ -57,7 +63,7 @@ impl Parser {
                 pos,
             },
             ForHead::CStyle(parts) => DartStmt::Loop(DartLoop {
-                init: parts.init.map(|init| vec![*init]).unwrap_or_default(),
+                init: parts.init.map_or_else(Vec::new, |init| vec![*init]),
                 condition: parts.condition.map(|condition| *condition),
                 updates: parts.updates,
                 body,
@@ -246,44 +252,47 @@ impl Parser {
     }
 
     /// `try { } on T catch (e, s) { } finally { }`.
-    fn parse_try(&mut self) -> &'static str {
+    fn parse_try(&mut self, pos: Position) -> DartStmt {
         self.bump();
-        let _ = self.parse_block();
-        loop {
-            if self.at_word("on") {
-                self.bump();
-                let _ = self.parse_type();
-            }
-            if self.at_word("catch") {
-                self.bump();
-                self.expect(&TokenKind::LParen, "`(`");
-                let _ = self.expect_ident("exception name");
-                if self.eat(&TokenKind::Comma) {
-                    let _ = self.expect_ident("stack trace name");
-                }
-                self.expect(&TokenKind::RParen, "`)`");
-            }
-            if self.peek() != &TokenKind::LBrace {
-                break;
-            }
-            let _ = self.parse_block();
+        let body = self.parse_block();
+        let mut catches = Vec::new();
+        while self.at_word("on") || self.at_word("catch") {
+            catches.push(self.parse_catch());
         }
-        if self.at_word("finally") {
+        let finally = self.at_word("finally").then(|| {
             self.bump();
-            let _ = self.parse_block();
-        }
-        "`try` statements"
+            self.parse_block()
+        });
+        DartStmt::Try(DartTry {
+            body,
+            catches,
+            finally,
+            pos,
+        })
     }
 
-    /// `break;`, `break label;`, `continue;` and `rethrow;`.
-    fn parse_jump(&mut self, construct: &'static str) -> &'static str {
-        self.bump();
-        let _ = matches!(self.peek(), TokenKind::Ident(_)) && {
+    /// `on T`, `catch (e)`, `catch (e, s)` or `on T catch (e, s)`, then the body.
+    fn parse_catch(&mut self) -> DartCatch {
+        let on = self.at_word("on").then(|| {
             self.bump();
-            true
-        };
-        self.expect(&TokenKind::Semi, "`;`");
-        construct
+            self.parse_type()
+        });
+        let (mut exception, mut stack) = (None, None);
+        if self.at_word("catch") {
+            self.bump();
+            self.expect(&TokenKind::LParen, "`(`");
+            exception = Some(self.expect_ident("exception name"));
+            if self.eat(&TokenKind::Comma) {
+                stack = Some(self.expect_ident("stack trace name"));
+            }
+            self.expect(&TokenKind::RParen, "`)`");
+        }
+        DartCatch {
+            on,
+            exception,
+            stack,
+            body: self.parse_block(),
+        }
     }
 
     fn parse_assert(&mut self, pos: Position) -> DartStmt {

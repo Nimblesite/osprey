@@ -101,10 +101,11 @@ impl Lowerer<'_> {
             | DartStmt::ForIn(_)
             | DartStmt::Switch { .. }
             | DartStmt::Loop(_)
+            | DartStmt::Try(_)
             | DartStmt::Break(_)
             | DartStmt::Continue(_) => {
                 return Some(self.unlowered(
-                    "assignment, nested iteration, or switch inside a `for`-`in` body",
+                    "assignment, nested iteration, `try` or switch inside a `for`-`in` body",
                     pos,
                 ));
             }

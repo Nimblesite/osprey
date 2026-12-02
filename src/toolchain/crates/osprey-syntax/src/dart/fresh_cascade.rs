@@ -104,7 +104,7 @@ fn order_free(value: &DartExpr) -> bool {
     )
 }
 
-/// Whether `expr` mentions the name `name` anywhere (conservative).
-fn reads_name(expr: &DartExpr, name: &str) -> bool {
-    format!("{expr:?}").contains(&format!("Ident({name:?})"))
+/// Whether `node` mentions the name `name` anywhere (conservative).
+pub(super) fn reads_name(node: &impl std::fmt::Debug, name: &str) -> bool {
+    format!("{node:?}").contains(&format!("Ident({name:?})"))
 }

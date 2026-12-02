@@ -87,7 +87,7 @@ impl Lowerer<'_> {
             match self.lower_joined_stmt(stmt, is_last, rest, out_stmts, pos) {
                 super::imperative::Joined::Done(value) => return Some(value),
                 super::imperative::Joined::Continues => return None,
-                super::imperative::Joined::NotJoined => {}
+                super::imperative::Joined::Plain => {}
             }
         }
         match stmt {
@@ -470,6 +470,9 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_mutable_field_read(target, field) {
             return expr;
         }
+        if let Some(expr) = self.lower_double_constant(target, field) {
+            return expr;
+        }
         if let DartExpr::Ident(name) = target {
             if self.enum_names.contains(name)
                 || self.static_modules.contains(name)
@@ -584,6 +587,9 @@ impl Lowerer<'_> {
                     }
                 }
                 if self.static_modules.contains(name) || is_upper(name) {
+                    if let Some(value) = self.lower_direct_named_ctor(name, field, args, pos) {
+                        return value;
+                    }
                     let key = format!("{name}_{field}");
                     let (pos_args, named_args) = self.lower_static_call_args(&key, args);
                     return Expr::Call {
@@ -624,10 +630,8 @@ impl Lowerer<'_> {
                     return expr;
                 }
             }
-            if let Some(ctor) = self.ctors.get(name) {
-                let positional_names = ctor.positional.clone();
-                let defaults = ctor.defaults.clone();
-                return self.lower_ctor_call(name, type_args, args, &positional_names, &defaults);
+            if let Some(ctor) = self.ctors.get(name).cloned() {
+                return self.lower_ctor_call(name, type_args, args, &ctor, pos);
             }
             if is_upper(name) && args.iter().all(|a| a.name.is_some()) && !args.is_empty() {
                 let fields = args
@@ -761,15 +765,15 @@ impl Lowerer<'_> {
         name: &str,
         type_args: &[super::ast::DartType],
         args: &[DartArg],
-        positional_names: &[String],
-        defaults: &[(String, DartExpr)],
+        ctor: &super::lower::CtorSig,
+        pos: Position,
     ) -> Expr {
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
             let field_name = if let Some(n) = &arg.name {
                 n.clone()
-            } else if let Some(n) = positional_names.get(pos_idx) {
+            } else if let Some(n) = ctor.positional.get(pos_idx) {
                 pos_idx += 1;
                 n.clone()
             } else {
@@ -777,24 +781,20 @@ impl Lowerer<'_> {
                 format!("_{pos_idx}")
             };
             fields.push(FieldAssignment {
+                value: self.lower_direct_field_arg(name, &field_name, &arg.value),
                 name: field_name,
-                value: self.lower_expr(&arg.value),
             });
         }
-        for (def_name, def_expr) in defaults {
+        for (def_name, def_expr) in &ctor.defaults {
             if !fields.iter().any(|f| f.name == *def_name) {
                 fields.push(FieldAssignment {
                     name: def_name.clone(),
-                    value: self.lower_expr(def_expr),
+                    value: self.lower_direct_field_arg(name, def_name, def_expr),
                 });
             }
         }
         let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-        Expr::TypeConstructor {
-            name: name.to_owned(),
-            type_args: targs,
-            fields,
-        }
+        self.ordered_direct_construction(name, targs, fields, pos)
     }
 
     pub(super) fn lower_args(&mut self, args: &[DartArg]) -> (Vec<Expr>, Vec<NamedArgument>) {

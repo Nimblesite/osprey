@@ -5,7 +5,7 @@
 //! The call evaluates to the loop's outcome record: the assigned locals and,
 //! when the body can `return`, what it returned.
 use super::ast::{DartExpr, DartLoop, DartStmt};
-use super::imperative::{assigned_name, field, let_stmt, outcome, Flow, Shape};
+use super::imperative::{assigned_name, field, let_stmt, Flow, Shape};
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use osprey_ast::{Expr, MatchArm, Parameter, Pattern, Position, Stmt};
@@ -60,7 +60,7 @@ impl Lowerer<'_> {
         result: &Shape,
         name: &str,
     ) -> Expr {
-        let finished = outcome(result, Flow::Normal.code(), None);
+        let finished = self.outcome(result, Flow::Normal.code(), None);
         let condition = lp.condition.as_ref().map(|c| self.lower_expr(c));
         let next = self.loop_next(lp, condition.clone(), finished.clone(), name);
         let step = self.loop_step(lp, body, result, next);
@@ -77,8 +77,8 @@ impl Lowerer<'_> {
         statements.extend(body.carried.iter().map(|n| let_stmt(n, field(STEP, n))));
         let value = if body.flow {
             let returned = result.ret.then(|| field(STEP, "$ret"));
-            let left = outcome(result, Flow::Return.code(), returned);
-            let broken = outcome(result, Flow::Normal.code(), None);
+            let left = self.outcome(result, Flow::Return.code(), returned);
+            let broken = self.outcome(result, Flow::Normal.code(), None);
             flow_match(field(STEP, "$flow"), broken, left, next)
         } else {
             next

@@ -111,10 +111,20 @@ pub(super) fn null_branches(then_expr: &DartExpr, else_expr: &DartExpr) -> (bool
     }
 }
 
-/// The generated function an `e!` on `null` calls: it raises Dart's uncaught
-/// error through a `control` operation no handler resumes, so no path through
-/// it returns and it stands in for any type.
-const NULL_CHECK_FN: &str = "__dartNullCheckFailed";
+/// Dart's one exception channel ([FLAVOR-DART-THROW]): every library throws
+/// through this shared non-resuming effect, so a `catch` anywhere sees what
+/// any library threw. The payload is erased because Dart throws any object.
+pub(super) const THROW_EFFECT: &str = "dart_core::Errors::DartThrow";
+
+/// The function a `throw` calls: it performs [`THROW_EFFECT`], which no
+/// handler resumes, so no path through it returns and it stands in for any type.
+const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
+
+/// The namespace declaring [`THROW_EFFECT`], emitted once per program.
+const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
+    export effect DartThrow {\n        control raise: fn(any) -> Unit\n    }\n    \
+    export fn raise<T>(value: any) -> T !DartThrow = {\n        \
+    perform DartThrow.raise(value)\n        raise(value)\n    }\n}\n";
 
 /// The name Dart's own `main` takes when the generated `main` wraps it.
 const DART_MAIN: &str = "__dartMain";
@@ -125,18 +135,18 @@ const NULL_CHECK_MESSAGE: &str = "Null check operator used on a null value";
 /// Synthetic handler sites, above the range used by Dart state effects.
 const ERROR_HANDLER_COLUMN: u32 = 200_000;
 
-/// Raise a `DartError` with `message` via [`NULL_CHECK_FN`].
+/// Throw the string `message`.
 pub(super) fn raise_error(message: &str) -> Expr {
     raise_string(Expr::Str(message.to_owned()))
 }
 
-/// Raise a Dart string exception using the same non-resuming effect as a failed null check.
+/// `throw value`, for a value of any type.
 pub(super) fn raise_string(message: Expr) -> Expr {
     raise_typed_string(message, None)
 }
 
 fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
-    let function = Expr::Identifier(NULL_CHECK_FN.to_owned());
+    let function = Expr::Path(osprey_ast::SymbolPath::new(RAISE_PATH));
     let function = if let Some((ty, pos)) = ty {
         Expr::TypeApply {
             function: Box::new(function),
@@ -213,10 +223,9 @@ fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
     }
 }
 
-/// Declares the uncaught-error effect and [`NULL_CHECK_FN`], and wraps Dart's
-/// `main` so an uncaught error prints Dart's report and ends the program.
-pub(super) fn install_null_check(statements: &mut Vec<Stmt>, library: Option<DartLibrary<'_>>) {
-    let effect_name = library_error_name(library);
+/// Renames Dart's `main` so a generated `main` can wrap it in the
+/// uncaught-exception handler ([`install_throw_effect`]).
+pub(super) fn wrap_dart_main(statements: &mut Vec<Stmt>) {
     let mut has_main = false;
     for stmt in statements.iter_mut() {
         if let Stmt::Function { name, .. } = stmt {
@@ -226,127 +235,64 @@ pub(super) fn install_null_check(statements: &mut Vec<Stmt>, library: Option<Dar
             }
         }
     }
-    let main = if has_main {
-        format!("fn main() = {DART_MAIN}()\n")
-    } else {
-        String::new()
-    };
-    let source = format!(
-        "effect {effect_name} {{\n    control raise: fn(string) -> Unit\n}}\n\
-         fn {NULL_CHECK_FN}<T>(message: string) -> T !{effect_name} = {{\n    \
-         perform {effect_name}.raise(message)\n    {NULL_CHECK_FN}(message)\n}}\n{main}"
-    );
-    let mut declarations = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
-    install_entry_handlers(
-        &mut declarations.program.statements,
-        [effect_name],
-        ERROR_HANDLER_COLUMN,
-    );
-    let _ = statements.splice(0..0, declarations.program.statements);
-}
-
-fn library_error_name(library: Option<DartLibrary<'_>>) -> String {
-    let Some(lib) = library else {
-        return "DartError".to_owned();
-    };
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in lib.namespace().as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    if has_main {
+        let source = format!("fn main() = {DART_MAIN}()\n");
+        let parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+        statements.extend(parsed.program.statements);
     }
-    format!("DartError_{hash:016x}")
 }
 
-/// Catch effects of separately lowered Dart libraries at the configured Dart entry.
-pub(super) fn install_library_error_handlers(
+/// Declares [`THROW_EFFECT`] once for the whole batch and catches what
+/// escapes the Dart entry, as Dart's uncaught-exception report.
+pub(super) fn install_throw_effect(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<DartLibrary<'_>>)],
 ) {
-    let Some(entry) = super::mutable_store::find_entry_index(outputs, sources) else {
+    let entry = super::mutable_store::find_entry_index(outputs, sources);
+    let entry_library = entry
+        .and_then(|index| sources.get(index))
+        .and_then(|(_, lib)| *lib);
+    let Some(output) = outputs.get_mut(entry.unwrap_or_default()) else {
         return;
     };
-    let effects: Vec<_> = outputs
-        .iter()
-        .zip(sources)
-        .enumerate()
-        .filter(|(index, _)| *index != entry)
-        .filter_map(|(_, (output, (_, library)))| library_error(output, (*library)?))
-        .collect();
-    if effects.is_empty() {
+    if entry.is_some() {
+        install_uncaught_handler(&mut output.program.statements, entry_library);
+    }
+    let core = crate::parse_program_with_flavor(CORE_SOURCE, crate::Flavor::Default);
+    output.program.statements.extend(core.program.statements);
+}
+
+fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary<'_>>) {
+    let Some(namespace) = library.map(DartLibrary::namespace) else {
+        install_entry_handlers(statements);
         return;
-    }
-    let entry_library = sources.get(entry).and_then(|(_, lib)| *lib);
-    if let Some(output) = outputs.get_mut(entry) {
-        if let Some(library) = entry_library {
-            let namespace = library.namespace();
-            for stmt in &mut output.program.statements {
-                if let Stmt::Namespace { name, body, .. } = stmt {
-                    if name.label() == namespace {
-                        install_entry_handlers(body, effects, ERROR_HANDLER_COLUMN + 1);
-                        return;
-                    }
-                }
-            }
-        } else {
-            install_entry_handlers(
-                &mut output.program.statements,
-                effects,
-                ERROR_HANDLER_COLUMN + 1,
-            );
-        }
-    }
-}
-
-fn library_error(output: &Parsed, library: DartLibrary<'_>) -> Option<String> {
-    let namespace = library.namespace();
-    let effect_name = library_error_name(Some(library));
-    for stmt in &output.program.statements {
-        if let Stmt::Namespace { name, body, .. } = stmt {
-            if name.label() == namespace
-                && body.iter().any(|s| has_library_error(s, &effect_name))
-            {
-                return Some(format!("{namespace}::Library::{effect_name}"));
-            }
-        }
-    }
-    None
-}
-
-fn has_library_error(stmt: &Stmt, effect_name: &str) -> bool {
-    let Stmt::Module { path, body, .. } = stmt else {
-        return false;
     };
-    path.segments == ["Library"]
-        && body.iter().any(|item| {
-            matches!(item.declaration.as_ref(), Stmt::Effect { name, .. } if name == effect_name)
-        })
-}
-
-fn install_entry_handlers(
-    statements: &mut [Stmt],
-    effects: impl IntoIterator<Item = String>,
-    first_column: u32,
-) {
     for stmt in statements {
-        if let Stmt::Function { name, body, .. } = stmt {
-            if name == "main" {
-                *body = effects
-                    .into_iter()
-                    .zip(first_column..)
-                    .fold(body.clone(), |inner, (effect, column)| {
-                        uncaught_handler(inner, effect, column)
-                    });
+        if let Stmt::Namespace { name, body, .. } = stmt {
+            if name.label() == namespace {
+                install_entry_handlers(body);
                 return;
             }
         }
     }
 }
 
-fn uncaught_handler(body: Expr, effect: String, column: u32) -> Expr {
+fn install_entry_handlers(statements: &mut [Stmt]) {
+    for stmt in statements {
+        if let Stmt::Function { name, body, .. } = stmt {
+            if name == "main" {
+                *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
+                return;
+            }
+        }
+    }
+}
+
+fn uncaught_handler(body: Expr) -> Expr {
     let parameter = "message".to_owned();
     Expr::Handler {
         stage: Stage::Dynamic,
-        effect,
+        effect: THROW_EFFECT.to_owned(),
         arms: vec![HandlerArm {
             operation: "raise".to_owned(),
             params: vec![parameter.clone()],
@@ -363,6 +309,9 @@ fn uncaught_handler(body: Expr, effect: String, column: u32) -> Expr {
         return_clause: None,
         finally: None,
         body: Box::new(body),
-        position: Some(Position { line: 1, column }),
+        position: Some(Position {
+            line: 1,
+            column: ERROR_HANDLER_COLUMN,
+        }),
     }
 }

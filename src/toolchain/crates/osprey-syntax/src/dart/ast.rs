@@ -239,6 +239,10 @@ pub(super) enum DartStmt {
     Break(Position),
     /// An unlabeled `continue;`.
     Continue(Position),
+    /// `try` with its `catch` clauses and `finally` ([FLAVOR-DART-THROW]).
+    Try(DartTry),
+    /// `rethrow;`: throws again what the innermost enclosing `catch` caught.
+    Rethrow(Position),
     /// A statement the parser accepts but lowering does not support yet;
     /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
     Unlowered {
@@ -266,6 +270,24 @@ pub(super) struct DartLoop {
     /// `do`-`while`: the body runs before the first test.
     pub(super) test_after: bool,
     pub(super) pos: Position,
+}
+
+/// `try { body } on T catch (e, s) { … } finally { … }`.
+#[derive(Debug, Clone)]
+pub(super) struct DartTry {
+    pub(super) body: Vec<DartStmt>,
+    pub(super) catches: Vec<DartCatch>,
+    pub(super) finally: Option<Vec<DartStmt>>,
+    pub(super) pos: Position,
+}
+
+/// One `on T catch (e, s) { … }` clause; each part but the body is optional.
+#[derive(Debug, Clone)]
+pub(super) struct DartCatch {
+    pub(super) on: Option<DartType>,
+    pub(super) exception: Option<String>,
+    pub(super) stack: Option<String>,
+    pub(super) body: Vec<DartStmt>,
 }
 
 /// `init; condition; updates` header of a C-style `for` loop or collection `for`.

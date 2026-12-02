@@ -14,6 +14,10 @@ use std::collections::BTreeSet;
 const FLOW: &str = "$flow";
 const RET: &str = "$ret";
 const JOIN: &str = "$join";
+/// The joined `$ret` while it is null: every continuation of a join that
+/// can return runs only when it did not, so this binding types the null
+/// outcomes built there as the function's own `T?`.
+const NULL_RET: &str = "$nullRet";
 
 /// How a region was left.
 #[derive(Clone, Copy)]
@@ -101,7 +105,7 @@ impl Lowerer<'_> {
             }
             if let Some(inner) = self.push_join(stmt, prefix) {
                 let after = self.region_tail(rest, shape, &mut Vec::new(), pos);
-                let value = propagate(&inner, shape, after);
+                let value = self.propagate(&inner, shape, after);
                 return finish_block(std::mem::take(prefix), Some(value), pos);
             }
             if let Some(done) = self.lower_one_stmt(stmt, false, rest, prefix) {
@@ -110,7 +114,7 @@ impl Lowerer<'_> {
                 return self.unlowered(construct, pos);
             }
         }
-        let normal = outcome(shape, Flow::Normal.code(), None);
+        let normal = self.outcome(shape, Flow::Normal.code(), None);
         finish_block(std::mem::take(prefix), Some(normal), pos)
     }
 
@@ -123,11 +127,12 @@ impl Lowerer<'_> {
                     .map_or_else(unit_expr, |v| self.lower_returned(v));
                 (Flow::Return, Some(returned(value)))
             }
+            DartStmt::Rethrow(pos) => return Some(self.lower_rethrow(*pos)),
             DartStmt::Break(_) => (Flow::Break, None),
             DartStmt::Continue(_) => (Flow::Continue, None),
             _ => return None,
         };
-        Some(outcome(shape, flow.code(), value))
+        Some(self.outcome(shape, flow.code(), value))
     }
 
     /// Lowers an `if`, `switch` or loop that needs a join into `let $join =
@@ -173,11 +178,25 @@ impl Lowerer<'_> {
                 )
             }
             DartStmt::Loop(loop_stmt) => self.lower_loop(loop_stmt, prefix),
+            DartStmt::Try(t) => {
+                let mut branches = vec![t.body.as_slice()];
+                branches.extend(t.catches.iter().map(|c| c.body.as_slice()));
+                let shape = self.branch_shape(&branches);
+                let value = self.lower_try(t, &shape)?;
+                (shape, value)
+            }
             _ => return None,
         };
         prefix.push(let_stmt(JOIN, value));
+        if let DartStmt::Try(t) = stmt {
+            self.push_finally(t, prefix);
+        }
         for name in &shape.carried {
             prefix.push(let_stmt(name, field(JOIN, name)));
+        }
+        if shape.ret {
+            prefix.push(let_stmt(NULL_RET, field(JOIN, RET)));
+            let _ = self.bindings.insert(NULL_RET.to_owned(), None);
         }
         Some(shape)
     }
@@ -235,22 +254,24 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Joined {
         if !matches!(stmt, DartStmt::Loop(_)) && self.assigns_nothing(stmt) {
-            return Joined::NotJoined;
+            return Joined::Plain;
         }
         let Some(shape) = self.push_join(stmt, out_stmts) else {
-            return Joined::NotJoined;
+            return Joined::Plain;
         };
         if !shape.ret {
-            return match is_last {
-                true => Joined::Done(finish_block(
-                    std::mem::take(out_stmts),
-                    Some(unit_expr()),
-                    pos,
-                )),
-                false => Joined::Continues,
-            };
+            if is_last {
+                let unit = Some(unit_expr());
+                return Joined::Done(finish_block(std::mem::take(out_stmts), unit, pos));
+            }
+            return Joined::Continues;
         }
-        let after = self.lower_block(rest, pos);
+        let after = if rest.is_empty() && super::try_lower::always_exits(std::slice::from_ref(stmt))
+        {
+            super::nullable::raise_error("unreachable: every path returned")
+        } else {
+            self.lower_block(rest, pos)
+        };
         let value = crate::desugar::result_default(field(JOIN, RET), after);
         Joined::Done(finish_block(std::mem::take(out_stmts), Some(value), pos))
     }
@@ -259,7 +280,7 @@ impl Lowerer<'_> {
 /// What lowering a statement as a join did.
 pub(super) enum Joined {
     /// The statement needs no join.
-    NotJoined,
+    Plain,
     /// Joined; the statements after it lower as usual.
     Continues,
     /// Joined, and this value ends the block.
@@ -268,50 +289,65 @@ pub(super) enum Joined {
 
 /// The code after a joined statement inside a region: `after` when the
 /// statement fell through, else its exit passed on.
-fn propagate(inner: &Shape, outer: &Shape, after: Expr) -> Expr {
-    if !inner.flow {
-        return after;
+impl Lowerer<'_> {
+    fn propagate(&self, inner: &Shape, outer: &Shape, after: Expr) -> Expr {
+        if !inner.flow {
+            return after;
+        }
+        let ret = inner.ret.then(|| field(JOIN, RET));
+        let passed = self.outcome(outer, field(JOIN, FLOW), ret);
+        Expr::Match {
+            value: Box::new(field(JOIN, FLOW)),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Literal(Box::new(Flow::Normal.code())),
+                    body: after,
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: passed,
+                },
+            ],
+        }
     }
-    let ret = inner.ret.then(|| field(JOIN, RET));
-    let passed = outcome(outer, field(JOIN, FLOW), ret);
-    Expr::Match {
-        value: Box::new(field(JOIN, FLOW)),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Literal(Box::new(Flow::Normal.code())),
-                body: after,
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: passed,
-            },
-        ],
-    }
-}
 
-/// `{carried…, $flow, $ret}` with each carried local's current value.
-pub(super) fn outcome(shape: &Shape, flow: Expr, ret: Option<Expr>) -> Expr {
-    let mut fields: Vec<FieldAssignment> = shape
-        .carried
-        .iter()
-        .map(|name| FieldAssignment {
-            name: name.clone(),
-            value: Expr::Identifier(name.clone()),
-        })
-        .collect();
-    if shape.flow {
-        fields.push(FieldAssignment {
-            name: FLOW.to_owned(),
-            value: flow,
-        });
+    /// `{carried…, $flow, $ret}` with each carried local's current value;
+    /// `ret` defaults to null.
+    pub(super) fn outcome(&self, shape: &Shape, flow: Expr, ret: Option<Expr>) -> Expr {
+        let mut fields: Vec<FieldAssignment> = shape
+            .carried
+            .iter()
+            .map(|name| FieldAssignment {
+                name: name.clone(),
+                value: Expr::Identifier(name.clone()),
+            })
+            .collect();
+        if shape.carried.is_empty() && !shape.flow && !shape.ret {
+            return unit_expr();
+        }
+        if shape.flow {
+            fields.push(FieldAssignment {
+                name: FLOW.to_owned(),
+                value: flow,
+            });
+        }
+        if shape.ret {
+            fields.push(FieldAssignment {
+                name: RET.to_owned(),
+                value: ret.unwrap_or_else(|| self.null_ret()),
+            });
+        }
+        Expr::Object(fields)
     }
-    if shape.ret {
-        fields.push(FieldAssignment {
-            name: RET.to_owned(),
-            value: ret.unwrap_or_else(super::nullable::null_expr),
-        });
+
+    /// A null `$ret`, typed by the enclosing join's when one is in scope.
+    fn null_ret(&self) -> Expr {
+        if self.bindings.contains_key(NULL_RET) {
+            Expr::Identifier(NULL_RET.to_owned())
+        } else {
+            super::nullable::null_expr()
+        }
     }
-    Expr::Object(fields)
 }
 
 pub(super) fn returned(value: Expr) -> Expr {
@@ -387,6 +423,19 @@ fn scan(
                 }
             }
             DartStmt::ForIn(inner) => scan(&inner.body, assigned, declared, exits, true),
+            DartStmt::Try(t) => {
+                scan(&t.body, assigned, declared, exits, in_loop);
+                for clause in &t.catches {
+                    scan(&clause.body, assigned, declared, exits, in_loop);
+                }
+                scan(
+                    t.finally.as_deref().unwrap_or(&[]),
+                    assigned,
+                    declared,
+                    exits,
+                    in_loop,
+                );
+            }
             DartStmt::Loop(inner) => {
                 scan(&inner.init, assigned, declared, exits, true);
                 scan(&inner.body, assigned, declared, exits, true);

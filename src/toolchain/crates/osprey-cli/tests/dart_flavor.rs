@@ -7,6 +7,8 @@ mod casts;
 mod declarations;
 #[path = "dart_flavor/equality.rs"]
 mod equality;
+#[path = "dart_flavor/exceptions.rs"]
+mod exceptions;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
 #[path = "common/effect_execution.rs"]

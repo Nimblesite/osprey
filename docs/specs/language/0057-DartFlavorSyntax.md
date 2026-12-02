@@ -98,6 +98,10 @@ A receiver whose class declares or inherits `operator []` or `operator []=` can 
 
 An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.
 
+### Direct named constructors — [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS]
+
+A non-generic class without a superclass can use a named generative constructor whose initializing formals assign every stored field. Supported bodyless constructors lower to the existing Osprey constructor expression, with simple scalar defaults and omitted nullable arguments. Supplied argument expressions evaluate once in source order, including when written out of field order. An integer literal can initialize a declared double field. The built-in `double.infinity` and `double.negativeInfinity` lower to their floating-point constants. Dart constant interning remains open.
+
 ### Redirecting factories — [FLAVOR-DART-FACTORY-REDIRECT]
 
 A named factory can forward positional and named arguments to a supported constructor in the same or another library. Both `factory` and `const factory` use the same forwarding path. The frontend checks argument shape and emits a typed function whose result uses the existing class representation. Optional arguments inherit scalar literal or implicit null defaults from the target. A public argument label can initialize a private field through the target's `this._field` formal. Compile-time constant identity, nonliteral defaults, import-prefixed targets, redirect chains, and unnamed factories remain open. [Dart redirecting factories](https://dart.dev/language/constructors#redirecting-factory-constructors) · [Dart private named parameters](https://dart.dev/language/constructors#private-named-parameters)
@@ -110,9 +114,16 @@ A named factory can forward positional and named arguments to a supported constr
 
 An unnamed generative constructor on a concrete non-generic class can combine required positional parameters and field formals with a list of field assignments. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
 
-### String exceptions — [FLAVOR-DART-STRING-THROW]
+### Exceptions — [FLAVOR-DART-THROW]
 
-`throw expression` accepts a string and raises the non-resuming `DartError` effect used by null checks. A configured Dart entry in `lib/` handles errors from the project's other unannotated Dart libraries. The entry handler reports the uncaught string and ends execution. Object exceptions and catch clauses remain open.
+Dart exceptions are an algebraic effect. A program has exactly one throw effect, `dart_core::Errors::DartThrow`, with `control raise: fn(any) -> Unit`. Every library of a batch raises through it, so a `catch` in any library sees what any other library threw. The payload is erased ([TYPE-ANY](0004-TypeSystem.md#the-any-type--type-any)) because Dart throws any object. `throw value`, a failed null check `e!` and `rethrow` all perform `raise`, which no handler resumes, so a throw stands in for any type. The batch declares `dart_core` once, and the Dart entry's `main` handles the effect by printing `Unhandled exception:` and the value, then ending.
+
+- **`try`/`catch`:** `try { B } catch (e) { C }` is a dynamic handler of `DartThrow` around `B`. Its arm binds `e` to the thrown value and runs `C` in place of the rest of `B`. `on Object` and `on dynamic` catch everything, as `catch` does.
+- **`finally`:** `finally { F }` adds an outer handler whose arm runs `F` and throws the value on. `F` also runs after the joined outcome on every other way out: falling through, `return`, `break` and `continue`.
+- **Joins:** `B`, each `catch` body and `F` are joined regions ([FLAVOR-DART-IMPERATIVE]), so locals they assign reach the code after the `try`, and `return`, `break` and `continue` inside them leave exactly as in Dart.
+- **`rethrow`:** throws again the value the innermost enclosing `catch` bound.
+- **Not supported yet:** an `on T` clause that tests the thrown type, several `catch` clauses, and a `catch` that reads its stack trace each fail compilation as unsupported, pending [FLAVOR-DART-RUNTIME-TYPE].
+- **Known ARC leak:** under ARC, throwing again from an arm (`finally`, `rethrow`) leaks the payload until [issue 470](https://github.com/Nimblesite/osprey/issues/470) is fixed. `dart_flavor/exceptions.rs` stays red under ARC until then.
 
 ### Checked assertion statements — [FLAVOR-DART-ASSERT]
 
