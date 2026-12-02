@@ -53,13 +53,14 @@ impl Lowerer<'_> {
         is_last: bool,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        let context = self.enum_context(scrutinee);
         let value = self.lower_expr(scrutinee);
         let arms = cases
             .iter()
             .map(|c| MatchArm {
-                pattern: self.lower_pattern(&c.pattern, context.as_deref()),
-                body: self.lower_stmts_tail(&c.body, spos),
+                pattern: self.lower_value_pattern(&c.pattern, scrutinee),
+                body: self.with_pattern_bindings(&c.pattern, |lowerer| {
+                    lowerer.lower_stmts_tail(&c.body, spos)
+                }),
             })
             .collect();
         let matched = Expr::Match {
@@ -222,6 +223,7 @@ impl Lowerer<'_> {
             DartExpr::Assign { pos, .. } => self.unlowered("assignment expressions", *pos),
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
+            DartExpr::Record(values) => self.lower_record(values),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
             DartExpr::Map(entries) => {
                 let lowered = entries
@@ -720,6 +722,12 @@ impl Lowerer<'_> {
         match pattern {
             DartPattern::Wildcard => Pattern::Wildcard,
             DartPattern::Binding(name) => Pattern::Binding(name.clone()),
+            DartPattern::TypedBinding { pos, .. } => Pattern::Literal(Box::new(
+                self.unlowered("a typed pattern without a matching declared slot type", *pos)
+            )),
+            DartPattern::Record(slots) => osprey_ast::tuple_pattern(
+                slots.iter().map(|slot| self.lower_pattern(slot, None)).collect()
+            ),
             DartPattern::Or(alternatives) => Pattern::Or(
                 alternatives
                     .iter()
@@ -750,6 +758,11 @@ impl Lowerer<'_> {
                 }
             }
             DartPattern::Literal(expr) => {
+                if matches!(expr, DartExpr::Null) {
+                    return Pattern::Constructor {
+                        name: "Error".to_owned(), fields: Vec::new(), sub_patterns: Vec::new(),
+                    };
+                }
                 if let DartExpr::DotShorthand { member, pos } = expr {
                     if let Some(name) = context.filter(|name| self.enum_has_member(name, member)) {
                         return self.lower_pattern(

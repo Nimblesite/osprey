@@ -446,7 +446,9 @@ impl Lowerer<'_> {
     /// A name: a `State` field read, an implicit `this.` field, a class used
     /// as a type literal (its name), or a plain identifier.
     pub(super) fn lower_ident(&mut self, name: &str) -> Expr {
-        if let Some(read) = self.lower_state_read(name) {
+        if self.bindings.contains_key(name) {
+            Expr::Identifier(name.to_owned())
+        } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.current_fields.contains(name) {
             Expr::FieldAccess {
@@ -467,16 +469,15 @@ impl Lowerer<'_> {
         arms: &[DartSwitchArm],
         pos: Position,
     ) -> Expr {
-        let context = self.enum_context(scrutinee);
         let value = self.lower_expr(scrutinee);
         if arms.iter().any(|arm| arm.guard.is_some()) {
-            return self.lower_guarded_switch(value, arms, context.as_deref(), pos);
+            return self.lower_guarded_switch(value, arms, scrutinee, pos);
         }
         let arms = arms
             .iter()
             .map(|arm| MatchArm {
-                pattern: self.lower_pattern(&arm.pattern, context.as_deref()),
-                body: self.lower_expr(&arm.body),
+                pattern: self.lower_value_pattern(&arm.pattern, scrutinee),
+                body: self.with_pattern_bindings(&arm.pattern, |lowerer| lowerer.lower_expr(&arm.body)),
             })
             .collect();
         Expr::Match {
@@ -489,7 +490,7 @@ impl Lowerer<'_> {
         &mut self,
         value: Expr,
         arms: &[DartSwitchArm],
-        context: Option<&str>,
+        source: &DartExpr,
         pos: Position,
     ) -> Expr {
         let Some((last, prefix)) = arms.split_last() else {
@@ -506,11 +507,11 @@ impl Lowerer<'_> {
         let scrutinee = Expr::Identifier(name.clone());
         let mut tail = match_one(
             scrutinee.clone(),
-            self.lower_pattern(&last.pattern, context),
-            self.lower_expr(&last.body),
+            self.lower_value_pattern(&last.pattern, source),
+            self.with_pattern_bindings(&last.pattern, |lowerer| lowerer.lower_expr(&last.body)),
         );
         for arm in prefix.iter().rev() {
-            let attempt = self.lower_guarded_arm(&scrutinee, arm, context);
+            let attempt = self.lower_guarded_arm(&scrutinee, arm, source);
             tail = crate::desugar::result_default(attempt, tail);
         }
         Expr::Block {
@@ -531,22 +532,24 @@ impl Lowerer<'_> {
         &mut self,
         scrutinee: &Expr,
         arm: &DartSwitchArm,
-        context: Option<&str>,
+        source: &DartExpr,
     ) -> Expr {
-        let pattern = self.lower_pattern(&arm.pattern, context);
-        let value = Expr::TypeConstructor {
-            name: "Success".to_owned(),
-            type_args: Vec::new(),
-            fields: vec![FieldAssignment {
-                name: "value".to_owned(),
-                value: self.lower_expr(&arm.body),
-            }],
-        };
-        let value = if let Some(guard) = &arm.guard {
-            crate::desugar::bool_match(self.lower_expr(guard), value, nullable::null_expr())
-        } else {
-            value
-        };
+        let pattern = self.lower_value_pattern(&arm.pattern, source);
+        let value = self.with_pattern_bindings(&arm.pattern, |lowerer| {
+            let value = Expr::TypeConstructor {
+                name: "Success".to_owned(),
+                type_args: Vec::new(),
+                fields: vec![FieldAssignment {
+                    name: "value".to_owned(),
+                    value: lowerer.lower_expr(&arm.body),
+                }],
+            };
+            if let Some(guard) = &arm.guard {
+                crate::desugar::bool_match(lowerer.lower_expr(guard), value, nullable::null_expr())
+            } else {
+                value
+            }
+        });
         let mut arms = vec![MatchArm { pattern, body: value }];
         if !irrefutable(&arm.pattern) {
             arms.push(MatchArm {

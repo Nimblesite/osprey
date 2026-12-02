@@ -66,6 +66,10 @@ An expression arm can bind the selector with `var name` or `final name` and limi
 
 Dart switch alternatives separated by `||` lower to Osprey's existing or-pattern ([PATTERN-OR-SYNTAX]). Parentheses group alternatives. Each alternative must bind the same names, and the alternatives together contribute to exhaustiveness. A guarded arm checks its guard once after a pattern matches.
 
+### Positional record switch patterns — [FLAVOR-DART-RECORD-PATTERNS]
+
+Positional record literals lower to Osprey's existing tuple fields. The frontend distinguishes `(value,)` from the grouped expression `(value)` and evaluates the fields once in source order. Switch statements and expressions match positional record patterns structurally. A `null` pattern matches an absent nullable value. In a positional selector literal, `final T name` binds a slot when its known Dart type matches `T`. The binding is local to its arm, including its guard. Named records, record type annotations, and typed patterns requiring runtime narrowing remain open.
+
 ### Contextual enum shorthand — [FLAVOR-DART-ENUM-SHORTHAND]
 
 A dot-prefixed enum constant in a typed local declaration uses that declaration's enum type. A dot-prefixed switch pattern uses the declared enum type of the scrutinee when the scrutinee is a local, a parameter, or an instance field. Each member must exist on that enum. Other shorthand contexts and constructor shorthands remain open. [Dart dot shorthands](https://dart.dev/language/dot-shorthands)

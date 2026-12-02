@@ -123,3 +123,45 @@ void main() {
         "receiver\ncascade index\ncascade value\nport write 0=7\nport read 3\nstatement index\nstatement value\nport write 1=9\nport read 2\n2\ntemporary read 4\n4\ninferred write 5=11\ninferred read 6\n6\nmirror read 7\n12\n",
     );
 }
+
+/// [FLAVOR-DART-RECORD-PATTERNS]
+#[test]
+fn dart_record_patterns_select_nullable_slots_and_scope_bindings() {
+    assert_flavored_output(
+        "dart_record_patterns",
+        "dart",
+        r"
+class Ornament {
+  final String? padding;
+  Ornament(this.padding);
+}
+class Layout {
+  final String? padding;
+  final Ornament? decoration;
+  Layout(this.padding, this.decoration);
+  String describe() => switch ((padding, decoration?.padding)) {
+    (null, final String? padding) => padding ?? 'empty',
+    (final String? padding, null) => padding!,
+    (_) => '${padding!}+${decoration!.padding!}',
+  };
+}
+String? observe(String label, String? value) {
+  print(label);
+  return value;
+}
+String inspect(String? left, String? right) => switch (
+  (observe('left', left) as String?, observe('right', right) as String?)
+) {
+  (null, final String? selected) when selected != null => selected!,
+  (_) => 'fallback',
+};
+void main() {
+  print(Layout(null, Ornament('paint')).describe());
+  print(Layout('pad', null).describe());
+  print(Layout('pad', Ornament('paint')).describe());
+  print(Layout(null, null).describe());
+  print(inspect(null, 'selected'));
+}",
+        "paint\npad\npad+paint\nempty\nleft\nright\nselected\n",
+    );
+}

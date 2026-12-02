@@ -245,6 +245,12 @@ pub(super) struct DartSwitchCase {
 pub(super) enum DartPattern {
     Wildcard,
     Binding(String),
+    TypedBinding {
+        name: String,
+        ty: DartType,
+        pos: Position,
+    },
+    Record(Vec<DartPattern>),
     Literal(DartExpr),
     Or(Vec<DartPattern>),
     Variant {
@@ -286,6 +292,7 @@ pub(super) enum DartExpr {
     Interpolated(Vec<DartInterpPart>),
     Ident(String),
     List(Vec<DartExpr>, Position, Option<DartType>),
+    Record(Vec<DartExpr>),
     Spread {
         value: Box<DartExpr>,
         null_aware: bool,

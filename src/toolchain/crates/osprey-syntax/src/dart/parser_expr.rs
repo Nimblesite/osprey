@@ -636,9 +636,27 @@ impl Parser {
         self.idx = saved;
         self.errors.truncate(saved_errs);
         self.expect(&TokenKind::LParen, "`(`");
+        if self.eat(&TokenKind::RParen) {
+            return DartExpr::Record(Vec::new());
+        }
         let expr = self.parse_expr();
+        if self.eat(&TokenKind::Comma) {
+            return DartExpr::Record(self.parse_record_tail(expr, Self::parse_expr));
+        }
         self.expect(&TokenKind::RParen, "`)`");
         expr
+    }
+
+    fn parse_record_tail<T>(&mut self, first: T, parse_item: fn(&mut Self) -> T) -> Vec<T> {
+        let mut items = vec![first];
+        while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
+            items.push(parse_item(self));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RParen, "`)`");
+        items
     }
 
     /// A lambda's parameter list, when a lambda body follows it; else `None`
@@ -729,9 +747,18 @@ impl Parser {
         match self.peek().clone() {
             TokenKind::LParen => self.parse_grouped_pattern(),
             TokenKind::Var | TokenKind::Final => {
-                self.bump();
+                let keyword = self.advance();
+                let ty = (keyword.kind == TokenKind::Final)
+                    .then(|| self.try_parse_type_before_ident())
+                    .flatten();
                 let name = self.expect_ident("pattern binding");
-                if name == "_" {
+                if let Some(ty) = ty {
+                    DartPattern::TypedBinding {
+                        name,
+                        ty,
+                        pos: keyword.pos,
+                    }
+                } else if name == "_" {
                     DartPattern::Wildcard
                 } else {
                     DartPattern::Binding(name)
@@ -780,8 +807,17 @@ impl Parser {
             return DartPattern::Wildcard;
         }
         self.bump();
-        let pattern = self.parse_pattern();
-        self.expect(&TokenKind::RParen, "`)`");
+        let pattern = if self.eat(&TokenKind::RParen) {
+            DartPattern::Record(Vec::new())
+        } else {
+            let first = self.parse_pattern();
+            if self.eat(&TokenKind::Comma) {
+                DartPattern::Record(self.parse_record_tail(first, Self::parse_pattern))
+            } else {
+                self.expect(&TokenKind::RParen, "`)`");
+                first
+            }
+        };
         self.leave();
         pattern
     }

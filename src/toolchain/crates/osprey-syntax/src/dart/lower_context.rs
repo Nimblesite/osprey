@@ -81,8 +81,39 @@ impl Lowerer<'_> {
             DartExpr::Field { target, field } => self
                 .project?
                 .instance_member_type(&self.expression_type_hint(target)?, field),
+            DartExpr::NullAware {
+                target,
+                binder,
+                rest,
+            } => self.null_aware_member_type(target, binder, rest),
             _ => self.constructor_type(expression),
         }
+    }
+
+    fn null_aware_member_type(
+        &self,
+        target: &DartExpr,
+        binder: &str,
+        rest: &DartExpr,
+    ) -> Option<DartType> {
+        let DartExpr::Field {
+            target: bound,
+            field,
+        } = rest
+        else {
+            return None;
+        };
+        if !matches!(bound.as_ref(), DartExpr::Ident(name) if name == binder) {
+            return None;
+        }
+        let DartType::Nullable(owner) = self.expression_type_hint(target)? else {
+            return None;
+        };
+        let ty = self.project?.instance_member_type(&owner, field)?;
+        Some(match ty {
+            DartType::Nullable(_) => ty,
+            ty => DartType::Nullable(Box::new(ty)),
+        })
     }
 
     fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
