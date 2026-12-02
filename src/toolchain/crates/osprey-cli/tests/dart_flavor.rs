@@ -5,6 +5,8 @@
 mod effect_execution;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "dart_flavor/casts.rs"]
+mod casts;
 
 use effect_execution::assert_flavored_output;
 

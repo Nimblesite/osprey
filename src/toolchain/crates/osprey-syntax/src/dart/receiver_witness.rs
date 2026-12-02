@@ -154,7 +154,7 @@ pub(super) fn witness_field(slot: usize) -> String {
     format!("__dart#receiverTest{slot}")
 }
 
-fn witness_key(ty: &DartType) -> Option<String> {
+pub(super) fn witness_key(ty: &DartType) -> Option<String> {
     match ty {
         DartType::Named { name, args, .. } if args.is_empty() => Some(name.clone()),
         DartType::Named { name, args, .. } => {

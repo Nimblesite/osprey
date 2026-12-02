@@ -1,8 +1,9 @@
 //! Dart's nullable values over Osprey's `Result<T, Unit>` ([FLAVOR-DART-NULLABLE]):
 //! `null` is the error case, a present value is `Success`, so a plain `T`
 //! already satisfies `T?` at every value site.
-use super::ast::DartExpr;
+use super::ast::{DartExpr, DartType};
 use super::library::DartLibrary;
+use super::lower::Lowerer;
 use crate::Parsed;
 use osprey_ast::{
     Expr, FieldAssignment, HandlerArm, InterpolatedPart, MatchArm, Parameter, Pattern, Position,
@@ -152,9 +153,16 @@ fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
     }
 }
 
-/// `value!`: the present value, else Dart's uncaught null-check error.
-pub(super) fn null_check(value: Expr) -> Expr {
-    checked_value(value, NULL_CHECK_MESSAGE, None)
+impl Lowerer<'_> {
+    /// `value!`: the present value, else Dart's uncaught null-check error.
+    pub(super) fn lower_null_check(&mut self, inner: &DartExpr, pos: Position) -> Expr {
+        self.raises_null_check = true;
+        let ty = match self.expression_type_hint(inner) {
+            Some(DartType::Nullable(ty)) => Some((self.lower_type(&ty), pos)),
+            _ => None,
+        };
+        checked_value(self.lower_expr(inner), NULL_CHECK_MESSAGE, ty)
+    }
 }
 
 pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Position)>) -> Expr {

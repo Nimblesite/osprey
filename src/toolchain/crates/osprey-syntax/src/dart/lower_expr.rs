@@ -262,10 +262,7 @@ impl Lowerer<'_> {
                 pos,
             } => self.lower_type_test(expr, if *negated { "is!" } else { "is" }, ty, *pos),
             DartExpr::Unlowered { construct, pos } => self.unlowered(construct, *pos),
-            DartExpr::NullCheck(inner) => {
-                self.raises_null_check = true;
-                nullable::null_check(self.lower_expr(inner))
-            }
+            DartExpr::NullCheck(inner, pos) => self.lower_null_check(inner, *pos),
             DartExpr::NullAware {
                 target,
                 binder,

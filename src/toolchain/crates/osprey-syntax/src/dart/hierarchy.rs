@@ -299,7 +299,7 @@ impl ProjectIndex {
             .is_some_and(|base| base.nominal_runtime_type)
     }
 
-    fn vtable_family(&self, class: &str) -> Option<String> {
+    pub(super) fn vtable_family(&self, class: &str) -> Option<String> {
         if self.vtable_bases.contains_key(class) {
             Some(class.to_owned())
         } else {

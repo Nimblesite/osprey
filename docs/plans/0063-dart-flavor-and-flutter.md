@@ -83,6 +83,7 @@ Upstream `divider_test.dart` (first Material test to port unchanged) needs `find
 
 - [ ] Each vtable base gets one slot per project subclass `X` (the index knows them all): `__asX: fn() -> X?`. A constructor fills its own and every ancestor's slot; the rest are `null`.
 - [ ] `w is X` tests the slot's presence; `w as X` reads it, or raises Dart's `type 'A' is not a subtype of type 'X' in type cast` through the `DartError` path `e!` uses.
+- [x] Resolve checked casts within the same closed vtable layout using the nominal tag and `DartError` ([FLAVOR-DART-CHECKED-CAST]). GC and ARC match stock Dart for a nullable field followed by `!`, a covariant generic downcast, a failing sibling cast, and single receiver evaluation. The original `Container` library still fails to parse its record patterns at `container.dart:379`, so the Divider cast cannot resolve the declared field type. Subclass-only field access such as `BoxDecoration.border` also remains open.
 - [ ] `runtimeType` is a `__typeName` slot; a type literal (`Divider`) lowers to its class name, so `find.byType` compares names exactly as Flutter compares `runtimeType`.
 - [ ] A generic method whose type parameter appears in `as T`/`is T` takes a hidden cast witness per such parameter; call sites pass it from the explicit type argument or the declared type of the binding (`final Container c = tester.widget(...)`).
 - [ ] `divider_test.dart` runs byte-for-byte unchanged from `~/Documents/Code/flutter-upstream/packages/flutter/test/material/`, under GC and ARC.

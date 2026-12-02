@@ -331,7 +331,7 @@ pub(super) enum DartExpr {
     },
     /// `e!`: `e`'s value, or Dart's uncaught null-check error on `null`
     /// ([FLAVOR-DART-NULL-CHECK]).
-    NullCheck(Box<DartExpr>),
+    NullCheck(Box<DartExpr>, Position),
     /// `target?.rest`: `rest` is the remaining member chain applied to
     /// `binder`, short-circuiting to `null` ([FLAVOR-DART-NULLABLE]).
     NullAware {

@@ -4,6 +4,19 @@ use super::hierarchy::ProjectIndex;
 use std::collections::BTreeSet;
 
 impl ProjectIndex {
+    pub(super) fn instance_member_type(&self, instance: &DartType, name: &str) -> Option<DartType> {
+        let DartType::Named { name: class, .. } = instance else {
+            return None;
+        };
+        for (owner, _) in self.instantiated_ancestors(class).into_iter().rev() {
+            if let Some(declared) = declared_member(owner, name) {
+                let view = self.instantiated_supertype(instance, &owner.name)?;
+                return Some(patch_type(declared.as_ref()?, owner, &view, &[]));
+            }
+        }
+        None
+    }
+
     pub(super) fn instantiated_ancestors(&self, name: &str) -> Vec<(&DartClass, DartType)> {
         let Some((_, class)) = self.classes.get(name) else {
             return Vec::new();
@@ -60,6 +73,21 @@ impl ProjectIndex {
         }
         None
     }
+}
+
+fn declared_member<'a>(class: &'a DartClass, name: &str) -> Option<&'a Option<DartType>> {
+    if let Some(field) = class
+        .fields
+        .iter()
+        .find(|field| !field.is_static && field.name == name)
+    {
+        return Some(&field.ty);
+    }
+    class
+        .methods
+        .iter()
+        .find(|method| !method.is_static && method.is_getter && method.name == name)
+        .map(|getter| &getter.return_type)
 }
 
 pub(super) fn declared_instance(class: &DartClass) -> DartType {

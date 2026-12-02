@@ -69,9 +69,20 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn expression_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
-        self.declared_expression_type(expression)
-            .cloned()
-            .or_else(|| self.constructor_type(expression))
+        if let Some(ty) = self.declared_expression_type(expression) {
+            return Some(ty.clone());
+        }
+        match expression {
+            DartExpr::Cast { ty, .. } => Some(ty.clone()),
+            DartExpr::NullCheck(value, _) => match self.expression_type_hint(value)? {
+                DartType::Nullable(inner) => Some(*inner),
+                existing => Some(existing),
+            },
+            DartExpr::Field { target, field } => self
+                .project?
+                .instance_member_type(&self.expression_type_hint(target)?, field),
+            _ => self.constructor_type(expression),
+        }
     }
 
     fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {

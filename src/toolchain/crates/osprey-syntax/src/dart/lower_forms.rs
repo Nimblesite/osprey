@@ -9,9 +9,6 @@ use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, MatchArm, Pattern, Pos
 /// The binder a cascade's receiver is held in while its sections run.
 const CASCADE_BINDER: &str = "__dart#cascade";
 
-/// The binder a cast's value is checked at its target type in.
-const CAST_BINDER: &str = "__cast";
-
 impl Lowerer<'_> {
     pub(super) fn lower_index(&mut self, target: &DartExpr, index: &DartExpr, pos: Position) -> Expr {
         if let Some(call) = self.lower_index_operator(target, index, None) {
@@ -196,26 +193,6 @@ impl Lowerer<'_> {
             ty: None,
             value: self.lower_expr(section),
             doc: None,
-            position: Some(pos),
-        }
-    }
-
-    /// `e as T` binds `e` at the declared type `T`: it compiles exactly when
-    /// `e`'s static type is already `T`, where Dart's cast cannot fail, and is
-    /// rejected otherwise until [FLAVOR-DART-RUNTIME-TYPE] lands.
-    pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
-        let value = self.lower_expr(expr);
-        let bind = Stmt::Let {
-            name: CAST_BINDER.to_owned(),
-            mutable: false,
-            ty: Some(self.lower_type(ty)),
-            value,
-            doc: None,
-            position: Some(pos),
-        };
-        Expr::Block {
-            statements: vec![bind],
-            value: Some(Box::new(Expr::Identifier(CAST_BINDER.to_owned()))),
             position: Some(pos),
         }
     }

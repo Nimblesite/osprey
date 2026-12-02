@@ -293,7 +293,7 @@ impl Parser {
         loop {
             let pos = self.pos();
             if self.eat(&TokenKind::Bang) {
-                expr = DartExpr::NullCheck(Box::new(expr));
+                expr = DartExpr::NullCheck(Box::new(expr), pos);
                 continue;
             }
             if let Some(op) = self.step_op() {

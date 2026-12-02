@@ -1,13 +1,77 @@
 //! Nominal runtime identity on Dart vtable instances with closed type arguments.
-use super::ast::DartType;
+use super::ast::{DartExpr, DartType};
 use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
-use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, TypeField};
+use super::lower::{dart_type_string, Lowerer};
+use super::nullable;
+use osprey_ast::{
+    Expr, FieldAssignment, InterpolatedPart, MatchArm, Pattern, Position, Stmt, TypeField,
+};
 
 // '#' cannot occur in a Dart identifier.
 const TYPE_NAME: &str = "__dart#typeName";
 
 impl ProjectIndex {
+    pub(super) fn vtable_cast_members(
+        &self,
+        source: Option<&DartType>,
+        target: &DartType,
+        shadowed: &[&String],
+    ) -> Result<Option<Vec<String>>, &'static str> {
+        let DartType::Named {
+            name: target_name, ..
+        } = nonnullable(target)
+        else {
+            return Ok(None);
+        };
+        let Some(root) = self.vtable_family(target_name) else {
+            return Ok(None);
+        };
+        let Some(
+            source @ DartType::Named {
+                name: source_name, ..
+            },
+        ) = source
+        else {
+            return Err("vtable casts without a known non-nullable source type");
+        };
+        if !self.shared_cast_layout(source, target, &root, shadowed) {
+            return Err("vtable casts across different or unresolved receiver layouts");
+        }
+        if closed_subtype(self, source, target) == Some(true) {
+            return Ok(None);
+        }
+        if !self.has_nominal_runtime_type(source_name) {
+            return Err("vtable casts without a runtime type witness");
+        }
+        self.nominal_runtime_members(target)
+            .map(Some)
+            .ok_or("vtable casts without a runtime type witness")
+    }
+
+    fn shared_cast_layout(
+        &self,
+        source: &DartType,
+        target: &DartType,
+        root: &str,
+        shadowed: &[&String],
+    ) -> bool {
+        let DartType::Named { name, .. } = source else {
+            return false;
+        };
+        if !matches!(target, DartType::Named { .. })
+            || self.vtable_family(name).as_deref() != Some(root)
+            || !closed_avoiding(self, source, shadowed)
+            || !closed_avoiding(self, target, shadowed)
+        {
+            return false;
+        }
+        let source_view = self.instantiated_supertype(source, root);
+        let target_view = self.instantiated_supertype(target, root);
+        matches!((source_view, target_view), (Some(source), Some(target))
+            if dart_type_string(&source) == dart_type_string(&target))
+    }
+
     pub(super) fn specialized_receiver_matches(
         &self,
         receiver: &DartType,
@@ -222,5 +286,63 @@ pub(super) fn matches_runtime_type(value: Expr, members: Vec<String>, negated: b
     Expr::Match {
         value: Box::new(runtime_type_of(value)),
         arms,
+    }
+}
+
+/// The binder a cast's value is checked at its target type in.
+const CAST_BINDER: &str = "__dart#cast";
+
+impl Lowerer<'_> {
+    /// [FLAVOR-DART-CHECKED-CAST] Preserve the receiver and check its nominal tag when needed.
+    pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
+        let source = self.expression_type_hint(expr);
+        let shadowed: Vec<_> = self.type_scope.iter().collect();
+        let members = match self.project.map_or(Ok(None), |project| {
+            project.vtable_cast_members(source.as_ref(), ty, &shadowed)
+        }) {
+            Ok(members) => members,
+            Err(construct) => return self.unlowered(construct, pos),
+        };
+        let value = self.lower_expr(expr);
+        let bind = Stmt::Let {
+            name: CAST_BINDER.to_owned(),
+            mutable: false,
+            ty: Some(self.lower_type(ty)),
+            value,
+            doc: None,
+            position: Some(pos),
+        };
+        let bound = Expr::Identifier(CAST_BINDER.to_owned());
+        let mut statements = vec![bind];
+        if let Some(members) = members {
+            self.raises_null_check = true;
+            statements.push(cast_guard(bound.clone(), members, ty, pos));
+        }
+        Expr::Block {
+            statements,
+            value: Some(Box::new(bound)),
+            position: Some(pos),
+        }
+    }
+}
+
+fn cast_guard(value: Expr, members: Vec<String>, ty: &DartType, pos: Position) -> Stmt {
+    let target = super::receiver_witness::witness_key(ty).unwrap_or_else(|| dart_type_string(ty));
+    let failure = nullable::raise_string(Expr::InterpolatedStr(vec![
+        InterpolatedPart::Text("type '".to_owned()),
+        InterpolatedPart::Expr(runtime_type_of(value.clone())),
+        InterpolatedPart::Text(format!(
+            "' is not a subtype of type '{target}' in type cast"
+        )),
+    ]));
+    let guard = crate::desugar::bool_match(
+        matches_runtime_type(value, members, false),
+        super::lower_expr::unit_expr(),
+        failure,
+    );
+    Stmt::Expr {
+        value: guard,
+        doc: None,
+        position: Some(pos),
     }
 }

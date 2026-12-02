@@ -108,7 +108,11 @@ An unnamed generative constructor on a concrete non-generic class can combine re
 
 ### Nominal runtime identity — [FLAVOR-DART-RUNTIME-TYPE]
 
-The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Instances with type arguments supplied at construction, generic method witnesses, casts to subclasses, and runtime tests on erased `Object` or `dynamic` values remain open.
+The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
+
+### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
+
+`as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Failure raises a Dart type-cast error naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source, and access to subclass-only fields through the shared vtable, remain open.
 
 ### Generic vtable specialization — [FLAVOR-DART-GENERIC-VTABLES]
 
@@ -116,7 +120,7 @@ Inherited fields and method signatures substitute type arguments along each supe
 
 Inside a vtable method specialized for a concrete class, `this is Base<T>` and `this is! Base<T>` can be decided from the receiver's declared supertype when both its projected type and the tested type have closed arguments. The frontend uses the same covariant subtype check as nominal runtime tests. Checks that depend on an unresolved type parameter require a runtime witness.
 
-For a generic vtable constructor called with closed type arguments, the frontend computes the receiver's matching result for each closed target type tested by its inherited methods. The generated constructor stores those Boolean witnesses alongside the method receiver's fields. Explicit type arguments or a matching declared constructor type supply the arguments. A named redirecting factory substitutes its class arguments into the unnamed target constructor and forwards its witnesses. Calls to that factory evaluate user arguments in source order before mapping them to parameters. General open generic calls, Dart SDK types outside the project index, and checked casts remain open.
+For a generic vtable constructor called with closed type arguments, the frontend computes the receiver's matching result for each closed target type tested by its inherited methods. The generated constructor stores those Boolean witnesses alongside the method receiver's fields. Explicit type arguments or a matching declared constructor type supply the arguments. A named redirecting factory substitutes its class arguments into the unnamed target constructor and forwards its witnesses. Calls to that factory evaluate user arguments in source order before mapping them to parameters. General open generic calls, Dart SDK types outside the project index, and casts that require an unresolved receiver layout remain open.
 
 ## Types — [FLAVOR-DART-TYPES]
 
