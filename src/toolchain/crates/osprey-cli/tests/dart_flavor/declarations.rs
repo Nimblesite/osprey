@@ -291,3 +291,43 @@ void main() {
         "v 0\nv 10\nv 20\nv 3\nv 1\nv 0\nv 1\nv 2\nv 3\nv 4\nv 5\ncb 100\ncb 101\ncb 102\n",
     );
 }
+
+/// [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS]
+#[test]
+fn dart_named_generative_constructors_build_constant_fields() {
+    assert_flavored_output(
+        "dart_named_generative_constructors",
+        "dart",
+        r"
+class Span {
+  final double lower;
+  final double upper;
+  const Span(this.lower, this.upper);
+}
+class Breakpoint {
+  final String name;
+  final Span width;
+  final bool enabled;
+  const Breakpoint._({required this.name, required this.width, this.enabled = true});
+  static const Breakpoint small = Breakpoint._(name: 'small', width: Span(600, 1023));
+  static const Breakpoint large = Breakpoint._(width: Span(1440, 1919), name: 'large', enabled: false);
+  static const Breakpoint open = Breakpoint._(name: 'open', width: Span(double.negativeInfinity, double.infinity));
+}
+String readName() {
+  print('name');
+  return 'custom';
+}
+Span readSpan() {
+  print('span');
+  return Span(2, 5);
+}
+void main() {
+  print('${Breakpoint.small.name} ${Breakpoint.small.width.lower == 600.0} ${Breakpoint.small.enabled}');
+  print('${Breakpoint.large.name} ${Breakpoint.large.width.upper == 1919.0} ${Breakpoint.large.enabled}');
+  print('open ${Breakpoint.open.width.lower < -100.0} ${Breakpoint.open.width.upper > 100000.0}');
+  final point = Breakpoint._(width: readSpan(), name: readName());
+  print('${point.name} ${point.width.upper == 5.0} ${point.enabled}');
+}",
+        "small true true\nlarge true false\nopen true true\nspan\nname\ncustom true true\n",
+    );
+}
