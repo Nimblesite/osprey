@@ -35,6 +35,8 @@ _test_macos:
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-macos.sh
 	@echo "==> [macos] golden stdout comparison on this Mac..."
 	@OSPREY_TARGET=macos zsh src/toolchain/crates/run_test_corpus.sh
+	$(BIN) src/osprey/examples/macos/storage/test --run
+	OSPREY_MACOS_SKIP_BUILD=1 bash src/osprey/examples/macos/run.sh --smoke
 
 _test_ios: _test_ios_goldens _test_ios_apps
 
@@ -58,16 +60,23 @@ _test_ios_goldens:
 	@OSPREY_TARGET=ios-sim zsh src/toolchain/crates/run_test_corpus.sh
 
 ## _ios-examples: The iPhone and simulator libraries and the SwiftUI example apps. Device output is unsigned.
-## _macos-examples: The Mac runtime, the compiler and the three graphics scenes, each a Swift host linked
-##                  to the Mac slice. [IOS-TARGET-MACOS]
-.PHONY: _ios-examples _macos-examples
+## _ios-inbox: The inbox app for iOS devices and the simulator.
+## _macos-examples: The Mac runtime, the compiler and every macOS example: the storage app and the three
+##                  graphics scenes, each a Swift host linked to the Mac slice. [IOS-TARGET-MACOS]
+.PHONY: _ios-examples _ios-inbox _macos-examples
 _ios-examples: _runtime_ios _runtime_ios_sim
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/ios/build.sh ios
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/ios/build.sh ios-sim
 
+_ios-inbox: _runtime_ios _runtime_ios_sim
+	$(COMPILER_BUILD)
+	bash src/osprey/examples/mobile/ios/run.sh --build ios
+	bash src/osprey/examples/mobile/ios/run.sh --build ios-sim
+
 _macos-examples: _runtime_macos
 	$(COMPILER_BUILD)
+	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --build
 	for scene in kali opal character; do \
 		OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/graphics/macos/run.sh --build $$scene || exit 1; \
 	done

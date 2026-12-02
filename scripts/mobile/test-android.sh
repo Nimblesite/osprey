@@ -43,3 +43,14 @@ echo "==> Android scalar imports/exports, bool, Unit and persistent global ABI p
 # src/osprey/tests/MOBILE_UNPORTABLE.txt. Repeating fourteen of them here would observe a
 # strict subset of what that harness already observed.
 
+cat >"$scratch/golden.c" <<'C'
+#include "golden.h"
+int main(void) { return osprey_main(); }
+C
+
+# Run the same app tests on the device ABI, including the UTF-8 regressions.
+"$compiler" src/osprey/examples/mobile/inbox/test --target="$target" --compile -o "$scratch/golden.a"
+link_host "$scratch/golden.c" "$scratch/golden.a" "$scratch/golden"
+run_host "$scratch/golden"
+cat "$scratch/actual"
+echo "==> Android shared mobile domain suite passed ($abi)"

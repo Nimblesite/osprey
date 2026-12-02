@@ -39,3 +39,19 @@ echo "==> iOS device C host linked; simulator scalar imports/exports and global 
 # programs a second time here would double the slowest stage to observe a
 # strict subset of what the harness already observed.
 
+cat >"$scratch/golden.c" <<'C'
+#include "golden.h"
+#include <stdio.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    if (argc != 2 || chdir(argv[1]) != 0) { perror("golden working directory"); return 1; }
+    return osprey_main();
+}
+C
+
+# Exercise the shared app logic, including Unicode limits, on the real target.
+"$compiler" src/osprey/examples/mobile/inbox/test --target=ios-sim --compile -o "$scratch/golden.a"
+link_host iphonesimulator arm64-apple-ios15.0-simulator \
+    "$scratch/golden.c" "$scratch/golden.a" "$scratch/golden"
+xcrun simctl spawn "$simulator" "$scratch/golden" "$scratch"
+echo "==> iOS shared mobile domain suite passed"

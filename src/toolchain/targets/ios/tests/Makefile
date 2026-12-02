@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: apps bank corpus examples tally tally-headless
+.PHONY: apps bank corpus examples inbox tally tally-headless
 
 ## bank: Talon Bank's journey (app/self-test.json, the file every host plays) in the iPhone simulator against a
 ##       fresh backend, each shot compared with app/goldens/ios. The backend runs natively, so it links the runtime.
@@ -25,6 +25,10 @@ corpus: _runtime_ios_sim
 ## apps: The runtime memory checks, the C ABI fixture and the SwiftUI app's smoke, without the corpus.
 apps: _ios-examples
 	$(MAKE) _test_ios_apps
+
+## inbox: Smoke-test the built inbox app on iOS.
+inbox: _ios-inbox
+	OSPREY_IOS_SKIP_BUILD=1 bash src/osprey/examples/mobile/ios/run.sh --smoke
 
 ## tally: Tally's view check on the SwiftUI host in an iPhone simulator, with its window open.
 tally:

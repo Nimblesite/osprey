@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank bank-app cleanarch cms python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
+.PHONY: bank bank-app cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
@@ -28,6 +28,12 @@ cms: build _runtime_wasm
 cleanarch: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) _test_cleanarch
+
+## inbox: The shared mobile inbox domain and its build tools.
+inbox: _runtime
+	python3 scripts/mobile/test-mobile-tools.py
+	$(COMPILER_BUILD)
+	$(BIN) src/osprey/examples/mobile/inbox/test --run
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.
 python-app-ports: build

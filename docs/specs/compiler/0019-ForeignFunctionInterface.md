@@ -9,7 +9,7 @@ Each flavor has its own declaration spelling; both lower to `Stmt::Extern`.
 ABI mapping, link directives, and linking are shared after that boundary
 ([FLAVOR-BOUNDARY]).
 
-For an iOS or macOS application, the compiler also exposes Osprey functions to a C/Swift host: `--target=ios`, `--target=ios-sim` and `--target=macos` emit a static library with a generated scalar C header. Swift owns the platform APIs and supplies `extern fn` implementations. The narrower supported signatures, string ownership, initialization, and compile-time rejection of unsupported target features are specified by the [iOS application target](../platforms/0038-iOSTarget.md), with a runnable [SwiftUI example](../../../src/osprey/examples/ios) and [Mac graphics scenes](../../../src/osprey/examples/graphics) whose Swift Metal hosts Osprey calls. General native FFI features below must not be assumed available across that target's host boundary.
+For an iOS or macOS application, the compiler also exposes Osprey functions to a C/Swift host: `--target=ios`, `--target=ios-sim` and `--target=macos` emit a static library with a generated scalar C header. Swift owns the platform APIs and supplies `extern fn` implementations. The narrower supported signatures, string ownership, initialization, and compile-time rejection of unsupported target features are specified by the [iOS application target](../platforms/0038-iOSTarget.md), with a runnable [SwiftUI example](../../../src/osprey/examples/ios) and a [Mac storage example](../../../src/osprey/examples/macos) that calls Swift. General native FFI features below must not be assumed available across that target's host boundary.
 
 ## Link Directives [FFI-LINK-DIRECTIVES]
 
