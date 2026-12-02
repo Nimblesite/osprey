@@ -142,9 +142,17 @@ impl Parser {
         items
     }
 
-    /// One collection element: an expression, or a spread, collection `if`
-    /// or collection `for` element, which lowering does not support yet.
+    /// A collection element can nest another collection element.
     fn parse_element(&mut self) -> DartExpr {
+        if !self.enter() {
+            return DartExpr::Null;
+        }
+        let element = self.parse_element_body();
+        self.leave();
+        element
+    }
+
+    fn parse_element_body(&mut self) -> DartExpr {
         let pos = self.pos();
         let construct = match self.peek() {
             TokenKind::DotDotDot => {
@@ -156,18 +164,7 @@ impl Parser {
                     pos,
                 };
             }
-            TokenKind::If => {
-                self.bump();
-                self.expect(&TokenKind::LParen, "`(`");
-                let _ = self.parse_expr();
-                self.expect(&TokenKind::RParen, "`)`");
-                let _ = self.parse_element();
-                let _ = self.eat(&TokenKind::Else) && {
-                    let _ = self.parse_element();
-                    true
-                };
-                "collection `if` elements"
-            }
+            TokenKind::If => return self.parse_collection_if(pos),
             TokenKind::For => {
                 let _ = self.parse_for_head();
                 let _ = self.parse_element();
@@ -176,5 +173,22 @@ impl Parser {
             _ => return self.parse_expr(),
         };
         DartExpr::Unlowered { construct, pos }
+    }
+
+    fn parse_collection_if(&mut self, pos: osprey_ast::Position) -> DartExpr {
+        self.bump();
+        self.expect(&TokenKind::LParen, "`(`");
+        let condition = Box::new(self.parse_expr());
+        self.expect(&TokenKind::RParen, "`)`");
+        let then_item = Box::new(self.parse_element());
+        let else_item = self
+            .eat(&TokenKind::Else)
+            .then(|| Box::new(self.parse_element()));
+        DartExpr::CollectionIf {
+            condition,
+            then_item,
+            else_item,
+            pos,
+        }
     }
 }

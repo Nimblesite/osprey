@@ -54,6 +54,10 @@ A local declaration can introduce several comma-separated names, with or without
 
 List literals may mix ordinary elements and `...values` spreads of a `List<T>`. A `...?values` spread of a `List<T>?` contributes no elements when the value is `null`. The frontend lowers these forms to ordered list concatenation and preserves an explicit list element type.
 
+### Conditional list elements — [FLAVOR-DART-LIST-CONDITIONALS]
+
+A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, or another conditional element. Collection `for`, pattern conditions and conditional map and set elements remain open.
+
 ### List iteration — [FLAVOR-DART-FOR-IN]
 
 Synchronous `for (final x in values)` and the typed or `var` declaration forms can iterate a `List<T>`. The iterable is evaluated once. Each item is visited in list order until the body returns from the enclosing function. If the list ends without a return, the statements following the loop run. Assignments to local bindings, nested loops, switches and loop-control jumps in the body remain unsupported.

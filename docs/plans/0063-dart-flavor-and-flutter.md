@@ -138,6 +138,7 @@ Named redirecting factories now forward the target constructor's witnesses ([FLA
 
 - [x] Lower the positional record switch forms used in Flutter's `Container`, including nullable slot types and arm-local bindings ([FLAVOR-DART-RECORD-PATTERNS]). The compiler regression matches stock Dart under GC and ARC. The unchanged Divider suite no longer reports the `Container` record parse failure or its own decoration cast diagnostic. Neither backend reaches a widget assertion.
 - [x] Parse and lower named `const factory` redirects ([FLAVOR-DART-FACTORY-REDIRECT]). Flutter's original `tween.dart` now reaches lowering, including `Animatable.fromCallback`, and reports open generic receiver construction at line 84. The unchanged Divider suite still fails before widget assertions under GC and ARC, first at `Animation<T>.drive`.
+- [x] Lower conditional list elements with nested conditions, spreads and omitted `else` branches ([FLAVOR-DART-LIST-CONDITIONALS]). The evaluation trace matches stock Dart under GC and ARC. The unchanged Divider run no longer diagnoses conditional list elements in Flutter's package graph, including `about.dart` and `app_bar.dart`.
 
 The unchanged 17-file Bookstore application graph reaches unsupported runtime type tests in `lib/src/auth.dart:31`, superclass member access in `lib/src/screens/books.dart:29`, and field assignment in `books.dart:38` on the same worktree.
 

@@ -165,3 +165,38 @@ void main() {
         "paint\npad\npad+paint\nempty\nleft\nright\nselected\n",
     );
 }
+
+/// [FLAVOR-DART-LIST-CONDITIONALS]
+#[test]
+fn dart_conditional_list_elements_evaluate_only_the_selected_branches() {
+    assert_flavored_output(
+        "dart_conditional_list_elements",
+        "dart",
+        r"
+bool test(String label, bool state) {
+  print(label);
+  return state;
+}
+String item(String label) {
+  print(label);
+  return label;
+}
+List<String>? absent() {
+  print('nullable spread');
+  return null;
+}
+List<String> collect(bool many) => <String>[
+  item('first'),
+  if (test('outer', many)) ...<String>[item('alpha'), item('beta')]
+  else if (test('inner', true)) item('other'),
+  if (test('skip', false)) item('unreachable'),
+  if (test('empty', true)) ...?absent(),
+  item('last'),
+];
+void main() {
+  for (final String value in collect(true)) print('out $value');
+  for (final String value in collect(false)) print('out $value');
+}",
+        "first\nouter\nalpha\nbeta\nskip\nempty\nnullable spread\nlast\nout first\nout alpha\nout beta\nout last\nfirst\nouter\ninner\nother\nskip\nempty\nnullable spread\nlast\nout first\nout other\nout last\n",
+    );
+}

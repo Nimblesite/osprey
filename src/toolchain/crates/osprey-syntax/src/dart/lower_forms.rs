@@ -76,17 +76,9 @@ impl Lowerer<'_> {
         let mut parts = Vec::new();
         let mut pending = Vec::new();
         for item in items {
-            if let DartExpr::Spread {
-                value, null_aware, ..
-            } = item
-            {
+            if let Some(part) = self.lower_list_part(item, pos) {
                 flush_list_part(&mut parts, &mut pending, pos);
-                let value = self.lower_expr(value);
-                parts.push(if *null_aware {
-                    crate::desugar::result_default(value, Expr::List(Vec::new(), Some(pos)))
-                } else {
-                    value
-                });
+                parts.push(part);
             } else {
                 pending.push(self.lower_expr(item));
             }
@@ -96,6 +88,42 @@ impl Lowerer<'_> {
             .into_iter()
             .reduce(concat_list_parts)
             .unwrap_or_else(|| Expr::List(Vec::new(), Some(pos)))
+    }
+
+    fn lower_list_part(&mut self, item: &DartExpr, pos: Position) -> Option<Expr> {
+        match item {
+            DartExpr::Spread {
+                value, null_aware, ..
+            } => {
+                let value = self.lower_expr(value);
+                Some(if *null_aware {
+                    crate::desugar::result_default(value, Expr::List(Vec::new(), Some(pos)))
+                } else {
+                    value
+                })
+            }
+            DartExpr::CollectionIf {
+                condition,
+                then_item,
+                else_item,
+                ..
+            } => {
+                let condition = self.lower_expr(condition);
+                let yes = self.lower_list_branch(Some(then_item), pos);
+                let no = self.lower_list_branch(else_item.as_deref(), pos);
+                Some(crate::desugar::bool_match(condition, yes, no))
+            }
+            _ => None,
+        }
+    }
+
+    fn lower_list_branch(&mut self, item: Option<&DartExpr>, pos: Position) -> Expr {
+        match item {
+            Some(item) => self
+                .lower_list_part(item, pos)
+                .unwrap_or_else(|| Expr::List(vec![self.lower_expr(item)], Some(pos))),
+            None => Expr::List(Vec::new(), Some(pos)),
+        }
     }
 
     /// Run read and call steps on a captured receiver in expression position.

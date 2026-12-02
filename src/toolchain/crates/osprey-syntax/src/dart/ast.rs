@@ -298,6 +298,12 @@ pub(super) enum DartExpr {
         null_aware: bool,
         pos: Position,
     },
+    CollectionIf {
+        condition: Box<DartExpr>,
+        then_item: Box<DartExpr>,
+        else_item: Option<Box<DartExpr>>,
+        pos: Position,
+    },
     Map(Vec<(DartExpr, DartExpr)>),
     Unary {
         op: String,
