@@ -778,7 +778,16 @@ impl Lowerer<'_> {
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
         if inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
-            return self.unlowered_stmt("block statements that declare variables", pos);
+            if inner_block_escapes(inner, &self.bindings) {
+                return self.unlowered_stmt("block statements that declare variables", pos);
+            }
+            let scoped = self.lower_block(inner, pos);
+            out_stmts.push(Stmt::Expr {
+                value: scoped,
+                doc: None,
+                position: Some(pos),
+            });
+            return None;
         }
         let joined = [inner, rest].concat();
         Some(self.lower_stmts_into(&joined, std::mem::take(out_stmts), pos))
@@ -792,6 +801,48 @@ impl Lowerer<'_> {
         });
         super::lower_expr::unit_expr()
     }
+}
+
+fn inner_block_escapes(
+    stmts: &[DartStmt],
+    outer: &std::collections::BTreeMap<String, Option<DartType>>,
+) -> bool {
+    let mut local_shadow = std::collections::BTreeSet::new();
+    for stmt in stmts {
+        match stmt {
+            DartStmt::Vars(vars) => {
+                for v in vars {
+                    let _ = local_shadow.insert(v.name.as_str());
+                }
+            }
+            DartStmt::Assign { name, .. }
+                if !local_shadow.contains(name.as_str()) && outer.contains_key(name) =>
+            {
+                return true;
+            }
+            DartStmt::Return(..) | DartStmt::Break(_) | DartStmt::Continue(_) => return true,
+            DartStmt::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                if inner_block_escapes(then_branch, outer)
+                    || else_branch
+                        .as_deref()
+                        .is_some_and(|e| inner_block_escapes(e, outer))
+                {
+                    return true;
+                }
+            }
+            DartStmt::Block(inner, _) => {
+                if inner_block_escapes(inner, outer) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 #[derive(Clone, Copy)]

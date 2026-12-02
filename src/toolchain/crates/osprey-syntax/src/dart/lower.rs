@@ -947,6 +947,7 @@ fn map_primitive(name: &str) -> &str {
         "String" => "string",
         "bool" => "bool",
         "void" => "Unit",
+        "Set" => "List",
         "Object" | "dynamic" => "any",
         other => other,
     }

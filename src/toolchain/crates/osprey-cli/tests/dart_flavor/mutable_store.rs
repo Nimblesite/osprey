@@ -243,3 +243,44 @@ void main() {
     }
     Ok(())
 }
+
+/// [FLAVOR-DART-CST]
+#[test]
+fn dart_set_literals_and_scoped_var_blocks_gc_and_arc() -> Result<(), Box<dyn std::error::Error>> {
+    let root =
+        std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
+    std::fs::create_dir_all(&root)?;
+    std::fs::write(
+        root.join("osprey.toml"),
+        r#"[project]
+name = "dart_set_blocks"
+entry = "main.dart"
+source_roots = ["."]
+dart_sources = ["main.dart"]
+"#,
+    )?;
+    std::fs::write(
+        root.join("main.dart"),
+        r#"
+Set<String> passSet(Set<String> items) => items;
+
+void main() {
+  final typed = <String>{'a', 'b'};
+  final Set<String> echoed = passSet(typed);
+  final untyped = {10, 20, 30};
+  final x = 1;
+  {
+    final x = 99;
+    print('inner=$x');
+  }
+  print('${typed.length}|${untyped.length}|${listLength(echoed)}|outer=$x');
+}
+"#,
+    )?;
+    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
+    std::fs::remove_dir_all(root)?;
+    for (memory, run) in runs {
+        assert_run(&run?, "inner=99\n2|3|2|outer=1\n", memory, memory);
+    }
+    Ok(())
+}

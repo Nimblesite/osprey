@@ -110,11 +110,13 @@ impl Parser {
             }
             (TokenKind::LBrace, 2) => Some(self.parse_map_literal()),
             (TokenKind::LBrace, 1) => {
-                let _ = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
-                Some(DartExpr::Unlowered {
-                    construct: "set literals",
+                let ty = DartType::Named {
+                    name: "List".into(),
+                    args,
                     pos,
-                })
+                };
+                let items = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
+                Some(DartExpr::List(items, pos, Some(ty)))
             }
             _ => {
                 self.idx = saved;
@@ -226,22 +228,43 @@ impl Parser {
         }
     }
 
-    /// `{k: v, …}`: a map literal. Its `if`, `for`, spread and null-aware
-    /// entries, and a `{a, b}` set, parse in full; lowering supports plain
-    /// entries only.
+    /// `{k: v, …}` or untyped `{a, b, …}` set literal.
     pub(super) fn parse_map_literal(&mut self) -> DartExpr {
         let pos = self.pos();
         self.expect(&TokenKind::LBrace, "`{`");
+        if self.eat(&TokenKind::RBrace) {
+            return DartExpr::Map(Vec::new());
+        }
+        let saved = self.idx;
+        let saved_errs = self.errors.len();
         let mut entries = Vec::new();
         let mut unsupported = None;
+        let mut is_set = false;
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             match self.parse_map_element() {
                 Ok(entry) => entries.push(entry),
+                Err("set literals") if entries.is_empty() && unsupported.is_none() => {
+                    is_set = true;
+                    break;
+                }
                 Err(construct) => unsupported = unsupported.or(Some(construct)),
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
+        }
+        if is_set {
+            self.idx = saved;
+            self.errors.truncate(saved_errs);
+            let mut items = Vec::new();
+            while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
+                items.push(self.parse_element());
+                if !self.eat(&TokenKind::Comma) {
+                    break;
+                }
+            }
+            self.expect(&TokenKind::RBrace, "`}`");
+            return DartExpr::List(items, pos, None);
         }
         self.expect(&TokenKind::RBrace, "`}`");
         match unsupported {
