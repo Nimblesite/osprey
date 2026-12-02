@@ -1,0 +1,64 @@
+
+// Checked scalar arms over an erased value [TYPE-ANY-SCALAR-ARMS].
+//
+// A literal arm and a scalar type-annotated arm over `any` test the box's
+// descriptor before they read its payload, so they select exactly the values
+// that carry that scalar and decline every other shape. A heap payload (a
+// runtime-built string) is read back only after its descriptor proves it is a
+// string, and the binder borrows the box's storage.
+
+type Tagged = { kind: string, size: int }
+
+fn forward(x) -> any = x
+
+fn scalarName(v: any) = match v {
+    0          => "zero"
+    "ab"       => "the ab string"
+    true       => "yes"
+    n: int     => "int ${n + 1}"
+    s: string  => "string ${s} of ${length(s)}"
+    b: bool    => "bool ${b}"
+    f: float   => "float ${f * 2.0}"
+    { kind, .. } => "row"
+    _          => "other"
+}
+
+/// A row field bound from an erased record is itself `any`; its own checked
+/// match recovers the scalar inside, which is how a nominal tag is read.
+fn kindLabel(v: any) = match v {
+    { kind, .. } => match kind {
+        "box" => "a box"
+        k: string => "kind ${k}"
+        _ => "untyped kind"
+    }
+    _ => "no kind"
+}
+
+/// [PATTERN-OR] Each checked alternative tests the descriptor on its own path.
+fn smallOrText(v: any) = match v {
+    0 | 1 => "small"
+    s: string | s: string => "text ${s}"
+    _ => "other"
+}
+
+fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
+    scalarName(0) == "zero",
+    scalarName(41) == "int 42",
+    scalarName(forward("a" + "b")) == "the ab string",
+    scalarName("dyn" + "amic") == "string dynamic of 7",
+    scalarName(true) == "yes",
+    scalarName(1 > 2) == "bool false",
+    scalarName(1.25) == "float 2.5",
+    scalarName(Tagged { kind: "box", size: 1 }) == "row",
+    scalarName(listAppend(List(), 1)) == "other",
+    kindLabel(Tagged { kind: "box", size: 2 }) == "a box",
+    kindLabel(Tagged { kind: "cr" + "ate", size: 3 }) == "kind crate",
+    kindLabel("box") == "no kind",
+    kindLabel(7) == "no kind",
+    smallOrText(1) == "small",
+    smallOrText(9) == "other",
+    smallOrText("x" + "y") == "text xy",
+    smallOrText(true) == "other"
+])
+
+test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))

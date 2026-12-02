@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod alternatives;
 mod constructors;
+mod erased_scalar;
 mod exhaustive;
 mod joins;
 mod structural;
@@ -144,13 +145,12 @@ impl Checker {
         }
     }
 
-    /// Every pattern that READS a value's shape without a runtime row test — a
-    /// literal compare, a variant tag, a list length, a type-annotated binding
-    /// that simply renames the static type — is an unchecked read over an
-    /// erased `any`: the same recovery [TYPE-ANY] rejects at annotations,
-    /// respelled as a pattern (`s: string => length(s)` compiled and read the
-    /// word with no test at all). Only a structural arm carries a row test, so
-    /// everything else is rejected toward one. `Success`/`Error` stay legal:
+    /// Every pattern that READS a value's shape without a runtime test — a
+    /// variant tag, a list length, a type-annotated binding of a non-scalar
+    /// type — is an unchecked read over an erased `any`: the same recovery
+    /// [TYPE-ANY] rejects at annotations, respelled as a pattern. A structural
+    /// arm carries a row test, and a literal or scalar-annotated arm a
+    /// descriptor test ([TYPE-ANY-SCALAR-ARMS]); everything else is rejected. `Success`/`Error` stay legal:
     /// auto-wrap binds the erased value whole and reads nothing through it.
     fn reject_reading_erased(
         &mut self,
@@ -160,6 +160,12 @@ impl Checker {
     ) -> bool {
         if !self.ctx.expose(disc).is_named(names::ANY) {
             return false;
+        }
+        if let Some(scalar) = erased_scalar::checked_scalar(pattern) {
+            if let Pattern::TypeAnnotated { name, .. } = pattern {
+                local.insert(name.clone(), Scheme::mono(scalar));
+            }
+            return true;
         }
         let offending = match pattern {
             Pattern::Literal(_) => "a literal pattern",

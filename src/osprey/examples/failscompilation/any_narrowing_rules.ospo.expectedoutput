@@ -1,6 +1,5 @@
-a literal pattern cannot read an erased `any`: match its structure instead
-a type-annotated binding cannot read an erased `any`: match its structure instead
 a variant pattern cannot read an erased `any`: match its structure instead
+a type-annotated binding cannot read an erased `any`: match its structure instead
 a match over `any` is never exhaustive: add a catch-all arm
 unreachable match arm: an earlier `{ x, .. }` arm already covers this row
 structural pattern names `x` more than once; each field may be bound at most once
@@ -10,7 +9,6 @@ cannot apply unary `!` to an erased `any`: match its structure instead
 cannot index an erased `any`: match its structure instead
 cannot access field `name` on an erased `any`: match its structure instead
 a match over `any` is never exhaustive: add a catch-all arm
-75:0: let `viaAnon`: cannot erase an anonymous record into `any`: declare its row as a named type first
-a type-annotated binding cannot read an erased `any`: match its structure instead
-a type-annotated binding cannot read an erased `any`: match its structure instead
+74:0: let `viaAnon`: cannot erase an anonymous record into `any`: declare its row as a named type first
+81:3: type mismatch: cannot unify string with int
 a match over `any` is never exhaustive: add a catch-all arm

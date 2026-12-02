@@ -1041,8 +1041,32 @@ exhaustive — it requires a catch-all
 ([TYPE-MATCH-EXHAUSTIVE](0007-PatternMatching.md#exhaustiveness-and-unreachable-arms-type-match-exhaustive)).
 
 Erasing an `int`, `float` or `bool` keeps a scalar row: those values carry no
-fields, so every field-naming arm declines and only a binding or `_` arm selects
-them.
+fields, so every field-naming arm declines.
+
+**[TYPE-ANY-SCALAR-ARMS]** A literal arm (`0`, `1.5`, `"ab"`, `true`) or an arm
+annotated with a scalar type (`n: int`, `f: float`, `s: string`, `b: bool`)
+over `any` is a checked arm. It tests the box's descriptor first and reads
+the payload only when the descriptor names that scalar. Then the literal is
+compared, or the binder takes the scalar's type. Every other shape declines
+the arm, so it reads nothing it has not proved:
+
+```osprey
+fn label(v: any) = match v {
+    0          => "zero"
+    n: int     => "int ${n + 1}"
+    s: string  => "string of ${length(s)}"
+    { kind, .. } => match kind {
+        "box" => "a box"
+        _     => "other kind"
+    }
+    _          => "other"
+}
+```
+
+A row field bound from an erased record is itself `any`, so its own checked
+match reads a tag stored in it. An annotation naming any other type (a
+record, a union, a list) is still an unchecked read and is rejected. A match
+over `any` still requires its catch-all.
 
 A handle's element is never erased. `Fiber<T>` and `Channel<T>` hand `T` back
 through `await` and `recv` as an unboxed word, so a handle with a concrete
@@ -1057,8 +1081,10 @@ parameter to inference, or write its element type
 > memory backend and both flavors. The one-way rule holds at annotations
 > (`cannot recover … from an erased `any``), and every other read of the raw
 > word is rejected too: operators (`erased() == x`, `x + 1`), field access,
-> indexing, and the pattern forms that carry no row test — literal, list,
-> variant and type-annotated arms. Structural narrowing selects among the
+> indexing, and the pattern forms that carry no runtime test — list and
+> variant arms, and type-annotated arms naming a non-scalar type. Literal and
+> scalar-annotated arms compare the box's descriptor pointer with that
+> scalar's descriptor before reading the payload ([TYPE-ANY-SCALAR-ARMS]). Structural narrowing selects among the
 > DECLARED record rows by descriptor identity, so an erased record made by any
 > constructor with the same field names matches the same arm; a field bound
 > from a narrowing is itself `any` until matched further. `print`/`toString`

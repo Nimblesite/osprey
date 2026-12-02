@@ -189,16 +189,16 @@ fn tuple_patterns_bind_positional_record_slots() {
 
 #[test]
 fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
-    // Each of these arms reads the erased word with no runtime test — the
-    // annotation-pattern spelling compiled before this rule and read a
-    // heap address exactly as finding B did ([TYPE-ANY]).
+    // Each of these arms reads the erased word with no runtime test — a
+    // non-scalar annotation renames a heap address exactly as finding B did
+    // ([TYPE-ANY]). Literal and scalar-annotated arms test the descriptor
+    // instead, so they are accepted ([TYPE-ANY-SCALAR-ARMS]).
     for (arm, kind) in [
-        ("0 => 1", "a literal pattern"),
-        ("s: string => 2", "a type-annotated binding"),
+        ("c: Color => 2", "a type-annotated binding"),
         ("[a, b] => 3", "a list pattern"),
     ] {
         let errs = check(&format!(
-            "fn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
+            "type Color = Red | Green\nfn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
         ));
         assert!(
             errs.iter()
@@ -214,4 +214,10 @@ fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
          }\n",
         "a variant pattern cannot read an erased `any`",
     );
+    ok("fn f(v: any) -> int = match v {\n\
+          0 => 1\n\
+          n: int => n\n\
+          s: string => length(s)\n\
+          _ => 0\n\
+        }\n");
 }
