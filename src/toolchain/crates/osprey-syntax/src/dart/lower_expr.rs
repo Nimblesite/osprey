@@ -79,6 +79,7 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let joinable = match stmt {
             DartStmt::Loop(lp) => Some(lp.pos),
+            DartStmt::Try(t) => Some(t.pos),
             DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } if !is_last => Some(*pos),
             _ => None,
         };
@@ -91,6 +92,11 @@ impl Lowerer<'_> {
         }
         match stmt {
             DartStmt::Loop(lp) => Some(self.unlowered("a loop", lp.pos)),
+            DartStmt::Try(t) => Some(self.unlowered("a `try` statement", t.pos)),
+            DartStmt::Rethrow(pos) => {
+                let value = self.lower_rethrow(*pos);
+                Some(value)
+            }
             DartStmt::Break(pos) | DartStmt::Continue(pos) => {
                 self.unlowered_stmt("`break` or `continue` inside `for`-`in`", *pos)
             }
@@ -469,7 +475,17 @@ impl Lowerer<'_> {
                 || self.static_modules.contains(name)
                 || is_upper(name)
             {
-                return Expr::Identifier(enum_variant_name(name, field));
+                let ident = enum_variant_name(name, field);
+                let is_getter = self.local_top_getters.contains(&ident)
+                    || self.project.is_some_and(|p| p.top_getters.contains(&ident));
+                if is_getter {
+                    return Expr::Call {
+                        function: Box::new(Expr::Identifier(ident)),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    };
+                }
+                return Expr::Identifier(ident);
             }
         }
         if self.project.is_some_and(|p| p.getters.contains(field)) {
@@ -907,7 +923,11 @@ fn expression_statement(
     if is_last {
         return Some(finish_block(std::mem::take(statements), Some(value), pos));
     }
-    statements.push(Stmt::Expr {
+    // Dart discards an expression statement's value, whatever its type.
+    statements.push(Stmt::Let {
+        name: "_".to_owned(),
+        mutable: false,
+        ty: None,
         value,
         doc: None,
         position: Some(pos),

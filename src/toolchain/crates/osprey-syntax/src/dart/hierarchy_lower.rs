@@ -291,17 +291,7 @@ impl Lowerer<'_> {
 
     fn lower_class_static_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {
         for field in class.fields.iter().filter(|f| f.is_static) {
-            if let Some(init) = &field.init {
-                let value = self.lower_expr(init);
-                out.push(Stmt::Let {
-                    name: format!("{}_{}", class.name, field.name),
-                    mutable: false,
-                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
-                    value,
-                    doc: None,
-                    position: Some(field.pos),
-                });
-            }
+            self.lower_static_field(&class.name, field, out);
         }
         for method in class.methods.iter().filter(|m| m.is_static) {
             if let Some(mut stmt) = self.lower_function(method, None) {

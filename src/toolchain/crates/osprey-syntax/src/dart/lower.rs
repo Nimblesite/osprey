@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct LowerOutput {
     pub(super) program: Program,
     pub(super) errors: Vec<SyntaxError>,
+    /// Whether the file throws or catches through the shared throw effect.
+    pub(super) throws: bool,
 }
 
 pub(super) fn lower_with_index<'a>(
@@ -30,6 +32,7 @@ pub(super) fn lower_with_index<'a>(
     LowerOutput {
         program,
         errors: lowerer.errors,
+        throws: lowerer.raises_null_check,
     }
 }
 
@@ -65,6 +68,9 @@ pub(super) struct Lowerer<'a> {
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
+    /// Exception binders of the enclosing `catch` clauses, innermost last,
+    /// for `rethrow` ([FLAVOR-DART-THROW]).
+    pub(super) catching: Vec<String>,
     /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
@@ -99,6 +105,7 @@ impl<'a> Lowerer<'a> {
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
             hoisted: Vec::new(),
+            catching: Vec::new(),
             lifts_nullable: false,
             returns_nullable: false,
             raises_null_check: false,
@@ -203,8 +210,8 @@ impl<'a> Lowerer<'a> {
                 .collect();
             let _ = statements.splice(0..0, extra_imports);
         }
-        if self.raises_null_check {
-            super::nullable::install_null_check(&mut statements, self.library);
+        if self.raises_null_check && self.library.is_none() {
+            super::nullable::wrap_dart_main(&mut statements);
         }
         super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
@@ -286,6 +293,13 @@ impl<'a> Lowerer<'a> {
                 }
                 if is_static_only_class(class) {
                     let _ = self.static_modules.insert(class.name.clone());
+                }
+                for field in class.fields.iter().filter(|f| f.is_static) {
+                    if field.init.as_ref().is_some_and(|init| !is_const_dart_expr(init)) {
+                        let _ = self
+                            .local_top_getters
+                            .insert(format!("{}_{}", class.name, field.name));
+                    }
                 }
                 self.register_ctor(class);
             }
@@ -661,19 +675,9 @@ impl<'a> Lowerer<'a> {
                 position: Some(ctor.pos),
             });
         }
-        // Static fields become `ClassName_field` bindings.
+        // Static fields become `ClassName_field` bindings (or 0-arg functions when non-const).
         for field in class.fields.iter().filter(|f| f.is_static) {
-            if let Some(init) = &field.init {
-                let value = self.lower_expr(init);
-                out.push(Stmt::Let {
-                    name: format!("{}_{}", class.name, field.name),
-                    mutable: false,
-                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
-                    value,
-                    doc: None,
-                    position: Some(field.pos),
-                });
-            }
+            self.lower_static_field(&class.name, field, out);
         }
         let field_names: BTreeSet<String> = class
             .fields
@@ -758,6 +762,43 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    pub(super) fn lower_static_field(
+        &mut self,
+        class_name: &str,
+        field: &super::ast::DartField,
+        out: &mut Vec<Stmt>,
+    ) {
+        let Some(init) = &field.init else {
+            return;
+        };
+        let value = self.lower_expr(init);
+        let name = format!("{class_name}_{}", field.name);
+        let ty = field.ty.as_ref().map(|t| self.lower_type(t));
+        if is_const_dart_expr(init) {
+            out.push(Stmt::Let {
+                name,
+                mutable: false,
+                ty,
+                value,
+                doc: None,
+                position: Some(field.pos),
+            });
+        } else {
+            out.push(Stmt::Function {
+                name,
+                type_params: Vec::new(),
+                parameters: Vec::new(),
+                return_type: ty,
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body: value,
+                doc: None,
+                position: Some(field.pos),
+            });
+        }
+    }
+
     fn lower_top_var(&mut self, var: &DartVar) -> Stmt {
         let value = var
             .init
@@ -810,13 +851,38 @@ impl<'a> Lowerer<'a> {
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
-        let _ = self;
-        dart_type_string(ty)
+        dart_type_string(&self.sealed_widened(ty))
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
-        let _ = self;
-        dart_lower_type(ty)
+        dart_lower_type(&self.sealed_widened(ty))
+    }
+
+    /// A sealed class's subclass names a variant, not a type: values of it
+    /// are values of the sealed union ([FLAVOR-DART-SEALED]).
+    fn sealed_widened(&self, ty: &DartType) -> DartType {
+        eprintln!("DBG widen {:?} parents={}", dart_type_string(ty), self.project.map_or(0, |p| p.sealed_parents.len()));
+        let Some(project) = self.project else {
+            return ty.clone();
+        };
+        match ty {
+            DartType::Named { name, args, pos } => DartType::Named {
+                name: project
+                    .sealed_parents
+                    .get(name)
+                    .filter(|_| args.is_empty())
+                    .unwrap_or(name)
+                    .clone(),
+                args: args.iter().map(|arg| self.sealed_widened(arg)).collect(),
+                pos: *pos,
+            },
+            DartType::Function { params, ret, pos } => DartType::Function {
+                params: params.iter().map(|p| self.sealed_widened(p)).collect(),
+                ret: Box::new(self.sealed_widened(ret)),
+                pos: *pos,
+            },
+            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.sealed_widened(inner))),
+        }
     }
 }
 
@@ -986,7 +1052,7 @@ pub(super) fn is_const_top_var(var: &DartVar) -> bool {
     var.init.as_ref().is_none_or(is_const_dart_expr)
 }
 
-fn is_const_dart_expr(expr: &DartExpr) -> bool {
+pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
     match expr {
         DartExpr::Int(_)
         | DartExpr::Float(_)

@@ -48,6 +48,9 @@ pub(super) struct ProjectIndex {
     pub(super) library_packages: BTreeSet<String>,
     /// Same-file sealed subclass variants -> their non-static field names (for `final Container c = ...`).
     pub(super) sealed_variants: BTreeMap<String, Vec<String>>,
+    /// Each direct subclass of a same-file `sealed` class, to that class
+    /// ([FLAVOR-DART-SEALED]).
+    pub(super) sealed_parents: BTreeMap<String, String>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
@@ -151,6 +154,19 @@ impl ProjectIndex {
                     DartDecl::Var(var) => {
                         if let Some(ty) = top_var_inferred_type(var) {
                             let _ = self.top_var_types.insert(var.name.clone(), ty);
+                        }
+                    }
+                    DartDecl::Class(class) => {
+                        for field in class.fields.iter().filter(|f| f.is_static) {
+                            if field
+                                .init
+                                .as_ref()
+                                .is_some_and(|init| !super::lower::is_const_dart_expr(init))
+                            {
+                                let _ = self
+                                    .top_getters
+                                    .insert(format!("{}_{}", class.name, field.name));
+                            }
                         }
                     }
                     _ => {}
@@ -265,9 +281,21 @@ impl ProjectIndex {
                     _ => None,
                 })
                 .collect();
+            let sealed: BTreeSet<String> = file
+                .decls
+                .iter()
+                .filter_map(|d| match d {
+                    DartDecl::Class(c) if c.is_sealed => Some(c.name.clone()),
+                    _ => None,
+                })
+                .collect();
             for decl in &file.decls {
                 if let DartDecl::Class(sub) = decl {
-                    if superclass_name(sub).is_some_and(|b| bases.contains(&b)) {
+                    let base = superclass_name(sub);
+                    if let Some(sealed) = base.as_ref().filter(|b| sealed.contains(*b)) {
+                        let _ = self.sealed_parents.insert(sub.name.clone(), sealed.clone());
+                    }
+                    if base.is_some_and(|b| bases.contains(&b)) {
                         let fields: Vec<String> = sub
                             .fields
                             .iter()
