@@ -638,7 +638,14 @@ impl<'a> Lowerer<'a> {
             } else {
                 let old_types = self.install_field_types(&class.fields);
                 let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
-                if let Some(stmt) = self.lower_function(method, Some(&class.name)) {
+                if let Some(mut stmt) = self.lower_function(method, Some(&class.name)) {
+                    if let Stmt::Function { name, .. } = &mut stmt {
+                        if let Some(scoped) =
+                            super::operators::scoped_index_operator(&class.name, name)
+                        {
+                            *name = scoped;
+                        }
+                    }
                     out.push(stmt);
                 }
                 self.current_fields = prev;

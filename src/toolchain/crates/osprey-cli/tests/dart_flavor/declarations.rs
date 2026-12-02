@@ -70,3 +70,56 @@ void main() {
         "{stderr}"
     );
 }
+
+/// [FLAVOR-DART-INDEX-OPERATORS]
+#[test]
+fn dart_declared_index_operators_dispatch_in_source_order() {
+    assert_flavored_output(
+        "dart_declared_index_operators",
+        "dart",
+        r"
+class Port {
+  final String name;
+  Port(this.name);
+  int operator [](int index) {
+    print('$name read $index');
+    return index;
+  }
+  void operator []=(int index, int value) {
+    print('$name write $index=$value');
+  }
+}
+class Mirror {
+  final int value;
+  Mirror(this.value);
+  int operator [](int index) {
+    print('mirror read $index');
+    return value;
+  }
+}
+int trace(String name, int value) {
+  print(name);
+  return value;
+}
+Port receiver(Port port) {
+  print('receiver');
+  return port;
+}
+void forward(Port port) {
+  port[trace('statement index', 1)] = trace('statement value', 9);
+  print(port[2]);
+}
+void main() {
+  final Port port = Port('port');
+  final Port alias = receiver(port)
+    ..[trace('cascade index', 0)] = trace('cascade value', 7)
+    ..[3];
+  forward(alias);
+  print(Port('temporary')[4]);
+  final created = Port('inferred')..[5] = 11;
+  print(created[6]);
+  print(Mirror(12)[7]);
+}",
+        "receiver\ncascade index\ncascade value\nport write 0=7\nport read 3\nstatement index\nstatement value\nport write 1=9\nport read 2\n2\ntemporary read 4\n4\ninferred write 5=11\ninferred read 6\n6\nmirror read 7\n12\n",
+    );
+}

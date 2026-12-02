@@ -14,6 +14,9 @@ const CAST_BINDER: &str = "__cast";
 
 impl Lowerer<'_> {
     pub(super) fn lower_index(&mut self, target: &DartExpr, index: &DartExpr, pos: Position) -> Expr {
+        if let Some(call) = self.lower_index_operator(target, index, None) {
+            return call;
+        }
         let item_type = self.list_element_type(target).map(|ty| self.lower_type(ty));
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
@@ -107,7 +110,7 @@ impl Lowerer<'_> {
                 return self.unlowered(unsupported, *section_pos);
             }
         }
-        let ty = self.declared_expression_type(receiver).cloned();
+        let ty = self.expression_type_hint(receiver);
         let mut statements = vec![Stmt::Let {
             name: CASCADE_BINDER.to_owned(),
             mutable: false,
@@ -139,10 +142,7 @@ impl Lowerer<'_> {
         let (receiver, steps) = cascade_steps(init);
         let value = self.lower_typed_value(receiver, var.ty.as_ref());
         let (value, ty) = self.narrow_sealed_var(var.ty.as_ref(), value);
-        let receiver_type = var
-            .ty
-            .clone()
-            .or_else(|| self.declared_expression_type(receiver).cloned());
+        let receiver_type = var.ty.clone().or_else(|| self.expression_type_hint(receiver));
         let _ = self.bindings.insert(var.name.clone(), receiver_type);
         out.push(Stmt::Let {
             name: var.name.clone(),
@@ -180,7 +180,7 @@ impl Lowerer<'_> {
         } = section
         {
             let value = self
-                .lower_declared_setter(target, op.as_deref(), value)
+                .lower_simple_assignment(target, op.as_deref(), value)
                 .unwrap_or_else(|| {
                     self.unlowered(cascade_assignment_diagnostic(target, op.as_deref(), false), pos)
                 });
@@ -272,7 +272,7 @@ impl Lowerer<'_> {
         pos: Position,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        if let Some(call) = self.lower_declared_setter(target, op, value) {
+        if let Some(call) = self.lower_simple_assignment(target, op, value) {
             out_stmts.push(Stmt::Expr {
                 value: call,
                 doc: None,
@@ -285,12 +285,17 @@ impl Lowerer<'_> {
         self.unlowered_stmt(&construct, pos)
     }
 
-    fn lower_declared_setter(
+    fn lower_simple_assignment(
         &mut self,
         target: &DartExpr,
         op: Option<&str>,
         value: &DartExpr,
     ) -> Option<Expr> {
+        if op.is_none() {
+            if let DartExpr::Index { target, index, .. } = target {
+                return self.lower_index_operator(target, index, Some(value));
+            }
+        }
         let (
             DartExpr::Field {
                 target: receiver,

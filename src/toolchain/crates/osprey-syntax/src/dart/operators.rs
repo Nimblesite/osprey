@@ -7,6 +7,9 @@ use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Expr;
 
+const INDEX_GET: &str = "__dart.indexGet";
+const INDEX_SET: &str = "__dart.indexSet";
+
 /// The overridable operators as the token after `operator` and the name of
 /// the method they become.
 const OPERATORS: &[(TokenKind, &str)] = &[
@@ -58,11 +61,64 @@ impl Parser {
             token => (2, OPERATORS.iter().find(|(k, _)| k == token)?.1),
         };
         self.idx += width;
-        Some(format!("operator {operator}"))
+        Some(match operator {
+            "[]" => INDEX_GET.to_owned(),
+            "[]=" => INDEX_SET.to_owned(),
+            _ => format!("operator {operator}"),
+        })
     }
 }
 
 impl Lowerer<'_> {
+    pub(super) fn lower_index_operator(
+        &mut self,
+        receiver: &DartExpr,
+        index: &DartExpr,
+        value: Option<&DartExpr>,
+    ) -> Option<Expr> {
+        let operator = if value.is_some() {
+            INDEX_SET
+        } else {
+            INDEX_GET
+        };
+        let method = self.index_operator_name(receiver, operator)?;
+        let target = Box::new(self.lower_expr(receiver));
+        let arguments = std::iter::once(index)
+            .chain(value)
+            .map(|operand| self.lower_expr(operand))
+            .collect();
+        Some(Expr::MethodCall {
+            target,
+            method,
+            arguments,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    fn index_operator_name(&self, receiver: &DartExpr, method: &str) -> Option<String> {
+        let project = self.project?;
+        let declared = self.expression_type_hint(receiver);
+        let class = match &declared {
+            Some(DartType::Named { name, .. }) => Some(name.as_str()),
+            None if matches!(receiver, DartExpr::Field { .. }) => receiver_class(project, receiver),
+            Some(_) | None => None,
+        }?;
+        let (owner, _) = project
+            .instantiated_ancestors(class)
+            .into_iter()
+            .rev()
+            .find(|(owner, _)| {
+                owner
+                    .methods
+                    .iter()
+                    .any(|candidate| !candidate.is_static && candidate.name == method)
+            })?;
+        if project.vtable_bases.contains_key(class) || project.vtable_root_of(class).is_some() {
+            return Some(method.to_owned());
+        }
+        scoped_index_operator(&owner.name, method)
+    }
+
     pub(super) fn lower_ordering_operator(
         &mut self,
         operator: &str,
@@ -86,6 +142,10 @@ impl Lowerer<'_> {
             named_arguments: Vec::new(),
         })
     }
+}
+
+pub(super) fn scoped_index_operator(class: &str, method: &str) -> Option<String> {
+    matches!(method, INDEX_GET | INDEX_SET).then(|| format!("{class}_{method}"))
 }
 
 fn receiver_class<'a>(project: &'a ProjectIndex, expr: &'a DartExpr) -> Option<&'a str> {

@@ -76,7 +76,11 @@ A local initializer such as `final value = receiver()..property = rhs();` evalua
 
 ### Indexed cascade reads — [FLAVOR-DART-INDEX-CASCADE]
 
-A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and raises a Dart error on an invalid index. Reading a cascade section discards the selected value and preserves the original receiver. Indexed cascade writes still produce a diagnostic.
+A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and raises a Dart error on an invalid index. Reading a cascade section discards the selected value and preserves the original receiver.
+
+### Declared index operators — [FLAVOR-DART-INDEX-OPERATORS]
+
+A receiver whose class declares or inherits `operator []` or `operator []=` can invoke it through an index read or a statement-level assignment. The frontend resolves the receiver from declared types or supported constructor calls. Standalone class methods have class-qualified symbols. Vtable methods dispatch through the receiver, including through a variable declared as the base type. Assignments in local cascade initializers use the same setter and evaluate the receiver, index and value once in source order. Built-in shared storage writes, compound index assignments, and indexed writes in other cascade expression positions remain open.
 
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 

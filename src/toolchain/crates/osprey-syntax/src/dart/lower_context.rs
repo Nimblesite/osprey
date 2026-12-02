@@ -68,6 +68,39 @@ impl Lowerer<'_> {
         (name == "List").then_some(args.first()).flatten()
     }
 
+    pub(super) fn expression_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
+        self.declared_expression_type(expression)
+            .cloned()
+            .or_else(|| self.constructor_type(expression))
+    }
+
+    fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
+        let DartExpr::Call {
+            callee,
+            type_args,
+            pos,
+            ..
+        } = expression
+        else {
+            return None;
+        };
+        let (owner, member) = constructor_target(callee)?;
+        if self.bindings.contains_key(owner) {
+            return None;
+        }
+        let (_, class) = self.project?.classes.get(owner)?;
+        let declared = member.is_none()
+            || class
+                .constructors
+                .iter()
+                .any(|ctor| ctor.named.as_deref() == member);
+        (declared && class.type_params.len() == type_args.len()).then(|| DartType::Named {
+            name: owner.to_owned(),
+            args: type_args.clone(),
+            pos: *pos,
+        })
+    }
+
     pub(super) fn enum_has_member(&self, class: &str, member: &str) -> bool {
         self.project
             .and_then(|index| index.enum_members.get(class))
@@ -86,5 +119,18 @@ impl Lowerer<'_> {
             }
         }
         self.lower_expr(value)
+    }
+}
+
+fn constructor_target(callee: &DartExpr) -> Option<(&str, Option<&str>)> {
+    match callee {
+        DartExpr::Ident(owner) => Some((owner, None)),
+        DartExpr::Field { target, field } => {
+            let DartExpr::Ident(owner) = target.as_ref() else {
+                return None;
+            };
+            Some((owner, Some(field)))
+        }
+        _ => None,
     }
 }
