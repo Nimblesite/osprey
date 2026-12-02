@@ -303,7 +303,7 @@ impl Lowerer<'_> {
         pos: Position,
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        if inner.iter().any(|s| matches!(s, DartStmt::Var(_))) {
+        if inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
             return self.unlowered_stmt("block statements that declare variables", pos);
         }
         let joined = [inner, rest].concat();

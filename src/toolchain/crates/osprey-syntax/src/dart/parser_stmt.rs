@@ -248,23 +248,6 @@ impl Parser {
         stmt
     }
 
-    /// `, b = e, c` after a declaration's first variable, through the `;`
-    /// when the parse is a statement; whether any followed.
-    pub(super) fn eat_more_declarators(&mut self) -> bool {
-        if self.peek() != &TokenKind::Comma {
-            return false;
-        }
-        while self.eat(&TokenKind::Comma) {
-            let _ = self.expect_ident("variable name");
-            let _ = self.eat(&TokenKind::Eq) && {
-                let _ = self.parse_expr();
-                true
-            };
-        }
-        let _ = self.eat(&TokenKind::Semi);
-        true
-    }
-
     /// `final [a, b] = e;`: a destructuring declaration, which lowering does
     /// not support yet.
     pub(super) fn parse_pattern_var_decl(&mut self) -> DartStmt {

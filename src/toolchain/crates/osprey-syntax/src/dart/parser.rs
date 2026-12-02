@@ -384,11 +384,17 @@ impl Parser {
         })
     }
 
-    pub(super) fn parse_var_decl(&mut self) -> DartVar {
+    fn parse_var_decl(&mut self) -> DartVar {
         let start = self.current().start;
         let pos = self.pos();
         self.bump();
         let ty = self.try_parse_type_before_ident();
+        let variable = self.parse_declarator(ty, pos, start);
+        self.expect(&TokenKind::Semi, "`;`");
+        variable
+    }
+
+    fn parse_declarator(&mut self, ty: Option<DartType>, pos: Position, start: usize) -> DartVar {
         let name = self.expect_ident("variable name");
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
@@ -397,7 +403,6 @@ impl Parser {
         } else {
             None
         };
-        self.expect(&TokenKind::Semi, "`;`");
         DartVar {
             name,
             ty,
@@ -405,6 +410,20 @@ impl Parser {
             pos,
             start,
         }
+    }
+
+    fn parse_local_declarators(
+        &mut self,
+        ty: Option<&DartType>,
+        pos: Position,
+        start: usize,
+    ) -> DartStmt {
+        let mut variables = vec![self.parse_declarator(ty.cloned(), pos, start)];
+        while self.eat(&TokenKind::Comma) {
+            variables.push(self.parse_declarator(ty.cloned(), self.pos(), self.current().start));
+        }
+        self.expect(&TokenKind::Semi, "`;`");
+        DartStmt::Vars(variables)
     }
 
     pub(super) fn parse_type_params(&mut self) -> Vec<String> {
@@ -553,7 +572,9 @@ impl Parser {
                 self.parse_pattern_var_decl()
             }
             TokenKind::Final | TokenKind::Const | TokenKind::Var => {
-                DartStmt::Var(self.parse_var_decl())
+                let token = self.advance();
+                let ty = self.try_parse_type_before_ident();
+                self.parse_local_declarators(ty.as_ref(), token.pos, token.start)
             }
             TokenKind::Return => self.parse_return_stmt(),
             TokenKind::If => self.parse_if_stmt(),
@@ -659,7 +680,7 @@ impl Parser {
             self.errors.truncate(saved_errs);
             return None;
         };
-        Some(DartStmt::Var(DartVar {
+        Some(DartStmt::Vars(vec![DartVar {
             name,
             ty: None,
             init: Some(DartExpr::Lambda {
@@ -669,7 +690,7 @@ impl Parser {
             }),
             pos,
             start,
-        }))
+        }]))
     }
 
     fn parse_typed_var_or_expr_stmt(&mut self) -> DartStmt {
@@ -678,38 +699,11 @@ impl Parser {
         let saved = self.idx;
         if let Some(ty) = self.try_parse_type_before_ident() {
             if self.at_identifier() {
-                if self.peek_at(1) == Some(&TokenKind::Semi) {
-                    let name = self.expect_ident("variable name");
-                    self.bump();
-                    // `T? x;` starts as `null`; a non-nullable `T x;` binds
-                    // at its first assignment, as Dart's definite assignment requires.
-                    let init = matches!(ty, DartType::Nullable(_)).then_some(DartExpr::Null);
-                    return DartStmt::Var(DartVar {
-                        name,
-                        ty: Some(ty),
-                        init,
-                        pos,
-                        start,
-                    });
-                }
-                if self.peek_at(1) == Some(&TokenKind::Eq) {
-                    let name = self.expect_ident("variable name");
-                    self.bump();
-                    let init = Some(self.parse_expr());
-                    if self.eat_more_declarators() {
-                        return DartStmt::Unlowered {
-                            construct: "several variables in one declaration",
-                            pos,
-                        };
-                    }
-                    self.expect(&TokenKind::Semi, "`;`");
-                    return DartStmt::Var(DartVar {
-                        name,
-                        ty: Some(ty),
-                        init,
-                        pos,
-                        start,
-                    });
+                if matches!(
+                    self.peek_at(1),
+                    Some(TokenKind::Semi | TokenKind::Eq | TokenKind::Comma)
+                ) {
+                    return self.parse_local_declarators(Some(&ty), pos, start);
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")

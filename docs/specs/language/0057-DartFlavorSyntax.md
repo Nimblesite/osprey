@@ -46,6 +46,10 @@ Integer `&`, `^`, `|` and unary `~` lower to Osprey's corresponding bitwise buil
 
 The Dart frontend lowers integer `<<`, `>>` and `>>>` to the existing word shifts. Adjacent angle tokens form a shift in expression position and retain their individual roles when closing nested type arguments. Shifts associate to the left and bind between addition and bitwise conjunction. The frontend evaluates each operand once, left to right, and raises a Dart error for a negative count. Counts of at least 64 use the saturated word result. Shift assignments and overloaded shifts remain open.
 
+### Local declarator lists — [FLAVOR-DART-LOCAL-DECLARATORS]
+
+A local declaration can introduce several comma-separated names, with or without an explicit type. Each declarator inherits the declared type and lowers in source order, so later initializers can read earlier values. Each nullable declarator without an initializer starts as `null`; a non-nullable declarator without one follows the existing local assignment lowering.
+
 ### List spreads — [FLAVOR-DART-LIST-SPREAD]
 
 List literals may mix ordinary elements and `...values` spreads of a `List<T>`. A `...?values` spread of a `List<T>?` contributes no elements when the value is `null`. The frontend lowers these forms to ordered list concatenation and preserves an explicit list element type.

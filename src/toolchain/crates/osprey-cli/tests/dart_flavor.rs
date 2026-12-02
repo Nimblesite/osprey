@@ -3,6 +3,8 @@
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "dart_flavor/declarations.rs"]
+mod declarations;
 
 use effect_execution::assert_flavored_output;
 

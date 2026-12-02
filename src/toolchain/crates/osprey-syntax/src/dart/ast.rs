@@ -184,7 +184,7 @@ pub(super) enum DartType {
 
 #[derive(Debug, Clone)]
 pub(super) enum DartStmt {
-    Var(DartVar),
+    Vars(Vec<DartVar>),
     ForIn(DartForIn),
     Assert {
         condition: DartExpr,

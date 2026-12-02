@@ -94,8 +94,10 @@ impl Lowerer<'_> {
             } => self.lower_member_assign(target, op.as_deref(), value, *pos, out_stmts),
             DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
             DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
-            DartStmt::Var(var) => {
-                self.lower_local(var, out_stmts);
+            DartStmt::Vars(variables) => {
+                for variable in variables {
+                    self.lower_local(variable, out_stmts);
+                }
                 None
             }
             DartStmt::Assign {
