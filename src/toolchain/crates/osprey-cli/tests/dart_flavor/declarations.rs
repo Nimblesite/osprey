@@ -236,3 +236,58 @@ void main() {
         "plain source\nlabel one\nlabel two\nouter source\nnested three\nlabel threea\nlabel threeb\nnested four\nlabel foura\nlabel fourb\nempty source\nlabel outside\nout one\nout two\nout threea\nout threea end\nout threeb\nout threeb end\nout foura\nout foura end\nout fourb\nout fourb end\nout outside\nplain source\nlabel one\nlabel two\nempty source\nlabel outside\nout one\nout two\nout outside\n",
     );
 }
+
+/// [FLAVOR-DART-LIST-FOR-IN] C-style counting `for` in list literals.
+#[test]
+fn dart_c_style_collection_for_preserves_order_stride_and_scope() {
+    assert_flavored_output(
+        "dart_c_style_collection_for",
+        "dart",
+        r"
+List<String> build(List<String> names) {
+  final int i = 99;
+  return <String>[
+    for (int i = 0; i < names.length; i++) '${i}:${names[i]}',
+    for (int i = 1; i <= 3; ++i)
+      if (i != 2) 'inc=$i',
+    for (int i = 0; i < 6; i += 2) 'step=$i',
+    for (int i = 3; i > 0; i--) 'down=$i',
+    for (int i = 2; i >= 0; i -= 1) ...<String>['ge=$i'],
+    for (int i = 5; i < 3; i++) 'empty=$i',
+    'outer=$i',
+  ];
+}
+void main() {
+  for (final String value in build(<String>['a', 'b'])) print(value);
+}",
+        "0:a\n1:b\ninc=1\ninc=3\nstep=0\nstep=2\nstep=4\ndown=3\ndown=2\ndown=1\nge=2\nge=1\nge=0\nouter=99\n",
+    );
+}
+
+/// [FLAVOR-DART-LIST-FOR-IN]
+#[test]
+fn dart_list_c_style_for_elements_match_dart_order_and_capture() {
+    assert_flavored_output(
+        "list_c_for",
+        "dart",
+        r"
+List<int> build(int n) {
+  return <int>[
+    for (int i = 0; i < n; i++) i * 10,
+    for (var j = n; j > 0; j--)
+      if (j != 2) j,
+    for (int k = 0; k < 5; k += 2) ...<int>[k, k + 1],
+  ];
+}
+List<int Function()> callbacks(int n) {
+  return <int Function()>[
+    for (int i = 0; i < n; i++) () => i + 100,
+  ];
+}
+void main() {
+  for (final v in build(3)) print('v $v');
+  for (final fn in callbacks(3)) print('cb ${fn()}');
+}",
+        "v 0\nv 10\nv 20\nv 3\nv 1\nv 0\nv 1\nv 2\nv 3\nv 4\nv 5\ncb 100\ncb 101\ncb 102\n",
+    );
+}
