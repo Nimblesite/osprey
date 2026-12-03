@@ -68,7 +68,13 @@ void t_string_grammar_rejects_everything_outside_it(void) {
       "{\"k\":\"\\ud800\\udbff\"}",       // ... to the top of the high range
       "{\"k\":\"\\ud800\\ud7ff\"}",       // ... and just below it
       "{\"k\":\"\\udbff\\ue000\"}",       // high half, then just past the low
-      "{\"k\":\"\\ud800\\udbff\\udc00\"}" // a valid pair does not rescue it
+      "{\"k\":\"\\ud800\\udbff\\udc00\"}", // a valid pair does not rescue it
+      // Twenty further closed-grammar negatives [BUILTIN-JSON-STRING].
+      "\"\\b0\"", "\"\\u000g\"", "\"\\u00000\"", "\"\\u 000\"",
+      "\"\\ud7ff\\udc00\"", "\"\\ue000\\udc00\"", "\"\\ud800\\u0000\"", "\"\\ud800\\\\udc00\"",
+      "\"\x01\"", "\"\x1f\"", "\"\xc0\x80\"", "\"\xe0\x9f\xbf\"",
+      "\"\xf0\x8f\xbf\xbf\"", "\"\xed\xaf\xbf\"", "\"\xf4\x90\x80\x80\"", "\"\xf7\xbf\xbf\xbf\"",
+      "\"\xc2\"", "\"\xdf\x20\"", "\"\xe1\x80\"", "\"\xf1\x80\x80\""
   };
   for (size_t i = 0; i < sizeof(malformed) / sizeof(malformed[0]); i++) {
     CHECK(json_parse((char *)(uintptr_t)malformed[i]) == ERR_MALFORMED);
@@ -192,7 +198,11 @@ void t_number_grammar(void) {
       "1234567890", "0.0",  "-0.0",   "0.5",    "-0.5",  "1.25",
       "0e0",    "0E0",      "1e5",    "1E5",    "1e+5",  "1E+5",
       "1e-5",   "1E-5",     "-1.5e-10", "0.0e0", "10",   "100",
-      "0e00",   "1.000",    "-0.0e-0"};
+      "0e00",   "1.000",    "-0.0e-0",
+      // Twenty accepted source-preserving forms [BUILTIN-JSON-NUMBER].
+      "2", "9", "-9", "20", "-20", "2.0", "2.5", "-2.5",
+      "0.1", "-0.1", "10.01", "-10.01", "2e0", "2E0", "2e+0", "2e-0",
+      "-2E+10", "-2E-10", "0.000001", "999999999999999999999999999999"};
   for (size_t i = 0; i < sizeof(accepted) / sizeof(accepted[0]); i++) {
     // the exact source text, unrewritten
     expect_string(accepted[i], "", accepted[i]);
