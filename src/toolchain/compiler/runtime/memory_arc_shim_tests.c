@@ -63,6 +63,34 @@ void t_shim_malloc_calloc_free(void) {
   osp_retain(p); osp_retain(p); CHECK(rc_of(p) == 3);
   osp_arc_free(p); // authoritative: frees at any rc, and walks the layout
   survived(w);
+  // [MEM-BACKENDS-CUSTOM] malloc over a size table: the exact size in the
+  // header, rc 1, the RAW kind, 16-byte alignment, and the live counter back.
+  static const size_t sizes[] = {0, 1, 8, 15, 16, 17, 31, 32, 33, 64, 1000, 4096, 4097, 65536};
+  size_t before = osp_arc_live_objects();
+  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    void *blk = osp_arc_malloc(sizes[i]);
+    CHECK(blk != NULL && (uintptr_t)blk % 16 == 0);
+    CHECK(rc_of(blk) == 1 && size_of(blk) == sizes[i] && meta_of(blk) == OSP_MEM_RAW);
+    CHECK(osp_arc_live_objects() == before + 1);
+    osp_arc_free(blk);
+    CHECK(osp_arc_live_objects() == before);
+  }
+  // calloc over (n, size): n*size exactly, zeroed; a product past the uint32
+  // body ceiling or an overflow is refused with no drift.
+  static const struct { size_t n, size, bytes; } products[] = {
+      {0, 0, 0}, {1, 0, 0}, {0, 8, 0}, {1, 1, 1}, {3, 7, 21}, {8, 8, 64}, {100, 4096, 409600},
+      {65536, 65536, 0}, {SIZE_MAX, 1, 0}, {1, SIZE_MAX, 0}, {536870912, 8, 0}};
+  for (size_t i = 0; i < sizeof products / sizeof products[0]; i++) {
+    unsigned char *c2 = osp_arc_calloc(products[i].n, products[i].size);
+    if (products[i].bytes == 0 && products[i].n && products[i].size) {
+      CHECK(c2 == NULL && osp_arc_live_objects() == before);
+      continue;
+    }
+    CHECK(c2 != NULL && size_of(c2) == products[i].bytes);
+    for (size_t b = 0; b < products[i].bytes; b++) CHECK(c2[b] == 0);
+    osp_arc_free(c2);
+    CHECK(osp_arc_live_objects() == before);
+  }
 }
 
 void t_shim_realloc_grow(void) {
@@ -80,6 +108,24 @@ void t_shim_realloc_grow(void) {
     CHECK(r[i] == (unsigned char)(i + 1)); // shrink preserves the prefix
   }
   osp_arc_free(r);
+  // [MEM-BACKENDS-CUSTOM] (old, new) pairs incl. the 0 and same-size edges:
+  // the result is a fresh rc-1 body of exactly the new size carrying the
+  // common prefix, and the old block is gone from the counters.
+  static const struct { size_t old_size, new_size; } pairs[] = {
+      {0, 16}, {16, 0}, {16, 16}, {16, 64}, {64, 16}, {33, 31}, {31, 33}, {1, 4096}, {4097, 4095}, {128, 0}};
+  for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; i++) {
+    size_t before = osp_arc_live_objects();
+    unsigned char *a = osp_arc_malloc(pairs[i].old_size);
+    CHECK(a != NULL);
+    for (size_t b = 0; b < pairs[i].old_size; b++) a[b] = (unsigned char)(b * 7 + 1);
+    unsigned char *b2 = osp_arc_realloc(a, pairs[i].new_size);
+    CHECK(b2 != NULL && rc_of(b2) == 1 && size_of(b2) == pairs[i].new_size && meta_of(b2) == OSP_MEM_RAW);
+    size_t keep = pairs[i].old_size < pairs[i].new_size ? pairs[i].old_size : pairs[i].new_size;
+    for (size_t b = 0; b < keep; b++) CHECK(b2[b] == (unsigned char)(b * 7 + 1));
+    CHECK(osp_arc_live_objects() == before + 1);
+    osp_arc_free(b2);
+    CHECK(osp_arc_live_objects() == before);
+  }
 }
 
 void t_shim_realloc_edges(void) {
@@ -121,6 +167,20 @@ void t_shim_strdup(void) {
   CHECK(d != NULL && strlen(d) == LONG_LEN && memcmp(d, big, LONG_LEN) == 0);
   CHECK(size_of(d) == (uint32_t)(LONG_LEN + 1));
   osp_arc_free(d); free(big);
+  // [MEM-BACKENDS-CUSTOM] a text table: empty, short, word-boundary, UTF-8
+  // and invalid bytes by value, and an embedded NUL, where strdup stops.
+  static const char *const texts[] = {"", "a", "seven77", "eight8888", "h\xc3\xa9\xffllo", "head\0tail", "with space\tand\ttab"};
+  for (size_t i = 0; i < sizeof texts / sizeof texts[0]; i++) {
+    size_t before = osp_arc_live_objects(), len = strlen(texts[i]);
+    char *copy = osp_arc_strdup(texts[i]);
+    CHECK(copy != NULL && strcmp(copy, texts[i]) == 0 && copy != texts[i]);
+    CHECK(size_of(copy) == len + 1 && rc_of(copy) == 1 && meta_of(copy) == OSP_MEM_RAW);
+    CHECK(memcmp(copy, texts[i], len + 1) == 0);
+    CHECK(osp_arc_live_objects() == before + 1);
+    osp_arc_free(copy);
+    CHECK(osp_arc_live_objects() == before);
+  }
+  CHECK(strlen("head\0tail") == 4); // the embedded NUL ends the copy: size 5, not 10
 }
 
 // The adaptive lock (memory_hooks.h): after notify (idempotent) every op takes
@@ -246,4 +306,27 @@ void t_owned_text_lifetime(void) {
   CHECK(osp_mem_string_length(text) == -1); // Recycled storage is not a live String.
   CHECK(osp_alloc_tagged_noinit(0, OSP_MEM_STRING) == NULL);
   CHECK(osp_alloc_tagged(-1, OSP_MEM_STRING) == NULL);
+  // [PORT-STRING-NUL-OWNERSHIP] only a live STRING allocation answers its
+  // byte length; NULL, literals, stack, libc heap and other kinds answer -1,
+  // and the length follows the block, not its references.
+  static const size_t lengths[] = {1, 2, 3, 8, 9, 10, 100};
+  char stack_text[10] = "stack";
+  void *libc_text = malloc(10);
+  CHECK(libc_text != NULL);
+  void *raw = mk(10, OSP_MEM_RAW);
+  CHECK(osp_mem_string_length(NULL) == -1 && osp_mem_string_length(kRodata) == -1);
+  CHECK(osp_mem_string_length(stack_text) == -1 && osp_mem_string_length(libc_text) == -1);
+  CHECK(osp_mem_string_length(raw) == -1);
+  for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+    char *owned = osp_alloc_tagged((int64_t)lengths[i], OSP_MEM_STRING);
+    CHECK(owned != NULL && osp_mem_string_length(owned) == (int64_t)lengths[i] - 1);
+    osp_retain(owned);
+    CHECK(osp_mem_string_length(owned) == (int64_t)lengths[i] - 1); // still the block's
+    osp_release(owned);
+    CHECK(osp_mem_string_length(owned) == (int64_t)lengths[i] - 1); // one owner left
+    osp_release(owned);
+    CHECK(osp_mem_string_length(owned) == -1); // dead: the address names nothing
+  }
+  osp_release(raw);
+  free(libc_text);
 }
