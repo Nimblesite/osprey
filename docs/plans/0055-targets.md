@@ -20,6 +20,15 @@ Contract: [Targets](../specs/compiler/Targets.md). This restructure comes first:
 - [ ] Closed-front test: a script fails when a change that adds a target touches the parser, checker, expander or lowering crates [TARGET-ADD-CLOSED].
 - [ ] Proofs, with Osprey's proof kernel: the lowering's origin map composes with expansion origins; every unit has one entry and one exit; the width rules of [WASM-TARGET-WIDTH] hold in the lowered program.
 
+## Targets outside this repository [TARGET-EXTERNAL]
+
+Not started. It follows the lowered-program model and the emitter contract above.
+
+- [ ] Read whole target rows from `[target.<name>]` in a manifest and merge them into the table [TARGET-EXTERNAL-DATA]. Check: a platform declared only in a test project compiles with a shipped emitter, and no file in the compiler changed.
+- [ ] Generate the emitter messages from the lowered-program model and run a package's emitter or step under the shared runner [TARGET-EXTERNAL-EMITTER] [EXPAND-SHARED]. Check: a test emitter in a package produces the native goldens; deslop reports no second process runner.
+- [ ] Version check, root-named packages, lock-file hash and the unverified-output note [TARGET-EXTERNAL-VERSION] [TARGET-EXTERNAL-NAMED] [TARGET-EXTERNAL-PROOF]. Check: each refusal in [TARGET-VERIFY] has a test.
+- [ ] Ship the conformance run for external emitters [TARGET-EXTERNAL-CONTRACT]. Check: it fails a deliberately non-deterministic test emitter.
+
 ## Direct wasm target [WASM-TARGET-DIRECT]
 
 Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct); the reasoning is in the [backend toolkit research](../research/backend-toolkits/README.md). The LLVM `wasm32` target stays as it is.

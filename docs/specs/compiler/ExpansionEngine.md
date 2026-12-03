@@ -22,7 +22,7 @@ flowchart TD
     validate -->|malformed| refuse["Diagnostic; nothing emitted"]
     validate --> origin["Record origins and dependencies"]
     origin --> store["Store in cache"]
-    store --> emit["Emit through the host's backend"]
+    store --> emit["Emit: hand the expansion to the host"]
     reuse --> emit
 ```
 
@@ -37,7 +37,7 @@ The engine has a neutral core and one **host adapter** per language.
 | Validate | Re-parse and refuse | The grammar; optionally a deeper check |
 | Origin | Span maps and invocation chains | Nothing |
 | Cache | Keys, dependencies, early cutoff | The answers to reflective questions |
-| Emit | Atomic, byte-exact outside the expansion | A backend: in memory, part file, or inline region |
+| Emit | Atomic, byte-exact outside the expansion | Where the expansion is put: in memory, part file, or inline region |
 
 - `[EXPAND-HOST]` A host adapter never weakens a stage. Hygiene, validation and origin recording run for every expansion, whatever produced it. This is dmx's rule that its last stages are unconditional, kept as the engine's first rule.
 - `[EXPAND-HOST-OSPREY]` Osprey's adapter uses the `tree-sitter-osprey` grammar and the canonical AST, validates by handing the expanded module to `check_program` ([META-KERNEL-RECHECK](../language/0056-Metaprogramming.md#kernel-meta-kernel)), and emits **in memory**: the expansion exists in the compilation and is never written into a source file or committed ([REPO-NO-ARTIFACTS]).
@@ -45,7 +45,7 @@ The engine has a neutral core and one **host adapter** per language.
 
 ## One engine or two `[EXPAND-CHOICE]`
 
-How Osprey and dmx come to share this is a decision the plan makes with evidence, not one this document makes in advance. Three arrangements meet the contract:
+The plan decides, with evidence, how Osprey and dmx share this. Three arrangements meet the contract:
 
 | Arrangement | Shared | Fits when |
 | --- | --- | --- |
@@ -125,7 +125,9 @@ An expansion is a memoised query [Mokhov et al. 2018].
 
 ## Shared infrastructure `[EXPAND-SHARED]`
 
-[Type disciplines](../language/0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol) already run an external checker with one deadline, a versioned protocol, keyed binary and result caches, and declared dependencies. Running an expander needs the same things. They are one implementation: the process runner, deadline, protocol framing, binary cache and dependency digests are factored out of `osprey-project`'s discipline code and used by both. A second copy for macros is a defect.
+[Type disciplines](../language/0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol) already run an external checker with one deadline, a versioned protocol, keyed binary and result caches, and declared dependencies. Running an expander needs the same things. They are one implementation: the process runner, deadline, protocol framing, binary cache and dependency digests are factored out of `osprey-project`'s discipline code and used by both. A second copy for macros is a defect. Emitters and steps that a package ships run under it too ([TARGET-EXTERNAL-EMITTER](Targets.md#targets-outside-this-repository-target-external)).
+
+"Emit" in this document means handing an expansion to the host compiler. It is not a target's emitter ([TARGET-EMIT](Targets.md#emitter-contract-target-emit)), which runs later, on the expanded and lowered program ([TARGET-STAGES-EXPANDED](Targets.md#stages-target-stages)).
 
 ## Budgets `[EXPAND-BUDGETS]`
 
