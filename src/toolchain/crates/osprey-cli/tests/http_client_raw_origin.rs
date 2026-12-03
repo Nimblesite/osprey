@@ -12,6 +12,8 @@
 #[path = "common/repo_root.rs"]
 mod repo_root;
 use repo_root::repo_root;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -223,10 +225,9 @@ fn expected_line(index: usize, expect: &Expected) -> String {
 
 /// Write the client to a unique temp dir; the extension carries the flavor.
 fn write_client(source: &str, syntax: &str, memory: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "osprey_http_raw_{syntax}_{memory}_{}",
-        std::process::id()
-    ));
+    // Never cleared: parallel attacks with the same flavor and memory mode
+    // share this directory, and each run removes it when it is done.
+    let dir = testkit::scratch_path(&format!("http_raw_{syntax}_{memory}"));
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(format!("client.{syntax}"));
     let _ = std::fs::write(&path, source);

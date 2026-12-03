@@ -147,8 +147,7 @@ fn main_returning_an_integer_sets_the_exit_status_in_every_flavor() {
         ),
     ] {
         let directory =
-            std::env::temp_dir().join(format!("osprey_exit_{}_{name}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("create temp dir");
+            super::testkit::scratch_dir(&format!("exit_{name}")).expect("create temp dir");
         let program = directory.join(format!("exit.{extension}"));
         std::fs::write(&program, source).expect("write source");
         let run = run_file(&program, &["--run", "--quiet", "--no-warnings"]);

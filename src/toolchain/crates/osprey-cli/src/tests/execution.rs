@@ -150,9 +150,7 @@ fn run_reports_missing_file_and_parse_errors() {
 
 #[test]
 fn load_input_reports_project_and_module_assembly_errors() {
-    let missing = std::env::temp_dir()
-        .join(format!("osprey_cli_missing_{}", std::process::id()))
-        .join("osprey.toml");
+    let missing = testkit::scratch_path("cli_missing").join("osprey.toml");
     assert!(load_input(&cli(
         missing.display().to_string(),
         "--check",
@@ -360,8 +358,7 @@ fn profile_run_writes_exports_where_output_points() {
          fn count(n: int) -> int = match n {\n    0 => 0\n    _ => count(dec(n))\n}\n\
          print(\"${count(500)}\")\n",
     );
-    let dir = std::env::temp_dir().join(format!("osprey_prof_exports_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("create export dir");
+    let dir = testkit::scratch_dir("prof_exports").expect("create export dir");
     let mut c = cli(path, "--run", Policy::allow_all());
     c.profile = true;
     c.output = Some(dir.join("prof_e2e").display().to_string());
@@ -478,7 +475,7 @@ fn debug_build_rejects_an_unwritable_artifact_path() -> Result<(), String> {
     let source = "print(42)\n";
     let program = osprey_syntax::parse_program(source).program;
     let input = CompilationInput::script("debug-write.osp", source.into(), program);
-    let dir = std::env::temp_dir().join(format!("osprey-debug-write-{}", std::process::id()));
+    let dir = testkit::scratch_path("debug_write");
     let _ = std::fs::remove_dir_all(&dir);
     let output = dir.join("absent/output");
     let cli = parse_args(&args(&[

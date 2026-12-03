@@ -7,6 +7,9 @@
     reason = "test assertions: a failed scratch write is a test failure, not a production panic"
 )]
 
+#[path = "../../testkit.rs"]
+mod testkit;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -26,8 +29,7 @@ const SIGNATURE: &str = "signature Nat
 ";
 
 fn scratch(name: &str, text: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("osprey-signature-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let dir = testkit::scratch_dir(&format!("signature_{name}")).expect("scratch dir");
     let path = dir.join("nat.ospml");
     std::fs::write(&path, text).expect("write module");
     path

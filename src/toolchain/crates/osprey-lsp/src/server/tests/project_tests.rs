@@ -155,7 +155,7 @@ fn sibling_project(
     main: &str,
     helper: &str,
 ) -> (std::path::PathBuf, String, String) {
-    let root = std::env::temp_dir().join(format!("osprey {tag} {}", std::process::id()));
+    let root = crate::testkit::scratch_dir(&tag.replace(' ', "_")).expect("fixture directory");
     std::fs::create_dir_all(root.join("src")).expect("fixture directory");
     let manifest = format!(
         "[project]\nname = \"{name}\"\nsource_roots = [\"src\"]\ndefault_namespace = \"review\"\nentry = \"src/main.ospml\"\n"
@@ -253,7 +253,7 @@ async fn sibling_open_change_and_close_refresh_signature_warnings() {
 /// buffers alone republished the previous namespace.
 #[tokio::test]
 async fn manifest_changes_refresh_unchanged_buffer_diagnostics() {
-    let root = std::env::temp_dir().join(format!("osprey manifest cache {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("manifest_cache").expect("fixture directory");
     std::fs::create_dir_all(root.join("src")).expect("fixture directory");
     let manifest = root.join("osprey.toml");
     let config = "[project]\nname = \"cache\"\nsource_roots = [\"src\"]\ndefault_namespace = \"before\"\nentry = \"src/main.ospml\"\n";
@@ -413,8 +413,7 @@ async fn excluded_until_overridden(
 #[tokio::test]
 async fn repository_diagnostics_default_and_live_scope_roots(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey scopes {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::testkit::scratch_dir("scopes")?;
     for folder in ["one", "two", "other", "target", "failscompilation"] {
         std::fs::create_dir_all(root.join(folder))?;
         std::fs::write(

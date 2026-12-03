@@ -394,8 +394,7 @@ fn parse_args_source_graph_mode() {
 /// lint, so its eight closing brackets in a row raise no warning the Default lexer would.
 #[test]
 fn a_flavor_override_lints_the_source_under_the_flavor_it_was_compiled_with() {
-    let dir = std::env::temp_dir().join(format!("osprey-flavor-override-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
+    let dir = testkit::scratch_dir("flavor_override").expect("temp dir");
     let path = dir.join("deep.osp");
     std::fs::write(&path, "x = ((((((((1))))))))\nprint(x)\n").expect("source");
     let overridden = Cli {

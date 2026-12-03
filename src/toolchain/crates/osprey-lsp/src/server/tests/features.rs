@@ -256,7 +256,7 @@ async fn watched_changes_recheck_only_the_projects_they_affect(
     const WARNED: &str = "double x =\n    spare = 1\n    x * 2\n";
     // Opened, a file is proved too: its annotation is redundant.
     const PROVABLE: &str = "triple : int -> int\ntriple x =\n    spare = 1\n    x * 3\n";
-    let root = std::env::temp_dir().join(format!("osprey sweep cpu {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("sweep_cpu")?;
     let mut mains = Vec::new();
     for index in 0..PROJECTS {
         let project = root.join(format!("p{index}"));

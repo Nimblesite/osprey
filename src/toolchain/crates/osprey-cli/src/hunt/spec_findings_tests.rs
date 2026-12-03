@@ -62,10 +62,7 @@ pub(super) struct Dir(pub(super) PathBuf);
 
 impl Dir {
     pub(super) fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("osprey-hunt-spec-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("scratch dir");
+        let path = crate::testkit::scratch_dir(&format!("hunt_spec_{name}")).expect("scratch dir");
         Self(path)
     }
 

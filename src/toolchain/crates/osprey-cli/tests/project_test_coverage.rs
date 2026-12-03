@@ -11,6 +11,8 @@ use repo_root::repo_root;
 #[path = "common/write_file.rs"]
 mod write_file;
 use write_file::write;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -58,9 +60,7 @@ const SHARED_CODEGEN: &str = "one IR/object, separately linked GC and ARC execut
 const STATIC_ARM: &str = "namespace calc;\nstatic effect Pick {\n    get: fn() -> int\n    unused: fn() -> int\n}\nmodule Words {\n    export fn greet(name) = {\n        handle static Pick {\n            get => 7\n            unused => 9\n        }\n        let chosen = perform Pick.get()\n        if chosen == 7 { \"hi ${name}\" } else { \"wrong\" }\n    }\n}\n";
 
 fn project(name: &str) -> PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("osprey_project_cov_{name}_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = testkit::scratch_dir(&format!("project_cov_{name}")).expect("scratch project");
     write(&root.join("osprey.toml"), MANIFEST);
     write(&root.join("framework/src/calc.ospml"), CALC);
     write(&root.join("tests/main.ospml"), MAIN);
@@ -196,9 +196,7 @@ fn padded(namespace: &str, lines: usize, what: &str, module: &str) -> String {
 /// order, the application's hits landed on the library's comment lines.
 #[test]
 fn mixed_absolute_and_relative_roots_keep_hits_on_their_own_lines() -> TestResult {
-    let root =
-        std::env::temp_dir().join(format!("osprey_project_cov_mixed_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = testkit::scratch_dir("project_cov_mixed")?;
     let helpers = "module Helpers\n    export bump value = satAdd value 1\n";
     let flow = "module Flow\n    export next value = external::Helpers::bump value\n";
     write(

@@ -88,6 +88,10 @@ impl Runtime for OspreyRuntime {
     }
 }
 
+#[cfg(test)]
+#[path = "../../testkit.rs"]
+mod testkit;
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;

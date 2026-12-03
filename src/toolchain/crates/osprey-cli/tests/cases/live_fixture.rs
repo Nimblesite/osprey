@@ -3,6 +3,9 @@
 //! test with a private `TMPDIR`, so its endpoint lives where only that test
 //! looks.
 
+#[path = "../../../testkit.rs"]
+mod testkit;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, OnceLock};
@@ -97,9 +100,7 @@ impl Fixture {
         // A Unix socket path is at most 103 bytes on macOS, and a coverage
         // build's target directory is already most of that; the system temp
         // directory leaves room for `osprey-diagnostics-<uid>/<pid>.sock`.
-        let tmp = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
-        drop(std::fs::remove_dir_all(&tmp));
-        std::fs::create_dir_all(&tmp).expect("scratch directory");
+        let tmp = testkit::scratch_dir(name).expect("scratch directory");
         let child = Command::new(fixture_exe(flavor))
             .env("TMPDIR", &tmp)
             .stdin(Stdio::null())

@@ -2,21 +2,26 @@
 //! documentation forms: each answer is the real binary's, exit code and words.
 //! Implements [DOC-EXPORT] and [DOC-DOCTEST-HARNESS].
 
+#![expect(
+    clippy::expect_used,
+    reason = "fixture setup failures must fail the test immediately"
+)]
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 #[cfg(unix)]
 #[path = "cases/nesting.rs"]
 mod nesting;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 /// A directory of its own, removed when the test ends.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("osprey_paths_{name}_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(std::fs::create_dir_all(&dir).is_ok(), "{}", dir.display());
+        let dir = testkit::scratch_dir(&format!("paths_{name}")).expect("scratch directory");
         Self(dir)
     }
 

@@ -31,6 +31,8 @@ use repo_root::repo_root;
 #[path = "common/write_file.rs"]
 mod write_file;
 use write_file::write;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::path::Path;
 use std::process::Command;
@@ -81,11 +83,7 @@ fn write_project(root: &Path, later: &str, early: &str, main: &str, entry: &str,
 const ORDER_OUTPUT: &str = "1,2 2\n";
 
 fn run_project(name: &str, expected: &str, project: impl FnOnce(&Path)) {
-    let root = std::env::temp_dir().join(format!(
-        "osprey_generic_forward_{name}_{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = testkit::scratch_dir(&format!("generic_forward_{name}")).expect("scratch project");
     project(&root);
     let output = Command::new(env!("CARGO_BIN_EXE_osprey"))
         .current_dir(repo_root())

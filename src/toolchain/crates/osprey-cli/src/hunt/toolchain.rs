@@ -116,8 +116,7 @@ mod tests {
 
     #[test]
     fn path_entries_are_searched_for_klee() {
-        let dir = std::env::temp_dir().join(format!("osprey-hunt-path-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = crate::testkit::scratch_dir("hunt_path").expect("temp dir");
         std::fs::write(dir.join("klee"), "#!/bin/sh\n").expect("fake klee");
         let directories = [PathBuf::from("/nonexistent-dir"), dir.clone()];
         assert_eq!(find_klee_in(None, &directories), Some(dir.join("klee")));

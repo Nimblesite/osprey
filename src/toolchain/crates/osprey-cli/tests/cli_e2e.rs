@@ -10,6 +10,8 @@
 #[path = "common/launcher.rs"]
 mod launcher;
 use launcher::{osprey, repo_root};
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -35,7 +37,7 @@ fn temp_osp(name: &str, body: &str) -> PathBuf {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("osprey_cli_e2e_{name}_{}", std::process::id()));
+    let path = testkit::scratch_path(&format!("cli_e2e_{name}"));
     let _ = std::fs::remove_dir_all(&path);
     let _ = std::fs::create_dir_all(&path);
     path

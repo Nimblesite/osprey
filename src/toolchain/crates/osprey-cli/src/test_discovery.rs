@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn discover_returns_a_single_file_as_is_and_walks_directories_sorted() {
-        let root = std::env::temp_dir().join(format!("osprey-test-cmd-{}", std::process::id()));
+        let root = crate::testkit::scratch_dir("test_cmd").expect("mkdir root");
         let nested = root.join("nested");
         let skipped = root.join("target");
         std::fs::create_dir_all(&nested).expect("mkdir nested");

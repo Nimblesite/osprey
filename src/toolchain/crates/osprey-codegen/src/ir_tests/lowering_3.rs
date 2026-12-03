@@ -334,17 +334,31 @@ fn a_file_scope_list_literal_is_rebuilt_before_a_function_reads_it() {
 
 #[test]
 fn a_list_literal_fold_seed_is_rebuilt_once_before_the_loop() {
-    // `fold([], …)` carries its seed through the loop-carried slot. Left flat,
+    // `fold([0], …)` carries its seed through the loop-carried slot. Left flat,
     // the second iteration read the runtime list `listAppend` handed back as a
     // `{ length, data }` header and SEGFAULTED. The seed now takes the runtime
     // layout once, at the escape into the slot, and the loop body converts
     // nothing per iteration [BUILTIN-ITER-FOLD].
     let ir = main_body(
-        "let xs = range(0, 3) |> fold([], fn(acc, i) => listAppend(acc, i))\n\
+        "let xs = range(0, 3) |> fold([0], fn(acc, i) => listAppend(acc, i))\n\
          print(listLength(xs))",
     );
     let main = main_calls_once(&ir, "call i8* @osprey_list_builder_new_of");
-    sealed_before(&main, "@osprey_list_append_of(");
+    sealed_before(&main, "@osprey_list_append_");
+    // An empty `[]` seed lowers directly to the immortal `osprey_list_empty()`
+    // singleton with zero builder allocations.
+    let empty_ir = main_body(
+        "let xs = range(0, 3) |> fold([], fn(acc, i) => listAppend(acc, i))\n\
+         print(listLength(xs))",
+    );
+    assert!(
+        !empty_ir.contains("@osprey_list_builder_new_of"),
+        "empty list seed should not allocate a builder:\n{empty_ir}"
+    );
+    assert!(
+        empty_ir.contains("@osprey_list_empty()"),
+        "empty list seed should use osprey_list_empty():\n{empty_ir}"
+    );
 }
 
 #[test]

@@ -7,6 +7,8 @@
 #[path = "common/launcher.rs"]
 mod launcher;
 use launcher::{osprey, repo_root};
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -77,8 +79,7 @@ fn check_passes(project: &Path) {
 
 /// A process-scoped temporary path plus the namespace its directory name spells.
 fn temp_project(name: &str) -> (PathBuf, String) {
-    let path = std::env::temp_dir().join(format!("osprey_{name}_e2e_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
+    let path = testkit::scratch_dir(&format!("{name}_e2e")).expect("scratch project");
     let namespace = path.file_name().and_then(|name| name.to_str());
     let namespace = namespace
         .expect("temporary directory has an identifier name")

@@ -2,6 +2,8 @@
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 const COMPREHENSION_SCOPE: &str = r#"# osprey: flavor=python
 def main():
@@ -435,8 +437,7 @@ fn assert_parallel_python_bytes(name: &str, source: &str, expected: &str) -> std
 
 #[test]
 fn binary_nul_reads_fail_explicitly_instead_of_truncating() -> std::io::Result<()> {
-    let directory = std::env::temp_dir().join(format!("osprey_nul_read_{}", std::process::id()));
-    std::fs::create_dir_all(&directory)?;
+    let directory = testkit::scratch_dir("nul_read")?;
     let source = nul_read_source(&directory)?;
     let result = assert_parallel_python_bytes(
         "nul_file_read",

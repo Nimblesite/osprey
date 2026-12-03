@@ -17,6 +17,8 @@ use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 /// `scripts/tests/check-python-gpt2.py` against the compiler under test with
 /// `OSPREY_GPU=device`: every element of 24 tensors under both Tensor handlers
@@ -179,7 +181,7 @@ fn python_gpt2_generator_prints_the_default_generator_messages() -> std::io::Res
  * `<adapter>:<index> (<device>)` for a device, `<adapter>:unavailable` without one.
  */
 fn device_identity(selection: &str) -> std::io::Result<String> {
-    let directory = std::env::temp_dir().join(format!("osprey_gpt2_device_{}", std::process::id()));
+    let directory = testkit::scratch_path("gpt2_device");
     std::fs::create_dir_all(&directory)?;
     let path = directory.join("device.osp");
     std::fs::write(&path, "print(gpuDevice())\n")?;

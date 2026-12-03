@@ -58,8 +58,7 @@ mod tests {
 
     #[test]
     fn failed_pass_preserves_original_module_and_reports_diagnostic() {
-        let root = std::env::temp_dir().join(format!("osprey-root-pass-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("directory");
+        let root = crate::testkit::scratch_dir("root_pass").expect("directory");
         let module = root.join("main.ll");
         let opt = root.join("opt");
         std::fs::write(&module, "original module").expect("module");

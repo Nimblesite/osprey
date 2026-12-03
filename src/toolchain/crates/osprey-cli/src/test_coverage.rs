@@ -285,8 +285,7 @@ mod tests {
     // integration reads [TESTING-COVERAGE-JSON].
     #[test]
     fn dump_parsing_rates_and_json_round_trip() {
-        let dir = std::env::temp_dir().join(format!("osprey-cov-cli-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        let dir = crate::testkit::scratch_dir("cov_cli").expect("mkdir");
         let dump = dir.join("suite.oscov.txt");
         std::fs::write(&dump, "# osprey-coverage v2\n3 2\n7 0\n12 1\n# rows 3\n")
             .expect("write dump");
@@ -336,8 +335,7 @@ mod tests {
     // or always succeed -- cannot pass either.
     #[test]
     fn coverage_evidence_that_cannot_be_read_fails_collection() {
-        let dir = std::env::temp_dir().join(format!("osprey-cov-fail-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        let dir = crate::testkit::scratch_dir("cov_fail").expect("mkdir");
         let suite = Path::new("suite.test.osp");
         let dump = dir.join("evidence.oscov.txt");
 

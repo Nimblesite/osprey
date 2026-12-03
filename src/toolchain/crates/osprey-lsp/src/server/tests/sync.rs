@@ -134,7 +134,7 @@ async fn incremental_change_and_close_update_the_vfs() {
 #[tokio::test]
 async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey scope roots {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("scope_roots")?;
     let a = root.join("a");
     let b = root.join("b");
     for folder in [&a, &b] {
@@ -274,7 +274,7 @@ async fn settled_code(h: &mut Harness, id: i64, uri: &str, code: &str, because: 
 
 #[tokio::test]
 async fn unreadable_closed_source_reports_error_instead_of_clean_file() {
-    let root = std::env::temp_dir().join(format!("osprey unreadable {}.osp", std::process::id()));
+    let root = crate::testkit::scratch_path("unreadable").with_extension("osp");
     std::fs::create_dir_all(&root).expect("directory cannot be read as source");
     let engine = OspreyEngine::new(Vfs::new(ENCODING));
     let uri = DocumentUri::new(crate::workspace::uri_of(&root).expect("URI"));
@@ -297,7 +297,7 @@ async fn unreadable_closed_source_reports_error_instead_of_clean_file() {
 /// Opening a repository subfolder must still check the whole repository.
 #[tokio::test]
 async fn repository_scope_expands_git_parent_and_initial_open_only_does_not_scan() {
-    let root = std::env::temp_dir().join(format!("osprey git scope {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("git_scope").expect("repository marker");
     std::fs::create_dir_all(root.join(".git")).expect("repository marker");
     std::fs::create_dir_all(root.join("nested")).expect("workspace folder");
     let file = root.join("outside.osp");
@@ -330,8 +330,7 @@ const SWEPT_FILES: usize = 120;
 /// phantom errors. Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
 async fn repository_sweep_skips_files_git_ignores() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey gitignored {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::testkit::scratch_dir("gitignored")?;
     std::fs::create_dir_all(root.join("gen"))?;
     std::fs::write(root.join(".gitignore"), "gen/\n")?;
     std::fs::write(root.join("keep.osp"), "fn kept() { missing }\n")?;
@@ -368,9 +367,7 @@ async fn repository_sweep_skips_files_git_ignores() -> Result<(), Box<dyn std::e
 #[tokio::test]
 async fn requests_are_answered_before_the_workspace_sweep_finishes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey sweep {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root)?;
+    let root = crate::testkit::scratch_dir("sweep")?;
     for n in 0..SWEPT_FILES {
         std::fs::write(root.join(format!("f{n}.osp")), SRC)?;
     }
@@ -432,8 +429,7 @@ async fn requests_are_answered_before_the_workspace_sweep_finishes(
 /// Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
 async fn deleted_open_file_clears_until_edited() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey deleted open {}", std::process::id()));
-    std::fs::create_dir_all(&root)?;
+    let root = crate::testkit::scratch_dir("deleted_open")?;
     let ghost = root.join("ghost.ospml");
     let text = "double : int -> int\ndouble x = x * 2\n";
     std::fs::write(&ghost, text)?;

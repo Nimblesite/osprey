@@ -2,6 +2,11 @@
 //! generates and writes nothing, and the real compiler builds and runs a project whose
 //! mathematics is a `.lean` file. Each answer is the real binary's: output and exit code.
 
+#![expect(
+    clippy::expect_used,
+    reason = "fixture setup failures must fail the test immediately"
+)]
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -10,18 +15,16 @@ const GENERATED: &str = include_str!("../../osprey-math/tests/fixtures/Kernels.o
 const MAIN: &str = "namespace synth\n\nmain () =\n    print \"${Kernels::wrap 2.75} ${Kernels::blep (0.01, 0.02)} ${Kernels::sine 0.25} ${Kernels::inside (0.1, 0.5, true)} ${Kernels::pick 3.0}\"\n";
 const MANIFEST: &str = "[project]\nname = \"synth\"\nsource_roots = [\"src\"]\ndefault_namespace = \"synth\"\nentry = \"src/main.ospml\"\n";
 
+#[path = "../../testkit.rs"]
+mod testkit;
+
 /// A project directory of its own, removed when the test ends.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("osprey_math_{name}_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(
-            std::fs::create_dir_all(dir.join("src")).is_ok(),
-            "{}",
-            dir.display()
-        );
+        let dir = testkit::scratch_dir(&format!("math_{name}")).expect("scratch directory");
+        std::fs::create_dir_all(dir.join("src")).expect("project sources directory");
         Self(dir)
     }
 

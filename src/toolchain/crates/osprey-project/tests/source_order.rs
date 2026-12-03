@@ -3,15 +3,16 @@
 //! such as `../lib` resolves its `..`; the sources then sorted by their resolved folders, unlike
 //! every other OS, and the program was assembled in another order. Implements [PROJECT-SOURCES].
 
+#[path = "../../testkit.rs"]
+mod testkit;
+
 use osprey_project::discover;
 use std::path::{Path, PathBuf};
 
 const MANIFEST: &str = "[project]\nname = \"app\"\nsource_roots = [\".\", \"../zlib\", \"../lib\"]\nentry = \"main.osp\"\n";
 
 fn fixture(name: &str) -> std::io::Result<PathBuf> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_source_order_{}_{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = testkit::scratch_dir(&format!("source_order_{name}"))?;
     for folder in ["app", "lib", "zlib"] {
         std::fs::create_dir_all(root.join(folder))?;
     }

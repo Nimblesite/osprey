@@ -5,6 +5,8 @@ use std::process::{Command, Output};
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 type ShadowType = (&'static str, &'static str, &'static str, &'static str);
 
@@ -113,8 +115,7 @@ fn ml_lambda_lists_execute_without_map_lowering() {
 
 #[test]
 fn ml_curried_effects_reach_value_and_resuming_handlers_in_every_memory_mode() {
-    let directory = std::env::temp_dir().join(format!("osprey_curried_{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("create test directory");
+    let directory = testkit::scratch_dir("curried").expect("create test directory");
     let path = directory.join("curried_effects.ospml");
     std::fs::write(&path, include_str!("fixtures/curried_effects.ospml"))
         .expect("write source fixture");

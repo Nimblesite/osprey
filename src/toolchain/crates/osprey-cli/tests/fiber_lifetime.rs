@@ -5,6 +5,8 @@
 
 #[path = "common/bounded.rs"]
 mod bounded;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::io;
 use std::process::Command;
@@ -169,9 +171,7 @@ fn compiled_run(
     memory: &str,
     target: &str,
 ) -> io::Result<bounded::Bounded> {
-    let directory =
-        std::env::temp_dir().join(format!("osprey_compiled_{}_{stem}", std::process::id()));
-    std::fs::create_dir_all(&directory)?;
+    let directory = testkit::scratch_dir(&format!("compiled_{stem}"))?;
     let file = directory.join(format!("{stem}.osp"));
     std::fs::write(&file, source)?;
     let wasm = target == "wasm32";

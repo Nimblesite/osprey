@@ -48,8 +48,7 @@ fn numeric_exports_and_imports_execute_against_real_c() -> Result<(), Box<dyn st
         all(target_os = "linux", target_arch = "aarch64")
     ));
     let adapted = super::with_host_abi_for_target(&ir, &abi, extended)?;
-    let root = std::env::temp_dir().join(format!("osprey-numeric-c-{}", std::process::id()));
-    std::fs::create_dir_all(&root)?;
+    let root = crate::testkit::scratch_dir("numeric_c")?;
     std::fs::write(root.join("numeric.ll"), adapted)?;
     std::fs::write(root.join("host.c"), host)?;
     let build = std::process::Command::new("clang")
