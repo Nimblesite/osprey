@@ -25,23 +25,83 @@ __all__ = [
 
 
 def map_indexed(xs, read):
-    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`."""
+    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{map_indexed([10, 20, 30], lambda i: i * 2)} {map_indexed([5, 6], lambda i: unwrap_or(listGet([9, 8], i), 0))} {map_indexed([], lambda i: i)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [0, 2, 4] [9, 8] []
+    Success(0)
+    ```
+    """
     return toList(map(range(len(xs)), read))
 
 
 def flat_size(shape):
     """The number of elements a shape holds: the product of its dimensions,
-    1 for rank 0."""
+    1 for rank 0.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{flat_size([2, 3, 4])} {flat_size([5])} {flat_size([])} {flat_size([2, 0, 5])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    24 5 1 0
+    Success(0)
+    ```
+    """
     return fold(range(len(shape)), 1, lambda acc, d: acc * unwrap_or(listGet(shape, d), 1))
 
 
 def second_dim(shape):
-    """The extent of the second axis, 0 when the shape has none."""
+    """The extent of the second axis, 0 when the shape has none.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{second_dim([2, 3])} {second_dim([4])} {second_dim([])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    3 0 0
+    Success(0)
+    ```
+    """
     return unwrap_or(listGet(shape, 1), 0)
 
 
 def diag_extent(shape):
-    """The diagonal length of the first two axes."""
+    """The diagonal length of the first two axes.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{diag_extent([2, 3])} {diag_extent([4, 2, 5])} {diag_extent([3])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    2 2 0
+    Success(0)
+    ```
+    """
     m = unwrap_or(listGet(shape, 0), 0)
     n = second_dim(shape)
     return m if m < n else n
@@ -49,25 +109,85 @@ def diag_extent(shape):
 
 def strides_of(shape):
     """Row-major strides: the element count one step along each dimension
-    moves. The stride of the last dimension is 1; a rank-0 shape has none."""
+    moves. The stride of the last dimension is 1; a rank-0 shape has none.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{strides_of([2, 3, 4])} {strides_of([5])} {strides_of([])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [12, 4, 1] [1] []
+    Success(0)
+    ```
+    """
     return map_indexed(shape, lambda d: fold(range(d + 1, len(shape)), 1, lambda acc, k: acc * unwrap_or(listGet(shape, k), 1)))
 
 
 def offset_of(i, shape, strides):
     """The flat offset of output index `i` over `shape`, given strides that
     may be permuted or zero (broadcast): the sum of each dimension's
-    coordinate times its stride."""
+    coordinate times its stride.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{offset_of(7, [2, 3], [3, 1])} {offset_of(5, [2, 3], [0, 1])} {offset_of(3, [2, 2], [1, 2])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    1 2 3
+    Success(0)
+    ```
+    """
     coordinates = coords_of(i, shape)
     return fold(range(len(shape)), 0, lambda acc, d: acc + unwrap_or(listGet(coordinates, d), 0) * unwrap_or(listGet(strides, d), 0))
 
 
 def coords_of(i, shape):
-    """The coordinates of flat index `i` over `shape` (unravel)."""
+    """The coordinates of flat index `i` over `shape` (unravel).
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{coords_of(7, [2, 3, 4])} {coords_of(5, [3])} {coords_of(0, [])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [0, 1, 3] [2] []
+    Success(0)
+    ```
+    """
     return map_indexed(shape, lambda d: (i // unwrap_or(listGet(strides_of(shape), d), 1)) % unwrap_or(listGet(shape, d), 1))
 
 
 def ravel_index(coords, shape):
-    """The flat index of `coords` over `shape` (ravel)."""
+    """The flat index of `coords` over `shape` (ravel).
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{ravel_index([0, 1, 3], [2, 3, 4])} {ravel_index([2], [3])} {ravel_index([], [])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    7 2 0
+    Success(0)
+    ```
+    """
     return fold(range(len(shape)), 0, lambda acc, d: acc + unwrap_or(listGet(coords, d), 0) * unwrap_or(listGet(strides_of(shape), d), 0))
 
 
@@ -91,13 +211,43 @@ def merged_dim(x, y, a, b):
 
 def broadcast_two(a, b):
     """numpy's broadcast of two shapes, failing with the two-operand message
-    binary operations print."""
+    binary operations print.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_ints(lambda: broadcast_two([2, 1], [1, 3]))} {Errors.checked_ints(lambda: broadcast_two([2, 1], [2]))} {Errors.checked_ints(lambda: broadcast_two([2, 3], [4]))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success([2, 3]) Success([2, 2]) Error(operands could not be broadcast together with shapes (2,3) (4,) )
+    Success(0)
+    ```
+    """
     rank = len(a) if len(a) > len(b) else len(b)
     return toList(map(range(rank), lambda d: merged_dim(dim_from_right(a, rank - 1 - d), dim_from_right(b, rank - 1 - d), a, b)))
 
 
 def compatible(a, b):
-    """Whether two shapes broadcast (numpy's rule), without numpy's error."""
+    """Whether two shapes broadcast (numpy's rule), without numpy's error.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{compatible([2, 1], [1, 3])} {compatible([2, 3], [4])} {compatible([], [2])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    true false true
+    Success(0)
+    ```
+    """
     rank = len(a) if len(a) > len(b) else len(b)
     return fold(range(rank), True, lambda ok, k: ok and mergeable(dim_from_right(a, k), dim_from_right(b, k)))
 
@@ -133,14 +283,44 @@ def merge_into(running, shape, shapes, j):
 
 def broadcast_shapes(shapes):
     """np.broadcast_shapes over a list of shapes: a left fold that stops at
-    the first shape that cannot join, with numpy's multi-operand error."""
+    the first shape that cannot join, with numpy's multi-operand error.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_ints(lambda: broadcast_shapes([[2, 1], [1, 3]]))} {Errors.checked_ints(lambda: broadcast_shapes([[1], [3, 1], [2]]))} {Errors.checked_ints(lambda: broadcast_shapes([[2], [3]]))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success([2, 3]) Success([3, 2]) Error(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
+    Success(0)
+    ```
+    """
     first = unwrap_or(listGet(shapes, 0), [])
     return fold(range(1, len(shapes)), first, lambda running, j: merge_into(running, unwrap_or(listGet(shapes, j), []), shapes, j))
 
 
 def broadcast_strides(shape, out_shape):
     """The strides of `shape` right-aligned inside `out_shape`: zero along the
-    dimensions it broadcasts, so a gather repeats its elements there."""
+    dimensions it broadcasts, so a gather repeats its elements there.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{broadcast_strides([3, 1], [2, 3, 4])} {broadcast_strides([2, 3], [2, 3])} {broadcast_strides([1], [4])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [0, 1, 0] [3, 1] [0]
+    Success(0)
+    ```
+    """
     inner = strides_of(shape)
     gap = len(out_shape) - len(shape)
     return map_indexed(out_shape, lambda d: 0 if d < gap or unwrap_or(listGet(shape, d - gap), 1) == 1 else unwrap_or(listGet(inner, d - gap), 0))
@@ -149,14 +329,44 @@ def broadcast_strides(shape, out_shape):
 def normalize_axis(axis, span, prefix):
     """Normalises a possibly-negative axis against `span` valid dimensions
     (`span` is ndim for existing axes, ndim + 1 where an axis may be
-    inserted), failing with numpy's AxisError text."""
+    inserted), failing with numpy's AxisError text.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_int(lambda: normalize_axis(-1, 3, ""))} {Errors.checked_int(lambda: normalize_axis(1, 3, ""))} {Errors.checked_int(lambda: normalize_axis(3, 3, "axis1: "))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success(2) Success(1) Error(axis1: : axis 3 is out of bounds for array of dimension 3)
+    Success(0)
+    ```
+    """
     _g = Errors.require(axis >= 0 - span and axis < span, Errors.axis_out_of_bounds(axis, span, prefix))
     return axis if axis >= 0 else axis + span
 
 
 def axis_of(a, axis):
     """A reduction's normalised axis, with numpy's 0-d exception: axis 0 or
-    -1 of a rank-0 array is the array itself, not an error."""
+    -1 of a rank-0 array is the array itself, not an error.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_int(lambda: axis_of([2, 3], -1))} {Errors.checked_int(lambda: axis_of([], 0))} {Errors.checked_int(lambda: axis_of([], 1))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success(1) Success(0) Error(axis 1 is out of bounds for array of dimension 0)
+    Success(0)
+    ```
+    """
     if len(a) == 0:
         _g = Errors.require(axis == 0 or axis == -1, Errors.axis_out_of_bounds(axis, 0, ""))
         return 0
@@ -165,7 +375,22 @@ def axis_of(a, axis):
 
 
 def contains(xs, x):
-    """Whether `x` appears in `xs`."""
+    """Whether `x` appears in `xs`.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{contains([1, 2], 2)} {contains([1, 2], 3)} {contains([], 0)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    true false false
+    Success(0)
+    ```
+    """
     return fold(range(len(xs)), False, lambda found, i: found or unwrap_or(listGet(xs, i), 0) == x)
 
 
@@ -176,7 +401,22 @@ def has_repeats(xs):
 
 def normalize_axes(axes, ndim):
     """Normalises a transpose axis list: every axis in range, none repeated,
-    and one per dimension, with numpy's transpose messages."""
+    and one per dimension, with numpy's transpose messages.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_ints(lambda: normalize_axes([-1, 0], 2))} {Errors.checked_ints(lambda: normalize_axes([1], 2))} {Errors.checked_ints(lambda: normalize_axes([1, 1], 2))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success([1, 0]) Error(axes don't match array) Error(repeated axis in transpose)
+    Success(0)
+    ```
+    """
     _g = Errors.require(len(axes) == ndim, "axes don't match array")
     normed = map_indexed(axes, lambda i: normalize_axis(unwrap_or(listGet(axes, i), 0), ndim, ""))
     _g2 = Errors.require(not has_repeats(normed), "repeated axis in transpose")
@@ -184,27 +424,102 @@ def normalize_axes(axes, ndim):
 
 
 def drop_at(xs, i):
-    """`xs` without its `i`-th element."""
+    """`xs` without its `i`-th element.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{drop_at([1, 2, 3], 1)} {drop_at([1, 2, 3], 0)} {drop_at([1, 2, 3], 2)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [1, 3] [2, 3] [1, 2]
+    Success(0)
+    ```
+    """
     return fold(range(len(xs)), [], lambda acc, d: acc if d == i else listAppend(acc, unwrap_or(listGet(xs, d), 0)))
 
 
 def insert_at(xs, i, x):
-    """`xs` with `x` inserted at position `i`."""
+    """`xs` with `x` inserted at position `i`.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{insert_at([1, 3], 1, 2)} {insert_at([1, 2], 2, 9)} {insert_at([], 0, 7)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [1, 2, 3] [1, 2, 9] [7]
+    Success(0)
+    ```
+    """
     return fold(range(len(xs) + 1), [], lambda acc, d: listAppend(acc, x) if d == i else listAppend(acc, unwrap_or(listGet(xs, d if d < i else d - 1), 0)))
 
 
 def set_at(xs, i, x):
-    """`xs` with its `i`-th element replaced by `x`."""
+    """`xs` with its `i`-th element replaced by `x`.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{set_at([1, 2, 3], 1, 9)} {set_at([1, 2, 3], 0, 0)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [1, 9, 3] [0, 2, 3]
+    Success(0)
+    ```
+    """
     return map_indexed(xs, lambda d: x if d == i else unwrap_or(listGet(xs, d), 0))
 
 
 def permuted(shape, axes):
-    """The output shape of a transpose: shape[axes[0]], shape[axes[1]], ..."""
+    """The output shape of a transpose: shape[axes[0]], shape[axes[1]], ...
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{permuted([2, 3, 4], [2, 0, 1])} {permuted([2, 3], [1, 0])}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [4, 2, 3] [3, 2]
+    Success(0)
+    ```
+    """
     return mapList(axes, lambda a: unwrap_or(listGet(shape, a), 0))
 
 
 def swap_perm(ndim, a, b):
-    """The axis permutation swapaxes applies."""
+    """The axis permutation swapaxes applies.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{swap_perm(3, 0, 2)} {swap_perm(4, 1, 2)} {swap_perm(2, 0, 0)}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    [2, 1, 0] [0, 2, 1, 3] [0, 1]
+    Success(0)
+    ```
+    """
     return toList(map(range(ndim), lambda d: a if d == b else (b if d == a else d)))
 
 
@@ -222,7 +537,22 @@ def moved_axis(position, sources, dests, free_axes, free_positions):
 def moveaxis_perm(ndim, sources, dests):
     """The axis permutation moveaxis applies, validated: moved axes land on
     their destinations and the rest keep their relative order, with numpy's
-    AxisError and repeat messages."""
+    AxisError and repeat messages.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_ints(lambda: moveaxis_perm(3, [0], [2]))} {Errors.checked_ints(lambda: moveaxis_perm(4, [0, 2], [3, 1]))} {Errors.checked_ints(lambda: moveaxis_perm(3, [0], [0, 1]))} {Errors.checked_ints(lambda: moveaxis_perm(3, [0, 0], [1, 2]))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success([1, 2, 0]) Success([1, 2, 3, 0]) Error(`source` and `destination` arguments must have the same number of elements) Error(repeated axis in `source` argument)
+    Success(0)
+    ```
+    """
     _g = Errors.require(len(sources) == len(dests), "`source` and `destination` arguments must have the same number of elements")
     normed_sources = map_indexed(sources, lambda i: normalize_axis(unwrap_or(listGet(sources, i), 0), ndim, "source"))
     normed_dests = map_indexed(dests, lambda i: normalize_axis(unwrap_or(listGet(dests, i), 0), ndim, "destination"))
@@ -256,7 +586,22 @@ def known_product(requested):
 def resolve_reshape(size, requested):
     """Resolves numpy's reshape of `size` elements into `requested`: at most
     one negative dimension is the unknown, and the rest must divide `size`
-    exactly. Fails with numpy's three reshape messages."""
+    exactly. Fails with numpy's three reshape messages.
+
+    # Examples
+    ```osprey
+    from numpy import Errors
+
+    def work():
+        print(f"{Errors.checked_ints(lambda: resolve_reshape(6, [2, -1]))} {Errors.checked_ints(lambda: resolve_reshape(6, [3, 2]))} {Errors.checked_ints(lambda: resolve_reshape(6, [2, 4]))} {Errors.checked_ints(lambda: resolve_reshape(6, [-1, -1]))} {Errors.checked_ints(lambda: resolve_reshape(6, [2, -1, 5]))}")
+
+    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    ```
+    ```output
+    Success([2, 3]) Success([3, 2]) Error(cannot reshape array of size 6 into shape (2,4)) Error(can only specify one unknown dimension) Error(cannot reshape array of size 6 into shape (2,newaxis,5))
+    Success(0)
+    ```
+    """
     unknown = first_negative(requested)
     known = known_product(requested)
     _g = Errors.require(negative_count(requested) <= 1, "can only specify one unknown dimension")
