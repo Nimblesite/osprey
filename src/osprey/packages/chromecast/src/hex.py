@@ -20,7 +20,19 @@ def digit(value):
 
 
 def byte_hex(b):
-    """Two hex digits for a byte value in 0..255."""
+    """Two hex digits for a byte value in 0..255; a larger value keeps its low byte.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{byte_hex(10)} {byte_hex(255)} {byte_hex(256)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0a ff 00
+    ```
+    """
     return digit(shiftRightLogical(bitAnd(b, 255), 4)) + digit(bitAnd(b, 15))
 
 
@@ -40,17 +52,53 @@ def text_byte(s, i):
 
 
 def of_text(s):
-    """The UTF-8 bytes of a string as hex."""
+    """The UTF-8 bytes of a string as hex.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{of_text("Aé☕")}] [{of_text("")}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [41c3a9e29895] []
+    ```
+    """
     return fold(range(0, length(s)), "", lambda acc, i: acc + byte_hex(text_byte(s, i)))
 
 
 def byte_at(hex, i):
-    """Byte `i` of a hex text, 0 past its end."""
+    """Byte `i` of a hex text, 0 past its end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{byte_at("00ff7f", 1)} {byte_at("00FF", 1)} {byte_at("00ff", 5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    255 255 0
+    ```
+    """
     return nibble(text_byte(hex, 2 * i)) * 16 + nibble(text_byte(hex, 2 * i + 1))
 
 
 def byte_count(hex):
-    """How many bytes a hex text spells."""
+    """How many bytes a hex text spells.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{byte_count("c3a9")} {byte_count("")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 0
+    ```
+    """
     return intDiv(length(hex), 2)
 
 
@@ -95,11 +143,36 @@ def points_from(at, i, n, acc):
 
 
 def code_points(s):
-    """The code points of a string, in order."""
+    """The code points of a string, in order.
+
+    # Examples
+    ```osprey
+    def show():
+        print(toString(code_points("Aé☕")))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [65, 233, 9749]
+    ```
+    """
     return points_from(lambda i: text_byte(s, i), 0, length(s), [])
 
 
 def to_text(hex):
-    """The string whose UTF-8 bytes a hex text spells."""
+    """The string whose UTF-8 bytes a hex text spells.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{to_text("48690a")}] [{to_text(of_text("héllo"))}] [{to_text("")}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [Hi
+    ] [héllo] []
+    ```
+    """
     points = points_from(lambda i: byte_at(hex, i), 0, byte_count(hex), [])
     return foldList(points, "", lambda acc, cp: acc + unwrap_or(fromCodePoint(cp), ""))

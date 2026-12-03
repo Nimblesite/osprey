@@ -60,14 +60,68 @@ def txt_lines(text):
 
 
 def browse(text) -> list[Device]:
-    """Every device in a browse transcript, in the order their TXT records came."""
+    """Every device in a browse transcript, in the order their TXT records came.
+
+    # Examples
+    ```osprey
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        browse_text = join([
+            "_googlecast._tcp                      PTR     Living\\032Room\\032TV._googlecast._tcp",
+            "Living\\032Room\\032TV._googlecast._tcp   SRV     0 0 8009 1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b.local. ; Replace with unicast FQDN of target host",
+            "Living\\032Room\\032TV._googlecast._tcp   TXT     \\"id=1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b\\" \\"md=Chromecast\\" \\"fn=Living Room TV\\" \\"ca=4101\\"",
+            "_googlecast._tcp                      PTR     Kitchen._googlecast._tcp",
+            "Kitchen._googlecast._tcp                SRV     0 0 8010 kitchen-cast.local. ; Replace with unicast FQDN of target host",
+            "Kitchen._googlecast._tcp                TXT     \\"id=00ff\\" \\"md=Google TV\\" \\"fn=Kitchen\\ TV\\" \\"ca=4101\\"",
+            "Loose._googlecast._tcp                  TXT     \\"fn=No SRV record\\"",
+        ], "\\n")
+
+        devices = browse(browse_text)
+        found = join(mapList(devices, lambda d: f"{d.name} at {d.host}:{d.port}"), "; ")
+        print(f"{found}\\nno transcript lists {len(browse(''))} devices")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Living Room TV at 1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b.local:8009; Kitchen TV at kitchen-cast.local:8010
+    no transcript lists 0 devices
+    ```
+"""
     srv = record_lines(text, "SRV")
     named_lines = filterList(txt_lines(text), lambda line: has_srv(srv, word(words(line), 0)))
     return mapList(named_lines, lambda line: device_for(srv, word(words(line), 0), friendly_name(line)))
 
 
 def named(devices, name) -> Result[Device, str]:
-    """The device with this friendly name."""
+    """The device with this friendly name.
+
+    # Examples
+    ```osprey
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        devices = [Device(name="Living Room TV", host="living-room.local", port=8009), Device(name="Kitchen TV", host="kitchen-cast.local", port=8010)]
+        shown = lambda d: f"{d.host}:{d.port}"
+        kitchen = outcome(named(devices, "Kitchen TV"), shown)
+        attic = outcome(named(devices, "Attic"), shown)
+        print(f"{kitchen}\\n{attic}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok kitchen-cast.local:8010
+    error no Cast device named Attic
+    ```
+"""
     match listGet(filterList(devices, lambda d: d.name == name), 0):
         case Success(value=device):
             return Success(value=device)
