@@ -370,6 +370,19 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     run_file(&staged, &["--check"])
         .expect_rejected(&[&denied, "1 error, 0 warnings (unexampled-export)"]);
     run_file(&staged, &["--check", "--no-warnings"]).expect_rejected(&[&denied]);
+    // Every building mode fails the same way: CI builds with --llvm, so an
+    // audit only --check ran let 1,900 exports ship without examples.
+    let built = package.join("staged.bin");
+    let built = built.to_str().unwrap_or_default();
+    for args in [
+        vec!["--llvm"],
+        vec!["--llvm", "--quiet", "--no-warnings"],
+        vec!["--compile", "-o", built],
+        vec!["--run"],
+    ] {
+        run_file(&staged, &args).expect_rejected(&[&denied]);
+    }
+    assert!(!Path::new(built).exists(), "a refused build writes nothing");
 
     // A package completing its documentation lowers the rule explicitly, and
     // strict code generation still holds for every other warning.
@@ -384,11 +397,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         &[&info, "0 warnings, 1 info"],
         &["warning: exported"],
     );
-    let strict_ir = accepted(&staged, "--llvm", &["--warnings-as-errors"]);
-    assert!(
-        !strict_ir.stderr.contains(missing_example),
-        "{}",
-        strict_ir.stderr
+    accepted(&staged, "--llvm", &["--warnings-as-errors"]).expect_stderr(
+        0,
+        &[&info],
+        &["error:", "warning: exported"],
     );
 }
 
