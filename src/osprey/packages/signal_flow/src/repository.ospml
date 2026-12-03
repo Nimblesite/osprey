@@ -11,10 +11,27 @@ module Repository
     (** The ancestors of the current directory searched for the repository: more than the repository is deep. *)
     searched = 16
 
-    (** `relative`, a path from the repository root, made reachable from the current directory: the nearest ancestor holding `marker` is climbed to; when none within `searched` levels holds it, the path is left as it is. *)
+    (** `relative`, a path from the repository root, made reachable from the current directory: the nearest ancestor holding `marker` is climbed to; when none within `searched` levels holds it, the path is left as it is.
+    # Examples
+    ```osprey
+    reached = Repository::path "src/osprey/packages/signal_flow/signal_flow.machine.json"
+    print "${kindOf reached ?: "missing"} ${endsWith reached "src/osprey/packages/signal_flow/signal_flow.machine.json"}"
+    ```
+    ```output
+    file true
+    ```
+    *)
     export path relative = "${climbed (marker, "", searched)}${relative}"
 
-    (** The `../` prefix, at most `left` levels above `prefix`, under which the file `marker` exists: "" when it is here or nowhere within reach. *)
+    (** The `../` prefix, at most `left` levels above `prefix`, under which the file `marker` exists: "" when it is here or nowhere within reach.
+    # Examples
+    ```osprey
+    print "[${Repository::climbed ("no/such/marker.json", "", 3)}] [${Repository::climbed ("no/such/marker.json", "../", 2)}]"
+    ```
+    ```output
+    [] []
+    ```
+    *)
     export climbed (marker, prefix, left) = match (kindOf "${prefix}${marker}" ?: "other") == "file"
         true => prefix
         false => match left > 0

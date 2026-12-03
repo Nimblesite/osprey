@@ -20,7 +20,16 @@ type Store =
 
 (** Evaluates the signal-flow document and answers its history requests. *)
 module Flow
-    (** A store around a loaded machine, with empty undo and redo histories. *)
+    (** A store around a loaded machine, with empty undo and redo histories.
+    # Examples
+    ```osprey
+    store = Flow::store (ui::MachineDocs::faulty "no document")
+    print "${(store.screen.screenMachine).machineFault} ${length store.past} ${length store.future}"
+    ```
+    ```output
+    no document 0 0
+    ```
+    *)
     export store machine = Store(screen = Screen(screenMachine = machine), past = [], future = [])
 
     machineOf store = store.screen.screenMachine
@@ -108,16 +117,68 @@ module Flow
                 cleared = store(screen = Screen(screenMachine = machine(asks = filterList (pending, \ask => ours ask == false))))
                 draining (foldList (filterList (pending, ours), cleared, answer), satSub left 1)
 
-    (** The store after answering every pending `flow.` request, as a framework step. *)
+    (** The store after answering every pending `flow.` request, as a framework step.
+    # Examples
+    ```osprey
+    fresh = App::read (App::documentPath [])
+    before = length (Machines::requests fresh.screen.screenMachine)
+    after = (Flow::settled fresh).stepStore
+    print "${before} ${length (Machines::requests after.screen.screenMachine)} ${length after.past} ${Machines::flag (after.screen.screenMachine, "canUndo")}"
+    ```
+    ```output
+    1 0 1 false
+    ```
+    *)
     export settled store = Runtime::asking (draining (store, 8), [])
 
-    (** A control's lever pulled with its value, then the requests answered. *)
+    (** A control's lever pulled with its value, then the requests answered.
+    # Examples
+    ```osprey
+    fresh = (Flow::settled (App::read (App::documentPath []))).stepStore
+    quiet = (Flow::pulled (fresh, ui::Assign (assignName = "control", assignFire = "changed"), ui::Values::number 0.25)).stepStore
+    undone = (Flow::pulled (quiet, ui::Fire (fireName = "undo"), ui::Values::none ())).stepStore
+    print "${Machines::number (quiet.screen.screenMachine, "level")} ${length quiet.past} ${Machines::number (undone.screen.screenMachine, "level")} ${length undone.future}"
+    ```
+    ```output
+    0.175 2 0.48999999999999994 1
+    ```
+    *)
     export pulled (store, lever, value) = settled (store(screen = Screen(screenMachine = Machines::pull (machineOf store, lever, value))))
 
-    (** The store as launched: the canvas artwork's folder as `assets` and a `--skin` when given. *)
+    (** The store as launched: the canvas artwork's folder as `assets` and a `--skin` when given.
+    # Examples
+    ```osprey
+    fresh = App::read (App::documentPath [])
+    paper = Flow::launched (fresh, "src/osprey/packages/signal_flow", "paper")
+    plain = Flow::launched (fresh, "art", "")
+    machine = paper.screen.screenMachine
+    print "${Machines::text (machine, "skin")} ${Machines::text (machine, "assets")} ${Machines::text (plain.screen.screenMachine, "skin")}"
+    ```
+    ```output
+    paper src/osprey/packages/signal_flow topology
+    ```
+    *)
     export launched (store, folder, skin) =
         facts = listConcat [fact ("assets", Values::text folder)] (ui::Pick::either (skin == "", [], [fact ("skin", Values::text skin)]))
         fed (store, facts)
 
-    (** A canvas pointer event: a press grips the listener under it, a drag moves a node or slider, and the release acts once ([UI-MACHINE-DRAG]); the region's size gives the canvas room; keys change nothing. *)
+    (** A canvas pointer event: a press grips the listener under it, a drag moves a node or slider, and the release acts once ([UI-MACHINE-DRAG]); the region's size gives the canvas room; keys change nothing.
+    # Examples
+    ```osprey
+    fresh = (Flow::settled (App::read (App::documentPath []))).stepStore
+    grip () =
+        handle Arith
+            overflow _ _ _ wrapped => wrapped
+            divideByZero _ dividend => dividend
+            remainderByZero _ => 0
+        sized = (Flow::pointed (fresh, ui::Viewed (viewWidth = 1024.0, viewHeight = 640.0))).stepStore
+        pressed = (Flow::pointed (fresh, ui::Pointer (pointerX = 5.0, pointerY = 5.0, pointerDown = true, pointerShift = false))).stepStore
+        letGo = (Flow::pointed (pressed, ui::Pointer (pointerX = 5.0, pointerY = 5.0, pointerDown = false, pointerShift = false))).stepStore
+        "${Machines::number (sized.screen.screenMachine, "viewWidth")} ${Canvases::holding pressed.screen.screenMachine} ${Canvases::holding letGo.screen.screenMachine}"
+    print (grip ())
+    ```
+    ```output
+    1024.0 true false
+    ```
+    *)
     export pointed (store, input) = Inputs::route (input, \(_, _) => Runtime::step store, \(x, y, down, _) => settled (store(screen = Screen(screenMachine = Canvases::pointer (machineOf store, x, y, down)))), \(w, h) => Runtime::step (store(screen = Screen(screenMachine = Canvases::viewed (machineOf store, w, h)))), \(_, _) => Runtime::step store)
