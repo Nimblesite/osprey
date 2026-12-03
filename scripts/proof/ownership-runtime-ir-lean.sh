@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [IR-LEAN-OWNERSHIP-RT] [MEM-OWNERSHIP-STATIC] [FAILURE-EXPLICIT]
 # Prove the compiled C runtime of `memory_ownership.c` (`tracked_drop`,
-# `osp_retain`, `own_share_handle`, and `arc_request`) via `ir_lean` and replay
+# `osp_retain`, `own_take`, `own_share_handle`, and `arc_request`) via `ir_lean` and replay
 # every theorem in Osprey's proof kernel across gc, arc, and wasm32, then verify
 # four LLVM IR mutants lose their theorems in Lean's kernel.
 #   ownership-runtime-ir-lean.sh <osprey> [cc]
@@ -16,7 +16,7 @@ mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebre
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/memory_ownership.c" -o "$out/runtime.ll"
-"$mlir_bin/llvm-extract" -S --func=tracked_drop --func=osp_retain --func=own_share_handle --func=arc_request "$out/runtime.ll" \
+"$mlir_bin/llvm-extract" -S --func=tracked_drop --func=osp_retain --func=own_take --func=own_share_handle --func=arc_request "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export
@@ -38,7 +38,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedOwnershipRuntime.olean" EmittedOwnershipRuntime.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 4 of 4' "$out/emitted/EmittedOwnRt.lean"
+grep -m1 'Translated 5 of 5' "$out/emitted/EmittedOwnRt.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {

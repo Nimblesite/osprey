@@ -57,7 +57,8 @@ grow_mutation() {
     /^define / {body = /@grow\$mono[0-9]+\(i8\* %\$p0, i64 %\$p1\)/}
     /^define / {conditional = /@growWhen\$mono[0-9]+\(/}
     conditional && fault == "stale-phi" && / = phi i8\*/ {changed += sub(/\[ %r[0-9]+,/, "[ %$p0,")}
-    fault == "leak" && /^declare i8\* @osprey_list_append_take\(/ {print "declare i8* @osprey_list_append_of(i8*, i64, i32)"}
+    /^declare i8\* @osprey_list_append_of\(/ {declared = 1}
+    fault == "leak" && !declared && /^declare i8\* @osprey_list_append_take\(/ {print "declare i8* @osprey_list_append_of(i8*, i64, i32)"; declared = 1}
     body && fault != "stale-phi" && / = call i8\* @osprey_list_append_take\(i8\* %\$p0,/ {
       changed++
       if (fault == "leak") {sub(/_take\(/, "_of("); print; next}

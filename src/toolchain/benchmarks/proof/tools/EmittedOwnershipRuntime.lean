@@ -3,7 +3,7 @@
    (including `arc_request` from `memory_tracked_heap.h`, shared with `memory_arc.c`):
    - `tracked_drop`: 6-state ownership header machine (OWNED=1, MOVING=2, SHARED=3,
      HELD+n=16+n, parked=0, immortal<0) with lock balance.
-   - `osp_retain` & `own_share_handle`: moving handover, double-take quarantine,
+   - `osp_retain`, `own_take` & `own_share_handle`: moving handover, double-take quarantine,
      fiber-handle sharing, and `INT32_MAX` saturation to immortal (-1).
    - `arc_request`: string `size < 1` rejection, `UINT32_MAX` truncation ceiling,
      negative raw size clamping via `llvm.smax.i64`, and lock balance.
@@ -26,7 +26,27 @@ def readProbe (off : Nat) : M Int := do
 def writeProbe (off : Nat) (v : Int) : M Unit :=
   storeAt (.int 64) (.int v) (.ptr 0 off)
 
-/-- Internal runtime helper dispatch for `memory_ownership.c`. -/
+/-- The compiled `own_share_handle`, run on `args`. -/
+def shareHandle (args : List Val) : M Val :=
+  match EmittedOwnRt.module.funcs[EmittedOwnRt.«own_share_handle»]? with
+  | some ⟨entry :: rest⟩ =>
+    runBlocks (fun _ _ => fault .noFunction) 2 ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
+  | _ => fault .noFunction
+
+/-- The calls the compiled `own_take` makes: the compiled `own_share_handle`, and
+    `own_keep`, which records the quarantine in the probe. -/
+def takeCall : CallFn := fun index args =>
+  if index = EmittedOwnRt.«own_share_handle» then shareHandle args
+  else if index = EmittedOwnRt.«own_keep» then
+    match args with
+    | [.ptr 1 0] => do
+      writeProbe 16 1
+      pure (.int 0)
+    | _ => fault .badArguments
+  else fault .noFunction
+
+/-- Internal runtime helper dispatch for `memory_ownership.c`. `osp_retain` runs the
+    compiled `own_take`, so its theorems cover the take rule itself. -/
 def runtimeCall : CallFn := fun index args =>
   if index = EmittedOwnRt.«heap_lock» then do
     let d ← readProbe 0
@@ -52,12 +72,6 @@ def runtimeCall : CallFn := fun index args =>
         pure (.int 0)
       else fault .badArguments
     | _ => fault .badArguments
-  else if index = EmittedOwnRt.«own_keep» then
-    match args with
-    | [.ptr 1 0] => do
-      writeProbe 16 1
-      pure (.int 0)
-    | _ => fault .badArguments
   else if index = EmittedOwnRt.«arc_alloc_locked» then
     match args with
     | [.int sz, _, _] => do
@@ -68,10 +82,10 @@ def runtimeCall : CallFn := fun index args =>
         pure (.ptr 1 0)
       else fault .badArguments
     | _ => fault .badArguments
-  else if index = EmittedOwnRt.«own_share_handle» then
-    match EmittedOwnRt.module.funcs[EmittedOwnRt.«own_share_handle»]? with
-    | some ⟨entry :: rest⟩ =>
-      runBlocks (fun _ _ => fault .noFunction) 2 ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
+  else if index = EmittedOwnRt.«own_share_handle» then shareHandle args
+  else if index = EmittedOwnRt.«own_take» then
+    match EmittedOwnRt.module.funcs[EmittedOwnRt.«own_take»]? with
+    | some ⟨entry :: rest⟩ => runBlocks takeCall 3 ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
     | _ => fault .noFunction
   else fault .noFunction
 
