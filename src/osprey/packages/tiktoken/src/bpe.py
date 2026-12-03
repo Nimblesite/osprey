@@ -29,7 +29,7 @@ __all__ = [
     "bpe_encode", "merge_all", "earliest_special",
 ]
 
-SEP = "Ā"
+SEP = "ā"
 """The separator in a pair's training-count key `first + SEP + second`: code point 257, which no key character (1..256) contains.
 
 # Examples
