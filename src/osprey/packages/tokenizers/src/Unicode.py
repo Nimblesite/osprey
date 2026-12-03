@@ -23,7 +23,19 @@ __all__ = [
 
 
 def map_indexed(xs, read):
-    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`."""
+    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{map_indexed([10, 20], lambda i: i)} {map_indexed([], lambda i: i)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 1] []
+    ```
+    """
     return toList(map(range(len(xs)), read))
 
 PUNCT_RANGES = [
@@ -280,28 +292,87 @@ def text_cps(s):
     A fold over the bytes, not a recursion per code point: a long source file or
     prompt would otherwise exhaust the stack. A byte starts a code point when it
     is the first byte or not a continuation byte.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{text_cps(\"hé\")} {text_cps(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104, 233] []
+    ```
     """
     return mapList(text_cp_starts(s), lambda k: unwrap_or(codePointAt(s, k), 63))
 
 
 def text_cp_starts(s):
-    """The byte offset of each code point of s, with the same fold as text_cps."""
+    """The byte offset of each code point of s, with the same fold as text_cps.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{text_cp_starts(\"hé\")} {text_cp_starts(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 1] []
+    ```
+    """
     return fold(range(len(s)), [], lambda acc, k: listAppend(acc, k) if starts_cp(s, k) else acc)
 
 
 def starts_cp(s, k):
-    """Whether byte k of s begins a code point."""
+    """Whether byte k of s begins a code point.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{starts_cp(\"hé\", 0)} {starts_cp(\"é\", 1)} {starts_cp(\"é\", 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false true
+    ```
+    """
     b = unwrap_or(byteAt(s, k), 0)
     return k == 0 or b < 128 or b > 191
 
 
 def cps_text(cps):
-    """The string a code point list spells."""
+    """The string a code point list spells.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{cps_text([104, 233])}] [{cps_text([])}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hé] []
+    ```
+    """
     return join(map_indexed(cps, lambda i: unwrap_or(fromCodePoint(unwrap_or(listGet(cps, i), 63)), "?")), "")
 
 
 def in_ranges(ranges, cp):
-    """Whether cp lies inside any [start, end] pair of a flat ranges list."""
+    """Whether cp lies inside any [start, end] pair of a flat ranges list.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{in_ranges([65, 90, 97, 122], 66)} {in_ranges([65, 90, 97, 122], 91)} {in_ranges([], 65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return fold(range(len(ranges) // 2), False, lambda acc, i: acc or in_pair(ranges, 2 * i, cp))
 
 
@@ -315,18 +386,54 @@ def is_ascii_punctuation(cp):
 
 
 def is_punctuation(cp):
-    """ASCII punctuation plus every Unicode P* category, as tokenizers splits."""
+    """ASCII punctuation plus every Unicode P* category, as tokenizers splits.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_punctuation(33)} {is_punctuation(65)} {is_punctuation(171)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false true
+    ```
+    """
     return is_ascii_punctuation(cp) or in_ranges(PUNCT_RANGES, cp)
 
 
 def is_whitespace(cp):
-    """The Unicode White_Space property (Rust char::is_whitespace)."""
+    """The Unicode White_Space property (Rust char::is_whitespace)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_whitespace(32)} {is_whitespace(160)} {is_whitespace(9)} {is_whitespace(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true true false
+    ```
+    """
     return (cp >= 9 and cp <= 13) or cp == 32 or cp == 133 or cp == 160 or cp == 5760 or (cp >= 8192 and cp <= 8202) or cp == 8232 or cp == 8233 or cp == 8239 or cp == 8287 or cp == 12288
 
 
 def is_control(cp):
     """The Cc Cf Cs Co categories, which clean_text drops; Tab, LF and
-    CR are whitespace instead, exactly as BertNormalizer treats them."""
+    CR are whitespace instead, exactly as BertNormalizer treats them.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_control(0)} {is_control(9)} {is_control(173)} {is_control(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false true false
+    ```
+    """
     if cp == 9 or cp == 10 or cp == 13:
         return False
     else:
@@ -334,17 +441,53 @@ def is_control(cp):
 
 
 def is_chinese_char(cp):
-    """The CJK ranges BertNormalizer spaces out when handle_chinese_chars."""
+    """The CJK ranges BertNormalizer spaces out when handle_chinese_chars.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_chinese_char(20013)} {is_chinese_char(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false
+    ```
+    """
     return in_ranges(CHINESE_RANGES, cp)
 
 
 def is_numeric(cp):
-    """The Unicode Numeric property (Nd Nl No), as the Digits pre-tokenizer splits."""
+    """The Unicode Numeric property (Nd Nl No), as the Digits pre-tokenizer splits.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_numeric(48)} {is_numeric(178)} {is_numeric(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return in_ranges(NUMERIC_RANGES, cp)
 
 
 def is_word_char(cp):
-    """The regex \\w classes used by the Whitespace pre-tokenizer."""
+    """The regex \\w classes used by the Whitespace pre-tokenizer.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_word_char(65)} {is_word_char(95)} {is_word_char(32)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return in_ranges(WORD_RANGES, cp)
 
 
@@ -355,7 +498,19 @@ def is_mark_nonspacing(cp):
 
 def lowercase(cp):
     """Rust char::to_lowercase for the scripts the port covers: ASCII, Latin-1,
-    Latin Extended-A, basic Greek, fullwidth Latin, and the dotted I / sharp S."""
+    Latin Extended-A, basic Greek, fullwidth Latin, and the dotted I / sharp S.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{lowercase(65)} {lowercase(304)} {lowercase(97)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [97] [105, 775] [97]
+    ```
+    """
     if cp == 304:
         return [105, 775]
     elif cp == 7838:
@@ -392,7 +547,19 @@ def strip_lookup(cp):
 
 
 def strip_base(cp):
-    """The codepoints strip_accents keeps for one input char: NFD minus Mn marks."""
+    """The codepoints strip_accents keeps for one input char: NFD minus Mn marks.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{strip_base(233)} {strip_base(768)} {strip_base(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101] [] [65]
+    ```
+    """
     if is_mark_nonspacing(cp):
         return []
     else:

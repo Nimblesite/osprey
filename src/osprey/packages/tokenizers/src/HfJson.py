@@ -21,7 +21,26 @@ PRE_TOKENIZER = "pre_tokenizer.pretokenizers[0]"
 """The JSON path of the one pre-tokenizer the Qwen tokenizer.json declares."""
 
 def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
-    """The tokenizer a `tokenizer.json` document declares."""
+    """The tokenizer a `tokenizer.json` document declares.
+
+    # Examples
+    ```osprey
+    def describe(result):
+        match result:
+            case Success(value=tok):
+                return f"loaded {len(tok.model.entries)} entries"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        print(f"{describe(load_qwen_tokenizer(\"{}\"))} | {describe(load_qwen_tokenizer(\"not json\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    @@load_qwen_tokenizer@@
+    ```
+    """
     match jsonDecode(text):
         case Success(value=doc):
             return load_document(doc)
