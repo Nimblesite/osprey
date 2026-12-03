@@ -15,8 +15,8 @@ include Makefile
 ##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
 ##                 workspace crate, the C runtime and each gate-proved program to
 ##                 target/proof/coverage, then prints a table worst unit first and a `TOTAL`
-##                 row of verified/total code lines; fails below the floor in
-##                 src/toolchain/benchmarks/proof/proof-coverage-floor.txt.
+##                 row of verified/total code lines; fails unless the total equals the floor in
+##                 src/toolchain/benchmarks/proof/proof-coverage-floor.txt (it only ratchets up).
 proof-coverage: build
 	$(MAKE) _test_proof_coverage
 

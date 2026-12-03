@@ -24,6 +24,7 @@
 - 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
+- 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]).** The share of code the proof kernel verifies (`make -C src/osprey/examples/proof proof-coverage`) increases monotonically from PR to PR: CI fails any PR that lowers it or lowers its floor (`src/toolchain/benchmarks/proof/proof-coverage-floor.txt`), and any PR that raises it must write the new figure to that floor. Adding code means proving code
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)

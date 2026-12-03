@@ -46,4 +46,13 @@ Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_line
 - Below the floor, the command prints `proof coverage X% is below the floor of Y%` and exits 1.
 - Bad input exits 2.
 
-The CI floor is `src/toolchain/benchmarks/proof/proof-coverage-floor.txt` and only goes up. Raise it when proofs land. Never lower it to admit unverified code.
+## The ratchet [PROOF-COVERAGE-RATCHET]
+
+Formal verification coverage only goes up from PR to PR. Two CI checks enforce this:
+
+- **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.txt`, which holds the measured total to exactly the committed floor.
+  - Below the floor fails: `proof coverage X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
+  - Above the floor also fails: `proof coverage rose to X%`. The PR must write `X` to the floor file, so the gain becomes the new floor.
+- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`, which fails any floor lower than the one on `main`.
+
+A PR that adds code without proofs lowers the share, so it fails until it adds proofs.

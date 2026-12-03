@@ -9,6 +9,31 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const THRESHOLDS = 'src/osprey/tests/coverage-thresholds.json'
+// [PROOF-COVERAGE-RATCHET] The share of code the proof kernel verifies only
+// rises from PR to PR: this floor may never drop below main's, and the proof
+// job holds the measured total to exactly this floor.
+export const PROOF_FLOOR = 'src/toolchain/benchmarks/proof/proof-coverage-floor.txt'
+
+/** The floor as a number, refusing anything but a plain percentage. */
+export const floorValue = (text) => {
+  if (!/^\d{1,3}(\.\d{1,2})?\n$/.test(text)) throw new Error(`${PROOF_FLOOR} is not one percentage line: ${JSON.stringify(text)}`)
+  return Number(text)
+}
+
+/** The drop of the proof coverage floor against the baseline, if any. */
+export const proofFloorLowered = (baseline, current) =>
+  baseline === null || floorValue(current) >= floorValue(baseline)
+    ? []
+    : [`${PROOF_FLOOR}: ${floorValue(baseline)} -> ${floorValue(current)}`]
+
+/** `path` at `ref`, or null when it does not exist there yet. */
+const atRef = (ref, path) => {
+  try {
+    return execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return null
+  }
+}
 
 /** Every numeric leaf of `value`, as [dotted path, number]. */
 const leaves = (value, path = []) =>
@@ -29,10 +54,11 @@ export const lowered = (baseline, current) => {
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const ref = process.argv[2] ?? 'origin/main'
   const baseline = JSON.parse(execFileSync('git', ['show', `${ref}:${THRESHOLDS}`], { encoding: 'utf8' }))
-  const drops = lowered(baseline, JSON.parse(readFileSync(THRESHOLDS, 'utf8')))
+  const drops = [...lowered(baseline, JSON.parse(readFileSync(THRESHOLDS, 'utf8'))),
+    ...proofFloorLowered(atRef(ref, PROOF_FLOOR), readFileSync(PROOF_FLOOR, 'utf8'))]
   if (drops.length > 0) {
     console.error(`Coverage thresholds only go up; ${drops.length} lowered against ${ref}:\n${drops.join('\n')}`)
     process.exit(1)
   }
-  console.log(`Coverage thresholds: none lowered against ${ref}`)
+  console.log(`Coverage thresholds and the proof coverage floor: none lowered against ${ref}`)
 }

@@ -228,14 +228,16 @@ _test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then the total; fails
-# below the floor, which only rises.
+# target/proof/coverage (replacing any earlier reports), then the total.
+# [PROOF-COVERAGE-RATCHET] The total must equal the floor: below it fails (the
+# share fell), above it fails until the PR writes the new total to the floor,
+# and verify-threshold-ratchet.mjs fails any floor lower than main's.
 PROOF_COVERAGE_DIR := target/proof/coverage
 PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.txt
 .PHONY: _test_proof_coverage _proof_coverage_tools
 _test_proof_coverage: _proof_coverage_tools
 	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --out $(PROOF_COVERAGE_DIR) > /dev/null
-	target/release/proof-coverage-sum --min "$$(cat $(PROOF_COVERAGE_FLOOR))" $(PROOF_COVERAGE_DIR)
+	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
 
 _proof_coverage_tools:
 	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)

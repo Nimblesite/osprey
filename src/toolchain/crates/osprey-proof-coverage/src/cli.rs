@@ -19,8 +19,10 @@ workspace crate, the C runtime and every program a proof gate proves.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
-usage: proof-coverage-sum [--min PERCENT] [--json] <report.json|dir>...
-Totals proof coverage across reports; exits 1 when the total is below --min.";
+usage: proof-coverage-sum [--min PERCENT | --ratchet FLOOR-FILE] [--json] <report.json|dir>...
+Totals proof coverage across reports; exits 1 when the total is below --min,
+or differs from the floor in FLOOR-FILE (below: coverage fell; above: write
+the new total to FLOOR-FILE so it becomes the floor).";
 
 /// The C library the `repo` command measures.
 const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
@@ -59,38 +61,64 @@ pub fn measure(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// Runs `proof-coverage-sum`: the table (or JSON) and whether the floor held.
+/// Runs `proof-coverage-sum`: the table (or JSON) and whether the gate held.
 ///
 /// # Errors
-/// On bad arguments or reports that cannot be read.
+/// On bad arguments, or reports or a ratchet file that cannot be read.
 pub fn total(args: &[String]) -> Result<(String, bool), String> {
-    let mut min = None;
+    let mut gate = Gate::None;
     let mut as_json = false;
     let mut paths = Vec::new();
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--min" => min = Some(parse_percent(rest.next().ok_or(SUM_USAGE)?)?),
+            "--min" => gate = Gate::Min(parse_percent(rest.next().ok_or(SUM_USAGE)?)?),
+            "--ratchet" => gate = ratchet(rest.next().ok_or(SUM_USAGE)?)?,
             "--json" => as_json = true,
             other if other.starts_with("--") => return Err(SUM_USAGE.to_owned()),
             other => paths.push(PathBuf::from(other)),
         }
     }
     let total = sum::total(&sum::load(&paths)?);
-    let held = min.is_none_or(|floor| total.basis_points >= floor);
-    let mut out = if as_json {
+    let out = if as_json {
         serde_json::to_string_pretty(&total).map_err(|e| e.to_string())?
     } else {
         sum::table(&total)
     };
-    if let (Some(floor), false) = (min, held) {
-        out = format!(
-            "{out}\nproof coverage {}% is below the floor of {}%\n",
-            percent(total.basis_points),
-            percent(floor)
-        );
+    match verdict(&gate, total.basis_points) {
+        Some(failure) => Ok((format!("{out}\n{failure}\n"), false)),
+        None => Ok((out, true)),
     }
-    Ok((out, held))
+}
+
+/// What the total is held to.
+enum Gate {
+    /// Nothing.
+    None,
+    /// At least this many basis points.
+    Min(u64),
+    /// Exactly the floor recorded in this file: never below it, and never
+    /// above it either, so every gain is written down and becomes the floor.
+    Ratchet(String, u64),
+}
+
+fn ratchet(path: &str) -> Result<Gate, String> {
+    let floor = parse_percent(read(Path::new(path))?.trim()).map_err(|e| format!("{path}: {e}"))?;
+    Ok(Gate::Ratchet(path.to_owned(), floor))
+}
+
+/// Why `points` fails `gate`, if it does.
+fn verdict(gate: &Gate, points: u64) -> Option<String> {
+    let now = percent(points);
+    match *gate {
+        Gate::Min(floor) | Gate::Ratchet(_, floor) if points < floor => {
+            Some(format!("proof coverage {now}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(floor)))
+        }
+        Gate::Ratchet(ref file, floor) if points > floor => {
+            Some(format!("proof coverage rose to {now}% above the floor of {}%: lock it in by writing {now} to {file}", percent(floor)))
+        }
+        Gate::None | Gate::Min(_) | Gate::Ratchet(..) => None,
+    }
 }
 
 fn absolute(path: &str) -> Result<PathBuf, String> {

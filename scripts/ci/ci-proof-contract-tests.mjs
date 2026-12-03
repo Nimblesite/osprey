@@ -60,9 +60,12 @@ function assertProofGraph() {
     'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
-  // [PROOF-COVERAGE] The coverage gate reads its floor from one file and never
-  // skips the floor.
-  assert.match(graph, /proof-coverage-sum --min "\$\$\(cat \$\(PROOF_COVERAGE_FLOOR\)\)" \$\(PROOF_COVERAGE_DIR\)/)
+  // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the
+  // committed floor (never a bare minimum), and the floor never drops below main's.
+  assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
+  assert.doesNotMatch(graph, /proof-coverage-sum --min/)
+  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofFloorLowered\(atRef\(ref, PROOF_FLOOR\)/)
+  assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   assert.match(readFileSync('src/toolchain/benchmarks/proof/proof-coverage-floor.txt', 'utf8'), /^\d{1,3}(\.\d{1,2})?\n$/)
   const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')
   assert.match(passes, /mutate_lean "\$tools\/\$mod\.lean"/)
