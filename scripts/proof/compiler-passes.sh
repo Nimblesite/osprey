@@ -34,42 +34,35 @@ for name in discharge_removes discharge_subsumes handle_discharges_body entry_va
   export_and_replay EffectRows "$name" "propext"
 done
 
+# A mutant is rejected only when it changes the module and Lean reports an
+# error inside every theorem it is meant to break (`rejected_at`, replay.sh).
 reject_mutant() {
-  local mod=$1 name=$2 edit=$3 mark=$4 why=$5
-  sed "$edit" "$tools/$mod.lean" > "$out/${mod}_${name}.lean"
-  grep -qF "$mark" "$out/${mod}_${name}.lean"
-  if LEAN_PATH="$lean_path" lean "$out/${mod}_${name}.lean" > /dev/null 2>&1; then
+  local mod=$1 name=$2 edit=$3 why=$4 theorem
+  shift 4
+  local mutant="$out/${mod}_${name}.lean"
+  mutate_lean "$tools/$mod.lean" "$edit" "$mutant"
+  if LEAN_PATH="$lean_path" lean "$mutant" > "$mutant.log" 2>&1; then
     echo "$mod: the $name mutant was accepted ($why)" >&2
     return 1
   fi
-  echo "REJECTED $mod $name mutant ($why)"
+  for theorem in "$@"; do
+    rejected_at "$mutant" "$theorem" "$mutant.log" || { cat "$mutant.log" >&2; return 1; }
+    echo "REJECTED $mod $name mutant at $theorem ($why)"
+  done
 }
 
-# ArcAnalysis mutants:
-# 1. Allowing `mut`/rebound bindings to lend breaks `rebound_never_lends`.
 reject_mutant ArcAnalysis mut-lend \
   's/| some (.owned false true) => true/| some (.owned _ true) => true/' \
-  '| some (.owned _ true) => true' \
-  'mut binding allowed to lend'
-# 2. Dropping the `mark` gate in `take_phi_slots` breaks `mark_gate_protects_outer`.
+  'mut binding allowed to lend' rebound_never_lends
 reject_mutant ArcAnalysis drop-mark-gate \
-  's/Nat.ble mark e.index && !e.named/!e.named/' \
-  '!e.named && !e.lent' \
-  'take_phi_slots consumes outer frame entries below mark'
-# 3. Ignoring `gives` under ownership breaks `ownership_refuses_unmovable_arm`.
+  's/Nat.ble mark e.index \&\& !e.named/!e.named/' \
+  'take_phi_slots consumes outer frame entries below mark' mark_gate_protects_outer
 reject_mutant ArcAnalysis ignore-gives \
-  's/(v.managed && gives v)/v.managed/' \
-  '!isCounted v || v.managed' \
-  'ownership promotes an unmovable borrowed arm'
-
-# EffectRows mutants:
-# 3. Swallowing handler-arm effects inside the handler breaks `handle_arm_effects_escape`.
+  's/(v.managed \&\& gives v)/v.managed/' \
+  'ownership promotes an unmovable borrowed arm' ownership_refuses_unmovable_arm
 reject_mutant EffectRows swallow-arms \
   's/union (discharge handled (required body)) (required arms)/discharge handled (union (required body) (required arms))/' \
-  'discharge handled (union (required body) (required arms))' \
-  'handler swallows effects performed in its own arms'
-# 4. Failing to discharge handled effects breaks `discharge_removes` & `entry_valid_handle_complete`.
+  'handler swallows effects performed in its own arms' handle_arm_effects_escape
 reject_mutant EffectRows leaky-discharge \
   's/body.filter fun e => !(mem e handled)/body/' \
-  'body' \
-  'discharge fails to remove handled effects'
+  'discharge fails to remove handled effects' discharge_removes

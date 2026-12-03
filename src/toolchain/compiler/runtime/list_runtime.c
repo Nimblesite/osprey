@@ -130,9 +130,9 @@ static OspreyList *prepend_covered(OspreyList *h, int64_t j, int64_t v) {
     front = replace_path(front, 0, 0, j, v, em);
   }
   /* Whatever was not copied is aliased into a second header. */
-  osp_retain(h->root);
-  if (tail == h->tail) osp_retain(tail);
-  if (front == h->front) osp_retain(front);
+  osp_retain_body(h->root);
+  if (tail == h->tail) osp_retain_body(tail);
+  if (front == h->front) osp_retain_body(front);
   return alloc_list(h->length + 1, h->shift, h->tail_count, h->root, tail, j, em,
                     front);
 }
@@ -159,7 +159,7 @@ static OspreyListNode *open_front(OspreyList *h) {
 /* `h`'s root with its front chunk installed as the tree leaf of its block, as
    a fresh +1. */
 static OspreyListNode *settle_front(OspreyList *h) {
-  osp_retain(h->front);
+  osp_retain_body(h->front);
   if (h->shift == 0) {
     return h->front;
   }
@@ -184,14 +184,14 @@ static OspreyList *prepend_new_front(OspreyList h, int64_t v) {
   int em = h.elem_managed;
   OspreyListNode *root = h.root; /* held at +1 from here on */
   if (h.front != NULL) root = settle_front(&h);
-  else osp_retain(root);
+  else osp_retain_body(root);
   h.root = root;
   if (h.offset == 0) {
     root = open_front(&h); /* the fresh root holds the old one now */
   }
   int64_t j = h.offset - 1;
   OspreyListNode *front = replace_path(tree_leaf(&h, j), 0, 0, j, v, em);
-  osp_retain(h.tail);
+  osp_retain_body(h.tail);
   return alloc_list(h.length + 1, h.shift, h.tail_count, root, h.tail, j, em,
                     front);
 }
@@ -221,16 +221,16 @@ static OspreyListNode *grow_root(OspreyList *l, int32_t *shift) {
   int64_t capacity_at_shift = (int64_t)1 << (l->shift + OSPREY_LIST_BITS);
   if (l->root == NULL) {
     *shift = 0;
-    osp_retain(l->tail);
+    osp_retain_body(l->tail);
     return l->tail;
   }
   if (in_tree + OSPREY_LIST_BRANCH <= capacity_at_shift) {
     return push_tail(l->shift, l->root, l->tail, in_tree + OSPREY_LIST_BRANCH);
   }
-  osp_retain(l->tail);
+  osp_retain_body(l->tail);
   OspreyListNode *new_path = wrap_path(l->tail, l->shift);
   OspreyListNode *new_root = alloc_node(NODE_PTRS_LAYOUT);
-  osp_retain(l->root);
+  osp_retain_body(l->root);
   new_root->slots[0] = (int64_t)(uintptr_t)l->root;
   new_root->slots[1] = (int64_t)(uintptr_t)new_path;
   *shift = l->shift + OSPREY_LIST_BITS;
@@ -249,17 +249,66 @@ OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int em) {
   if (l->tail_count < OSPREY_LIST_BRANCH) {
     OspreyListNode *new_tail = replace_slot(l->tail, node_layout(0, em),
                                             l->tail_count, l->tail_count, v);
-    osp_retain(l->root);
-    osp_retain(l->front);
+    osp_retain_body(l->root);
+    osp_retain_body(l->front);
     return alloc_list(l->length + 1, l->shift, l->tail_count + 1, l->root,
                       new_tail, l->offset, em, l->front);
   }
   /* Tail is full. Push it into the tree; new tail = [v]. */
   int32_t new_shift = l->shift;
   OspreyListNode *new_root = grow_root(l, &new_shift);
-  osp_retain(l->front);
+  osp_retain_body(l->front);
   return alloc_list(l->length + 1, new_shift, 1, new_root, leaf_of(v, em),
                     l->offset, em, l->front);
+}
+
+/* [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): whether `l`'s header and `chunk`
+   have this caller as their only owner and hold elements of kind `em`, so a
+   slot no reader can see may be written in place. A lent view never passes:
+   its header carries no list layout. */
+static int extends_in_place(OspreyList *l, OspreyListNode *chunk, int em) {
+  return chunk != NULL && em == l->elem_managed &&
+         osp_mem_sole_owner(l, LIST_HDR_LAYOUT) &&
+         osp_mem_sole_owner(chunk, node_layout(0, em));
+}
+
+/* Move `v` into `slot`, which lies outside every live list: a stale element a
+   trimmed view left there is the chunk's to release. */
+static void fill_slot(int64_t *slot, int64_t v, int em) {
+  int64_t stale = *slot;
+  *slot = v;
+  release_elem(stale, em);
+}
+
+/* osprey_list_prepend_of on a list the caller gives up. */
+OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int em) {
+  int64_t j = (l == NULL || l->length == 0) ? -1 : l->offset - 1;
+  if (j >= 0) {
+    int64_t off = tail_offset(l);
+    OspreyListNode *chunk = j >= off ? l->tail : (in_front(l, j) ? l->front : NULL);
+    if (extends_in_place(l, chunk, em)) {
+      fill_slot(&chunk->slots[j >= off ? j - off : (j & OSPREY_LIST_MASK)], v, em);
+      l->offset = j;
+      l->length++;
+      return l;
+    }
+  }
+  OspreyList *grown = osprey_list_prepend_of(l, v, em);
+  osp_release(l);
+  return grown;
+}
+
+/* osprey_list_append_of on a list the caller gives up. */
+OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int em) {
+  if (l != NULL && l->length > 0 && l->tail_count < OSPREY_LIST_BRANCH &&
+      extends_in_place(l, l->tail, em)) {
+    fill_slot(&l->tail->slots[l->tail_count++], v, em);
+    l->length++;
+    return l;
+  }
+  OspreyList *grown = osprey_list_append_of(l, v, em);
+  osp_release(l);
+  return grown;
 }
 
 /* Drop the first `n` elements as an O(1) VIEW: a fresh header sharing `l`'s
@@ -275,9 +324,9 @@ OspreyList *osprey_list_drop(OspreyList *l, int64_t n) {
   }
   /* The front chunk follows the view while its block still holds element 0. */
   OspreyListNode *front = in_front(l, l->offset + n) ? l->front : NULL;
-  osp_retain(l->root);
-  osp_retain(l->tail);
-  osp_retain(front);
+  osp_retain_body(l->root);
+  osp_retain_body(l->tail);
+  osp_retain_body(front);
   return alloc_list(l->length - n, l->shift, l->tail_count, l->root, l->tail,
                     l->offset + n, l->elem_managed, front);
 }

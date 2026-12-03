@@ -23,15 +23,29 @@ axiom_names() {
 
 # Lean can report a declaration or application mismatch for a broken proof.
 # Require its kernel diagnostic to point inside the intended theorem.
-kernel_rejected_at() {
-  local source=$1 theorem=$2 log=$3
-  awk -v theorem="$theorem" -v source="$source" '
+kernel_rejected_at() { rejected_at "$1" "$2" "$3" ': error: [(]kernel[)]'; }
+
+# A mutant counts as rejected only when Lean reports an error matching
+# `pattern` (default: any error) on a line inside `theorem` of `source`; an
+# error anywhere else (syntax, import, another theorem) is not a rejection.
+rejected_at() {
+  local source=$1 theorem=$2 log=$3 pattern=${4:-': error'}
+  awk -v theorem="$theorem" -v source="$source" -v pattern="$pattern" '
     FNR == NR {if ($1 == "theorem" && $2 == theorem) start=FNR
       else if (start && !end && /^(theorem |def |end )/) end=FNR
       next}
-    index($0, source ":") == 1 && /: error: \(kernel\)/ {
-      split($0, pos, ":"); if (start && pos[2]>=start && (!end || pos[2]<end)) rejected=1}
+    index($0, source ":") == 1 && $0 ~ pattern {
+      split(substr($0, length(source) + 2), pos, ":")
+      if (start && pos[1]>=start && (!end || pos[1]<end)) rejected=1}
     END {exit !rejected}' "$source" "$log"
+}
+
+# Write `source` with `edit` (a sed script) applied to `target`; fail when the
+# edit changes nothing, so a stale pattern can never pass as a mutant.
+mutate_lean() {
+  local source=$1 edit=$2 target=$3
+  sed "$edit" "$source" > "$target"
+  ! cmp -s "$source" "$target"
 }
 
 # Generate the same four compiler corruptions for both ownership validators.

@@ -141,7 +141,7 @@ C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_te
   profiler_runtime_tests profiler_stream_tests coverage_runtime_tests
 C_SRC_memory_gc_stack_root_tests = runtime/memory_gc_stack_root_tests.c runtime/memory_gc.c
 C_LIBS_memory_gc_stack_root_tests = -pthread
-C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c
+C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c runtime/memory_arc_take_tests.c $(OWNERSHIP_TEST_CONTAINERS)
 # This suite includes memory_arc.c to inject allocator failures. Keep calls
 # to its ABI out of line so gcov measures the entry points used by programs.
 C_FLAGS_memory_arc_tests = -fno-inline
@@ -265,7 +265,7 @@ C_SUITE_FLAGS = $(or $(C_PROFILE_$(1)),$(T)) $(C_FLAGS_$(1)) $(4)
 C_SUITE_OBJECT = $(3)-$(basename $(notdir $(2))).o
 C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c
 C_SUITE_SHIM = $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
-  $(if $(and $(filter memory_ownership_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
+  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
 C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 

@@ -84,6 +84,10 @@ int64_t osprey_list_get(OspreyList *l, int64_t i);
 /* The element kind comes from the call site. */
 OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
+/* The same lists, CONSUMING the caller's reference to `l`: a list nothing else
+ * holds is extended in place and returned; any other is copied and released. */
+OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int elem_managed);
+OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);
@@ -111,7 +115,12 @@ int osprey_map_value_managed(OspreyMap *m);
 int osprey_map_contains(OspreyMap *m, int64_t key);
 /* Caller must ensure osprey_map_contains(m, k) before calling. BORROWED. */
 int64_t osprey_map_get(OspreyMap *m, int64_t key);
+/* Single-lookup twin: returns 1 and writes *out when present, else 0. BORROWED. */
+int osprey_map_try_get(OspreyMap *m, int64_t key, int64_t *out);
 /* Both key and value are TRANSFERRED. The value kind comes from the call site. */
+/* osprey_map_set_of, CONSUMING the caller's reference to `m`. */
+OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
+                               int value_managed);
 OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
                              int value_managed);
 /* The lookup key is BORROWED (nothing is stored). */

@@ -47,6 +47,9 @@ int64_t osp_mem_string_length(const void *p);
 #define OSP_MEM_WORD(off) ((uint64_t)1 << ((off) / sizeof(void *)))
 // A OSP_MEM_MASK layout word over the given word bits.
 #define OSP_MEM_LAYOUT(bits) ((int64_t)(((uint64_t)(bits) << 8) | OSP_MEM_MASK))
+// The same word bits as OSP_MEM_MASK_DIRECT: for a runtime-built block whose
+// masked words only ever hold NULL or a block this backend allocated.
+#define OSP_MEM_LAYOUT_DIRECT(bits) ((int64_t)(((uint64_t)(bits) << 8) | OSP_MEM_MASK_DIRECT))
 
 // Called once at main entry, before any user code. Anchors the memory backend
 // object into the link — static archives extract only referenced members, so
@@ -92,6 +95,14 @@ void osp_mem_set_finalizer(int64_t meta, OspFinalizer finalize);
 // dup / drop (ARC: registry-probed reference counting; others: no-ops).
 void osp_retain(void *o);
 void osp_release(void *o);
+// dup of a block the CALLER allocated through this backend and still holds
+// (or NULL): the header is read directly, with no registry probe. Never pass a
+// value that may be rodata, foreign or already released.
+void osp_retain_body(void *o);
+// Whether `body`, a live block the caller allocated through this backend with
+// layout word `meta`, has the caller as its only owner, so it may be rewritten
+// in place [GC-ARC-PERCEUS]. Always false where no owner count exists.
+int osp_mem_sole_owner(const void *body, int64_t meta);
 
 // Release a reference codegen PROVES is the only one (a fresh, never-bound,
 // never-stored value consumed in the expression that created it). ARC performs

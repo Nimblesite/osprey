@@ -279,7 +279,7 @@ int main(void) {
   // re-exercises the whole ABI down the heap_lock mutex branch.
   t_multithreaded(); t_owned_text_lifetime(); t_shim_malloc_calloc_free();
   t_shim_realloc_grow(); t_shim_realloc_edges();
-  t_shim_strdup(); t_leak_report_fixtures();
+  t_shim_strdup(); t_collection_takes(); t_leak_report_fixtures();
   printf("[ok] memory_arc: %ld assertions\n", g_checks);
   return 0;
 }

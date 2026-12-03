@@ -274,9 +274,15 @@ void *osp_alloc_tagged(int64_t size, int64_t meta) {
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
+  uintptr_t addr = (uintptr_t)p;
+  if (__builtin_expect(!heap_is_mt(), 1)) {
+    OspArcHdr *h = arc_lookup_body(addr);
+    return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
+               ? (int64_t)h->size - 1 : -1;
+  }
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspArcHdr *h = arc_lookup_body((uintptr_t)p);
+  OspArcHdr *h = arc_lookup_body(addr);
   int64_t length = h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
                        ? (int64_t)h->size - 1 : -1;
   if (!held) heap_unlock();
@@ -322,6 +328,14 @@ void osp_mem_immortal(void *p) {
     h->rc = -1;
   }
   heap_unlock();
+}
+
+int osp_mem_sole_owner(const void *body, int64_t meta) {
+  heap_lock();
+  const OspArcHdr *h = arc_hdr((void *)(uintptr_t)body);
+  int sole = h->rc == 1 && h->meta == meta;
+  heap_unlock();
+  return sole;
 }
 
 // Stamp a shim-allocated object with its layout word (memory_hooks.h): the

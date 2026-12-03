@@ -18,6 +18,7 @@ function assertProofWorkflow(proof) {
   // its own benchmark steps.
   assert.match(proof, /needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.benchmarks == 'true'/)
   assert.match(proof, /run: make -j3 _test_proof_ci/)
+  assert.match(proof, /MLIR_BIN=\/usr\/lib\/llvm-21\/bin/)
   assert.match(proof, /timeout-minutes: 25/)
   // Lean is the speed gate's baseline, so the toolchain is pinned to an exact
   // release (`stable` floats) and a non-zero exit is never softened. The pin
@@ -36,7 +37,7 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make _test_ir_lean_proofs']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
@@ -52,4 +53,13 @@ function assertProofGraph() {
   assert.match(graph, /--compile --quiet --no-warnings --memory=\$\* -o target\/proof\/openai\/check-batch\.\$\*/)
   assert.match(graph, /--compile --quiet --no-warnings --target=wasm32 -o target\/proof\/openai\/check-batch\.wasm/)
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
+  // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
+  // counts only when it changes the module and fails inside its theorem.
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'arc-codegen-ir-lean',
+    'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean']) {
+    assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
+  }
+  const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')
+  assert.match(passes, /mutate_lean "\$tools\/\$mod\.lean"/)
+  assert.match(passes, /rejected_at "\$mutant" "\$theorem"/)
 }

@@ -266,10 +266,11 @@ pub(crate) fn acc_step(
 ) -> Result<()> {
     let a = cg.emit_reg(format!("load i64, i64* {acc}"));
     let acc_val = rebuild_acc(cg, &a, tmpl);
-    // Under ownership the step owns the accumulator it is given, so a step that
-    // derives the next version takes the old one by move; whatever it does not
-    // take dies with the step [MEM-OWNERSHIP-STATIC-SHARING].
-    let given = cg.ownership.on && acc_val.ty.is_managed_ptr();
+    // The step owns the accumulator it is given, so a step that derives the
+    // next version takes the old one by move (under counting, the runtime then
+    // extends an unshared accumulator in place); whatever it does not take
+    // dies with the step [MEM-OWNERSHIP-STATIC-SHARING] [GC-ARC-PERCEUS].
+    let given = acc_val.ty.is_managed_ptr();
     if given {
         crate::arc::own(cg, &acc_val);
     }

@@ -357,6 +357,16 @@ def callExt (fuel : Nat) : Ext → List Val → M Val
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | .osprey_list_append_of, [.ptr source 0, v, .int managed] => appendTo source v (managed != 0)
+  -- [GC-ARC-PERCEUS] The consuming append: the caller's reference to the source
+  -- is released once the new version exists. Extending an unshared source in
+  -- place is that same result at the address the release would have freed.
+  | .osprey_list_append_take, [.int 0, v, .int managed] => do
+    let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
+    pure (.ptr b 0)
+  | .osprey_list_append_take, [.ptr source 0, v, .int managed] => do
+    let grown ← appendTo source v (managed != 0)
+    releaseVal fuel (.ptr source 0)
+    pure grown
   | .osprey_list_length, [.ptr source 0] => lengthOf source
   | .osprey_list_in_bounds, [.ptr source 0, .int idx] => inBoundsOf source idx
   | .osprey_list_get, [.ptr source 0, .int idx] => getAt source idx

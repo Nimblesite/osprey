@@ -1,7 +1,7 @@
 /- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
    that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
-   (`osp_retain`, `tracked_drop`, `arc_drop_hdr`), so each statement is about
+   (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`), so each statement is about
    those exact LLVM instructions.
 
    State layout:
@@ -52,6 +52,10 @@ def runtimeCall : CallFn := fun index args =>
     | [.ptr 1 0] => pure (.ptr 1 0)
     | [_] => pure (.int 0)
     | _ => fault .badArguments
+  else if index = EmittedArc.«arc_hdr» then
+    match args with
+    | [.ptr 1 16] => pure (.ptr 1 0)
+    | _ => fault .badArguments
   else if index = EmittedArc.«arc_release_zero_locked» then
     match args with
     | [.ptr 1 0] => do
@@ -69,10 +73,12 @@ def runtimeCall : CallFn := fun index args =>
     | _ => fault .badArguments
   else fault .noFunction
 
-/-- Initial heap: probe block (block 0) + managed `OspArcHdr` (block 1) with refcount `rc`. -/
+/-- Initial heap: probe block (block 0) + a managed block (block 1): its
+    `OspArcHdr` with refcount `rc` in bytes 0-15 and its 16-byte body after it,
+    so the body address is `.ptr 1 16`. -/
 def arcState (rc : Int) : St :=
   let s0 := St.empty.allocated true 24 0 [(0, .int 0), (8, .int 0), (16, .int 0)] .raw
-  s0.allocated true 16 0 [(0, .int 0), (8, .int rc), (12, .int 16)] .raw
+  s0.allocated true 32 0 [(0, .int 0), (8, .int rc), (12, .int 16)] .raw
 
 /-- Run compiled function `index` of `EmittedArc` on `args`. -/
 def run (index : Nat) (args : List Val) : M Val :=
@@ -136,6 +142,64 @@ theorem retain_near_max :
 theorem retain_immortal_any (k : Nat) :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+
+/-! ### `osp_retain_body`: the dup of a block the caller allocated, with no
+    registry probe. The body is the address 16 bytes past its header. -/
+
+/-- `osp_retain_body(NULL)` is a no-op and never touches the lock or header. -/
+theorem retain_body_null (rc : Int) :
+    seen (run EmittedArc.«osp_retain_body» [.int 0] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- A parked block (`rc = 0`) is never resurrected. -/
+theorem retain_body_parked :
+    seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 0))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
+
+/-- ANY immortal block (`rc < 0`) keeps its count. -/
+theorem retain_body_immortal_any (k : Nat) :
+    seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState (Int.negSucc k)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+
+/-- At `INT32_MAX` the count saturates to immortal: no signed overflow. -/
+theorem retain_body_saturates :
+    seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 2147483647))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
+
+/-- A live block gains one owner, with the lock released on exit. -/
+theorem retain_body_one :
+    seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 1))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2)⟩ := by kernel_rfl
+
+/-- On a live block the probe-free dup leaves exactly the state the probed
+    `osp_retain` leaves: skipping the registry changes nothing a program sees. -/
+theorem retain_body_is_retain :
+    seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 1))
+      = seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 1)) := by
+  rw [retain_body_one, retain_one]
+
+/-! ### `osp_mem_sole_owner`: whether a block may be rewritten in place. -/
+
+/-- The answer and the lock depth it leaves. -/
+def soleOwner (rc layout : Int) : Except Fault (Val × Option Val) :=
+  (run EmittedArc.«osp_mem_sole_owner» [.ptr 1 16, .int layout] (arcState rc)).map fun (v, s) =>
+    (v, (s.mem[0]?).bind (·.cells.lookup 0))
+
+/-- One owner and the expected layout: the block is the caller's alone. -/
+theorem sole_owner_one : soleOwner 1 0 = .ok (.int 1, some (.int 0)) := by kernel_rfl
+
+/-- A second owner forbids writing in place. -/
+theorem sole_owner_shared : soleOwner 2 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+
+/-- A parked block is nobody's. -/
+theorem sole_owner_parked : soleOwner 0 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+
+/-- NO immortal block is ever written in place. -/
+theorem sole_owner_immortal_any (k : Nat) :
+    soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+
+/-- A block of another layout (a lent view's header) is refused even with one owner. -/
+theorem sole_owner_other_layout : soleOwner 1 513 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
 /-! ### `tracked_drop` (`osp_release`) -/
 

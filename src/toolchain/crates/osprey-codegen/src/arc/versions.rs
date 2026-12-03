@@ -38,6 +38,22 @@ pub(crate) fn take_source(cg: &mut Codegen, source: Value) -> Source {
     }
 }
 
+/// Whether `source` gives its one reference to a consuming runtime operation:
+/// a fresh value, or a binding at its last use. The runtime then extends a
+/// version nothing else holds in place, and copies and releases any other
+/// [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING]. Under ownership the move
+/// is [`take_source`]'s, whose refusal stays the checker's.
+pub(crate) fn give(cg: &mut Codegen, source: &Value) -> Option<Source> {
+    if cg.ownership.on {
+        let taken = take_source(cg, source.clone());
+        return if taken.taken { None } else { Some(taken) };
+    }
+    if super::managed(cg, source) && super::consume_into_store(cg, &source.operand) {
+        return None;
+    }
+    Some(take_source(cg, source.clone()))
+}
+
 /// `source` is about to give a list that holds some of its elements, in nodes
 /// of its own: `elem` is how those elements are spelled, when known. Elements
 /// that are plain numbers have no owner, so nothing is shared; any other

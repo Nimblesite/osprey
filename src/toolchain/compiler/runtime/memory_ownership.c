@@ -104,12 +104,7 @@ static void own_keep(OspArcHdr *h) {
 // A new version takes the block: an owned one starts moving; taking a moving
 // one again would give it two owners, so it is kept instead. A handle gains a
 // sharer.
-void osp_retain(void *o) {
-  if (!o) {
-    return;
-  }
-  heap_lock();
-  OspArcHdr *h = arc_lookup_body((uintptr_t)o);
+static inline void own_take(OspArcHdr *h) {
   if (h && !own_share_handle(h)) {
     if (h->rc == OSP_OWN_OWNED) {
       h->rc = OSP_OWN_MOVING;
@@ -117,6 +112,23 @@ void osp_retain(void *o) {
       own_keep(h);
     }
   }
+}
+
+void osp_retain(void *o) {
+  if (!o) {
+    return;
+  }
+  heap_lock();
+  own_take(arc_lookup_body((uintptr_t)o));
+  heap_unlock();
+}
+
+void osp_retain_body(void *o) {
+  if (!o) {
+    return;
+  }
+  heap_lock();
+  own_take(arc_hdr(o));
   heap_unlock();
 }
 

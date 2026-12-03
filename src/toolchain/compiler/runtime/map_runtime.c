@@ -32,8 +32,9 @@ void *osprey_map_calloc(size_t bytes) {
  * [GC-ARC-PERCEUS] [MEM-BACKENDS-ELEMENTS]. */
 static OspreyMap *alloc_map(OspreyKeyType key_type, int64_t length,
                             OspreyMapNode *root, int value_managed) {
-  OspreyMap *m = (OspreyMap *)osprey_map_calloc(sizeof(OspreyMap));
-  osp_mem_set_layout(m, MAP_HDR_LAYOUT);
+  OspreyMap *m = (OspreyMap *)osp_alloc_checked(
+      osp_alloc_tagged_noinit((int64_t)sizeof(OspreyMap), MAP_HDR_LAYOUT),
+      "map", sizeof(OspreyMap));
   m->key_type = key_type;
   m->length = length;
   m->root = root;
@@ -82,6 +83,14 @@ int64_t osprey_map_get(OspreyMap *m, int64_t key) {
   return out;
 }
 
+int osprey_map_try_get(OspreyMap *m, int64_t key, int64_t *out) {
+  if (m == NULL || m->root == NULL) {
+    return 0;
+  }
+  uint32_t h = osprey_map_hash_key(m->key_type, key);
+  return osprey_map_node_lookup(m->root, 0, h, key, m->key_type, out);
+}
+
 /* Insertion TRANSFERS both key and value (codegen dups each before erasing it
  * into the i64 element ABI). [GC-ARC-PERCEUS] */
 OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
@@ -92,6 +101,30 @@ OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
       m->root, 0, h, key, value, policy_of(m, value_managed), &grew);
   return alloc_map(m->key_type, m->length + (grew ? 1 : 0), new_root,
                    value_managed);
+}
+
+/* osprey_map_set_of on a map the caller gives up [GC-ARC-PERCEUS]: an entry
+ * whose whole path nothing else holds takes the new value in place and the
+ * map is returned; any other map is copied and released. The entry keeps its
+ * own key, so the equal one passed in is released. */
+OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
+                               int value_managed) {
+  OspreyMapPolicy pol = policy_of(m, value_managed);
+  OspreyMapNode *leaf = NULL;
+  if (value_managed == m->value_managed && osp_mem_sole_owner(m, MAP_HDR_LAYOUT)) {
+    leaf = osprey_map_node_sole_leaf(m->root, osprey_map_hash_key(m->key_type, key),
+                                     key, pol);
+  }
+  if (leaf == NULL) {
+    OspreyMap *next = osprey_map_set_of(m, key, value, value_managed);
+    osp_release(m);
+    return next;
+  }
+  int64_t stale = leaf->leaf_value;
+  leaf->leaf_value = value;
+  if (map_value_is_managed(pol)) osp_release((void *)(uintptr_t)stale);
+  if (map_key_is_managed(pol)) osp_release((void *)(uintptr_t)key);
+  return m;
 }
 
 OspreyMap *osprey_map_remove(OspreyMap *m, int64_t key) {

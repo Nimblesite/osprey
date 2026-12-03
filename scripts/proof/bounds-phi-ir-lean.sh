@@ -58,7 +58,8 @@ mutate() {
   awk -v fault="$1" '
     /^define / {in_get = /@safeGet\(/; in_if = /@safeIf\(/}
     in_get && fault == "invert-bounds" && /icmp ne i32 %r0, 0/ {changed += sub(/icmp ne i32 %r0, 0/, "icmp eq i32 %r0, 0")}
-    in_if && fault == "leak-arc-branch" && /call void @osp_release\(/ {changed++; next}
+    fault == "leak-arc-branch" && /^declare i8\* @osprey_list_append_take\(/ {sub(/_take\(/, "_of(")}
+    in_if && fault == "leak-arc-branch" && /@osprey_list_append_take\(/ {changed += sub(/_take\(/, "_of(")}
     in_if && fault == "uaf-else-branch" && /^L8:/ {in_l8 = 1}
     in_if && fault == "uaf-else-branch" && in_l8 && /store i8\* null, i8\*\* %arc\.s0/ {changed++; in_l8 = 0; next}
     {print}

@@ -97,11 +97,9 @@ static inline OspreyMapPolicy map_policy(OspreyKeyType kt, int value_managed) {
 static inline int64_t map_node_layout(OspreyMapPolicy pol,
                                        OspreyMapNodeKind kind, uint32_t count) {
   if (kind == NODE_INTERNAL) {
-    uint64_t bits = 0;
-    for (uint32_t i = 0; i < count; i++) {
-      bits |= OSP_MEM_WORD(sizeof(OspreyMapNode) + i * sizeof(OspreyMapNode *));
-    }
-    return OSP_MEM_LAYOUT(bits);
+    /* `count` consecutive child words straight after the node struct. */
+    uint64_t run = count >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << count) - 1);
+    return OSP_MEM_LAYOUT(run * OSP_MEM_WORD(sizeof(OspreyMapNode)));
   }
   uint64_t bits = OSP_MEM_WORD(offsetof(OspreyMapNode, coll_keys)) |
                   OSP_MEM_WORD(offsetof(OspreyMapNode, coll_values));
@@ -126,6 +124,11 @@ int osprey_map_keys_equal(OspreyKeyType kt, int64_t a, int64_t b);
 OspreyMapNode *osprey_map_node_assoc(OspreyMapNode *node, int32_t shift,
                                      uint32_t hash, int64_t key, int64_t value,
                                      OspreyMapPolicy pol, int *grew);
+/* The leaf holding `key` under `root`, when the caller is the only owner of
+   it and of every node above it, so its value may be replaced in place
+   [GC-ARC-PERCEUS]; NULL for a missing key or any shared node. */
+OspreyMapNode *osprey_map_node_sole_leaf(OspreyMapNode *root, uint32_t hash,
+                                         int64_t key, OspreyMapPolicy pol);
 int osprey_map_node_lookup(OspreyMapNode *node, int32_t shift, uint32_t hash,
                            int64_t key, OspreyKeyType kt, int64_t *out);
 /* A miss sets shrunk=0 and returns NULL. Only a successful removal can

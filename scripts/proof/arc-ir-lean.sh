@@ -19,7 +19,7 @@ mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebre
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/memory_arc.c" -o "$out/runtime.ll"
-"$mlir_bin/llvm-extract" -S --func=osp_retain --func=tracked_drop --func=arc_drop_hdr "$out/runtime.ll" \
+"$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset ArcLifetime lean4export
@@ -41,7 +41,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedArcRuntime.olean" EmittedArcRuntime.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 3 of 3' "$out/emitted/EmittedArc.lean"
+grep -m1 'Translated 5 of 5' "$out/emitted/EmittedArc.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -60,6 +60,10 @@ export_and_replay ArcLifetime alloc_balanced_release_reclaims_once "propext"
 # Replay EmittedArcRuntime theorems over the actual compiled LLVM IR (propext only!).
 for name in retain_null retain_foreign retain_parked retain_immortal retain_immortal_any \
             retain_saturates retain_one retain_near_max \
+            retain_body_null retain_body_parked retain_body_immortal_any retain_body_saturates \
+            retain_body_one retain_body_is_retain \
+            sole_owner_one sole_owner_shared sole_owner_parked sole_owner_immortal_any \
+            sole_owner_other_layout \
             drop_null drop_foreign drop_parked drop_immortal drop_immortal_any \
             drop_last drop_two drop_three \
             drop_hdr_null drop_hdr_parked drop_hdr_immortal drop_hdr_immortal_any \
