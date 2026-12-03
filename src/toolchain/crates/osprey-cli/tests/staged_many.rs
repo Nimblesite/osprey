@@ -38,13 +38,13 @@ fn run_under(source: &str, memory: &str, name: &str) -> String {
         return "could not create temp dir".to_string();
     };
     let input = dir.join("many.osp");
-    let _ = std::fs::write(&input, source);
+    drop(std::fs::write(&input, source));
     let ran = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
         .arg(input.as_os_str())
         .args(["--run", "--quiet", "--no-warnings"])
         .arg(format!("--memory={memory}"))
         .output();
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     match ran {
         Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
         Ok(out) => format!("FAILED: {}", String::from_utf8_lossy(&out.stderr)),
@@ -337,7 +337,8 @@ fn every_cross_target_accepts_every_many_region() {
             assert!(ok, "{target} must build the app `{name}`, got: {err}");
             let (ok, err) = compile_for_target(source, target);
             assert!(
-                ok || (err.contains("at library export") && err.contains("add a matching `handle`")),
+                ok || (err.contains("at library export")
+                    && err.contains("add a matching `handle`")),
                 "{target} library build of `{name}` may refuse only an effectful export, got: {err}"
             );
         }

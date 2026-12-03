@@ -235,7 +235,7 @@ impl Parser<'_> {
     fn reject_pipe_target_type_args(&mut self) {
         if self.past_angle_run().is_some() {
             self.error("a pipe target cannot take type arguments: apply them where the function is called, `f<T> x`");
-            let _ = self.ty_generic_args(String::new());
+            drop(self.ty_generic_args(String::new()));
         }
     }
 

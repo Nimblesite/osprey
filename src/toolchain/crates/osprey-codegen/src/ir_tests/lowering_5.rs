@@ -89,7 +89,7 @@ fn higher_order_calls_through_computed_and_field_callees() {
     // (`cfg.keep`) — each previously bailed; all now recover their signature
     // from the type table and dispatch through the closure cell.
     let ir = module(
-            "type Cfg = { keep: (int) -> bool }\n\
+        "type Cfg = { keep: (int) -> bool }\n\
              type Dispatch = Dispatch { m: () -> string }\n\
              fn methodField() -> string = \"field\"\n\
              fn m<T>(receiver: T) -> int = 31\n\
@@ -110,7 +110,7 @@ fn higher_order_calls_through_computed_and_field_callees() {
                let fieldcb = fold(filter(range(1, 5), cfg.keep), 0, fn(a: int, b: int) => satAdd(a, b))\n\
                print(\"${chain} ${computed} ${fieldcb} ${explicitWitness()} ${deferredWitness()} ${fallbackWitness()} ${fieldWitness()}\")\n\
              }\n",
-        );
+    );
     // Each higher-order callee loads a function pointer from a closure cell.
     shows(&ir, &["to { i8* }*"]);
     for (name, value) in [
@@ -140,7 +140,7 @@ fn field_callbacks_return_callables_and_keep_named_slots() {
     // in their written slots. `first: int` is inferable (pinned by the return
     // and the int call sites) and is left off.
     let returned = module(
-            "effect Probe { value: fn() -> int }\n\
+        "effect Probe { value: fn() -> int }\n\
              fn fetch() -> int !Probe = perform Probe.value()\n\
              fn pure() -> int = 22\n\
              type Factory = Factory { m: () -> () -> int }\n\
@@ -176,7 +176,7 @@ fn field_callbacks_return_callables_and_keep_named_slots() {
                  forwardNamed(0, secondCallback)\n\
              }\n\
              print(\"${pureWitness()} ${namedPureWitness()} ${handledWitness()} ${namedHandledWitness()} ${genericSlotWitness()} ${declaredSlotWitness()} ${directLambdaWitness()} ${genericLambdaWitness()}\")\n",
-        );
+    );
     for witness in ["pureWitness", "namedPureWitness"] {
         let body = function_body(&returned, &format!("define internal i64 @{witness}()"));
         assert!(

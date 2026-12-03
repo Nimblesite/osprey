@@ -263,7 +263,7 @@ impl Lowerer<'_> {
                 ));
             }
             Statement::FunctionDeclaration(function) => {
-                return self.function(function).map(|f| vec![f])
+                return self.function(function).map(|f| vec![f]);
             }
             other => return self.unsupported(other.span(), rejected(other)),
         };
@@ -377,12 +377,11 @@ impl Lowerer<'_> {
     }
 
     fn switch_subject(&self, switch: &SwitchStatement<'_>) -> Result<String> {
-        if let Expression::StaticMemberExpression(member) = &switch.discriminant {
-            if let (Expression::Identifier(subject), KIND) =
+        if let Expression::StaticMemberExpression(member) = &switch.discriminant
+            && let (Expression::Identifier(subject), KIND) =
                 (&member.object, member.property.name.as_str())
-            {
-                return Ok(subject.name.as_str().to_owned());
-            }
+        {
+            return Ok(subject.name.as_str().to_owned());
         }
         Err(self.error(
             switch.discriminant.span(),

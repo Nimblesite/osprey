@@ -249,10 +249,10 @@ impl CompilationInput {
     /// Resolve a flattened checker position to the physical file it was
     /// written in, with that file's own line number.
     pub(crate) fn location(&self, position: Position) -> (String, u32, u32) {
-        if let CompilationUnit::Project(project) = &self.unit {
-            if let Some((source, line)) = project.source_at_line(position.line) {
-                return (source.path.display().to_string(), line, position.column);
-            }
+        if let CompilationUnit::Project(project) = &self.unit
+            && let Some((source, line)) = project.source_at_line(position.line)
+        {
+            return (source.path.display().to_string(), line, position.column);
         }
         (self.display_path.clone(), position.line, position.column)
     }
@@ -479,7 +479,7 @@ fn update_project_symbol(
         return;
     };
     if let Some(source_name) = project.source_name_by_mangled.get(&symbol.name) {
-        let _ = object.insert("name".to_string(), source_name.clone().into());
+        drop(object.insert("name".to_string(), source_name.clone().into()));
     }
     let Some(position) = symbol.position else {
         return;
@@ -487,8 +487,8 @@ fn update_project_symbol(
     let Some((source, line)) = project.source_at_line(position.line) else {
         return;
     };
-    let _ = object.insert("line".to_string(), line.into());
-    let _ = object.insert("path".to_string(), source.path.display().to_string().into());
+    drop(object.insert("line".to_string(), line.into()));
+    drop(object.insert("path".to_string(), source.path.display().to_string().into()));
 }
 
 fn restore_mangled_values(

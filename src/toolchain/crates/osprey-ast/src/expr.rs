@@ -56,7 +56,7 @@ pub enum SelectOperation {
 /// order. Shared by the reading and the rewriting accessor, which differ only
 /// in the borrow they hold, so the two can never drift apart.
 macro_rules! select_operands {
-    ($operation:expr) => {
+    ($operation:expr_2021) => {
         match $operation {
             Self::Recv(operand) | Self::Timeout(operand) => vec![operand],
             Self::Send { channel, value } => vec![channel, value],

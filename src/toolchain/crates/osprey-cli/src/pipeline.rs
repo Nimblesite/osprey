@@ -501,7 +501,12 @@ pub(super) fn run_program(cli: &Cli, input: &CompilationInput) -> ExitCode {
         }
         "wasm32" => match reject_wasm_options(cli) {
             Some(code) => code,
-            None => wasm::run(input.debug_path(), input.backend_program(), &cli.memory, &cli.program_args),
+            None => wasm::run(
+                input.debug_path(),
+                input.backend_program(),
+                &cli.memory,
+                &cli.program_args,
+            ),
         },
         "android-arm64" | "android-x64" => {
             toolchain::fail("Android libraries must run inside a host app; use --compile")

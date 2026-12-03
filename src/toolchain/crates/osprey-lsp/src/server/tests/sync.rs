@@ -153,7 +153,7 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
     let a_uri = uri(&a, "a URI")?;
     let b_uri = uri(&b, "b URI")?;
     let mut h = Harness::start();
-    let _ = h.request(500, "initialize", with_progress(json!({"rootUri":a_uri,"initializationOptions":{"diagnostics":{"scope":"roots","roots":[a,b_uri]}}}))).await;
+    drop(h.request(500, "initialize", with_progress(json!({"rootUri":a_uri,"initializationOptions":{"diagnostics":{"scope":"roots","roots":[a,b_uri]}}}))).await);
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 501).await;
     assert!(
@@ -250,13 +250,14 @@ fn uri(path: &std::path::Path, label: &str) -> Result<String, Box<dyn std::error
 /// A harness initialized over one `folder` workspace, past `initialized`.
 async fn workspace_server(id: i64, folder: &str) -> Harness {
     let mut h = Harness::start();
-    let _ = h
-        .request(
+    drop(
+        h.request(
             id,
             "initialize",
             with_progress(json!({"workspaceFolders":[{"uri":folder,"name":"repo"}]})),
         )
-        .await;
+        .await,
+    );
     h.notify("initialized", json!({})).await;
     h
 }
@@ -308,7 +309,7 @@ async fn repository_scope_expands_git_parent_and_initial_open_only_does_not_scan
         (610, json!({"diagnostics":{"scope":"openFiles"}}), false),
     ] {
         let mut h = Harness::start();
-        let _ = h.request(id, "initialize", with_progress(json!({"rootUri":crate::workspace::uri_of(&root.join("nested")), "initializationOptions":options}))).await;
+        drop(h.request(id, "initialize", with_progress(json!({"rootUri":crate::workspace::uri_of(&root.join("nested")), "initializationOptions":options}))).await);
         h.notify("initialized", json!({})).await;
         let reports = settled(&mut h, id + 1).await;
         assert_eq!(
@@ -436,15 +437,16 @@ async fn deleted_open_file_clears_until_edited() -> Result<(), Box<dyn std::erro
     let ghost_uri = uri(&ghost, "ghost URI")?;
     let root_uri = uri(&root, "root URI")?;
     let mut h = Harness::start();
-    let _ = h
-        .request(
+    drop(
+        h.request(
             600,
             "initialize",
             with_progress(json!({"rootUri":root_uri})),
         )
-        .await;
+        .await,
+    );
     h.notify("initialized", json!({})).await;
-    let _ = settled(&mut h, 601).await;
+    drop(settled(&mut h, 601).await);
     let opened = h.open_at(&ghost_uri, text).await;
     assert_eq!(
         diagnostics(&opened).and_then(|d| d.pointer("/0/code")),

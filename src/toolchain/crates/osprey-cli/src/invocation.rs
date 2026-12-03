@@ -3,8 +3,7 @@
 use crate::sandbox::Policy;
 use osprey_syntax::Flavor;
 
-pub(crate) const USAGE: &str =
-    "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
+pub(crate) const USAGE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
 --symbols | --signature | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--profile] [--flavor default|ml|python|typescript] \
 [--memory=gc|arc|ownership] [--target=native|wasm32|ios|ios-sim|macos|android-arm64|android-x64|linux-x64|linux-arm64|windows-x64|python] [--entry-only] [-o <out>] \
 [--sandbox | --no-http | --no-websocket | --no-fs | --no-ffi] [-- <program args>]\n\

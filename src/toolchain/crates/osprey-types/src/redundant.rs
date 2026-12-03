@@ -253,7 +253,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
         .collect();
     for (function, binders) in &types.declared_params {
         for (name, ty) in binders {
-            let _ = published.insert(format!("binder {function} {name}"), ty.clone());
+            drop(published.insert(format!("binder {function} {name}"), ty.clone()));
         }
     }
     for (owner, obligations) in types.obligations.iter() {
@@ -265,7 +265,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
             })
             .enumerate()
         {
-            let _ = published.insert(format!("constraint {owner} {index} {name}"), ty.clone());
+            drop(published.insert(format!("constraint {owner} {index} {name}"), ty.clone()));
         }
     }
     for (position, site) in types.performs.iter() {
@@ -304,7 +304,7 @@ pub(crate) fn preserves_callbacks(
     };
     let mut types = baseline.types.clone();
     for position in removed {
-        let _ = types.remove(&format!("lambda {}:{}", position.line, position.column));
+        drop(types.remove(&format!("lambda {}:{}", position.line, position.column)));
     }
     ordered_methods(&baseline.methods) == ordered_methods(&candidate.methods)
         && same_types(&types, &candidate.types)
@@ -321,12 +321,12 @@ fn publish_operation(
     operation: &crate::info::OpType,
     arguments: &[Type],
 ) {
-    let _ = published.insert(
+    drop(published.insert(
         label.to_owned(),
         Type::fun(operation.params.clone(), operation.ret.clone()),
-    );
+    ));
     for (index, argument) in arguments.iter().enumerate() {
-        let _ = published.insert(format!("{label} argument {index}"), argument.clone());
+        drop(published.insert(format!("{label} argument {index}"), argument.clone()));
     }
 }
 

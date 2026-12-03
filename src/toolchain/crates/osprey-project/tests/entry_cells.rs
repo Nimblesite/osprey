@@ -59,7 +59,11 @@ fn a_cell_outside_the_entry_source_is_rejected() {
 fn another_source_cannot_assign_the_entry_cell() {
     let sources = [
         parsed("main.ospml", Flavor::Ml, ENTRY),
-        parsed("src/other.ospml", Flavor::Ml, "namespace app\nset n =\n    handle Keep\n        keep value => live := value\n    perform Keep.keep n\n"),
+        parsed(
+            "src/other.ospml",
+            Flavor::Ml,
+            "namespace app\nset n =\n    handle Keep\n        keep value => live := value\n    perform Keep.keep n\n",
+        ),
     ];
     assembly_rejects(
         &sources,

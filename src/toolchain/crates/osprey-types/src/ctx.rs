@@ -75,7 +75,7 @@ impl InferCtx {
 
     /// Register a type constructor's declared per-parameter variance.
     pub(crate) fn set_variance(&mut self, name: impl Into<String>, variances: Vec<Variance>) {
-        let _ = self.variances.insert(name.into(), variances);
+        drop(self.variances.insert(name.into(), variances));
     }
 
     /// The declared per-parameter variance of a type constructor, if any.
@@ -91,7 +91,7 @@ impl InferCtx {
         params: Vec<String>,
         fields: Vec<(String, String)>,
     ) {
-        let _ = self.records.insert(name, (params, fields));
+        drop(self.records.insert(name, (params, fields)));
     }
 
     /// Resolve a nominal record application to its instantiated fields.
@@ -179,7 +179,7 @@ impl InferCtx {
     /// Declare an opaque alias: a nominal type that only the declarations of
     /// its owning module may read through [MODULES-OPAQUE-TYPES].
     pub(crate) fn set_equation(&mut self, name: String, params: Vec<String>, alias: TypeExpr) {
-        let _ = self.equations.insert(name, (params, alias));
+        drop(self.equations.insert(name, (params, alias)));
     }
 
     /// Move to the declaration `site`, answering the one it replaces.
@@ -375,10 +375,10 @@ impl InferCtx {
     }
 
     fn settle_literal(&mut self, id: VarId) {
-        if let Some(default) = self.literal_default(id) {
-            if self.binding(id).is_none() {
-                self.bind(id, Type::prim(default.name()));
-            }
+        if let Some(default) = self.literal_default(id)
+            && self.binding(id).is_none()
+        {
+            self.bind(id, Type::prim(default.name()));
         }
     }
 

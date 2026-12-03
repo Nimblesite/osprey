@@ -37,9 +37,9 @@ fn gen_stmt_kind(cg: &mut Codegen, stmt: &Stmt) -> Result<()> {
             mutable: true,
             position,
             ..
-        } if cg.cell_vars.contains(name) => {
-            with_stmt_debug(cg, *position, |cg| gen_cell_define(cg, name, value, *position))
-        }
+        } if cg.cell_vars.contains(name) => with_stmt_debug(cg, *position, |cg| {
+            gen_cell_define(cg, name, value, *position)
+        }),
         Stmt::Assignment {
             name,
             value,
@@ -321,22 +321,23 @@ pub(crate) fn seed_name_bindings(
             ..
         } = value
         {
-            let _ = cg.file_lambdas.insert(
+            drop(cg.file_lambdas.insert(
                 name.clone(),
                 (parameters.clone(), (**body).clone(), *position),
-            );
+            ));
         } else if let Some(target) = alias_target(cg, value) {
-            let _ = cg.call_aliases.insert(name.clone(), target.clone());
-            let _ = cg.file_aliases.insert(name.clone(), target);
+            drop(cg.call_aliases.insert(name.clone(), target.clone()));
+            drop(cg.file_aliases.insert(name.clone(), target));
         } else if let Some((callee_params, parameters, body, position)) =
             generic_returned_lambda(cg, value)
         {
             if captures_callee_params(cg, value) {
                 seed_file_prefix(cg, name, value, &callee_params)?;
             }
-            let _ = cg
-                .file_lambdas
-                .insert(name.clone(), (parameters, body, position));
+            drop(
+                cg.file_lambdas
+                    .insert(name.clone(), (parameters, body, position)),
+            );
         }
     }
     Ok(())
@@ -358,9 +359,10 @@ fn seed_file_prefix(
         crate::globals::seed_capture(cg, &slot, &ty)?;
         slots.push(slot);
     }
-    let _ = cg
-        .file_lambda_prefix
-        .insert(name.to_string(), (parameters.to_vec(), slots));
+    drop(
+        cg.file_lambda_prefix
+            .insert(name.to_string(), (parameters.to_vec(), slots)),
+    );
     Ok(())
 }
 

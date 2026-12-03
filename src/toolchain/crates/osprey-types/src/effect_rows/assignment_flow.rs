@@ -126,8 +126,8 @@ impl Analyzer<'_> {
             .cloned()
             .unwrap_or_else(Value::unknown_value);
         slot.union(incoming);
-        let _ = env.values.insert(name.to_owned(), slot.clone());
-        let _ = changes.insert(name.to_owned(), slot);
+        drop(env.values.insert(name.to_owned(), slot.clone()));
+        drop(changes.insert(name.to_owned(), slot));
         changes
     }
 

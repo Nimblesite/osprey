@@ -40,7 +40,7 @@ pub(crate) fn note_field(cg: &mut Codegen, loaded: &str, container: &str, slot: 
         slot: slot.to_owned(),
         ty: ty.to_owned(),
     };
-    let _ = cg.arc.fields.insert(loaded.to_owned(), read);
+    drop(cg.arc.fields.insert(loaded.to_owned(), read));
     // A word read from a slot is followed through its unboxing.
     super::same_value(cg, loaded, loaded);
 }
@@ -122,7 +122,7 @@ pub(super) fn take_field(cg: &mut Codegen, operand: &str) -> bool {
     let Some((key, read)) = takeable(cg, operand) else {
         return false;
     };
-    let _ = cg.arc.fields.remove(&key);
+    drop(cg.arc.fields.remove(&key));
     let empty = if read.ty.ends_with('*') { "null" } else { "0" };
     cg.emit(format!("store {0} {empty}, {0}* {1}", read.ty, read.slot));
     true

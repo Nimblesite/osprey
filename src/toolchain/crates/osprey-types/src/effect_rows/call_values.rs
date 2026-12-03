@@ -34,12 +34,11 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Option<Value> {
-        if let Some(name) = self.builtin_callee(function, scope, env) {
-            if let Some(value) =
+        if let Some(name) = self.builtin_callee(function, scope, env)
+            && let Some(value) =
                 self.builtin_call_value(name, arguments, named_arguments, scope, env)
-            {
-                return Some(value);
-            }
+        {
+            return Some(value);
         }
         // Preserve each application in a curried spine: its result can be a
         // returned closure or aggregate with different effects from its maker.
@@ -345,15 +344,14 @@ impl Analyzer<'_> {
         let mut value = super::names::signal_argument(slot, arguments, named)
             .and_then(|argument| self.callable(argument, scope, env))
             .and_then(|callback| self.called_value(Some(callback), CallArguments::default()));
-        if name == "signalRefresh" {
-            if let Some(old) = arguments
+        if name == "signalRefresh"
+            && let Some(old) = arguments
                 .first()
                 .or_else(|| super::names::named_value(named, "cached"))
                 .and_then(|argument| self.value(argument, scope, env))
                 .and_then(|old| super::project_field(old, "value"))
-            {
-                merge_optional_value(&mut value, old);
-            }
+        {
+            merge_optional_value(&mut value, old);
         }
         Value {
             field_names: Some(

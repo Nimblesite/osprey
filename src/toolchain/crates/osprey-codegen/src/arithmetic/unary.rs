@@ -97,7 +97,7 @@ mod tests {
         let mut cg = Codegen::new();
         cg.begin_function("math", None);
         for (name, _) in FLOAT_FUNCTIONS {
-            let _ = float_function(&mut cg, name, Value::new("1.0", LType::F64)).unwrap();
+            drop(float_function(&mut cg, name, Value::new("1.0", LType::F64)).unwrap());
         }
         cg.emit("ret i64 0");
         cg.finish_function("i64", "math", &[]);
@@ -122,12 +122,14 @@ mod tests {
         let mut cg = Codegen::new();
         cg.begin_function("math32", None);
         for (name, _) in FLOAT_FUNCTIONS {
-            let _ = float_function(
-                &mut cg,
-                name,
-                Value::new("1.0", LType::Num(Numeric::FLOAT32)),
-            )
-            .unwrap();
+            drop(
+                float_function(
+                    &mut cg,
+                    name,
+                    Value::new("1.0", LType::Num(Numeric::FLOAT32)),
+                )
+                .unwrap(),
+            );
         }
         cg.emit("ret i64 0");
         cg.finish_function("i64", "math32", &[]);

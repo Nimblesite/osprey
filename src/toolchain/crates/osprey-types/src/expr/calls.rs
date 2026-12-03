@@ -85,9 +85,10 @@ impl Checker {
         if let Some(position) = position {
             self.application_tys.push((position, bindings.clone()));
         }
-        let _ = self
-            .instantiations
-            .insert(std::ptr::from_ref(function).addr(), bindings);
+        drop(
+            self.instantiations
+                .insert(std::ptr::from_ref(function).addr(), bindings),
+        );
         if params.len() == type_args.len() {
             let binder = self.current_fn_typarams.clone();
             for (param, arg) in params.iter().zip(type_args) {
@@ -277,9 +278,10 @@ impl Checker {
         let Some(fallback) = env.applied(&mut self.ctx, parts.method) else {
             return self.ctx.fresh();
         };
-        let _ = self
-            .instantiations
-            .insert(std::ptr::from_ref(site).addr(), fallback.bindings.clone());
+        drop(
+            self.instantiations
+                .insert(std::ptr::from_ref(site).addr(), fallback.bindings.clone()),
+        );
         let (count, position, written) = match parts.application {
             Some((args, position)) => {
                 if let Some(position) = position {
@@ -384,9 +386,10 @@ impl Checker {
                     .instantiations
                     .remove(&std::ptr::from_ref(&callee).addr())
                 {
-                    let _ = self
-                        .instantiations
-                        .insert(std::ptr::from_ref(site).addr(), bindings);
+                    drop(
+                        self.instantiations
+                            .insert(std::ptr::from_ref(site).addr(), bindings),
+                    );
                 }
                 ty
             }
@@ -491,7 +494,7 @@ impl Checker {
     fn linked_arg(&mut self, argument: &Expr, param: &Type, env: &TypeEnv) -> Type {
         let ty = self.infer_expr(argument, env);
         if !param.is_named(names::ANY) {
-            let _ = crate::unify::unify_assignable(&mut self.ctx, param, &ty);
+            drop(crate::unify::unify_assignable(&mut self.ctx, param, &ty));
         }
         ty
     }

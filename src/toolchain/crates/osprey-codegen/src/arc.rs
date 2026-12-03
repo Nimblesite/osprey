@@ -326,7 +326,7 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
             .iter()
             .rposition(|e| e.operand == v.operand && !e.lent)
         {
-            let _ = frame.remove(at);
+            drop(frame.remove(at));
             return true;
         }
     }

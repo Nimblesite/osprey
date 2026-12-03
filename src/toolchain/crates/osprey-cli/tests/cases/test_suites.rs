@@ -15,13 +15,13 @@ use super::{finish, osprey, run_args, run_file, run_source, temp_dir, temp_osp, 
 #[test]
 fn test_subcommand_runs_directories_and_files() {
     let dir = temp_dir("suite");
-    let _ = write_in(&dir, "pass.test.osp", PASSING_TESTS);
-    let _ = write_in(
+    drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
+    drop(write_in(
         &dir,
         "fail.test.ospml",
         "test \"ml bad\" (\\() => check \"v\" 3 (1 + 1))\n",
-    );
-    let _ = write_in(&dir, "ignored.osp", HELLO);
+    ));
+    drop(write_in(&dir, "ignored.osp", HELLO));
 
     let o = run_args(&["test", dir.to_string_lossy().as_ref()]);
     o.expect_stdout(
@@ -100,18 +100,18 @@ fn test_subcommand_reuses_unchanged_compiled_suites() {
     // [TESTING-NATIVE-CACHE] cached suites reuse compilation and linking;
     // untracked link directories still rebuild on every invocation.
     let dir = temp_dir("suite_cache");
-    let _ = write_in(&dir, "cached.test.osp", PASSING_TESTS);
-    let _ = write_in(
+    drop(write_in(&dir, "cached.test.osp", PASSING_TESTS));
+    drop(write_in(
         &dir,
         "cached_http.test.osp",
         "let client = httpCreateClient(\"http://127.0.0.1:1\", 1) ?: -1\n\
          let closed = httpCloseClient(client) ?: -1\n\
          test(\"http client\", fn() => expect(closed, 0))\n",
-    );
+    ));
     let linked = format!("// @link: m\n{PASSING_TESTS}");
-    let _ = write_in(&dir, "cached_link.test.osp", &linked);
+    drop(write_in(&dir, "cached_link.test.osp", &linked));
     let custom_search = format!("// @linkdir: {}\n{PASSING_TESTS}", dir.display());
-    let _ = write_in(&dir, "uncached_linkdir.test.osp", &custom_search);
+    drop(write_in(&dir, "uncached_linkdir.test.osp", &custom_search));
     let driver = executable_script(
         &dir,
         "counting-cc.sh",
@@ -128,7 +128,7 @@ fn test_subcommand_reuses_unchanged_compiled_suites() {
 fn run_removes_temporary_native_artifacts() {
     let dir = temp_dir("native_cleanup");
     let scratch = dir.join("scratch");
-    let _ = std::fs::create_dir_all(&scratch);
+    drop(std::fs::create_dir_all(&scratch));
     let suite = write_in(&dir, "cleanup.test.osp", PASSING_TESTS);
     let mut cmd = osprey();
     let _ = cmd
@@ -161,8 +161,8 @@ fn run_keeps_test_file_output_out_of_the_callers_directory() {
         let dir = temp_dir(&format!("run_cwd_{}", name.replace('.', "_")));
         let caller = dir.join("caller");
         let scratch = dir.join("scratch");
-        let _ = std::fs::create_dir_all(&caller);
-        let _ = std::fs::create_dir_all(&scratch);
+        drop(std::fs::create_dir_all(&caller));
+        drop(std::fs::create_dir_all(&scratch));
         let source = write_in(&dir, name, body);
         let mut cmd = osprey();
         let _ = cmd
@@ -183,7 +183,11 @@ fn run_keeps_test_file_output_out_of_the_callers_directory() {
 #[test]
 fn test_subcommand_reports_broken_and_missing_suites() {
     let dir = temp_dir("suite_bad");
-    let _ = write_in(&dir, "broken.test.osp", "test(\"x\", fn() => expect(1)\n");
+    drop(write_in(
+        &dir,
+        "broken.test.osp",
+        "test(\"x\", fn() => expect(1)\n",
+    ));
     let o = run_args(&["test", dir.to_string_lossy().as_ref()]);
     o.expect_stdout(1, &["# suites: 0 passed, 1 failed"], &[]);
 
@@ -205,7 +209,7 @@ fn test_subcommand_reports_broken_and_missing_suites() {
 #[test]
 fn test_subcommand_coverage_reports_lines_and_writes_json() {
     let dir = temp_dir("suite_cov");
-    let _ = write_in(&dir, "pass.test.osp", PASSING_TESTS);
+    drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
     let json = dir.join("cov.json");
     let o = run_args(&[
         "test",
@@ -234,8 +238,12 @@ fn test_subcommand_coverage_reports_lines_and_writes_json() {
 #[test]
 fn test_subcommand_coverage_survives_type_errors_and_bad_json_paths() {
     let dir = temp_dir("suite_cov_bad");
-    let _ = write_in(&dir, "pass.test.osp", PASSING_TESTS);
-    let _ = write_in(&dir, "typebad.test.osp", "let n: int = \"nope\"\n");
+    drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
+    drop(write_in(
+        &dir,
+        "typebad.test.osp",
+        "let n: int = \"nope\"\n",
+    ));
     let bogus = dir.join("no-such-dir").join("cov.json");
     let o = run_args(&[
         "test",

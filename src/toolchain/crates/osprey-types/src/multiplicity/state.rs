@@ -59,7 +59,7 @@ impl<'a> State<'a> {
     /// Reserve every declaration level of `program`, then walk them all.
     pub(super) fn collect(program: &'a Program) -> Self {
         let mut state = Self::default();
-        let _ = state.reserve(&program.statements, &Env::new(), &[]);
+        drop(state.reserve(&program.statements, &Env::new(), &[]));
         for (declarations, env) in std::mem::take(&mut state.jobs) {
             state.walk(declarations, &env);
         }

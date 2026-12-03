@@ -134,7 +134,7 @@ impl Lowerer<'_> {
                 // The name is still this scope's, so the reads after it report
                 // their own faults rather than an unbound local.
                 if self.assignment_kind(self.text(name)).is_none() {
-                    let _ = self.bind(name, false);
+                    drop(self.bind(name, false));
                 }
                 return Err(error);
             }

@@ -134,7 +134,9 @@ fn a_signature_empty_row_rejects_an_effectful_implementation_in_both_flavors() {
         let assembled = assemble(&config(name), &[source]).expect("module should assemble");
         let errors = osprey_types::check_program(&assembled.program);
         assert!(
-            errors.iter().any(|error| error.message.contains("performs effects outside its declared row: app::E.ping")),
+            errors.iter().any(|error| error
+                .message
+                .contains("performs effects outside its declared row: app::E.ping")),
             "{flavor:?}: {errors:?}"
         );
     }

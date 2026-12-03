@@ -190,11 +190,11 @@ fn render(
     }
     let mut text = report::text(report);
     if paths.keep {
-        let _ = writeln!(text, "KLEE output kept in {}", paths.out_dir.display());
+        writeln!(text, "KLEE output kept in {}", paths.out_dir.display()).unwrap_or_default();
     }
     for (label, path) in [("HTML report", &saved.html), ("JSON report", &saved.json)] {
         if let Some(path) = path {
-            let _ = writeln!(text, "{label}: {}", path.display());
+            writeln!(text, "{label}: {}", path.display()).unwrap_or_default();
         }
     }
     text
@@ -244,10 +244,10 @@ impl RunPaths {
     }
 
     fn finish(&self) {
-        let _ = std::fs::remove_file(&self.module);
-        let _ = std::fs::remove_file(&self.stderr);
+        drop(std::fs::remove_file(&self.module));
+        drop(std::fs::remove_file(&self.stderr));
         if !self.keep {
-            let _ = std::fs::remove_dir_all(&self.out_dir);
+            drop(std::fs::remove_dir_all(&self.out_dir));
         }
     }
 }

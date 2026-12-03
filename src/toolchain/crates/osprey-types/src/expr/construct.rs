@@ -163,7 +163,7 @@ impl Checker {
             }
         } else {
             for fa in fields {
-                let _ = self.infer_expr(&fa.value, env);
+                drop(self.infer_expr(&fa.value, env));
             }
             self.errors
                 .push(TypeError::new(format!("unknown constructor `{name}`")));

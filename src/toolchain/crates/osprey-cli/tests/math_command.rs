@@ -37,7 +37,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 
@@ -105,9 +105,9 @@ fn osprey_math_prints_the_generated_module_and_writes_nothing() {
 #[test]
 fn a_project_whose_mathematics_is_lean_builds_and_runs() {
     let scratch = Scratch::new("runs");
-    let _ = scratch.write("osprey.toml", MANIFEST);
-    let _ = scratch.write("src/main.ospml", MAIN);
-    let _ = scratch.write("src/Kernels.lean", KERNELS);
+    drop(scratch.write("osprey.toml", MANIFEST));
+    drop(scratch.write("src/main.ospml", MAIN));
+    drop(scratch.write("src/Kernels.lean", KERNELS));
     let root = scratch.0.to_string_lossy().into_owned();
     for memory in ["--memory=gc", "--memory=arc"] {
         let (code, out, err) = osprey(&[&root, "--run", "--quiet", "--no-warnings", memory]);
@@ -127,10 +127,10 @@ fn a_project_whose_mathematics_is_lean_builds_and_runs() {
         "a generated module is already formatted: {formatted:?}"
     );
 
-    let _ = scratch.write(
+    drop(scratch.write(
         "src/Kernels.lean",
         &KERNELS.replace("Float.floor", "Float.round"),
-    );
+    ));
     let (code, out, err) = osprey(&[&root, "--check", "--quiet"]);
     assert_ne!(
         code,

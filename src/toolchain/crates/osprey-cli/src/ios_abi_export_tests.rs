@@ -9,7 +9,9 @@ use std::fmt::Write as _;
 fn numeric_exports_and_imports_execute_against_real_c() -> Result<(), Box<dyn std::error::Error>> {
     // [FFI-NUMERIC-WIDTH] Real C calls both directions, including high bits and signs.
     let mut source = String::new();
-    let mut host = String::from("#include <stdint.h>\n#include <assert.h>\nvoid osp_mem_boot(void){}\nvoid osp_prof_boot(void){}\nvoid osp_release(void *p){(void)p;}\n");
+    let mut host = String::from(
+        "#include <stdint.h>\n#include <assert.h>\nvoid osp_mem_boot(void){}\nvoid osp_prof_boot(void){}\nvoid osp_release(void *p){(void)p;}\n",
+    );
     let mut assertions = String::from("int main(void){\n");
     for (i, (ty, c, values)) in [
         ("int8", "int8_t", "-128,127"),
@@ -126,7 +128,9 @@ fn every_numeric_width_crosses_the_host_boundary_without_widening() -> Result<()
 
 #[test]
 fn borrowed_string_import_references_use_the_owned_adapter() -> Result<(), String> {
-    let (abi, ir) = abi_of("extern fn hostText(index:int)->string\nfn relay(reader:(int)->string,index:int)=reader(index)\nlet result=relay(hostText,1)\nfn read(index:int)=relay(hostText,index)\n");
+    let (abi, ir) = abi_of(
+        "extern fn hostText(index:int)->string\nfn relay(reader:(int)->string,index:int)=reader(index)\nlet result=relay(hostText,1)\nfn read(index:int)=relay(hostText,index)\n",
+    );
     let adapted = super::with_host_abi(&ir, &abi)?;
     assert_owned_adapter(&adapted);
     assert_eq!(
@@ -230,12 +234,16 @@ fn borrowed_export_strings_are_copied_and_released_around_the_call() -> Result<(
         "fn echo(text: string) = text\nfn combineHostInputs(left: string, right) = left + right\n",
     );
     let adapted = super::with_host_abi(&ir, &abi)?;
-    crate::testkit::contents(&adapted, &[
-        "declare i8* @osp_host_string_copy(i8*)",
-        "%owned_p0 = call i8* @osp_host_string_copy(i8* %p0)",
-        "%owned_p1 = call i8* @osp_host_string_copy(i8* %p1)",
-        "%r = call i8* @echo(i8* %owned_p0)\n  call void @osp_release(i8* %owned_p0)\n  ret i8* %r",
-        "%r = call i8* @combineHostInputs(i8* %owned_p0, i8* %owned_p1)\n  call void @osp_release(i8* %owned_p0)\n  call void @osp_release(i8* %owned_p1)\n  ret i8* %r",
-    ], &[]);
+    crate::testkit::contents(
+        &adapted,
+        &[
+            "declare i8* @osp_host_string_copy(i8*)",
+            "%owned_p0 = call i8* @osp_host_string_copy(i8* %p0)",
+            "%owned_p1 = call i8* @osp_host_string_copy(i8* %p1)",
+            "%r = call i8* @echo(i8* %owned_p0)\n  call void @osp_release(i8* %owned_p0)\n  ret i8* %r",
+            "%r = call i8* @combineHostInputs(i8* %owned_p0, i8* %owned_p1)\n  call void @osp_release(i8* %owned_p0)\n  call void @osp_release(i8* %owned_p1)\n  ret i8* %r",
+        ],
+        &[],
+    );
     Ok(())
 }

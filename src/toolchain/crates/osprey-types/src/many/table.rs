@@ -106,10 +106,10 @@ impl<'a> Table<'a> {
             let id = self.push_func(scope, parameters, body, true);
             let _ = self.lambdas.insert((at.line, at.column), id);
         }
-        if let Stmt::Let { name, value, .. } = statement {
-            if let Some(id) = self.lambda(value) {
-                let _ = self.globals.insert(qualify(scope, name), id);
-            }
+        if let Stmt::Let { name, value, .. } = statement
+            && let Some(id) = self.lambda(value)
+        {
+            let _ = self.globals.insert(qualify(scope, name), id);
         }
     }
 
@@ -157,7 +157,7 @@ impl<'a> Table<'a> {
             Stmt::Let { .. } | Stmt::Expr { .. } => self.bind_lambdas(statement, scope),
             Stmt::Effect { .. } => {
                 if let Some((name, effect)) = declared_effect(statement) {
-                    let _ = self.effects.insert(name, effect);
+                    drop(self.effects.insert(name, effect));
                 }
             }
             Stmt::Namespace { name, body, .. } => {
@@ -176,10 +176,10 @@ impl<'a> Table<'a> {
 
 /// Every lambda a `let` binds under `node`, at any depth.
 fn bound_lambdas<'a>(node: AstNode<'a>, out: &mut Vec<&'a Expr>) {
-    if let AstNode::Statement(Stmt::Let { value, .. }) = node {
-        if matches!(value, Expr::Lambda { .. }) {
-            out.push(value);
-        }
+    if let AstNode::Statement(Stmt::Let { value, .. }) = node
+        && matches!(value, Expr::Lambda { .. })
+    {
+        out.push(value);
     }
     node.for_each_child(|child| bound_lambdas(child, out));
 }

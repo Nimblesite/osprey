@@ -207,13 +207,12 @@ fn namespace_cannot_have_two_state_owners() {
 fn private_effect_is_not_a_valid_state_surface() {
     // Implements [MODULES-STATE-MODULE].
     let mut state = counter_handled_by("CounterFx");
-    if let Stmt::Module { body, .. } = &mut state {
-        if let Some(effect) = body
+    if let Stmt::Module { body, .. } = &mut state
+        && let Some(effect) = body
             .iter_mut()
             .find(|item| matches!(item.declaration.as_ref(), Stmt::Effect { .. }))
-        {
-            effect.visibility = Visibility::Private;
-        }
+    {
+        effect.visibility = Visibility::Private;
     }
     rejects("state.osp", vec![state], &["exported owned effect"]);
 }
@@ -255,10 +254,10 @@ fn module_mutation_boundaries_preserve_ordinary_local_mut() {
     rejects("plain.osp", vec![plain], &["plain modules cannot declare"]);
 
     let mut exported = counter_handled_by("CounterFx");
-    if let Stmt::Module { body, .. } = &mut exported {
-        if let Some(cell) = body.first_mut() {
-            cell.visibility = Visibility::Exported;
-        }
+    if let Stmt::Module { body, .. } = &mut exported
+        && let Some(cell) = body.first_mut()
+    {
+        cell.visibility = Visibility::Exported;
     }
     rejects("export.osp", vec![exported], &["`export mut` is forbidden"]);
 

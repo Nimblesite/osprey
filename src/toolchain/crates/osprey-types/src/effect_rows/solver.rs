@@ -348,10 +348,10 @@ pub(super) fn full_application(
     ty: Option<&crate::ty::Type>,
 ) -> Summary {
     let mut summary = own.clone();
-    if curried_body(body).is_some() {
-        if let Some(callable) = returned.and_then(|value| value.callable.as_ref()) {
-            application_callable(callable, ty, &mut summary);
-        }
+    if curried_body(body).is_some()
+        && let Some(callable) = returned.and_then(|value| value.callable.as_ref())
+    {
+        application_callable(callable, ty, &mut summary);
     }
     summary
 }

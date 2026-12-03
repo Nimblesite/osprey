@@ -163,19 +163,30 @@ mod tests {
 
     #[test]
     fn failed_fixture_keeps_exact_plan_and_later_valid_case() {
-        assert_failed_stdout(&format!("# check 'fixture formula.txt: readFile: formula.txt: No such file or directory' failed: expected true, got false\n{FAILED_TAP}"), "gc");
+        assert_failed_stdout(
+            &format!(
+                "# check 'fixture formula.txt: readFile: formula.txt: No such file or directory' failed: expected true, got false\n{FAILED_TAP}"
+            ),
+            "gc",
+        );
     }
 
     #[test]
     #[should_panic(expected = "changed failed fixture's TAP")]
     fn missing_tap_plan_is_rejected() {
-        assert_failed_stdout("# failure\nnot ok 1 - goal formula\np ∧ q → q ∧ p\nok 2 - later valid formula\n# tests=2 passed=1 failed=1 skipped=0\n", "gc");
+        assert_failed_stdout(
+            "# failure\nnot ok 1 - goal formula\np ∧ q → q ∧ p\nok 2 - later valid formula\n# tests=2 passed=1 failed=1 skipped=0\n",
+            "gc",
+        );
     }
 
     #[test]
     #[should_panic(expected = "changed failed fixture's TAP")]
     fn extra_fabricated_formula_is_rejected() {
-        assert_failed_stdout("# failure\np ∧ q → q ∧ p\nnot ok 1 - goal formula\np ∧ q → q ∧ p\nok 2 - later valid formula\n1..2\n# tests=2 passed=1 failed=1 skipped=0\n", "arc");
+        assert_failed_stdout(
+            "# failure\np ∧ q → q ∧ p\nnot ok 1 - goal formula\np ∧ q → q ∧ p\nok 2 - later valid formula\n1..2\n# tests=2 passed=1 failed=1 skipped=0\n",
+            "arc",
+        );
     }
 
     /// Roots a Windows checkout, or a quote-containing directory, actually produces.

@@ -469,7 +469,7 @@ pub(crate) fn escape_c_string(text: &str) -> (String, usize) {
             b'"' => out.push_str("\\22"),
             0x20..=0x7e => out.push(char::from(b)),
             _ => {
-                let _ = write!(out, "\\{b:02X}");
+                write!(out, "\\{b:02X}").unwrap_or_default();
             }
         }
     }

@@ -62,6 +62,6 @@ fn prepend(program: &mut Program, statements: Vec<Stmt>) {
             position: None,
         };
     } else {
-        let _ = program.statements.splice(0..0, statements);
+        drop(program.statements.splice(0..0, statements));
     }
 }

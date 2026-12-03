@@ -17,7 +17,7 @@ pub(super) fn build(
     let result = run_build_step(compile, ll)
         .and_then(|()| link(&object, ir, source, exe, options))
         .and_then(|()| collect(exe));
-    let _ = std::fs::remove_file(object);
+    drop(std::fs::remove_file(object));
     result
 }
 
@@ -61,8 +61,8 @@ pub(super) fn sidecar(path: &Path, suffix: &str) -> PathBuf {
 }
 
 pub(crate) fn remove_temporary(exe: &Path) {
-    let _ = std::fs::remove_file(exe);
+    drop(std::fs::remove_file(exe));
     if cfg!(target_os = "macos") {
-        let _ = std::fs::remove_dir_all(sidecar(exe, ".dSYM"));
+        drop(std::fs::remove_dir_all(sidecar(exe, ".dSYM")));
     }
 }

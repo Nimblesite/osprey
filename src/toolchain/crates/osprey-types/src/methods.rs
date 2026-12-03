@@ -93,7 +93,7 @@ pub(crate) fn collect(program: &Program, sites: &Targets) -> Targets {
     impl AstVisitor for Collector<'_> {
         fn expression(&mut self, expression: &Expr) {
             if let Some(field) = self.sites.get(&std::ptr::from_ref(expression).addr()) {
-                let _ = self.targets.insert(self.index, field.clone());
+                drop(self.targets.insert(self.index, field.clone()));
             }
             self.index += 1;
         }
@@ -388,7 +388,9 @@ fn invoke(g) = g.hof(|n| => 3)
         );
         rejects_with(
             Flavor::Default,
-            format!("{declarations}fn result() -> int = invoke(Sink<string> {{ hof: callbackResult }})\n"),
+            format!(
+                "{declarations}fn result() -> int = invoke(Sink<string> {{ hof: callbackResult }})\n"
+            ),
             "cannot unify",
         );
     }
@@ -420,7 +422,9 @@ fn invoke(g) = g.hof(|n| => 3)
         ] {
             rejects_with(
                 Flavor::Default,
-                format!("fn m<T>(x: T) = x\nfn invoke<T>(x: T) = x.{application}()\nfn result() = invoke(3)\n"),
+                format!(
+                    "fn m<T>(x: T) = x\nfn invoke<T>(x: T) = x.{application}()\nfn result() = invoke(3)\n"
+                ),
                 message,
             );
         }

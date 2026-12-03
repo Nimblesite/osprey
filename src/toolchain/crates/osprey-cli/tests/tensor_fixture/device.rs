@@ -80,7 +80,9 @@ fn gpt2_project(name: &str, source: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!("osprey_gpt2_{name}_{}", std::process::id()));
     let model = repo().join("src/osprey/examples/llms/gpt2/model");
     let model = serde_json::Value::from(model.to_string_lossy()).to_string();
-    let config = format!("[project]\nname = \"failure\"\nsource_roots = [{model}, \".\"]\ndefault_namespace = \"failure\"\nentry = \"main.osp\"\n");
+    let config = format!(
+        "[project]\nname = \"failure\"\nsource_roots = [{model}, \".\"]\ndefault_namespace = \"failure\"\nentry = \"main.osp\"\n"
+    );
     project_at(directory, "main.osp", source, &config)
 }
 /// A Python-flavor project whose `main.py` is `source`, over the port's own
@@ -94,7 +96,9 @@ fn python_gpt2_project(name: &str, source: &str) -> PathBuf {
     let modules = ["backends", "cpu", "gpu", "model"]
         .map(|m| format!("\"../../src/osprey/examples/llms/gpt2/python/{m}.py\""))
         .join(", ");
-    let config = format!("[project]\nname = \"{name}\"\nsource_roots = [\".\", {port}]\npython_sources = [{modules}]\nentry = \"main.py\"\n");
+    let config = format!(
+        "[project]\nname = \"{name}\"\nsource_roots = [\".\", {port}]\npython_sources = [{modules}]\nentry = \"main.py\"\n"
+    );
     project_at(directory, "main.py", source, &config)
 }
 /// The `--llvm` text of a project; empty when it does not compile.
@@ -161,7 +165,7 @@ fn square_runs(module: &str, handlers: [&str; 2], backend: &str) -> Vec<SquareRu
             let ir = llvm(&path);
             let (code, stdout, stderr) = run_with_gpu(&path, backend);
             assert_eq!(code, Some(0), "{flavor}: {stderr}");
-            let _ = std::fs::remove_dir_all(path);
+            drop(std::fs::remove_dir_all(path));
             (flavor, ir, stdout)
         })
         .collect()
@@ -266,7 +270,7 @@ fn both_flavors_read_binary_bytes_through_every_nul() -> Result<(), Box<dyn std:
     for (ext, source) in [("osp", osp), ("py", python)] {
         let path = program("read_bytes", ext, &source).expect("write read bytes fixture");
         let output = run_plain(&path, None);
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
         let (_, stdout, stderr) = finished(output, ext)?;
         assert_eq!(stdout, expected, "{ext}: {stderr}");
     }
@@ -339,7 +343,7 @@ fn main() = match Backends::strictly(fn() => Gpu::onGpu(runProduct)) {
         stdout.starts_with("gpu: device selection: unknown backend") && stdout.lines().count() == 1,
         "failed GPU dispatch continued: {stdout}"
     );
-    let _ = std::fs::remove_dir_all(path);
+    drop(std::fs::remove_dir_all(path));
 }
 /// The arithmetic policy GPT-2's `main` installs halts on a fault and hands the
 /// caller an `Error` naming it. Substituting `0`/`0.0` was indistinguishable
@@ -366,5 +370,5 @@ fn gpt2_arithmetic_faults_reach_the_caller_instead_of_substituting_zero() {
          fault: division by zero: 3.0 / 0\n\
          fault: integer overflow: 3 * 4611686018427387904\n"
     );
-    let _ = std::fs::remove_dir_all(path);
+    drop(std::fs::remove_dir_all(path));
 }

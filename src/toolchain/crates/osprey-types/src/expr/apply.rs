@@ -54,7 +54,7 @@ impl Checker {
             ft @ Type::Var(_) => {
                 let ret = self.ctx.fresh();
                 let f = Type::fun(args, ret.clone());
-                let _ = unify(&mut self.ctx, &ft, &f);
+                drop(unify(&mut self.ctx, &ft, &f));
                 ret
             }
             other => {
@@ -90,11 +90,11 @@ impl Checker {
         args: Vec<Type>,
     ) -> Type {
         let constrained_builtin = name.is_some_and(constrained_builtin);
-        if let (Some(name), Some(receiver)) = (name, args.first()) {
-            if constrained_builtin {
-                let name = self.here_use(name);
-                self.builtin_uses.push((name, receiver.clone()));
-            }
+        if let (Some(name), Some(receiver)) = (name, args.first())
+            && constrained_builtin
+        {
+            let name = self.here_use(name);
+            self.builtin_uses.push((name, receiver.clone()));
         }
         self.constrain_named_comparison(name, &args);
         self.constrain_structural_equals(name, &args);

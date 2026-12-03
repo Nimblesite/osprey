@@ -41,14 +41,14 @@ impl Parser<'_> {
                 // consume the region it would have governed so its arms do not
                 // cascade into unrelated errors. [EFFECTS-HANDLE-REST]
                 self.error(crate::HANDLE_NEEDS_A_BLOCK);
-                let _ = self.handle_line();
+                drop(self.handle_line());
                 None
             }
             TokKind::KwUse => {
                 // A file-scope `use` has no block to pass on; say so, then consume
                 // the lines it would have taken so they do not cascade. [BLOCK-USE-REJECT]
                 self.error(crate::USE_NEEDS_A_BLOCK);
-                let _ = self.use_line();
+                drop(self.use_line());
                 None
             }
             TokKind::KwType => self.type_decl(),
@@ -105,7 +105,7 @@ impl Parser<'_> {
         for ahead in 1.. {
             match self.peek_at(ahead) {
                 TokKind::Newline | TokKind::Indent | TokKind::Dedent | TokKind::Eof => {
-                    return false
+                    return false;
                 }
                 TokKind::LParen | TokKind::LBracket | TokKind::LBrace => depth += 1,
                 TokKind::RParen | TokKind::RBracket | TokKind::RBrace => {
@@ -206,7 +206,7 @@ impl Parser<'_> {
         self.error("a binding cannot declare type parameters without a signature: declare them on `name<T> : type` above it");
         let pos = self.pos();
         let name = self.ident()?;
-        let _ = self.signature_type_params();
+        drop(self.signature_type_params());
         Some(self.binding_after_name(name, pos))
     }
 

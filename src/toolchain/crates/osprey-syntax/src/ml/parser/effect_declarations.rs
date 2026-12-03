@@ -96,12 +96,13 @@ impl Parser<'_> {
             markers.pos = self.pos();
             markers.name = self.operation_ident()?;
         }
-        if let Some(declared) = Multiplicity::from_keyword(&markers.name) {
-            if markers.mode.is_control() && self.at_operation_name() {
-                markers.multiplicity = Some(declared);
-                markers.pos = self.pos();
-                markers.name = self.operation_ident()?;
-            }
+        if let Some(declared) = Multiplicity::from_keyword(&markers.name)
+            && markers.mode.is_control()
+            && self.at_operation_name()
+        {
+            markers.multiplicity = Some(declared);
+            markers.pos = self.pos();
+            markers.name = self.operation_ident()?;
         }
         if markers.name == REPLAYABLE_KEYWORD && self.at_operation_name() {
             markers.replayable = true;
@@ -155,13 +156,13 @@ impl Parser<'_> {
         self.advance(); // `!`
         let bracketed = self.eat(&TokKind::LBracket);
         let mut effects = Vec::new();
-        if !bracketed || !matches!(self.peek(), TokKind::RBracket | TokKind::Pipe) {
-            if let Some(r) = self.effect_ref() {
-                effects.push(r);
-                while self.eat(&TokKind::Comma) {
-                    if let Some(r) = self.effect_ref() {
-                        effects.push(r);
-                    }
+        if (!bracketed || !matches!(self.peek(), TokKind::RBracket | TokKind::Pipe))
+            && let Some(r) = self.effect_ref()
+        {
+            effects.push(r);
+            while self.eat(&TokKind::Comma) {
+                if let Some(r) = self.effect_ref() {
+                    effects.push(r);
                 }
             }
         }

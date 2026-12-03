@@ -159,7 +159,7 @@ impl<'s> Lowerer<'s> {
     ) -> Result<T> {
         self.scopes.push(scope);
         let result = action(self);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         result
     }
 

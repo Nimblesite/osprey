@@ -120,7 +120,7 @@ fn derived_list(cg: &mut Codegen, operand: String, elem: Option<&str>) -> Value 
 }
 
 /// Dispatch a collection builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],

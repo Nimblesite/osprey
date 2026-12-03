@@ -22,7 +22,7 @@ impl Workspace {
             "osprey-workspace-deps-{name}-{}",
             std::process::id()
         ));
-        let _ = fs::remove_dir_all(&root);
+        drop(fs::remove_dir_all(&root));
         Self(root)
     }
 
@@ -66,7 +66,7 @@ impl Workspace {
 
 impl Drop for Workspace {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        drop(fs::remove_dir_all(&self.0));
     }
 }
 

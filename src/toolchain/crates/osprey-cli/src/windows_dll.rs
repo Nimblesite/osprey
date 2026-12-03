@@ -165,7 +165,7 @@ fn boundary(slotted: &[Import]) -> String {
 /// the program itself calls reaches the host-side half of the bridge.
 fn bridge_table() -> String {
     let declared = BRIDGE_ENTRIES.iter().fold(String::new(), |mut out, entry| {
-        let _ = writeln!(out, "declare void @{entry}()");
+        writeln!(out, "declare void @{entry}()").unwrap_or_default();
         out
     });
     let entries: Vec<String> = BRIDGE_ENTRIES
@@ -229,13 +229,14 @@ fn binder_prototype(import: &Import) -> String {
             .join(", ")
     };
     let mut line = String::new();
-    let _ = writeln!(line, "// extern fn {}", import.symbol);
-    let _ = writeln!(
+    writeln!(line, "// extern fn {}", import.symbol).unwrap_or_default();
+    writeln!(
         line,
         "void {}({} (*fn)({params}));",
         binder_name(import),
         import.ret.c().trim_end()
-    );
+    )
+    .unwrap_or_default();
     line
 }
 

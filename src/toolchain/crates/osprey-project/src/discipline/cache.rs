@@ -64,7 +64,7 @@ fn dependency_digests(root: &Path, dependencies: &[String]) -> String {
             |_| "missing".to_string(),
             |bytes| format!("{:016x}", digest(&bytes)),
         );
-        let _ = writeln!(lines, "{path} {state}");
+        writeln!(lines, "{path} {state}").unwrap_or_default();
         lines
     })
 }
@@ -115,7 +115,7 @@ fn cached(path: &Path) -> Option<Response> {
 /// A cache write that fails leaves the compile correct, only slower.
 fn store(path: &Path, answer: &str) {
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        drop(std::fs::create_dir_all(dir));
     }
-    let _ = std::fs::write(path, answer);
+    drop(std::fs::write(path, answer));
 }

@@ -224,7 +224,7 @@ impl Lowerer<'_> {
                         return self.unsupported(default.span, "default import of a project file");
                     };
                     let alias = default.local.name.as_str().to_owned();
-                    let _ = self.packages.insert(alias, package.clone());
+                    drop(self.packages.insert(alias, package.clone()));
                     methods = true;
                 }
                 ImportDeclarationSpecifier::ImportNamespaceSpecifier(all) => {

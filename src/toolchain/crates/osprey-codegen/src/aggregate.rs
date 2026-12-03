@@ -253,7 +253,7 @@ pub(crate) fn record_block(
     }
     if cg.obj_layout(owner).is_none() {
         let slots = derived_slots(cg, inferred?)?;
-        let _ = cg.register_layout(owner.to_string(), slots);
+        drop(cg.register_layout(owner.to_string(), slots));
     }
     let meta = tagged_fields_meta(cg, cg.obj_layout(owner)?);
     let (struct_ty, fields) = cg.record_layout(owner)?;
@@ -288,15 +288,15 @@ fn derived_slots(
     else {
         return None;
     };
-    if let osprey_types::Type::Record { name, fields } = inferred {
-        if name.is_empty() {
-            return Some(
-                fields
-                    .iter()
-                    .map(|(field, ty)| (field.clone(), fields::shape_of(cg, ty)))
-                    .collect(),
-            );
-        }
+    if let osprey_types::Type::Record { name, fields } = inferred
+        && name.is_empty()
+    {
+        return Some(
+            fields
+                .iter()
+                .map(|(field, ty)| (field.clone(), fields::shape_of(cg, ty)))
+                .collect(),
+        );
     }
     let declared = cg.ctor_layout(name)?;
     declared

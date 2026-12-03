@@ -223,7 +223,7 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
             })
             .collect();
         if owned.contains(&true) {
-            let _ = cg.ownership.owned_parameters.insert(name.clone(), owned);
+            drop(cg.ownership.owned_parameters.insert(name.clone(), owned));
         }
     }
 }

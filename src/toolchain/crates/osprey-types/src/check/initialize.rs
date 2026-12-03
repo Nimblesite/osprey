@@ -54,7 +54,7 @@ impl Checker {
         // no live inference variable can collide with them (they stay
         // permanently unbound). See `builtins::RESERVED_SCHEME_VARS`.
         for _ in 0..crate::builtins::RESERVED_SCHEME_VARS {
-            let _ = c.ctx.fresh();
+            drop(c.ctx.fresh());
         }
         c
     }
@@ -78,7 +78,7 @@ impl Checker {
     /// One `Result<T, E>` constructor: a variant of `Result` over both its
     /// parameters, carrying the single field `field`.
     fn insert_result_ctor(&mut self, name: &str, field: (&str, &str)) {
-        let _ = self.ctors.insert(
+        drop(self.ctors.insert(
             name.into(),
             CtorInfo {
                 owner: names::RESULT.into(),
@@ -86,7 +86,7 @@ impl Checker {
                 type_params: vec!["T".into(), "E".into()],
                 fields: vec![(field.0.into(), field.1.into())],
             },
-        );
+        ));
     }
 
     /// Built-in `Result` constructors `Success { value: T }` / `Error { message: E }`.
@@ -95,12 +95,12 @@ impl Checker {
         // The payload IS the error type: `Error { message: e }` infers `E`
         // from `e`, whatever its type. Implements [ERR-PAYLOAD].
         self.insert_result_ctor(names::ERROR, ("message", "E"));
-        let _ = self.union_variants.insert(
+        drop(self.union_variants.insert(
             names::RESULT.into(),
             vec![names::SUCCESS.into(), names::ERROR.into()],
-        );
+        ));
         // Built-in HttpResponse record returned by HTTP request handlers.
-        let _ = self.ctors.insert(
+        drop(self.ctors.insert(
             "HttpResponse".into(),
             CtorInfo {
                 owner: "HttpResponse".into(),
@@ -118,6 +118,6 @@ impl Checker {
                     ("partialBody".into(), "string".into()),
                 ],
             },
-        );
+        ));
     }
 }

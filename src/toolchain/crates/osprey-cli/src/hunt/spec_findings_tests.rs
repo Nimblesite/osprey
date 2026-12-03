@@ -77,12 +77,14 @@ impl Dir {
 
 impl Drop for Dir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 
 fn report_at(file: &str, line: u32, message: &str) -> String {
-    format!("Error: {message}\nStack: \n\t#000000001 in osp_rt() at /rt/list_runtime.c:9\n\t#000000002 in main() at {file}:{line}\n")
+    format!(
+        "Error: {message}\nStack: \n\t#000000001 in osp_rt() at /rt/list_runtime.c:9\n\t#000000002 in main() at {file}:{line}\n"
+    )
 }
 
 pub(super) fn sample(
@@ -260,8 +262,16 @@ fn external_calls_are_named_from_messages_and_warnings() {
             "KLEE: WARNING: Disallowed call to external function:   alpha  \nKLEE: WARNING: Disallowed call to external function: zeta\n",
             "external call outside the module: alpha, zeta",
         ),
-        ("", "KLEE: WARNING: Disallowed call to external function: __osprey_coro_new\n", "external call outside the module: __osprey_coro_new"),
-        ("KLEE: WARNING: undefined reference to function: f\n", "", "external calls disallowed (in particular, ...)"),
+        (
+            "",
+            "KLEE: WARNING: Disallowed call to external function: __osprey_coro_new\n",
+            "external call outside the module: __osprey_coro_new",
+        ),
+        (
+            "KLEE: WARNING: undefined reference to function: f\n",
+            "",
+            "external calls disallowed (in particular, ...)",
+        ),
     ] {
         let dir = Dir::new("externals");
         dir.write("test000001.user.err", refused.as_bytes());
@@ -273,7 +283,10 @@ fn external_calls_are_named_from_messages_and_warnings() {
         assert_eq!(scan.findings[0].class, Class::Unmodelled);
         assert_eq!(scan.findings[0].suffix, "user");
         assert_eq!(scan.findings[0].message, expected);
-        assert_eq!(scan.findings[1].message, "unmodelled: fork", "only KLEE's refusal is renamed");
+        assert_eq!(
+            scan.findings[1].message, "unmodelled: fork",
+            "only KLEE's refusal is renamed"
+        );
     }
 }
 
@@ -348,7 +361,7 @@ fn the_location_is_the_top_user_frame_and_the_runtime_frame_the_top_c_frame() {
     let stack = |frames: &[(&str, u32)]| {
         let mut lines = String::from("Error: e\nStack: \n");
         for (n, (file, line)) in frames.iter().enumerate() {
-            let _ = writeln!(lines, "\t#{n} in f{n}() at {file}:{line}");
+            writeln!(lines, "\t#{n} in f{n}() at {file}:{line}").unwrap_or_default();
         }
         lines
     };

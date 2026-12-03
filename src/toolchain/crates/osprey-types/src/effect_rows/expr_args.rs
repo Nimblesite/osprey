@@ -35,7 +35,7 @@ fn untyped_function_visits(body: &Expr) -> usize {
             ..Value::default()
         };
         let mut env = CallableEnv::default();
-        let _ = env.values.insert("leaf".to_owned(), scalar.clone());
+        drop(env.values.insert("leaf".to_owned(), scalar.clone()));
         let expected = returned_function_shape(scalar);
         let (actual, visits) = measured_value_visits(nested_callback_leaf(body), || {
             analyzer.value(body, &[], &env)
@@ -194,21 +194,25 @@ fn typed_sites(sites: [usize; 2]) -> impl Iterator<Item = (usize, crate::ty::Typ
 
 #[cfg(test)]
 fn seed_named_metadata(metadata: &mut super::Instances, site: usize, label: &str) {
-    let _ = metadata.instantiations.insert(
+    drop(metadata.instantiations.insert(
         site,
         [("T".to_owned(), label.to_owned())].into_iter().collect(),
+    ));
+    drop(
+        metadata
+            .methods
+            .insert(site, crate::methods::Target::Field(label.to_owned())),
     );
-    let _ = metadata
-        .methods
-        .insert(site, crate::methods::Target::Field(label.to_owned()));
     let requirements = crate::EffectRequirements {
         operations: vec![label.to_owned()],
         ..crate::EffectRequirements::default()
     };
-    let _ = metadata
-        .signal_queries
-        .borrow_mut()
-        .insert(site, requirements);
+    drop(
+        metadata
+            .signal_queries
+            .borrow_mut()
+            .insert(site, requirements),
+    );
 }
 
 #[cfg(test)]
@@ -334,8 +338,8 @@ fn forwarding_env(payload: &Value) -> CallableEnv {
         known.parameters.push("argument0".to_owned());
     }
     let mut env = CallableEnv::default();
-    let _ = env.values.insert("source".to_owned(), source);
-    let _ = env.values.insert("payload".to_owned(), payload.clone());
+    drop(env.values.insert("source".to_owned(), source));
+    drop(env.values.insert("payload".to_owned(), payload.clone()));
     env
 }
 
@@ -376,9 +380,11 @@ fn latent_payloads() -> [Value; 4] {
 #[cfg(test)]
 fn packet_payload(callback: &Value) -> Value {
     let mut packet = super::model_values::unknown_child_record();
-    let _ = packet
-        .fields
-        .insert("callback".to_owned(), callback.clone());
+    drop(
+        packet
+            .fields
+            .insert("callback".to_owned(), callback.clone()),
+    );
     packet.field_names = Some(packet.fields.keys().cloned().collect());
     packet.field_owner = Some(super::field_rows::FieldInstance {
         name: "Packet".to_owned(),

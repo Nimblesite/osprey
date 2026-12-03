@@ -39,7 +39,9 @@ fn shadowed_callback_source(
     callback: &str,
     invocation: &str,
 ) -> String {
-    format!("effect Alarm {{ ring: fn() -> int }}\ntype {name} = Hold(fn() -> int{fields})\nfn trigger(item) = match item {{ Hold(run{pattern}) => run() }}\nlet item = Hold({callback}{values})\nlet answer = {invocation}\nprint(answer)\n")
+    format!(
+        "effect Alarm {{ ring: fn() -> int }}\ntype {name} = Hold(fn() -> int{fields})\nfn trigger(item) = match item {{ Hold(run{pattern}) => run() }}\nlet item = Hold({callback}{values})\nlet answer = {invocation}\nprint(answer)\n"
+    )
 }
 
 fn assert_shadowed_alarm_refused(index: usize, shape: ShadowType) {
@@ -73,7 +75,9 @@ fn callback_parts(handled: bool) -> (&'static str, &'static str) {
 fn mutually_recursive_records_retain_callbacks() {
     for handled in [false, true] {
         let (callback, invocation) = callback_parts(handled);
-        let source = format!("effect Alarm {{ ring: fn() -> int }}\ntype Chain = {{ call: fn() -> int, links: List<Link> }}\ntype Link = {{ item: Chain }}\nfn trigger(item) = item.item.call()\nlet item = Link {{ item: Chain {{ call: {callback}, links: [] }} }}\nlet answer = {invocation}\nprint(answer)\n");
+        let source = format!(
+            "effect Alarm {{ ring: fn() -> int }}\ntype Chain = {{ call: fn() -> int, links: List<Link> }}\ntype Link = {{ item: Chain }}\nfn trigger(item) = item.item.call()\nlet item = Link {{ item: Chain {{ call: {callback}, links: [] }} }}\nlet answer = {invocation}\nprint(answer)\n"
+        );
         effect_execution::assert_flavored_output(
             &format!("recursive_callback_{handled}"),
             "osp",
@@ -107,7 +111,8 @@ fn assert_refusal(result: std::io::Result<Output>, diagnostic: &str) {
 #[test]
 fn ml_lambda_lists_execute_without_map_lowering() {
     effect_execution::assert_flavored_output(
-        "lambda_lists", "ospml",
+        "lambda_lists",
+        "ospml",
         "main () =\n    callbacks = [\\x => wrapAdd (x, 2), \\x => wrapMul (x, 3)]\n    answers = callbacks |> mapList (\\f => f 4)\n    print \"${listGet answers 0 ?: -1}|${listGet answers 1 ?: -1}\"\n",
         "6|12\n",
     );

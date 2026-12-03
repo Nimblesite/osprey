@@ -134,7 +134,7 @@ async fn project_layout_advice_is_warning_only() -> Result<(), Box<dyn std::erro
     std::fs::create_dir_all(fixture.root.join("src/nested"))?;
     let source = "namespace app;\nfn main() = 0\n";
     let uri = fixture.write("main", source)?;
-    let _ = fixture.write("nested/helper", "namespace app;\nfn identity(x) = x\n")?;
+    drop(fixture.write("nested/helper", "namespace app;\nfn identity(x) = x\n")?);
     assert_opened_first(
         &uri,
         source,
@@ -200,7 +200,7 @@ async fn sibling_syntax_errors_preserve_existing_type_errors() {
         sibling_server("sibling error", "errors", main, helper).await;
     assert_at(&initial, "/diagnostics/0/code", "type-error");
     let expected = initial.get("diagnostics").expect("type error").clone();
-    let _ = h.open_at(&sibling, helper).await;
+    drop(h.open_at(&sibling, helper).await);
     assert_refreshed(&mut h, &uri, &expected).await;
     h.notify("textDocument/didChange", json!({"textDocument":{"uri":sibling,"version":2},"contentChanges":[{"text":"suffix text = ("}]})).await;
     let changed = h.read_message().await.params.expect("sibling diagnostics");
@@ -317,7 +317,9 @@ async fn references_from_a_shared_source_root_reach_every_project_that_includes_
         std::fs::create_dir_all(&dir)?;
         std::fs::write(
             dir.join("osprey.toml"),
-            format!("[project]\nsource_roots = [\"../lib\", \".\"]\ndefault_namespace = \"{name}\"\nentry = \"main.osp\"\n"),
+            format!(
+                "[project]\nsource_roots = [\"../lib\", \".\"]\ndefault_namespace = \"{name}\"\nentry = \"main.osp\"\n"
+            ),
         )?;
         let main = dir.join("main.osp");
         std::fs::write(&main, "fn main() = print(shared(\"x\"))\n")?;
@@ -424,13 +426,13 @@ async fn repository_diagnostics_default_and_live_scope_roots(
     let uri =
         |folder: &str| crate::workspace::uri_of(&root.join(folder).join("bad.osp")).expect("uri");
     let mut h = Harness::start();
-    let _ = h
+    drop(h
         .request(
             400,
             "initialize",
             with_progress(json!({"workspaceFolders": [{"uri": crate::workspace::uri_of(&root), "name": "repo"}], "initializationOptions": {"diagnostics": {"exclude": ["**/failscompilation/**"]}}})),
         )
-        .await;
+        .await);
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 401).await;
     for folder in ["one", "two", "other"] {

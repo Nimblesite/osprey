@@ -26,7 +26,7 @@ impl Lowerer<'_> {
                     "function_definition" => self.function(definition),
                     "class_definition" => self.record(definition),
                     _ => self.unsupported(definition),
-                }
+                };
             }
             [decorator] => *decorator,
             _ => return self.unsupported(node),

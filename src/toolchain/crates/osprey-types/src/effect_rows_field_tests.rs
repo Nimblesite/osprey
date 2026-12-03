@@ -35,13 +35,17 @@ fn known_handler_results_preserve_the_absent_callback_fact() {
         fn readGate() = perform Read.get()\n\
         let answer = {{ handle Read {{ get => Open }}\nrunGate(readGate()) }}\n"
     ));
-    assert_rejected_with(&format!("{EMPTY_GATE}\
+    assert_rejected_with(
+        &format!(
+            "{EMPTY_GATE}\
         effect Alarm {{ ring: fn() -> bool }}\n\
         effect Read {{ get: fn() -> Gate<int> }}\n\
         fn readGate() = perform Read.get()\n\
         let answer = {{ handle Read {{ get => Gate {{ admit: fn(value) => perform Alarm.ring() }} }}\n\
-            runGate(readGate()) }}\n"),
-        &["unhandled effect operations at program entry: Alarm.ring"]);
+            runGate(readGate()) }}\n"
+        ),
+        &["unhandled effect operations at program entry: Alarm.ring"],
+    );
 }
 
 #[test]
@@ -79,11 +83,15 @@ fn effects_in_a_factory_returning_error_are_still_required() {
 
 #[test]
 fn joining_error_and_live_callback_keeps_the_callback_effect() {
-    assert_rejected_with(&format!("{EMPTY_GATE}{RESULT_GATE}\
+    assert_rejected_with(
+        &format!(
+            "{EMPTY_GATE}{RESULT_GATE}\
         effect Alarm {{ ring: fn() -> bool }}\n\
         fn outcome(flag) = if flag {{ Error {{ message: \"skipped\" }} }} else {{ Success {{ value: Gate {{ admit: fn(x) => perform Alarm.ring() }} }} }}\n\
-        print(runResult(outcome(false)))\n"),
-        &["unhandled effect operations at program entry: Alarm.ring"]);
+        print(runResult(outcome(false)))\n"
+        ),
+        &["unhandled effect operations at program entry: Alarm.ring"],
+    );
 }
 
 #[test]
@@ -139,14 +147,16 @@ fn an_opaque_record_join_cannot_retain_a_nested_absence_fact() {
 
 #[test]
 fn joined_returned_callbacks_keep_their_original_parameter_frame() {
-    assert_rejected_with("type Gate = Gate { next: fn(int, Gate) -> Gate } | Open\n\
+    assert_rejected_with(
+        "type Gate = Gate { next: fn(int, Gate) -> Gate } | Open\n\
         type Holder = { next: fn(int, Gate) -> Gate }\n\
         effect Alarm { ring: fn() -> bool }\n\
         fn openGate(x, y) = Open\n\
         fn choose(flag, holder, pad) = match flag { true => openGate false => holder.next }\n\
         let callback = choose(false, Holder { next: fn(a, b) => { let _ = perform Alarm.ring()\nOpen } }, Open)\n\
         let gate = callback(0, Open)\n",
-        &["unhandled effect operations at program entry: Alarm.ring"]);
+        &["unhandled effect operations at program entry: Alarm.ring"],
+    );
 }
 
 #[test]
@@ -156,11 +166,15 @@ fn joined_factories_preserve_the_actual_returned_callback() {
         let factory = chooseFactory(false, Factory {{ make: fn() => Open }})\n\
         print(runGate(factory()))\n"
     ));
-    assert_rejected_with(&format!("{EMPTY_GATE}{FACTORY_GATE}\
+    assert_rejected_with(
+        &format!(
+            "{EMPTY_GATE}{FACTORY_GATE}\
         effect Alarm {{ ring: fn() -> bool }}\n\
         let factory = chooseFactory(false, Factory {{ make: fn() => Gate {{ admit: fn(value) => perform Alarm.ring() }} }})\n\
-        print(runGate(factory()))\n"),
-        &["unhandled effect operations at program entry: Alarm.ring"]);
+        print(runGate(factory()))\n"
+        ),
+        &["unhandled effect operations at program entry: Alarm.ring"],
+    );
 }
 
 #[test]
@@ -196,10 +210,14 @@ fn unmodelled_map_and_handler_values_do_not_prove_callbacks_absent() {
         "let gate = match mapGet({ \"open\": Open, \"opaque\": makeBox().gate }, \"opaque\") { Success { value } => value Error { message } => Open }\n",
         "effect Choice { control pick: fn() -> Gate<int> }\nlet gate = { handle Choice { pick => Open }\nmakeBox().gate }\n",
     ] {
-        assert_rejected_with(&format!("{EMPTY_GATE}\
+        assert_rejected_with(
+            &format!(
+                "{EMPTY_GATE}\
             type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
-            {source}print(runGate(gate))\n"),
-            &["dynamic callable whose effect provenance cannot be proven"]);
+            {source}print(runGate(gate))\n"
+            ),
+            &["dynamic callable whose effect provenance cannot be proven"],
+        );
     }
 }
 
@@ -273,10 +291,14 @@ fn arm_local_mutations_do_not_escape_their_scope() {
 #[test]
 fn appending_an_unmodelled_element_keeps_its_callback_unknown() {
     for operation in ["listAppend", "listPrepend"] {
-        assert_rejected_with(&format!("{EMPTY_GATE}\
+        assert_rejected_with(
+            &format!(
+                "{EMPTY_GATE}\
             type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
-            let answers = mapList({operation}([Open], makeBox().gate), fn(gate) => runGate(gate))\n"),
-            &["dynamic callable whose effect provenance cannot be proven"]);
+            let answers = mapList({operation}([Open], makeBox().gate), fn(gate) => runGate(gate))\n"
+            ),
+            &["dynamic callable whose effect provenance cannot be proven"],
+        );
     }
 }
 
@@ -378,7 +400,9 @@ fn a_construction_storing_a_function_outside_the_row_is_rejected() {
              let control = Control { press: fn(t) => perform Alarm.ring() }\n\
              print(toString(control.press(\"x\")))\n\
          }\n",
-        &["field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring"],
+        &[
+            "field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring",
+        ],
     );
     assert_rejected_with(
         "type Control = { show: fn(string) -> Unit ![] }\n\

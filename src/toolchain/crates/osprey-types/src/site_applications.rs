@@ -41,7 +41,7 @@ impl SiteApplications {
     /// Records a site's bindings. Elaboration does this before any
     /// specialization, so an inserted site is read under the same queue as the rest.
     pub(crate) fn insert(&mut self, site: (u32, u32), bindings: Bindings) {
-        let _ = Arc::make_mut(&mut self.sites).insert(site, bindings);
+        drop(Arc::make_mut(&mut self.sites).insert(site, bindings));
     }
 
     /// The same sites, read under `bindings` after every earlier specialization.

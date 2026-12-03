@@ -272,17 +272,17 @@ fn a_match_arm_needs_its_fat_arrow() {
 /// list that drops a label is refused.
 #[test]
 fn nested_constructor_patterns_parse_in_every_slot() {
-    let _ = ml_ok(
+    drop(ml_ok(
         "type Tree = Leaf | Node Tree Tree\n\
          depth t = match t\n    Node (Node l Leaf) x => 1\n    Node Leaf (Node _ _) => 2\n    _ => 0\n",
-    );
-    let _ = ml_ok(
+    ));
+    drop(ml_ok(
         "type E = DivZero | Over(by : int)\n\
          say r = match r\n    Error(message = Over by) => by\n    Error(message = DivZero) => 0\n    Success(value = 3) => 3\n    Success value => value\n",
-    );
-    let _ = ml_ok(
+    ));
+    drop(ml_ok(
         "pick p = match p\n    (0, [Success 1, _]) => 1\n    { x = 0, y } => y\n    _ => 2\n",
-    );
+    ));
     rejects(
         "type E = Over(by : int, at : int)\nsay r = match r\n    Over(by = 1, at) => 1\n    _ => 0\n",
         &["a labelled constructor pattern writes `field = pattern`"],
@@ -400,7 +400,9 @@ fn the_result_default_is_one_token_in_both_flavors() {
 #[test]
 fn resume_spans_its_unit_and_valued_forms() {
     let handler = |arm: &str| {
-        format!("effect Ask\n    control get : int => int\n\nmain =\n    handle Ask\n        get tag => {arm}\n    perform Ask.get 1\n")
+        format!(
+            "effect Ask\n    control get : int => int\n\nmain =\n    handle Ask\n        get tag => {arm}\n    perform Ask.get 1\n"
+        )
     };
     for arm in ["resume ()", "resume (tag * 10)"] {
         assert_eq!(

@@ -98,7 +98,9 @@ impl LintLevels {
     /// Returns a message naming the rule when it is not in [`LINT_RULES`].
     pub fn set(&mut self, rule: &str, level: LintLevel) -> Result<(), String> {
         if !LINT_RULES.contains(&rule) {
-            return Err(format!("unknown lint `{rule}`; `[lints]` names an analyzer rule such as `{UNDOCUMENTED_EXPORT}`"));
+            return Err(format!(
+                "unknown lint `{rule}`; `[lints]` names an analyzer rule such as `{UNDOCUMENTED_EXPORT}`"
+            ));
         }
         self.overrides.push((rule.to_owned(), level));
         Ok(())

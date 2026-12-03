@@ -55,7 +55,7 @@ impl osprey_ast::AstVisitor for Declared {
             ..
         } = statement
         {
-            let _ = self.0.insert((at.line, at.column), name.clone());
+            drop(self.0.insert((at.line, at.column), name.clone()));
         }
     }
 }
@@ -248,7 +248,7 @@ mod tests {
             std::thread::current().id()
         ));
         let sources = root.join("src");
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         std::fs::create_dir_all(&sources).expect("create the project");
         std::fs::write(
             root.join("osprey.toml"),
@@ -297,10 +297,10 @@ mod tests {
         let (config, sources) = loaded(&root);
         let cache = ProjectCache::default();
         for _ in 0..3 {
-            let _ = cache.checked(&root, &config, &sources, true);
+            drop(cache.checked(&root, &config, &sources, true));
         }
         let performed = cache.analyses();
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         assert_eq!(
             performed, 1,
             "three open siblings analysed {performed} times"
@@ -322,7 +322,7 @@ mod tests {
         };
         let second = cache.checked(&root, &renamed, &sources, true);
         let performed = cache.analyses();
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         assert_eq!(
             performed, 2,
             "the renamed project was analysed {performed} times"
@@ -417,7 +417,12 @@ mod tests {
         let cache = ProjectCache::default();
         cache.opened(&lib, true);
         for (n, dependent) in dependents.iter().enumerate() {
-            std::fs::write(dependent.root.join("osprey.toml"), format!("[project]\nsource_roots = [\"src\", \"../{name}/src/lib.osp\"]\ndefault_namespace = \"live\"\nentry = \"src/main.osp\"\n"))?;
+            std::fs::write(
+                dependent.root.join("osprey.toml"),
+                format!(
+                    "[project]\nsource_roots = [\"src\", \"../{name}/src/lib.osp\"]\ndefault_namespace = \"live\"\nentry = \"src/main.osp\"\n"
+                ),
+            )?;
             let uri = dependent.write("main", &format!("fn main() = print(twice({n}))\n"))?;
             checked_in_turn(&cache, &[&uri, &lib])?;
             let (analyses, parsed) = cache.retained();
@@ -443,7 +448,10 @@ mod tests {
         let entry = outer.write("main", "fn main() = print(\"outer\")\n")?;
         let nested = outer.root.join(relative);
         std::fs::create_dir_all(nested.join("src"))?;
-        std::fs::write(nested.join("osprey.toml"), "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n")?;
+        std::fs::write(
+            nested.join("osprey.toml"),
+            "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n",
+        )?;
         let helper = nested.join("src/helper.osp");
         std::fs::write(&helper, "fn helper(x) = x\n")?;
         let uri = lspkit_server::uri::path_to_uri(&helper)?;

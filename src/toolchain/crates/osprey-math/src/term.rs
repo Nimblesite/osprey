@@ -143,7 +143,7 @@ impl Reader<'_> {
         self.binding_end()?;
         self.locals.push((name.clone(), ty));
         let body = self.tail();
-        let _ = self.locals.pop();
+        drop(self.locals.pop());
         let (body, body_ty) = body?;
         Ok((Tail::Let(name, Box::new(value), Box::new(body)), body_ty))
     }

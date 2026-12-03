@@ -57,11 +57,11 @@ impl Checker {
         let mut has_true = false;
         let mut has_false = false;
         for arm in arms {
-            if let Pattern::Literal(expr) = &arm.pattern {
-                if let Expr::Bool(b) = expr.as_ref() {
-                    has_true |= *b;
-                    has_false |= !*b;
-                }
+            if let Pattern::Literal(expr) = &arm.pattern
+                && let Expr::Bool(b) = expr.as_ref()
+            {
+                has_true |= *b;
+                has_false |= !*b;
             }
         }
         if !(has_true && has_false) {
@@ -93,12 +93,12 @@ impl Checker {
                 )));
                 continue;
             }
-            if let Some(name) = self.pattern_ctor_name(&arm.pattern) {
-                if !seen.insert(name.clone()) {
-                    self.errors.push(TypeError::new(format!(
-                        "unreachable match arm: variant `{name}` is already matched by an earlier arm"
-                    )));
-                }
+            if let Some(name) = self.pattern_ctor_name(&arm.pattern)
+                && !seen.insert(name.clone())
+            {
+                self.errors.push(TypeError::new(format!(
+                    "unreachable match arm: variant `{name}` is already matched by an earlier arm"
+                )));
             }
             if let Pattern::Structural { fields, open } = &arm.pattern {
                 let names: BTreeSet<&str> = fields.iter().map(|(f, _)| f.as_str()).collect();

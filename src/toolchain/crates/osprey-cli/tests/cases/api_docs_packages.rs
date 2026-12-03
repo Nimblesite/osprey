@@ -81,7 +81,9 @@ fn write_all(root: &Path, files: &[(&str, &str)]) {
 }
 
 fn shop_manifest(flavor: &str, python: &str) -> String {
-    format!("[project]\nname = \"shop_{flavor}\"\nsource_roots = [\"src\"]\n{python}\n[package]\nname = \"@acme/shop-{flavor}\"\nlicense = \"MIT\"\nsummary = \"Shop\"\n\n[dependencies]\n\"@acme/widgets\" = {{ epoch = 1, min_release = 1 }}\n")
+    format!(
+        "[project]\nname = \"shop_{flavor}\"\nsource_roots = [\"src\"]\n{python}\n[package]\nname = \"@acme/shop-{flavor}\"\nlicense = \"MIT\"\nsummary = \"Shop\"\n\n[dependencies]\n\"@acme/widgets\" = {{ epoch = 1, min_release = 1 }}\n"
+    )
 }
 
 fn export(project: &Path, output: &Path, format: &str) -> super::Out {

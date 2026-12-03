@@ -128,7 +128,7 @@ fn parse_examples(content: &str) -> (Vec<DocExample>, Vec<String>) {
                 examples.push(example(&mut lines, false));
             }
             Some(label) => {
-                let _ = collect_fence(&mut lines);
+                drop(collect_fence(&mut lines));
                 if label == "output" {
                     problems.push(ORPHANED_OUTPUT.to_owned());
                 }

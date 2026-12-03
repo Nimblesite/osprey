@@ -9,8 +9,8 @@ impl Codegen {
     /// calls plus its full [`Type`] for chained applications.
     pub(crate) fn bind_fn_local(&mut self, name: &str, ty: Type) {
         if let Some(sig) = Codegen::fn_value_sig(&self.prog, &ty) {
-            let _ = self.fn_ptr_locals.insert(name.to_string(), sig);
-            let _ = self.fn_value_types.insert(name.to_string(), ty);
+            drop(self.fn_ptr_locals.insert(name.to_string(), sig));
+            drop(self.fn_value_types.insert(name.to_string(), ty));
         }
     }
 
@@ -100,10 +100,10 @@ impl Codegen {
     pub(super) fn callee_field_owner(&self, target: &Expr, field: &str) -> Option<String> {
         if let Expr::Identifier(name) = target {
             let tagged = self.lookup(name).and_then(|v| v.osp_ty);
-            if let Some(owner) = tagged {
-                if self.declares_field(&owner, field) {
-                    return Some(owner);
-                }
+            if let Some(owner) = tagged
+                && self.declares_field(&owner, field)
+            {
+                return Some(owner);
             }
         }
         self.find_field_owner(field)

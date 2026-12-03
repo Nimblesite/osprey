@@ -443,7 +443,8 @@ mod tests {
             let column = line_two.find("})").unwrap_or(0);
             let expected = format!(
                 "\npyramid.osp\n  2:{column}  warning: {} brackets close here at once: this code nests {} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values\n\n1 warning (closing-run)",
-                depth + 1, depth + 1
+                depth + 1,
+                depth + 1
             );
             assert_eq!(
                 render(&input, &warnings, &LintLevels::default()),

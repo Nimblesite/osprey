@@ -51,13 +51,13 @@ fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
     std::thread::scope(|scope| {
         for _ in 0..workers.min(entries.len()) {
-            let _ = scope.spawn(|| {
+            drop(scope.spawn(|| {
                 while let Some((index, entry)) = entries.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let (ok, bad) = check_entry(cli, sources, *index, entry);
                     let _ = passed.fetch_add(ok, Ordering::Relaxed);
                     let _ = failed.fetch_add(bad, Ordering::Relaxed);
                 }
-            });
+            }));
         }
     });
     let (passed, failed) = (passed.into_inner(), failed.into_inner());

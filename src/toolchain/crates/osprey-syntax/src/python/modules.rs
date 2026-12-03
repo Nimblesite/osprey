@@ -38,13 +38,13 @@ impl Lowerer<'_> {
     }
 
     fn check_export_context(&self, header: &Header) -> Result<()> {
-        if header.module.is_none() {
-            if let Some((name, position)) = self.exports.first_key_value() {
-                return Err(crate::SyntaxError {
-                    message: format!("export `{name}` requires a module directive"),
-                    position: *position,
-                });
-            }
+        if header.module.is_none()
+            && let Some((name, position)) = self.exports.first_key_value()
+        {
+            return Err(crate::SyntaxError {
+                message: format!("export `{name}` requires a module directive"),
+                position: *position,
+            });
         }
         Ok(())
     }

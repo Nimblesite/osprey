@@ -171,7 +171,7 @@ fn solved_source(program: &Program) -> Result<SolvedSource, Vec<TypeError>> {
 pub fn signal_dependencies(
     program: &Program,
 ) -> Result<std::collections::BTreeMap<String, Vec<String>>, Vec<TypeError>> {
-    let _ = lower_static_checked(program)?;
+    drop(lower_static_checked(program)?);
     let types = crate::check::infer_checked(program)?;
     let mut static_effects = StaticEffects::default();
     walk_program(program, &mut static_effects);
@@ -191,10 +191,10 @@ struct StaticEffects(std::collections::BTreeSet<String>);
 
 impl AstVisitor for StaticEffects {
     fn statement(&mut self, statement: &Stmt) {
-        if let Stmt::Effect { name, stage, .. } = statement {
-            if stage.is_compile_time() {
-                let _ = self.0.insert(name.clone());
-            }
+        if let Stmt::Effect { name, stage, .. } = statement
+            && stage.is_compile_time()
+        {
+            let _ = self.0.insert(name.clone());
         }
     }
 }
@@ -228,10 +228,10 @@ fn resolve_effect_mentions(expression: &mut Expr, types: &crate::ProgramTypes) {
             position: Some(position),
             ..
         } => {
-            if let Some(site) = types.performs.get(&(position.line, position.column)) {
-                if let Some(arguments) = concrete_arguments(&site.effect_args, types) {
-                    *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
-                }
+            if let Some(site) = types.performs.get(&(position.line, position.column))
+                && let Some(arguments) = concrete_arguments(&site.effect_args, types)
+            {
+                *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
             }
         }
         Expr::Handler {
@@ -239,10 +239,10 @@ fn resolve_effect_mentions(expression: &mut Expr, types: &crate::ProgramTypes) {
             position: Some(position),
             ..
         } => {
-            if let Some(site) = types.handler_ops.get(&(position.line, position.column)) {
-                if let Some(arguments) = concrete_arguments(&site.effect_args, types) {
-                    *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
-                }
+            if let Some(site) = types.handler_ops.get(&(position.line, position.column))
+                && let Some(arguments) = concrete_arguments(&site.effect_args, types)
+            {
+                *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
             }
         }
         _ => {}

@@ -314,11 +314,11 @@ fn rewrite(program: &Program, removed: &[Position]) -> Program {
 }
 
 fn rewrite_expression(expression: &mut Expr, removed: &[Position]) {
-    if let Some(site) = site(expression) {
-        if removed.contains(&site.position) {
-            *expression = Expr::Identifier(site.name);
-            return;
-        }
+    if let Some(site) = site(expression)
+        && removed.contains(&site.position)
+    {
+        *expression = Expr::Identifier(site.name);
+        return;
     }
     osprey_ast::mutate::children_mut(expression, &mut |child| rewrite_expression(child, removed));
 }

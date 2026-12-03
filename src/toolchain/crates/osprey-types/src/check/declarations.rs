@@ -30,7 +30,7 @@ fn bind_effect_argument(
     bindings: &mut HashMap<String, Type>,
 ) {
     args.push(resolved.clone());
-    let _ = bindings.insert(parameter.to_owned(), resolved);
+    drop(bindings.insert(parameter.to_owned(), resolved));
 }
 
 impl Checker {
@@ -67,10 +67,10 @@ impl Checker {
             None => false,
         };
         if !is_record {
-            let _ = self.union_variants.insert(
+            drop(self.union_variants.insert(
                 name.to_string(),
                 variants.iter().map(|v| v.name.clone()).collect(),
-            );
+            ));
         }
         let param_names: Vec<String> = type_params.iter().map(|p| p.name.clone()).collect();
         for v in variants {
@@ -83,7 +83,7 @@ impl Checker {
                 self.ctx
                     .set_record(name.to_owned(), param_names.clone(), fields.clone());
             }
-            let _ = self.ctors.insert(
+            drop(self.ctors.insert(
                 v.name.clone(),
                 CtorInfo {
                     owner: name.to_string(),
@@ -91,7 +91,7 @@ impl Checker {
                     type_params: param_names.clone(),
                     fields,
                 },
-            );
+            ));
         }
         for e in crate::variance::validate_type_decl(&self.ctx, name, type_params, variants) {
             self.record_err(e, position);
@@ -135,15 +135,17 @@ impl Checker {
             );
             return;
         }
-        let _ = self.effects.insert(
-            name.to_string(),
-            EffectInfo {
-                type_params: type_params.iter().map(|p| p.name.clone()).collect(),
-                ops: operations
-                    .iter()
-                    .map(|op| (op.name.clone(), op.ty.clone(), op.mode))
-                    .collect(),
-            },
+        drop(
+            self.effects.insert(
+                name.to_string(),
+                EffectInfo {
+                    type_params: type_params.iter().map(|p| p.name.clone()).collect(),
+                    ops: operations
+                        .iter()
+                        .map(|op| (op.name.clone(), op.ty.clone(), op.mode))
+                        .collect(),
+                },
+            ),
         );
         for e in crate::variance::validate_effect_decl(&self.ctx, name, type_params, operations) {
             self.record_err(e, position);

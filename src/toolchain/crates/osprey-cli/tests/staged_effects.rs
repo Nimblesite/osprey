@@ -112,8 +112,18 @@ fn main() = {
 fn a_discharged_effect_leaves_no_dispatch_or_runtime_residue() {
     for (label, source, flavor, effect) in [
         ("static handler", STATIC_SOURCE, Flavor::Default, "Alloc"),
-        ("open-row helper", "effect Read { value: fn() -> int }\nfn relay(callback) -> int !e = callback()\nfn work() !Read = perform Read.value()\nlet answer = {\n    handle static Read { value => 41 }\n    relay(work)\n}\nprint(answer)\n", Flavor::Default, "Read"),
-        ("ML open-row helper", "effect Read\n    value : Unit => int\nrelay : (Unit -> int) -> int !e\nrelay callback = callback ()\nwork : Unit -> int !Read\nwork () = perform Read.value ()\nanswer =\n    handle static Read\n        value => 41\n    relay work\nprint answer\n", Flavor::Ml, "Read"),
+        (
+            "open-row helper",
+            "effect Read { value: fn() -> int }\nfn relay(callback) -> int !e = callback()\nfn work() !Read = perform Read.value()\nlet answer = {\n    handle static Read { value => 41 }\n    relay(work)\n}\nprint(answer)\n",
+            Flavor::Default,
+            "Read",
+        ),
+        (
+            "ML open-row helper",
+            "effect Read\n    value : Unit => int\nrelay : (Unit -> int) -> int !e\nrelay callback = callback ()\nwork : Unit -> int !Read\nwork () = perform Read.value ()\nanswer =\n    handle static Read\n        value => 41\n    relay work\nprint answer\n",
+            Flavor::Ml,
+            "Read",
+        ),
     ] {
         let ir = compile_in_flavor(source, flavor, label);
         assert_no_runtime_residue(&ir, label);
@@ -398,11 +408,31 @@ fn the_ml_surface_carries_the_stage_axis_too() {
 #[test]
 fn static_contracts_are_checked_before_erasure_in_both_flavors() {
     let cases = [
-        ("static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    length(perform Read.value())\n}\nprint(answer)", "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    length (perform Read.value ())\nprint answer\n", "cannot unify int with string"),
-        ("static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    42\n}\nprint(answer)", "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    42\nprint answer\n", "cannot unify int with string"),
-        ("static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value input => length(input)\n    }\n    perform Echo.value(\"bad\")\n}\nprint(answer)", "static effect Echo\n    value : int => int\n\nanswer =\n    handle static Echo\n        value input => length input\n    perform Echo.value \"bad\"\nprint answer\n", "cannot unify"),
-        ("static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value => 7\n    }\n    42\n}\nprint(answer)", "static effect Echo\n    value : int => int\n\nanswer =\n    handle static Echo\n        value => 7\n    42\nprint answer\n", "expects 1 parameter(s), got 0"),
-        ("static effect Echo<T> { value: fn() -> T }\nlet answer = {\n    handle static Echo<int> {\n        value => \"bad\"\n    }\n    length(perform Echo<int>.value())\n}\nprint(answer)", "static effect Echo T\n    value : Unit => T\n\nanswer =\n    handle static Echo<int>\n        value => \"bad\"\n    length (perform Echo<int>.value ())\nprint answer\n", "cannot unify int with string"),
+        (
+            "static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    length(perform Read.value())\n}\nprint(answer)",
+            "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    length (perform Read.value ())\nprint answer\n",
+            "cannot unify int with string",
+        ),
+        (
+            "static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    42\n}\nprint(answer)",
+            "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    42\nprint answer\n",
+            "cannot unify int with string",
+        ),
+        (
+            "static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value input => length(input)\n    }\n    perform Echo.value(\"bad\")\n}\nprint(answer)",
+            "static effect Echo\n    value : int => int\n\nanswer =\n    handle static Echo\n        value input => length input\n    perform Echo.value \"bad\"\nprint answer\n",
+            "cannot unify",
+        ),
+        (
+            "static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value => 7\n    }\n    42\n}\nprint(answer)",
+            "static effect Echo\n    value : int => int\n\nanswer =\n    handle static Echo\n        value => 7\n    42\nprint answer\n",
+            "expects 1 parameter(s), got 0",
+        ),
+        (
+            "static effect Echo<T> { value: fn() -> T }\nlet answer = {\n    handle static Echo<int> {\n        value => \"bad\"\n    }\n    length(perform Echo<int>.value())\n}\nprint(answer)",
+            "static effect Echo T\n    value : Unit => T\n\nanswer =\n    handle static Echo<int>\n        value => \"bad\"\n    length (perform Echo<int>.value ())\nprint answer\n",
+            "cannot unify int with string",
+        ),
     ];
     for (default, ml, expected) in cases {
         for (flavor, source) in [(Flavor::Default, default), (Flavor::Ml, ml)] {
@@ -425,9 +455,18 @@ fn a_static_region_is_rejected_with_a_diagnostic_naming_its_cause() {
     // the region the way the source does, so a reader is not told about
     // `handle` when they wrote `handle static`.
     for (source, expected) in [
-        ("static effect Read { value: fn() -> int }\nfn main() = {\nmut count = 0\ncount = 1\nlet answer = {\n    handle static Read {\n        value => count\n    }\n    perform Read.value()\n}\nprint(answer)\n}", "state mutation is only allowed inside an effect handler arm"),
-        ("\nstatic effect Tensor {\n    stride: fn() -> int\n    rank: fn() -> int\n}\nfn main() = {\n    handle static Tensor {\n        stride => 3\n    }\n    print(\"${perform Tensor.stride()}\")\n}\n", "static handler for `Tensor` does not cover operation `Tensor.rank`"),
-        ("\nfn main() = {\n    handle static Missing {\n        get => 1\n    }\n    print(\"unreachable\")\n}\n", "handle static names unknown effect `Missing`"),
+        (
+            "static effect Read { value: fn() -> int }\nfn main() = {\nmut count = 0\ncount = 1\nlet answer = {\n    handle static Read {\n        value => count\n    }\n    perform Read.value()\n}\nprint(answer)\n}",
+            "state mutation is only allowed inside an effect handler arm",
+        ),
+        (
+            "\nstatic effect Tensor {\n    stride: fn() -> int\n    rank: fn() -> int\n}\nfn main() = {\n    handle static Tensor {\n        stride => 3\n    }\n    print(\"${perform Tensor.stride()}\")\n}\n",
+            "static handler for `Tensor` does not cover operation `Tensor.rank`",
+        ),
+        (
+            "\nfn main() = {\n    handle static Missing {\n        get => 1\n    }\n    print(\"unreachable\")\n}\n",
+            "handle static names unknown effect `Missing`",
+        ),
     ] {
         assert_names(source, expected);
     }
@@ -438,9 +477,21 @@ fn a_static_arith_region_is_refused_without_calling_arith_unknown() {
     // `Arith` is compiler-declared ([ARITH-EFFECT-OPS]), so "unknown effect"
     // would be false; it simply has no static interpretation yet.
     for (source, flavor, region) in [
-        ("fn main() = {\n    handle static Arith { overflow _ _ _ wrapped => wrapped }\n    print(\"unreachable\")\n}\n", Flavor::Default, "handle static"),
-        ("main () =\n    handle static Arith\n        overflow _ _ _ wrapped => wrapped\n    print \"unreachable\"\n", Flavor::Ml, "handle static"),
-        ("fn main() = {\n    let frame = kernel\n        Arith overflow _ _ _ wrapped => wrapped\n    in 2\n    print(\"${frame}\")\n}\n", Flavor::Default, "kernel"),
+        (
+            "fn main() = {\n    handle static Arith { overflow _ _ _ wrapped => wrapped }\n    print(\"unreachable\")\n}\n",
+            Flavor::Default,
+            "handle static",
+        ),
+        (
+            "main () =\n    handle static Arith\n        overflow _ _ _ wrapped => wrapped\n    print \"unreachable\"\n",
+            Flavor::Ml,
+            "handle static",
+        ),
+        (
+            "fn main() = {\n    let frame = kernel\n        Arith overflow _ _ _ wrapped => wrapped\n    in 2\n    print(\"${frame}\")\n}\n",
+            Flavor::Default,
+            "kernel",
+        ),
     ] {
         let errors = diagnostics(source, flavor);
         let refusal = format!(

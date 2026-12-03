@@ -6,10 +6,11 @@ use super::{Row, Space, OPEN_ROW, ROW};
 pub(super) fn column_heads(matrix: &[Row]) -> Vec<String> {
     let mut heads: Vec<String> = Vec::new();
     for row in matrix {
-        if let Some(Space::Ctor(name, _)) = row.first() {
-            if !name.starts_with(OPEN_ROW) && !heads.contains(name) {
-                heads.push(name.clone());
-            }
+        if let Some(Space::Ctor(name, _)) = row.first()
+            && !name.starts_with(OPEN_ROW)
+            && !heads.contains(name)
+        {
+            heads.push(name.clone());
         }
     }
     heads

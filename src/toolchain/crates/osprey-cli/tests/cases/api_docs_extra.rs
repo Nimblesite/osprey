@@ -50,10 +50,20 @@ fn export_docs(file: &Path, output: &Path, format: Option<&str>) -> Out {
 #[test]
 fn extra_docs_publish_inferred_effect_requirements_in_both_flavors() {
     for (extension, source) in [
-        ("osp", "effect Read { get: fn() -> int }\nfn leaf() = perform Read.get()\nfn relay() = leaf()\nfn safe() = {\n handle Read { get => 42 }\n relay()\n}\nfn invoke(f) = f()\n"),
-        ("ospml", "effect Read\n    get : Unit => int\nleaf () = perform Read.get ()\nrelay () = leaf ()\nsafe () =\n    handle Read\n        get => 42\n    relay ()\ninvoke f = f ()\n"),
+        (
+            "osp",
+            "effect Read { get: fn() -> int }\nfn leaf() = perform Read.get()\nfn relay() = leaf()\nfn safe() = {\n handle Read { get => 42 }\n relay()\n}\nfn invoke(f) = f()\n",
+        ),
+        (
+            "ospml",
+            "effect Read\n    get : Unit => int\nleaf () = perform Read.get ()\nrelay () = leaf ()\nsafe () =\n    handle Read\n        get => 42\n    relay ()\ninvoke f = f ()\n",
+        ),
     ] {
-        let output = export_ok(source, extension, &format!("effect_requirements_{extension}"));
+        let output = export_ok(
+            source,
+            extension,
+            &format!("effect_requirements_{extension}"),
+        );
         for name in ["leaf", "relay"] {
             assert_page_has(
                 &read_text(&output.join(format!("api/{name}.md"))),
@@ -120,10 +130,20 @@ fn extra_docs_state_inventory_survives_both_flavors_and_regeneration(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // The private members are unread on purpose, so [TYPE-WARNINGS-UNUSED-PRIVATE] names each.
     for (extension, source, warned) in [
-        ("osp", "namespace z;\nmodule Outer { state module Hidden { fn secret() = 0 } }\nnamespace a;\nstate module Empty {}\n", "1 warning, 2 info (state-boundary, unused-private)"),
-        ("ospml", "namespace z\nmodule Outer\n    state Hidden\n        secret () = 0\nnamespace a\nstate Empty\n    privateSeed = 0\n", "2 warnings, 2 info (state-boundary, unused-private)"),
+        (
+            "osp",
+            "namespace z;\nmodule Outer { state module Hidden { fn secret() = 0 } }\nnamespace a;\nstate module Empty {}\n",
+            "1 warning, 2 info (state-boundary, unused-private)",
+        ),
+        (
+            "ospml",
+            "namespace z\nmodule Outer\n    state Hidden\n        secret () = 0\nnamespace a\nstate Empty\n    privateSeed = 0\n",
+            "2 warnings, 2 info (state-boundary, unused-private)",
+        ),
     ] {
-        for format in ["html", "markdown"] { assert_state_inventory(extension, source, format, warned)?; }
+        for format in ["html", "markdown"] {
+            assert_state_inventory(extension, source, format, warned)?;
+        }
     }
     Ok(())
 }
@@ -381,7 +401,10 @@ fn extra_docs_show_an_open_effect_remainder() {
         let invoke = read_text(&output.join("api/invoke.md"));
         assert_page_has(
             &invoke,
-            &["Log | e", "Additional effects come from the open remainder `e`."],
+            &[
+                "Log | e",
+                "Additional effects come from the open remainder `e`.",
+            ],
         );
     }
 }

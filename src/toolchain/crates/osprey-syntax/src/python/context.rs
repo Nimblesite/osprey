@@ -135,7 +135,7 @@ impl<'s> Lowerer<'s> {
     ) -> Result<T> {
         self.scopes.push(Scope::new(boundary));
         let result = action(self);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         result
     }
 
@@ -180,7 +180,7 @@ impl<'s> Lowerer<'s> {
 
     pub(super) fn import_typing_name(&mut self, name: String, canonical: String) {
         self.in_current_scope(|scope| {
-            let _ = scope.typing_names.insert(name, canonical);
+            drop(scope.typing_names.insert(name, canonical));
         });
     }
 
@@ -284,13 +284,12 @@ impl<'s> Lowerer<'s> {
             }
             return;
         }
-        if node.kind() == "assignment" {
-            if let Some(name) = node
+        if node.kind() == "assignment"
+            && let Some(name) = node
                 .child_by_field_name("left")
                 .filter(|n| n.kind() == "identifier")
-            {
-                *counts.entry(self.text(name).to_owned()).or_default() += 1;
-            }
+        {
+            *counts.entry(self.text(name).to_owned()).or_default() += 1;
         }
         for child in children(node) {
             self.count_writes(child, counts);

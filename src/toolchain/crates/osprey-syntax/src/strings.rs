@@ -211,13 +211,12 @@ struct Scope {
 
 enum Frame {
     Code {
-        braces: usize,
+        /// Unclosed `{` depth; 16 bits keeps the frame as small as `Text`.
+        braces: u16,
     },
     /// A string inside `${}`. `escaped` says an escaped quote opened it, the
     /// old spelling `"${f(\"x\")}"`, which only an escaped quote can end.
-    Text {
-        escaped: bool,
-    },
+    Text { escaped: bool },
 }
 
 impl Scope {
@@ -251,7 +250,7 @@ impl Scope {
 
     fn observe(&mut self, character: char) {
         match (self.open.last_mut(), character) {
-            (Some(Frame::Code { braces }), '{') => *braces += 1,
+            (Some(Frame::Code { braces }), '{') => *braces = braces.saturating_add(1),
             (Some(Frame::Code { braces }), '}') => {
                 *braces -= 1;
                 if *braces == 0 {
@@ -293,15 +292,15 @@ fn decode(raw: &str) -> Decoded {
     let mut chars = text.char_indices();
     let mut scope = Scope::default();
     while let Some((index, character)) = chars.next() {
-        if character == '\\' {
-            if let Some((next, escaped)) = chars.next() {
-                let verbatim = scope.in_own_string()
-                    || (scope.opens_word() && opens_lambda(text.get(next..).unwrap_or_default()));
-                let meaning = escape_meaning(escaped).filter(|_| !verbatim);
-                append_escape(&mut decoded, text, start, index..next, escaped, meaning);
-                scope.observe_escaped(escaped);
-                continue;
-            }
+        if character == '\\'
+            && let Some((next, escaped)) = chars.next()
+        {
+            let verbatim = scope.in_own_string()
+                || (scope.opens_word() && opens_lambda(text.get(next..).unwrap_or_default()));
+            let meaning = escape_meaning(escaped).filter(|_| !verbatim);
+            append_escape(&mut decoded, text, start, index..next, escaped, meaning);
+            scope.observe_escaped(escaped);
+            continue;
         }
         // A line break in a literal is `\n` however the file was checked out.
         if character == '\r'

@@ -501,7 +501,10 @@ mod tests {
     fn python_source_membership_requires_an_explicit_manifest_selection(
     ) -> Result<(), Vec<ProjectError>> {
         let root = Path::new("workspace");
-        let config = ProjectConfig::parse("[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n", &root.join("osprey.toml"))?;
+        let config = ProjectConfig::parse(
+            "[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n",
+            &root.join("osprey.toml"),
+        )?;
         for (relative, selected) in [
             ("src/model.py", true),
             ("src/main.py", true),

@@ -408,8 +408,7 @@ mod tests {
     const KERNEL_DEFAULT: &str = "static effect Tile { size: fn() -> int }\n\
 fn shade(px) = (px * perform Tile.size()) ?: 0\n\
 fn frame() = kernel\n    Tile size => 8\nin shade(2)\n";
-    const KERNEL_ML: &str =
-        "static effect Tile\n    size : Unit => int\n\nshade px = px * perform Tile.size () ?: 0\n\nframe =\n    kernel\n        Tile size => 8\n    in shade 2\n";
+    const KERNEL_ML: &str = "static effect Tile\n    size : Unit => int\n\nshade px = px * perform Tile.size () ?: 0\n\nframe =\n    kernel\n        Tile size => 8\n    in shade 2\n";
 
     /// [STAGE-GPU-KERNEL]: a `kernel` is a handler region, so it discharges by
     /// the same rewrite and leaves the same nothing behind — from either

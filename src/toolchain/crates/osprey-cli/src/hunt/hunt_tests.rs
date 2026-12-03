@@ -13,6 +13,7 @@ use super::spec_findings_tests::Dir;
 use super::spec_replay_tests::write_executable_fixture;
 use super::toolchain::{KLEE_ENV, RUNTIME_ENV};
 use super::*;
+use crate::environment::overlay::Var;
 #[cfg(unix)]
 use crate::testkit::shows;
 use std::sync::{Mutex, MutexGuard};
@@ -124,15 +125,10 @@ impl Scene {
 
     fn with_toolchain<T>(&self, klee: &Path, run: impl FnOnce() -> T) -> T {
         let _guard = lock();
-        std::env::set_var(KLEE_ENV, klee);
-        std::env::set_var(RUNTIME_ENV, self.root.join("libosprey_runtime_klee_gc.bc"));
-        let llvm = self.fake_optimizer();
-        std::env::set_var("OSPREY_KLEE_LLVM", &llvm);
-        let result = run();
-        std::env::remove_var("OSPREY_KLEE_LLVM");
-        std::env::remove_var(KLEE_ENV);
-        std::env::remove_var(RUNTIME_ENV);
-        result
+        let _klee = Var::set(KLEE_ENV, klee);
+        let _runtime = Var::set(RUNTIME_ENV, self.root.join("libosprey_runtime_klee_gc.bc"));
+        let _llvm = Var::set("OSPREY_KLEE_LLVM", self.fake_optimizer());
+        run()
     }
 }
 

@@ -9,8 +9,7 @@ use osprey_project::ProjectConfig;
 use osprey_syntax::Flavor;
 use support::{assembles_cleanly, config, parsed};
 
-const ML_LIBRARY: &str =
-    "namespace lib\n\ntype Outcome =\n    Done\n        result : string\n    Failed\n        reason : string\n";
+const ML_LIBRARY: &str = "namespace lib\n\ntype Outcome =\n    Done\n        result : string\n    Failed\n        reason : string\n";
 const ML_ENTRY: &str = "namespace app\n\nshow outcome = match outcome\n    lib::Done result => result\n    lib::Failed reason => reason\n\nprint (show (lib::Done(result = \"yes\")))\n";
 const DEFAULT_LIBRARY: &str =
     "namespace lib;\n\ntype Outcome = Done { result: string } | Failed { reason: string }\n";

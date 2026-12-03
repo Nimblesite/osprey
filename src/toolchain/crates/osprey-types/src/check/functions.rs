@@ -166,7 +166,7 @@ impl Checker {
         let outer = std::mem::replace(&mut self.site, name.clone());
         let outer_site = self.ctx.enter(name.clone());
         self.check_function(name, parameters, effects, body, env, *position);
-        let _ = self.ctx.enter(outer_site);
+        drop(self.ctx.enter(outer_site));
         self.site = outer;
     }
 
@@ -205,9 +205,10 @@ impl Checker {
             }
         }
         if let Some(position) = pos {
-            let _ = self
-                .declared_effect_rows
-                .insert((position.line, position.column), declared_rows);
+            drop(
+                self.declared_effect_rows
+                    .insert((position.line, position.column), declared_rows),
+            );
         }
         let pushed = scopes.len();
         self.handler_scopes.extend(scopes);
@@ -236,9 +237,10 @@ impl Checker {
         self.reject_less_general(name, &declared, pos);
         let mut scheme = self.generalize_with_obligations(env, &fun_ty);
         self.quantify_declared(env, &declared, &mut scheme);
-        let _ = self
-            .scheme_obligations
-            .insert(format!("fn {name}"), scheme.obligations.clone());
+        drop(
+            self.scheme_obligations
+                .insert(format!("fn {name}"), scheme.obligations.clone()),
+        );
         env.insert(name, scheme);
         env.declare_type_params(name, declared);
     }

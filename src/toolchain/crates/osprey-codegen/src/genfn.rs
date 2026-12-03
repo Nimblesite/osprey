@@ -345,7 +345,7 @@ fn string_word(cg: &mut Codegen, v: Value, declared: Option<&osprey_types::Type>
 fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg) {
     match arg {
         InlineArg::Alias(callee) => {
-            let _ = cg.call_aliases.insert(p.name.clone(), callee);
+            drop(cg.call_aliases.insert(p.name.clone(), callee));
         }
         InlineArg::Value(v, fn_ty) => {
             if let Some(ty) = fn_ty {

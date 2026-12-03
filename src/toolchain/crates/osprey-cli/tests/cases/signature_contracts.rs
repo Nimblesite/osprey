@@ -23,7 +23,7 @@ fn signature_effect_return_type_mismatch_is_rejected() {
 fn check(name: &str, source: &str) -> Out {
     let path = temp_osp(name, source);
     let out = run_file(&path, &["--check", "--memory=gc"]);
-    let _ = std::fs::remove_file(&path);
+    drop(std::fs::remove_file(&path));
     out
 }
 

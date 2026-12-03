@@ -62,10 +62,10 @@ pub(crate) fn fields_carry_parameters<'a>(
 ) -> bool {
     let mut used = std::collections::BTreeSet::new();
     for ty in fields {
-        let _ = crate::ty::map_type_vars(ty, &mut |var| {
+        drop(crate::ty::map_type_vars(ty, &mut |var| {
             let _ = used.insert(var);
             Type::Var(var)
-        });
+        }));
     }
     used.len() == count
 }
@@ -340,7 +340,7 @@ impl ProgramTypes {
 pub struct SiteTable {
     /// Shared per position: specializing a generic call copies a table for every call, and rewrites
     /// only the few positions that still mention a type variable.
-    entries: HashMap<(u32, u32), Arc<Vec<Entry>>>,
+    entries: HashMap<(u32, u32), Arc<[Entry]>>,
 }
 
 /// One recorded entry: the enclosing top-level function and the resolved type.
@@ -360,13 +360,18 @@ impl SiteTable {
     }
 
     pub(crate) fn insert(&mut self, function: Option<&str>, position: (u32, u32), ty: Type) {
-        let recorded = Arc::make_mut(self.entries.entry(position).or_default());
-        match recorded
+        let recorded = self.entries.entry(position).or_default();
+        if let Some(slot) = Arc::make_mut(recorded)
             .iter_mut()
             .find(|(owner, _)| owner.as_deref() == function)
         {
-            Some(slot) => slot.1 = ty,
-            None => recorded.push((function.map(str::to_owned), ty)),
+            slot.1 = ty;
+        } else {
+            *recorded = recorded
+                .iter()
+                .cloned()
+                .chain([(function.map(str::to_owned), ty)])
+                .collect();
         }
     }
 

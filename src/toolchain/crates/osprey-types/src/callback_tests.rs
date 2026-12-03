@@ -134,8 +134,9 @@ fn removal_advice_survives_method_calls_comparisons_display_and_inline_handlers(
 #[test]
 fn assembled_function_names_are_reported_in_source_form() {
     let symbol = osprey_ast::symbol::mangle(["bank", "work"]);
-    let source =
-        format!("fn {symbol}() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => {symbol}())\n");
+    let source = format!(
+        "fn {symbol}() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => {symbol}())\n"
+    );
     let raised = warnings(Flavor::Default, &source);
     assert_eq!(raised.len(), 1);
     assert_eq!(

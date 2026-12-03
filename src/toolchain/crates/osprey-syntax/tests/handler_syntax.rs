@@ -32,8 +32,11 @@ fn a_handler_over_the_rest_of_a_block_is_accepted_in_both_flavors() {
         "    perform Log.info \"one\"\n",
         "    perform Log.info \"two\"\n",
     );
-    let _ = canonical(&format!("{EFFECT_DEFAULT}{default}"), Flavor::Default);
-    let _ = canonical(&format!("{EFFECT_ML}{ml}"), Flavor::Ml);
+    drop(canonical(
+        &format!("{EFFECT_DEFAULT}{default}"),
+        Flavor::Default,
+    ));
+    drop(canonical(&format!("{EFFECT_ML}{ml}"), Flavor::Ml));
 }
 
 #[test]
@@ -43,15 +46,21 @@ fn in_and_do_handler_forms_are_rejected_in_both_flavors() {
     for (flavor, source) in [
         (
             Flavor::Default,
-            format!("{EFFECT_DEFAULT}fn run() = handle Log {{\n info m => print(m)\n}} do perform Log.info(\"one\")\n"),
+            format!(
+                "{EFFECT_DEFAULT}fn run() = handle Log {{\n info m => print(m)\n}} do perform Log.info(\"one\")\n"
+            ),
         ),
         (
             Flavor::Default,
-            format!("{EFFECT_DEFAULT}fn run() = handle Log\n info m => print(m)\nin perform Log.info(\"one\")\n"),
+            format!(
+                "{EFFECT_DEFAULT}fn run() = handle Log\n info m => print(m)\nin perform Log.info(\"one\")\n"
+            ),
         ),
         (
             Flavor::Ml,
-            format!("{EFFECT_ML}run () =\n    handle Log\n        info m => print m\n    in\n        perform Log.info \"one\"\n"),
+            format!(
+                "{EFFECT_ML}run () =\n    handle Log\n        info m => print m\n    in\n        perform Log.info \"one\"\n"
+            ),
         ),
     ] {
         let parsed = parse_program_with_flavor(&source, flavor);
@@ -84,7 +93,9 @@ fn a_handler_that_names_no_body_and_handles_nothing_is_rejected() {
     for (flavor, source) in [
         (
             Flavor::Default,
-            format!("{EFFECT_DEFAULT}fn run() = {{\n    handle Log {{\n        info m => print(m)\n    }}\n}}\n"),
+            format!(
+                "{EFFECT_DEFAULT}fn run() = {{\n    handle Log {{\n        info m => print(m)\n    }}\n}}\n"
+            ),
         ),
         (
             Flavor::Ml,

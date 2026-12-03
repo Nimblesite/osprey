@@ -164,7 +164,11 @@ fn float_helpers_accept_both_numeric_types() {
 /// [FLOAT-OPERANDS] Aliasing and higher-order calls cannot shed the obligation.
 #[test]
 fn float_operand_constraints_follow_aliases_and_higher_order_calls() {
-    rejects_with(Flavor::Default, "fn scale(x) = x * 1.5\nfn apply(f, x) = f(x)\nlet alias = scale\nlet bad = apply(alias, \"text\")\n", "operator `*` requires int or float");
+    rejects_with(
+        Flavor::Default,
+        "fn scale(x) = x * 1.5\nfn apply(f, x) = f(x)\nlet alias = scale\nlet bad = apply(alias, \"text\")\n",
+        "operator `*` requires int or float",
+    );
     rejects_with(
         Flavor::Ml,
         "scale x = x * 1.5\napply f x = f x\nalias = scale\nbad = apply alias \"text\"\n",

@@ -156,19 +156,19 @@ fn walk(
 ) {
     match ty {
         Type::Con { name, args } => {
-            if let Some(v) = declared.get(name) {
-                if !legal(*v, polarity) {
-                    let marker = if *v == Variance::Covariant {
-                        "out"
-                    } else {
-                        "in"
-                    };
-                    errors.push(TypeError::new(format!(
-                        "type parameter `{name}` is declared `{marker} {name}` but appears \
+            if let Some(v) = declared.get(name)
+                && !legal(*v, polarity)
+            {
+                let marker = if *v == Variance::Covariant {
+                    "out"
+                } else {
+                    "in"
+                };
+                errors.push(TypeError::new(format!(
+                    "type parameter `{name}` is declared `{marker} {name}` but appears \
                          in {} position in {label}",
-                        describe(polarity)
-                    )));
-                }
+                    describe(polarity)
+                )));
             }
             for (i, a) in args.iter().enumerate() {
                 let av = ctx

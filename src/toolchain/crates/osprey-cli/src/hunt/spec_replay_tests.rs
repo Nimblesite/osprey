@@ -228,7 +228,11 @@ fn stdin_file_inputs() -> super::ktest::Ktest {
 #[test]
 fn stdin_and_a_file_named_stdin_reproduce_independently() {
     let dir = Dir::new("stdin-file");
-    let exe = script(&dir, "probe", "IFS= read -r value; [ \"$value\" = S ] && [ \"$(cat stdin)\" = F ] && kill -ABRT $$; exit 0");
+    let exe = script(
+        &dir,
+        "probe",
+        "IFS= read -r value; [ \"$value\" = S ] && [ \"$(cat stdin)\" = F ] && kill -ABRT $$; exit 0",
+    );
     let inputs = stdin_file_inputs();
     let mut finding = sample(Class::Memory, None, None, "m");
     finding.stdin = inputs.stream("stdin").expect("stdin");
@@ -363,7 +367,11 @@ fn a_program_that_ignores_a_large_stdin_still_replays() {
 
 #[cfg(unix)]
 fn crash_replay_script(dir: &Dir) -> PathBuf {
-    script(dir, "replay", "read -r value; printf '%s\\n' \"$value\" >> \"$0.calls\"; [ \"$value\" = crash ] && kill -ABRT $$; exit 0")
+    script(
+        dir,
+        "replay",
+        "read -r value; printf '%s\\n' \"$value\" >> \"$0.calls\"; [ \"$value\" = crash ] && kill -ABRT $$; exit 0",
+    )
 }
 
 #[cfg(unix)]

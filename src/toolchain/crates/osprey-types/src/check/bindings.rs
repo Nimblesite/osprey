@@ -51,17 +51,17 @@ impl Checker {
         // ([`Checker::deferred_arith`]).
         let mut scheme = self.generalize_with_obligations(env, &binding_ty);
         let mut pinned = self.stateful_handle_vars(&binding_ty);
-        if let Expr::Call { function, .. } = value {
-            if let Expr::Identifier(callee) = function.as_ref() {
-                if self.handler_factories.contains(callee) {
-                    self.ctx.free_vars(&binding_ty, &mut pinned);
-                }
-            }
+        if let Expr::Call { function, .. } = value
+            && let Expr::Identifier(callee) = function.as_ref()
+            && self.handler_factories.contains(callee)
+        {
+            self.ctx.free_vars(&binding_ty, &mut pinned);
         }
         scheme.vars.retain(|v| !pinned.contains(v));
-        let _ = self
-            .scheme_obligations
-            .insert(format!("let {pos:?} {name}"), scheme.obligations.clone());
+        drop(
+            self.scheme_obligations
+                .insert(format!("let {pos:?} {name}"), scheme.obligations.clone()),
+        );
         if mutable {
             env.insert_mutable(name, scheme);
         } else {

@@ -20,7 +20,7 @@ pub(crate) fn schedule<J: Copy + Sync, F: Fn(J) -> Vec<String> + Sync>(
     let slots = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..workers.min(jobs.len()) {
-            let _ = scope.spawn(|| run_worker(jobs, &next, &slots, &run));
+            drop(scope.spawn(|| run_worker(jobs, &next, &slots, &run)));
         }
     });
     ordered_problems(slots)

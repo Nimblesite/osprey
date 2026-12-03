@@ -45,7 +45,7 @@ fn a_written_type_argument_pins_an_instantiation_end_to_end() {
 #[test]
 fn the_ml_written_type_argument_prints_the_same_bytes() {
     let path = std::env::temp_dir().join("osprey_cli_e2e_turbofish_run_ml.ospml");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &path,
         "identity<T> : T -> T\n\
          identity x = x\n\
@@ -59,7 +59,7 @@ fn the_ml_written_type_argument_prints_the_same_bytes() {
          empty = length (emptyOf<int> ())\n\
          kept = pickOf<int, string> (7, \"seven\")\n\
          print \"n=${n} s=${s} nested=${nested} empty=${empty} kept=${kept}\"\n",
-    );
+    ));
     let o = run_file(&path, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(o.stdout, "n=5 s=os nested=2 empty=0 kept=7\n");
@@ -338,7 +338,7 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
             skipped.stderr
         );
 
-        let _ = accepted(&clean, mode, &["--warnings-as-errors"]);
+        drop(accepted(&clean, mode, &["--warnings-as-errors"]));
 
         let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
         errors.expect_rejected(&["cannot unify string with int"]);
@@ -359,12 +359,15 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     // default ([LINT-LEVELS]): it builds, and fails --warnings-as-errors.
     let package = temp_dir("strict_staged_package");
     let manifest = package.join("osprey.toml");
-    let _ = std::fs::write(&manifest, "[package]\nname = \"@o/staged\"\n");
+    drop(std::fs::write(
+        &manifest,
+        "[package]\nname = \"@o/staged\"\n",
+    ));
     let staged = package.join("staged.osp");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &staged,
         "namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    );
+    ));
     let missing_example = "exported function `Api::answer` has no example";
     let warned = format!("warning: {missing_example}");
     for mode in ["--check", "--llvm"] {
@@ -373,10 +376,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     }
     // A package raises it to deny in its own [lints] table, and then every
     // mode refuses the export, even without --warnings-as-errors.
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &manifest,
         "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"deny\"\n",
-    );
+    ));
     let denied = format!("error: {missing_example}");
     run_file(&staged, &["--check"])
         .expect_rejected(&[&denied, "1 error, 0 warnings (unexampled-export)"]);
@@ -397,10 +400,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
 
     // A package completing its documentation lowers the rule explicitly, and
     // strict code generation still holds for every other warning.
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &manifest,
         "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"info\"\n",
-    );
+    ));
     accepted(&staged, "--check", &[]).expect_stderr(0, &[missing_example], &["error:"]);
     let info = format!("info: {missing_example}");
     accepted(&staged, "--check", &["--warnings-as-errors"]).expect_stderr(
@@ -418,12 +421,12 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
 /// A project directory holding `manifest` and an undocumented export.
 fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
     let root = temp_dir(name);
-    let _ = std::fs::write(root.join("osprey.toml"), manifest);
+    drop(std::fs::write(root.join("osprey.toml"), manifest));
     let script = root.join("api.osp");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &script,
         "namespace app;\n/// Public API.\nmodule Api {\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    );
+    ));
     script
 }
 

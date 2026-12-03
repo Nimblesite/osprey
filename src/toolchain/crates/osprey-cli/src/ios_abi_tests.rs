@@ -158,7 +158,10 @@ fn host_imports_cannot_replace_incompatible_runtime_declarations() {
     ] {
         let (program, types, ir) = checked(source);
         let error = host_abi(&program, &types, &ir).expect_err("runtime import collision");
-        assert!(error.contains(symbol) && error.contains("runtime"), "{error}");
+        assert!(
+            error.contains(symbol) && error.contains("runtime"),
+            "{error}"
+        );
     }
 }
 
@@ -302,7 +305,9 @@ fn unsupported_extern_signatures_report_the_c_boundary_restriction() {
 
 #[test]
 fn renaming_imports_preserves_strings_and_similarly_prefixed_symbols() {
-    let (abi, ir) = abi_of("extern fn host_flag(b: bool) -> bool\nfn host_flag_more(b) = host_flag(b)\nfn text() = \"@host_flag( @main(\"\nfn declarationText() = \"declare i1 @host_flag(i1)\"\n");
+    let (abi, ir) = abi_of(
+        "extern fn host_flag(b: bool) -> bool\nfn host_flag_more(b) = host_flag(b)\nfn text() = \"@host_flag( @main(\"\nfn declarationText() = \"declare i1 @host_flag(i1)\"\n",
+    );
     shows(&ir, &["declare i1 @host_flag(i1)"]);
     let out = with_host_abi(&ir, &abi).expect("adapted");
     shows(
@@ -360,7 +365,9 @@ fn exports_cannot_depend_on_a_handler_installed_only_by_main() -> Result<(), Str
 
 #[test]
 fn exports_with_their_own_handler_are_supported() {
-    let (abi, _) = abi_of("effect Alarm { ring: fn() -> int }\nfn answer() = {\n    handle Alarm {\n        ring => 7\n    }\n    perform Alarm.ring()\n}\n");
+    let (abi, _) = abi_of(
+        "effect Alarm { ring: fn() -> int }\nfn answer() = {\n    handle Alarm {\n        ring => 7\n    }\n    perform Alarm.ring()\n}\n",
+    );
     assert_eq!(
         abi.exports
             .iter()
@@ -462,7 +469,10 @@ fn initialization_caches_status_and_rejects_reentrant_calls(
         directory.join("entry.ll"),
         with_host_abi(ir, &HostAbi::default())?,
     )?;
-    fs::write(directory.join("host.c"), "int osprey_main(void);\nstatic int attempts;\nint host_enter(void) { if (++attempts > 1) return 99; return osprey_main() == 1 ? 7 : 9; }\nint main(void) { int first = osprey_main(); int second = osprey_main(); return first == 7 && second == 7 && attempts == 1 ? 0 : 1; }\n")?;
+    fs::write(
+        directory.join("host.c"),
+        "int osprey_main(void);\nstatic int attempts;\nint host_enter(void) { if (++attempts > 1) return 99; return osprey_main() == 1 ? 7 : 9; }\nint main(void) { int first = osprey_main(); int second = osprey_main(); return first == 7 && second == 7 && attempts == 1 ? 0 : 1; }\n",
+    )?;
     let executable = directory.join(format!("entry{}", std::env::consts::EXE_SUFFIX));
     let runtime = crate::linking::find_runtime_lib("libfiber_runtime_arc.a")
         .ok_or("ARC runtime required for the generated ownership API")?;

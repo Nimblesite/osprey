@@ -96,12 +96,12 @@ impl Lowerer<'_> {
         if let Expression::AssignmentExpression(assignment) = &statement.expression {
             return self.assignment(assignment, statement.span);
         }
-        if let Some(root) = receiver_root(&statement.expression) {
-            if self.updates(root, statement.span)? {
-                let value = self.expr(&statement.expression)?;
-                self.bind(root);
-                return Ok(self.let_statement(root, value, None, statement.span));
-            }
+        if let Some(root) = receiver_root(&statement.expression)
+            && self.updates(root, statement.span)?
+        {
+            let value = self.expr(&statement.expression)?;
+            self.bind(root);
+            return Ok(self.let_statement(root, value, None, statement.span));
         }
         Ok(Stmt::Expr {
             value: self.expr(&statement.expression)?,

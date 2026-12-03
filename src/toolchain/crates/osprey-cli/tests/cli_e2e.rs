@@ -32,14 +32,14 @@ fn temp_osp(name: &str, body: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("osprey_cli_e2e_{name}.osp"));
     // A failed write surfaces as a downstream "cannot read"/parse failure that
     // trips the test's own assertions — so no panic is needed here.
-    let _ = std::fs::write(&path, body);
+    drop(std::fs::write(&path, body));
     path
 }
 
 fn temp_dir(name: &str) -> PathBuf {
     let path = testkit::scratch_path(&format!("cli_e2e_{name}"));
-    let _ = std::fs::remove_dir_all(&path);
-    let _ = std::fs::create_dir_all(&path);
+    drop(std::fs::remove_dir_all(&path));
+    drop(std::fs::create_dir_all(&path));
     path
 }
 
@@ -52,7 +52,7 @@ fn set_mode(path: &Path, mode: u32) {
     if let Ok(metadata) = std::fs::metadata(path) {
         let mut permissions = metadata.permissions();
         permissions.set_mode(mode);
-        let _ = std::fs::set_permissions(path, permissions);
+        drop(std::fs::set_permissions(path, permissions));
     }
 }
 
@@ -188,7 +188,7 @@ fn run_args_with_stdin(args: &[&str], input: &str) -> Out {
         Err(e) => return failed("spawn", &e),
     };
     if let Some(stdin) = child.stdin.as_mut() {
-        let _ = stdin.write_all(input.as_bytes());
+        drop(stdin.write_all(input.as_bytes()));
     }
     match child.wait_with_output() {
         Ok(out) => out.into(),

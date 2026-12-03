@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(found, [("1\n* \"x\"", "*")]);
         let unary = parse("let s = 1\n+ \"x\"\n");
         assert_eq!(descendants(unary.root_node(), "unary_expression").len(), 1);
-        let _ = parse(r#"let s = "${{ let x = 1\nx }}""#);
+        drop(parse(r#"let s = "${{ let x = 1\nx }}""#));
     }
 
     /// Every comment the grammar produces must reach a highlight capture. `//!`

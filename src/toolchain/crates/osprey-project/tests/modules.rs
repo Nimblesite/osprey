@@ -117,7 +117,22 @@ fn duplicate_declarations_across_open_namespace_contributions_are_rejected() {
 #[test]
 fn ambiguous_member_imports_are_rejected_even_when_unused() {
     // Implements [MODULES-IMPORT].
-    rejects_sources("main.osp", &[("modules.osp", Flavor::Default, "namespace lib;\nmodule A { export fn run() = 1 }\nmodule B { export fn run() = 2 }\n"), ("main.osp", Flavor::Default, "import lib::A::{run}\nimport lib::B::{run}\nfn main() = 0\n")], &["ambiguous import binding `run`"]);
+    rejects_sources(
+        "main.osp",
+        &[
+            (
+                "modules.osp",
+                Flavor::Default,
+                "namespace lib;\nmodule A { export fn run() = 1 }\nmodule B { export fn run() = 2 }\n",
+            ),
+            (
+                "main.osp",
+                Flavor::Default,
+                "import lib::A::{run}\nimport lib::B::{run}\nfn main() = 0\n",
+            ),
+        ],
+        &["ambiguous import binding `run`"],
+    );
 }
 
 #[test]

@@ -45,7 +45,7 @@ impl Lowering {
         self.shadowed.extend(shadows.then(|| effect.clone()));
         self.rewrite(body, &mut visible);
         if shadows {
-            let _ = self.shadowed.pop();
+            drop(self.shadowed.pop());
         }
     }
 
@@ -72,7 +72,7 @@ impl Lowering {
         let mut discharged = (**body).clone();
         regions.push(region);
         self.rewrite(&mut discharged, regions);
-        let _ = regions.pop();
+        drop(regions.pop());
         let clauses = [return_clause.take(), finally.take()];
         *expression = self.completed(discharged, clauses, regions);
     }

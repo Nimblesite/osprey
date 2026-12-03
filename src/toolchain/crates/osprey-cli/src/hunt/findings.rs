@@ -325,8 +325,16 @@ Info: \n\taddress: 94323213\n";
         put(dir, "test000002.ptr.err", PTR_ERR);
         put(dir, "test000003.early", "max-time\n");
         put(dir, "test000004.solver.err", "Error: solver timeout\n");
-        put(dir, "test000005.unmodelled.err", "Error: unmodelled: fork\nStack: \n\t#000000001 in spawn() at /src/runtime/system_runtime.c:40\n");
-        put(dir, "test000006.user.err", "Error: external calls disallowed (in particular, external calls to functions prefixed with klee_ are not allowed)\nStack: \n\t#000000001 in main() at index.osp:41\n");
+        put(
+            dir,
+            "test000005.unmodelled.err",
+            "Error: unmodelled: fork\nStack: \n\t#000000001 in spawn() at /src/runtime/system_runtime.c:40\n",
+        );
+        put(
+            dir,
+            "test000006.user.err",
+            "Error: external calls disallowed (in particular, external calls to functions prefixed with klee_ are not allowed)\nStack: \n\t#000000001 in main() at index.osp:41\n",
+        );
         put(
             dir,
             "test000007.user.err",
@@ -337,7 +345,11 @@ Info: \n\taddress: 94323213\n";
             "messages.txt",
             "KLEE: WARNING: undefined reference to function: __osprey_coro_resume\n",
         );
-        put(dir, "warnings.txt", "KLEE: WARNING: Disallowed call to external function: __osprey_coro_new\nKLEE: WARNING: Disallowed call to external function: __osprey_coro_new\n");
+        put(
+            dir,
+            "warnings.txt",
+            "KLEE: WARNING: Disallowed call to external function: __osprey_coro_new\nKLEE: WARNING: Disallowed call to external function: __osprey_coro_new\n",
+        );
         put(dir, "info", "KLEE: done: explored paths = 3\n");
     }
 
@@ -410,7 +422,7 @@ Info: \n\taddress: 94323213\n";
             result.incomplete[2].reason,
             "invalid klee_assume call (provably false)"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         assert!(scan(&dir).is_err());
     }
 

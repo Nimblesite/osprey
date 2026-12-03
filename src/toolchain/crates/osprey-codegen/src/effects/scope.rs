@@ -66,16 +66,16 @@ pub(crate) fn gen_mask(
     operations.sort();
     for operation in &operations {
         let op_id = cg.operation_id(&key, operation)?.to_string();
-        let _ = cg.call(
+        drop(cg.call(
             "i32",
             "__osprey_handler_mask",
             "i32, i64",
             &[&op_id, &target.instance],
-        );
+        ));
     }
     let value = gen_expr(cg, body)?;
     for _ in &operations {
-        let _ = cg.emit_reg("call i32 @__osprey_handler_pop()");
+        drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
     }
     Ok(value)
 }
@@ -85,17 +85,17 @@ pub(crate) fn gen_mask(
 pub(super) fn push_handler(cg: &mut Codegen, instance: &str, entry: [&str; 4]) {
     let [op_id, fp, env, activation] = entry;
     if instance == DEFAULT_INSTANCE {
-        let _ = cg.emit_reg(format!(
+        drop(cg.emit_reg(format!(
             "call i32 @__osprey_handler_push_scoped(i32 {op_id}, i8* {fp}, i8* {env}, i32 {activation})"
-        ));
+        )));
         return;
     }
-    let _ = cg.call(
+    drop(cg.call(
         "i32",
         "__osprey_handler_push_in",
         "i32, i64, i8*, i8*, i32",
         &[op_id, instance, fp, env, activation],
-    );
+    ));
 }
 
 /// `__osprey_handler_<base>(op[, instance])` returning `ret`: the identity-free

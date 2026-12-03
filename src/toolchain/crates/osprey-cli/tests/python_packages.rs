@@ -71,9 +71,11 @@ fn every_shipped_package_registers_an_execution_suite() {
 fn package_tooling_containers_do_not_enter_the_library_matrix() {
     let registered = suites();
     assert!(!registered.contains(&repo().join("src/osprey/packages/manager/tests")));
-    assert!(registered.iter().all(|suite| suite
-        .parent()
-        .is_some_and(|package| package.join("osprey.toml").is_file())));
+    assert!(registered.iter().all(|suite| {
+        suite
+            .parent()
+            .is_some_and(|package| package.join("osprey.toml").is_file())
+    }));
 }
 
 #[test]

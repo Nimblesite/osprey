@@ -21,7 +21,7 @@ pub(crate) fn execute(
         .args(["--run", &format!("--memory={memory}")]);
     runtime_environment(&mut command, memory);
     let output = command.output();
-    let _ = std::fs::remove_file(&path);
+    drop(std::fs::remove_file(&path));
     output
 }
 

@@ -72,10 +72,16 @@ fn wildcard_and_alias_member_collisions_never_choose_an_import() {
 #[test]
 fn record_field_call_does_not_require_unused_ufcs_package() -> Result<(), String> {
     let sources = [
-        parsed("src/main.osp", Flavor::Default,
-            "namespace app;\ntype Action = { run: fn() -> int }\nfn main() = { let action = Action { run: fn() => 42 }\naction.run() }\n"),
-        parsed("vendor/@unused/actions/fallback.osp", Flavor::Default,
-            "namespace app;\nfn run(value) = 99\n"),
+        parsed(
+            "src/main.osp",
+            Flavor::Default,
+            "namespace app;\ntype Action = { run: fn() -> int }\nfn main() = { let action = Action { run: fn() => 42 }\naction.run() }\n",
+        ),
+        parsed(
+            "vendor/@unused/actions/fallback.osp",
+            Flavor::Default,
+            "namespace app;\nfn run(value) = 99\n",
+        ),
     ];
     let project =
         assemble(&config("src/main.osp"), &sources).map_err(|errors| format!("{errors:?}"))?;
@@ -161,14 +167,26 @@ fn namespace_imports_keep_all_contributors_including_empty_sources() -> Result<(
 #[test]
 fn resolved_graph_keeps_type_and_inlined_constant_dependencies() -> Result<(), String> {
     let sources = [
-        parsed("src/main.osp", Flavor::Default,
-            "namespace app;\nimport shared::Values as V\nimport model::Types as T\nfn consume(value: T::Ticket) = value.id\nfn main() = V::answer\n"),
-        parsed("vendor/@one/shared/value.osp", Flavor::Default,
-            "namespace shared;\nmodule Values { export let answer = 42 }\n"),
-        parsed("vendor/@one/model/types.osp", Flavor::Default,
-            "namespace model;\nmodule Types { export type Ticket = { id: int } }\n"),
-        parsed("vendor/@other/shared/value.osp", Flavor::Default,
-            "namespace other;\nmodule Unused { export let answer = 99 }\n"),
+        parsed(
+            "src/main.osp",
+            Flavor::Default,
+            "namespace app;\nimport shared::Values as V\nimport model::Types as T\nfn consume(value: T::Ticket) = value.id\nfn main() = V::answer\n",
+        ),
+        parsed(
+            "vendor/@one/shared/value.osp",
+            Flavor::Default,
+            "namespace shared;\nmodule Values { export let answer = 42 }\n",
+        ),
+        parsed(
+            "vendor/@one/model/types.osp",
+            Flavor::Default,
+            "namespace model;\nmodule Types { export type Ticket = { id: int } }\n",
+        ),
+        parsed(
+            "vendor/@other/shared/value.osp",
+            Flavor::Default,
+            "namespace other;\nmodule Unused { export let answer = 99 }\n",
+        ),
     ];
     let project =
         assemble(&config("src/main.osp"), &sources).map_err(|errors| format!("{errors:?}"))?;

@@ -80,7 +80,9 @@ fn python_classes_and_externs_reject_python_object_or_dynamic_decorator_behavior
 fn python_variant_pattern_renames_bind_the_written_name() {
     // Labels select slots; only the written binders enter scope.
     assert_eq!(
-        match_patterns("@union\nclass Shape:\n    class Circle:\n        r: float\n    class Square:\n        side: float\ndef area(shape):\n    match shape:\n        case Circle(r=r):\n            return 3.0 * r * r\n        case Square(side=x):\n            return x * x\n"),
+        match_patterns(
+            "@union\nclass Shape:\n    class Circle:\n        r: float\n    class Square:\n        side: float\ndef area(shape):\n    match shape:\n        case Circle(r=r):\n            return 3.0 * r * r\n        case Square(side=x):\n            return x * x\n"
+        ),
         vec![
             constructor("Circle", "r", vec![]),
             constructor(
@@ -219,14 +221,16 @@ fn python_rejects_reading_a_local_before_its_assignment() {
         "def pick(n):\n    if n > 0:\n        total = n\n        total = total + 1\n        total = total + 2\n    elif n < 0:\n        total = 0\n    else:\n        total = 1\n        total = total + 1\n    return total\n",
         "def pick(a, b):\n    if a > b:\n        if a > 5:\n            total = a\n            total = total + 1\n        else:\n            total = 5\n    else:\n        total = b\n    return total\n",
     ] {
-        let _ = parsed(accepted);
+        drop(parsed(accepted));
     }
 }
 
 #[test]
 fn python_result_pattern_renames_bind_the_written_name() {
     assert_eq!(
-        match_patterns("def read(text):\n    match parseInt(text):\n        case Success(value=v):\n            return v\n        case Error(message=message):\n            return 0\n"),
+        match_patterns(
+            "def read(text):\n    match parseInt(text):\n        case Success(value=v):\n            return v\n        case Error(message=message):\n            return 0\n"
+        ),
         vec![
             constructor(
                 "Success",

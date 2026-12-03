@@ -373,7 +373,9 @@ fn fold_with_a_record_accumulator_lowers_and_recovers_the_pointer() {
 
 #[test]
 fn fold_transfers_owned_callback_results_but_retains_borrowed_accumulators() {
-    let ir = module("type Box = { n: int }\nfn fresh() = fold(range(0, 3), Box { n: 7 }, fn(b, _) => Box { n: b.n })\nfn borrowed() = fold(range(0, 3), Box { n: 7 }, fn(b, _) => b)\n");
+    let ir = module(
+        "type Box = { n: int }\nfn fresh() = fold(range(0, 3), Box { n: 7 }, fn(b, _) => Box { n: b.n })\nfn borrowed() = fold(range(0, 3), Box { n: 7 }, fn(b, _) => b)\n",
+    );
     let fresh = function_body(&ir, "define internal i8* @fresh()");
     let borrowed = function_body(&ir, "define internal i8* @borrowed()");
     assert_eq!(
@@ -405,7 +407,9 @@ fn fold_transfers_owned_callback_results_but_retains_borrowed_accumulators() {
 
 #[test]
 fn list_builder_moves_fresh_records_and_retains_borrowed_records() {
-    let ir = module("type Box = { n: int }\nfn made(items: List<int>) = mapList(items, fn(i) => Box { n: i })\nfn kept(items: List<Box>) = mapList(items, fn(item) => item)\n");
+    let ir = module(
+        "type Box = { n: int }\nfn made(items: List<int>) = mapList(items, fn(i) => Box { n: i })\nfn kept(items: List<Box>) = mapList(items, fn(item) => item)\n",
+    );
     let made = function_body(&ir, "define internal i8* @made(");
     let kept = function_body(&ir, "define internal i8* @kept(");
     contents(

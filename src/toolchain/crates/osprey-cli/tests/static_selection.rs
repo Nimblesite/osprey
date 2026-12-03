@@ -56,8 +56,14 @@ fn assert_kernel_gate_rejects(source: &str, flavor: Flavor, context: &str) {
 
 #[test]
 fn ordinary_value_effects_discharge_directly_and_through_helpers_and_callbacks() {
-    assert_discharged("effect Read { value: fn() -> int }\nfn fetch() = perform Read.value()\nfn invoke(f) = f()\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    invoke(fetch)\n}\nprint(answer)", Flavor::Default);
-    assert_discharged("effect Read\n    value : Unit => int\nfetch () = perform Read.value ()\ninvoke f = f ()\nanswer =\n    handle static Read\n        value => 42\n    invoke fetch\nprint answer\n", Flavor::Ml);
+    assert_discharged(
+        "effect Read { value: fn() -> int }\nfn fetch() = perform Read.value()\nfn invoke(f) = f()\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    invoke(fetch)\n}\nprint(answer)",
+        Flavor::Default,
+    );
+    assert_discharged(
+        "effect Read\n    value : Unit => int\nfetch () = perform Read.value ()\ninvoke f = f ()\nanswer =\n    handle static Read\n        value => 42\n    invoke fetch\nprint answer\n",
+        Flavor::Ml,
+    );
 }
 
 #[test]
@@ -72,7 +78,10 @@ fn a_helper_retains_its_dynamic_callers_after_static_specialization() {
 
 #[test]
 fn static_arm_forwarding_uses_the_outer_interpretation() {
-    assert_discharged("effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    handle static Read {\n        value => perform Read.value()\n    }\n    perform Read.value()\n}\nprint(answer)", Flavor::Default);
+    assert_discharged(
+        "effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    handle static Read {\n        value => perform Read.value()\n    }\n    perform Read.value()\n}\nprint(answer)",
+        Flavor::Default,
+    );
 }
 
 #[test]
@@ -97,7 +106,9 @@ fn mixed_and_control_effects_cannot_be_selected_statically() {
 #[test]
 fn unused_static_arms_reject_transitive_dynamic_requests() {
     for body in ["perform Runtime.read()", "fetch()", "internal()"] {
-        let source = format!("effect Runtime {{ read: fn() -> int }}\nfn fetch() = perform Runtime.read()\nfn internal() = {{\n    handle Runtime {{\n        read => 2\n    }}\n    fetch()\n}}\neffect E {{ used: fn() -> int\nunused: fn() -> int }}\nlet answer = {{\n    handle static E {{\n        used => 1 unused => {body}\n    }}\n    perform E.used()\n}}");
+        let source = format!(
+            "effect Runtime {{ read: fn() -> int }}\nfn fetch() = perform Runtime.read()\nfn internal() = {{\n    handle Runtime {{\n        read => 2\n    }}\n    fetch()\n}}\neffect E {{ used: fn() -> int\nunused: fn() -> int }}\nlet answer = {{\n    handle static E {{\n        used => 1 unused => {body}\n    }}\n    perform E.used()\n}}"
+        );
         assert_lower_rejects(&source, Flavor::Default, "Runtime.read");
     }
 }
@@ -110,16 +121,24 @@ fn static_arms_retain_resolved_builtin_obligations() {
         "alias(\"bad\")",
         "invoke(print)",
     ] {
-        let source = format!("effect E {{ used: fn() -> int unused: fn() -> Unit }}\nfn emit() = print(\"bad\")\nfn invoke(f) = f(\"bad\")\nlet alias = print\nlet answer = {{\n    handle static E {{\n        used => 1 unused => {body}\n    }}\n    perform E.used()\n}}");
+        let source = format!(
+            "effect E {{ used: fn() -> int unused: fn() -> Unit }}\nfn emit() = print(\"bad\")\nfn invoke(f) = f(\"bad\")\nlet alias = print\nlet answer = {{\n    handle static E {{\n        used => 1 unused => {body}\n    }}\n    perform E.used()\n}}"
+        );
         assert_lower_rejects(&source, Flavor::Default, "runtime builtins: print");
     }
-    assert_discharged("effect E { value: fn() -> int }\nlet print = fn(x) => x\nlet answer = {\n    handle static E {\n        value => print(42)\n    }\n    perform E.value()\n}", Flavor::Default);
+    assert_discharged(
+        "effect E { value: fn() -> int }\nlet print = fn(x) => x\nlet answer = {\n    handle static E {\n        value => print(42)\n    }\n    perform E.value()\n}",
+        Flavor::Default,
+    );
 }
 
 #[test]
 fn generic_unmarked_effects_can_be_selected_statically() {
     let inferred = "effect Echo<T> { echo: fn(T) -> T }\nlet answer = {\n    handle static Echo<int> {\n        echo value => value\n    }\n    perform Echo.echo(42)\n}\nprint(answer)";
-    assert_discharged("effect Echo<T> { echo: fn(T) -> T }\nlet answer = {\n    handle static Echo<int> {\n        echo value => value\n    }\n    perform Echo<int>.echo(42)\n}\nprint(answer)", Flavor::Default);
+    assert_discharged(
+        "effect Echo<T> { echo: fn(T) -> T }\nlet answer = {\n    handle static Echo<int> {\n        echo value => value\n    }\n    perform Echo<int>.echo(42)\n}\nprint(answer)",
+        Flavor::Default,
+    );
     for (source, extension, flavor) in [
         (inferred, "osp", Flavor::Default),
         (
@@ -155,9 +174,13 @@ fn inferred_record_effect_arguments_discharge_at_the_resolved_instantiation() {
 #[test]
 fn staged_generic_records_keep_distinct_effect_identities() {
     let header = "type Box<T> = { item: T }\neffect Echo<T> { echo: fn(T) -> T }\n";
-    let matching = format!("{header}let answer = {{\n    handle static Echo<Box<int>> {{ echo value => value }}\n    perform Echo.echo(Box {{ item: 42 }})\n}}\nprint(answer.item)");
+    let matching = format!(
+        "{header}let answer = {{\n    handle static Echo<Box<int>> {{ echo value => value }}\n    perform Echo.echo(Box {{ item: 42 }})\n}}\nprint(answer.item)"
+    );
     assert_discharged(&matching, Flavor::Default);
-    let mismatched = format!("{header}fn fetchString() = perform Echo.echo(Box {{ item: \"wrong\" }})\nlet answer = {{\n    handle static Echo<Box<int>> {{ echo value => value }}\n    fetchString()\n}}\nprint(answer.item)");
+    let mismatched = format!(
+        "{header}fn fetchString() = perform Echo.echo(Box {{ item: \"wrong\" }})\nlet answer = {{\n    handle static Echo<Box<int>> {{ echo value => value }}\n    fetchString()\n}}\nprint(answer.item)"
+    );
     assert_lower_rejects(&mismatched, Flavor::Default, "Echo<{ item: string }>.echo");
 }
 
@@ -169,12 +192,18 @@ fn inferred_union_effect_arguments_discharge_at_the_resolved_instantiation() {
 
 #[test]
 fn local_closures_and_alias_chains_keep_captures_when_specialized() {
-    assert_discharged("effect Read { value: fn() -> int }\nfn invoke(f) = f()\nfn main() = {\nlet prefix = \"captured\"\nlet closure = fn() => \"${prefix}:${perform Read.value()}\"\nlet alias = closure\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    invoke(alias)\n}\nprint(answer)\n}", Flavor::Default);
+    assert_discharged(
+        "effect Read { value: fn() -> int }\nfn invoke(f) = f()\nfn main() = {\nlet prefix = \"captured\"\nlet closure = fn() => \"${prefix}:${perform Read.value()}\"\nlet alias = closure\nlet answer = {\n    handle static Read {\n        value => 42\n    }\n    invoke(alias)\n}\nprint(answer)\n}",
+        Flavor::Default,
+    );
 }
 
 #[test]
 fn kernel_selection_accepts_an_ordinary_value_effect() {
-    assert_discharged("effect Read { value: fn() -> int }\nfn fetch() = perform Read.value()\nlet answer = kernel Read value => 42 in fetch()\nprint(answer)", Flavor::Default);
+    assert_discharged(
+        "effect Read { value: fn() -> int }\nfn fetch() = perform Read.value()\nlet answer = kernel Read value => 42 in fetch()\nprint(answer)",
+        Flavor::Default,
+    );
 }
 
 #[test]
@@ -193,7 +222,11 @@ fn a_kernel_rejects_an_unresolved_callback_requirement() {
             "a callback with no published effect row must not pass a kernel gate",
         );
     }
-    assert_kernel_gate_rejects("effect Read\n    value : Unit => int\n\ninvoke f = f ()\nrun callback =\n    kernel\n        Read value => 42\n    in invoke callback\n", Flavor::Ml, "ML callbacks must obey the same kernel stage gate");
+    assert_kernel_gate_rejects(
+        "effect Read\n    value : Unit => int\n\ninvoke f = f ()\nrun callback =\n    kernel\n        Read value => 42\n    in invoke callback\n",
+        Flavor::Ml,
+        "ML callbacks must obey the same kernel stage gate",
+    );
 }
 
 #[test]
@@ -209,7 +242,7 @@ fn static_selection_and_dynamic_shadowing_execute_with_the_selected_answers() {
         .arg(&path)
         .arg("--run")
         .output();
-    let _ = std::fs::remove_file(&path);
+    drop(std::fs::remove_file(&path));
     assert!(result.is_ok(), "{result:?}");
     if let Ok(result) = result {
         assert!(

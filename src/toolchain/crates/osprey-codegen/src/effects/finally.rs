@@ -51,7 +51,7 @@ fn emit_cleanup_fn(
     reload_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, cleanup);
     cg.resume_ctx = outer_resume;
-    let _ = body?;
+    drop(body?);
     crate::arc::epilogue(cg, None);
     if !caps.is_empty() {
         crate::arc::release_operand(cg, "%__env");

@@ -86,10 +86,12 @@ fn visit(
     if kind.is_dir() && !excluded(&path) {
         discover(&path, unignored, documents);
     }
-    if kind.is_file() && source_file(&path) && unignored.is_none_or(|files| files.contains(&path)) {
-        if let Some(uri) = uri_of(&path) {
-            let _ = documents.insert(uri);
-        }
+    if kind.is_file()
+        && source_file(&path)
+        && unignored.is_none_or(|files| files.contains(&path))
+        && let Some(uri) = uri_of(&path)
+    {
+        let _ = documents.insert(uri);
     }
 }
 

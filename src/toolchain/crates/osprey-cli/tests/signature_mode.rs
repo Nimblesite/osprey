@@ -60,7 +60,7 @@ fn signature_mode_prints_exported_functions_with_renumbered_type_variables() {
         "signature does not parse: {:?}",
         parsed.errors
     );
-    let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    drop(std::fs::remove_dir_all(path.parent().expect("dir")));
 }
 
 #[test]
@@ -76,5 +76,5 @@ fn signature_mode_reports_a_module_that_does_not_infer() {
         stderr.contains("could not be inferred"),
         "unexpected diagnostic: {stderr}"
     );
-    let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    drop(std::fs::remove_dir_all(path.parent().expect("dir")));
 }

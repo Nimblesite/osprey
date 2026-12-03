@@ -10,7 +10,7 @@ use std::time::Duration;
 
 /// The tool to invoke for `env`, defaulting to `default` when unset.
 pub(crate) fn tool(env: &str, default: &str) -> String {
-    std::env::var(env).unwrap_or_else(|_| default.to_string())
+    crate::environment::var(env).unwrap_or_else(|| default.to_string())
 }
 
 /// Spawn `prog args`, mapping a non-zero exit or spawn failure to a CLI
@@ -87,7 +87,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        drop(std::fs::remove_dir_all(&self.path));
     }
 }
 

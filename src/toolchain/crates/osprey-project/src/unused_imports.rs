@@ -125,7 +125,10 @@ fn message(
     });
     if named {
         let module = target.source_name();
-        format!("import `{}` is redundant: `{module}` is in this file's namespace and resolves without it", spelled(import))
+        format!(
+            "import `{}` is redundant: `{module}` is in this file's namespace and resolves without it",
+            spelled(import)
+        )
     } else {
         format!("import `{}` is never used", spelled(import))
     }

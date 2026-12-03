@@ -73,7 +73,12 @@ impl ProjectFixture {
             std::thread::current().id()
         ));
         std::fs::create_dir_all(root.join("src"))?;
-        std::fs::write(root.join("osprey.toml"), format!("[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"live\"\nentry = \"src/main.{extension}\"\n"))?;
+        std::fs::write(
+            root.join("osprey.toml"),
+            format!(
+                "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"live\"\nentry = \"src/main.{extension}\"\n"
+            ),
+        )?;
         Ok(Self {
             root,
             extension: extension.to_string(),
@@ -89,7 +94,7 @@ impl ProjectFixture {
 
 impl Drop for ProjectFixture {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
+        drop(std::fs::remove_dir_all(&self.root));
     }
 }
 

@@ -334,7 +334,9 @@ fn assert_project_output(
         .chain(std::iter::once("\"framework/check.py\"".to_owned()))
         .collect::<Vec<_>>()
         .join(",");
-    let manifest = format!("[project]\nname = \"python-interop\"\nsource_roots = [\".\"]\npython_sources = [{sources}]\ndefault_namespace = \"fixture\"\nentry = \"main.py\"\n");
+    let manifest = format!(
+        "[project]\nname = \"python-interop\"\nsource_roots = [\".\"]\npython_sources = [{sources}]\ndefault_namespace = \"fixture\"\nentry = \"main.py\"\n"
+    );
     std::fs::write(directory.join("osprey.toml"), manifest)?;
     for &(relative, source) in files {
         std::fs::write(directory.join(relative), source)?;
@@ -350,7 +352,7 @@ fn assert_project_output(
         effect_execution::assert_run(&output, expected, &format!("{name}/{memory}"), memory);
         Ok(())
     });
-    let _ = std::fs::remove_dir_all(&directory);
+    drop(std::fs::remove_dir_all(&directory));
     result
 }
 

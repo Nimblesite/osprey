@@ -156,12 +156,28 @@ fn kernels_without_a_device_form_decline_by_name_in_both_flavors() -> Result<(),
     ] {
         let ir = lambda_debug_ir(source, flavor)?;
         assert_eq!(count(&ir, "call i32 @osprey_gpu_launch("), 0, "{flavor:?}");
-        assert_eq!(count(&ir, "call i32 @osprey_gpu_declined("), 3, "{flavor:?}");
+        assert_eq!(
+            count(&ir, "call i32 @osprey_gpu_declined("),
+            3,
+            "{flavor:?}"
+        );
         let reasons = declined_reasons(&ir).join("\n");
-        assert!(reasons.contains("gpuMap kernel: the kernel captures `label`"), "{flavor:?}: {reasons}");
-        assert!(reasons.contains("Scan kernel: the kernel captures `label`"), "{flavor:?}: {reasons}");
-        assert!(reasons.contains("Filter kernel: the kernel captures `label`"), "{flavor:?}: {reasons}");
-        assert!(!ir.contains("@osprey.gpu.kernels ="), "{flavor:?}: no kernel source without a device kernel");
+        assert!(
+            reasons.contains("gpuMap kernel: the kernel captures `label`"),
+            "{flavor:?}: {reasons}"
+        );
+        assert!(
+            reasons.contains("Scan kernel: the kernel captures `label`"),
+            "{flavor:?}: {reasons}"
+        );
+        assert!(
+            reasons.contains("Filter kernel: the kernel captures `label`"),
+            "{flavor:?}: {reasons}"
+        );
+        assert!(
+            !ir.contains("@osprey.gpu.kernels ="),
+            "{flavor:?}: no kernel source without a device kernel"
+        );
     }
     Ok(())
 }
@@ -189,10 +205,18 @@ fn kernels_reducing_through_higher_order_helpers_keep_their_device_form() -> Res
         ),
     ] {
         let ir = lambda_debug_ir(source, flavor)?;
-        assert_eq!(count(&ir, "call i32 @osprey_gpu_declined("), 0, "{flavor:?}: {:?}", declined_reasons(&ir));
+        assert_eq!(
+            count(&ir, "call i32 @osprey_gpu_declined("),
+            0,
+            "{flavor:?}: {:?}",
+            declined_reasons(&ir)
+        );
         assert_eq!(count(&ir, "call i32 @osprey_gpu_launch("), 1, "{flavor:?}");
         let kernels = kernel_source(&ir);
-        assert!(kernels.contains("for (long "), "{flavor:?}: the helper's fold loop\n{kernels}");
+        assert!(
+            kernels.contains("for (long "),
+            "{flavor:?}: the helper's fold loop\n{kernels}"
+        );
         sources.push(kernels);
     }
     assert!(
@@ -217,11 +241,22 @@ fn kernels_bound_through_handler_arms_keep_their_device_form() -> Result<(), Str
         ),
     ] {
         let ir = lambda_debug_ir(source, flavor)?;
-        assert_eq!(count(&ir, "call i32 @osprey_gpu_declined("), 0, "{flavor:?}: {:?}", declined_reasons(&ir));
+        assert_eq!(
+            count(&ir, "call i32 @osprey_gpu_declined("),
+            0,
+            "{flavor:?}: {:?}",
+            declined_reasons(&ir)
+        );
         assert_eq!(count(&ir, "call i32 @osprey_gpu_launch("), 2, "{flavor:?}");
         let kernels = kernel_source(&ir);
-        assert!(kernels.contains("acc = add64(p0, p1);"), "{flavor:?}: the named fold combine\n{kernels}");
-        assert!(kernels.contains("osprey_mul(p0, p0, fault)"), "{flavor:?}: the let-bound map lambda\n{kernels}");
+        assert!(
+            kernels.contains("acc = add64(p0, p1);"),
+            "{flavor:?}: the named fold combine\n{kernels}"
+        );
+        assert!(
+            kernels.contains("osprey_mul(p0, p0, fault)"),
+            "{flavor:?}: the let-bound map lambda\n{kernels}"
+        );
     }
     Ok(())
 }
@@ -297,11 +332,14 @@ fn a_callers_binding_never_shadows_a_name_in_a_helper_it_inlines() -> Result<(),
 /// [FLAVOR-PYTHON-BOUNDARY] Preserve the host launch and extracted device code.
 #[test]
 fn flat_device_map_matches_across_three_flavors() -> Result<(), String> {
-    let ir = super::flat_triple("device-map", [
-        "fn twice(values) = gpuMap(values, fn(x) => x * 2.0)\nfn main() = match toGpu([1.0, 3.0]) { Success { value } => twice(value) Error { message } => Error { message: message } }\n",
-        "twice values = gpuMap (values, \\x => x * 2.0)\nmain () = match toGpu [1.0, 3.0]\n    Success value => twice value\n    Error message => Error(message = message)\n",
-        "def twice(values):\n    return gpuMap(values, lambda x: x * 2.0)\ndef main():\n    match toGpu([1.0, 3.0]):\n        case Success(value=value):\n            return twice(value)\n        case Error(message=message):\n            return Error(message=message)\n",
-    ])?;
+    let ir = super::flat_triple(
+        "device-map",
+        [
+            "fn twice(values) = gpuMap(values, fn(x) => x * 2.0)\nfn main() = match toGpu([1.0, 3.0]) { Success { value } => twice(value) Error { message } => Error { message: message } }\n",
+            "twice values = gpuMap (values, \\x => x * 2.0)\nmain () = match toGpu [1.0, 3.0]\n    Success value => twice value\n    Error message => Error(message = message)\n",
+            "def twice(values):\n    return gpuMap(values, lambda x: x * 2.0)\ndef main():\n    match toGpu([1.0, 3.0]):\n        case Success(value=value):\n            return twice(value)\n        case Error(message=message):\n            return Error(message=message)\n",
+        ],
+    )?;
     assert_eq!(count(&ir, "call i32 @osprey_gpu_launch("), 1);
     assert_ne!(kernel_source(&ir), "");
     Ok(())

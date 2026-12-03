@@ -302,7 +302,7 @@ impl Markers {
                     return Err(Lowerer::error(
                         node,
                         "unknown or duplicate operation modifier",
-                    ))
+                    ));
                 }
             },
         }

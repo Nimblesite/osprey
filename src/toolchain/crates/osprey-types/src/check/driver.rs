@@ -302,7 +302,9 @@ fn inferred_data_contracts(
     source_validated: bool,
     mut checker: Checker,
 ) -> Checker {
-    let _ = check_data_contracts(program, source_validated, &mut checker, None);
+    // A `Break` stops at the first probe hit; inference keeps either outcome.
+    let (ControlFlow::Break(()) | ControlFlow::Continue(())) =
+        check_data_contracts(program, source_validated, &mut checker, None);
     checker
 }
 
@@ -358,7 +360,12 @@ mod tests {
             .iter()
             .map(|error| error.message.as_str())
             .collect();
-        assert_eq!(messages, ["cannot compare `List<Selection>` with `structuralEquals`: list element is a function, whose equality is not decided"]);
+        assert_eq!(
+            messages,
+            [
+                "cannot compare `List<Selection>` with `structuralEquals`: list element is a function, whose equality is not decided"
+            ]
+        );
     }
 
     fn program(source: &str) -> Program {

@@ -91,10 +91,10 @@ fn resumable_effects_reject_for_both_flavors_before_ir() -> std::io::Result<()> 
             // cannot be suspended, not the `resume` keyword: a row that cannot
             // say which effects will start working when stack switching lands
             // is a row that cannot be planned against.
-            let _ = refused(
+            drop(refused(
                 &compile_file(&path, target)?,
                 "a continuation for `Supply.next`",
-            );
+            ));
         }
     }
     Ok(())
@@ -358,7 +358,7 @@ fn builtin_spellings_in_local_bindings_are_not_platform_capabilities() -> std::i
         "type Reply = { send: fn(string) -> string }\nfn respond(handler) = handler(Reply { send: fn(text) => \"sent \" + text })\nprint(respond(fn(res) => res.send(\"hello\")))\n",
         "type Clock = { sleep: fn(string) -> string, httpGet: fn(string) -> string }\nfn tick(step) = step(Clock { sleep: fn(ms) => ms + \"ms\", httpGet: fn(url) => \"GET \" + url })\nprint(tick(fn(clock) => clock.sleep(\"40\") + clock.httpGet(\"/\")))\n",
     ] {
-        let _ = accepts(source, "wasm32")?;
+        drop(accepts(source, "wasm32")?);
     }
     Ok(())
 }
@@ -375,7 +375,7 @@ fn namespaced_functions_and_scalar_ios_host_imports_are_preserved() -> std::io::
             "ios-sim",
         ),
     ] {
-        let _ = accepts(source, target)?;
+        drop(accepts(source, target)?);
     }
     Ok(())
 }
@@ -388,11 +388,11 @@ fn app_library_targets_refuse_unscoped_link_directives() -> std::io::Result<()> 
     let linked = "// @link: sqlite3\nextern fn sqlite3_libversion_number() -> int\nprint(sqlite3_libversion_number())\n";
     let scoped = "// @link(windows): ospgfx\nextern fn host_ready() -> int\nprint(host_ready())\n";
     for target in ["ios", "ios-sim", "macos", "android-arm64", "android-x64"] {
-        let _ = refused(
+        drop(refused(
             &compile(linked, target)?,
             &format!("target `{target}` does not support link directive `// @link: sqlite3`"),
-        );
-        let _ = accepts(scoped, target)?;
+        ));
+        drop(accepts(scoped, target)?);
     }
     Ok(())
 }
@@ -402,10 +402,10 @@ fn app_library_targets_refuse_unscoped_link_directives() -> std::io::Result<()> 
 #[test]
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn python_rejects_pointer_exports() -> std::io::Result<()> {
-    let _ = refused(
+    drop(refused(
         &compile("fn keep(window: Ptr) = window\n", "python")?,
         "Python export `keep` passes a Ptr",
-    );
+    ));
     Ok(())
 }
 
@@ -443,10 +443,16 @@ fn browser_dispatcher_requires_its_own_effect_handlers() -> std::io::Result<()> 
 fn android_library_abi_rejects_unhandled_exports_and_aggregate_imports() -> std::io::Result<()> {
     for target in ["android-arm64", "android-x64"] {
         for (source, feature) in [
-            ("effect Supply { ask: fn() -> int }\nfn answer() = perform Supply.ask()\nfn main() = print(0)\n", "Supply.ask"),
-            ("extern fn host(values: List<int>) -> int\n", "unsupported C ABI signature"),
+            (
+                "effect Supply { ask: fn() -> int }\nfn answer() = perform Supply.ask()\nfn main() = print(0)\n",
+                "Supply.ask",
+            ),
+            (
+                "extern fn host(values: List<int>) -> int\n",
+                "unsupported C ABI signature",
+            ),
         ] {
-            let _ = refused(&compile(source, target)?, feature);
+            drop(refused(&compile(source, target)?, feature));
         }
     }
     Ok(())

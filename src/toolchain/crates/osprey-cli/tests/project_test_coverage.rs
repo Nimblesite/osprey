@@ -181,7 +181,7 @@ fn a_project_suite_reports_coverage_for_each_source_file() {
         !files.keys().any(|path| path.ends_with("osprey.toml")),
         "{by_manifest}"
     );
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
 }
 
 /// `padding` comment lines naming `what`, so each source's code sits at its own line.
@@ -217,7 +217,9 @@ fn mixed_absolute_and_relative_roots_keep_hits_on_their_own_lines() -> TestResul
     ] {
         write(
             &root.join("app/tests/osprey.toml"),
-            &format!("[project]\nname = \"mixed\"\nsource_roots = [\"{library}\", \"../src\", \".\"]\ndefault_namespace = \"checks\"\nentry = \"main.ospml\"\n"),
+            &format!(
+                "[project]\nname = \"mixed\"\nsource_roots = [\"{library}\", \"../src\", \".\"]\ndefault_namespace = \"checks\"\nentry = \"main.ospml\"\n"
+            ),
         );
         let output = Command::new(env!("CARGO_BIN_EXE_osprey"))
             .current_dir(&root)
@@ -253,7 +255,7 @@ fn a_project_suite_runs_without_coverage() {
     let file_row = format!("# file: {}", root.display());
     assert!(stdout.contains(&file_row), "{stdout}");
     assert!(stdout.contains("ok 1 - greets"), "{stdout}");
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
 }
 
 #[test]
@@ -373,7 +375,7 @@ fn shared_codegen_cannot_replay_a_stale_success_after_source_changes() -> TestRe
 
 fn static_arm_project() -> PathBuf {
     let root = project("static_arm_hits");
-    let _ = std::fs::remove_file(root.join("framework/src/calc.ospml"));
+    drop(std::fs::remove_file(root.join("framework/src/calc.ospml")));
     write(&root.join("framework/src/calc.osp"), STATIC_ARM);
     root
 }
@@ -431,10 +433,26 @@ fn handler_project(name: &str, dynamic: bool) -> Result<PathBuf, Box<dyn std::er
     std::fs::remove_file(root.join("framework/src/calc.ospml"))?;
     std::fs::remove_file(root.join("tests/main.ospml"))?;
     let prefix = if dynamic { "@" } else { "@static_" };
-    write(&root.join("osprey.toml"), "[project]\nname = \"static-covered\"\nsource_roots = [\"framework/src\", \"tests\"]\npython_sources = [\"framework/src/caps.py\", \"framework/src/reader.py\", \"tests/main.py\"]\ndefault_namespace = \"fixture\"\nentry = \"tests/main.py\"\n");
-    write(&root.join("framework/src/caps.py"), &format!("# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Caps\n__all__ = [\"Read\"]\n{prefix}effect\nclass Read:\n    def value() -> int: ...\n    def unused() -> int: ...\n"));
-    write(&root.join("framework/src/reader.py"), &format!("# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\nfrom fixture.Caps import Read\n__all__ = [\"answer\"]\n\n{prefix}handler(Read)\nclass answer:\n    def value():\n        return 7\n    def unused():\n        return 99\n"));
-    write(&root.join("tests/main.py"), "# osprey: flavor=python\nfrom fixture import Reader\nfrom fixture.Caps import Read\ndef main():\n    print(Reader.answer(lambda: perform(Read.value())))\n");
+    write(
+        &root.join("osprey.toml"),
+        "[project]\nname = \"static-covered\"\nsource_roots = [\"framework/src\", \"tests\"]\npython_sources = [\"framework/src/caps.py\", \"framework/src/reader.py\", \"tests/main.py\"]\ndefault_namespace = \"fixture\"\nentry = \"tests/main.py\"\n",
+    );
+    write(
+        &root.join("framework/src/caps.py"),
+        &format!(
+            "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Caps\n__all__ = [\"Read\"]\n{prefix}effect\nclass Read:\n    def value() -> int: ...\n    def unused() -> int: ...\n"
+        ),
+    );
+    write(
+        &root.join("framework/src/reader.py"),
+        &format!(
+            "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\nfrom fixture.Caps import Read\n__all__ = [\"answer\"]\n\n{prefix}handler(Read)\nclass answer:\n    def value():\n        return 7\n    def unused():\n        return 99\n"
+        ),
+    );
+    write(
+        &root.join("tests/main.py"),
+        "# osprey: flavor=python\nfrom fixture import Reader\nfrom fixture.Caps import Read\ndef main():\n    print(Reader.answer(lambda: perform(Read.value())))\n",
+    );
     Ok(root)
 }
 
@@ -453,8 +471,14 @@ fn assert_handler_coverage(root: &Path, memory: &str) -> TestResult {
 
 fn branch_project() -> Result<PathBuf, Box<dyn std::error::Error>> {
     let root = handler_project("python_branch_lines", false)?;
-    write(&root.join("framework/src/reader.py"), "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\n__all__ = [\"choose\", \"unused\", \"pick\"]\ndef choose(flag):\n    if flag:\n        return 1\n    else:\n        return 2\ndef unused():\n    return 99\ndef pick(r):\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=m):\n            return m\n");
-    write(&root.join("tests/main.py"), "# osprey: flavor=python\nfrom fixture import Reader\ndef main():\n    print(Reader.choose(True))\n    print(Reader.pick(Success(value=\"3\")))\n");
+    write(
+        &root.join("framework/src/reader.py"),
+        "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\n__all__ = [\"choose\", \"unused\", \"pick\"]\ndef choose(flag):\n    if flag:\n        return 1\n    else:\n        return 2\ndef unused():\n    return 99\ndef pick(r):\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=m):\n            return m\n",
+    );
+    write(
+        &root.join("tests/main.py"),
+        "# osprey: flavor=python\nfrom fixture import Reader\ndef main():\n    print(Reader.choose(True))\n    print(Reader.pick(Success(value=\"3\")))\n",
+    );
     Ok(root)
 }
 
@@ -527,7 +551,7 @@ fn manifest_namespace_changes_invalidate_codegen_even_when_source_text_is_unchan
     let root = namespace_project();
     for (generation, namespace) in [(1, "app"), (2, "alternate")] {
         select_namespace(&root, namespace);
-        let _ = covered_run(&root, "gc")?;
+        drop(covered_run(&root, "gc")?);
         assert_eq!(artifact_counts(&root)?, [generation; 3]);
     }
     finished(root)
@@ -546,13 +570,21 @@ fn assert_native_arm_rows(root: &Path, memory: &str, flavor: &str) -> TestResult
 #[test]
 fn native_match_coverage_keeps_untaken_arms_in_both_flavors() -> TestResult {
     for (flavor, source) in [
-        ("osp", "namespace calc;\nmodule Words {\nexport fn greet(name) = match name {\n\"ann\" => \"hi ${name}\"\n_ => \"unused\"\n}\n}\n"),
-        ("ospml", "namespace calc\nmodule Words\n    export greet name =\n        match name\n            \"ann\" => \"hi ${name}\"\n            _ => \"unused\"\n"),
+        (
+            "osp",
+            "namespace calc;\nmodule Words {\nexport fn greet(name) = match name {\n\"ann\" => \"hi ${name}\"\n_ => \"unused\"\n}\n}\n",
+        ),
+        (
+            "ospml",
+            "namespace calc\nmodule Words\n    export greet name =\n        match name\n            \"ann\" => \"hi ${name}\"\n            _ => \"unused\"\n",
+        ),
     ] {
         let root = project(&format!("match_arm_{flavor}"));
         std::fs::remove_file(root.join("framework/src/calc.ospml"))?;
         write(&root.join(format!("framework/src/calc.{flavor}")), source);
-        for memory in ["gc", "arc"] { assert_native_arm_rows(&root, memory, flavor)?; }
+        for memory in ["gc", "arc"] {
+            assert_native_arm_rows(&root, memory, flavor)?;
+        }
         finished(root)?;
     }
     Ok(())

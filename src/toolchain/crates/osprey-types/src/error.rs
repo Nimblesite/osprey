@@ -46,7 +46,9 @@ impl TypeError {
     pub(crate) fn mismatch(a: &Type, b: &Type) -> TypeError {
         let message = format!("type mismatch: cannot unify {a} with {b}");
         TypeError::new(match payload_of(b, a) {
-            Some(payload) => format!("{message}; decode the `Result` with `match` or `?:` before using it as `{payload}`"),
+            Some(payload) => format!(
+                "{message}; decode the `Result` with `match` or `?:` before using it as `{payload}`"
+            ),
             None => message,
         })
     }

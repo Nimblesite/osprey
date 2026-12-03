@@ -144,12 +144,10 @@ fn pattern_items(doc: &Typed<'_>, view: &workspace::View) -> Vec<CompletionItem>
             if let (Some(name), Some(owner)) = (
                 osprey_ast::symbol::demangle(linkage),
                 osprey_ast::symbol::demangle(&layout.owner),
-            ) {
-                if project.public_api.get(&owner) == Some(&false)
-                    && project.public_api.contains_key(&name)
-                {
-                    let _ = options.insert(name, owner);
-                }
+            ) && project.public_api.get(&owner) == Some(&false)
+                && project.public_api.contains_key(&name)
+            {
+                drop(options.insert(name, owner));
             }
         }
     }

@@ -153,10 +153,9 @@ impl Analysis {
                     && range.name == symbol.name
                     && range.occurrence == symbol.occurrence
                     && binding_kind_matches(range.kind, symbol.kind)
-            }) {
-                if let Some(span) = byte_span(source, &range.range, encoding) {
-                    diagnostic.range = span;
-                }
+            }) && let Some(span) = byte_span(source, &range.range, encoding)
+            {
+                diagnostic.range = span;
             }
             self.diagnostics.push(diagnostic);
         }
@@ -181,14 +180,14 @@ impl Analysis {
             encoding,
         );
         diagnostic.range = range.unwrap_or(diagnostic.range);
-        if let Some(candidate) = candidate {
-            if let Some(edits) = changes(source, candidate, encoding) {
-                self.fixes.push(Fix {
-                    diagnostic: diagnostic.clone(),
-                    edits,
-                    signature: candidate.target == AnnotationTarget::Signature,
-                });
-            }
+        if let Some(candidate) = candidate
+            && let Some(edits) = changes(source, candidate, encoding)
+        {
+            self.fixes.push(Fix {
+                diagnostic: diagnostic.clone(),
+                edits,
+                signature: candidate.target == AnnotationTarget::Signature,
+            });
         }
         self.diagnostics.push(diagnostic);
     }

@@ -46,9 +46,10 @@ impl CallableEnv {
     pub(super) fn bind_parameters(&mut self, parameters: &[String]) {
         for (index, parameter) in parameters.iter().enumerate() {
             let _ = self.shadowed.insert(parameter.clone());
-            let _ = self
-                .values
-                .insert(parameter.clone(), Value::parameter(0, index));
+            drop(
+                self.values
+                    .insert(parameter.clone(), Value::parameter(0, index)),
+            );
         }
     }
 

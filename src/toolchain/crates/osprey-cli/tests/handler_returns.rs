@@ -171,9 +171,18 @@ print result
 fn return_clauses_keep_outer_obligations_and_check_answer_types() {
     use osprey_syntax::{parse_program_with_flavor, Flavor};
     for (source, expected) in [
-        ("effect E { op: fn() -> int }\nlet h = handler E { op => 1 return n => perform E.op() }\nprint(h(|| => 0))", "unhandled"),
-        ("effect E { control op: fn() -> int }\nlet h = handler E { op => 1 return n => \"text\" }\nprint(h(|| => perform E.op()))", "control arm"),
-        ("effect E { control op: fn() -> int }\nlet h = handler E { op => resume(1) return n => resume(n) }\nprint(h(|| => perform E.op()))", "resume"),
+        (
+            "effect E { op: fn() -> int }\nlet h = handler E { op => 1 return n => perform E.op() }\nprint(h(|| => 0))",
+            "unhandled",
+        ),
+        (
+            "effect E { control op: fn() -> int }\nlet h = handler E { op => 1 return n => \"text\" }\nprint(h(|| => perform E.op()))",
+            "control arm",
+        ),
+        (
+            "effect E { control op: fn() -> int }\nlet h = handler E { op => resume(1) return n => resume(n) }\nprint(h(|| => perform E.op()))",
+            "resume",
+        ),
     ] {
         let parsed = parse_program_with_flavor(source, Flavor::Default);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);

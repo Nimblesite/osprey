@@ -63,15 +63,15 @@ impl Declarations {
                 alias: None,
                 ..
             } => {
-                if let [variant] = variants.as_slice() {
-                    if variant.name == *name {
-                        let fields = variant
-                            .fields
-                            .iter()
-                            .map(|f| (f.name.clone(), f.ty.clone()))
-                            .collect();
-                        let _ = self.records.insert(name.clone(), fields);
-                    }
+                if let [variant] = variants.as_slice()
+                    && variant.name == *name
+                {
+                    let fields = variant
+                        .fields
+                        .iter()
+                        .map(|f| (f.name.clone(), f.ty.clone()))
+                        .collect();
+                    drop(self.records.insert(name.clone(), fields));
                 }
             }
             Stmt::Function {

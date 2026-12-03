@@ -90,6 +90,7 @@ impl ProfilerHost {
         let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
         pending.retain(|_, sender| !sender.is_closed());
         drop(pending.insert(id.clone(), cancel));
+        drop(pending);
         let call = Call {
             service: Arc::clone(&self.service),
             writer: Arc::clone(&self.writer),
@@ -107,8 +108,10 @@ impl ProfilerHost {
     /// Consume a `$/cancelRequest`; unknown and completed ids are harmless.
     pub(crate) fn cancel(&self, id: &RequestId) {
         let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(cancel) = pending.remove(id) {
-            let _ = cancel.send(());
+        let cancel = pending.remove(id);
+        drop(pending);
+        if let Some(cancel) = cancel {
+            cancel.send(()).unwrap_or_default();
         }
     }
 

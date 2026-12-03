@@ -75,7 +75,7 @@ impl OpenIndex {
                 named.retain(|other| !Arc::ptr_eq(other, scheme));
             }
         }
-        let _ = built.walked.remove(&key(scheme));
+        drop(built.walked.remove(&key(scheme)));
         built.added.retain(|other| !Arc::ptr_eq(other, scheme));
     }
 
@@ -97,6 +97,7 @@ impl OpenIndex {
         };
         built.sync(ctx, log);
         built.collect(ctx, wanted, out);
+        drop(guard);
     }
 }
 
@@ -128,12 +129,12 @@ impl Built {
     fn sync(&mut self, ctx: &InferCtx, log: &[VarId]) {
         for scheme in std::mem::take(&mut self.added) {
             if must_walk(ctx, &scheme) {
-                let _ = self.walked.insert(key(&scheme), scheme);
+                drop(self.walked.insert(key(&scheme), scheme));
             }
         }
         for bound in log.get(self.synced..).unwrap_or_default() {
             for scheme in self.roots.get(bound).into_iter().flatten() {
-                let _ = self.walked.insert(key(scheme), Arc::clone(scheme));
+                drop(self.walked.insert(key(scheme), Arc::clone(scheme)));
             }
         }
         self.synced = log.len();

@@ -163,7 +163,7 @@ pub(crate) fn variance_position_message(
 macro_rules! spec_cases {
     ($(
         $(#[$meta:meta])*
-        $name:ident: $verb:ident($flavor:ident, $($arg:expr),+ $(,)?);
+        $name:ident: $verb:ident($flavor:ident, $($arg:expr_2021),+ $(,)?);
     )*) => {
         $(
             $(#[$meta])*
@@ -192,7 +192,7 @@ pub(crate) use spec_cases;
 macro_rules! plain_cases {
     ($(
         $(#[$meta:meta])*
-        $name:ident: $($verb:ident($($arg:expr),* $(,)?)),+ ;
+        $name:ident: $($verb:ident($($arg:expr_2021),* $(,)?)),+ ;
     )*) => {
         $(
             $(#[$meta])*

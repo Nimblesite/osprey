@@ -86,7 +86,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::Bool(b) => Ok(Value::new(if *b { "1" } else { "0" }, LType::I1)),
         Expr::Str(s) => Ok(cg.string_constant(s)),
         Expr::InterpolatedStr(parts) => gen_interpolation(cg, parts),
-        Expr::Identifier(name) => identifier::gen(cg, name),
+        Expr::Identifier(name) => identifier::r#gen(cg, name),
         Expr::TypeApply {
             function, position, ..
         } => match crate::builtin_values::intrinsic_value(cg, function, *position) {

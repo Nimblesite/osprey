@@ -23,7 +23,7 @@ pub(super) fn validate_arithmetic_initializers(
                 errors.push(TypeError::new("fallible arithmetic in a file-scope initializer; move it into a handled region").with_pos(*position));
             }
         }
-        let _ = analyzer.statements(std::slice::from_ref(statement), &[], &mut env);
+        drop(analyzer.statements(std::slice::from_ref(statement), &[], &mut env));
     }
 }
 
@@ -98,9 +98,9 @@ pub(super) fn validate_statement_handlers(
             Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. } => {
                 let _ = env.shadowed.insert(name.clone());
                 if let Some(provenance) = analyzer.value(value, scope, env) {
-                    let _ = env.values.insert(name.clone(), provenance);
+                    drop(env.values.insert(name.clone(), provenance));
                 } else {
-                    let _ = env.values.remove(name);
+                    drop(env.values.remove(name));
                 }
             }
             _ => {}

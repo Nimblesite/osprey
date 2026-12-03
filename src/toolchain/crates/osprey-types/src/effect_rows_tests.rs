@@ -104,7 +104,9 @@ fn duplicate_handler_arms_are_rejected_in_both_flavors() {
     ] {
         let errors = typecheck(flavor, source);
         assert!(
-            errors.iter().any(|error| error.message.contains("duplicate handler arm `Read.value`")),
+            errors
+                .iter()
+                .any(|error| error.message.contains("duplicate handler arm `Read.value`")),
             "{flavor:?}: expected a duplicate-arm error, got {errors:?}"
         );
     }
@@ -124,12 +126,17 @@ fn explicitly_empty_rows_reject_effects_but_omitted_rows_still_infer_them() {
     ] {
         let errors = typecheck(flavor, source);
         assert!(
-            errors.iter().any(|error| error.message.contains("performs effects outside its declared row: E.ping")),
+            errors.iter().any(|error| error
+                .message
+                .contains("performs effects outside its declared row: E.ping")),
             "{flavor:?}: {errors:?}"
         );
 
         let inferred = typecheck(flavor, &source.replace(" ![]", ""));
-        assert!(inferred.is_empty(), "{flavor:?}: omitted row should infer: {inferred:?}");
+        assert!(
+            inferred.is_empty(),
+            "{flavor:?}: omitted row should infer: {inferred:?}"
+        );
     }
     for (source, flavor) in [
         (
@@ -283,7 +290,11 @@ fn a_closed_caller_cannot_erase_an_open_callback_requirement() {
             Flavor::Ml,
         ),
     ] {
-        rejects_with(flavor, source, "function `closed` calls a function with unproven effects");
+        rejects_with(
+            flavor,
+            source,
+            "function `closed` calls a function with unproven effects",
+        );
     }
 }
 
@@ -370,7 +381,7 @@ fn recursive_closure_provenance_reaches_a_bounded_fixed_point() {
         }
         if Instant::now() >= deadline {
             child.kill().expect("kill non-terminating compiler check");
-            let _ = child.wait();
+            drop(child.wait());
             panic!("effect analysis did not reach a fixed point within 10 seconds");
         }
         thread::sleep(Duration::from_millis(10));
@@ -509,9 +520,9 @@ fn wide_local_record_preserves_the_selected_callbacks_effects() {
     );
     let run = |index| {
         format!(
-        "{record}\nfn run() -> int ![] = {{\n    let c = Callbacks {{ {} }}\n    c.f{index}()\n}}\n",
-        values.join(", ")
-    )
+            "{record}\nfn run() -> int ![] = {{\n    let c = Callbacks {{ {} }}\n    c.f{index}()\n}}\n",
+            values.join(", ")
+        )
     };
     accepts(Flavor::Default, run(0));
     rejects_with(Flavor::Default, run(259), "Read");

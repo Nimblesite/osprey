@@ -39,7 +39,7 @@ pub(super) fn record(cg: &mut Codegen, args: &[Expr], is_map: bool) -> Result<Va
     stages.push(IterOp { map: is_map, cb });
     let ty = source.llvm_ty();
     let operand = cg.emit_reg(format!("bitcast {ty} {} to {ty}", source.operand));
-    let _ = cg.iter_stages.insert(operand.clone(), stages);
+    drop(cg.iter_stages.insert(operand.clone(), stages));
     Ok(Value { operand, ..source })
 }
 

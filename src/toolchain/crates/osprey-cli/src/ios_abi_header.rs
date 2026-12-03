@@ -7,22 +7,22 @@ pub(super) fn reserved_identifier(name: &str) -> bool {
     if let Some(ty) = name.strip_suffix("_t") {
         return integer_type(ty) || matches!(ty, "intptr" | "uintptr" | "intmax" | "uintmax");
     }
-    if let Some((base, suffix)) = name.rsplit_once('_') {
-        if matches!(suffix, "MIN" | "MAX" | "WIDTH" | "C") {
-            return integer_type(&base.to_ascii_lowercase())
-                || matches!(
-                    base,
-                    "INTPTR"
-                        | "UINTPTR"
-                        | "INTMAX"
-                        | "UINTMAX"
-                        | "PTRDIFF"
-                        | "SIZE"
-                        | "SIG_ATOMIC"
-                        | "WCHAR"
-                        | "WINT"
-                );
-        }
+    if let Some((base, suffix)) = name.rsplit_once('_')
+        && matches!(suffix, "MIN" | "MAX" | "WIDTH" | "C")
+    {
+        return integer_type(&base.to_ascii_lowercase())
+            || matches!(
+                base,
+                "INTPTR"
+                    | "UINTPTR"
+                    | "INTMAX"
+                    | "UINTMAX"
+                    | "PTRDIFF"
+                    | "SIZE"
+                    | "SIG_ATOMIC"
+                    | "WCHAR"
+                    | "WINT"
+            );
     }
     matches!(
         name,
@@ -81,13 +81,14 @@ pub(crate) fn header_for_target(abi: &HostAbi, source: &str, target: &str) -> St
         );
     }
     for e in &abi.exports {
-        let _ = writeln!(
+        writeln!(
             h,
             "// fn {}{}",
             e.source_name,
             osprey_signature(&e.params, e.ret)
-        );
-        let _ = writeln!(h, "{}", prototype(&e.c_name, &e.params, e.ret));
+        )
+        .unwrap_or_default();
+        writeln!(h, "{}", prototype(&e.c_name, &e.params, e.ret)).unwrap_or_default();
     }
     if !abi.imports.is_empty() {
         h.push_str(
@@ -96,13 +97,14 @@ pub(crate) fn header_for_target(abi: &HostAbi, source: &str, target: &str) -> St
         );
     }
     for i in &abi.imports {
-        let _ = writeln!(
+        writeln!(
             h,
             "// extern fn {}{}",
             i.symbol,
             osprey_signature(&i.params, i.ret)
-        );
-        let _ = writeln!(h, "{}", prototype(&i.symbol, &i.params, i.ret));
+        )
+        .unwrap_or_default();
+        writeln!(h, "{}", prototype(&i.symbol, &i.params, i.ret)).unwrap_or_default();
     }
     h.push_str("\n#ifdef __cplusplus\n}\n#endif\n");
     h

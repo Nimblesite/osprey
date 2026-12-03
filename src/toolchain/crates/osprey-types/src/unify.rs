@@ -139,16 +139,14 @@ pub(crate) fn unify_assignable(
     erasure::check(ctx, expected, actual)?;
     // A bare `T` value satisfies a `Result<T, E>` slot (implicit
     // `Success`), e.g. `fn f() -> Result<bool, E> = x > 0`.
-    if let Type::Con { name, args } = expected {
-        if name == names::RESULT
-            && (!matches!(actual, Type::Var(_)) || ctx.is_open_literal(actual))
-            && !actual.is_named(names::RESULT)
-        {
-            if let Some(inner) = args.first() {
-                erasure::check(ctx, inner, actual)?;
-                return unify(ctx, inner, actual);
-            }
-        }
+    if let Type::Con { name, args } = expected
+        && name == names::RESULT
+        && (!matches!(actual, Type::Var(_)) || ctx.is_open_literal(actual))
+        && !actual.is_named(names::RESULT)
+        && let Some(inner) = args.first()
+    {
+        erasure::check(ctx, inner, actual)?;
+        return unify(ctx, inner, actual);
     }
     // Function values unify assignably in both positions: returns are
     // covariant and parameters match assignably with the roles flipped. The
@@ -164,13 +162,12 @@ pub(crate) fn unify_assignable(
             ret: ar,
         },
     ) = (expected, actual)
+        && ep.len() == ap.len()
     {
-        if ep.len() == ap.len() {
-            for (e, a) in ep.iter().zip(ap) {
-                unify_assignable(ctx, a, e)?;
-            }
-            return unify_assignable(ctx, er, ar);
+        for (e, a) in ep.iter().zip(ap) {
+            unify_assignable(ctx, a, e)?;
         }
+        return unify_assignable(ctx, er, ar);
     }
     // Declared variance directs how a constructor's arguments match at
     // assignment sites: a covariant (`out`) argument matches assignably, a
@@ -280,10 +277,10 @@ fn settle_literal_to(ctx: &mut InferCtx, id: VarId, t: &Type) -> Option<Type> {
 }
 
 fn bind_var(ctx: &mut InferCtx, id: VarId, t: &Type) -> Result<(), TypeError> {
-    if let Type::Var(v) = t {
-        if *v == id {
-            return Ok(());
-        }
+    if let Type::Var(v) = t
+        && *v == id
+    {
+        return Ok(());
     }
     if ctx.occurs(id, t) {
         return Err(TypeError::recursive(&Type::Var(id), t));
@@ -350,7 +347,7 @@ fn unify_record(
             None => {
                 return Err(TypeError::new(format!(
                     "record field mismatch: {a} has no field `{name}` to match {b}"
-                )))
+                )));
             }
         }
     }

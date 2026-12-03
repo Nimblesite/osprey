@@ -122,7 +122,7 @@ fn case_json(case: &TestCase, locate: &impl Fn(Position) -> Option<(String, u32,
         json_str(&case.name)
     );
     if let Some((file, _, _)) = &source {
-        let _ = write!(out, ",\"file\":{}", json_str(file));
+        write!(out, ",\"file\":{}", json_str(file)).unwrap_or_default();
     }
     push_field(&mut out, "summary", case.summary());
     push_field(&mut out, "doc", &case.markdown());
@@ -134,7 +134,7 @@ fn case_json(case: &TestCase, locate: &impl Fn(Position) -> Option<(String, u32,
 /// leaves no key at all rather than an empty string.
 fn push_field(out: &mut String, key: &str, value: &str) {
     if !value.is_empty() {
-        let _ = write!(out, ",\"{key}\":{}", json_str(value));
+        write!(out, ",\"{key}\":{}", json_str(value)).unwrap_or_default();
     }
 }
 
@@ -298,15 +298,15 @@ fn record_test_call(
     doc: Option<&DocComment>,
     out: &mut Vec<TestCase>,
 ) {
-    if let (Expr::Identifier(callee), Some(Expr::Str(name))) = (function, arguments.first()) {
-        if callee == TEST_BUILTIN {
-            out.push(TestCase {
-                name: name.clone(),
-                position: pos,
-                doc: doc.cloned(),
-                skip: static_skip(arguments.get(1)),
-            });
-        }
+    if let (Expr::Identifier(callee), Some(Expr::Str(name))) = (function, arguments.first())
+        && callee == TEST_BUILTIN
+    {
+        out.push(TestCase {
+            name: name.clone(),
+            position: pos,
+            doc: doc.cloned(),
+            skip: static_skip(arguments.get(1)),
+        });
     }
 }
 

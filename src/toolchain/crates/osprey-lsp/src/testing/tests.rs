@@ -67,8 +67,14 @@ fn finds_tests_in_main_blocks_and_ml_modules() {
         [(String::from("in main"), Some(2))]
     );
     assert_eq!(
-        lines("module M {\n    export fn run() = {\n        test(\"first\", fn() => expect(1, 1))\n        test(\"middle\", fn() => expect(2, 2))\n        test(\"last\", fn() => expect(3, 3))\n    }\n}\nM::run()\n"),
-        [(String::from("first"), Some(3)), (String::from("middle"), Some(4)), (String::from("last"), Some(5))]
+        lines(
+            "module M {\n    export fn run() = {\n        test(\"first\", fn() => expect(1, 1))\n        test(\"middle\", fn() => expect(2, 2))\n        test(\"last\", fn() => expect(3, 3))\n    }\n}\nM::run()\n"
+        ),
+        [
+            (String::from("first"), Some(3)),
+            (String::from("middle"), Some(4)),
+            (String::from("last"), Some(5))
+        ]
     );
 
     let in_module = collect_tests(&ml_program(

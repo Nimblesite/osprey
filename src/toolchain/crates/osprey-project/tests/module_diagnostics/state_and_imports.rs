@@ -117,8 +117,14 @@ fn a_module_constant_cannot_call_a_project_function() {
 fn a_module_constant_can_depend_on_another_constant() {
     // [MODULES-INIT] Resolving a pure constant does not execute runtime setup.
     for (flavor, source) in [
-        (Flavor::Default, "namespace app;\nmodule A { export let base = 10 }\nmodule B { export let scaled = A::base * 2 }\n"),
-        (Flavor::Ml, "namespace app\nmodule A\n    export base = 10\nmodule B\n    export scaled = A::base * 2\n"),
+        (
+            Flavor::Default,
+            "namespace app;\nmodule A { export let base = 10 }\nmodule B { export let scaled = A::base * 2 }\n",
+        ),
+        (
+            Flavor::Ml,
+            "namespace app\nmodule A\n    export base = 10\nmodule B\n    export scaled = A::base * 2\n",
+        ),
     ] {
         let errors = diagnose(flavor, source);
         assert!(errors.is_empty(), "{flavor}: {errors:?}");
@@ -146,12 +152,24 @@ fn misspelled_import_members_only_suggest_exports() {
 #[test]
 fn import_suggestions_never_reveal_private_intermediate_modules() {
     for (flavor, source) in [
-        (Flavor::Default, "namespace app;\nmodule Outer { module Secret { export module Data {} } }\nimport app::Outer::Secre\n"),
-        (Flavor::Ml, "namespace app\nmodule Outer\n    module Secret\n        export module Data\n            v = 1\nimport app::Outer::Secre\n"),
+        (
+            Flavor::Default,
+            "namespace app;\nmodule Outer { module Secret { export module Data {} } }\nimport app::Outer::Secre\n",
+        ),
+        (
+            Flavor::Ml,
+            "namespace app\nmodule Outer\n    module Secret\n        export module Data\n            v = 1\nimport app::Outer::Secre\n",
+        ),
     ] {
         let messages = diagnose(flavor, source);
-        assert!(contains(&messages, "unknown import target `app::Outer::Secre`"), "{messages:?}");
-        assert!(!messages.iter().any(|message| message.contains("Secret")), "{messages:?}");
+        assert!(
+            contains(&messages, "unknown import target `app::Outer::Secre`"),
+            "{messages:?}"
+        );
+        assert!(
+            !messages.iter().any(|message| message.contains("Secret")),
+            "{messages:?}"
+        );
     }
 }
 

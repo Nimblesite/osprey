@@ -35,10 +35,10 @@ fn collect(
     let mut pending = vec![(node, position)];
     while let Some((node, position)) = pending.pop() {
         let position = node_position(node, position);
-        if let AstNode::Expression(expression) = node {
-            if let Some(name) = reads.get(&std::ptr::from_ref(expression).addr()) {
-                add_method(project, name, position, edges)?;
-            }
+        if let AstNode::Expression(expression) = node
+            && let Some(name) = reads.get(&std::ptr::from_ref(expression).addr())
+        {
+            add_method(project, name, position, edges)?;
         }
         node.for_each_child(|child| pending.push((child, position)));
     }

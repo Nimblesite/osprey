@@ -257,7 +257,7 @@ mod tests {
     /// `render` a single call whose result the test only inspects as IR.
     fn render_call(mut build: impl FnMut(&mut Codegen) -> Result<Value>) -> String {
         render(&mut |cg| {
-            let _ = build(cg).unwrap();
+            drop(build(cg).unwrap());
         })
     }
 
@@ -266,7 +266,7 @@ mod tests {
         render(&mut |cg| {
             let (a, b) = (Value::new(left, LType::I64), Value::new(right, LType::I64));
             for name in names {
-                let _ = bitwise(cg, name, a.clone(), b.clone()).unwrap();
+                drop(bitwise(cg, name, a.clone(), b.clone()).unwrap());
             }
         })
     }
@@ -274,8 +274,8 @@ mod tests {
     #[test]
     fn float_bits_bitcast_preserve_the_word() {
         let ir = render(&mut |cg| {
-            let _ = float_bits_view(cg, "floatBits", Value::new("1.0", LType::F64)).unwrap();
-            let _ = float_bits_view(cg, "floatFromBits", Value::new("1", LType::I64)).unwrap();
+            drop(float_bits_view(cg, "floatBits", Value::new("1.0", LType::F64)).unwrap());
+            drop(float_bits_view(cg, "floatFromBits", Value::new("1", LType::I64)).unwrap());
         });
         shows(
             &ir,
@@ -286,21 +286,24 @@ mod tests {
     #[test]
     fn float32_and_float16_bit_views_retag_their_words() {
         let ir = render(&mut |cg| {
-            let _ = float_bits_view(
-                cg,
-                "float32Bits",
-                Value::new("0.5", LType::Num(Numeric::FLOAT32)),
-            )
-            .unwrap();
-            let _ = float_bits_view(cg, "float32FromBits", Value::new("7", LType::I32)).unwrap();
-            let _ = float_bits_view(
-                cg,
-                "float16Bits",
-                Value::new("15360", LType::Num(Numeric::FLOAT16)),
-            )
-            .unwrap();
-            let _ =
-                float_bits_view(cg, "float16FromBits", Value::new("15360", LType::I32)).unwrap();
+            drop(
+                float_bits_view(
+                    cg,
+                    "float32Bits",
+                    Value::new("0.5", LType::Num(Numeric::FLOAT32)),
+                )
+                .unwrap(),
+            );
+            drop(float_bits_view(cg, "float32FromBits", Value::new("7", LType::I32)).unwrap());
+            drop(
+                float_bits_view(
+                    cg,
+                    "float16Bits",
+                    Value::new("15360", LType::Num(Numeric::FLOAT16)),
+                )
+                .unwrap(),
+            );
+            drop(float_bits_view(cg, "float16FromBits", Value::new("15360", LType::I32)).unwrap());
         });
         shows(
             &ir,
@@ -366,13 +369,15 @@ mod tests {
                 ("pow", "2.0", "10.0"),
                 ("fmod", "-7.5", "2.0"),
             ] {
-                let _ = binary_float_function(
-                    cg,
-                    name,
-                    Value::new(left, LType::F64),
-                    Value::new(right, LType::F64),
-                )
-                .unwrap();
+                drop(
+                    binary_float_function(
+                        cg,
+                        name,
+                        Value::new(left, LType::F64),
+                        Value::new(right, LType::F64),
+                    )
+                    .unwrap(),
+                );
             }
         });
         shows(

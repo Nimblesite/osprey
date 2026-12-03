@@ -245,7 +245,7 @@ pub(crate) fn effect_declarations(program: &Program) -> BTreeMap<String, EffectD
                         .collect(),
                     position: *position,
                 };
-                let _ = self.0.insert(name.clone(), declared);
+                drop(self.0.insert(name.clone(), declared));
             }
         }
     }
@@ -362,9 +362,13 @@ impl RuleCollector<'_> {
 fn undeclared_region(stage: Stage, base: &str) -> String {
     let region = stage.region_keyword();
     if base == crate::ARITH_EFFECT {
-        format!("`{region} Arith` is not available: `Arith` has runtime policies only; install one with `handle Arith`")
+        format!(
+            "`{region} Arith` is not available: `Arith` has runtime policies only; install one with `handle Arith`"
+        )
     } else {
-        format!("{region} names unknown effect `{base}`: a compile-time region needs an effect declaration, and a capability made by `instance` is a runtime identity it cannot answer")
+        format!(
+            "{region} names unknown effect `{base}`: a compile-time region needs an effect declaration, and a capability made by `instance` is a runtime identity it cannot answer"
+        )
     }
 }
 

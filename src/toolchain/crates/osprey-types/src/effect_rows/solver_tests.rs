@@ -160,7 +160,7 @@ fn assert_history_sequence(sequence: usize, seed: Option<&Value>, functions: usi
             actual.returns.get(&id).map(|row| row.joined),
             reference.get(&id).map(|(_, joined)| *joined)
         );
-        let _ = before.insert(id, returned);
+        drop(before.insert(id, returned));
     }
 }
 
@@ -301,10 +301,10 @@ fn scalar_lambda_calls_keep_the_complete_original_callable() {
     for ty in ["int", "float", "bool", "string", "Unit", "Ptr"] {
         for callee in oracle_callees() {
             for body in oracle_callback_bodies(ty) {
-                let _ = fixture_function_values(
+                drop(fixture_function_values(
                     &format!("fn fixture()=fn(argument)=>{body}\n"),
                     |_, expression| assert_original_lambda_value(expression, ty, &callee),
-                );
+                ));
             }
         }
     }
@@ -314,7 +314,7 @@ fn assert_original_lambda_value(expression: &Expr, ty: &str, callee: &Callable) 
     let before = scalar_lambda_instances(expression, ty);
     let index = Index::default();
     let env = oracle_callback_env(callee.clone());
-    let _ = compare_lambda_model(&index, expression, &env, &before);
+    drop(compare_lambda_model(&index, expression, &env, &before));
 }
 
 fn compare_lambda_model(
@@ -341,15 +341,17 @@ fn scalar_lambda_instances(expression: &Expr, ty: &str) -> Instances {
     let mut instances = Instances::default();
     if let Expr::Lambda { body, .. } = expression {
         seed_oracle_metadata(&mut instances, expression_site(body));
-        let _ = instances
-            .expression_types
-            .get_mut()
-            .insert(expression_site(body), crate::ty::Type::con(ty, Vec::new()));
+        drop(
+            instances
+                .expression_types
+                .get_mut()
+                .insert(expression_site(body), crate::ty::Type::con(ty, Vec::new())),
+        );
         if crate::methods::parts(body).is_some() {
-            let _ = instances.methods.insert(
+            drop(instances.methods.insert(
                 expression_site(body),
                 crate::methods::Target::Field("source".to_owned()),
-            );
+            ));
         }
     }
     instances
@@ -360,14 +362,18 @@ fn seed_oracle_metadata(instances: &mut Instances, site: usize) {
         operations: vec!["Alarm.ring".to_owned()],
         ..crate::EffectRequirements::default()
     };
-    let _ = instances
-        .signal_queries
-        .get_mut()
-        .insert(site, requirements);
-    let _ = instances
-        .handler_inference
-        .get_mut()
-        .insert((0, 0), [vec!["Alarm".to_owned()]].into_iter().collect());
+    drop(
+        instances
+            .signal_queries
+            .get_mut()
+            .insert(site, requirements),
+    );
+    drop(
+        instances
+            .handler_inference
+            .get_mut()
+            .insert((0, 0), [vec!["Alarm".to_owned()]].into_iter().collect()),
+    );
 }
 
 fn original_lambda_value(
@@ -445,7 +451,7 @@ fn oracle_callees() -> [Callable; 4] {
     ]
 }
 
-fn oracle_callback_bodies(ty: &str) -> impl Iterator<Item = &'static str> {
+fn oracle_callback_bodies(ty: &str) -> impl Iterator<Item = &'static str> + use<> {
     [
         "source()",
         "run(fn()=>source())",
@@ -459,7 +465,7 @@ fn oracle_callback_bodies(ty: &str) -> impl Iterator<Item = &'static str> {
 fn oracle_callback_env(callee: Callable) -> CallableEnv {
     let source = Value::from_callable(callee);
     let mut subject = Value::default();
-    let _ = subject.fields.insert("source".to_owned(), source.clone());
+    drop(subject.fields.insert("source".to_owned(), source.clone()));
     let mut env = CallableEnv::default();
     env.values.extend([
         ("source".to_owned(), source),
@@ -487,14 +493,17 @@ fn install_oracle_run(env: &mut CallableEnv) {
 #[test]
 fn scalar_callback_oracle_checks_actual_metadata_writes() {
     let source = "effect Alarm {ring:fn()->int}\ntype Control={press:fn()->int![]}\nfn fixture()=fn()=>source({\nlet deps=signalDependencies(fn()=>perform Alarm.ring())\nlet bad=Control{press:fn()=>perform Alarm.ring()}\nhandle Alarm {ring=>7}\nperform Alarm.ring()\n})\n";
-    let _ = fixture_function_values(source, assert_actual_metadata_writes);
+    drop(fixture_function_values(
+        source,
+        assert_actual_metadata_writes,
+    ));
 }
 
 fn assert_actual_metadata_writes(index: &Index<'_>, expression: &Expr) {
     let mut before = scalar_lambda_instances(expression, "int");
     before.signal_queries.get_mut().clear();
     before.handler_inference.get_mut().clear();
-    let _ = before.argument_types.insert(Vec::new(), Vec::new());
+    drop(before.argument_types.insert(Vec::new(), Vec::new()));
     let env = oracle_callback_env(oracle_known_callable());
     let after = compare_lambda_model(index, expression, &env, &before);
     assert_metadata_written(&before);

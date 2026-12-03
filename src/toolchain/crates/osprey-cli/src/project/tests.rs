@@ -208,7 +208,7 @@ fn project_symbol_mapping_changes_exact_names_and_localizes_positions() {
         discipline: None,
     };
     let mut source_names = std::collections::BTreeMap::new();
-    let _ = source_names.insert("main".to_string(), "app::main".to_string());
+    drop(source_names.insert("main".to_string(), "app::main".to_string()));
     let project = AssembledProject {
         program,
         sources: vec![source],
@@ -357,7 +357,7 @@ fn module_aware_source_keeps_the_path_spelling_it_was_given() {
     let real = std::env::temp_dir().join(format!("osprey_spelling_{}", std::process::id()));
     let link = real.with_extension("link");
     std::fs::create_dir_all(&real).expect("real dir");
-    let _ = std::fs::remove_file(&link);
+    drop(std::fs::remove_file(&link));
     std::os::unix::fs::symlink(&real, &link).expect("symlinked dir");
     let path = link.join("module.osp");
     let source = "module Tax {\n    export fn add(n) = n + 1\n}\nfn main() = print(Tax::add(41))\n";
@@ -366,8 +366,8 @@ fn module_aware_source_keeps_the_path_spelling_it_was_given() {
     let path = path.to_string_lossy();
     let input = CompilationInput::one_source(&path, Flavor::Default, source.into(), program)
         .unwrap_or_else(|errors| panic!("{errors:?}"));
-    let _ = std::fs::remove_file(&link);
-    let _ = std::fs::remove_dir_all(&real);
+    drop(std::fs::remove_file(&link));
+    drop(std::fs::remove_dir_all(&real));
     assert_eq!(input.debug_path(), path);
 }
 
@@ -379,9 +379,18 @@ fn a_library_exports_only_the_functions_its_entry_source_declares() {
     let root = temp_project(
         "entry-exports",
         &[
-        ("osprey.toml", "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-        ("src/helpers.ospml", "namespace lib\n\neffect Slices\n    fetch : string => string\n\nmodule Flow\n    export fetch (key : string) = perform Slices.fetch key\n    export shout (text : string) = \"${text}!\"\n"),
-        ("main.ospml", "namespace app\n\nimport lib::Flow\n\nstart (source : string) = Flow::shout source\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/helpers.ospml",
+                "namespace lib\n\neffect Slices\n    fetch : string => string\n\nmodule Flow\n    export fetch (key : string) = perform Slices.fetch key\n    export shout (text : string) = \"${text}!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nstart (source : string) = Flow::shout source\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");
@@ -416,9 +425,18 @@ fn an_exported_module_members_signature_is_never_reported_redundant() {
     let root = temp_project(
         "contract-warnings",
         &[
-            ("osprey.toml", "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-            ("src/flow.ospml", "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    (** `text`, shouted.\n    # Examples\n    ```osprey\n    print (Flow::shout \"hi\")\n    ```\n    *)\n    export shout : string -> string\n    shout text = loud text\n    loud : string -> string\n    loud text = text + \"!\"\n"),
-            ("main.ospml", "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/flow.ospml",
+                "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    (** `text`, shouted.\n    # Examples\n    ```osprey\n    print (Flow::shout \"hi\")\n    ```\n    *)\n    export shout : string -> string\n    shout text = loud text\n    loud : string -> string\n    loud text = text + \"!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");
@@ -427,7 +445,9 @@ fn an_exported_module_members_signature_is_never_reported_redundant() {
     let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
     assert_eq!(
         messages,
-        ["redundant type signature on `lib::Flow::loud`: inference derives `(string) -> string` without it"]
+        [
+            "redundant type signature on `lib::Flow::loud`: inference derives `(string) -> string` without it"
+        ]
     );
 }
 
@@ -439,9 +459,18 @@ fn an_undocumented_export_is_located_in_the_file_that_wrote_it() {
     let root = temp_project(
         "undocumented-exports",
         &[
-            ("osprey.toml", "[project]\nname = \"doc\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-            ("src/flow.ospml", "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    export shout text = text + \"!\"\n"),
-            ("main.ospml", "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"doc\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/flow.ospml",
+                "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    export shout text = text + \"!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");

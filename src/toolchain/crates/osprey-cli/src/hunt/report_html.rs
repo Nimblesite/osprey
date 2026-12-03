@@ -155,15 +155,20 @@ fn inputs(finding: &Finding) -> String {
         .iter()
         .map(|(path, bytes)| file_input(path, bytes))
         .collect();
-    format!("<h4>Input that reached this finding</h4><p>Standard input, with special bytes escaped:</p><pre tabindex=0>{}</pre>{files}",
-        text(&finding.stdin.escape_ascii().to_string()))
+    format!(
+        "<h4>Input that reached this finding</h4><p>Standard input, with special bytes escaped:</p><pre tabindex=0>{}</pre>{files}",
+        text(&finding.stdin.escape_ascii().to_string())
+    )
 }
 
 fn unfinished(report: &Report<'_>) -> String {
     if report.scan.incomplete.is_empty() {
         return String::new();
     }
-    format!("<aside class=card aria-labelledby=unfinished><h3 id=unfinished>{} paths were not completed</h3><p>A time limit, resource limit or engine stop prevented Hunt from finishing these paths. This does not demonstrate a bug.</p><p>Try fewer symbolic input bytes or increase the relevant budget. Exact stop reasons are in For AI.</p></aside>", report.scan.incomplete.len())
+    format!(
+        "<aside class=card aria-labelledby=unfinished><h3 id=unfinished>{} paths were not completed</h3><p>A time limit, resource limit or engine stop prevented Hunt from finishing these paths. This does not demonstrate a bug.</p><p>Try fewer symbolic input bytes or increase the relevant budget. Exact stop reasons are in For AI.</p></aside>",
+        report.scan.incomplete.len()
+    )
 }
 
 fn ai_section(report: &Report<'_>, json: &str) -> String {

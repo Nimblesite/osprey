@@ -7,7 +7,7 @@ use super::Codegen;
 /// `new` holds the value `old` holds.
 pub(crate) fn same_value(cg: &mut Codegen, new: &str, old: &str) {
     let first = root(cg, old).to_owned();
-    let _ = cg.arc.aliases.insert(new.to_owned(), first);
+    drop(cg.arc.aliases.insert(new.to_owned(), first));
 }
 
 /// `new` is the pointer read back out of the word `word`: the same value as

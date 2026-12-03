@@ -95,7 +95,9 @@ fn a_redundant_lambda_parameter_is_reported_against_the_lambda() {
     reports(
         Flavor::Default,
         "let exclaim = fn(s: string) => s + \"!\"\nlet r = exclaim(\"hi\")\n",
-        &["redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it"],
+        &[
+            "redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it",
+        ],
     );
 }
 
@@ -134,7 +136,9 @@ fn a_redundant_generic_signature_reports_only_what_can_go_together() {
     reports(
         Flavor::Default,
         "fn identity<T>(x: T) -> T = x\nlet i = identity(42)\n",
-        &["redundant type annotation on parameter `x` of `identity`: inference derives `T` without it"],
+        &[
+            "redundant type annotation on parameter `x` of `identity`: inference derives `T` without it",
+        ],
     );
 }
 
@@ -203,7 +207,9 @@ fn a_module_member_annotation_that_is_not_its_contract_is_still_reported() {
     reports(
         Flavor::Ml,
         "signature Api\n    shout : string -> string\n\nmodule M : Api\n    louder : string -> string\n    louder s = s + \"!!\"\n    shout s = louder s\n",
-        &["redundant type signature on `louder`: inference derives `(string) -> string` without it"],
+        &[
+            "redundant type signature on `louder`: inference derives `(string) -> string` without it",
+        ],
     );
 }
 
@@ -311,7 +317,9 @@ fn an_ml_lambda_parameter_is_reported_against_the_lambda() {
     reports(
         Flavor::Ml,
         "exclaim = \\(s: string) => s + \"!\"\nr = exclaim \"hi\"\n",
-        &["redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it"],
+        &[
+            "redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it",
+        ],
     );
 }
 

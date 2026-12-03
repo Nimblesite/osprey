@@ -190,7 +190,7 @@ fn device_identity(selection: &str) -> std::io::Result<String> {
         .arg("--run")
         .env("OSPREY_GPU", selection)
         .output();
-    let _ = std::fs::remove_dir_all(&directory);
+    drop(std::fs::remove_dir_all(&directory));
     let output = output?;
     assert!(
         output.status.success(),
@@ -471,15 +471,38 @@ print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Erro
         );
     }
     for (name, source, diagnostic) in [
-        ("unknown_field", "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(missing=other):\n            return other\nprint(read(Item(value=1)))\n", "unknown pattern field `missing`"),
-        ("duplicate_field", "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(value=left, value=right):\n            return left + right\nprint(read(Item(value=1)))\n", "duplicate pattern field `value`"),
-        ("result_field", "def read(item):\n    match item:\n        case Success(message=other):\n            return other\n        case Error():\n            return 0\nprint(read(Success(value=1)))\n", "expected pattern field `value`"),
+        (
+            "unknown_field",
+            "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(missing=other):\n            return other\nprint(read(Item(value=1)))\n",
+            "unknown pattern field `missing`",
+        ),
+        (
+            "duplicate_field",
+            "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(value=left, value=right):\n            return left + right\nprint(read(Item(value=1)))\n",
+            "duplicate pattern field `value`",
+        ),
+        (
+            "result_field",
+            "def read(item):\n    match item:\n        case Success(message=other):\n            return other\n        case Error():\n            return 0\nprint(read(Success(value=1)))\n",
+            "expected pattern field `value`",
+        ),
     ] {
         for memory in ["gc", "arc"] {
-            let output = effect_execution::execute(name, "py", source, memory).expect("run rejected pattern");
-            assert!(!output.status.success(), "{name}/{memory} accepted an invalid pattern");
-            assert!(output.stdout.is_empty(), "{name}/{memory} ran invalid source");
-            assert!(String::from_utf8_lossy(&output.stderr).contains(diagnostic), "{name}/{memory}: {}", String::from_utf8_lossy(&output.stderr));
+            let output = effect_execution::execute(name, "py", source, memory)
+                .expect("run rejected pattern");
+            assert!(
+                !output.status.success(),
+                "{name}/{memory} accepted an invalid pattern"
+            );
+            assert!(
+                output.stdout.is_empty(),
+                "{name}/{memory} ran invalid source"
+            );
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains(diagnostic),
+                "{name}/{memory}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
         }
     }
 }

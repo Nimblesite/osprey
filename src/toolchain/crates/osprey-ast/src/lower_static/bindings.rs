@@ -19,7 +19,7 @@ pub(super) fn collect(
                     value,
                     ..
                 } if matches!(value, Expr::Lambda { .. } | Expr::Identifier(_)) => {
-                    let _ = self.0.insert(name.clone(), value.clone());
+                    drop(self.0.insert(name.clone(), value.clone()));
                 }
                 // A function whose body is a static region is a handler
                 // value a module can export, since a module-level `let` must
@@ -32,7 +32,7 @@ pub(super) fn collect(
                     body,
                     ..
                 } if static_region(body).is_some() => {
-                    let _ = self.0.insert(
+                    drop(self.0.insert(
                         name.clone(),
                         Expr::Lambda {
                             parameters: parameters.clone(),
@@ -40,7 +40,7 @@ pub(super) fn collect(
                             body: Box::new(unanchored(body).clone()),
                             position: None,
                         },
-                    );
+                    ));
                 }
                 _ => {}
             }

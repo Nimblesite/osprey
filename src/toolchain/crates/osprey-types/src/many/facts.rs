@@ -35,7 +35,7 @@ impl Esc {
                 Some(mine) => mine.intersection(&answered).cloned().collect(),
                 None => answered,
             };
-            let _ = self.params.insert(index, merged);
+            drop(self.params.insert(index, merged));
         }
     }
 
@@ -109,7 +109,7 @@ impl Scope {
         let mut inner = self.clone();
         for name in names {
             let _ = inner.params.remove(&name);
-            let _ = inner.aliases.remove(&name);
+            drop(inner.aliases.remove(&name));
             let _ = inner.hidden.insert(name);
         }
         inner
@@ -117,7 +117,7 @@ impl Scope {
 
     pub(super) fn with_alias(&self, name: &str, alias: Alias) -> Self {
         let mut inner = self.binding([name.to_owned()]);
-        let _ = inner.aliases.insert(name.to_owned(), alias);
+        drop(inner.aliases.insert(name.to_owned(), alias));
         inner
     }
 
@@ -128,7 +128,7 @@ impl Scope {
         inner.func = Some(id);
         inner.params = params.iter().cloned().zip(0..).collect();
         for name in params {
-            let _ = inner.aliases.remove(name);
+            drop(inner.aliases.remove(name));
             let _ = inner.hidden.remove(name);
         }
         inner

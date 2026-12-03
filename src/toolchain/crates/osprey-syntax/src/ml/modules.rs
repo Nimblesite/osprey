@@ -50,14 +50,14 @@ fn validate_export(
     if let MlItem::ValueSignature(sig) = exported {
         validate_signature_follower(items, index, &sig.name, true, pos, errors);
     }
-    if let MlItem::Opaque { item, .. } = exported {
-        if !matches!(item.as_ref(), MlItem::Type { .. }) {
-            push_error(
-                errors,
-                pos,
-                "'opaque' may modify only an exported type declaration",
-            );
-        }
+    if let MlItem::Opaque { item, .. } = exported
+        && !matches!(item.as_ref(), MlItem::Type { .. })
+    {
+        push_error(
+            errors,
+            pos,
+            "'opaque' may modify only an exported type declaration",
+        );
     }
 }
 

@@ -57,10 +57,9 @@ fn mark_expression_entry(expression: &mut Expr) {
         value: Some(_),
         position: Some(position),
     } = expression
+        && statements.is_empty()
     {
-        if statements.is_empty() {
-            statements.push(entry_statement(Some(*position)));
-        }
+        statements.push(entry_statement(Some(*position)));
     }
 }
 
@@ -119,10 +118,9 @@ impl AstVisitor for CoverableLines {
             value: Some(_),
             position,
         } = expression
+            && statements.is_empty()
         {
-            if statements.is_empty() {
-                mark(*position, &mut self.0);
-            }
+            mark(*position, &mut self.0);
         }
     }
 

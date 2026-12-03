@@ -14,8 +14,12 @@ fn fixed_parameters(body: &DeviceBody, shape: Shape) -> String {
             .spelling()
     };
     let output = output_type(body, shape).spelling();
-    format!("GPU_GLOBAL const {} *in0 GPU_BUFFER(0), GPU_GLOBAL const {} *in1 GPU_BUFFER(1), \
-GPU_GLOBAL {output} *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4)", input(0), input(1))
+    format!(
+        "GPU_GLOBAL const {} *in0 GPU_BUFFER(0), GPU_GLOBAL const {} *in1 GPU_BUFFER(1), \
+GPU_GLOBAL {output} *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4)",
+        input(0),
+        input(1)
+    )
 }
 
 fn output_type(body: &DeviceBody, shape: Shape) -> Ty {
@@ -39,14 +43,15 @@ fn scan_entry(text: &mut String, body: &DeviceBody) {
 fn filter_entry(text: &mut String, body: &DeviceBody) {
     let elem = body.params.first().copied().unwrap_or(Ty::INT);
     let elem_storage = body.param_storage.first().copied().unwrap_or(Ty::INT);
-    let _ = writeln!(text, "  if (GPU_INDEX != 0) return;\n  ulong kept = 0;\n  for (ulong i = 0; i < count; i++) {{\n    {} p0 = {};", elem.spelling(), elem_storage.value_of("in0[i]"));
+    writeln!(text, "  if (GPU_INDEX != 0) return;\n  ulong kept = 0;\n  for (ulong i = 0; i < count; i++) {{\n    {} p0 = {};", elem.spelling(), elem_storage.value_of("in0[i]")).unwrap_or_default();
     indented(text, &body.lines, "    ");
-    let _ = writeln!(
+    writeln!(
         text,
         "    if ({}) out[kept++] = {};\n  }}\n  state[0] = kept;",
         body.result,
         elem_storage.word_of("p0")
-    );
+    )
+    .unwrap_or_default();
 }
 
 pub(super) fn entry(name: &str, body: &DeviceBody, shape: Shape) -> String {
@@ -76,15 +81,15 @@ fn uniform_parameters(body: &DeviceBody, shape: Shape) -> String {
     for (i, uniform) in body.uniforms.iter().enumerate() {
         match uniform {
             Uniform::Scalar(_) => {
-                let _ = write!(text, ", GPU_PARAM u{i} GPU_BUFFER({index})");
+                write!(text, ", GPU_PARAM u{i} GPU_BUFFER({index})").unwrap_or_default();
                 index += 1;
             }
             Uniform::Buffer(ty) => {
-                let _ = write!(
+                write!(
                     text,
                     ", GPU_GLOBAL const {} *u{i} GPU_BUFFER({index}), GPU_PARAM u{i}_len GPU_BUFFER({})", ty.spelling(),
                     index + 1
-                );
+                ).unwrap_or_default();
                 index += 2;
             }
         }
@@ -113,19 +118,21 @@ fn map_entry(text: &mut String, body: &DeviceBody, inputs: usize) {
     text.push_str("  ulong gid = GPU_INDEX;\n  if (gid >= count) return;\n");
     for (i, ty) in body.params.iter().enumerate().take(inputs) {
         let storage = body.param_storage.get(i).copied().unwrap_or(*ty);
-        let _ = writeln!(
+        writeln!(
             text,
             "  {} p{i} = {};",
             ty.spelling(),
             storage.value_of(&format!("in{i}[gid]"))
-        );
+        )
+        .unwrap_or_default();
     }
     indented(text, &body.lines, "  ");
-    let _ = writeln!(
+    writeln!(
         text,
         "  out[gid] = {};",
         body.result_storage.word_of(&body.result)
-    );
+    )
+    .unwrap_or_default();
 }
 
 fn fold_entry(text: &mut String, body: &DeviceBody) {
@@ -139,24 +146,25 @@ fn accumulating_entry(text: &mut String, body: &DeviceBody, start: &str, close: 
     let acc = body.params.first().copied().unwrap_or(Ty::INT);
     let elem = body.params.get(1).copied().unwrap_or(Ty::INT);
     let elem_storage = body.param_storage.get(1).copied().unwrap_or(Ty::INT);
-    let _ = writeln!(
+    writeln!(
         text,
         "  if (GPU_INDEX != 0) return;\n  {} acc = {start};\n  for (ulong i = 0; i < count; i++) {{",
         acc.spelling()
-    );
-    let _ = writeln!(
+    ).unwrap_or_default();
+    writeln!(
         text,
         "    {} p0 = acc;\n    {} p1 = {};",
         acc.spelling(),
         elem.spelling(),
         elem_storage.value_of("in0[i]")
-    );
+    )
+    .unwrap_or_default();
     indented(text, &body.lines, "    ");
-    let _ = writeln!(text, "    acc = {};\n{close}", body.result);
+    writeln!(text, "    acc = {};\n{close}", body.result).unwrap_or_default();
 }
 
 fn indented(text: &mut String, lines: &[String], indent: &str) {
     for line in lines {
-        let _ = writeln!(text, "{indent}{line}");
+        writeln!(text, "{indent}{line}").unwrap_or_default();
     }
 }

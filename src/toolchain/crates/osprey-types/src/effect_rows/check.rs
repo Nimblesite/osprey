@@ -17,9 +17,11 @@ pub(crate) fn check(program: &Program, instances: &Instances) -> CheckedEffects 
     let sites = super::capabilities::relocated_sites(program, &renamed);
     let relocated = super::capabilities::relocated_instances(instances, &sites);
     let mut proof = check_resolved(&renamed, &relocated);
-    let _ = instances
-        .handler_inference
-        .replace(relocated.handler_inference.into_inner());
+    drop(
+        instances
+            .handler_inference
+            .replace(relocated.handler_inference.into_inner()),
+    );
     let original = sites.into_iter().map(|(old, new)| (new, old)).collect();
     proof.signal_queries = super::capabilities::relocate_map(proof.signal_queries, &original);
     proof

@@ -158,7 +158,7 @@ impl TypeEnv {
         let hides_outer = self.frames().any(|frame| frame.open.contains_key(&name));
         let scheme = Arc::new(scheme);
         let frame = self.frame();
-        let _ = frame.vars.insert(name.clone(), Some(Arc::clone(&scheme)));
+        drop(frame.vars.insert(name.clone(), Some(Arc::clone(&scheme))));
         frame.set_open(&name, open.then(|| Arc::new(OpenScheme { scheme, roots })));
         if hides_outer {
             let _ = frame.shadows_open.insert(name);
@@ -192,7 +192,7 @@ impl TypeEnv {
             // so ask before the scope is reopened for writing.
             let hides_outer = self.frames().any(|frame| frame.open.contains_key(name));
             let frame = self.frame();
-            let _ = frame.vars.insert(name.to_owned(), None);
+            drop(frame.vars.insert(name.to_owned(), None));
             frame.set_open(name, None);
             if hides_outer {
                 let _ = frame.shadows_open.insert(name.to_owned());
@@ -202,10 +202,11 @@ impl TypeEnv {
 
     /// Attach declaration-site binders to this exact lexical binding.
     pub(crate) fn declare_type_params(&mut self, name: &str, params: Vec<Type>) {
-        let _ = self
-            .frame()
-            .type_params
-            .insert(name.to_owned(), Some(params));
+        drop(
+            self.frame()
+                .type_params
+                .insert(name.to_owned(), Some(params)),
+        );
     }
 
     /// The declaration-site binders exactly as declared — NOT re-instantiated

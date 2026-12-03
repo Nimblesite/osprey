@@ -130,10 +130,8 @@ impl Checker {
             return result;
         }
         let string_concat = op == "+" && (l.is_named(names::STRING) || r.is_named(names::STRING));
-        if !string_concat {
-            if let Some(result) = self.sized_arith(op, &l, &r) {
-                return result;
-            }
+        if !string_concat && let Some(result) = self.sized_arith(op, &l, &r) {
+            return result;
         }
         // [TYPE-NUMERIC-LITERAL] With no sized sibling, an open float literal
         // settles before the existing float overload and int promotion run.
@@ -277,7 +275,7 @@ impl Checker {
     ) -> String {
         let located = crate::builtin_constraints::located_name(name, position);
         if self.ctx.sees_through_aliases() {
-            let _ = self.use_sites.insert(located.clone(), self.site.clone());
+            drop(self.use_sites.insert(located.clone(), self.site.clone()));
         }
         located
     }
@@ -334,7 +332,7 @@ impl Checker {
             return name.to_owned();
         }
         let sited = format!("{name} @{}", self.site);
-        let _ = self.use_sites.insert(sited.clone(), self.site.clone());
+        drop(self.use_sites.insert(sited.clone(), self.site.clone()));
         sited
     }
 
@@ -389,7 +387,7 @@ impl Checker {
             self.push_unify(&answer, &ret);
         }
         self.expr_position = outer_position;
-        let _ = self.ctx.enter(outer);
+        drop(self.ctx.enter(outer));
     }
 
     /// Instantiation may decide division late; its diagnostics retain the

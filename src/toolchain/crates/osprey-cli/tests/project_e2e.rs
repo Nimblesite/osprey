@@ -182,14 +182,14 @@ fn flat_project_pipeline_covers_scripts_directories_and_manifests() {
         check_passes(path);
     }
 
-    let _ = flag_stdout(
+    drop(flag_stdout(
         &project,
         "--ast",
         &[],
         &["Import(", "Namespace {", "Module {"],
-    );
+    ));
 
-    let _ = flag_stdout(&project, "--llvm", &["define"], &[]);
+    drop(flag_stdout(&project, "--llvm", &["define"], &[]));
 
     let symbols = flag_stdout(&project, "--symbols", &["bank::Api::route"], &["__osp_"]);
     assert_project_main_symbol_is_local(&symbols, &project.join("main.ospml"));
@@ -201,8 +201,13 @@ fn flat_project_pipeline_covers_scripts_directories_and_manifests() {
         "fn historicalName(value: int) -> int = value\nprint(historicalName(7))\n",
     )
     .expect("write ordinary script");
-    let _ = flag_stdout(&source, "--llvm", &["@historicalName("], &["__osp_"]);
-    let _ = std::fs::remove_file(source);
+    drop(flag_stdout(
+        &source,
+        "--llvm",
+        &["@historicalName("],
+        &["__osp_"],
+    ));
+    drop(std::fs::remove_file(source));
 }
 
 fn assert_project_main_symbol_is_local(json: &str, source: &Path) {
@@ -238,13 +243,13 @@ fn bank_project_runs_and_builds_byte_exact_against_expectedoutput() {
 
     let project = copy_fixture("build");
     let artifact = project.join("talon-bank");
-    let _ = checked(run_in(&project, &["build", "--quiet"]));
+    drop(checked(run_in(&project, &["build", "--quiet"])));
     assert!(artifact.is_file(), "missing {}", artifact.display());
 
     let executed = Command::new(&artifact).output().expect("run built project");
     assert!(executed.status.success());
     assert_eq!(String::from_utf8_lossy(&executed.stdout), expected_output());
-    let _ = std::fs::remove_dir_all(project);
+    drop(std::fs::remove_dir_all(project));
 }
 
 // [MODULES-SIGNATURE], [MODULES-OPAQUE-TYPES]: exercise the shipped bank source.
@@ -338,8 +343,11 @@ fn answers_project_layouts_are_path_spelling_independent() {
     std::fs::write(directory.join("broken.osp"), "fn = = =\n").expect("write ignored sibling");
     let output = checked(run(&[arg(&source), "--run".to_string()]));
     assert_eq!(output.stdout, "answer=42\n");
-    let _ = checked(run_in(&directory, &["main.osp", "--check", "--quiet"]));
-    let _ = std::fs::remove_dir_all(directory);
+    drop(checked(run_in(
+        &directory,
+        &["main.osp", "--check", "--quiet"],
+    )));
+    drop(std::fs::remove_dir_all(directory));
 
     // A manifest-free project under `src`, addressed absolutely and relatively.
     let (directory, namespace) = temp_project("manifest_free");
@@ -352,8 +360,8 @@ fn answers_project_layouts_are_path_spelling_independent() {
     )
     .expect("write entry source");
     check_passes(&directory);
-    let _ = checked(run_in(&directory, &[".", "--check", "--quiet"]));
-    let _ = std::fs::remove_dir_all(directory);
+    drop(checked(run_in(&directory, &[".", "--check", "--quiet"])));
+    drop(std::fs::remove_dir_all(directory));
 }
 
 #[path = "cases/project_diagnostics.rs"]
@@ -555,7 +563,7 @@ fn opening_packets(
         }
         Ok(packets)
     })();
-    let _ = child.kill();
+    drop(child.kill());
     let _status = child.wait()?;
     result
 }

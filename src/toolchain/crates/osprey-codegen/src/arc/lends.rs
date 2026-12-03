@@ -74,11 +74,10 @@ fn note(cg: &mut Codegen, node: AstNode<'_>) {
         arguments,
         named_arguments,
     }) = node
+        && checked_callee(cg, function)
     {
-        if checked_callee(cg, function) {
-            for argument in borrowed_arguments(cg, function, arguments, named_arguments) {
-                note_argument(cg, argument);
-            }
+        for argument in borrowed_arguments(cg, function, arguments, named_arguments) {
+            note_argument(cg, argument);
         }
     }
     node.for_each_child(|child| note(cg, child));
@@ -163,7 +162,7 @@ pub(crate) fn mark_lent(cg: &mut Codegen, v: &Value) {
     if let Some(entry) = newest.filter(|entry| entry.operand == v.operand) {
         entry.lent = true;
         if let Some(name) = cg.arc.lending_name.take() {
-            let _ = cg.arc.lent_names.insert(v.operand.clone(), name);
+            drop(cg.arc.lent_names.insert(v.operand.clone(), name));
         }
     }
 }

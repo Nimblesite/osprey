@@ -120,7 +120,7 @@ pub fn builtin_hover_markdown(name: &str) -> Option<String> {
     let view = builtin_doc_view(name)?;
     let mut out = format!("```osprey\n{}\n```\n\n{}", view.signature, view.summary);
     append_params(&mut out, &view.params);
-    let _ = write!(out, "\n\n**Returns** `{}`", view.return_type);
+    write!(out, "\n\n**Returns** `{}`", view.return_type).unwrap_or_default();
     append_example(&mut out, &view.example);
     Some(out)
 }
@@ -161,13 +161,13 @@ fn append_params(out: &mut String, params: &[BuiltinParam]) {
     }
     out.push_str("\n\n**Parameters**");
     for p in params {
-        let _ = write!(out, "\n- `{}` `{}` — {}", p.name, p.ty, p.description);
+        write!(out, "\n- `{}` `{}` — {}", p.name, p.ty, p.description).unwrap_or_default();
     }
 }
 
 fn append_example(out: &mut String, example: &str) {
     if !example.is_empty() {
-        let _ = write!(out, "\n\n**Example**\n```osprey\n{example}\n```");
+        write!(out, "\n\n**Example**\n```osprey\n{example}\n```").unwrap_or_default();
     }
 }
 

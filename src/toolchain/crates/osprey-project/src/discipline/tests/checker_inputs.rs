@@ -10,14 +10,11 @@ use super::{
 
 /// Fixture texts shared by the checker-package and checker-project builders
 /// and the digest tests that rewrite them.
-const PACKAGE_MANIFEST: &str =
-    "[package]\nname = \"@osprey/bounded\"\n\n[discipline]\nname = \"bounded\"\nchecker = \"checker.ospml\"\n";
-const PROJECT_MANIFEST: &str =
-    "[package]\nname = \"@osprey/bounded\"\n\n[discipline]\nname = \"bounded\"\nchecker = \"checker\"\n";
+const PACKAGE_MANIFEST: &str = "[package]\nname = \"@osprey/bounded\"\n\n[discipline]\nname = \"bounded\"\nchecker = \"checker.ospml\"\n";
+const PROJECT_MANIFEST: &str = "[package]\nname = \"@osprey/bounded\"\n\n[discipline]\nname = \"bounded\"\nchecker = \"checker\"\n";
 const CHECKER_MANIFEST: &str =
     "[project]\nname = \"checker\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n";
-const CHECKER_MANIFEST_STRICT: &str =
-    "[project]\nname = \"checker\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n\n[modules]\nallow_wildcard_imports = false\n";
+const CHECKER_MANIFEST_STRICT: &str = "[project]\nname = \"checker\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n\n[modules]\nallow_wildcard_imports = false\n";
 const RANGE_MAIN: &str = "namespace bounded\n\nimport bounded::Range\n\nmain () = Range::zero\n";
 const RANGE_ZERO: &str = "namespace bounded\n\nmodule Range\n    export zero = 0\n";
 const RANGE_ONE: &str = "namespace bounded\n\nmodule Range\n    export zero = 1\n";
@@ -112,7 +109,7 @@ fn changing_an_imported_checker_module_changes_the_build_digest_and_binary_name(
     let after = digest_after_rewrite(&discipline, "src/Range.ospml", RANGE_ONE);
     let why = "a change to an imported module is a change to an input";
     assert_ne!(after, digest, "{why}");
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
 }
 
 #[test]
@@ -126,7 +123,7 @@ fn an_unreadable_checker_entry_is_an_error_and_not_a_cache_miss() {
         .expect_err("an unreadable checker is a discipline error");
     assert!(error.contains("has no readable checker at"), "{error}");
     assert!(error.contains("checker.ospml"), "{error}");
-    let _ = std::fs::remove_dir_all(&config.directory);
+    drop(std::fs::remove_dir_all(&config.directory));
 }
 
 /// An `hm` module exporting a type and a value beside a function.
@@ -142,7 +139,7 @@ fn an_inferred_signature_names_every_exported_item_it_leaves_out() {
         source_at("src/Shapes.ospml", SHAPES_HM),
         source_at("src/Thm.ospml", USES_SHAPES),
     ];
-    let _ = apply_with(&config, sources, &runner, &registry);
+    drop(apply_with(&config, sources, &runner, &registry));
     let import = &requests_of(&runner)[0]["imports"][0];
     assert_eq!(import["signature"], SHAPES_SIGNATURE);
     let omitted = serde_json::json!(["type Shape", "value limit"]);
@@ -201,7 +198,7 @@ fn a_checker_project_directory_is_digested_over_its_manifest_and_every_module() 
     let after = digest_after_rewrite(&discipline, "checker/osprey.toml", strict);
     let why = "the checker project's manifest is an input";
     assert_ne!(after, module, "{why}");
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
 }
 
 #[test]
@@ -213,5 +210,5 @@ fn a_checker_directory_without_a_manifest_is_an_error_naming_it() {
     let mentions_manifest = message.contains("checker/osprey.toml")
         || message.contains("checker") && message.contains("osprey.toml");
     assert!(mentions_manifest, "{message}");
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
 }

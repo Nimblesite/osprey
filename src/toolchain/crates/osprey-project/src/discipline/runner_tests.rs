@@ -81,7 +81,7 @@ impl Script {
 
 impl Drop for Script {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        drop(std::fs::remove_dir_all(&self.dir));
     }
 }
 
@@ -374,7 +374,10 @@ fn timed_out_checkers_cannot_leave_descendants_running() {
 
 #[test]
 fn cold_checker_builds_are_cached_and_rebuilt_after_compiler_changes() {
-    let compiler = Script::new("cold-build.sh", "#!/bin/sh\nfor output; do :; done\nprintf '#!/bin/sh\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n");
+    let compiler = Script::new(
+        "cold-build.sh",
+        "#!/bin/sh\nfor output; do :; done\nprintf '#!/bin/sh\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n",
+    );
     let (runner, contract) = compiler.runner();
     assert_eq!(runner.run(&contract, "first"), Ok("first\n".into()));
     let before = runner
@@ -411,7 +414,10 @@ fn a_successful_compile_must_report_failure_to_publish_its_artifact() {
 
 #[test]
 fn one_deadline_covers_both_cold_compilation_and_the_checker_response() {
-    let compiler = Script::new("combined-budget.sh", "#!/bin/sh\nsleep 0.7\nfor output; do :; done\nprintf '#!/bin/sh\\nsleep 0.7\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n");
+    let compiler = Script::new(
+        "combined-budget.sh",
+        "#!/bin/sh\nsleep 0.7\nfor output; do :; done\nprintf '#!/bin/sh\\nsleep 0.7\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n",
+    );
     let (runner, contract) = compiler.runner();
     let limited = Discipline {
         timeout: Duration::from_secs(1),

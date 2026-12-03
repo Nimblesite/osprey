@@ -163,13 +163,13 @@ impl Trials<'_> {
             .max(1);
         std::thread::scope(|scope| {
             for _ in 0..workers {
-                let _ = scope.spawn(|| loop {
+                drop(scope.spawn(|| loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
                         break;
                     };
-                    let _ = slot.set(self.decide_group(accepted, group));
-                });
+                    drop(slot.set(self.decide_group(accepted, group)));
+                }));
             }
         });
         let mut chosen = accepted.to_vec();

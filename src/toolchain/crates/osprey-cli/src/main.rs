@@ -29,6 +29,7 @@ mod docs;
 mod doctests;
 mod document_entries;
 mod document_source;
+mod environment;
 mod fmt;
 mod html_escape;
 mod hunt;
@@ -163,7 +164,9 @@ fn report_dependencies(cli: &Cli) -> ExitCode {
     };
     match osprey_types::signal_dependencies(input.program()) {
         Ok(dependencies) => {
-            println!("# conservative signal may-read sets; runtime choices include all possible targets; <unknown> is an unresolved remainder");
+            println!(
+                "# conservative signal may-read sets; runtime choices include all possible targets; <unknown> is an unresolved remainder"
+            );
             for (function, operations) in dependencies {
                 if !operations.is_empty() {
                     println!("{function}: {}", operations.join(", "));

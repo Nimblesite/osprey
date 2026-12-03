@@ -384,10 +384,10 @@ pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> V
 pub(crate) fn transfer(source: &Expr, original: &Expr, types: &mut HashMap<usize, Type>) {
     let mut pending = vec![(AstNode::Expression(source), AstNode::Expression(original))];
     while let Some((source, original)) = pending.pop() {
-        if let (AstNode::Expression(source), AstNode::Expression(original)) = (source, original) {
-            if let Some(ty) = types.get(&std::ptr::from_ref(source).addr()).cloned() {
-                let _ = types.insert(std::ptr::from_ref(original).addr(), ty);
-            }
+        if let (AstNode::Expression(source), AstNode::Expression(original)) = (source, original)
+            && let Some(ty) = types.get(&std::ptr::from_ref(source).addr()).cloned()
+        {
+            drop(types.insert(std::ptr::from_ref(original).addr(), ty));
         }
         let mut source_children = Vec::new();
         let mut original_children = Vec::new();

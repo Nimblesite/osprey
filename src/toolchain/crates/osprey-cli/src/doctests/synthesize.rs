@@ -71,11 +71,11 @@ pub(super) fn reachable(
     loop {
         let before = names.len();
         for statement in &program.statements {
-            if let Stmt::Function { name, body, .. } = statement {
-                if names.contains(name) {
-                    osprey_ast::freevars::free_idents(body, &mut names);
-                    methods(statement, &mut names);
-                }
+            if let Stmt::Function { name, body, .. } = statement
+                && names.contains(name)
+            {
+                osprey_ast::freevars::free_idents(body, &mut names);
+                methods(statement, &mut names);
             }
         }
         if before == names.len() {
@@ -151,7 +151,7 @@ fn inject_container(
 ) -> Result<Expr, String> {
     match statement {
         Stmt::Namespace { name, body, .. } => {
-            let _ = inject(body, scope, example)?;
+            drop(inject(body, scope, example)?);
             Ok(qualified_call(vec![
                 name.label().to_string(),
                 runner(scope.len()),
@@ -176,7 +176,7 @@ fn inject_module(
         .iter()
         .map(|item| (*item.declaration).clone())
         .collect();
-    let _ = inject(&mut statements, scope, body)?;
+    drop(inject(&mut statements, scope, body)?);
     for (index, declaration) in statements.into_iter().enumerate() {
         if let Some(item) = items.get_mut(index) {
             *item.declaration = declaration;

@@ -94,7 +94,7 @@ fn a_resumable_operation_sends_every_argument_with_its_ownership_kind() {
     // fixed sixteen-word mailbox silently zeroed (#182); the `string` slot
     // is the one whose reference the mailbox owns (#185).
     let ir = module(
-            "effect Wide { control op: fn(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, string) -> int }\n\
+        "effect Wide { control op: fn(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, string) -> int }\n\
              fn body() -> int !Wide = perform Wide.op(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, \"x\")\n\
              fn main() -> int { let r = {\n\
                  handle Wide {\n\
@@ -104,7 +104,7 @@ fn a_resumable_operation_sends_every_argument_with_its_ownership_kind() {
              }\n\
                print(\"r=${toString(r)}\")\n\
                0 }\n",
-        );
+    );
     shows(
         &ir,
         &["declare i64 @__osprey_coro_suspend(i8*, i64, i64*, i8*, i64)"],
@@ -142,7 +142,7 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
     // cell: the env-carrying handler ABI passes the cell pointer, `get`
     // loads it and `set` stores it, so `perform` threads real state.
     let ir = module(
-            "effect State { get: fn() -> int  set: fn(int) -> Unit }\n\
+        "effect State { get: fn() -> int  set: fn(int) -> Unit }\n\
              fn bump() -> int !State = { let a = perform State.get()  perform State.set(satAdd(a, 1))  perform State.get() }\n\
              fn main() -> int { mut c = 0\n\
                let r = {\n\
@@ -153,7 +153,7 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
                }\n\
                print(\"r=${toString(r)} c=${toString(c)}\")\n\
                0 }\n",
-        );
+    );
     // env-carrying handler ABI (push takes an i8* env; perform resolves it)
     shows(
         &ir,

@@ -51,10 +51,11 @@ pub(crate) fn type_expr_to_type(te: &TypeExpr, params: &HashMap<String, Type>) -
 /// `head<args>`: a named constructor, or the structural record a built-in
 /// name stands for.
 fn applied(head: &str, mut args: Vec<Type>) -> Type {
-    if head == names::SIGNAL_SNAPSHOT && args.len() == 1 {
-        if let Some(value) = args.pop() {
-            return Type::signal_snapshot(value);
-        }
+    if head == names::SIGNAL_SNAPSHOT
+        && args.len() == 1
+        && let Some(value) = args.pop()
+    {
+        return Type::signal_snapshot(value);
     }
     Type::con(head.to_string(), args)
 }
@@ -89,16 +90,16 @@ pub(crate) fn type_name_to_type(s: &str, params: &HashMap<String, Type>) -> Type
             };
         }
     }
-    if let Some(open) = s.find('<') {
-        if s.ends_with('>') {
-            let head = s.get(..open).unwrap_or_default().trim();
-            let inner = s.get(open + 1..s.len() - 1).unwrap_or_default();
-            let args = split_generic_args(inner)
-                .iter()
-                .map(|a| type_name_to_type(a, params))
-                .collect();
-            return applied(head, args);
-        }
+    if let Some(open) = s.find('<')
+        && s.ends_with('>')
+    {
+        let head = s.get(..open).unwrap_or_default().trim();
+        let inner = s.get(open + 1..s.len() - 1).unwrap_or_default();
+        let args = split_generic_args(inner)
+            .iter()
+            .map(|a| type_name_to_type(a, params))
+            .collect();
+        return applied(head, args);
     }
     if let Some(elem) = s.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
         return Type::list(type_name_to_type(elem, params));

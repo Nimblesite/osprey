@@ -348,7 +348,12 @@ fn effectful_closure_cannot_escape_through_a_channel_alias() {
     reject_alarm(
         &format!(
             "{OPEN}let alias = channel\nlet _ = {}\nlet delayed = recv(channel)\nlet answer = delayed()\n{CLOSE}",
-            handled("_", "Alarm", "ring => 41", "send(alias, fn() => perform Alarm.ring())")
+            handled(
+                "_",
+                "Alarm",
+                "ring => 41",
+                "send(alias, fn() => perform Alarm.ring())"
+            )
         ),
         &["Alarm.ring"],
     );
@@ -357,7 +362,9 @@ fn effectful_closure_cannot_escape_through_a_channel_alias() {
 /// A pure closure round-tripped through a channel alias and invoked after
 /// `recv`; both tests below assert this exact program stays callable.
 fn pure_channel_round_trip() -> String {
-    format!("{ALARM}{OPEN}let alias = channel\nsend(alias, fn() => 42)\nlet delayed = recv(channel)\nlet answer = delayed()\n{CLOSE}")
+    format!(
+        "{ALARM}{OPEN}let alias = channel\nsend(alias, fn() => 42)\nlet delayed = recv(channel)\nlet answer = delayed()\n{CLOSE}"
+    )
 }
 
 #[test]

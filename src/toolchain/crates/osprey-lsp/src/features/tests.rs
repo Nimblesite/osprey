@@ -73,8 +73,15 @@ fn lambda_and_handler_parameters_do_not_capture_later_outer_references() {
         "effect Ask { value: fn(int) -> int }\nfn outer(x) = {\n    handle Ask { value x => x }\n    x\n}\n",
     ] {
         let outer = usize::from(src.starts_with("effect"));
-        assert_scoped_definitions(src, "file:///nested.osp", &[((outer + 2, "x"), (outer, "x)"))]);
-        assert_eq!(reference_spans(src, "file:///nested.osp", outer, "x)", true).len(), 2);
+        assert_scoped_definitions(
+            src,
+            "file:///nested.osp",
+            &[((outer + 2, "x"), (outer, "x)"))],
+        );
+        assert_eq!(
+            reference_spans(src, "file:///nested.osp", outer, "x)", true).len(),
+            2
+        );
     }
 }
 
@@ -159,7 +166,11 @@ fn references_skip_comments_and_string_text() {
         ),
     ] {
         let mut expected: Vec<_> = uses.iter().map(|word| word_span(src, *word)).collect();
-        assert_eq!(reference_spans(src, uri, declaration.0, declaration.1, false), expected, "{uri}");
+        assert_eq!(
+            reference_spans(src, uri, declaration.0, declaration.1, false),
+            expected,
+            "{uri}"
+        );
         expected.push(word_span(src, declaration));
         expected.sort_unstable();
         let (line, needle) = uses.first().copied().unwrap_or((0, ""));

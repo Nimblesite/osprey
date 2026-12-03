@@ -120,15 +120,15 @@ fn as_checked_add_self<'a>(
         }
         _ => return None,
     };
-    if is_nonneg_literal(lhs) {
-        if let Some(args) = as_self_call(rhs, name, arity) {
-            return Some((lhs, args));
-        }
+    if is_nonneg_literal(lhs)
+        && let Some(args) = as_self_call(rhs, name, arity)
+    {
+        return Some((lhs, args));
     }
-    if is_nonneg_literal(rhs) {
-        if let Some(args) = as_self_call(lhs, name, arity) {
-            return Some((rhs, args));
-        }
+    if is_nonneg_literal(rhs)
+        && let Some(args) = as_self_call(lhs, name, arity)
+    {
+        return Some((rhs, args));
     }
     None
 }

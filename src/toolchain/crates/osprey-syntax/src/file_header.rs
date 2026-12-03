@@ -49,7 +49,7 @@ impl Directives {
                 return value
                     .parse::<crate::Flavor>()
                     .map(|_| ())
-                    .map_err(|message| error(position, message))
+                    .map_err(|message| error(position, message));
             }
             "namespace" if identifier(value) => &mut self.namespace,
             "module" if value.split('.').all(identifier) => &mut self.module,

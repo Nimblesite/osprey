@@ -85,12 +85,18 @@ fn assert_reports(sources: &[SourceFile], expected: &str, context: &str) {
 fn python_imports_resolve_by_declaration_identity_and_lexical_scope(
 ) -> Result<(), Vec<osprey_project::ProjectError>> {
     for (library, main) in [
-        ("namespace ledger;\nmodule Values { export type Box<T> = { amount: T }\nexport type Token = Ready\nexport fn Upper(work) = work()\nexport fn Empty() = 42 }\n", "# osprey: namespace=app\nfrom ledger import Values as V\nfrom ledger.Values import Box, Upper\ndef main():\n    token = V.Ready()\n    one = V.Box[int](amount=41)\n    two = Box(amount=\"two\")\n    print(f\"{one.amount}:{two.amount}:{Upper(lambda: 42)}:{V.Empty()}\")\n"),
-        ("namespace ledger;\nmodule Values { export type Box = { amount: int }\nexport fn make(n) = Box { amount: n }\nexport let defaults = Box { amount: 3 } }\n", "# osprey: namespace=app\nfrom ledger import Values as V\nfrom ledger.Values import defaults\nimport ledger as Ledger\ndef amount(V):\n    return V.amount\ndef main():\n    print(f\"{amount(V.make(41))}:{Ledger.Values.make(42).amount}:{defaults.amount}\")\n"),
+        (
+            "namespace ledger;\nmodule Values { export type Box<T> = { amount: T }\nexport type Token = Ready\nexport fn Upper(work) = work()\nexport fn Empty() = 42 }\n",
+            "# osprey: namespace=app\nfrom ledger import Values as V\nfrom ledger.Values import Box, Upper\ndef main():\n    token = V.Ready()\n    one = V.Box[int](amount=41)\n    two = Box(amount=\"two\")\n    print(f\"{one.amount}:{two.amount}:{Upper(lambda: 42)}:{V.Empty()}\")\n",
+        ),
+        (
+            "namespace ledger;\nmodule Values { export type Box = { amount: int }\nexport fn make(n) = Box { amount: n }\nexport let defaults = Box { amount: 3 } }\n",
+            "# osprey: namespace=app\nfrom ledger import Values as V\nfrom ledger.Values import defaults\nimport ledger as Ledger\ndef amount(V):\n    return V.amount\ndef main():\n    print(f\"{amount(V.make(41))}:{Ledger.Values.make(42).amount}:{defaults.amount}\")\n",
+        ),
     ] {
         let main = support::parsed("main.py", Flavor::Python, main);
         let library = support::parsed("values.osp", Flavor::Default, library);
-        let _ = checked_sources("main.py", &[main, library], "python")?;
+        drop(checked_sources("main.py", &[main, library], "python")?);
     }
     Ok(())
 }
@@ -181,20 +187,41 @@ fn constructors_of_an_exported_module_union_are_reachable() {
 #[test]
 fn alias_expansion_preserves_contract_annotations() -> Result<(), String> {
     for (flavor, source) in [
-        (Flavor::Default, "signature Api { type Number = int\n fn next(value: Number) -> Number }\nmodule M : Api { type Number = int\n fn next(value) = wrapAdd(value, 1) }\n"),
-        (Flavor::Ml, "signature Api\n    type Number = int\n    next : Number -> Number\nmodule M : Api\n    type Number = int\n    next value = wrapAdd value 1\n"),
+        (
+            Flavor::Default,
+            "signature Api { type Number = int\n fn next(value: Number) -> Number }\nmodule M : Api { type Number = int\n fn next(value) = wrapAdd(value, 1) }\n",
+        ),
+        (
+            Flavor::Ml,
+            "signature Api\n    type Number = int\n    next : Number -> Number\nmodule M : Api\n    type Number = int\n    next value = wrapAdd value 1\n",
+        ),
     ] {
         let assembled = checked_project(flavor, source)?;
         let warnings = osprey_types::redundant_annotations(&assembled.program);
         assert!(warnings.is_empty(), "{flavor:?}: {warnings:?}");
     }
     for (flavor, source, expected_lines) in [
-        (Flavor::Default, "type Items<T> = List<T>\ntype Numbers = Items<int>\nfn first() -> Numbers = [1]\nfn second() -> Numbers = [2]\n", [3, 4]),
-        (Flavor::Ml, "type Items T = (List T)\ntype Numbers = (Items int)\nfirst : Unit -> Numbers\nfirst () = [1]\nsecond : Unit -> Numbers\nsecond () = [2]\n", [3, 5]),
+        (
+            Flavor::Default,
+            "type Items<T> = List<T>\ntype Numbers = Items<int>\nfn first() -> Numbers = [1]\nfn second() -> Numbers = [2]\n",
+            [3, 4],
+        ),
+        (
+            Flavor::Ml,
+            "type Items T = (List T)\ntype Numbers = (Items int)\nfirst : Unit -> Numbers\nfirst () = [1]\nsecond : Unit -> Numbers\nsecond () = [2]\n",
+            [3, 5],
+        ),
     ] {
         let assembled = checked_project(flavor, source)?;
         let sites = osprey_types::redundant_annotation_sites(&assembled.program);
-        let lines: Vec<_> = sites.iter().filter_map(|site| site.annotation_position.or(site.warning.position).map(|p| p.line)).collect();
+        let lines: Vec<_> = sites
+            .iter()
+            .filter_map(|site| {
+                site.annotation_position
+                    .or(site.warning.position)
+                    .map(|p| p.line)
+            })
+            .collect();
         assert_eq!(lines, expected_lines, "{flavor:?}: {sites:?}");
     }
     Ok(())
@@ -212,8 +239,14 @@ fn parent_python_entry_fixture() -> std::io::Result<(PathBuf, PathBuf)> {
             "src/main.py",
             "# osprey: flavor=python\ndef main():\n    return print(\"parent entry\")\n",
         ),
-        ("lib/main.py", "# osprey: flavor=python\n# osprey: namespace=app\n# osprey: module=Values\n__all__ = [\"answer\"]\ndef answer():\n    return 7\n"),
-        (".osprey/build/osprey.toml", "[project]\nsource_roots = [\"../../src\", \"../../lib\"]\npython_sources = [\"../../src/main.py\", \"../../lib/main.py\"]\ndefault_namespace = \"app\"\nentry = \"../../src/main.py\"\n"),
+        (
+            "lib/main.py",
+            "# osprey: flavor=python\n# osprey: namespace=app\n# osprey: module=Values\n__all__ = [\"answer\"]\ndef answer():\n    return 7\n",
+        ),
+        (
+            ".osprey/build/osprey.toml",
+            "[project]\nsource_roots = [\"../../src\", \"../../lib\"]\npython_sources = [\"../../src/main.py\", \"../../lib/main.py\"]\ndefault_namespace = \"app\"\nentry = \"../../src/main.py\"\n",
+        ),
     ] {
         std::fs::write(root.join(path), text)?;
     }
@@ -301,9 +334,13 @@ fn immutable_module_values_cannot_capture_owned_cells() {
 }
 
 fn state_source(expression: &str) -> SourceFile {
-    support::parsed("state.osp", Flavor::Default, &format!(
-        "namespace app;\ntype Choice = Pick(int) | Other\nstate module Counter {{\n mut count = 0\n export effect CounterFx {{ next: fn() -> int }}\n fn inspect() = {expression}\n export fn run(body) = {{\n handle CounterFx {{ next => count }}\n body()\n }}\n}}\n"
-    ))
+    support::parsed(
+        "state.osp",
+        Flavor::Default,
+        &format!(
+            "namespace app;\ntype Choice = Pick(int) | Other\nstate module Counter {{\n mut count = 0\n export effect CounterFx {{ next: fn() -> int }}\n fn inspect() = {expression}\n export fn run(body) = {{\n handle CounterFx {{ next => count }}\n body()\n }}\n}}\n"
+        ),
+    )
 }
 
 /// Assemble the `state.osp` fixture and prove it builds with `expression` as its body.
@@ -319,29 +356,89 @@ fn assert_state_read_rejected(expression: &str) {
 }
 
 const SIGNATURE_REJECTIONS: &[(&str, &str)] = &[
-    ("signature S { let value: int }\nmodule M : S { let value: string = \"wrong\" }", "value `value` type does not match"),
-    ("signature S { fn f(x: int, y: int) -> int }\nmodule M : S { fn f(x) = x }", "parameter count does not match"),
-    ("signature S { fn f<T>(x: T) -> T }\nmodule M : S { fn f<T, U>(x: T) -> T = x }", "function `f` generic arity"),
-    ("signature S { fn f() -> int }\nmodule M : S { fn f() -> string = \"wrong\" }", "return type does not match"),
-    ("signature S { fn f(x: int) -> int }\nmodule M : S { extern fn f(x: string) -> int }", "parameter types do not match"),
-    ("signature S { fn f(x: int) -> int }\nmodule M : S { extern fn f(x: int) -> string }", "return type does not match"),
-    ("signature S { type Box<T> }\nmodule M : S { type Box<T, U> = { value: T } }", "type `Box` generic arity"),
-    ("signature S { type Value = int }\nmodule M : S { type Value = string }", "manifest type `Value` does not match"),
-    ("signature S { type Value = int }\nmodule M : S { type Value = Ready }", "manifest type `Value` does not match"),
-    ("module M : Missing { fn f() = 0 }", "unknown signature `Missing`"),
-    ("signature S { fn f() -> int }\nmodule M : S { let f = 0 }", "wrong declaration kind"),
-    ("signature Inner { fn f() -> int }\nsignature Outer { module Child : Inner }\nmodule M : Outer { module Child { fn f() = 0 } }", "nested module `Child` does not match"),
-    ("effect E { ping: fn() -> int }\nsignature S { fn f() -> int ![] }\nmodule M : S { fn f() -> int ![E] = perform E.ping() }", "effect row does not match"),
-    ("signature S { fn f() -> int ![|e] }\nmodule M : S { fn f() -> int ![] = 0 }", "effect row does not match"),
+    (
+        "signature S { let value: int }\nmodule M : S { let value: string = \"wrong\" }",
+        "value `value` type does not match",
+    ),
+    (
+        "signature S { fn f(x: int, y: int) -> int }\nmodule M : S { fn f(x) = x }",
+        "parameter count does not match",
+    ),
+    (
+        "signature S { fn f<T>(x: T) -> T }\nmodule M : S { fn f<T, U>(x: T) -> T = x }",
+        "function `f` generic arity",
+    ),
+    (
+        "signature S { fn f() -> int }\nmodule M : S { fn f() -> string = \"wrong\" }",
+        "return type does not match",
+    ),
+    (
+        "signature S { fn f(x: int) -> int }\nmodule M : S { extern fn f(x: string) -> int }",
+        "parameter types do not match",
+    ),
+    (
+        "signature S { fn f(x: int) -> int }\nmodule M : S { extern fn f(x: int) -> string }",
+        "return type does not match",
+    ),
+    (
+        "signature S { type Box<T> }\nmodule M : S { type Box<T, U> = { value: T } }",
+        "type `Box` generic arity",
+    ),
+    (
+        "signature S { type Value = int }\nmodule M : S { type Value = string }",
+        "manifest type `Value` does not match",
+    ),
+    (
+        "signature S { type Value = int }\nmodule M : S { type Value = Ready }",
+        "manifest type `Value` does not match",
+    ),
+    (
+        "module M : Missing { fn f() = 0 }",
+        "unknown signature `Missing`",
+    ),
+    (
+        "signature S { fn f() -> int }\nmodule M : S { let f = 0 }",
+        "wrong declaration kind",
+    ),
+    (
+        "signature Inner { fn f() -> int }\nsignature Outer { module Child : Inner }\nmodule M : Outer { module Child { fn f() = 0 } }",
+        "nested module `Child` does not match",
+    ),
+    (
+        "effect E { ping: fn() -> int }\nsignature S { fn f() -> int ![] }\nmodule M : S { fn f() -> int ![E] = perform E.ping() }",
+        "effect row does not match",
+    ),
+    (
+        "signature S { fn f() -> int ![|e] }\nmodule M : S { fn f() -> int ![] = 0 }",
+        "effect row does not match",
+    ),
 ];
 
 const MODULE_BOUNDARY_REJECTIONS: &[(&str, &str)] = &[
-    ("fn main(value) = value", "project entry function `main` cannot have parameters"),
-    ("module A { export extern fn shared(x: int) -> int }\nmodule B { export extern fn shared(x: int) -> int }\nfn main() = 0", "external symbol `shared` is declared by multiple modules"),
-    ("module M { export fn value() = 0 }\nlet held = M\nfn main() = 0", "is not a value"),
-    ("let session = input()\nfn read() = session\nfn main() = 0", "cannot be captured by a project declaration"),
-    ("let NotType = 0\nfn bad(value: NotType) = value\nfn main() = 0", "does not name a type"),
-    ("let NotEffect = 0\nfn bad() ![NotEffect] = 0\nfn main() = 0", "does not name an effect"),
+    (
+        "fn main(value) = value",
+        "project entry function `main` cannot have parameters",
+    ),
+    (
+        "module A { export extern fn shared(x: int) -> int }\nmodule B { export extern fn shared(x: int) -> int }\nfn main() = 0",
+        "external symbol `shared` is declared by multiple modules",
+    ),
+    (
+        "module M { export fn value() = 0 }\nlet held = M\nfn main() = 0",
+        "is not a value",
+    ),
+    (
+        "let session = input()\nfn read() = session\nfn main() = 0",
+        "cannot be captured by a project declaration",
+    ),
+    (
+        "let NotType = 0\nfn bad(value: NotType) = value\nfn main() = 0",
+        "does not name a type",
+    ),
+    (
+        "let NotEffect = 0\nfn bad() ![NotEffect] = 0\nfn main() = 0",
+        "does not name an effect",
+    ),
 ];
 
 #[test]
@@ -368,7 +465,7 @@ fn signature_compatible_controls_assemble_and_typecheck(
 ) -> Result<(), Vec<osprey_project::ProjectError>> {
     for body in SIGNATURE_ACCEPTED {
         let sources = [namespaced_main(&format!("{body}\nfn main() = 0"))];
-        let _ = checked_sources("main.osp", &sources, body)?;
+        drop(checked_sources("main.osp", &sources, body)?);
     }
     Ok(())
 }
@@ -396,7 +493,7 @@ fn imported_record_constructors_require_named_fields(
     }
     for call in ["Point(value: 7)", "Point<int>(value: 7)"] {
         let sources = imported_record_sources(call);
-        let _ = checked_sources("main.osp", &sources, call)?;
+        drop(checked_sources("main.osp", &sources, call)?);
     }
     Ok(())
 }

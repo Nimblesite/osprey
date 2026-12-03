@@ -74,7 +74,12 @@ fn module_record_updates_keep_the_original_and_apply_the_new_fields() {
 /// `later`, at `int -> string` and `string -> int`, so one shared
 /// instantiation cannot type-check.
 fn write_project(root: &Path, later: &str, early: &str, main: &str, entry: &str, ext: &str) {
-    write(&root.join("osprey.toml"), &format!("[project]\nname = \"order\"\nsource_roots = [\"src\"]\ndefault_namespace = \"demo\"\nentry = \"{entry}\"\n"));
+    write(
+        &root.join("osprey.toml"),
+        &format!(
+            "[project]\nname = \"order\"\nsource_roots = [\"src\"]\ndefault_namespace = \"demo\"\nentry = \"{entry}\"\n"
+        ),
+    );
     write(&root.join("src").join(format!("{LATER}.{ext}")), later);
     write(&root.join("src").join(format!("{EARLY}.{ext}")), early);
     write(&root.join("src").join(format!("main.{ext}")), main);
@@ -91,7 +96,7 @@ fn run_project(name: &str, expected: &str, project: impl FnOnce(&Path)) {
         .arg("--run")
         .output()
         .expect("run osprey");
-    let _ = std::fs::remove_dir_all(&root);
+    drop(std::fs::remove_dir_all(&root));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         expected,
@@ -275,9 +280,9 @@ fn a_generic_call_nested_in_its_own_argument_keeps_its_own_instantiation() {
         "yes no yes no yes no none yes no\n",
         |root| {
             write(
-            &root.join("osprey.toml"),
-            "[project]\nname = \"nested\"\nsource_roots = [\"src\"]\ndefault_namespace = \"demo\"\nentry = \"src/main.osp\"\n",
-        );
+                &root.join("osprey.toml"),
+                "[project]\nname = \"nested\"\nsource_roots = [\"src\"]\ndefault_namespace = \"demo\"\nentry = \"src/main.osp\"\n",
+            );
             write(&root.join("src").join("main.osp"), NESTED_SAME_GENERIC);
         },
     );

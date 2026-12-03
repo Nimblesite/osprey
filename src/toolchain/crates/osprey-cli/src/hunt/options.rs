@@ -3,8 +3,7 @@
 
 use std::path::PathBuf;
 
-pub(crate) const HUNT_USAGE: &str =
-    "usage: osprey hunt <file> [--max-time <seconds>] [--max-memory <mb>] \
+pub(crate) const HUNT_USAGE: &str = "usage: osprey hunt <file> [--max-time <seconds>] [--max-memory <mb>] \
 [--memory=gc|arc] [--input-bytes <n>] [--out <dir>] [--json] [--no-html] [--no-json] [--no-replay] [--quiet]";
 
 /// Largest symbolic byte stream the mock libc holds (`OSP_HUNT_STREAM_MAX`).
@@ -96,7 +95,7 @@ fn parse_one(
         extra => {
             return Err(format!(
                 "osprey hunt: unexpected argument {extra}\n{HUNT_USAGE}"
-            ))
+            ));
         }
     }
     Ok(())

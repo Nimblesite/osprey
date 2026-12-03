@@ -95,8 +95,12 @@ fn collection_addition_rejects_incompatible_elements_and_depths() {
         (Flavor::Python, "mixed = {\"a\": 1} + {\"b\": \"two\"}\n"),
     ] {
         let errors = typecheck(flavor, source);
-        assert!(errors.iter().any(|error| error.message.contains("cannot unify")),
-            "incompatible collection layouts must fail before codegen: {flavor:?} {source}: {errors:?}");
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("cannot unify")),
+            "incompatible collection layouts must fail before codegen: {flavor:?} {source}: {errors:?}"
+        );
     }
 }
 

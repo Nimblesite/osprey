@@ -88,7 +88,7 @@ fn elem_owner(elem: Option<LType>) -> String {
 }
 
 /// Dispatch a GPU builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],

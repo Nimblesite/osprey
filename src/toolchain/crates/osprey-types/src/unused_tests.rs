@@ -113,36 +113,56 @@ fn closure_capture_is_a_read_but_shadowing_lambda_parameter_is_not() {
 
 #[test]
 fn intentional_names_top_level_bindings_and_extern_contracts_are_silent() {
-    reports(Flavor::Default,
-        "extern fn native(input: int) -> int\nfn public(_unused, _) = { let _spare = 1\n2 }\nlet externallyVisible = 3\n", &[]);
-    reports(Flavor::Ml,
-        "keep _unused _ =\n    _spare = 1\n    2\nextern native (input : int) -> int\nexternallyVisible = 3\n", &[]);
+    reports(
+        Flavor::Default,
+        "extern fn native(input: int) -> int\nfn public(_unused, _) = { let _spare = 1\n2 }\nlet externallyVisible = 3\n",
+        &[],
+    );
+    reports(
+        Flavor::Ml,
+        "keep _unused _ =\n    _spare = 1\n    2\nextern native (input : int) -> int\nexternallyVisible = 3\n",
+        &[],
+    );
 }
 
 #[test]
 fn assignments_do_not_make_an_unread_variable_used() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "effect Set { put: fn(int) -> Unit }\nfn work() = { mut scratch = 1\nhandle Set {\n    put value => { scratch = value }\n}\nperform Set.put(2)\n3 }\nlet result = work()\n",
-        &[("unused-variable", "unused variable `scratch`")]);
-    reports(Flavor::Default,
-        "effect Set { put: fn(int) -> Unit }\nfn work() = { mut scratch = 1\nhandle Set {\n    put value => { scratch = value }\n}\nperform Set.put(2)\nscratch }\nlet result = work()\n", &[]);
+        &[("unused-variable", "unused variable `scratch`")],
+    );
+    reports(
+        Flavor::Default,
+        "effect Set { put: fn(int) -> Unit }\nfn work() = { mut scratch = 1\nhandle Set {\n    put value => { scratch = value }\n}\nperform Set.put(2)\nscratch }\nlet result = work()\n",
+        &[],
+    );
 }
 
 #[test]
 fn nested_pattern_bindings_have_independent_arm_scopes() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "type Pair = { left: int, right: int }\nfn first(pair: Pair) = match pair { { left, right } => left }\nlet result = first(Pair { left: 1, right: 2 })\n",
-        &[("unused-pattern-binding", "unused pattern binding `right`")]);
-    reports(Flavor::Default,
+        &[("unused-pattern-binding", "unused pattern binding `right`")],
+    );
+    reports(
+        Flavor::Default,
         "fn first(items: List<int>) = match items { [head, ...tail] => head\n[] => 0 }\nlet result = first([1, 2])\n",
-        &[("unused-pattern-binding", "unused pattern binding `tail`")]);
+        &[("unused-pattern-binding", "unused pattern binding `tail`")],
+    );
 }
 
 #[test]
 fn handlers_and_fibers_preserve_outer_captures() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => resume(first)\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
-        &[("unused-handler-parameter", "unused handler parameter `second` of `Pick.choose`")]);
+        &[(
+            "unused-handler-parameter",
+            "unused handler parameter `second` of `Pick.choose`",
+        )],
+    );
 }
 
 #[test]
@@ -170,15 +190,21 @@ fn invalid_programs_never_raise_speculative_unused_warnings() {
 
 #[test]
 fn signed_inline_constraints_retain_the_source_parameter_identity() {
-    reports(Flavor::Ml,
+    reports(
+        Flavor::Ml,
         "choose : int -> int -> int\nchoose (unused : int) (used : int) = used\nresult = choose 1 2\n",
-        &[("unused-parameter", "unused parameter `unused`")]);
-    reports(Flavor::Ml,
+        &[("unused-parameter", "unused parameter `unused`")],
+    );
+    reports(
+        Flavor::Ml,
         "choose : int -> int -> int\nchoose (used : int) (unused : int) = used\nresult = choose 1 2\n",
-        &[("unused-parameter", "unused parameter `unused`")]);
-    reports(Flavor::Ml,
+        &[("unused-parameter", "unused parameter `unused`")],
+    );
+    reports(
+        Flavor::Ml,
         "choose : (int, int) -> int\nchoose (unused : int, used : int) = used\nresult = choose (1, 2)\n",
-        &[("unused-parameter", "unused parameter `unused`")]);
+        &[("unused-parameter", "unused parameter `unused`")],
+    );
 }
 
 #[test]
@@ -219,16 +245,20 @@ fn a_written_self_copy_is_a_local_even_when_its_shape_matches_lowering() {
         "fn choose(value: int) = {\n let value: int = value\n 1\n}\nlet result = choose(2)\n",
         &[("unused-variable", "unused variable `value`")],
     );
-    reports(Flavor::Ml,
+    reports(
+        Flavor::Ml,
         "choose : int -> int\nchoose (value : int) =\n    value : int\n    value = value\n    1\nresult = choose 2\n",
-        &[("unused-variable", "unused variable `value`")]);
+        &[("unused-variable", "unused variable `value`")],
+    );
 }
 
 #[test]
 fn constructors_are_not_pattern_binders() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "type Choice = Empty | Full(int)\nfn choose(value: Choice) = match value {\n Empty => 0\n Full(unused) => 1\n}\nlet result = choose(Empty)\n",
-        &[("unused-pattern-binding", "unused pattern binding `unused`")]);
+        &[("unused-pattern-binding", "unused pattern binding `unused`")],
+    );
 }
 
 #[test]
@@ -245,9 +275,11 @@ fn repeated_pattern_names_are_resolved_in_their_own_arms() {
 
 #[test]
 fn callable_field_does_not_read_a_same_named_local_but_ufcs_does() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "fn choose() = {\n let run = fn(value) => value\n let box = { run: fn(value) => value }\n box.run(1)\n}\nlet result = choose()\n",
-        &[("unused-variable", "unused variable `run`")]);
+        &[("unused-variable", "unused variable `run`")],
+    );
     reports(
         Flavor::Default,
         "fn choose(run) = 1.run()\nlet result = choose(fn(value) => value)\n",
@@ -279,7 +311,11 @@ fn checked_method_reads_distinguish_fields_and_fallbacks() {
         let parsed = parse_program_with_flavor(source, Flavor::Default);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         let reads = crate::checked_method_reads(&parsed.program).expect("checked method reads");
-        assert_eq!(reads.values().any(|name| name == "run"), expected, "{source}");
+        assert_eq!(
+            reads.values().any(|name| name == "run"),
+            expected,
+            "{source}"
+        );
     }
 }
 
@@ -303,20 +339,29 @@ fn collection_values_named_arguments_and_interpolation_read_locals() {
     // The callback interpolates each collection's length: a list or map has no
     // printable rendering, so interpolating one is rejected, and the read this
     // asserts has to come from a legal program.
-    reports(Flavor::Default,
-        "fn choose(value) = {\n let values = [value]\n let lookup = { \"a\": value }\n let callback = fn(first, second) => \"${length(first)} ${length(second)}\"\n callback(second: lookup, first: values)\n}\nlet result = choose(2)\n", &[]);
+    reports(
+        Flavor::Default,
+        "fn choose(value) = {\n let values = [value]\n let lookup = { \"a\": value }\n let callback = fn(first, second) => \"${length(first)} ${length(second)}\"\n callback(second: lookup, first: values)\n}\nlet result = choose(2)\n",
+        &[],
+    );
 }
 
 #[test]
 fn recursive_calls_and_covariant_generic_records_preserve_reads() {
-    reports(Flavor::Default,
-        "type Box<out T> = { value: T }\nfn descend<T>(value: Box<T>, again) = match again {\n true => descend<T>(value, false)\n false => value.value\n}\nlet result = descend<int>(Box<int> { value: 2 }, true)\n", &[]);
+    reports(
+        Flavor::Default,
+        "type Box<out T> = { value: T }\nfn descend<T>(value: Box<T>, again) = match again {\n true => descend<T>(value, false)\n false => value.value\n}\nlet result = descend<int>(Box<int> { value: 2 }, true)\n",
+        &[],
+    );
 }
 
 #[test]
 fn record_update_reads_its_base_and_replacement() {
-    reports(Flavor::Default,
-        "type Box = { value: int }\nfn choose(value) = {\n let box = Box { value: 1 }\n let changed = box { value: value }\n changed.value\n}\nlet result = choose(2)\n", &[]);
+    reports(
+        Flavor::Default,
+        "type Box = { value: int }\nfn choose(value) = {\n let box = Box { value: 1 }\n let changed = box { value: value }\n changed.value\n}\nlet result = choose(2)\n",
+        &[],
+    );
 }
 
 #[test]
@@ -333,9 +378,11 @@ fn binders_are_source_ordered_before_their_initializer_lambdas() {
 
 #[test]
 fn module_exports_and_namespace_members_are_not_mislabelled_unused() {
-    reports(Flavor::Default,
+    reports(
+        Flavor::Default,
         "module Public {\n export fn choose(used, ignored) = used\n}\nnamespace other { fn identity(value) = value }\n",
-        &[("unused-parameter", "unused parameter `ignored`")]);
+        &[("unused-parameter", "unused parameter `ignored`")],
+    );
 }
 
 #[test]

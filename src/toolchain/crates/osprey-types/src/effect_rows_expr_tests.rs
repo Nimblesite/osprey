@@ -47,7 +47,9 @@ fn both_pipe_shapes_carry_the_callee_row_to_the_call_site() {
     // argument; a call on the right prepends it to the written arguments.
     assert_rejected_with(&format!("{WOKEN}let woken = 1 |> wake\n"), UNHANDLED_RING);
     assert_rejected_with(
-        &format!("{ALARM}fn wake(n, m) = wrapAdd(wrapAdd(n, m), perform Alarm.ring())\nlet woken = 1 |> wake(2)\n"),
+        &format!(
+            "{ALARM}fn wake(n, m) = wrapAdd(wrapAdd(n, m), perform Alarm.ring())\nlet woken = 1 |> wake(2)\n"
+        ),
         UNHANDLED_RING,
     );
 }
@@ -136,7 +138,9 @@ fn a_namespaced_declaration_is_indexed_and_checked_against_its_declared_row() {
     // row contract has to be resolved through the qualified name to be checked
     // at all.
     assert_rejected_with(
-        &format!("{BELLS}effect Clock {{ now: fn() -> int }}\nfn peal() -> int !Clock = perform Alarm.ring()\n"),
+        &format!(
+            "{BELLS}effect Clock {{ now: fn() -> int }}\nfn peal() -> int !Clock = perform Alarm.ring()\n"
+        ),
         &["outside its declared row", "Alarm.ring"],
     );
     assert_accepted(&format!(
@@ -161,7 +165,9 @@ fn a_channel_payload_keeps_the_provenance_of_what_was_sent() {
     // What comes back out of `recv` is what went in through `send`: a callable
     // sent down a channel and invoked on the far side is still a KNOWN callee.
     assert_rejected_with(
-        &format!("{ARMED}match Channel(1) {{\nSuccess {{ value: channel }} => {{\nsend(channel, ring)\nlet received = recv(channel)\nprint(toString(received()))\n}}\nError {{ message }} => print(message)\n}}\n"),
+        &format!(
+            "{ARMED}match Channel(1) {{\nSuccess {{ value: channel }} => {{\nsend(channel, ring)\nlet received = recv(channel)\nprint(toString(received()))\n}}\nError {{ message }} => print(message)\n}}\n"
+        ),
         &["Alarm.ring"],
     );
 }

@@ -199,7 +199,7 @@ fn execute_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> Vec<SuiteOutpu
     let completed = Mutex::new(Vec::with_capacity(files.len()));
     std::thread::scope(|scope| {
         for _ in 0..jobs {
-            let _ = scope.spawn(|| suite_worker(files, opts, &next, &completed));
+            drop(scope.spawn(|| suite_worker(files, opts, &next, &completed)));
         }
     });
     let mut outputs = match completed.into_inner() {
@@ -236,7 +236,7 @@ fn execute_suite(file: &Path, opts: &Opts, index: usize) -> SuiteOutput {
     // artifact from an interrupted earlier run is read back as if it were this
     // run's evidence ([TESTING-COVERAGE-DUMP]).
     if let Some(stale) = dump.as_deref() {
-        let _ = std::fs::remove_file(stale);
+        drop(std::fs::remove_file(stale));
     }
     let result = run_suite(file, opts, dump.as_deref());
     match result {
@@ -340,14 +340,14 @@ fn close_stdin(command: &mut Command) {
 fn replay_suite(file: &Path, output: &SuiteOutput, quiet: bool) -> bool {
     let mut stdout = std::io::stdout().lock();
     if !quiet {
-        let _ = writeln!(stdout, "# file: {}", file.display());
+        writeln!(stdout, "# file: {}", file.display()).unwrap_or_default();
     }
-    let _ = stdout.write_all(&output.stdout);
+    drop(stdout.write_all(&output.stdout));
     let mut stderr = std::io::stderr().lock();
-    let _ = stderr.write_all(&output.stderr);
+    drop(stderr.write_all(&output.stderr));
     let reported = skip_diagnostics(&output.stdout, &declared_test_names(file));
     for line in &reported {
-        let _ = writeln!(stderr, "{line}");
+        writeln!(stderr, "{line}").unwrap_or_default();
     }
     reported.iter().any(|line| line.starts_with(SKIP_ERROR))
 }

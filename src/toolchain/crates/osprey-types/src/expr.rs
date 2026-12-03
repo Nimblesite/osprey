@@ -59,7 +59,7 @@ impl Checker {
             let ty = self.infer_expr_raw(e, env);
             self.record_constant(e, &ty);
             if let Some(types) = &mut self.expression_types {
-                let _ = types.insert(std::ptr::from_ref(e).addr(), ty.clone());
+                drop(types.insert(std::ptr::from_ref(e).addr(), ty.clone()));
             }
             ty
         });
@@ -259,7 +259,7 @@ impl Checker {
     /// Record how the dotted call at `site` resolved, keyed by the expression's
     /// address — the one place the method-target table is written.
     fn record_method_target(&mut self, site: &Expr, target: crate::methods::Target) {
-        let _ = self.methods.insert(std::ptr::from_ref(site).addr(), target);
+        drop(self.methods.insert(std::ptr::from_ref(site).addr(), target));
     }
 
     pub(crate) fn infer_recv(&mut self, channel: &Expr, env: &TypeEnv) -> Type {
@@ -305,7 +305,7 @@ impl Checker {
         let mut map = BTreeMap::new();
         for fa in fields {
             let t = self.infer_expr(&fa.value, env);
-            let _ = map.insert(fa.name.clone(), t);
+            drop(map.insert(fa.name.clone(), t));
         }
         Type::Record {
             name: String::new(),

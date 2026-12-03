@@ -217,7 +217,7 @@ impl Exports {
         if !self.signatures.contains_key(&key) {
             self.order.push(key.clone());
         }
-        let _ = self.signatures.insert(
+        drop(self.signatures.insert(
             key.clone(),
             Import {
                 name: key,
@@ -225,7 +225,7 @@ impl Exports {
                 signature,
                 omitted,
             },
-        );
+        ));
     }
 }
 

@@ -39,10 +39,10 @@ impl Drain {
         let sink = Arc::clone(&held);
         let reader = std::thread::spawn(move || {
             let mut buffer = Vec::new();
-            if pipe.read_to_end(&mut buffer).is_ok() {
-                if let Ok(mut sink) = sink.lock() {
-                    *sink = buffer;
-                }
+            if pipe.read_to_end(&mut buffer).is_ok()
+                && let Ok(mut sink) = sink.lock()
+            {
+                *sink = buffer;
             }
         });
         Self { reader, held }
@@ -63,12 +63,12 @@ impl Drain {
     /// program that printed one, which reads as a leak that is not there.
     fn finish(self) -> Vec<u8> {
         let Self { reader, held } = self;
-        let _ = reader.join();
-        let carried = match held.lock() {
+        drop(reader.join());
+
+        match held.lock() {
             Ok(held) => held.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
-        };
-        carried
+        }
     }
 }
 

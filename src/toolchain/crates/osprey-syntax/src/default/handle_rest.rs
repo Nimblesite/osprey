@@ -19,13 +19,13 @@ pub(super) fn walk_errors(
     let mut cursor = root.walk();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
-        if node.kind() == kind {
-            if let Some(message) = reject(node) {
-                errors.push(SyntaxError {
-                    message: message.to_owned(),
-                    position: super::position_from_point(node.start_position()),
-                });
-            }
+        if node.kind() == kind
+            && let Some(message) = reject(node)
+        {
+            errors.push(SyntaxError {
+                message: message.to_owned(),
+                position: super::position_from_point(node.start_position()),
+            });
         }
         stack.extend(node.named_children(&mut cursor));
     }
@@ -51,7 +51,7 @@ fn block_item(handler: Node<'_>) -> Option<Node<'_>> {
         match parent.kind() {
             "expression" | "primary_expression" | "expression_statement" => node = parent,
             "statement" if parent.parent().is_some_and(|block| block.kind() == "block") => {
-                return Some(parent)
+                return Some(parent);
             }
             _ => return None,
         }

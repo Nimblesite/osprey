@@ -181,7 +181,9 @@ fn lowers_match_select_handler_perform() {
         Expr::Match { .. }
     ));
     // select expression (reuses arm lowering).
-    match let_value("let r = select { m = recv(a) => m  recv(a) => 1  send(a, 2) => 3  timeout(4) => 5  _ => 6 }\n") {
+    match let_value(
+        "let r = select { m = recv(a) => m  recv(a) => 1  send(a, 2) => 3  timeout(4) => 5  _ => 6 }\n",
+    ) {
         Expr::Select { operations, arms } => {
             assert!(matches!(
                 operations.as_slice(),

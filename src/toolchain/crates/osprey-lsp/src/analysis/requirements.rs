@@ -35,8 +35,11 @@ fn code_list(items: &[String]) -> String {
 pub(super) fn json(requirements: &EffectRequirements) -> String {
     format!(
         "{{\"operations\":{},\"runtimeBuiltins\":{},\"unresolvedCallbacks\":{},\"unresolvedInstances\":{},\"description\":{}}}",
-        array(&requirements.operations), array(&requirements.runtime_builtins),
-        requirements.unresolved_callbacks, requirements.unresolved_instances, json_str(&description(Some(requirements)).unwrap_or_default()),
+        array(&requirements.operations),
+        array(&requirements.runtime_builtins),
+        requirements.unresolved_callbacks,
+        requirements.unresolved_instances,
+        json_str(&description(Some(requirements)).unwrap_or_default()),
     )
 }
 

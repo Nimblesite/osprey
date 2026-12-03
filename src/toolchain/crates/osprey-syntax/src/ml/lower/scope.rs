@@ -41,7 +41,7 @@ pub(in crate::ml) fn in_scope<T>(names: HashSet<String>, lower: impl FnOnce() ->
     SCOPES.with(|s| s.borrow_mut().push(names));
     let lowered = lower();
     SCOPES.with(|s| {
-        let _ = s.borrow_mut().pop();
+        drop(s.borrow_mut().pop());
     });
     lowered
 }

@@ -162,7 +162,7 @@ impl Checker {
         parts.push(hop);
         let bad = self.undecided_part(ty, parts, visited);
         if bad.is_none() {
-            let _ = parts.pop();
+            drop(parts.pop());
         }
         bad
     }
@@ -196,7 +196,7 @@ impl Checker {
             parts.push(Part::Variant(variant.clone()));
             let bad = self.walk_row(&row, parts, visited);
             if bad.is_none() {
-                let _ = parts.pop();
+                drop(parts.pop());
             }
             bad
         })

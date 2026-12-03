@@ -144,9 +144,9 @@ fn lexical_bindings_survive_static_discharge() {
 
 /// Binder, argument-order and signal cases.
 const BINDER_CASES: &[(&str, &str, &str)] = &[
-        (
-            "binders",
-            r#"
+    (
+        "binders",
+        r#"
 static effect Shape { pick: fn() -> int }
 type Point = { x: int, y: int }
 type Tier = Epic { rank: int, bonus: int } | Starter
@@ -174,11 +174,11 @@ let report = {
 }
 print(report)
 "#,
-            "3:4:3:7:5\n",
-        ),
-        (
-            "result_binders",
-            r#"
+        "3:4:3:7:5\n",
+    ),
+    (
+        "result_binders",
+        r#"
 static effect Parse { outcome: fn() -> Result<int, string> }
 fn decode() = perform Parse.outcome()
 let score = {
@@ -192,16 +192,16 @@ let score = {
 }
 print("${score}")
 "#,
-            "7\n",
-        ),
-        (
-            "handle_identity",
-            "let first = [\"count\"]\nlet second = [\"cursor\"]\nprint(\"${structuralEquals(first, first)}:${structuralEquals(first, second)}:${!structuralEquals(first, second)}\")\n",
-            "true:false:true\n",
-        ),
-        (
-            "arguments",
-            r#"
+        "7\n",
+    ),
+    (
+        "handle_identity",
+        "let first = [\"count\"]\nlet second = [\"cursor\"]\nprint(\"${structuralEquals(first, first)}:${structuralEquals(first, second)}:${!structuralEquals(first, second)}\")\n",
+        "true:false:true\n",
+    ),
+    (
+        "arguments",
+        r#"
 static effect Pair { join: fn(int, int) -> string }
 fn mark(value) = {
     print("${value}")
@@ -216,11 +216,11 @@ let answer = {
 }
 print(answer)
 "#,
-            "1\n2\n1:2\n",
-        ),
-        (
-            "named_args",
-            r#"
+        "1\n2\n1:2\n",
+    ),
+    (
+        "named_args",
+        r#"
 static effect Read { get: fn() -> int }
 fn add(first, second) = satAdd(first, second)
 let value = {
@@ -231,16 +231,16 @@ let value = {
 }
 print("${value}")
 "#,
-            "5\n",
-        ),
-        (
-            "named_signals",
-            "static effect Signal { read: fn() -> int }\nfn count() = perform Signal.read()\nlet first = { handle static Signal { read => 42 }\nsignalSnapshot(work: count) }\nlet next = { handle static Signal { read => 43 }\nsignalRefresh(work: count, changed: signalDependencies(work: count), cached: first) }\nprint(\"${first.value}:${next.value}:${next.revision}\")\n",
-            "42:43:2\n",
-        ),
-        (
-            "signal_metadata",
-            r#"
+        "5\n",
+    ),
+    (
+        "named_signals",
+        "static effect Signal { read: fn() -> int }\nfn count() = perform Signal.read()\nlet first = { handle static Signal { read => 42 }\nsignalSnapshot(work: count) }\nlet next = { handle static Signal { read => 43 }\nsignalRefresh(work: count, changed: signalDependencies(work: count), cached: first) }\nprint(\"${first.value}:${next.value}:${next.revision}\")\n",
+        "42:43:2\n",
+    ),
+    (
+        "signal_metadata",
+        r#"
 static effect Signal<T> { read: fn() -> T }
 fn count() = satAdd(perform Signal<int>.read(), 1)
 fn title() = perform Signal<string>.read()
@@ -254,11 +254,11 @@ let forwarded = describe(count)
 let unknown = describe(picked(true))
 print("${join(first, ",")}|${join(second, ",")}|${join(selected, ",")}|${join(forwarded, ",")}|${join(unknown, ",")}")
 "#,
-            "Signal<int>.read|Signal<string>.read|Signal<int>.read,Signal<string>.read|Signal<int>.read|<unknown>\n",
-        ),
-        (
-            "signal_rebuild",
-            r#"
+        "Signal<int>.read|Signal<string>.read|Signal<int>.read,Signal<string>.read|Signal<int>.read|<unknown>\n",
+    ),
+    (
+        "signal_rebuild",
+        r#"
 static effect Signal<T> { read: fn() -> T }
 fn count() = perform Signal<int>.read()
 let first = {
@@ -275,8 +275,8 @@ let unchanged = {
 }
 print("${first.value}:${first.revision}|${changed.value}:${changed.revision}|${unchanged.value}:${unchanged.revision}")
 "#,
-            "42:1|43:2|43:2\n",
-        ),
+        "42:1|43:2|43:2\n",
+    ),
 ];
 
 #[test]
@@ -378,7 +378,10 @@ fn dependency_reports_follow_resolved_and_inferred_bindings() -> std::io::Result
 
 #[test]
 fn invalid_dependency_source_never_publishes_a_partial_report() -> std::io::Result<()> {
-    let output = reported_dependencies("invalid", "static effect Signal { read: fn() -> int }\nfn reading() = perform Signal.read()\nfn invalid() = missing()\n")?;
+    let output = reported_dependencies(
+        "invalid",
+        "static effect Signal { read: fn() -> int }\nfn reading() = perform Signal.read()\nfn invalid() = missing()\n",
+    )?;
     assert!(!output.status.success());
     assert!(output.stdout.is_empty(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("missing"));
@@ -466,9 +469,18 @@ fn signal_iterators_consumed_inside_the_handler_remain_valid() {
         "1:3\n",
     );
     for (extension, source) in [
-        ("py", "@static_effect\nclass Signal:\n    def read() -> int: ...\n@static_handler(Signal)\nclass ones:\n    def read():\n        return 1\ndef collect():\n    return signalSnapshot(lambda: toList(map(range(0, 2), lambda _i: perform(Signal.read()))))\ncached = ones(collect)\nprint(f\"{unwrap_or(listGet(cached.value, 0), 0)}:{unwrap_or(listGet(cached.value, 1), 0)}\")\n"),
-        ("osp", "static effect Signal { read: fn() -> int }\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => range(0, 2) |> map(fn(_i) => perform Signal.read()) |> toList()) }\nprint(\"${listGet(cached.value, 0) ?: 0}:${listGet(cached.value, 1) ?: 0}\")\n"),
-        ("ospml", "static effect Signal\n    read : Unit => int\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => range 0 2 |> map (\\_i => perform Signal.read ()) |> toList)\nprint \"${listGet cached.value 0 ?: 0}:${listGet cached.value 1 ?: 0}\"\n"),
+        (
+            "py",
+            "@static_effect\nclass Signal:\n    def read() -> int: ...\n@static_handler(Signal)\nclass ones:\n    def read():\n        return 1\ndef collect():\n    return signalSnapshot(lambda: toList(map(range(0, 2), lambda _i: perform(Signal.read()))))\ncached = ones(collect)\nprint(f\"{unwrap_or(listGet(cached.value, 0), 0)}:{unwrap_or(listGet(cached.value, 1), 0)}\")\n",
+        ),
+        (
+            "osp",
+            "static effect Signal { read: fn() -> int }\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => range(0, 2) |> map(fn(_i) => perform Signal.read()) |> toList()) }\nprint(\"${listGet(cached.value, 0) ?: 0}:${listGet(cached.value, 1) ?: 0}\")\n",
+        ),
+        (
+            "ospml",
+            "static effect Signal\n    read : Unit => int\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => range 0 2 |> map (\\_i => perform Signal.read ()) |> toList)\nprint \"${listGet cached.value 0 ?: 0}:${listGet cached.value 1 ?: 0}\"\n",
+        ),
     ] {
         assert_flavored_output("collected_signals", extension, source, "1:1\n");
     }

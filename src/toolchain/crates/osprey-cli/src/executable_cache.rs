@@ -164,7 +164,7 @@ pub(super) fn ensure_cached_executable(
         crate::native::NativeOptions::new(memory, kind),
     );
     if let Err(code) = build {
-        let _ = std::fs::remove_file(&staging);
+        drop(std::fs::remove_file(&staging));
         return Err(code);
     }
     publish_cached_artifact(&staging, cached)
@@ -179,7 +179,7 @@ pub(super) fn publish_cached_artifact(staging: &Path, cached: &Path) -> Result<(
     match std::fs::rename(staging, cached) {
         Ok(()) => Ok(()),
         Err(_) if is_nonempty_file(cached) => {
-            let _ = std::fs::remove_file(staging);
+            drop(std::fs::remove_file(staging));
             Ok(())
         }
         Err(error) => {
@@ -187,7 +187,7 @@ pub(super) fn publish_cached_artifact(staging: &Path, cached: &Path) -> Result<(
                 "error: cannot publish cached artifact {}: {error}",
                 cached.display()
             );
-            let _ = std::fs::remove_file(staging);
+            drop(std::fs::remove_file(staging));
             Err(ExitCode::FAILURE)
         }
     }

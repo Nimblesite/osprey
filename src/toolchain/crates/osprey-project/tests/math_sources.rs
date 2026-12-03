@@ -21,7 +21,7 @@ struct Project(PathBuf);
 impl Project {
     fn new(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("osprey-math-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        drop(fs::remove_dir_all(&root));
         let project = Self(root);
         let manifest = "[project]\nname = \"synth\"\nsource_roots = [\"src\"]\ndefault_namespace = \"synth\"\nentry = \"src/main.ospml\"\n";
         project.write("osprey.toml", manifest);
@@ -52,7 +52,7 @@ impl Project {
 
 impl Drop for Project {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        drop(fs::remove_dir_all(&self.0));
     }
 }
 
@@ -114,12 +114,12 @@ fn a_lean_source_builds_as_the_module_generated_from_it() {
 
     // Unchanged mathematics is never rewritten: a read-only module still builds.
     read_only(&stored, true);
-    let _ = project.assembled();
+    drop(project.assembled());
     read_only(&stored, false);
 
     // Changed mathematics regenerates, and an edit to the module is overwritten.
     fs::write(&stored, "edited by hand\n").expect("edit");
-    let _ = project.assembled();
+    drop(project.assembled());
     assert_eq!(
         fs::read_to_string(&stored).expect("stored module"),
         GENERATED
@@ -128,7 +128,7 @@ fn a_lean_source_builds_as_the_module_generated_from_it() {
         "src/Kernels.lean",
         &KERNELS.replace("6.283185307179586", "6.25"),
     );
-    let _ = project.assembled();
+    drop(project.assembled());
     let regenerated = fs::read_to_string(&stored).expect("stored module");
     assert_eq!(regenerated, GENERATED.replace("6.283185307179586", "6.25"));
 }

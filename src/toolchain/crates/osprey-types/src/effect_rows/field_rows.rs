@@ -45,12 +45,14 @@ impl<'a> FieldRows<'a> {
     }
 
     pub(super) fn register_parameters(&mut self, name: &str, parameters: &[TypeParam]) {
-        let _ = self.parameters.insert(
-            name.to_owned(),
-            parameters
-                .iter()
-                .map(|parameter| parameter.name.clone())
-                .collect(),
+        drop(
+            self.parameters.insert(
+                name.to_owned(),
+                parameters
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect(),
+            ),
         );
     }
 
@@ -337,10 +339,10 @@ impl Analyzer<'_> {
     /// The declaration a field projection belongs to, from the receiver's
     /// resolved type at the site.
     pub(super) fn field_owner(&self, receiver: &Expr) -> FieldOwner {
-        if let Expr::TypeConstructor { name, .. } = receiver {
-            if self.index.constructors.contains_key(name) {
-                return FieldOwner::Named(self.construction_owner(receiver, name));
-            }
+        if let Expr::TypeConstructor { name, .. } = receiver
+            && self.index.constructors.contains_key(name)
+        {
+            return FieldOwner::Named(self.construction_owner(receiver, name));
         }
         let types = self.instances.expression_types.borrow();
         self.owner_of_type(types.get(&super::expression_site(receiver)))
@@ -408,10 +410,10 @@ impl Analyzer<'_> {
                 field.name.clone(),
             );
             let mut violations = self.instances.field_row_violations.borrow_mut();
-            let _ = match violation {
+            drop(match violation {
                 Some(error) => violations.insert(key, error),
                 None => violations.remove(&key),
-            };
+            });
         }
     }
 

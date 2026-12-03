@@ -66,7 +66,7 @@ impl<'a> Index<'a> {
                 } => {
                     let _ = self.effects.insert(name.clone(), type_params.len());
                     let names = operations.iter().map(|op| op.name.clone()).collect();
-                    let _ = self.effect_operations.insert(name.clone(), names);
+                    drop(self.effect_operations.insert(name.clone(), names));
                 }
                 Stmt::Extern {
                     name, parameters, ..
@@ -117,7 +117,7 @@ impl<'a> Index<'a> {
                 .iter()
                 .map(|field| field.name.clone())
                 .collect();
-            let _ = self.constructors.insert(variant.name.clone(), fields);
+            drop(self.constructors.insert(variant.name.clone(), fields));
         }
     }
 
@@ -149,7 +149,7 @@ impl<'a> Index<'a> {
     }
 
     fn register_callable(&mut self, qualified: String, name: &str, callable: IndexedCallable) {
-        let _ = self.qualified.insert(qualified, callable.clone());
+        drop(self.qualified.insert(qualified, callable.clone()));
         self.bare.entry(name.to_owned()).or_default().push(callable);
     }
 }

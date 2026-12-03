@@ -15,7 +15,7 @@ pub(crate) fn instrument(module: &Path, runtime: &Path) -> Result<(), String> {
 }
 
 fn optimizer() -> Option<PathBuf> {
-    std::env::var_os("OSPREY_KLEE_LLVM")
+    crate::environment::var_os("OSPREY_KLEE_LLVM")
         .map(PathBuf::from)
         .into_iter()
         .chain(
@@ -42,7 +42,7 @@ fn transform(opt: &Path, plugin: &Path, module: &Path) -> Result<(), String> {
         .output()
         .map_err(|error| format!("cannot run GC root pass: {error}"))?;
     if !result.status.success() {
-        let _ = std::fs::remove_file(&output);
+        drop(std::fs::remove_file(&output));
         return Err(format!(
             "GC root instrumentation failed: {}",
             String::from_utf8_lossy(&result.stderr)

@@ -41,13 +41,13 @@ fn fmt_stdout_check_and_rewrite_modes() {
 fn fmt_recurses_directories_and_formats_stdin() {
     let dir = temp_dir("fmt_tree");
     let nested = dir.join("nested");
-    let _ = std::fs::create_dir_all(&nested);
+    drop(std::fs::create_dir_all(&nested));
     let osp = dir.join("a.osp");
     let ml = nested.join("b.ospml");
     let ignored = nested.join("ignored.txt");
-    let _ = std::fs::write(&osp, "fn main() = {\nprint(1)\n}\n");
-    let _ = std::fs::write(&ml, "print 2\n");
-    let _ = std::fs::write(&ignored, "not osprey\n");
+    drop(std::fs::write(&osp, "fn main() = {\nprint(1)\n}\n"));
+    drop(std::fs::write(&ml, "print 2\n"));
+    drop(std::fs::write(&ignored, "not osprey\n"));
 
     let dir_arg = dir.to_string_lossy().into_owned();
     let shown = run_args(&["fmt", "--stdout", &dir_arg]);

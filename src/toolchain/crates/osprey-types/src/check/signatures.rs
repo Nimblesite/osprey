@@ -64,9 +64,10 @@ impl Checker {
         env: &mut TypeEnv,
     ) {
         self.record_fn_params(name, parameters);
-        let _ = self
-            .fn_sigs
-            .insert(name.to_string(), (params.clone(), ret.clone()));
+        drop(
+            self.fn_sigs
+                .insert(name.to_string(), (params.clone(), ret.clone())),
+        );
         env.insert(name, Scheme::mono(Type::fun(params, ret)));
     }
 
@@ -74,12 +75,14 @@ impl Checker {
     /// reordering at call sites). Generic over the two parameter node types,
     /// which both carry a `name`.
     pub(super) fn record_fn_params<P: ParamName>(&mut self, name: &str, parameters: &[P]) {
-        let _ = self.fn_params.insert(
-            name.to_string(),
-            parameters
-                .iter()
-                .map(|p| p.param_name().to_string())
-                .collect(),
+        drop(
+            self.fn_params.insert(
+                name.to_string(),
+                parameters
+                    .iter()
+                    .map(|p| p.param_name().to_string())
+                    .collect(),
+            ),
         );
     }
 
@@ -131,7 +134,7 @@ impl Checker {
             .iter()
             .filter_map(|p| typarams.get(&p.name).cloned())
             .collect();
-        let _ = self.fn_typarams.insert(name.to_string(), typarams);
+        drop(self.fn_typarams.insert(name.to_string(), typarams));
         let fun_ty = Type::fun(params.clone(), ret.clone());
         self.publish_signature(name, parameters, params, ret, env);
         // A declared binder closes the signature, so the scheme is quantified

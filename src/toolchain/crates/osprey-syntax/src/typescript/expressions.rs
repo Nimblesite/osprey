@@ -217,13 +217,13 @@ impl Lowerer<'_> {
         }
         let arguments = self.arguments(&call.arguments)?;
         let type_args = self.type_arguments(call.type_arguments.as_deref())?;
-        if let Expression::StaticMemberExpression(member) = &call.callee {
-            if type_args.is_empty() {
-                if let Some(list) = self.array_method(member, call.span, &arguments)? {
-                    return Ok(list);
-                }
-                return self.method(member, arguments);
+        if let Expression::StaticMemberExpression(member) = &call.callee
+            && type_args.is_empty()
+        {
+            if let Some(list) = self.array_method(member, call.span, &arguments)? {
+                return Ok(list);
             }
+            return self.method(member, arguments);
         }
         let function = self.callee(&call.callee)?;
         Ok(Expr::Call {
@@ -265,10 +265,10 @@ impl Lowerer<'_> {
 
     /// A called name: a package default import names its entry function.
     fn callee(&mut self, callee: &Expression<'_>) -> Result<Expr> {
-        if let Expression::Identifier(identifier) = callee {
-            if let Some(entry) = self.package(identifier.name.as_str()) {
-                return Ok(Expr::Identifier(entry.to_owned()));
-            }
+        if let Expression::Identifier(identifier) = callee
+            && let Some(entry) = self.package(identifier.name.as_str())
+        {
+            return Ok(Expr::Identifier(entry.to_owned()));
         }
         self.expr(callee)
     }
@@ -301,10 +301,10 @@ impl Lowerer<'_> {
         if let Some(binder) = self.narrowed_field(&member.object, field) {
             return Ok(Expr::Identifier(binder));
         }
-        if let Expression::Identifier(object) = &member.object {
-            if self.package(object.name.as_str()).is_some() {
-                return Ok(Expr::Identifier(field.to_owned()));
-            }
+        if let Expression::Identifier(object) = &member.object
+            && self.package(object.name.as_str()).is_some()
+        {
+            return Ok(Expr::Identifier(field.to_owned()));
         }
         Ok(match self.expr(&member.object)? {
             // TypeScript counts a string's UTF-16 code units, and Osprey has no

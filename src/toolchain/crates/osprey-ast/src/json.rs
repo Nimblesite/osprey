@@ -21,7 +21,7 @@ pub fn content(raw: &str, style: Escaping) -> String {
             if let Some(escaped) = escape(ch, style) {
                 out.push_str(escaped);
             } else if ch < ' ' {
-                let _ = write!(out, "\\u{:04x}", u32::from(ch));
+                write!(out, "\\u{:04x}", u32::from(ch)).unwrap_or_default();
             } else {
                 out.push(ch);
             }

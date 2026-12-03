@@ -25,7 +25,7 @@ fn testing_builtins_typecheck_and_reject_bad_arity() {
     bad_with("expectAll([true, 1])\n", "type mismatch");
     ok("checkAll(\"batch\", [true])\n");
     // A non-string test name must not typecheck.
-    let _ = bad("test(42, fn() => expect(1, 1))\n");
+    drop(bad("test(42, fn() => expect(1, 1))\n"));
 }
 
 #[test]
@@ -93,10 +93,12 @@ fn string_conversion_builtins_reject_runtime_handles() {
 
 #[test]
 fn runtime_callbacks_use_their_exact_function_types() {
-    ok("fn event(pid: int, kind: int, data: string) -> Unit = print(data)\n\
+    ok(
+        "fn event(pid: int, kind: int, data: string) -> Unit = print(data)\n\
         let process = spawnProcess(\"echo ok\", event)\n\
         fn request(method: string, path: string, headers: string, body: string) -> HttpResponse = HttpResponse { status: 200, headers: headers, contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: body }\n\
-        let listening = httpListen(1, request)\n");
+        let listening = httpListen(1, request)\n",
+    );
     bad_with(
         "fn wrong(pid: int) -> Unit = print(pid)\n\
          let process = spawnProcess(\"echo no\", wrong)\n",

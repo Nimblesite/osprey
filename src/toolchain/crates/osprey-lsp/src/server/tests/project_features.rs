@@ -74,8 +74,8 @@ fn fixture_with_main(extension: &str, main: &str) -> Result<(ProjectFixture, Str
 /// A harness with `main` open at `uri` and `text` open at `sibling`.
 async fn start_with_sibling(uri: &str, main: &str, sibling: &str, text: &str) -> Harness {
     let mut h = Harness::start_with_progress().await;
-    let _ = h.open_at(uri, main).await;
-    let _ = h.open_at(sibling, text).await;
+    drop(h.open_at(uri, main).await);
+    drop(h.open_at(sibling, text).await);
     h
 }
 
@@ -210,9 +210,10 @@ async fn watched_sources_and_manifest_refresh_the_live_project() -> Fallible {
         let sibling = fixture.write("helper", helper)?;
         assert_watched(&mut h, &uri, &sibling, 1, false).await;
         let parses = h.engine.project_cache.parses();
-        let _ = h
-            .request(916, "textDocument/completion", position_params(&uri, 0, 0))
-            .await;
+        drop(
+            h.request(916, "textDocument/completion", position_params(&uri, 0, 0))
+                .await,
+        );
         assert_eq!(h.engine.project_cache.parses(), parses);
         exclude_helper(&fixture, &mut h, &uri, extension).await?;
         h.shutdown_and_exit().await;
@@ -277,7 +278,7 @@ async fn unsaved_repair_overrides_invalid_disk_and_actions_reuse_the_analysis() 
     let (fixture, uri) = fixture_with_main("ospml", main)?;
     let sibling = fixture.write("helper", "suffix text = (\n")?;
     let mut h = start_with_sibling(&uri, main, &sibling, "suffix text = text + \"!\"\n").await;
-    let _ = settled(&mut h, 990).await;
+    drop(settled(&mut h, 990).await);
     let before = h.engine.project_cache.analyses();
     let actions = h.request(931, "textDocument/codeAction", json!({"textDocument":{"uri":uri},"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":20}},"context":{"only":["quickfix"]}})).await;
     let repaired = array_result(&actions, "repaired project actions").len();
@@ -293,7 +294,7 @@ async fn watched_invalid_project_inputs_report_their_source() -> Fallible {
     let ready = "fn main() = print(\"ready\")\n";
     let (fixture, uri) = fixture_with_main("osp", ready)?;
     let mut h = Harness::start_with_progress().await;
-    let _ = h.open_at(&uri, ready).await;
+    drop(h.open_at(&uri, ready).await);
     let helper = fixture.write("helper", "fn helper(\n")?;
     assert_watch_mentions(&mut h, &helper, 2, &["project-error", "helper.osp"]).await;
     let manifest = fixture.root.join("osprey.toml");
@@ -320,9 +321,10 @@ async fn manifest_flavor_controls_diagnostics_and_features_together() -> Fallibl
         .request(939, "textDocument/formatting", text_doc(&uri))
         .await;
     assert_eq!(formatted.result, Some(json!([])), "{formatted:?}");
-    let _ = h
-        .open_at(&sibling, "fresh : string -> string\nfresh x = x + \"!\"\n")
-        .await;
+    drop(
+        h.open_at(&sibling, "fresh : string -> string\nfresh x = x + \"!\"\n")
+            .await,
+    );
     let actions = h
         .request(
             940,
@@ -342,8 +344,8 @@ async fn manifest_flavor_controls_diagnostics_and_features_together() -> Fallibl
 #[tokio::test]
 async fn files_outside_source_roots_keep_standalone_flavor_and_symbols() -> Fallible {
     let (fixture, _) = fixture_with_main("osp", "main () = print \"project\"\n")?;
-    let _ = fixture.write("helper", "projectOnly x = x\n")?;
-    let _ = set_flavor(&fixture, "ml")?;
+    drop(fixture.write("helper", "projectOnly x = x\n")?);
+    drop(set_flavor(&fixture, "ml")?);
     let uri = path_uri(&fixture.root.join("scratch.osp"))?;
     let mut h = Harness::start_with_progress().await;
     let opened = h.open_at(&uri, "fn main() = print(\"standalone\")\n").await;
@@ -363,12 +365,15 @@ async fn nested_project_edits_refresh_every_project_that_includes_the_source() -
     let (fixture, uri) = fixture_with_main("osp", main)?;
     let nested = fixture.root.join("src/nested");
     std::fs::create_dir_all(nested.join("src"))?;
-    std::fs::write(nested.join("osprey.toml"), "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n")?;
+    std::fs::write(
+        nested.join("osprey.toml"),
+        "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n",
+    )?;
     let helper = nested.join("src/helper.osp");
     std::fs::write(&helper, "fn saved(x) = x\n")?;
     let sibling = path_uri(&helper)?;
     let mut h = start_with_type_error(&uri, main).await;
-    let _ = h.open_at(&sibling, "fn fresh(x) = x + \"!\"\n").await;
+    drop(h.open_at(&sibling, "fn fresh(x) = x + \"!\"\n").await);
     let reports = settled(&mut h, 990).await;
     let drift = json!([{
         "code": "namespace-folder-drift", "severity": 2, "source": "osprey",
@@ -400,7 +405,7 @@ async fn analysis_scope_setting_turns_project_inference_off_and_on() -> Fallible
     let logo = "namespace painting\n\nmodule Logo\n    segment row = match row\n        [x, y, ..._rest] => ui::LineTo(toX = x, toY = y)\n        _ => ui::Close\n\n    export steps () = mapList [[1.0, 2.0]] segment\n";
     let uri = fixture.write("logo", logo)?;
     let mut h = Harness::start_with_progress().await;
-    let _ = h.open_at(&uri, logo).await;
+    drop(h.open_at(&uri, logo).await);
     let binder = crate::test_support::col_of(logo, 4, "x, y");
     let function = crate::test_support::col_of(logo, 3, "segment");
     for (id, scope, binder_type, signature) in [
@@ -453,7 +458,7 @@ async fn a_consumer_completes_dependency_fields_and_patterns() -> Fallible {
     let saved = "let origin = geo::Point { x: 4, label: \"here\" }\nlet axis = origin.x\nfn tone(s) = match s {\n    _ => axis\n}\n";
     let uri = app.write("main", saved)?;
     let mut h = Harness::start_with_progress().await;
-    let _ = h.open_at(&uri, saved).await;
+    drop(h.open_at(&uri, saved).await);
     let patterns = h
         .request(32, "textDocument/completion", position_params(&uri, 3, 4))
         .await;

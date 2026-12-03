@@ -97,8 +97,14 @@ recursive n = match n == 0
 #[test]
 fn published_effect_instances_never_expose_private_inference_names() -> Result<(), String> {
     for (source, flavor) in [
-        ("effect Read<T> { get: fn() -> T }\ntype t123 = Tag\nfn generic() = perform Read.get()\nfn nominal() = perform Read<t123>.get()\n", osprey_syntax::Flavor::Default),
-        ("effect Read T\n    get : Unit => T\ntype t123 = Tag\ngeneric () = perform Read.get ()\nnominal () = perform Read<t123>.get ()\n", osprey_syntax::Flavor::Ml),
+        (
+            "effect Read<T> { get: fn() -> T }\ntype t123 = Tag\nfn generic() = perform Read.get()\nfn nominal() = perform Read<t123>.get()\n",
+            osprey_syntax::Flavor::Default,
+        ),
+        (
+            "effect Read T\n    get : Unit => T\ntype t123 = Tag\ngeneric () = perform Read.get ()\nnominal () = perform Read<t123>.get ()\n",
+            osprey_syntax::Flavor::Ml,
+        ),
     ] {
         let types = inferred_types(source, flavor);
         for (name, expected) in [("generic", "Read<_>.get"), ("nominal", "Read<t123>.get")] {
@@ -132,7 +138,9 @@ fn program(source: &str) -> osprey_ast::Program {
 
 #[test]
 fn every_export_requires_its_own_handlers() {
-    let p = program("effect Alarm { ring: fn() -> int }\nfn ring() = perform Alarm.ring()\nfn relay() = ring()\nfn safe() = {\n    handle Alarm {\n        ring => 7\n    }\n    relay()\n}\n");
+    let p = program(
+        "effect Alarm { ring: fn() -> int }\nfn ring() = perform Alarm.ring()\nfn relay() = ring()\nfn safe() = {\n    handle Alarm {\n        ring => 7\n    }\n    relay()\n}\n",
+    );
     assert_eq!(
         check_program_exports(&p, &["safe"]),
         Vec::<crate::error::TypeError>::new()
@@ -183,13 +191,25 @@ fn exported_callbacks_with_unresolved_effects_are_rejected() {
 #[test]
 fn reactive_snapshots_preserve_escaped_callback_effects() {
     for (flavor, source) in [
-        (osprey_syntax::Flavor::Default, "effect Audit { write: fn() -> int }\nlet cached = signalSnapshot(|| => || => perform Audit.write())\nprint(cached.value())\n"),
-        (osprey_syntax::Flavor::Ml, "effect Audit\n    write : Unit => int\ncached = signalSnapshot (\\() => \\() => perform Audit.write ())\nprint (cached.value ())\n"),
+        (
+            osprey_syntax::Flavor::Default,
+            "effect Audit { write: fn() -> int }\nlet cached = signalSnapshot(|| => || => perform Audit.write())\nprint(cached.value())\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "effect Audit\n    write : Unit => int\ncached = signalSnapshot (\\() => \\() => perform Audit.write ())\nprint (cached.value ())\n",
+        ),
     ] {
         let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
         assert!(parsed.errors.is_empty(), "{flavor:?}: {:?}", parsed.errors);
         let errors = check_program(&parsed.program);
-        assert!(errors.iter().any(|error| error.message.contains("Audit.write") && error.message.contains("unhandled")), "{flavor:?}: {errors:?}");
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("Audit.write")
+                    && error.message.contains("unhandled")),
+            "{flavor:?}: {errors:?}"
+        );
     }
 }
 
@@ -199,9 +219,11 @@ fn dependency_analysis_rejects_invalid_staging_before_reporting() {
     let parsed = osprey_syntax::parse_program_with_flavor(source, osprey_syntax::Flavor::Default);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let report = crate::signal_dependencies(&parsed.program);
-    assert!(report.is_err_and(|errors| errors
-        .iter()
-        .any(|error| error.message.contains("Signal") && error.message.contains("static"))));
+    assert!(report.is_err_and(|errors| {
+        errors
+            .iter()
+            .any(|error| error.message.contains("Signal") && error.message.contains("static"))
+    }));
 }
 
 #[test]
@@ -221,8 +243,14 @@ fn unresolved_generic_signal_metadata_keeps_an_unknown_remainder() {
 #[test]
 fn static_snapshot_callables_never_capture_the_construction_handler_silently() {
     for (flavor, source) in [
-        (osprey_syntax::Flavor::Default, "static effect Signal { read: fn() -> int }\nfn count() = perform Signal.read()\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => || => count()) }\nlet answer = { handle static Signal { read => 2 }\ncached.value() }\nprint(answer)\n"),
-        (osprey_syntax::Flavor::Ml, "static effect Signal\n    read : Unit => int\ncount () = perform Signal.read ()\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => \\() => count ())\nanswer =\n    handle static Signal\n        read => 2\n    cached.value ()\nprint answer\n"),
+        (
+            osprey_syntax::Flavor::Default,
+            "static effect Signal { read: fn() -> int }\nfn count() = perform Signal.read()\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => || => count()) }\nlet answer = { handle static Signal { read => 2 }\ncached.value() }\nprint(answer)\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "static effect Signal\n    read : Unit => int\ncount () = perform Signal.read ()\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => \\() => count ())\nanswer =\n    handle static Signal\n        read => 2\n    cached.value ()\nprint answer\n",
+        ),
     ] {
         assert_snapshot_rejected(flavor, source);
     }
@@ -231,11 +259,26 @@ fn static_snapshot_callables_never_capture_the_construction_handler_silently() {
 #[test]
 fn static_snapshot_iterators_never_capture_the_construction_handler_silently() {
     for (flavor, source) in [
-        (osprey_syntax::Flavor::Default, "static effect Signal { read: fn() -> int }\nfn answers(work) = { handle static Signal { read => 1 }\nwork() }\nlet deferred = answers(|| => map(range(0, 2), fn(_i) => perform Signal.read()))\nprint(length(toList(deferred)))\n"),
-        (osprey_syntax::Flavor::Ml, "static effect Signal\n    read : Unit => int\nanswers work =\n    handle static Signal\n        read => 1\n    work ()\ndeferred = answers (\\() => range 0 2 |> map (\\_i => perform Signal.read ()))\nprint (length (toList deferred))\n"),
-        (osprey_syntax::Flavor::Python, "@static_effect\nclass Signal:\n    def read() -> int: ...\n@static_handler(Signal)\nclass answers:\n    def read():\n        return 1\ndef deferred():\n    return map(range(0, 2), lambda _i: perform(Signal.read()))\nvalues = answers(deferred)\nprint(len(toList(values)))\n"),
-        (osprey_syntax::Flavor::Default, "static effect Signal { read: fn() -> int }\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => range(0, 2) |> map(fn(_i) => perform Signal.read())) }\nlet values = { handle static Signal { read => 2 }\ncached.value |> toList() }\nprint(length(values))\n"),
-        (osprey_syntax::Flavor::Ml, "static effect Signal\n    read : Unit => int\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => range 0 2 |> map (\\_i => perform Signal.read ()))\nvalues =\n    handle static Signal\n        read => 2\n    cached.value |> toList\nprint (length values)\n"),
+        (
+            osprey_syntax::Flavor::Default,
+            "static effect Signal { read: fn() -> int }\nfn answers(work) = { handle static Signal { read => 1 }\nwork() }\nlet deferred = answers(|| => map(range(0, 2), fn(_i) => perform Signal.read()))\nprint(length(toList(deferred)))\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "static effect Signal\n    read : Unit => int\nanswers work =\n    handle static Signal\n        read => 1\n    work ()\ndeferred = answers (\\() => range 0 2 |> map (\\_i => perform Signal.read ()))\nprint (length (toList deferred))\n",
+        ),
+        (
+            osprey_syntax::Flavor::Python,
+            "@static_effect\nclass Signal:\n    def read() -> int: ...\n@static_handler(Signal)\nclass answers:\n    def read():\n        return 1\ndef deferred():\n    return map(range(0, 2), lambda _i: perform(Signal.read()))\nvalues = answers(deferred)\nprint(len(toList(values)))\n",
+        ),
+        (
+            osprey_syntax::Flavor::Default,
+            "static effect Signal { read: fn() -> int }\nlet cached = { handle static Signal { read => 1 }\nsignalSnapshot(|| => range(0, 2) |> map(fn(_i) => perform Signal.read())) }\nlet values = { handle static Signal { read => 2 }\ncached.value |> toList() }\nprint(length(values))\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "static effect Signal\n    read : Unit => int\ncached =\n    handle static Signal\n        read => 1\n    signalSnapshot (\\() => range 0 2 |> map (\\_i => perform Signal.read ()))\nvalues =\n    handle static Signal\n        read => 2\n    cached.value |> toList\nprint (length values)\n",
+        ),
     ] {
         assert_snapshot_rejected(flavor, source);
     }

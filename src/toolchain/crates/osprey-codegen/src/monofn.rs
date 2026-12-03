@@ -204,7 +204,7 @@ fn emit_at(
             Some(ret.3.clone()),
         ),
     };
-    let _ = cg.monofns.insert(key, target.clone());
+    drop(cg.monofns.insert(key, target.clone()));
     let saved = cg.enter_nested_fn();
     let position = cg.fn_defs.get(name).and_then(|(_, _, position)| *position);
     // The body is its own caller: a call written inside it, the self-call
@@ -236,7 +236,7 @@ fn emit_at(
     // leaves the host's emission state clobbered ([`crate::gpu_kernel`] does
     // the same).
     cg.exit_nested_fn(saved, &spelling, &target.symbol, &plist);
-    let _ = emitted?;
+    drop(emitted?);
     Ok(target)
 }
 
@@ -399,7 +399,9 @@ mod tests {
     #[test]
     fn expansion_budget_preserves_stateful_handle_parameter_metadata() {
         let helpers = crate::genfn::tests::fanout_helpers();
-        let source = format!("fn leaf(x) = x\n{helpers}fn greet() = \"done\"\nfn waitIt(f) = await(f)\nfn takeIt(ch) = recv(ch)\nlet warm = l8(\"z\")\nmatch Channel(1) {{\n  Success {{ value: ch }} => {{\n    send(ch, \"message\")\n    print(\"${{warm}}${{waitIt(spawn greet())}}${{takeIt(ch)}}\")\n  }}\n  Error {{ message }} => print(message)\n}}\n");
+        let source = format!(
+            "fn leaf(x) = x\n{helpers}fn greet() = \"done\"\nfn waitIt(f) = await(f)\nfn takeIt(ch) = recv(ch)\nlet warm = l8(\"z\")\nmatch Channel(1) {{\n  Success {{ value: ch }} => {{\n    send(ch, \"message\")\n    print(\"${{warm}}${{waitIt(spawn greet())}}${{takeIt(ch)}}\")\n  }}\n  Error {{ message }} => print(message)\n}}\n"
+        );
         let parsed = osprey_syntax::parse_program_for_path("fiber-fanout.osp", &source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         let ir = crate::compile_program(&parsed.program)

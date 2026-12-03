@@ -19,11 +19,19 @@ pub(super) fn document(page: &Page, site: &Site, body: &str) -> String {
 </body>\n</html>\n",
         head = head(page, site, &root),
         sidebar = navigation::sidebar(site, &page.slug, &root),
-        heading = if page.slug == "index" { String::new() } else { heading(page, body) },
+        heading = if page.slug == "index" {
+            String::new()
+        } else {
+            heading(page, body)
+        },
         summary = summary(page),
         crumb = crumb(page, site, &root),
         script = scripts(&site.grammar, &root),
-        class = if page.slug == "index" { "overview" } else { "reference" },
+        class = if page.slug == "index" {
+            "overview"
+        } else {
+            "reference"
+        },
     )
 }
 

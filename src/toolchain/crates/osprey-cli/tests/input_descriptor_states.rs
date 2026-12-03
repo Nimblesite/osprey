@@ -182,7 +182,7 @@ impl Running {
     /// the exit already closed the write end.
     fn settled_output(&mut self) -> String {
         if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
+            drop(reader.join());
         }
         self.output()
     }
@@ -246,8 +246,8 @@ impl Drop for Running {
     /// A parked child outlives its test by design; nothing may outlive the suite.
     fn drop(&mut self) {
         self.stdin = None;
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        drop(self.child.kill());
+        drop(self.child.wait());
     }
 }
 

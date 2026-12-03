@@ -102,17 +102,18 @@ impl Lowerer<'_> {
             .child_by_field_name("tail")
             .map(|node| self.text(node));
         let refs = self.descendants_of_kind(effects, "effect_ref");
-        if tail.is_none() && !self.text(effects).contains('[') {
-            if let [effect] = refs.as_slice() {
-                let name = self.field_text(*effect, "name");
-                if name.chars().next().is_some_and(char::is_lowercase)
-                    && !name.contains("::")
-                    && self
-                        .first_child_of_kind(*effect, "type_arguments")
-                        .is_none()
-                {
-                    return (Vec::new(), Some(name));
-                }
+        if tail.is_none()
+            && !self.text(effects).contains('[')
+            && let [effect] = refs.as_slice()
+        {
+            let name = self.field_text(*effect, "name");
+            if name.chars().next().is_some_and(char::is_lowercase)
+                && !name.contains("::")
+                && self
+                    .first_child_of_kind(*effect, "type_arguments")
+                    .is_none()
+            {
+                return (Vec::new(), Some(name));
             }
         }
         (self.lower_effect_refs(&refs), tail)

@@ -384,14 +384,13 @@ fn wasm_builtin(name: &str) -> Option<&'static str> {
 impl AstVisitor for Capabilities<'_> {
     fn statement(&mut self, statement: &Stmt) {
         self.position = stmt_meta::statement_position(statement);
-        if let Stmt::Extern { name, .. } = statement {
-            if self.target == "wasm32"
-                && !WEB_IMPORTS.contains(&name.as_str())
-                && !WASI_LIBC_IMPORTS.contains(&name.as_str())
-                && !crate::wasm::HOST_IMPORTS.contains(&name.as_str())
-            {
-                self.reject(&format!("foreign C import `{name}`"));
-            }
+        if let Stmt::Extern { name, .. } = statement
+            && self.target == "wasm32"
+            && !WEB_IMPORTS.contains(&name.as_str())
+            && !WASI_LIBC_IMPORTS.contains(&name.as_str())
+            && !crate::wasm::HOST_IMPORTS.contains(&name.as_str())
+        {
+            self.reject(&format!("foreign C import `{name}`"));
         }
     }
 

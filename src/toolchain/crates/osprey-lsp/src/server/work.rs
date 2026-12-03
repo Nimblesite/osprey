@@ -107,11 +107,12 @@ impl Queue {
 
     async fn refuse(&self, id: RequestId) -> Result<(), ServerError> {
         let busy = JsonRpcError::new(SERVER_CANCELLED, "server busy; retry the request");
-        let _ = self
-            .context
-            .writer
-            .write_message(&Message::response_error(id, busy))
-            .await;
+        drop(
+            self.context
+                .writer
+                .write_message(&Message::response_error(id, busy))
+                .await,
+        );
         Ok(())
     }
 
@@ -156,7 +157,7 @@ impl Queue {
             return self.submit_request(id, method, params).await;
         }
         let reply = request(&self.context.dispatcher, &id, &method, params).await;
-        let _ = self.context.writer.write_message(&reply).await;
+        drop(self.context.writer.write_message(&reply).await);
         Ok(())
     }
 
@@ -239,10 +240,10 @@ impl Context {
                 // Analysing `doc` loads its projects, so siblings are known now.
                 super::scope::queue_siblings(&self.engine, &doc);
             }
-            if super::scope::lock(&self.engine).swept(&uri) {
-                if let Some(batch) = batch {
-                    self.bus.publish(batch).await;
-                }
+            if super::scope::lock(&self.engine).swept(&uri)
+                && let Some(batch) = batch
+            {
+                self.bus.publish(batch).await;
             }
             self.sweep.lock().await.show(&self).await;
         }
@@ -260,7 +261,7 @@ impl Context {
                 request(&self.dispatcher, &id, &work.method, work.params).await
             };
             if !self.stopped.is_cancelled() {
-                let _ = self.writer.write_message(&reply).await;
+                drop(self.writer.write_message(&reply).await);
             }
         } else {
             notify(

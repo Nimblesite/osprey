@@ -280,12 +280,12 @@ pub(super) fn result_join_inner(phi_in: &[(Value, String)]) -> Result<Option<LTy
     let target = concrete
         .next()
         .or_else(|| phi_in.first().and_then(|(v, _)| v.result_inner));
-    if let Some(target_inner) = target {
-        if let Some(other) = concrete.find(|inner| *inner != target_inner) {
-            return Err(CodegenError::invalid(format!(
-                "match Result arms disagree on success type: `{target_inner}` and `{other}`"
-            )));
-        }
+    if let Some(target_inner) = target
+        && let Some(other) = concrete.find(|inner| *inner != target_inner)
+    {
+        return Err(CodegenError::invalid(format!(
+            "match Result arms disagree on success type: `{target_inner}` and `{other}`"
+        )));
     }
     Ok(target)
 }

@@ -15,7 +15,7 @@ use std::process::Command;
 fn run_source(name: &str, extension: &str, body: &str) -> (Option<i32>, String) {
     let path = std::env::temp_dir().join(format!("osprey_installer_defect_{name}.{extension}"));
     // A failed write surfaces as a parse/read failure the assertions catch.
-    let _ = std::fs::write(&path, body);
+    drop(std::fs::write(&path, body));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_osprey"));
     let _ = cmd
         .current_dir(repo_root())
@@ -62,7 +62,10 @@ const FEED_NEXT: &str = "print(\"${feeding(3, fn() => perform Feed.next())}\")\n
 /// The [TYPE-WARNINGS-CONSECUTIVE-PRINT] advice the two call sites draw, after `output`.
 fn with_print_advice(name: &str, output: &str) -> String {
     let path = std::env::temp_dir().join(format!("osprey_installer_defect_{name}.osp"));
-    format!("{output}\n{}\n  10:0  warning: 2 `print` calls in a row: join them into one interpolated `print`\n\n1 warning (consecutive-print)\n", path.display())
+    format!(
+        "{output}\n{}\n  10:0  warning: 2 `print` calls in a row: join them into one interpolated `print`\n\n1 warning (consecutive-print)\n",
+        path.display()
+    )
 }
 
 /// One generic handler installer, applied at two different body result types.
@@ -259,7 +262,8 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
     let path =
         std::env::temp_dir().join("osprey_installer_defect_arm_mut_cell_into_result_helper.osp");
     assert_eq!(
-        transcript, format!(
+        transcript,
+        format!(
             "0\n\n{}\n  11:8  warning: unused handler parameter `amount` of `Charge.charge`\n  11:8  warning: unused pattern binding `message`\n\n2 warnings (unused-handler-parameter, unused-pattern-binding)\n",
             path.display()
         ),

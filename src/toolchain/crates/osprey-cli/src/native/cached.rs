@@ -45,7 +45,7 @@ pub(super) fn object(
         let mut command = ir_driver(ll, &staging, options);
         let _ = command.arg("-c");
         if let Err(code) = run_build_step(command, ll) {
-            let _ = std::fs::remove_file(&staging);
+            drop(std::fs::remove_file(&staging));
             return Err(code);
         }
         publish_cached_artifact(&staging, &object)?;

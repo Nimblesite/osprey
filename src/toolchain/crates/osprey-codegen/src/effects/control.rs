@@ -153,7 +153,7 @@ pub(super) fn gen_resuming_handler(
     // The body owns a deep snapshot. Arms execute in the enclosing scope.
     // Implements [EFFECTS-RESUME-NESTING].
     for _ in arms {
-        let _ = cg.call("i32", "__osprey_handler_pop", "", &[]);
+        drop(cg.call("i32", "__osprey_handler_pop", "", &[]));
     }
     cg.call_void(
         "__osprey_coro_start",
@@ -292,12 +292,12 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
     };
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
     let boxed_value = box_codegen_value(cg, raw_value);
-    let _ = cg.call(
+    drop(cg.call(
         "i64",
         "__osprey_coro_resume",
         "i8*, i64",
         &[&ctx.coro, &boxed_value.operand],
-    );
+    ));
     let raw = cg.emit_reg(format!(
         "call i64 @{}(i8* {}, i8* {})",
         ctx.drive_fn, ctx.env, ctx.coro

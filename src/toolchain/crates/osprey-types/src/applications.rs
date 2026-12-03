@@ -71,10 +71,10 @@ impl<'a> Mentions<'a> {
         for (site, origin) in origins {
             for (var, ty) in origin {
                 let mut mentioned = HashSet::new();
-                let _ = crate::ty::map_type_vars(ty, &mut |v| {
+                drop(crate::ty::map_type_vars(ty, &mut |v| {
                     let _ = mentioned.insert(v);
                     Type::Var(v)
-                });
+                }));
                 for v in mentioned {
                     index.entry(v).or_default().push((*site, *var, ty));
                 }
@@ -165,7 +165,7 @@ pub(crate) fn collect(
                     .collect();
                 let standalone = matches!(expression, Expr::Identifier(_) | Expr::Path(_));
                 if !standalone || bindings.values().all(|ty| !crate::has_type_var(ty)) {
-                    let _ = self.calls.insert(self.index, bindings);
+                    drop(self.calls.insert(self.index, bindings));
                 }
             }
             self.index += 1;

@@ -131,21 +131,26 @@ fn temp_source(name: &str, body: &str) -> String {
 fn run_drives_check_symbols_and_llvm_modes_in_process() {
     let path = temp_source("ok", "let greeting = \"hi\"\nprint(greeting)\n");
     for mode in ["--check", "--symbols", "--llvm", "--ast"] {
-        // ExitCode is opaque; this drives run -> dispatch coverage and must
-        // not panic for a well-formed program.
-        let _ = run(&cli(path.clone(), mode, Policy::allow_all()));
+        // A well-formed program succeeds in every inspection mode.
+        assert_eq!(
+            run(&cli(path.clone(), mode, Policy::allow_all())),
+            ExitCode::SUCCESS,
+            "{mode}"
+        );
     }
 }
 
 #[test]
 fn run_reports_missing_file_and_parse_errors() {
-    let _ = run(&cli(
+    let missing = run(&cli(
         "/no/such/osprey/file.osp",
         "--check",
         Policy::allow_all(),
     ));
+    assert_ne!(missing, ExitCode::SUCCESS, "a missing file fails");
     let path = temp_source("broken", "fn = = =\n");
-    let _ = run(&cli(path, "--check", Policy::allow_all())); // parse-error branch
+    let broken = run(&cli(path, "--check", Policy::allow_all()));
+    assert_ne!(broken, ExitCode::SUCCESS, "a parse error fails");
 }
 
 #[test]
@@ -174,7 +179,8 @@ fn load_input_reports_project_and_module_assembly_errors() {
 #[test]
 fn run_rejects_sandbox_violation_before_codegen() {
     let path = temp_source("fs", "let c = readFile(\"x.txt\")\n");
-    let _ = run(&cli(path, "--llvm", Policy::sandbox())); // sandbox-violation branch
+    let refused = run(&cli(path, "--llvm", Policy::sandbox()));
+    assert_ne!(refused, ExitCode::SUCCESS, "the sandbox refuses file access");
 }
 
 #[test]
@@ -206,7 +212,7 @@ fn link_flag_helpers_return_a_nonempty_flag_set() {
     // at least the `-lssl -lcrypto` fallback, and the runtime-lib search walks
     // its whole candidate list (returning None here is fine — the body ran).
     assert!(openssl_flags().iter().any(|f| f == "-lssl"));
-    let _ = find_runtime_lib("libosprey_runtime_definitely_absent.a");
+    drop(find_runtime_lib("libosprey_runtime_definitely_absent.a"));
 }
 
 #[test]
@@ -365,7 +371,7 @@ fn profile_run_writes_exports_where_output_points() {
     let (out_dir, stem) = profile_export_target(&c);
     assert_eq!(out_dir, dir);
     assert_eq!(stem, "prof_e2e");
-    let _ = run(&c);
+    assert_eq!(run(&c), ExitCode::SUCCESS, "the profiled run succeeds");
     for export in [
         "prof_e2e.speedscope.json",
         "prof_e2e.cpuprofile",
@@ -378,7 +384,7 @@ fn profile_run_writes_exports_where_output_points() {
             dir.display()
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -434,13 +440,14 @@ fn wasm_target_rejects_debug_then_dispatches_to_the_backend() {
     c.target = "wasm32".to_string();
     // --debug + --target=wasm32 is rejected before any toolchain work.
     c.debug = true;
-    let _ = compile_program_to_disk(&c, &input);
-    let _ = run_program(&c, &input);
+    assert_ne!(compile_program_to_disk(&c, &input), ExitCode::SUCCESS);
+    assert_ne!(run_program(&c, &input), ExitCode::SUCCESS);
     // Without --debug the wasm build/run driver is dispatched (it fails
     // cleanly without the wasm toolchain, but the dispatch lines execute).
     c.debug = false;
-    let _ = compile_program_to_disk(&c, &input);
-    let _ = run_program(&c, &input);
+    // Success depends on whether this host has the wasm toolchain.
+    let _compiled = compile_program_to_disk(&c, &input);
+    let _ran = run_program(&c, &input);
 }
 
 /// [IOS-TARGET-MACOS] A library target never runs on its own: `--run` names
@@ -476,7 +483,7 @@ fn debug_build_rejects_an_unwritable_artifact_path() -> Result<(), String> {
     let program = osprey_syntax::parse_program(source).program;
     let input = CompilationInput::script("debug-write.osp", source.into(), program);
     let dir = testkit::scratch_path("debug_write");
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     let output = dir.join("absent/output");
     let cli = parse_args(&args(&[
         "debug-write.osp",

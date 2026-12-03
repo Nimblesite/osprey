@@ -155,7 +155,9 @@ impl<'a> Reader<'a> {
             );
         };
         if !spellable(name) {
-            let fix = format!("Osprey cannot spell `{name}`; use a lowercase ASCII letter, then letters, digits and `_`");
+            let fix = format!(
+                "Osprey cannot spell `{name}`; use a lowercase ASCII letter, then letters, digits and `_`"
+            );
             return self.refuse(Code::UnsupportedName, fix);
         }
         if taken(name) {

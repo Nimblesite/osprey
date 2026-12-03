@@ -303,7 +303,7 @@ fn case_fault(
         ));
     };
     signal_runner(signal, runner)?;
-    let _ = child.wait();
+    drop(child.wait());
     let gone = || match Command::new("kill").arg("-0").arg(pid.to_string()).output() {
         Ok(run) => !run.status.success(),
         Err(_) => false, // cannot probe: treat the program as alive and keep waiting
@@ -315,7 +315,7 @@ fn case_fault(
 /// Writes the sleeper program — touch `marker`, then sleep far past every
 /// budget — after clearing any stale marker from an earlier identical case.
 fn write_case_files(file: &Path, marker: &Path) -> io::Result<()> {
-    let _ = std::fs::remove_file(marker);
+    drop(std::fs::remove_file(marker));
     std::fs::write(
         file,
         format!(
@@ -361,10 +361,12 @@ fn program_pid(runner: u32) -> Option<u32> {
 /// Delivers `signal` to the osprey runner only; its exit status is beside the
 /// point, so only a failure to run `kill` propagates.
 fn signal_runner(signal: &str, runner: u32) -> io::Result<()> {
-    let _ = Command::new("kill")
-        .arg(format!("-{signal}"))
-        .arg(runner.to_string())
-        .output()?;
+    drop(
+        Command::new("kill")
+            .arg(format!("-{signal}"))
+            .arg(runner.to_string())
+            .output()?,
+    );
     Ok(())
 }
 
@@ -384,16 +386,18 @@ fn poll(just: impl Fn() -> bool, budget: Duration) -> bool {
 /// removes the case's files and reaps the runner — whatever happened above, so
 /// no sleeper can outlive the test itself.
 fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, files: [&Path; 2]) {
-    let _ = Command::new("kill")
-        .args(["-9", &format!("-{runner}")])
-        .output();
+    drop(
+        Command::new("kill")
+            .args(["-9", &format!("-{runner}")])
+            .output(),
+    );
     if let Some(pid) = program {
-        let _ = Command::new("kill").args(["-9", &pid.to_string()]).output();
+        drop(Command::new("kill").args(["-9", &pid.to_string()]).output());
     }
     for file in files {
-        let _ = std::fs::remove_file(file);
+        drop(std::fs::remove_file(file));
     }
-    let _ = child.wait();
+    drop(child.wait());
 }
 
 /// Runs a program that leaves a marker and prints `ran`, under a compiler told
@@ -402,7 +406,7 @@ fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, files: [&Path; 
 fn named_run(case: &str, runner: u32) -> io::Result<(bool, Option<i32>, String)> {
     let osp = std::env::temp_dir().join(format!("osprey_named_{case}.osp"));
     let marker = std::env::temp_dir().join(format!("osprey_named_{case}.marker"));
-    let _ = std::fs::remove_file(&marker);
+    drop(std::fs::remove_file(&marker));
     std::fs::write(
         &osp,
         format!(
@@ -417,8 +421,8 @@ fn named_run(case: &str, runner: u32) -> io::Result<(bool, Option<i32>, String)>
         .stdin(Stdio::null())
         .output()?;
     let ran = marker.exists();
-    let _ = std::fs::remove_file(&osp);
-    let _ = std::fs::remove_file(&marker);
+    drop(std::fs::remove_file(&osp));
+    drop(std::fs::remove_file(&marker));
     Ok((
         ran,
         run.status.code(),

@@ -196,7 +196,9 @@ fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
     let argument = marker.next_named_sibling()?.utf8_text(src).ok()?;
     let callee = node.child_by_field_name("callee")?.utf8_text(src).ok()?;
     Some(SyntaxError {
-        message: format!("variance annotations are only valid on type and effect declarations; remove the marker from `{argument}` at the call to `{callee}`"),
+        message: format!(
+            "variance annotations are only valid on type and effect declarations; remove the marker from `{argument}` at the call to `{callee}`"
+        ),
         position: position_from_point(node.start_position()),
     })
 }

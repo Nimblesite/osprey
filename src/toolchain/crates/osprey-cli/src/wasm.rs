@@ -123,7 +123,7 @@ pub(crate) fn build_with_memory(
     })?;
     let obj = compile_object(&scratch_stem(path), &ir)?;
     let linked = link(&obj, &archive, &libdir, out, web_dispatch, &exports);
-    let _ = std::fs::remove_file(&obj);
+    drop(std::fs::remove_file(&obj));
     linked
 }
 
@@ -162,7 +162,7 @@ fn hex(text: &str) -> String {
     use std::fmt::Write as _;
     text.bytes().fold(String::new(), |mut out, byte| {
         // Writing to a String cannot fail.
-        let _ = write!(out, "{byte:02x}");
+        write!(out, "{byte:02x}").unwrap_or_default();
         out
     })
 }
@@ -203,7 +203,7 @@ pub(crate) fn run(
         return code;
     }
     let code = run_host(&wasm, args);
-    let _ = std::fs::remove_file(&wasm);
+    drop(std::fs::remove_file(&wasm));
     code
 }
 
@@ -228,7 +228,7 @@ fn compile_object(stem: &str, ir: &str) -> Result<PathBuf, ExitCode> {
         &clang_argv(&ll, &obj),
         TOOLCHAIN_HINT,
     );
-    let _ = std::fs::remove_file(&ll);
+    drop(std::fs::remove_file(&ll));
     compiled.map(|()| obj)
 }
 
@@ -251,7 +251,7 @@ fn link(
         argv.push(format!("--allow-undefined-file={}", imports.display()));
     }
     let linked = run_tool(&tool("OSPREY_WASM_LD", "wasm-ld"), &argv, TOOLCHAIN_HINT);
-    let _ = std::fs::remove_file(&imports);
+    drop(std::fs::remove_file(&imports));
     linked
 }
 
@@ -343,7 +343,7 @@ fn with_web_dispatch_thunk(ir: &str, actual: Option<&str>) -> String {
 /// of the conventional Homebrew / wasi-sdk / Linux locations.
 fn wasi_sysroot() -> Result<PathBuf, String> {
     pick_sysroot(
-        std::env::var("OSPREY_WASI_SYSROOT").ok(),
+        crate::environment::var("OSPREY_WASI_SYSROOT"),
         &sysroot_candidates(),
     )
 }
@@ -356,7 +356,7 @@ fn sysroot_candidates() -> Vec<PathBuf> {
         PathBuf::from("/opt/wasi-sdk/share/wasi-sysroot"),
         PathBuf::from("/usr/share/wasi-sysroot"),
     ];
-    if let Ok(sdk) = std::env::var("WASI_SDK_PATH") {
+    if let Some(sdk) = crate::environment::var("WASI_SDK_PATH") {
         out.push(PathBuf::from(sdk).join("share/wasi-sysroot"));
     }
     if Path::new("/usr/lib/wasm32-wasip1/crt1-command.o").is_file() {

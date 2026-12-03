@@ -116,7 +116,7 @@ impl Analyzer<'_> {
             // Bind value provenance in execution order, but do not confuse the
             // statements' immediate effects with the trailing value's latent
             // callable/deferred row.
-            let _ = self.statements(statements, scope, env);
+            drop(self.statements(statements, scope, env));
             return value
                 .as_deref()
                 .and_then(|value| self.value(value, scope, env));

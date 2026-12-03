@@ -63,7 +63,7 @@ pub(crate) fn scratch_path(tag: &str) -> PathBuf {
 /// removed first, so a test never reads a stale artifact as its own.
 pub(crate) fn scratch_dir(tag: &str) -> std::io::Result<PathBuf> {
     let dir = scratch_path(tag);
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }

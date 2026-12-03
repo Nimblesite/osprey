@@ -172,11 +172,11 @@ impl Analysis {
 
     fn read(&mut self, name: &str) {
         for index in self.scope.iter().rev() {
-            if let Some(binding) = self.bindings.get_mut(*index) {
-                if binding.symbol.name == name {
-                    binding.used = true;
-                    break;
-                }
+            if let Some(binding) = self.bindings.get_mut(*index)
+                && binding.symbol.name == name
+            {
+                binding.used = true;
+                break;
             }
         }
     }
@@ -381,10 +381,9 @@ fn source_body<'a>(parameters: &[Parameter], mut body: &'a Expr) -> &'a Expr {
             value: Some(value),
             ..
         } = body
+            && matches!(statements.as_slice(), [Stmt::Let { .. }])
         {
-            if matches!(statements.as_slice(), [Stmt::Let { .. }]) {
-                body = value;
-            }
+            body = value;
         }
     }
     body
@@ -432,13 +431,11 @@ fn method_reads(
                     .unwrap_or(true),
                 _ => false,
             };
-            if is_ufcs_read {
-                if let Some(parts) = methods::parts(expression) {
-                    let _ = self.reads.insert(
-                        std::ptr::from_ref(expression).addr(),
-                        parts.method.to_owned(),
-                    );
-                }
+            if is_ufcs_read && let Some(parts) = methods::parts(expression) {
+                drop(self.reads.insert(
+                    std::ptr::from_ref(expression).addr(),
+                    parts.method.to_owned(),
+                ));
             }
             self.index += 1;
         }

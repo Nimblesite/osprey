@@ -143,21 +143,31 @@ fn application_style_advice_is_silent_at_a_packages_lint_levels_in_both_flavors(
     // [LINT-LEVELS]: a package nests and names its modules as a library does.
     let parse = |text: &str| ProjectConfig::parse(text, std::path::Path::new("p/osprey.toml"));
     for (flavor, source) in [
-        (Flavor::Default, "namespace \"com.example.app\";\nmodule A { module B { module C { module D {} } } }\n"),
-        (Flavor::Ml, "namespace \"com.example.app\"\nmodule A\n    module B\n        module C\n            module D\n                value = 0\n"),
+        (
+            Flavor::Default,
+            "namespace \"com.example.app\";\nmodule A { module B { module C { module D {} } } }\n",
+        ),
+        (
+            Flavor::Ml,
+            "namespace \"com.example.app\"\nmodule A\n    module B\n        module C\n            module D\n                value = 0\n",
+        ),
     ] {
         let source = parsed("main.osp", flavor, source);
         let raised = checked(&config("main.osp"), std::slice::from_ref(&source))?.warnings;
         let rules: Vec<_> = raised.iter().map(|warning| warning.rule).collect();
         assert_eq!(rules, ["namespace-reverse-domain", "module-deep-hierarchy"]);
         let reported = |manifest: &str| -> Result<Vec<_>, String> {
-            let levels = parse(manifest).map_err(|errors| format!("{errors:?}"))?.lints;
+            let levels = parse(manifest)
+                .map_err(|errors| format!("{errors:?}"))?
+                .lints;
             Ok(rules.iter().map(|rule| levels.level(rule)).collect())
         };
         assert_eq!(reported("[project]\nname = \"app\"\n")?, [Warn, Warn]);
         assert_eq!(reported("[package]\nname = \"@o/p\"\n")?, [Allow, Allow]);
         assert_eq!(
-            reported("[lints]\nmodule-deep-hierarchy = \"allow\"\nnamespace-reverse-domain = \"deny\"\n")?,
+            reported(
+                "[lints]\nmodule-deep-hierarchy = \"allow\"\nnamespace-reverse-domain = \"deny\"\n"
+            )?,
             [Deny, Allow]
         );
         assert_eq!(
@@ -224,14 +234,29 @@ fn state_inventory_counts_cells_but_never_exposes_their_representation() -> Resu
 #[test]
 fn private_and_empty_owners_are_listed_without_plain_modules() -> Result<(), String> {
     for (flavor, text) in [
-        (Flavor::Default, "namespace z;\nmodule Outer { state module Hidden {} }\nnamespace a;\nstate module Empty {}\n"),
-        (Flavor::Ml, "namespace z\nmodule Outer\n    state Hidden\n        value = 0\nnamespace a\nstate Empty\n    value = 0\n"),
+        (
+            Flavor::Default,
+            "namespace z;\nmodule Outer { state module Hidden {} }\nnamespace a;\nstate module Empty {}\n",
+        ),
+        (
+            Flavor::Ml,
+            "namespace z\nmodule Outer\n    state Hidden\n        value = 0\nnamespace a\nstate Empty\n    value = 0\n",
+        ),
     ] {
         let source = parsed("main.osp", flavor, text);
         let project = checked(&config("main.osp"), &[source])?;
-        let names = project.state_boundaries.iter().map(|owner| owner.name.as_str()).collect::<Vec<_>>();
+        let names = project
+            .state_boundaries
+            .iter()
+            .map(|owner| owner.name.as_str())
+            .collect::<Vec<_>>();
         assert_eq!(names, ["a::Empty", "z::Outer::Hidden"]);
-        assert!(project.state_boundaries.iter().all(|owner| owner.private_cells == 0 && owner.effects.is_empty()));
+        assert!(
+            project
+                .state_boundaries
+                .iter()
+                .all(|owner| owner.private_cells == 0 && owner.effects.is_empty())
+        );
     }
     Ok(())
 }
@@ -321,7 +346,9 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
     );
     assert_eq!(
         unused_imports(&[library.clone(), sibling])?,
-        ["import `billing::Tax` is redundant: `billing::Tax` is in this file's namespace and resolves without it"]
+        [
+            "import `billing::Tax` is redundant: `billing::Tax` is in this file's namespace and resolves without it"
+        ]
     );
     // A file-level import belongs to the file, not to each namespace block:
     // one use anywhere in it counts, and an idle one is reported once.

@@ -134,6 +134,6 @@ mod tests {
         std::fs::write(root.join("osprey.toml"), "").expect("write manifest");
         assert_eq!(discover(&root), vec![root.clone()]);
 
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
     }
 }

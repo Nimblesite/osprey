@@ -6,8 +6,14 @@ mod debug_scope;
 use debug_scope::{scope_chain, scope_parent};
 
 const CAPTURED_LAMBDAS: [(&str, Flavor); 2] = [
-    ("fn makeAdder(n) = fn(x) => {\n    let sum = wrapAdd(x, n)\n    sum\n}\nfn main() = {\n    let add = makeAdder(2)\n    print(add(40))\n}\n", Flavor::Default),
-    ("makeAdder n = \\x =>\n    sum = wrapAdd x n\n    sum\nmain () =\n    add = makeAdder 2\n    print (add 40)\n", Flavor::Ml),
+    (
+        "fn makeAdder(n) = fn(x) => {\n    let sum = wrapAdd(x, n)\n    sum\n}\nfn main() = {\n    let add = makeAdder(2)\n    print(add(40))\n}\n",
+        Flavor::Default,
+    ),
+    (
+        "makeAdder n = \\x =>\n    sum = wrapAdd x n\n    sum\nmain () =\n    add = makeAdder 2\n    print (add 40)\n",
+        Flavor::Ml,
+    ),
 ];
 
 /// [DEBUGGER-SOURCE-MAP] Source lambdas need scopes, body lines and variables.
@@ -91,15 +97,60 @@ pub(super) fn assert_lambda_variables(
 #[test]
 fn bound_argument_and_ffi_lambdas_keep_their_debug_scopes() -> Result<(), String> {
     let paths = [
-        ("fn main() = {\n let f = fn(x) => wrapMul(x, 2)\n print(f(21))\n}", Flavor::Default, "__closure_fn_", 2),
-        ("main () =\n    f = \\x => wrapMul x 2\n    print (f 21)", Flavor::Ml, "__closure_fn_", 2),
-        ("fn apply(f, n) = f(n)\nfn main() = print(apply(fn(x) => wrapMul(x, 2), 21))", Flavor::Default, "__closure_fn_", 2),
-        ("apply f n = f n\nmain () = print (apply (\\x => wrapMul x 2) 21)", Flavor::Ml, "__closure_fn_", 2),
-        ("extern fn invoke(f: (int) -> int, n: int) -> int\nfn main() = print(invoke(fn(x) => wrapMul(x, 2), 21))", Flavor::Default, "__callback_", 1),
-        ("extern invoke (f : int -> int) (n : int) -> int\nmain () = print (invoke (\\x => wrapMul x 2) 21)", Flavor::Ml, "__callback_", 1),
-        ("def main():\n    f = lambda x: wrapMul(x, 2)\n    print(f(21))", Flavor::Python, "__closure_fn_", 2),
-        ("def apply(f, n):\n    return f(n)\ndef main():\n    print(apply(lambda x: wrapMul(x, 2), 21))", Flavor::Python, "__closure_fn_", 2),
-        ("from typing import Callable\n@extern\ndef invoke(f: Callable[[int], int], n: int) -> int: ...\ndef main():\n    print(invoke(lambda x: wrapMul(x, 2), 21))", Flavor::Python, "__callback_", 1),
+        (
+            "fn main() = {\n let f = fn(x) => wrapMul(x, 2)\n print(f(21))\n}",
+            Flavor::Default,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "main () =\n    f = \\x => wrapMul x 2\n    print (f 21)",
+            Flavor::Ml,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "fn apply(f, n) = f(n)\nfn main() = print(apply(fn(x) => wrapMul(x, 2), 21))",
+            Flavor::Default,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "apply f n = f n\nmain () = print (apply (\\x => wrapMul x 2) 21)",
+            Flavor::Ml,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "extern fn invoke(f: (int) -> int, n: int) -> int\nfn main() = print(invoke(fn(x) => wrapMul(x, 2), 21))",
+            Flavor::Default,
+            "__callback_",
+            1,
+        ),
+        (
+            "extern invoke (f : int -> int) (n : int) -> int\nmain () = print (invoke (\\x => wrapMul x 2) 21)",
+            Flavor::Ml,
+            "__callback_",
+            1,
+        ),
+        (
+            "def main():\n    f = lambda x: wrapMul(x, 2)\n    print(f(21))",
+            Flavor::Python,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "def apply(f, n):\n    return f(n)\ndef main():\n    print(apply(lambda x: wrapMul(x, 2), 21))",
+            Flavor::Python,
+            "__closure_fn_",
+            2,
+        ),
+        (
+            "from typing import Callable\n@extern\ndef invoke(f: Callable[[int], int], n: int) -> int: ...\ndef main():\n    print(invoke(lambda x: wrapMul(x, 2), 21))",
+            Flavor::Python,
+            "__callback_",
+            1,
+        ),
     ];
     for (source, flavor, name, arg) in paths {
         let ir = lambda_debug_ir(source, flavor)?;
@@ -113,24 +164,45 @@ fn bound_argument_and_ffi_lambdas_keep_their_debug_scopes() -> Result<(), String
 #[test]
 fn nested_source_blocks_keep_distinct_variable_scopes() -> Result<(), String> {
     for (source, flavor) in [
-        ("fn choose(input) = {\n let value = 100\n let selected = {\n  let value = input\n  let observed = wrapAdd(value, 1)\n  observed\n }\n let outside = wrapAdd(value, selected)\n outside\n}\nprint(choose(2))\n", Flavor::Default),
-        ("choose input =\n    value = 100\n    selected =\n        value = input\n        observed = wrapAdd value 1\n        observed\n    outside = wrapAdd value selected\n    outside\nprint (choose 2)\n", Flavor::Ml),
+        (
+            "fn choose(input) = {\n let value = 100\n let selected = {\n  let value = input\n  let observed = wrapAdd(value, 1)\n  observed\n }\n let outside = wrapAdd(value, selected)\n outside\n}\nprint(choose(2))\n",
+            Flavor::Default,
+        ),
+        (
+            "choose input =\n    value = 100\n    selected =\n        value = input\n        observed = wrapAdd value 1\n        observed\n    outside = wrapAdd value selected\n    outside\nprint (choose 2)\n",
+            Flavor::Ml,
+        ),
     ] {
         let normal = ir_for(source, flavor, "block.osp")?;
-        assert!(!normal.contains("br label"), "scope boundaries add no ordinary control flow");
-        assert!(!normal.contains("store volatile"), "debug markers stay out of ordinary builds");
+        assert!(
+            !normal.contains("br label"),
+            "scope boundaries add no ordinary control flow"
+        );
+        assert!(
+            !normal.contains("store volatile"),
+            "debug markers stay out of ordinary builds"
+        );
         let ir = lambda_debug_ir(source, flavor)?;
         assert_eq!(ir.matches("%__osprey_debug_scope = alloca i8").count(), 1);
         let inside = local_scope(&ir, "observed")?;
         let outside = local_scope(&ir, "outside")?;
-        assert_ne!(inside, outside, "{flavor}: nested locals need their own scope");
+        assert_ne!(
+            inside, outside,
+            "{flavor}: nested locals need their own scope"
+        );
         let inner_chain = scope_chain(&ir, inside)?;
         let outer_chain = scope_chain(&ir, outside)?;
         let common = local_scope(&ir, "value")?;
         assert!(inner_chain.contains(&common) && outer_chain.contains(&common));
-        assert!(!inner_chain.contains(&outside) && !outer_chain.contains(&inside),
-            "{flavor}: nested and subsequent declarations must occupy separate scope branches");
-        assert!(ir.lines().any(|line| line.contains("!DILocation(line: 6,") && line.contains(&format!("scope: {inside})"))), "{flavor}: the block return must remain inside its scope");
+        assert!(
+            !inner_chain.contains(&outside) && !outer_chain.contains(&inside),
+            "{flavor}: nested and subsequent declarations must occupy separate scope branches"
+        );
+        assert!(
+            ir.lines().any(|line| line.contains("!DILocation(line: 6,")
+                && line.contains(&format!("scope: {inside})"))),
+            "{flavor}: the block return must remain inside its scope"
+        );
     }
     Ok(())
 }
@@ -146,13 +218,27 @@ fn local_scope<'a>(ir: &'a str, name: &str) -> Result<&'a str, String> {
 #[test]
 fn top_level_bindings_keep_monotonic_source_locations() -> Result<(), String> {
     for (source, flavor) in [
-        ("fn square(n) = wrapMul(n, n)\nfn addThree(n) = wrapAdd(n, 3)\nlet first = square(5)\nlet second = square(7)\nlet third = addThree(second)\nprint(\"${first}:${second}:${third}\")\n", Flavor::Default),
-        ("square n = wrapMul n n\naddThree n = wrapAdd n 3\nfirst = square 5\nsecond = square 7\nthird = addThree second\nprint \"${first}:${second}:${third}\"\n", Flavor::Ml),
+        (
+            "fn square(n) = wrapMul(n, n)\nfn addThree(n) = wrapAdd(n, 3)\nlet first = square(5)\nlet second = square(7)\nlet third = addThree(second)\nprint(\"${first}:${second}:${third}\")\n",
+            Flavor::Default,
+        ),
+        (
+            "square n = wrapMul n n\naddThree n = wrapAdd n 3\nfirst = square 5\nsecond = square 7\nthird = addThree second\nprint \"${first}:${second}:${third}\"\n",
+            Flavor::Ml,
+        ),
     ] {
         let ir = lambda_debug_ir(source, flavor)?;
         let lines = function_source_lines(&ir, "main")?;
-        assert!(lines.iter().zip(lines.iter().skip(1)).all(|(left, right)| left <= right), "{flavor}: {lines:?}");
-        for expected in 3..=6 { assert!(lines.contains(&expected), "{flavor}: lost line {expected}"); }
+        assert!(
+            lines
+                .iter()
+                .zip(lines.iter().skip(1))
+                .all(|(left, right)| left <= right),
+            "{flavor}: {lines:?}"
+        );
+        for expected in 3..=6 {
+            assert!(lines.contains(&expected), "{flavor}: lost line {expected}");
+        }
     }
     Ok(())
 }
@@ -181,8 +267,14 @@ fn function_source_lines(ir: &str, name: &str) -> Result<Vec<usize>, String> {
 }
 
 const RECORD_VALUES: [(&str, Flavor); 2] = [
-    ("type Point = { active: bool, amount: float, count: int }\ntype Envelope = { point: Point, label: string }\nfn main() = {\n let box = Envelope { point: Point { active: true, amount: 2.5, count: 42 }, label: \"hi\" }\n let point = box.point\n print(point.count)\n}", Flavor::Default),
-    ("type Point =\n    active : bool\n    amount : float\n    count : int\ntype Envelope =\n    point : Point\n    label : string\nmain () =\n    box = Envelope(point = Point(active = true, amount = 2.5, count = 42), label = \"hi\")\n    point = box.point\n    print point.count", Flavor::Ml),
+    (
+        "type Point = { active: bool, amount: float, count: int }\ntype Envelope = { point: Point, label: string }\nfn main() = {\n let box = Envelope { point: Point { active: true, amount: 2.5, count: 42 }, label: \"hi\" }\n let point = box.point\n print(point.count)\n}",
+        Flavor::Default,
+    ),
+    (
+        "type Point =\n    active : bool\n    amount : float\n    count : int\ntype Envelope =\n    point : Point\n    label : string\nmain () =\n    box = Envelope(point = Point(active = true, amount = 2.5, count = 42), label = \"hi\")\n    point = box.point\n    print point.count",
+        Flavor::Ml,
+    ),
 ];
 
 /// [DEBUGGER-RECORD-VALUES] Native field offsets include tag and alignment padding.
@@ -262,8 +354,14 @@ fn metadata_line<'a>(ir: &'a str, id: &str) -> Result<&'a str, String> {
 #[test]
 fn generic_record_parameters_keep_their_field_types_in_debug_metadata() -> Result<(), String> {
     for (source, flavor) in [
-        ("type Box<T> = { value: T }\ntype Operation = { run: fn(Box<float>) -> float }\nfn inspect(input) = { let local = input\n local.value }\nfn main() = { let op = Operation { run: inspect }\n print(op.run(Box { value: 2.5 })) }", Flavor::Default),
-        ("type Box T =\n    value : T\ntype Operation =\n    run : Box<float> -> float\ninspect input =\n    local = input\n    local.value\nmain () =\n    op = Operation(run = inspect)\n    print (op.run (Box(value = 2.5)))", Flavor::Ml),
+        (
+            "type Box<T> = { value: T }\ntype Operation = { run: fn(Box<float>) -> float }\nfn inspect(input) = { let local = input\n local.value }\nfn main() = { let op = Operation { run: inspect }\n print(op.run(Box { value: 2.5 })) }",
+            Flavor::Default,
+        ),
+        (
+            "type Box T =\n    value : T\ntype Operation =\n    run : Box<float> -> float\ninspect input =\n    local = input\n    local.value\nmain () =\n    op = Operation(run = inspect)\n    print (op.run (Box(value = 2.5)))",
+            Flavor::Ml,
+        ),
     ] {
         let ir = lambda_debug_ir(source, flavor)?;
         for name in ["input", "local"] {
@@ -280,15 +378,31 @@ fn generic_record_parameters_keep_their_field_types_in_debug_metadata() -> Resul
 #[test]
 fn module_debug_frames_keep_source_names_in_both_flavors() -> Result<(), String> {
     for (source, flavor) in [
-        ("namespace \"billing/api\";\nmodule Tax { export fn add(n) = satAdd(n, 1) }\nfn main() = print(Tax::add(41))", Flavor::Default),
-        ("namespace \"billing/api\"\nmodule Tax\n    export add n = satAdd n 1\nmain () = print (Tax::add 41)", Flavor::Ml),
+        (
+            "namespace \"billing/api\";\nmodule Tax { export fn add(n) = satAdd(n, 1) }\nfn main() = print(Tax::add(41))",
+            Flavor::Default,
+        ),
+        (
+            "namespace \"billing/api\"\nmodule Tax\n    export add n = satAdd n 1\nmain () = print (Tax::add 41)",
+            Flavor::Ml,
+        ),
     ] {
-        let program = super::assembled_if_module_aware(parsed_source(source, flavor, "debug.osp")?)?;
-        let ir = osprey_codegen::compile_program_debug(&program, osprey_codegen::DebugSource::from_path("debug.osp"))
-            .map_err(|error| format!("{flavor}: {error}"))?;
+        let program =
+            super::assembled_if_module_aware(parsed_source(source, flavor, "debug.osp")?)?;
+        let ir = osprey_codegen::compile_program_debug(
+            &program,
+            osprey_codegen::DebugSource::from_path("debug.osp"),
+        )
+        .map_err(|error| format!("{flavor}: {error}"))?;
         let linkage = osprey_ast::symbol::mangle(["billing/api", "Tax", "add"]);
-        assert!(ir.contains("!DISubprogram(name: \"billing/api::Tax::add\", scope:"), "{flavor}: {ir}");
-        assert!(ir.contains(&format!("define internal i64 @{linkage}(")), "preserve native ABI");
+        assert!(
+            ir.contains("!DISubprogram(name: \"billing/api::Tax::add\", scope:"),
+            "{flavor}: {ir}"
+        );
+        assert!(
+            ir.contains(&format!("define internal i64 @{linkage}(")),
+            "preserve native ABI"
+        );
     }
     Ok(())
 }

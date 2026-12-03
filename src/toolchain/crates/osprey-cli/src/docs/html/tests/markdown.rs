@@ -17,7 +17,9 @@ fn empty_wikilinks_do_not_duplicate_following_events() {
 #[test]
 fn summaries_ignore_code_fences_and_read_the_entire_first_paragraph() {
     for fence in ["```", "~~~~"] {
-        let markdown = format!("# Money\n\n{fence}osprey-ml\nmodule Money\n# Not prose\n{fence}\n\nThe **money** API\nuses `int` amounts.\n\nAnother paragraph.\n");
+        let markdown = format!(
+            "# Money\n\n{fence}osprey-ml\nmodule Money\n# Not prose\n{fence}\n\nThe **money** API\nuses `int` amounts.\n\nAnother paragraph.\n"
+        );
         assert_eq!(
             render::first_paragraph(&markdown),
             "The money API uses int amounts."
@@ -155,7 +157,9 @@ fn headings_carry_anchors_so_a_link_can_reach_a_section() {
 
 #[test]
 fn heading_ids_avoid_suffix_explicit_and_page_landmark_collisions() {
-    let out = md("## Examples\n## Examples-2\n## Examples\n## Content\n## q\n## Custom\n## Pinned {#custom}\n");
+    let out = md(
+        "## Examples\n## Examples-2\n## Examples\n## Content\n## q\n## Custom\n## Pinned {#custom}\n",
+    );
     for id in [
         "examples",
         "examples-2",
@@ -184,7 +188,9 @@ fn heading_attributes_allow_styling_but_never_event_handlers() {
 
 #[test]
 fn footnotes_keep_distinct_targets_and_cannot_steal_a_landmark_id() {
-    let out = md("## Content\n\nSee [^content], [^α] and [^β].\n\n[^content]: First.\n[^α]: Second.\n[^β]: Third.\n");
+    let out = md(
+        "## Content\n\nSee [^content], [^α] and [^β].\n\n[^content]: First.\n[^α]: Second.\n[^β]: Third.\n",
+    );
     assert!(out.contains("<h2 id=\"content-2\">"), "{out}");
     for id in ["footnote-content", "footnote-page", "footnote-page-2"] {
         assert_eq!(out.matches(&format!("id=\"{id}\"")).count(), 1, "{out}");

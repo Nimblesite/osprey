@@ -18,7 +18,7 @@ const VERDICT_TY: &str = "Verdict";
 
 /// Dispatch a testing built-in call; `None` when `name` is not one, or when a
 /// user-defined function OR extern shadows the name [TESTING-SHADOWING].
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     arguments: &[Expr],
@@ -73,7 +73,7 @@ fn gen_test(cg: &mut Codegen, args: &[&Expr]) -> Result<Value> {
     let body = gen_expr(cg, &invoke)?;
     report_verdict(cg, &body)?;
     cg.call_void("osp_test_end", "i8*", &[&name_str.operand]);
-    let _ = cg.snapshot_to(&end_bb);
+    drop(cg.snapshot_to(&end_bb));
     cg.start_block(&end_bb);
     Ok(Value::unit())
 }
@@ -98,7 +98,11 @@ fn report_verdict(cg: &mut Codegen, body: &Value) -> Result<()> {
     let arms = verdict_arms(cg)?;
     let subject = format!("__verdict.{}", cg.fresh_label());
     cg.bind(subject.clone(), body.clone());
-    let _ = crate::pattern::gen_match(cg, &Expr::Identifier(subject), &arms)?;
+    drop(crate::pattern::gen_match(
+        cg,
+        &Expr::Identifier(subject),
+        &arms,
+    )?);
     Ok(())
 }
 
@@ -273,12 +277,12 @@ fn gen_all(cg: &mut Codegen, args: &[&Expr], labeled: bool) -> Result<Value> {
     for condition in items {
         let expected = eval_to_string(cg, &Expr::Bool(true))?;
         let actual = eval_to_string(cg, condition)?;
-        let _ = emit_assert(
+        drop(emit_assert(
             cg,
             label_value.as_ref().map_or("null", |value| &value.operand),
             &expected,
             &actual,
-        );
+        ));
     }
     Ok(Value::unit())
 }

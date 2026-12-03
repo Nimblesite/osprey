@@ -327,7 +327,9 @@ fn device_inline_depth_diagnostics_preserve_distinct_helpers_without_repetition(
         ),
         (chain, "step26"),
     ] {
-        let source = format!("{helpers}match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n");
+        let source = format!(
+            "{helpers}match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n"
+        );
         let path = program("inline_depth", "osp", &source).expect("write depth fixture");
         let output = Command::new(env!("CARGO_BIN_EXE_osprey"))
             .arg(&path)

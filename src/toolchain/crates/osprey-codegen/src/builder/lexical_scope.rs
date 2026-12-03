@@ -76,15 +76,15 @@ impl Codegen {
     /// Implements [BLOCK-SCOPE] and [PATTERN-BINDING-SCOPE].
     pub(crate) fn forget_binding(&mut self, name: &str) {
         for scope in &mut self.scopes {
-            let _ = scope.remove(name);
+            drop(scope.remove(name));
         }
-        let _ = self.cell_slots.remove(name);
+        drop(self.cell_slots.remove(name));
         let _ = self.handler_value_captures.remove(name);
-        let _ = self.call_aliases.remove(name);
-        let _ = self.lambdas.remove(name);
-        let _ = self.lambda_envs.remove(name);
-        let _ = self.fn_ptr_locals.remove(name);
-        let _ = self.fn_value_types.remove(name);
+        drop(self.call_aliases.remove(name));
+        drop(self.lambdas.remove(name));
+        drop(self.lambda_envs.remove(name));
+        drop(self.fn_ptr_locals.remove(name));
+        drop(self.fn_value_types.remove(name));
     }
 
     pub(crate) fn with_local_scope<T>(&mut self, emit: impl FnOnce(&mut Self) -> T) -> T {
@@ -132,7 +132,7 @@ impl Codegen {
     }
 
     pub(crate) fn pop_scope(&mut self) {
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         let _ = self.scope_ids.pop();
     }
 
@@ -166,7 +166,7 @@ impl Codegen {
         let name = name.into();
         let _ = self.handler_value_captures.remove(&name);
         if let Some(scope) = self.scopes.last_mut() {
-            let _ = scope.insert(name, value);
+            drop(scope.insert(name, value));
         }
     }
 
@@ -179,10 +179,10 @@ impl Codegen {
     /// a later `recv` on the same binding unboxes to that type rather than to
     /// the uniform `i64` wire word ([CONCURRENCY-CHANNEL]).
     pub(crate) fn retag(&mut self, name: &str, retag: impl FnOnce(Value) -> Value) {
-        if let Some(scope) = self.scopes.iter_mut().rev().find(|s| s.contains_key(name)) {
-            if let Some(stored) = scope.remove(name) {
-                let _ = scope.insert(String::from(name), retag(stored));
-            }
+        if let Some(scope) = self.scopes.iter_mut().rev().find(|s| s.contains_key(name))
+            && let Some(stored) = scope.remove(name)
+        {
+            drop(scope.insert(String::from(name), retag(stored)));
         }
     }
 

@@ -94,7 +94,7 @@ impl Harness {
     /// wait until every queued diagnostic is published.
     async fn start_with_progress() -> Self {
         let mut h = Self::start();
-        let _ = h.request(1, "initialize", with_progress(json!({}))).await;
+        drop(h.request(1, "initialize", with_progress(json!({}))).await);
         h
     }
 
@@ -298,7 +298,7 @@ fn diagnostics(published: &Message) -> Option<&Value> {
 fn with_progress(mut params: Value) -> Value {
     let capabilities = json!({"window": {"workDoneProgress": true}});
     if let Some(fields) = params.as_object_mut() {
-        let _ = fields.insert("capabilities".into(), capabilities);
+        drop(fields.insert("capabilities".into(), capabilities));
     }
     params
 }

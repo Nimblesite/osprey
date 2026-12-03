@@ -115,7 +115,7 @@ impl Checker {
         let mut args = Vec::new();
         for p in &params {
             let v = self.ctx.fresh();
-            let _ = pmap.insert(p.clone(), v.clone());
+            drop(pmap.insert(p.clone(), v.clone()));
             args.push(v);
         }
         let fields = raw_fields
