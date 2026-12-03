@@ -381,7 +381,26 @@ fn fold_transfers_owned_callback_results_but_retains_borrowed_accumulators() {
         0,
         "a fresh seed and each newly owned callback result move into the loop slot:\n{fresh}"
     );
-    assert_eq!(borrowed.matches("call void @osp_retain(").count(), 1, "the fresh seed moves, but a borrowed callback result must be retained before the old accumulator is released:\n{borrowed}");
+    // `fn(b, _) => b` hands the accumulator itself back: the slot keeps its one
+    // reference, so the loop neither retains the result nor releases the old
+    // accumulator. Retaining without releasing (or the reverse) is a leak or a
+    // use-after-free.
+    let loop_body = borrowed
+        .split("L1:")
+        .nth(1)
+        .and_then(|rest| rest.split("L3:").next());
+    assert!(loop_body.is_some(), "missing fold loop:\n{borrowed}");
+    let loop_body = loop_body.unwrap_or_default();
+    assert_eq!(
+        loop_body.matches("call void @osp_retain(").count(),
+        loop_body.matches("call void @osp_release(").count(),
+        "the identity callback must keep retains and releases balanced in the loop:\n{borrowed}"
+    );
+    assert_eq!(
+        borrowed.matches("call void @osp_retain(").count(),
+        0,
+        "the identity callback moves the accumulator; nothing is retained:\n{borrowed}"
+    );
 }
 
 #[test]

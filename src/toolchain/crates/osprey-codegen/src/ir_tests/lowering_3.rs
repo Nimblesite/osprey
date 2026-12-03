@@ -345,20 +345,16 @@ fn a_list_literal_fold_seed_is_rebuilt_once_before_the_loop() {
     );
     let main = main_calls_once(&ir, "call i8* @osprey_list_builder_new_of");
     sealed_before(&main, "@osprey_list_append_");
-    // An empty `[]` seed lowers directly to the immortal `osprey_list_empty()`
-    // singleton with zero builder allocations.
+    // An empty `[]` seed takes the same once-only escape: one builder before
+    // the loop, none inside it. It is a fresh owner the ownership checker can
+    // move, which the immortal `osprey_list_empty()` singleton was not: that
+    // refused `walkWith(3, step, [])` [MEM-OWNERSHIP-STATIC-SHARING].
     let empty_ir = main_body(
         "let xs = range(0, 3) |> fold([], fn(acc, i) => listAppend(acc, i))\n\
          print(listLength(xs))",
     );
-    assert!(
-        !empty_ir.contains("@osprey_list_builder_new_of"),
-        "empty list seed should not allocate a builder:\n{empty_ir}"
-    );
-    assert!(
-        empty_ir.contains("@osprey_list_empty()"),
-        "empty list seed should use osprey_list_empty():\n{empty_ir}"
-    );
+    let empty = main_calls_once(&empty_ir, "call i8* @osprey_list_builder_new_of");
+    sealed_before(&empty, "@osprey_list_append_");
 }
 
 #[test]

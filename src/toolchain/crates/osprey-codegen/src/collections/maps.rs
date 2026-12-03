@@ -29,10 +29,20 @@ pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let raw = crate::conv::fit_literal(cg, raw, map_value_numeric(cg, &m))?;
     let elem = crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m));
     let (v, managed) = stored_element(cg, raw)?;
-    let operands = [m.operand.as_str(), k.operand.as_str(), v.operand.as_str(), managed];
+    let operands = [
+        m.operand.as_str(),
+        k.operand.as_str(),
+        v.operand.as_str(),
+        managed,
+    ];
     let owned = |cg: &mut Codegen, r| own_handle(cg, Value::handle(r, map_owner(elem.as_deref())));
     let Some(source) = versions::give(cg, &m) else {
-        let r = cg.call("i8*", "osprey_map_set_take", "i8*, i64, i64, i32", &operands);
+        let r = cg.call(
+            "i8*",
+            "osprey_map_set_take",
+            "i8*, i64, i64, i32",
+            &operands,
+        );
         return Ok(owned(cg, r));
     };
     let r = cg.call("i8*", "osprey_map_set_of", "i8*, i64, i64, i32", &operands);

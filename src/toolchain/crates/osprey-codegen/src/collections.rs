@@ -332,10 +332,20 @@ fn list_insert(cg: &mut Codegen, op: &str, args: &[Expr]) -> Result<Value> {
     let (x, managed) = stored_element(cg, x)?;
     let operands = [h.operand.as_str(), x.operand.as_str(), managed];
     let Some(source) = versions::give(cg, &h) else {
-        let r = cg.call("i8*", &format!("osprey_list_{op}_take"), "i8*, i64, i32", &operands);
+        let r = cg.call(
+            "i8*",
+            &format!("osprey_list_{op}_take"),
+            "i8*, i64, i32",
+            &operands,
+        );
         return Ok(derived_list(cg, r, elem.as_deref()));
     };
-    let r = cg.call("i8*", &format!("osprey_list_{op}_of"), "i8*, i64, i32", &operands);
+    let r = cg.call(
+        "i8*",
+        &format!("osprey_list_{op}_of"),
+        "i8*, i64, i32",
+        &operands,
+    );
     versions::release_source(cg, &source);
     Ok(derived_list(cg, r, elem.as_deref()))
 }

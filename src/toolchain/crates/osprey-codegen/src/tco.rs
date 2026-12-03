@@ -36,12 +36,7 @@ fn unwrap_block(mut expr: &Expr) -> &Expr {
 }
 
 /// True when `fn name(a, b) = a + b` is a pure `i64` checked-addition wrapper.
-pub(crate) fn is_add_wrapper(
-    cg: &Codegen,
-    name: &str,
-    params: &[Parameter],
-    body: &Expr,
-) -> bool {
+pub(crate) fn is_add_wrapper(cg: &Codegen, name: &str, params: &[Parameter], body: &Expr) -> bool {
     if params.len() != 2 || !cg.prog.return_type(name).is_some_and(is_int_type) {
         return false;
     }
@@ -163,10 +158,16 @@ fn analyze_expr(cg: &Codegen, expr: &Expr, name: &str, arity: usize) -> Option<b
         return Some(any_accum);
     }
     if let Some((_, args)) = as_checked_add_self(cg, expr, name, arity) {
-        return args.iter().all(|a| !references_name(a, name)).then_some(true);
+        return args
+            .iter()
+            .all(|a| !references_name(a, name))
+            .then_some(true);
     }
     if let Some(args) = as_self_call(expr, name, arity) {
-        return args.iter().all(|a| !references_name(a, name)).then_some(false);
+        return args
+            .iter()
+            .all(|a| !references_name(a, name))
+            .then_some(false);
     }
     (is_nonneg_literal(expr) && !references_name(expr, name)).then_some(false)
 }
@@ -184,9 +185,9 @@ fn eligible(
     if !cg.prog.return_type(name).is_some_and(is_int_type) {
         return false;
     }
-    let all_i64 = param_sig.iter().all(|(pty, _)| {
-        is_i64_ltype(pty.ty) && pty.result_inner.is_none() && pty.fiber.is_none()
-    });
+    let all_i64 = param_sig
+        .iter()
+        .all(|(pty, _)| is_i64_ltype(pty.ty) && pty.result_inner.is_none() && pty.fiber.is_none());
     all_i64 && analyze_expr(cg, body, name, parameters.len()) == Some(true)
 }
 
@@ -198,14 +199,22 @@ struct LoopCtx<'a> {
     param_slots: Vec<String>,
 }
 
-fn emit_step(cg: &mut Codegen, ctx: &LoopCtx<'_>, k_expr: Option<&Expr>, args: &[Expr]) -> Result<()> {
+fn emit_step(
+    cg: &mut Codegen,
+    ctx: &LoopCtx<'_>,
+    k_expr: Option<&Expr>,
+    args: &[Expr],
+) -> Result<()> {
     let mut vals = Vec::with_capacity(args.len());
     for a in args {
         vals.push(gen_expr(cg, a)?);
     }
     if let Some(k_expr) = k_expr {
         let k_val = gen_expr(cg, k_expr)?;
-        let acc = Value::new(cg.emit_reg(format!("load i64, i64* {}", ctx.acc_slot)), LType::I64);
+        let acc = Value::new(
+            cg.emit_reg(format!("load i64, i64* {}", ctx.acc_slot)),
+            LType::I64,
+        );
         let next = crate::arithmetic::binary(cg, "+", "add", acc, k_val)?;
         cg.emit(format!("store i64 {}, i64* {}", next.operand, ctx.acc_slot));
     }
@@ -217,7 +226,10 @@ fn emit_step(cg: &mut Codegen, ctx: &LoopCtx<'_>, k_expr: Option<&Expr>, args: &
 }
 
 fn emit_base(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()> {
-    let acc = Value::new(cg.emit_reg(format!("load i64, i64* {}", ctx.acc_slot)), LType::I64);
+    let acc = Value::new(
+        cg.emit_reg(format!("load i64, i64* {}", ctx.acc_slot)),
+        LType::I64,
+    );
     let res = if matches!(unwrap_block(expr), Expr::Integer(0)) {
         acc
     } else {
@@ -262,7 +274,9 @@ fn emit_match(cg: &mut Codegen, ctx: &LoopCtx<'_>, value: &Expr, arms: &[MatchAr
 
 /// A match arm `supported_pattern` should have refused reached the loop emitter.
 fn unsupported_arm() -> crate::error::CodegenError {
-    crate::error::CodegenError::unsupported("tail-call loop: match arm pattern outside supported_pattern")
+    crate::error::CodegenError::unsupported(
+        "tail-call loop: match arm pattern outside supported_pattern",
+    )
 }
 
 fn emit_tco_expr(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()> {
@@ -366,4 +380,3 @@ mod tests {
         );
     }
 }
-
