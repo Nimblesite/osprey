@@ -82,7 +82,10 @@ def byte_at(hex, i):
     255 255 0
     ```
     """
-    return nibble(text_byte(hex, 2 * i)) * 16 + nibble(text_byte(hex, 2 * i + 1))
+    if 2 * i + 1 >= len(hex):
+        return 0
+    else:
+        return nibble(text_byte(hex, 2 * i)) * 16 + nibble(text_byte(hex, 2 * i + 1))
 
 
 def byte_count(hex):
