@@ -44,18 +44,31 @@ export function liveAccounting(ir, name) {
 
 // Reflect the unconditional prefix, up to and including the header state store.
 // The header parameter denotes the pointer actually returned by arc_hdr(body).
+// The free stores the pooled sentinel first, then debits the live counters on
+// the tracking arm alone: the fast arm is taken only when tracking is off, where
+// the debit is the identity, so both arms leave the counters as the debit says.
 export function reclaimPrefix(ir) {
-  const { arg: body, entry } = runtimeCfg(ir, 'arc_free_or_recycle')
+  const { arg: body, cfg, entry } = runtimeCfg(ir, 'arc_free_or_recycle')
+  const lines = [...cfg.values()].flat()
+  const def = reg => lines.map(line => line.startsWith(reg + ' = ') ? line.slice(reg.length + 3) : null).find(Boolean)
   const hdr = /^(%[\w.]+) = (?:tail )?call (?:fastcc )?ptr @arc_hdr\(ptr (?:noundef )?(%[\w.]+)\)$/.exec(entry[0])
-  const field = /^(%[\w.]+) = getelementptr inbounds (?:nuw )?i8, ptr (%[\w.]+), i64 (\d+)$/
-  const size = field.exec(entry[1]), state = field.exec(entry[5])
-  const load = /^(%[\w.]+) = load i32, ptr (%[\w.]+), align \d+$/.exec(entry[2])
-  const widen = /^(%[\w.]+) = zext i32 (%[\w.]+) to i64$/.exec(entry[3])
-  const call = /^(?:tail )?call (?:fastcc )?void @arc_live_dec\(i64 (?:noundef )?(%[\w.]+)\)$/.exec(entry[4])
-  const store = /^store i32 (\d+), ptr (%[\w.]+), align \d+$/.exec(entry[6])
-  if (!hdr || !size || !state || !load || !widen || !call || !store || hdr[2] !== body ||
-      size[2] !== hdr[1] || state[2] !== hdr[1] || load[2] !== size[1] ||
-      widen[2] !== load[1] || call[1] !== widen[1] || store[2] !== state[1])
-    throw Error('unsupported reclamation prefix')
-  return '  (emittedDebit tracking objects bytes ((header ' + size[3] + ').zeroExtend 64), ' + state[3] + ', ' + store[1] + ')'
+  const state = /^(%[\w.]+) = getelementptr inbounds (?:nuw )?i8, ptr (%[\w.]+), i64 (\d+)$/.exec(entry[1] ?? '')
+  const store = /^store i32 (\d+), ptr (%[\w.]+), align \d+$/.exec(entry[2] ?? '')
+  const branch = /^br i1 (%[\w.]+), label %([\w.]+), label %([\w.]+)(?:, !prof !\d+)?$/.exec(entry.at(-1))
+  const calls = lines.filter(line => /@arc_live_dec\(/.test(line))
+  const debit = /^(?:tail )?call (?:fastcc )?void @arc_live_dec\(i64 (?:noundef )?(%[\w.]+)\)$/.exec(cfg.get(branch?.[2])?.[0] ?? '')
+  if (!hdr || hdr[2] !== body || !state || state[2] !== hdr[1] || !store || store[2] !== state[1] ||
+      !branch || calls.length !== 1 || !debit) throw Error('unsupported reclamation prefix')
+  // The fast arm must be guarded by the tracking flag: it is taken only with tracking off.
+  const track = lines.find(line => /^%[\w.]+ = load i1, ptr @g_arc_track, align \d+$/.test(line))?.split(' ')[0]
+  const guard = def(branch[1]) ?? ''
+  if (!track || !(guard === 'select i1 ' + track + ', i1 true, i1 ' + guard.split(' ').at(-1) || guard.startsWith('or i1 ' + track + ',')))
+    throw Error('unsupported reclamation guard')
+  // The debited size: the header field the debit's argument was loaded from.
+  const widen = /^zext i32 (%[\w.]+) to i64$/.exec(def(debit[1]) ?? '')
+  const load = widen && /^load i32, ptr (%[\w.]+), align \d+$/.exec(def(widen[1]) ?? '')
+  const size = load && /^getelementptr inbounds (?:nuw )?i8, ptr (%[\w.]+), i64 (\d+)$/.exec(def(load[1]) ?? '')
+  if (!size || size[1] !== hdr[1]) throw Error('unsupported reclamation size')
+  return '  (if tracking then emittedDebit tracking objects bytes ((header ' + size[2] +
+    ').zeroExtend 64) else (objects, bytes), ' + state[3] + ', ' + store[1] + ')'
 }

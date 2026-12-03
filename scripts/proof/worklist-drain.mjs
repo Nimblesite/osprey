@@ -57,7 +57,7 @@ export function bodyPaths(ir) {
       }
       if (/^%[\w.]+ = load /.test(line)) { events.push('.inspect'); continue }
       if (/^%[\w.]+ = (?:trunc |and |or |icmp |zext |lshr |getelementptr )/.test(line)) continue
-      const call = /^(?:%[\w.]+ = )?(?:tail )?call (?:fastcc )?(?:ptr|void) @(arc_hdr|arc_drop_masked|arc_drop_list_hdr|arc_drop_ptr_array|arc_free_or_recycle)\(ptr (?:noundef )?(%[\w.]+)(?:,|\))/.exec(line)
+      const call = /^(?:%[\w.]+ = )?(?:tail )?call (?:fastcc )?(?:ptr|void) @(arc_hdr|arc_drop_masked|arc_drop_masked_direct|arc_drop_list_hdr|arc_drop_ptr_array|arc_free_or_recycle)\(ptr (?:noundef )?(%[\w.]+)(?:,|\))/.exec(line)
       if (!call || call[2] !== body) throw Error('unsupported destruction operation: ' + line)
       events.push(call[1] === 'arc_hdr' ? '.inspect' : call[1] === 'arc_free_or_recycle' ? '.reclaim' : '.scan')
     }

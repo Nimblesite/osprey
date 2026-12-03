@@ -121,7 +121,12 @@ export function childDrop(ir) {
 
 // The spare-capacity theorem follows the selected edge only. Uninterpreted
 // paths (including growth) yield none, so they cannot justify a successful push.
-function pushWrites(body, regs) {
+// The push block may reload the depth it guarded on: no store reaches it on
+// the path that skipped the grow, so the reload reads the same `top`.
+function pushWrites(block, regs) {
+  const reload = /^(%[\w.]+) = load i64, ptr @g_wl_top, align 8(?:, !tbaa !\d+)?$/.exec(block?.[1] ?? '')
+  if (reload) regs.set(reload[1], 'top')
+  const body = reload ? [block[0], ...block.slice(2)] : block
   if (body?.length !== 6 || body[5] !== 'ret void') return 'none'
   const buffer = /^(%[\w.]+) = load ptr, ptr @g_wl, align 8(?:, !tbaa !\d+)?$/.exec(body[0])
   const add = /^(%[\w.]+) = add i64 (%[\w.]+), (\d+)$/.exec(body[1])
@@ -141,11 +146,14 @@ export function worklistPush(ir) {
   const load = /^(%[\w.]+) = load i64, ptr @g_wl_(top|cap), align 8(?:, !tbaa !\d+)?$/
   const first = load.exec(entry[0]), second = load.exec(entry[1])
   const cmp = /^(%[\w.]+) = icmp (eq|ne) i64 (%[\w.]+), (%[\w.]+)$/.exec(entry[2])
-  const branch = /^br i1 (%[\w.]+), label %([\w.]+), label %([\w.]+)$/.exec(entry[3])
+  const branch = /^br i1 (%[\w.]+), label %([\w.]+), label %([\w.]+)(?:, !prof !\d+)?$/.exec(entry[3])
   if (entry.length !== 4 || !first || !second || !cmp || !branch || cmp[1] !== branch[1]) throw Error('unsupported worklist guard')
   const regs = new Map([[child, 'child'], [first[1], first[2]], [second[1], second[2]]])
   if (!regs.has(cmp[3]) || !regs.has(cmp[4])) throw Error('unknown worklist comparison operand')
-  const path = label => pushWrites(cfg.get(label), new Map(regs))
+  // The full-buffer arm grows out of line (arc_wl_grow) and is outside this
+  // model, as the inline realloc it replaced was: it reads as `none`.
+  const grows = block => block?.length === 2 && /^(?:tail )?call (?:fastcc )?void @arc_wl_grow\(\)$/.test(block[0])
+  const path = label => grows(cfg.get(label)) ? 'none' : pushWrites(cfg.get(label), new Map(regs))
   const [equal, different] = cmp[2] === 'eq' ? branch.slice(2) : branch.slice(2).reverse()
   return '  if ' + regs.get(cmp[3]) + ' = ' + regs.get(cmp[4]) + ' then ' + path(equal) + ' else ' + path(different)
 }

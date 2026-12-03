@@ -49,17 +49,22 @@ mutate_lean() {
 }
 
 # Generate the same four compiler corruptions for both ownership validators.
+# `grow` derives its result with the consuming append, which frees the source:
+# a leak keeps the source (a plain append), a double free frees it again after
+# the append, and an early free frees it before the append reads it.
 grow_mutation() {
   awk -v fault="$1" '
     /^define / {body = /@grow\$mono[0-9]+\(i8\* %\$p0, i64 %\$p1\)/}
     /^define / {conditional = /@growWhen\$mono[0-9]+\(/}
     conditional && fault == "stale-phi" && / = phi i8\*/ {changed += sub(/\[ %r[0-9]+,/, "[ %$p0,")}
-    body && fault == "early-free" && / = call i8\* @osprey_list_append_of/ {append = $0; next}
-    body && fault != "stale-phi" && /call void @osp_ownership_free/ {
+    fault == "leak" && /^declare i8\* @osprey_list_append_take\(/ {print "declare i8* @osprey_list_append_of(i8*, i64, i32)"}
+    body && fault != "stale-phi" && / = call i8\* @osprey_list_append_take\(i8\* %\$p0,/ {
       changed++
-      if (fault == "leak") next
-      if (fault == "early-free") {print; print append; next}
+      if (fault == "leak") {sub(/_take\(/, "_of("); print; next}
+      if (fault == "early-free") print "  call void @osp_ownership_free(i8* %$p0)"
       print
+      if (fault == "double-free") print "  call void @osp_ownership_free(i8* %$p0)"
+      next
     }
     {print}
     END {exit changed != 1}

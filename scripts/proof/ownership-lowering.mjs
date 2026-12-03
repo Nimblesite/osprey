@@ -39,6 +39,12 @@ function instruction({ regs, slots, contents, bits, code }, line, previous) {
     code.push('.load ' + get(slots, m[2]) + ' ' + option(loaded))
   } else if ((m = /^(%r\d+) = call i8\* @osprey_list_append_of\(i8\* (%[\w$]+), i64 %\$p1, i32 0\)$/.exec(line))) {
     code.push('.append ' + get(regs, m[2]) + ' ' + define(regs, m[1]))
+  } else if ((m = /^(%r\d+) = call i8\* @osprey_list_append_take\(i8\* (%[\w$]+), i64 %\$p1, i32 0\)$/.exec(line))) {
+    // The consuming append derives the new version, then frees its source: the
+    // runtime's copy path does exactly that, and its in-place path returns the
+    // same list where that free would have reclaimed the source's own blocks.
+    const from = get(regs, m[2])
+    code.push('.append ' + from + ' ' + define(regs, m[1]), '.free ' + option(from))
   } else if ((m = /^call void @osp_ownership_free\(i8\* (%[\w$]+)\)$/.exec(line))) {
     const reg = get(regs, m[1])
     code.push('.free ' + option(reg))
@@ -62,7 +68,7 @@ for (const definition of ['type Pair = { left: Box, right: Box }', 'fn pairUp(le
 }
 const conditional = blocks('growWhen', true)
 const list = runtimeReturns(listFile, 'osp_alloc_tagged_noinit')
-const map = runtimeReturns(mapFile, 'osp_arc_calloc')
+const map = runtimeReturns(mapFile, 'osp_alloc_tagged_noinit')
 const strings = runtimeReturns(stringFile, 'osp_alloc_tagged')
 const renderer = runtimeReturns(irFile, 'osp_string_show', strings('osp_string_show'))
 const heap = readFileSync(heapFile, 'utf8')

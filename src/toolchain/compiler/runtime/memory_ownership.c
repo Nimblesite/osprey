@@ -146,26 +146,9 @@ void osp_ownership_share(void *o) {
   heap_unlock();
 }
 
-// The owner's release: single-threaded fast path skips acquire barriers when
-// no second fiber thread has been spawned; falls back to tracked_drop when MT.
-void osp_ownership_free(void *o) {
-  if (__builtin_expect(!o, 0)) {
-    return;
-  }
-  if (__builtin_expect(!atomic_load_explicit(&g_heap_mt, memory_order_relaxed), 1)) {
-    OspArcHdr *h = arc_lookup_body((uintptr_t)o);
-    if (__builtin_expect(h != NULL, 1)) {
-      int32_t rc = h->rc;
-      if (__builtin_expect(rc == OSP_OWN_OWNED, 1)) {
-        arc_release_zero_locked((uintptr_t)o);
-      } else if (rc > 0 && OSP_HEAP_DROP_LAST(h)) {
-        arc_release_zero_locked((uintptr_t)o);
-      }
-    }
-    return;
-  }
-  tracked_drop(o);
-}
+// The owner's release. tracked_drop already skips the lock while one thread
+// runs, and OSP_HEAP_DROP_LAST tests the owned state first.
+void osp_ownership_free(void *o) { tracked_drop(o); }
 
 // Ownership code emits osp_ownership_free for a proved-unique allocation.
 void osp_release_unique(void *body) { (void)body; }
