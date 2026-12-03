@@ -295,15 +295,20 @@ static void test_local_address(void) {
   assert(strcmp(osprey_net_local_address(LOOPBACK, 0), "") == 0);
 }
 
+#include "net_runtime_spec_tests.h"
+
 int main(void) {
   signal(SIGPIPE, SIG_IGN);
   EVP_PKEY *key = EVP_RSA_gen(2048);
   assert(key != NULL);
   X509 *cert = self_signed(key);
+  X509 *expired_cert = expired_self_signed(key); // [FFI-TLS-UNVERIFIED]
   EchoServer echo;
   EchoServer closer;
+  EchoServer expired;
   echo_start(&echo, ECHO_PORT, false, cert, key);
   echo_start(&closer, ECHO_CLOSE_PORT, true, cert, key);
+  echo_start(&expired, EXPIRED_PORT, false, expired_cert, key);
   test_tls_echo_round_trip();
   test_tls_timeout_keeps_partial_bytes();
   test_tls_argument_rejections();
@@ -311,8 +316,11 @@ int main(void) {
   test_tls_plain_listener_fails_handshake();
   test_tls_slots_are_bounded();
   test_local_address();
+  run_net_spec_tests();
   echo_stop(&echo);
   echo_stop(&closer);
+  echo_stop(&expired);
+  X509_free(expired_cert);
   X509_free(cert);
   EVP_PKEY_free(key);
   printf("✅ network runtime tests passed\n");
