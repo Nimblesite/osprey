@@ -245,12 +245,10 @@ module MultishotRetryCases {
         let empty = retryAsked(loneRival, [], newList("", ""))
         expect(rival.settled, faults(uniqueTitleFault))
         expect(twinRivals.settled, faults(uniqueTitleFault))
-        expect(badColour.settled, Error { message: ValidationFault {
-            problems: ["UnsupportedColour: '#HotPink' is not a supported colour"] } })
+        expect(badColour.settled, faults(["UnsupportedColour: '#HotPink' is not a supported colour"]))
         expect(spaces.settled, createdId(4))
         retryExpectTooLong(tooLong)
-        expect(empty.settled, Error { message: ValidationFault {
-            problems: ["'Title' must not be empty."] } })
+        retryExpectEmptyTitle(empty)
         let refused = [badColour, tooLong, empty]
         expect(TodoHarness::failures("the landed rival collides on the retry; a refused attempt burns no rival", listConcat([
             retryStoredAs(rival, ["Shopping", "Banking", "Mine"], firstThreeIds),
