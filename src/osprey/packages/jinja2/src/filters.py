@@ -267,7 +267,21 @@ def attr_default(item, attr, default):
 
 
 def apply_filter(name, value, args, kwargs):
-    """Preserve evaluation errors through every subsequent filter."""
+    """Preserve evaluation errors through every subsequent filter.
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        xs = Value.list_([Value.text("a"), Value.text("b")])
+        print(f"{Value.concat_text(apply_filter(\"upper\", Value.text(\"hi\"), [], []))} {Value.concat_text(apply_filter(\"length\", xs, [], []))} {Value.concat_text(apply_filter(\"join\", xs, [Value.text(\"-\")], []))} {Value.concat_text(apply_filter(\"default\", Value.undefined(\"u\"), [Value.text(\"d\")], []))} {apply_filter(\"nope\", Value.int_(1), [], []).sval} {apply_filter(\"upper\", Value.halt(\"x\"), [], []).sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    HI 2 a-b d No filter named 'nope' x
+    ```
+    """
     return value if V.is_error(value) else dispatch_filter(name, value, args, kwargs)
 
 
@@ -323,7 +337,21 @@ def dispatch_filter(name, value, args, kwargs):
 
 
 def apply_test(name, value, args):
-    """Preserve evaluation errors rather than converting them into predicates."""
+    """Preserve evaluation errors rather than converting them into predicates.
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        d = Value.dict_(["k"], [Value.int_(1)])
+        print(f"{apply_test(\"defined\", Value.undefined(\"u\"), []).bval} {apply_test(\"none\", Value.none(), []).bval} {apply_test(\"eq\", Value.int_(1), [Value.int_(1)]).bval} {apply_test(\"mapping\", d, []).bval} {apply_test(\"nope\", Value.int_(1), []).sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    false true true true No test named 'nope'
+    ```
+    """
     return value if V.is_error(value) else dispatch_test(name, value, args)
 
 
@@ -375,7 +403,21 @@ def dispatch_test(name, value, args):
 
 
 def call_method(obj, name, args):
-    """Apply a method to a value (string and dict methods of the subset)."""
+    """Apply a method to a value (string and dict methods of the subset).
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        d = Value.dict_(["k"], [Value.int_(1)])
+        print(f"[{Value.concat_text(call_method(Value.text(\"  a b \"), \"strip\", []))}] {Value.concat_text(call_method(Value.text(\"a,b\"), \"split\", [Value.text(\",\")]))} {Value.concat_text(call_method(d, \"get\", [Value.text(\"k\")]))} {call_method(Value.int_(1), \"upper\", []).sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [a b] ['a', 'b'] 1 method `upper` is not supported on this value
+    ```
+    """
     if obj.kind == "string":
         return str_method(obj, name, args)
     elif obj.kind == "dict":
