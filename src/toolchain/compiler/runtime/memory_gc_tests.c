@@ -152,7 +152,6 @@ static void t_reclaims_unrooted(void) {
 // it freed the singleton and every later empty list read reused memory). The
 // pointers here are hidden from every scan by XOR, so nothing but the pin can
 // keep them; the pinned block's child is reached through the pin as a root.
-#define HIDE_MASK ((uintptr_t)0x5A5A5A5A5A5A5A5Aull)
 typedef struct {
   uintptr_t pin, child, unpinned;
 } HiddenRefs;
@@ -456,6 +455,13 @@ int main(int argc, char **argv) {
   t_calloc();
   t_realloc();
   t_free_noop();
+  t_blocks_do_not_move();
+  t_interior_address_is_no_root();
+  t_string_is_a_leaf();
+  t_hooks_inert();
+  t_libc_shape_tables();
+  t_string_length_table();
+  t_live_count_exact();
   t_reclaims_unrooted();
   t_immortal_pins_without_roots();
   t_leaf_bodies_are_not_traced();
