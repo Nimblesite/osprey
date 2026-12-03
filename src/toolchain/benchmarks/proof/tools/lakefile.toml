@@ -82,3 +82,11 @@ name = "LlvmSubset"
 # [GC-ARC-PERCEUS] [IR-LEAN-ARC] Perceus ARC reference-count state machine.
 [[lean_lib]]
 name = "ArcLifetime"
+
+# [MEM-OWNERSHIP-STATIC-BORROWS] [GC-ARC-PERCEUS] Compiler borrow & phi-join analysis.
+[[lean_lib]]
+name = "ArcAnalysis"
+
+# [EFFECT-ROWS] Algebraic effect-row inference, handler discharge & entry validation.
+[[lean_lib]]
+name = "EffectRows"
