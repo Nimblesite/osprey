@@ -248,8 +248,7 @@ static void *arc_request(int64_t size, int64_t meta, int zero) {
 // arc_alloc_locked when a same-size block is already parked on g_arc_pool.
 static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
   if (__builtin_expect(
-          !atomic_load_explicit(&g_heap_mt, memory_order_relaxed) &&
-              !g_arc_track && g_debug_armed && size > 0 &&
+          !heap_is_mt() && !g_arc_track && g_debug_armed && size > 0 &&
               (uint64_t)size <= OSP_POOL_MAX_CAP,
           1)) {
     size_t cap = osp_pool_cap((size_t)size);
