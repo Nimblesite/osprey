@@ -233,11 +233,13 @@ static bool select_wait(uint64_t seen, bool bounded, const struct timespec *dead
   return in_time;
 }
 
+// [CONCURRENCY-SELECT] Deterministic mode: with nothing ready, queued fibers run
+// one at a time in spawn order until an arm is ready, `_` and timeout(0) included;
+// only once none is left does the caller take `_`, the timeout or block.
 static int64_t select_deterministic(int64_t count, const int64_t *kinds, void *const *channels,
-                                    const int64_t *words, int64_t *received,
-                                    int64_t timeout_ms) {
+                                    const int64_t *words, int64_t *received) {
   int64_t chosen = select_scan(count, kinds, channels, words, received);
-  while (chosen == count && timeout_ms != 0 && run_queued(INT64_MAX)) {
+  while (chosen == count && run_queued(INT64_MAX)) {
     chosen = select_scan(count, kinds, channels, words, received);
   }
   return chosen;
@@ -277,7 +279,7 @@ static int64_t select_until_ready(int64_t count, const int64_t *kinds, void *con
 int64_t channel_select(int64_t count, const int64_t *kinds, void *const *channels,
                        const int64_t *words, int64_t *received, int64_t timeout_ms) {
   int64_t chosen = deterministic_mode
-                       ? select_deterministic(count, kinds, channels, words, received, timeout_ms)
+                       ? select_deterministic(count, kinds, channels, words, received)
                        : count;
   if (!deterministic_mode || (chosen == count && timeout_ms < 0)) {
     chosen = select_until_ready(count, kinds, channels, words, received, timeout_ms);
