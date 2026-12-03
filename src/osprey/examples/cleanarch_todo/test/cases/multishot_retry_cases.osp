@@ -149,21 +149,8 @@ fn retryWide(size) = retryWideTitle(size, "x")
 /// One item as every query reports it.
 fn retryRow(id, title) = ItemView { id: id, title: title, done: false, priority: "None", note: "" }
 
-/// The lookups and colour choices every TodosView carries.
-fn retryLookups() = [
-    Lookup { id: 0, name: "None" }, Lookup { id: 1, name: "Low" },
-    Lookup { id: 2, name: "Medium" }, Lookup { id: 3, name: "High" }
-]
-
-fn retryColourChoices() = [
-    ColourChoice { code: "#E05C4D", name: "Red" }, ColourChoice { code: "#D98B2B", name: "Orange" },
-    ColourChoice { code: "#4CAF50", name: "Green" }, ColourChoice { code: "#26A69A", name: "Teal" },
-    ColourChoice { code: "#5C6BC0", name: "Blue" }, ColourChoice { code: "#AB47BC", name: "Purple" },
-    ColourChoice { code: "#78909C", name: "Grey" }
-]
-
 /// A TodosView over the given lists.
-fn retryTodosView(lists) = TodosView { priorities: retryLookups(), colours: retryColourChoices(), lists: lists }
+fn retryTodosView(lists) = TodosView { priorities: priorityLookup(), colours: colourLookup(), lists: lists }
 
 module MultishotRetryCases {
     /// 0..5 rivals against one CreateList: each of the first k ≤ 2 rivals
