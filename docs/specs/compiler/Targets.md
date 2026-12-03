@@ -71,12 +71,13 @@ An emitter turns a lowered program and a target description into output units.
 - `[TARGET-EMIT-REGION]` Output is made of **units**. A unit is the output of one function, or of one expression taken as a function of its free variables. It has one entry and one exit, a declared list of inputs and one result. A unit never depends on the internal names, registers or stack state of another unit.
 - `[TARGET-EMIT-BOUNDARY]` Each emitter publishes how every Osprey type is represented at a unit boundary. Host ABIs, debuggers and output hooks read that one description.
 - `[TARGET-EMIT-MAP]` The emitter returns a map from each unit to its origin and to its place in the output. Debug information, coverage, profiles and hooks use it.
+- `[TARGET-EMIT-PROOF]` Every emitter has a proof coverage figure and a floor, computed by the proof tooling from the target table and the emitter's map ([PROOF-COVERAGE-EMITTER](../tooling/ProofCoverage.md#emitters-and-targets-proof-coverage-emitter)). An emitter without a translator to Lean, a figure and a floor fails CI. A new emitter's floor is at least the lowest floor of the emitters that already exist, and floors only rise.
 - `[TARGET-EMIT-STEPS]` What runs after emission is the target's list of steps. A step that is a separate program is found at build time; a missing optional step is a warning that names the step and the remedy, and a missing required step is an error.
 
 ## Adding a target [TARGET-ADD]
 
 - A target with an existing emitter is one row in the table, a runtime build, a manifest of the corpus programs it rejects and a CI row.
-- A target with a new output language adds one emitter that meets [TARGET-EMIT]. JavaScript, .NET, a small native code generator and GPU kernel languages enter this way; GPU kernels enter at the kernel seam ([GPU-KERNEL-EXTRACT](../runtime/0034-GPUComputation.md)).
+- A target with a new output language adds one emitter that meets [TARGET-EMIT], with its translator to Lean and its proof floor ([TARGET-EMIT-PROOF]). JavaScript, .NET, a small native code generator and GPU kernel languages enter this way; GPU kernels enter at the kernel seam ([GPU-KERNEL-EXTRACT](../runtime/0034-GPUComputation.md)).
 - `[TARGET-ADD-CLOSED]` Adding a target changes no file in the parser, the checker, the expander or the lowering. A test fails if it does.
 - `[TARGET-ADD-GOLDEN]` Every target prints the same bytes as the native goldens for every program it accepts.
 
@@ -115,5 +116,6 @@ An output hook replaces the output of one unit with output the programmer wrote,
 - The table drives the tests: every target in it has a corpus run against the native goldens, and a target without one fails CI.
 - Moving the existing targets onto this contract changes no output byte.
 - The lowering's origin map, the unit boundary rule and the width rules are stated and checked with Osprey's proof kernel.
+- Proof coverage of emitted code is measured and ratcheted per emitter ([TARGET-EMIT-PROOF]).
 - Every hook has a differential test: the program built safe and built unsafe prints the same bytes.
 - An attack suite covers unsafe mode: `--unsafe` with `--sandbox`, a hook in a dependency the root did not name, a hook whose output fails the verifier and a hook that names another unit's internals. Each is refused with its diagnostic.

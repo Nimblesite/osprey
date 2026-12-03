@@ -73,3 +73,19 @@ The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds 
 - **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`.
 
 A PR that adds code without proofs lowers the share, so it fails until it adds proofs.
+
+## Emitters and targets [PROOF-COVERAGE-EMITTER]
+
+**Status:** specified, not built ([plan 0055](../../plans/0055-targets.md#target-model-and-emitters-target-plan)). Today there is one emitter, so [PROOF-COVERAGE-IR] and the `ir` floor are the LLVM figure.
+
+Emitted code is what the proofs are about, so every emitter ([TARGET-EMIT](../compiler/Targets.md#emitter-contract-target-emit)) has its own figure and its own floor. The calculation and the threshold are part of the target tooling, not a script beside it.
+
+- **The table drives it.** `proof-coverage repo` takes the emitters from the target table ([TARGET-MODEL-TABLE](../compiler/Targets.md#target-description-target-model)) and measures each gate program once per emitter. No emitter is named in the tool or the Makefile.
+- **One translator per emitter.** Each emitter has one translator to Lean in the IR-to-Lean package. It is the authority on the size of each function and on what it translated, and it prints the row of [PROOF-COVERAGE-IR] with one more field: the emitter. The LLVM route is today's, through MLIR. The WebAssembly route reads the module the direct emitter wrote.
+- **`[PROOF-COVERAGE-EMITTER-COMPLETE]` Nothing emitted is left out.** Every unit in the emitter's map ([TARGET-EMIT-MAP](../compiler/Targets.md#emitter-contract-target-emit)) must appear in the translator's rows. A unit the translator did not report is an error, so the denominator is all the code that was emitted.
+- **A proof counts for one emitter.** A theorem verifies the output it is about. A proof about a function's LLVM IR does not verify that function's WebAssembly.
+- **Safe builds only.** Coverage is measured without `--unsafe`. In an unsafe build a hooked unit is unverified ([TARGET-HOOK-RECORD](../compiler/Targets.md#output-hooks-target-hook)).
+- **`[PROOF-COVERAGE-EMITTER-FLOOR]` One floor per emitter.** The floor file names one scope per emitter: `ir` for LLVM and `wasm` for the direct emitter. `proof-coverage-sum` prints a `TOTAL EMITTED <emitter>` row for each, and the ratchet holds each scope to its floor. An emitter in the table with no scope in the floor file is an error, as a scope that nothing measured already is.
+- **`[PROOF-COVERAGE-EMITTER-ENTRY]` A new emitter does not lower the bar.** It lands with a floor equal to its measured figure, and that figure is at least the lowest floor of the emitters that already exist.
+- **Not decided: a floor for a project's own programs,** set in its target profile. It needs proof gates a project can declare, which do not exist yet.
+
