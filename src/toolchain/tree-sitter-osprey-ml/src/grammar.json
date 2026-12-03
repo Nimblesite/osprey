@@ -105,6 +105,10 @@
               {
                 "type": "SYMBOL",
                 "name": "opaque_declaration"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "discipline_line"
               }
             ]
           },
@@ -158,31 +162,6 @@
               "type": "BLANK"
             }
           ]
-        }
-      ]
-    },
-    "legacy_import_path": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "identifier"
-        },
-        {
-          "type": "REPEAT1",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "."
-              },
-              {
-                "type": "SYMBOL",
-                "name": "identifier"
-              }
-            ]
-          }
         }
       ]
     },
@@ -5804,6 +5783,52 @@
             ]
           }
         ]
+      }
+    },
+    "discipline_line": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "theorem"
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "uses"
+                },
+                {
+                  "type": "STRING",
+                  "value": "lean"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "FIELD",
+          "name": "text",
+          "content": {
+            "type": "SYMBOL",
+            "name": "discipline_text"
+          }
+        }
+      ]
+    },
+    "discipline_text": {
+      "type": "TOKEN",
+      "content": {
+        "type": "PREC",
+        "value": -1,
+        "content": {
+          "type": "PATTERN",
+          "value": "[^\\r\\n]+"
+        }
       }
     },
     "ml_parameters": {

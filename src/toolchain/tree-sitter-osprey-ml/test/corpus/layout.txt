@@ -4,9 +4,43 @@ ML bindings preserve operator expressions
 double x = x * 2
 describe value = "${value + 1}"
 ------------------
+
 (source_file
-  (statement (function_declaration name: (identifier) parameters: (ml_parameters (parameter name: (identifier))) body: (expression (binary_expression left: (expression (primary_expression (identifier))) right: (expression (primary_expression (literal (integer))))))))
-  (statement (function_declaration name: (identifier) parameters: (ml_parameters (parameter name: (identifier))) body: (expression (primary_expression (literal (interpolated_string (interpolation expression: (expression (binary_expression left: (expression (primary_expression (identifier))) right: (expression (primary_expression (literal (integer))))))))))))))
+  (statement
+    (function_declaration
+      name: (identifier)
+      parameters: (ml_parameters
+        (parameter
+          name: (identifier)))
+      body: (expression
+        (binary_expression
+          left: (expression
+            (primary_expression
+              (identifier)))
+          right: (expression
+            (primary_expression
+              (literal
+                (integer))))))))
+  (statement
+    (function_declaration
+      name: (identifier)
+      parameters: (ml_parameters
+        (parameter
+          name: (identifier)))
+      body: (expression
+        (primary_expression
+          (literal
+            (interpolated_string
+              (interpolation
+                expression: (expression
+                  (binary_expression
+                    left: (expression
+                      (primary_expression
+                        (identifier)))
+                    right: (expression
+                      (primary_expression
+                        (literal
+                          (integer))))))))))))))
 
 ==================
 ML concurrency keywords retain operation identity
@@ -15,10 +49,38 @@ waiter = await fiber
 sender = send channel value
 receiver = recv channel
 ------------------
+
 (source_file
-  (statement (function_declaration (identifier) (expression (primary_expression (await_expression (ml_postfix (primary_expression (identifier))))))))
-  (statement (function_declaration (identifier) (expression (primary_expression (send_expression (ml_postfix (primary_expression (identifier))) (ml_postfix (primary_expression (identifier))))))))
-  (statement (function_declaration (identifier) (expression (primary_expression (recv_expression (ml_postfix (primary_expression (identifier)))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (expression
+        (primary_expression
+          (await_expression
+            (ml_postfix
+              (primary_expression
+                (identifier))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (expression
+        (primary_expression
+          (send_expression
+            (ml_postfix
+              (primary_expression
+                (identifier)))
+            (ml_postfix
+              (primary_expression
+                (identifier))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (expression
+        (primary_expression
+          (recv_expression
+            (ml_postfix
+              (primary_expression
+                (identifier)))))))))
 
 ==================
 [MULTI-DECL] A multiplicity marker requires control
@@ -88,3 +150,45 @@ effect Choice
             (identifier))
           (type_identifier
             (identifier)))))))
+
+==================
+[TYPES-DISCIPLINE-REFERENCE] Discipline-owned theorem and uses lines
+==================
+
+module Access
+    theorem reads (E R : Prop) (read : E → R) (e : E) : R := read e
+    uses lean Nat.add_comm from ../kernel/nat_add_comm.ndjson
+    export merge (a, b) = a + b
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (discipline_line
+            text: (discipline_text)))
+        (statement
+          (discipline_line
+            text: (discipline_text)))
+        (statement
+          (export_declaration
+            (function_declaration
+              name: (identifier)
+              parameters: (ml_parameters
+                (tuple_parameters
+                  (parameter
+                    name: (identifier))
+                  (parameter
+                    name: (identifier))))
+              body: (expression
+                (binary_expression
+                  left: (expression
+                    (primary_expression
+                      (identifier)))
+                  right: (expression
+                    (primary_expression
+                      (identifier))))))))))))
