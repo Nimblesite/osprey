@@ -1,1 +1,1 @@
-5:0: unknown identifier `unknownFunction`
+5:0: `unknownFunction` is not defined here. Check its spelling, or define or import it before this line.

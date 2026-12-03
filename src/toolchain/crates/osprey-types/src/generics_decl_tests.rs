@@ -45,13 +45,13 @@ print("${{p.first}}${{p.second}}")"#
     a_construction_type_argument_contradicting_a_field_is_rejected: rejects_with(Default, format!(
             r#"{BOX}let b = Box<int> {{ value: "text" }}
 print("${{b.value}}")"#
-        ), "cannot unify");
+        ), "do not match");
 
     /// The contradiction is caught in the second position as well.
     a_contradiction_in_the_second_type_argument_is_rejected: rejects_with(Default, format!(
             r#"{PAIR}let p = Pair<int, int> {{ first: 1, second: "a" }}
 print("${{p.first}}")"#
-        ), "cannot unify");
+        ), "do not match");
 
     /// A nested instantiation is pinned the same way.
     a_nested_construction_type_argument_is_checked: accepts(Default, format!(
@@ -108,7 +108,7 @@ print("${pick(10, 20)} ${pick("left", "right")}")"#,
         Flavor::Default,
         r#"fn pick<T>(first: T, second: T) -> T = first
 print("${pick(10, "twenty")}")"#,
-        "cannot unify",
+        "do not match",
     );
 }
 
@@ -165,7 +165,7 @@ print("${nom(Tag { id: 1 }).id}")"#,
         r#"type Tag = { id: int }
 fn nom(a: Tag) -> Tag = a
 print("${nom(1)}")"#,
-        "cannot unify",
+        "do not match",
     );
 }
 
@@ -286,5 +286,5 @@ spec_cases! {
     ml_a_binding_cannot_declare_type_parameters_without_a_signature: parse_rejects_with(Ml, "pick<T> (first, second) = first\nkept = pick (10, 20)\nprint \"${kept}\"\n", "a binding cannot declare type parameters without a signature");
 
     /// The ML twin of the one-binder-relates-two-parameters rule.
-    ml_one_binder_relates_two_parameters: rejects_with(Ml, "pick<T> : (T, T) -> T\npick (first, second) = first\nkept = pick (10, \"twenty\")\nprint \"${kept}\"\n", "cannot unify");
+    ml_one_binder_relates_two_parameters: rejects_with(Ml, "pick<T> : (T, T) -> T\npick (first, second) = first\nkept = pick (10, \"twenty\")\nprint \"${kept}\"\n", "do not match");
 }

@@ -287,7 +287,7 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
         rejects_with(
             flavor,
             &source,
-            "unhandled effect operations at program entry",
+            "at program entry. Wrap the code",
         );
         rejects_with(flavor, &source, operation);
     }
@@ -312,7 +312,7 @@ fn every_gpu_combinator_propagates_arithmetic_and_outer_recovery_requirements() 
             rejects_with(
                 flavor,
                 unhandled,
-                "unhandled effect operations at program entry: Arith.overflow",
+                "Nothing handles the effect operations Arith.overflow at program entry",
             );
             accepts(flavor, arithmetic_program(flavor, combinator, "wrapped"));
             rejects_with(

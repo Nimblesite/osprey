@@ -1,1 +1,1 @@
-18:16: assignment to `slot`: type mismatch: cannot unify int with Ptr
+18:16: assignment to `slot`: The types `int` and `Ptr` do not match. Change one side so both have the same type.

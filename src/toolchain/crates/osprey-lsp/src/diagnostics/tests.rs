@@ -10,7 +10,7 @@ fn inferred_program_is_clean_and_redundant_return_is_a_warning() {
     assert_redundant_annotations(
         &diags,
         &[(
-            "redundant return type annotation on `main`: inference derives `Unit` without it",
+            "The return type `Unit` on `main` is not needed because Osprey already infers it. Remove it.",
             (0, 10, 0, 17),
         )],
     );
@@ -27,7 +27,7 @@ fn ml_flavor_file_is_parsed_by_its_own_frontend() {
     assert_redundant_annotations(
         &diagnostics,
         &[(
-            "redundant type signature on `inc`: inference derives `(int) -> int` without it",
+            "The type signature on `inc` is not needed because Osprey already infers `(int) -> int`. Remove it.",
             (0, 0, 0, 16),
         )],
     );

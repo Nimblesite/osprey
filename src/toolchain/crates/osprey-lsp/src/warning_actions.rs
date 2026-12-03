@@ -338,17 +338,17 @@ mod tests {
             [
                 (
                     Some("unused-parameter"),
-                    "unused parameter `ignored`",
+                    "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
                     (1, 14, 1, 21)
                 ),
                 (
                     Some("unused-variable"),
-                    "unused variable `unused`",
+                    "The variable `unused` is never used. Remove it.",
                     (2, 5, 2, 11)
                 ),
                 (
                     Some("unused-pattern-binding"),
-                    "unused pattern binding `right`",
+                    "The pattern binding `right` is never used. Replace it with `_`.",
                     (4, 22, 4, 27)
                 ),
             ]
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(diagnostic.code.as_deref(), Some("unused-handler-parameter"));
         assert_eq!(
             diagnostic.message,
-            "unused handler parameter `second` of `Pick.choose`"
+            "The parameter `second` of handler `Pick.choose` is never used. Rename it `_second`."
         );
         assert_eq!(diagnostic.range, (3, 21, 3, 27));
         assert!(analysis.fixes.is_empty());
@@ -465,7 +465,7 @@ mod tests {
             assert!(analysis.fixes.is_empty());
             for (diagnostic, range) in analysis.diagnostics.iter().zip(ranges) {
                 assert_eq!(diagnostic.code.as_deref(), Some("unused-pattern-binding"));
-                assert_eq!(diagnostic.message, "unused pattern binding `unused`");
+                assert_eq!(diagnostic.message, "The pattern binding `unused` is never used. Replace it with `_`.");
                 assert_eq!(diagnostic.range, range, "{path}");
                 assert_eq!(diagnostic.source.as_deref(), Some("osprey"));
                 assert_eq!(diagnostic.severity, lspkit_server::Severity::Warning);

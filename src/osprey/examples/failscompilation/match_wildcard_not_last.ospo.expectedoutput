@@ -1,1 +1,1 @@
-call arity mismatch: expected 2 argument(s), got 0
+This call passes 0 argument(s), but the function takes 2. Pass exactly 2.

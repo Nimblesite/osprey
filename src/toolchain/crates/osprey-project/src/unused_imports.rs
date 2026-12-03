@@ -126,11 +126,11 @@ fn message(
     if named {
         let module = target.source_name();
         format!(
-            "import `{}` is redundant: `{module}` is in this file's namespace and resolves without it",
+            "The import `{}` is not needed because `{module}` is already in this file's namespace. Remove it.",
             spelled(import)
         )
     } else {
-        format!("import `{}` is never used", spelled(import))
+        format!("The import `{}` is never used. Remove it.", spelled(import))
     }
 }
 

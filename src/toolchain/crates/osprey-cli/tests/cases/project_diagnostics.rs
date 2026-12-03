@@ -112,7 +112,7 @@ fn numeric_operator_errors_map_back_to_the_declaring_module() {
         let output = run(&[arg(&project), "--check".to_string(), "--quiet".to_string()]);
         assert_eq!(output.code, Some(1), "{}", output.stderr);
         let expected = format!(
-            "{}:2:{column}: operator `*` requires int or float; got string",
+            "{}:2:{column}: The operator `*` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.",
             file.display()
         );
         assert!(output.stderr.contains(&expected), "{}", output.stderr);

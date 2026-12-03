@@ -1,1 +1,1 @@
-examples/chapter-01/failscompilation/unknown-name.osp:6:4: unknown identifier `mission`
+examples/chapter-01/failscompilation/unknown-name.osp:6:4: `mission` is not defined here. Check its spelling, or define or import it before this line.

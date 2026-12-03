@@ -8,7 +8,7 @@ fn yield_forwards_its_value_type_and_send_checks_the_channel_element() {
     ok("fn hand_off(value: int) -> int = yield value\n");
     bad_with(
         "fn wrong(ch: Channel<int>) -> Unit = send(ch, \"wrong\")\n",
-        "cannot unify int with string",
+        "do not match int with string",
     );
     let result_channel = bad(
         "fn sendFailed(ch: Channel<Result<int, string>>, value: Result<int, string>) -> Unit = send(ch, value)\n",
@@ -48,7 +48,7 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
     assert!(
         sent_string_read_as_int
             .iter()
-            .any(|e| e.message.contains("cannot unify string with int")),
+            .any(|e| e.message.contains("do not match string with int")),
         "a channel sent a string must not receive an int: {sent_string_read_as_int:?}"
     );
     // Two sends of different types into ONE channel are the same hole seen
@@ -63,7 +63,7 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
     assert!(
         two_element_types
             .iter()
-            .any(|e| e.message.contains("cannot unify int with string")),
+            .any(|e| e.message.contains("do not match int with string")),
         "one channel may carry exactly one element type"
     );
     // A fiber handle is fixed by the thunk that produced it, so awaiting it
@@ -199,7 +199,7 @@ fn a_qualified_path_callee_is_looked_up_under_its_whole_name() {
         "namespace tools;\n\
                     fn twice(n) = n * 2\n\
                     let doubled = tools::twice(21)\n",
-        "unknown identifier `tools::twice`",
+        "`tools::twice` is not defined here. Check its spelling, or define or import it before this line.",
     );
 }
 

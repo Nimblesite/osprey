@@ -44,7 +44,7 @@ impl Checker {
                     .collect();
                 if !missing.is_empty() {
                     self.errors.push(TypeError::new(format!(
-                        "non-exhaustive match on `{name}`: missing {}",
+                        "This match on `{name}` has no arm for {}. Add the missing arms, or a `_` arm.",
                         missing.join(", ")
                     )));
                 }
@@ -66,7 +66,7 @@ impl Checker {
         }
         if !(has_true && has_false) {
             self.errors.push(TypeError::new(
-                "non-exhaustive match on `bool`: needs both true and false",
+                "This match on `bool` must cover both `true` and `false`. Add the missing arm.",
             ));
         }
     }
@@ -89,7 +89,7 @@ impl Checker {
         for arm in arms {
             if let Some(earlier) = covered_by {
                 self.errors.push(TypeError::new(format!(
-                    "unreachable match arm: an earlier {earlier} already covers every case"
+                    "This match arm can never run because an earlier {earlier} already covers every case. Remove it."
                 )));
                 continue;
             }
@@ -97,14 +97,14 @@ impl Checker {
                 && !seen.insert(name.clone())
             {
                 self.errors.push(TypeError::new(format!(
-                    "unreachable match arm: variant `{name}` is already matched by an earlier arm"
+                    "This match arm can never run because an earlier arm already matches `{name}`. Remove it."
                 )));
             }
             if let Pattern::Structural { fields, open } = &arm.pattern {
                 let names: BTreeSet<&str> = fields.iter().map(|(f, _)| f.as_str()).collect();
                 if let Some(shadow) = shadowing_row(&seen_rows, &names) {
                     self.errors
-                        .push(TypeError::new(format!("unreachable match arm: {shadow}")));
+                        .push(TypeError::new(format!("This match arm can never run because {shadow}. Remove it, or move it above that arm.")));
                 }
                 seen_rows.push((names, *open));
                 // A well-typed structural arm over a concrete record always
@@ -194,7 +194,7 @@ fn shadowing_row(seen: &[(BTreeSet<&str>, bool)], names: &BTreeSet<&str>) -> Opt
                 "an earlier `{{ {spelled}, .. }}` arm already covers this row"
             ))
         } else if !*open && prev == names {
-            Some("this row is already matched by an earlier arm".to_string())
+            Some("an earlier arm already matches this row".to_string())
         } else {
             None
         }

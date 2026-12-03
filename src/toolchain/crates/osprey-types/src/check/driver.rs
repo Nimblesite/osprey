@@ -442,7 +442,7 @@ mod tests {
             let errors = check_program(&program(source));
             assert_eq!(errors.len(), 1, "{source}: {errors:?}");
             let error = errors.first().expect("one error");
-            assert!(error.message.contains("cannot unify"), "{errors:?}");
+            assert!(error.message.contains("do not match"), "{errors:?}");
             assert_eq!(error.position.map(|at| at.line), Some(line), "{source}");
         }
         // Two distinct failures of the same message at different places both stay.
@@ -461,13 +461,13 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("cannot unify")),
+                .any(|error| error.message.contains("do not match")),
             "{errors:?}"
         );
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("unhandled effect operations")),
+                .any(|error| error.message.contains("Nothing handles the effect operations")),
             "{errors:?}"
         );
     }

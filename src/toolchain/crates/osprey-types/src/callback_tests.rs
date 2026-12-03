@@ -19,7 +19,7 @@ fn forwarding(flavor: Flavor, source: &str, line: u32, column: u32) {
         warnings(flavor, source),
         [TypeWarning {
             message:
-                "redundant callback wrapper: pass `work` directly; it already takes no arguments"
+                "This callback only wraps `work`, which already takes no arguments. Pass `work` directly."
                     .into(),
             position: Some(Position { line, column }),
             rule: REDUNDANT_CALLBACK,
@@ -142,7 +142,7 @@ fn assembled_function_names_are_reported_in_source_form() {
     assert_eq!(
         raised.first().map(|warning| warning.message.as_str()),
         Some(
-            "redundant callback wrapper: pass `bank::work` directly; it already takes no arguments"
+            "This callback only wraps `bank::work`, which already takes no arguments. Pass `bank::work` directly."
         )
     );
 }

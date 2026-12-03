@@ -104,7 +104,7 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
         non_callable_call_error: checker
             .errors
             .iter()
-            .any(|error| error.message.starts_with("cannot call non-function")),
+            .any(|error| error.message.contains(crate::error::NOT_CALLABLE)),
         performs,
         handlers: dedupe_sites(handler_tys.into_iter().map(|(position, arguments, _)| {
             (

@@ -26,7 +26,7 @@ mod tests_constructors;
 mod tests_structural;
 mod usefulness;
 
-const ERASED_CATCH_ALL: &str = "a match over `any` is never exhaustive: add a catch-all arm";
+const ERASED_CATCH_ALL: &str = "A match over `any` can never cover every value. Add a `_` arm.";
 
 fn is_result(t: &Type) -> bool {
     matches!(t, Type::Con { name, .. } if name == names::RESULT)

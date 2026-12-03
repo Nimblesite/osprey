@@ -491,6 +491,6 @@ fn match_arms_of_different_physical_types_are_rejected_not_unitised() {
     );
     assert!(
         err.to_string().contains("match arms disagree on type"),
-        "expected the arm-type mismatch, got {err}"
+        "expected the arm-do not match, got {err}"
     );
 }

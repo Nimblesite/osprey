@@ -366,7 +366,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
     const editor = await openSource("unicode-lambda.ospml", source);
     const diagnostic = present((await diagnostics(editor.document, [
       inline(
-        "redundant type annotation on parameter `value` of `<lambda>`: inference derives `string` without it",
+        "The type `string` on parameter `value` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ": string",
       ),
     ]))[0], "the lambda annotation warning");
@@ -385,13 +385,13 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
     const editor = await openSource("interpolated-warning.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "unused parameter `ignored`",
+      message: "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
       text: "ignored",
       unnecessary: true,
     };
     const raised = await diagnostics(editor.document, [
       inline(
-        "redundant type annotation on parameter `value` of `<lambda>`: inference derives `int` without it",
+        "The type `int` on parameter `value` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ": int",
       ),
       unused,
@@ -496,11 +496,11 @@ ${body}`;
     const editor = await openSource("default-pieces.osp", source);
     const warnings = [
       inline(
-        "redundant type annotation on parameter `name` of `greet`: inference derives `string` without it",
+        "The type `string` on parameter `name` of `greet` is not needed because Osprey already infers it. Remove it.",
         ": string",
       ),
       inline(
-        "redundant return type annotation on `greet`: inference derives `string` without it",
+        "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.",
         "-> string",
       ),
     ];
@@ -552,12 +552,12 @@ ${body}`;
     const editor = await openSource("jointly-safe.osp", source);
     await diagnostics(editor.document, [
       inline(
-        "redundant type annotation on parameter `a` of `smaller`: inference derives `int` without it",
+        "The type `int` on parameter `a` of `smaller` is not needed because Osprey already infers it. Remove it.",
         ": int",
         0,
       ),
       inline(
-        "redundant type annotation on parameter `b` of `smaller`: inference derives `int` without it",
+        "The type `int` on parameter `b` of `smaller` is not needed because Osprey already infers it. Remove it.",
         ": int",
         1,
       ),
@@ -586,27 +586,27 @@ ${body}`;
     const editor = await openSource("mixed-warnings.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "unused parameter `ignored`",
+      message: "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
       text: "ignored",
       unnecessary: true,
     };
     const warnings = [
       inline(
-        "redundant type annotation on parameter `name` of `greet`: inference derives `string` without it",
+        "The type `string` on parameter `name` of `greet` is not needed because Osprey already infers it. Remove it.",
         ": string",
         0,
       ),
       inline(
-        "redundant return type annotation on `greet`: inference derives `string` without it",
+        "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.",
         "-> string",
       ),
       inline(
-        "redundant type annotation on `prefix`: inference derives `string` without it",
+        "The type `string` on `prefix` is not needed because Osprey already infers it. Remove it.",
         ": string",
         1,
       ),
       inline(
-        "redundant type annotation on parameter `value` of `<lambda>`: inference derives `string` without it",
+        "The type `string` on parameter `value` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ": string",
         2,
       ),
@@ -820,7 +820,7 @@ ${body}`;
       code: "namespace-folder-drift",
       text: greetHeader,
       message:
-        "namespace `manifest_project` spans 2 folders; source paths do not change its identity",
+        "The namespace `manifest_project` is spread across 2 folders, but folders do not change which namespace code is in. Keep its files in one folder.",
     };
     const raised = await diagnostics(editor.document, [
       layout,

@@ -14,7 +14,7 @@ use osprey_ast::{Expr, FieldAssignment, Program, Stmt};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 /// Fragments every "this escaped to the entry point" diagnostic carries.
-const UNHANDLED_RING: &[&str] = &["unhandled effect operations at program entry", "Alarm.ring"];
+const UNHANDLED_RING: &[&str] = &["at program entry. Wrap the code", "Alarm.ring"];
 
 /// The `Alarm` effect every fixture declares — see the module docs for why.
 const ALARM: &str = "effect Alarm { ring: fn() -> int }\n";
@@ -185,7 +185,7 @@ fn an_element_mapped_into_one_callback_and_invoked_in_another_fails_closed() {
          fn ring() = perform Alarm.ring()\n\
          let armed = map(range(0, 3), |n| => ring)\n\
          let done = forEach(armed, |armedRing| => armedRing())\n",
-        &["unhandled effect operations at program entry: Alarm.ring"],
+        &["Nothing handles the effect operations Alarm.ring at program entry"],
     );
 }
 
@@ -232,7 +232,7 @@ fn assert_synthetic_mentions(extra: Vec<Stmt>, fragment: &str) {
     let parsed = parse_program_with_flavor(SYNTHETIC_BASE, Flavor::Default);
     assert!(
         parsed.errors.is_empty(),
-        "test fixture has syntax errors: {:?}",
+        "test fixture has Osprey cannot read the codes: {:?}",
         parsed.errors
     );
     let mut statements = parsed.program.statements;

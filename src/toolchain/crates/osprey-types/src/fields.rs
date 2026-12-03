@@ -216,7 +216,7 @@ impl Checker {
         }
         .ok_or_else(|| {
             TypeError::new(format!(
-                "cannot access field '{field}' on non-struct type {receiver}"
+                "`{receiver}` is not a record, so it has no field `{field}`. Read `{field}` from a record value instead."
             ))
         })?;
         actual.ok_or_else(|| {
@@ -226,7 +226,7 @@ impl Checker {
                 Type::Record { name, .. } if !name.is_empty() => name.clone(),
                 other => other.to_string(),
             };
-            TypeError::new(format!("record type `{shown}` has no field `{field}`"))
+            TypeError::new(format!("The record type `{shown}` has no field `{field}`. Use one of its declared fields, or add `{field}` to the type."))
         })
     }
 

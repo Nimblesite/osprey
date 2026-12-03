@@ -441,11 +441,7 @@ mod tests {
             "--docs-dir".to_string(),
             blocked.to_string_lossy().into_owned(),
         ]);
-        assert_ne!(
-            code,
-            ExitCode::SUCCESS,
-            "a blocked docs dir fails"
-        );
+        assert_ne!(code, ExitCode::SUCCESS, "a blocked docs dir fails");
         drop(fs::remove_file(&file));
     }
 
@@ -464,11 +460,7 @@ mod tests {
         // No `--docs-dir` takes the usage/error return.
         let missing = run(&["--docs".to_string()]);
         assert_eq!(ok, ExitCode::SUCCESS, "docs generated");
-        assert_ne!(
-            missing,
-            ExitCode::SUCCESS,
-            "usage without a dir"
-        );
+        assert_ne!(missing, ExitCode::SUCCESS, "usage without a dir");
         drop(fs::remove_dir_all(&dir));
     }
 }

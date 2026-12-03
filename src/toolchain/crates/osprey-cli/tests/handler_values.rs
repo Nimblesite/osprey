@@ -475,7 +475,7 @@ fn assert_second_call_mismatch_rejected(default: &str, ml: &str, why: &str) {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("cannot unify")),
+                .any(|error| error.message.contains("do not match")),
             "{why}: {errors:?}"
         );
     }

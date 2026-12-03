@@ -292,7 +292,7 @@ pub(crate) struct Checker {
     pub(crate) defer_arith: bool,
     /// The source position of the expression currently being inferred — the
     /// innermost enclosing expression that carries one. Unify failures record
-    /// it, so a "cannot unify" diagnostic names the expression that failed
+    /// it, so a "do not match" diagnostic names the expression that failed
     /// instead of the file alone.
     pub(crate) expr_position: Option<Position>,
 }

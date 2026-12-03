@@ -88,7 +88,7 @@ fn a_contradicting_written_type_argument_is_rejected_by_the_cli() {
          print(\"${identity<int>(\\\"text\\\")}\")\n",
         &["--check"],
     );
-    o.expect_rejected(&["cannot unify int with string"]);
+    o.expect_rejected(&["do not match int with string"]);
 }
 
 /// A program ends by returning: `main`'s integer is its exit status in every
@@ -325,10 +325,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     let broken = temp_osp("strict_broken", "fn f() -> string = 1\nprint(f())\n");
     for mode in ["--check", "--run", "--llvm"] {
         let advisory = run_file(&warned, &[mode]);
-        advisory.expect_stderr(0, &["unused parameter `ignored`"], &[]);
+        advisory.expect_stderr(0, &["The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it."], &[]);
 
         let strict = run_file(&warned, &[mode, "--warnings-as-errors"]);
-        strict.expect_rejected(&["unused parameter `ignored`", "1 warning (unused-parameter)"]);
+        strict.expect_rejected(&["The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.", "1 warning (unused-parameter)"]);
         assert!(!strict.stdout.contains("ok ("), "{mode}: {}", strict.stdout);
 
         let skipped = accepted(&warned, mode, &["--no-warnings"]);
@@ -341,7 +341,7 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         drop(accepted(&clean, mode, &["--warnings-as-errors"]));
 
         let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
-        errors.expect_rejected(&["cannot unify string with int"]);
+        errors.expect_rejected(&["do not match string with int"]);
     }
     let output = warned.with_extension("bin");
     let output = output.to_str().unwrap_or_default();
@@ -368,7 +368,7 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         &staged,
         "namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
     ));
-    let missing_example = "exported function `Api::answer` has no example";
+    let missing_example = "The exported function `Api::answer` has no example.";
     let warned = format!("warning: {missing_example}");
     for mode in ["--check", "--llvm"] {
         accepted(&staged, mode, &[]).expect_stderr(0, &[&warned], &["error:"]);
@@ -433,7 +433,7 @@ fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
 #[test]
 fn lint_levels_make_package_docs_errors_and_application_docs_silent() {
     // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED].
-    let undocumented = "exported function `Api::answer` has no documentation comment";
+    let undocumented = "The exported function `Api::answer` has no doc comment.";
     let app = lint_project("lint_app", "[project]\nname = \"app\"\n");
     let package = lint_project("lint_package", "[package]\nname = \"@o/api\"\n");
     let relaxed = lint_project(
@@ -573,6 +573,6 @@ fn hunt_reports_a_compile_error_before_looking_for_the_engine() {
         .expect("spawn osprey hunt");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("syntax error"), "{stderr}");
+    assert!(stderr.contains("Osprey cannot read the code"), "{stderr}");
     assert!(!stderr.contains("klee was not found"), "{stderr}");
 }

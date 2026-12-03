@@ -272,7 +272,7 @@ mod tests {
         // `Unit` is not a neutral placeholder: the checker REFUTES it. Writing
         // `-> Unit` on a body like
         // `if f { Success { value: 1 } } else { Error { message: "e" } }`
-        // fails with "cannot unify Unit with Result<t5, t6>", so a tool that
+        // fails with "do not match Unit with Result<t5, t6>", so a tool that
         // prints it asserts something the compiler rejects. Saying nothing is
         // the only honest answer once there is nothing to say.
         let src = "fn id(x) = x\nlet a = id(1)\n";

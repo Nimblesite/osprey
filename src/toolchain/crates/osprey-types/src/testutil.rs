@@ -96,7 +96,7 @@ pub(crate) fn parse_rejects_with(flavor: Flavor, src: impl AsRef<str>, needle: i
     let parsed = parse_program_with_flavor(src, flavor);
     assert!(
         parsed.errors.iter().any(|e| e.message.contains(needle)),
-        "{flavor}: expected a syntax error containing {needle:?}, got {:?}\n{src}",
+        "{flavor}: expected a Osprey cannot read the code containing {needle:?}, got {:?}\n{src}",
         parsed.errors
     );
 }
@@ -157,7 +157,7 @@ pub(crate) fn variance_position_message(
 ///     /// A written argument pins the callee's binder.
 ///     pins_a_binder: accepts(Default, format!("{IDENTITY}print(\"${{identity<int>(5)}}\")"));
 ///     /// The swapped twin must not check.
-///     swapped_is_rejected: rejects_with(Default, SWAPPED, "cannot unify");
+///     swapped_is_rejected: rejects_with(Default, SWAPPED, "do not match");
 /// }
 /// ```
 macro_rules! spec_cases {

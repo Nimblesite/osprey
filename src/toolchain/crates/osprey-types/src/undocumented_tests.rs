@@ -9,7 +9,7 @@ use osprey_syntax::{parse_program_with_flavor, Flavor};
 fn raised(flavor: Flavor, source: &str, rule: &str) -> Vec<String> {
     let parsed = parse_program_with_flavor(source, flavor);
     assert!(parsed.errors.is_empty(), "{source}\n{:?}", parsed.errors);
-    documentation_warnings(&parsed.program)
+    documentation_warnings(&parsed.program, flavor)
         .into_iter()
         .filter(|warning| warning.rule == rule)
         .inspect(|warning| assert!(warning.position.is_some(), "{warning:?}"))
@@ -17,12 +17,23 @@ fn raised(flavor: Flavor, source: &str, rule: &str) -> Vec<String> {
         .collect()
 }
 
+/// The first sentence of each message `rule` raises: what is missing.
+fn issues(flavor: Flavor, source: &str, rule: &str) -> Vec<String> {
+    raised(flavor, source, rule)
+        .into_iter()
+        .map(|message| match message.split_once(". ") {
+            Some((what, _)) => format!("{what}."),
+            None => message,
+        })
+        .collect()
+}
+
 fn messages(flavor: Flavor, source: &str) -> Vec<String> {
-    raised(flavor, source, UNDOCUMENTED_EXPORT)
+    issues(flavor, source, UNDOCUMENTED_EXPORT)
 }
 
 fn unexampled(flavor: Flavor, source: &str) -> Vec<String> {
-    raised(flavor, source, UNEXAMPLED_EXPORT)
+    issues(flavor, source, UNEXAMPLED_EXPORT)
 }
 
 #[test]
@@ -31,11 +42,11 @@ fn every_callable_default_export_needs_an_example() {
     assert_eq!(
         unexampled(Flavor::Default, source),
         [
-            "exported operation `Shapes::Log.write` has no example",
-            "exported value `Shapes::unit` has no example",
-            "exported function `Shapes::area` has no example",
-            "exported function `Shapes::prose` has no example",
-            "exported function `Shapes::Inner::one` has no example",
+            "The exported operation `Shapes::Log.write` has no example.",
+            "The exported value `Shapes::unit` has no example.",
+            "The exported function `Shapes::area` has no example.",
+            "The exported function `Shapes::prose` has no example.",
+            "The exported function `Shapes::Inner::one` has no example.",
         ]
     );
 }
@@ -44,7 +55,7 @@ fn every_callable_default_export_needs_an_example() {
 fn an_undocumented_export_is_reported_only_as_undocumented() {
     let source = "namespace demo\n\nmodule Api\n    export double x = x * 2\n";
     let parsed = parse_program_with_flavor(source, Flavor::Ml);
-    let rules: Vec<&str> = documentation_warnings(&parsed.program)
+    let rules: Vec<&str> = documentation_warnings(&parsed.program, Flavor::Ml)
         .iter()
         .map(|warning| warning.rule)
         .collect();
@@ -56,7 +67,7 @@ fn an_ml_export_with_an_example_is_quiet() {
     let source = "(** The arithmetic API. *)\nmodule Api\n    (** Twice `x`.\n    # Examples\n    ```osprey\n    print \"${Api::double 2}\"\n    ```\n    *)\n    export double x = x * 2\n    (** Thrice `x`. *)\n    export triple x = x * 3\n";
     assert_eq!(
         unexampled(Flavor::Ml, source),
-        ["exported function `Api::triple` has no example"]
+        ["The exported function `Api::triple` has no example."]
     );
 }
 
@@ -66,8 +77,8 @@ fn an_undocumented_ml_export_is_named_with_its_module() {
     assert_eq!(
         messages(Flavor::Ml, source),
         [
-            "module `Api` exports an API but has no documentation comment",
-            "exported function `Api::double` has no documentation comment",
+            "The module `Api` exports code but has no doc comment.",
+            "The exported function `Api::double` has no doc comment.",
         ]
     );
 }
@@ -90,10 +101,10 @@ fn every_kind_of_default_export_needs_documentation() {
     assert_eq!(
         messages(Flavor::Default, source),
         [
-            "exported type `Shapes::Shape` has no documentation comment",
-            "exported effect `Shapes::Log` has no documentation comment",
-            "exported value `Shapes::unit` has no documentation comment",
-            "exported module `Shapes::Inner` has no documentation comment",
+            "The exported type `Shapes::Shape` has no doc comment.",
+            "The exported effect `Shapes::Log` has no doc comment.",
+            "The exported value `Shapes::unit` has no doc comment.",
+            "The exported module `Shapes::Inner` has no doc comment.",
         ]
     );
 }
@@ -102,4 +113,28 @@ fn every_kind_of_default_export_needs_documentation() {
 fn a_module_without_exports_needs_no_documentation() {
     let source = "module Internal {\n    fn helper(x) = x\n}\n";
     assert_eq!(messages(Flavor::Default, source), Vec::<String>::new());
+}
+
+/// Each documentation warning names what is missing, then tells the reader
+/// how to add it in their own flavor's doc comment ([DOC-EXPORT-REQUIRED],
+/// [DOC-EXPORT-EXAMPLE-REQUIRED]).
+#[test]
+fn a_documentation_warning_says_how_to_fix_it_in_each_flavor() {
+    for (flavor, undocumented, unexampled, comment) in [
+        (Flavor::Default, "/// Api.\nmodule Api {\n    export fn twice(x) = x * 2\n}\n", "/// Api.\nmodule Api {\n    /// Twice.\n    export fn twice(x) = x * 2\n}\n", "`///` doc comment"),
+        (Flavor::Ml, "(** Api. *)\nmodule Api\n    export twice x = x * 2\n", "(** Api. *)\nmodule Api\n    (** Twice. *)\n    export twice x = x * 2\n", "`(** ... *)` doc comment"),
+        (Flavor::Python, "# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    return x * 2\n", "# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    \"\"\"Twice.\"\"\"\n    return x * 2\n", "docstring"),
+        (Flavor::TypeScript, "// osprey: module=Api\n\n/**\n * Api.\n */\n\nexport function twice(x) {\n  return x * 2;\n}\n", "// osprey: module=Api\n\n/**\n * Api.\n */\n\n/** Twice. */\nexport function twice(x) {\n  return x * 2;\n}\n", "`/** ... */` doc comment"),
+    ] {
+        assert_eq!(
+            raised(flavor, undocumented, UNDOCUMENTED_EXPORT),
+            [format!("The exported function `Api::twice` has no doc comment. Give it a {comment} that says what it is for.")],
+            "{flavor}"
+        );
+        assert_eq!(
+            raised(flavor, unexampled, UNEXAMPLED_EXPORT),
+            [format!("The exported function `Api::twice` has no example. Add a `# Examples` section to its {comment} with an ```osprey block that uses it and an ```output block showing what it prints.")],
+            "{flavor}"
+        );
+    }
 }

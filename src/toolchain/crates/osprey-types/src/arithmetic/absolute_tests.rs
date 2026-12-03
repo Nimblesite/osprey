@@ -25,7 +25,7 @@ fn absolute_rejects_nonnumeric_values_without_fabricating_effect_errors() {
             assert!(
                 errors.iter().all(|error| error
                     .message
-                    .starts_with("operator `abs` requires int or float")),
+                    .starts_with("operator `abs` works only on `int` or `float`")),
                 "{errors:?}"
             );
         }
@@ -57,7 +57,7 @@ fn absolute_float_values_are_total_and_integer_values_still_require_policy() {
         assert!(
             errors.iter().any(|error| error
                 .message
-                .contains("unhandled effect operations at program entry: Arith.overflow")),
+                .contains("Nothing handles the effect operations Arith.overflow at program entry")),
             "{errors:?}"
         );
     }

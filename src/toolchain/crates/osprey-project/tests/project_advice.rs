@@ -332,8 +332,8 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
     assert_eq!(
         unused_imports(&[library.clone(), noisy.clone()])?,
         [
-            "import `billing::Idle` is never used",
-            "import `billing::Idle::{never as nope}` is never used"
+            "The import `billing::Idle` is never used. Remove it.",
+            "The import `billing::Idle::{never as nope}` is never used. Remove it."
         ]
     );
     assert_eq!(unused_imports(&[noisy, library.clone()])?.len(), 2);
@@ -347,7 +347,7 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
     assert_eq!(
         unused_imports(&[library.clone(), sibling])?,
         [
-            "import `billing::Tax` is redundant: `billing::Tax` is in this file's namespace and resolves without it"
+            "The import `billing::Tax` is not needed because `billing::Tax` is already in this file's namespace. Remove it."
         ]
     );
     // A file-level import belongs to the file, not to each namespace block:
@@ -358,7 +358,7 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
         ("import billing::Tax\n", vec![]),
         (
             "import billing::Tax\nimport billing::Idle\n",
-            vec!["import `billing::Idle` is never used"],
+            vec!["The import `billing::Idle` is never used. Remove it."],
         ),
     ] {
         let source = format!("{blocks}{imports}fn main() = Tax::zero()\n");
@@ -384,7 +384,7 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
         .collect();
     assert_eq!(
         rules,
-        [("unused-import", "import `billing::Idle` is never used")]
+        [("unused-import", "The import `billing::Idle` is never used. Remove it.")]
     );
     Ok(())
 }

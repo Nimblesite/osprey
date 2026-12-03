@@ -1,2 +1,2 @@
 unknown variant in match expression: variant `Bleu` is not defined in type `Color`
-non-exhaustive match on `Color`: missing Green, Blue
+This match on `Color` has no arm for Green, Blue. Add the missing arms, or a `_` arm.

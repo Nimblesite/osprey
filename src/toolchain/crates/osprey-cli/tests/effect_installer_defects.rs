@@ -63,7 +63,7 @@ const FEED_NEXT: &str = "print(\"${feeding(3, fn() => perform Feed.next())}\")\n
 fn with_print_advice(name: &str, output: &str) -> String {
     let path = std::env::temp_dir().join(format!("osprey_installer_defect_{name}.osp"));
     format!(
-        "{output}\n{}\n  10:0  warning: 2 `print` calls in a row: join them into one interpolated `print`\n\n1 warning (consecutive-print)\n",
+        "{output}\n{}\n  10:0  warning: 2 `print` calls run in a row. Join them into one `print` that uses string interpolation.\n\n1 warning (consecutive-print)\n",
         path.display()
     )
 }
@@ -264,7 +264,7 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
     assert_eq!(
         transcript,
         format!(
-            "0\n\n{}\n  11:8  warning: unused handler parameter `amount` of `Charge.charge`\n  11:8  warning: unused pattern binding `message`\n\n2 warnings (unused-handler-parameter, unused-pattern-binding)\n",
+            "0\n\n{}\n  11:8  warning: The parameter `amount` of handler `Charge.charge` is never used. Rename it `_amount`.\n  11:8  warning: The pattern binding `message` is never used. Replace it with `_`.\n\n2 warnings (unused-handler-parameter, unused-pattern-binding)\n",
             path.display()
         ),
         "the arm did not read the promoted mutable cell"

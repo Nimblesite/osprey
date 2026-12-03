@@ -301,7 +301,7 @@ suite("Osprey Test Explorer", () => {
       }
     });
 
-    test("a syntax error surfaces on the file item with no children", async function () {
+    test("a Osprey cannot read the code surfaces on the file item with no children", async function () {
       const { item } = await discovering(this, brokenUri);
       assert.match(String(item.error), /syntax error/);
       assert.strictEqual(item.children.size, 0);

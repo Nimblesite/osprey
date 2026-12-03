@@ -446,7 +446,7 @@ fn an_exported_module_members_signature_is_never_reported_redundant() {
     assert_eq!(
         messages,
         [
-            "redundant type signature on `lib::Flow::loud`: inference derives `(string) -> string` without it"
+            "The type signature on `lib::Flow::loud` is not needed because Osprey already infers `(string) -> string`. Remove it."
         ]
     );
 }
@@ -481,7 +481,7 @@ fn an_undocumented_export_is_located_in_the_file_that_wrote_it() {
     };
     assert_eq!(
         warning.message,
-        "exported function `Flow::shout` has no documentation comment"
+        "The exported function `Flow::shout` has no doc comment. Give it a `(** ... *)` doc comment that says what it is for."
     );
     let (file, line, _) = input.location(warning.position.expect("positioned"));
     assert!(file.ends_with("flow.ospml"), "{file}");

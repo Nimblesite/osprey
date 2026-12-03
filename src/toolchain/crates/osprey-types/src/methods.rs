@@ -391,7 +391,7 @@ fn invoke(g) = g.hof(|n| => 3)
             format!(
                 "{declarations}fn result() -> int = invoke(Sink<string> {{ hof: callbackResult }})\n"
             ),
-            "cannot unify",
+            "do not match",
         );
     }
 
@@ -418,7 +418,7 @@ fn invoke(g) = g.hof(|n| => 3)
                 "m<int, string>",
                 "function `m` takes 1 type argument(s), got 2",
             ),
-            ("m<string>", "cannot unify"),
+            ("m<string>", "do not match"),
         ] {
             rejects_with(
                 Flavor::Default,

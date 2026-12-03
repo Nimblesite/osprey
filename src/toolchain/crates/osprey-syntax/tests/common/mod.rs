@@ -8,7 +8,7 @@ pub(crate) fn canonical(source: &str, flavor: Flavor) -> String {
     let parsed = parse_program_with_flavor(source, flavor);
     assert!(
         parsed.errors.is_empty(),
-        "{flavor} syntax errors: {:?}",
+        "{flavor} Osprey cannot read the codes: {:?}",
         parsed.errors
     );
     osprey_ast::canonical::without_positions(&parsed.program)

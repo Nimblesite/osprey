@@ -255,8 +255,8 @@ impl Checker {
             };
             let name = numeric.name();
             let message = match site.operator {
-                Some(written) => format!("constant arithmetic overflows: {written} at {name}"),
-                None => format!("literal {} does not fit {name}", site.value.spelling()),
+                Some(written) => format!("The constant arithmetic `{written}` overflows `{name}`. Use smaller values or a wider type."),
+                None => format!("The The literal ``{}`` does not fit in `in`. Use a value in its range or a wider type. `{name}`. Use a value in its range or a wider type.", site.value.spelling()),
             };
             self.errors
                 .push(TypeError::new(message).with_pos(site.position));

@@ -415,8 +415,8 @@ test("Python flavor guide shows valid Python that Osprey rejects, the ported pac
   fs.writeFileSync(file, source);
   expect(execFileSync("python3", [file], { encoding: "utf8" })).toBe("Ada scored 3.5\n");
   const rejected = await exampleResult(source, testInfo.outputPath("osprey/row.py"));
-  expect(rejected).toContain("3:6: type mismatch: cannot unify int with string");
-  expect(rejected).toContain("3:6: type mismatch: cannot unify int with float");
+  expect(rejected).toContain("3:6: The types `int` and `string` do not match. Change one side so both have the same type.");
+  expect(rejected).toContain("3:6: The types `int` and `float` do not match. Change one side so both have the same type.");
   const fixed = await page.locator("pre > code.language-python", { hasText: "class Row:" }).textContent();
   expect(await executeExample(fixed, testInfo.outputPath("fixed/row.py"))).toBe("Ada scored 3.5\n");
   await expect(page.locator('img[src="/assets/images/guides/python-flavor-static-types.png"]')).toHaveCount(1);

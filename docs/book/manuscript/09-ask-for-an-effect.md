@@ -118,12 +118,12 @@ The final `report` is an ordinary string. Printing it later needs no `Learner` h
 Check `examples/chapter-09/failscompilation/missing-handler.osp`. It declares `Learner` and `greeting`, then calls `print(greeting())` with no handler. The recorded diagnostic is:
 
 ```text
-examples/chapter-09/failscompilation/missing-handler.osp:5:0: unhandled effect operations at program entry: Learner.name; add a matching `handle`
+examples/chapter-09/failscompilation/missing-handler.osp:5:0: Nothing handles the effect operations Learner.name at program entry. Wrap the code that performs them in a matching `handle`.
 ```
 
 The message names the missing operation. Define `mika` and call `mika(greeting)`, or put the call after a matching `handle` inside a block.
 
-There is a second rejection example, `wrong-answer.osp`. Its handler answers `name => 41`. The compiler reports `type mismatch: cannot unify string with int`. The operation promised text; a handler cannot change that contract. Repair the answer according to what the application needs.
+There is a second rejection example, `wrong-answer.osp`. Its handler answers `name => 41`. The compiler reports `The types `string` and `int` do not match. Change one side so both have the same type.`. The operation promised text; a handler cannot change that contract. Repair the answer according to what the application needs.
 
 ## 4. Choose handlers for the Flight Log
 

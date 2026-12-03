@@ -32,7 +32,7 @@ Independent entries are processed concurrently and return their values through e
 
 ## Compiler-feedback exercise
 
-Send an integer and then a string through the same channel. The current compiler rejects the program with `type mismatch: cannot unify int with string`. Repair the channel contract rather than erasing its type. A separate exercise can leave an effect requested by a worker uncovered and follow the compiler's required-handler diagnostic.
+Send an integer and then a string through the same channel. The current compiler rejects the program with `The types `int` and `string` do not match. Change one side so both have the same type.`. Repair the channel contract rather than erasing its type. A separate exercise can leave an effect requested by a worker uncovered and follow the compiler's required-handler diagnostic.
 
 ## Flight Log checkpoint
 

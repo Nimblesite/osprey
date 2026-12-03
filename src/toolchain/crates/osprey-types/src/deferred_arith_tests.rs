@@ -1,7 +1,7 @@
 //! Deferred-arithmetic overload resolution.
 //!
 //! `abs(a - b) <= atol + rtol * abs(want)` was rejected with four bare
-//! "cannot unify float with int": the callee `abs` records its obligation
+//! "do not match float with int": the callee `abs` records its obligation
 //! before the argument that feeds it is inferred, so the `abs` site settled
 //! first, defaulted the shared operand to int, and every float use of it
 //! failed. A deferred site may only settle once something decides it — an
@@ -78,7 +78,7 @@ fn one_helper_still_gets_one_overload() {
         "fn plus(a, b) = a + b\nprint(toString(plus(1, 2)))\nprint(toString(plus(1.5, 2.5)))",
     );
     assert!(
-        errors.iter().any(|e| e.message.contains("cannot unify")),
+        errors.iter().any(|e| e.message.contains("do not match")),
         "{errors:?}"
     );
 }
@@ -98,7 +98,7 @@ fn collection_addition_rejects_incompatible_elements_and_depths() {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("cannot unify")),
+                .any(|error| error.message.contains("do not match")),
             "incompatible collection layouts must fail before codegen: {flavor:?} {source}: {errors:?}"
         );
     }
@@ -113,7 +113,7 @@ fn collection_addition_accumulates_diagnostics_instead_of_panicking() {
     assert_eq!(
         errors
             .iter()
-            .filter(|error| error.message.contains("cannot unify"))
+            .filter(|error| error.message.contains("do not match"))
             .count(),
         2,
         "both incompatible additions must return diagnostics: {errors:?}"
@@ -138,7 +138,7 @@ fn inferred_binary64_helpers_reject_sized_float_arguments() {
                 rejects_with(
                     flavor,
                     source,
-                    format!("operator `{op}` requires int or float; got float{width}"),
+                    format!("The operator `{op}` works only on `int` or `float` values, but this one is `float{width}`. Convert it to a number first."),
                 );
             }
         }

@@ -76,8 +76,8 @@ fn select_types_each_operation_and_joins_its_arms() {
     );
     for (arm, message) in [
         ("y = recv(a) => length(y)", "`length` supports only"),
-        ("send(a, \"text\") => 1", "cannot unify int with string"),
-        ("recv(a) => \"text\"", "cannot unify"),
+        ("send(a, \"text\") => 1", "do not match int with string"),
+        ("recv(a) => \"text\"", "do not match"),
     ] {
         bad_with(
             &format!("fn pick(a: Channel<int>) -> int = select {{\n {arm}\n _ => 0\n}}\n"),
@@ -86,7 +86,7 @@ fn select_types_each_operation_and_joins_its_arms() {
     }
     bad_with(
         "fn pick(a: Channel<int>) -> int = select {\n recv(a) => 1\n timeout(\"soon\") => 2\n}\n",
-        "cannot unify int with string",
+        "do not match int with string",
     );
     bad_with(
         "fn pick() -> int = select {\n timeout(1) => 2\n}\n",

@@ -151,10 +151,10 @@ print("${{firstItem(mkFeed())}}")"#
 
 plain_cases! {
     /// Under `out T`.
-    a_result_payload_does_not_collapse_under_a_covariant_container: rejects_with(Flavor::Default, feed_payload_program("out "), "cannot unify");
+    a_result_payload_does_not_collapse_under_a_covariant_container: rejects_with(Flavor::Default, feed_payload_program("out "), "do not match");
 
     /// Under an invariant parameter.
-    a_result_payload_does_not_collapse_under_an_invariant_container: rejects_with(Flavor::Default, feed_payload_program(""), "cannot unify");
+    a_result_payload_does_not_collapse_under_an_invariant_container: rejects_with(Flavor::Default, feed_payload_program(""), "do not match");
 
     /// "Function returns also match exactly, so a `Feed<(int) -> Result<int, string>>`
     /// does not match a `Feed<(int) -> int>` slot" — the spec's own example.

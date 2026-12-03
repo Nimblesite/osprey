@@ -460,13 +460,13 @@ Supported `for` loops, comprehensions, unions and renamed pattern bindings are d
 | --- | --- | --- |
 | `redundant type annotation on ...` | an annotation inference already derives | delete the annotation |
 | `unhandled effect operations at program entry: Arith.overflow` | integer arithmetic with no `Arith` handler | wrap the work in `with wrapping:` or another policy |
-| ``unhandled effect operations at program entry: E.op; add a matching `handle` `` | an operation performed with no handler installed | install a handler for `E` around the call |
+| ``Nothing handles the effect operations E.op at program entry. Wrap the code that performs them in a matching `handle`. `` | an operation performed with no handler installed | install a handler for `E` around the call |
 | `unhandled effect operations at program entry: Arith.divideByZero` or `Arith.remainderByZero` | `/`, `//` or `%` with a run-time divisor and no matching arm | add the named arm (see the `total` policy) |
 | ``Python `…` has no supported Osprey lowering`` | a Python construct outside the supported surface | use the replacement in the table above |
 | `state mutation is only allowed inside an effect handler arm` | assignment outside a permitted handler arm | bind a new name or use a fold |
-| `call arity mismatch: expected 2 argument(s), got 1` | positional and keyword arguments mixed in one call | pass all positionally or all by keyword |
-| `type mismatch: cannot unify Iterator<…> with List<…>` | a list passed to `map`, `filter`, `fold` or `forEach` | iterate `range(len(xs))` or use `forEachList` |
-| `type mismatch: cannot unify List<int> with bool` | truthiness test on a list | `not isEmpty(xs)` |
+| `This call passes 1 argument(s), but the function takes 2. Pass exactly 2.` | positional and keyword arguments mixed in one call | pass all positionally or all by keyword |
+| `The types `Iterator<…>` and `List<…>` do not match. Change one side so both have the same type.` | a list passed to `map`, `filter`, `fold` or `forEach` | iterate `range(len(xs))` or use `forEachList` |
+| `The types `List<int>` and `bool` do not match. Change one side so both have the same type.` | truthiness test on a list | `not isEmpty(xs)` |
 | `cannot convert value for interpolation: List<…>` | a list inside an f-string | `join` the `toString` of each element |
 | `unused handler parameter` | an arm parameter that is never read | prefix it with `_` |
 | `a declaration signature must have exactly an ... body` | a method body in a plain `class` | move the logic into a free function |

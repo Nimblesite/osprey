@@ -1,2 +1,2 @@
 13:4: `Log2` is not a capability: its type is `int`; an effect form names an effect or a value created by `instance`
-8:3: unhandled effect operations at program entry: Log2.write; add a matching `handle`
+8:3: Nothing handles the effect operations Log2.write at program entry. Wrap the code that performs them in a matching `handle`.

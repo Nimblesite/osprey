@@ -420,8 +420,8 @@ fn deps_refuses_a_file_that_did_not_parse() {
         out.stderr
     );
     assert!(
-        out.stderr.contains("syntax error"),
-        "the refusal must name the syntax error; stderr={}",
+        out.stderr.contains("Osprey cannot read the code"),
+        "the refusal must name the Osprey cannot read the code; stderr={}",
         out.stderr
     );
     assert!(

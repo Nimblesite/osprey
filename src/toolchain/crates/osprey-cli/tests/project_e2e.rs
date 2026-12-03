@@ -303,8 +303,8 @@ const MONEY_REJECTIONS: &[(&str, &str, &str)] = &[
         "main () =\n    amount = Money::fromCents 1\n    amount.cents\n",
         "is hidden outside module",
     ),
-    ("osp", "fn main() = Money::show(1)\n", "type mismatch"),
-    ("ospml", "main () = Money::show 1\n", "type mismatch"),
+    ("osp", "fn main() = Money::show(1)\n", "do not match"),
+    ("ospml", "main () = Money::show 1\n", "do not match"),
 ];
 
 fn money_client_fixture(

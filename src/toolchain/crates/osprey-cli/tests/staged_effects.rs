@@ -411,17 +411,17 @@ fn static_contracts_are_checked_before_erasure_in_both_flavors() {
         (
             "static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    length(perform Read.value())\n}\nprint(answer)",
             "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    length (perform Read.value ())\nprint answer\n",
-            "cannot unify int with string",
+            "do not match int with string",
         ),
         (
             "static effect Read { value: fn() -> int }\nlet answer = {\n    handle static Read {\n        value => \"wrong\"\n    }\n    42\n}\nprint(answer)",
             "static effect Read\n    value : Unit => int\n\nanswer =\n    handle static Read\n        value => \"wrong\"\n    42\nprint answer\n",
-            "cannot unify int with string",
+            "do not match int with string",
         ),
         (
             "static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value input => length(input)\n    }\n    perform Echo.value(\"bad\")\n}\nprint(answer)",
             "static effect Echo\n    value : int => int\n\nanswer =\n    handle static Echo\n        value input => length input\n    perform Echo.value \"bad\"\nprint answer\n",
-            "cannot unify",
+            "do not match",
         ),
         (
             "static effect Echo { value: fn(int) -> int }\nlet answer = {\n    handle static Echo {\n        value => 7\n    }\n    42\n}\nprint(answer)",
@@ -431,7 +431,7 @@ fn static_contracts_are_checked_before_erasure_in_both_flavors() {
         (
             "static effect Echo<T> { value: fn() -> T }\nlet answer = {\n    handle static Echo<int> {\n        value => \"bad\"\n    }\n    length(perform Echo<int>.value())\n}\nprint(answer)",
             "static effect Echo T\n    value : Unit => T\n\nanswer =\n    handle static Echo<int>\n        value => \"bad\"\n    length (perform Echo<int>.value ())\nprint answer\n",
-            "cannot unify int with string",
+            "do not match int with string",
         ),
     ];
     for (default, ml, expected) in cases {

@@ -23,7 +23,7 @@ fn an_unresolvable_call_inside_a_returned_closure_is_still_rejected() {
          let armed = map(range(0, 3), |n| => ring)\n\
          fn make() = fn() => forEach(armed, |armedRing| => armedRing())\n\
          let answer = make()()\n",
-        &["unhandled effect operations at program entry: Alarm.ring"],
+        &["Nothing handles the effect operations Alarm.ring at program entry"],
     );
 }
 
@@ -39,7 +39,7 @@ fn a_file_scope_alias_reports_the_effect_it_performs() {
          let siren = ring\n\
          fn relay() = siren()\n\
          let answer = relay()\n",
-        &["unhandled effect operations at program entry: Alarm.ring"],
+        &["Nothing handles the effect operations Alarm.ring at program entry"],
     );
 }
 
@@ -69,7 +69,7 @@ fn colliding_interpolation_perform_positions_keep_every_generic_instance() {
 fn direct_unhandled_perform_is_rejected_at_entry() {
     reject_alarm(
         "let answer = perform Alarm.ring()\n",
-        &["unhandled effect operations at program entry", "Alarm.ring"],
+        &["at program entry. Wrap the code", "Alarm.ring"],
     );
 }
 
@@ -97,7 +97,7 @@ fn implicit_main_body_must_have_an_empty_effect_row() {
     assert_rejected_with(
         "effect Alarm { ring: fn() -> Unit }\n\
          fn main() = perform Alarm.ring()\n",
-        &["unhandled effect operations at program entry", "Alarm.ring"],
+        &["at program entry. Wrap the code", "Alarm.ring"],
     );
 }
 

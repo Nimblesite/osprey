@@ -4,6 +4,10 @@
 use crate::ty::{names, Type};
 use osprey_ast::Position;
 
+/// How a call on a value that is not a function reads, after the value's type.
+/// The effect checker reads it back to learn such a call was refused.
+pub(crate) const NOT_CALLABLE: &str = " is not a function, so it cannot be called.";
+
 /// A single type error with an optional source position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeError {
@@ -44,19 +48,30 @@ impl TypeError {
     /// externs' old `int` returns do, names how to decode it ([FAILURE-EXPLICIT]).
     #[must_use]
     pub(crate) fn mismatch(a: &Type, b: &Type) -> TypeError {
-        let message = format!("type mismatch: cannot unify {a} with {b}");
-        TypeError::new(match payload_of(b, a) {
-            Some(payload) => format!(
-                "{message}; decode the `Result` with `match` or `?:` before using it as `{payload}`"
-            ),
-            None => message,
-        })
+        TypeError::mismatch_with(
+            a,
+            b,
+            &match payload_of(b, a) {
+                Some(payload) => format!(
+                    "Decode the `Result` with `match` or `?:` before using it as `{payload}`."
+                ),
+                None => "Change one side so both have the same type.".to_owned(),
+            },
+        )
+    }
+
+    /// Two types that fail to unify, with the fix that suits this mismatch.
+    #[must_use]
+    pub(crate) fn mismatch_with(a: &Type, b: &Type, remedy: &str) -> TypeError {
+        TypeError::new(format!("The types `{a}` and `{b}` do not match. {remedy}"))
     }
 
     /// Build an error for a type that recursively contains itself (occurs check).
     #[must_use]
     pub(crate) fn recursive(a: &Type, b: &Type) -> TypeError {
-        TypeError::new(format!("recursive type: {a} occurs in {b}"))
+        TypeError::new(format!(
+            "The type `{a}` would have to contain itself, inside `{b}`. Give the recursive value a named type."
+        ))
     }
 }
 

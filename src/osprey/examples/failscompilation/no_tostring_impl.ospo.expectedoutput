@@ -1,1 +1,1 @@
-5:4: unknown identifier `someUndefinedFunction`
+5:4: `someUndefinedFunction` is not defined here. Check its spelling, or define or import it before this line.

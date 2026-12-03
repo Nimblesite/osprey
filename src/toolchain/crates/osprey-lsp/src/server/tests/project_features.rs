@@ -377,7 +377,7 @@ async fn nested_project_edits_refresh_every_project_that_includes_the_source() -
     let reports = settled(&mut h, 990).await;
     let drift = json!([{
         "code": "namespace-folder-drift", "severity": 2, "source": "osprey",
-        "message": "namespace `live` spans 2 folders; source paths do not change its identity",
+        "message": "The namespace `live` is spread across 2 folders, but folders do not change which namespace code is in. Keep its files in one folder.",
         "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 29}}
     }]);
     assert!(

@@ -19,10 +19,10 @@ fn testing_builtins_typecheck_and_reject_bad_arity() {
           expectAll([true, 2 < 3, 4 == 4])\n\
           checkAll(\"batch\", [true, 5 != 6])\n\
         })\n");
-    bad_with("expect(1)\n", "arity");
-    bad_with("expectTrue(1)\n", "type mismatch");
-    bad_with("checkFalse(true)\n", "arity");
-    bad_with("expectAll([true, 1])\n", "type mismatch");
+    bad_with("expect(1)\n", "argument(s), but the function takes");
+    bad_with("expectTrue(1)\n", "do not match");
+    bad_with("checkFalse(true)\n", "argument(s), but the function takes");
+    bad_with("expectAll([true, 1])\n", "do not match");
     ok("checkAll(\"batch\", [true])\n");
     // A non-string test name must not typecheck.
     drop(bad("test(42, fn() => expect(1, 1))\n"));
@@ -107,7 +107,7 @@ fn runtime_callbacks_use_their_exact_function_types() {
     bad_with(
         "fn wrong(method: string, path: string, headers: string, body: string) = body\n\
          let listening = httpListen(1, wrong)\n",
-        "type mismatch",
+        "do not match",
     );
 }
 

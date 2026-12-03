@@ -155,7 +155,7 @@ pub(crate) fn invalid_use(name: &str, ty: &Type, named: Lookup<'_>) -> Option<St
         let arithmetic = matches!(op, "+" | "-" | "*" | "/" | "%");
         let valid = is_numeric_scalar(ty) && !(arithmetic && sized_float);
         return (!valid && !matches!(ty, Type::Var(_)))
-            .then(|| format!("operator `{op}` requires int or float; got {ty}"));
+            .then(|| format!("The operator `{op}` works only on `int` or `float` values, but this one is `{ty}`. Convert it to a number first."));
     }
     if let Some(message) = requires_operand(
         name,

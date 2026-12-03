@@ -435,7 +435,7 @@ A binary arithmetic or comparison operator takes both operands at one numeric ty
 
 An integer literal has the integer type its context requires and `int` when nothing requires one; a float literal likewise ranges over the float types and defaults to `float`. An operator between two float literals, or a float literal and an operand of no decided sized type, is at `float`. The requirement flows from annotations, parameter slots, operator siblings, record fields and match scrutinees in the same way an open arithmetic overload resolves ([GPU-KERNEL-ELEM-TYPING](../runtime/0034-GPUComputation.md#kernel-element-typing--gpu-kernel-elem-typing)), so `let x: uint8 = 200` and `fn bump(n: int16) = n + 1` need no suffix and no conversion.
 
-A literal that does not fit the type it resolves to is a compile error at the literal: `literal 300 does not fit uint8`, `literal -1 does not fit uint32`, and `literal 1e40 does not fit float32` for a float literal whose rounded value is infinite. A float literal that fits rounds to nearest, ties to even, exactly as source text rounds to `float` today. Pattern literals take the scrutinee's type under the same rule. [ARITH-EFFECT-CONST] folds constant expressions at the resolved width, so `uint8` `200 + 100` is `constant arithmetic overflows`.
+A The literal `that` does not fit in `the`. Use a value in its range or a wider type. type it resolves to is a compile error at the literal: `The literal `300` does not fit in `uint8`. Use a value in its range or a wider type.`, `The literal `-1` does not fit in `uint32`. Use a value in its range or a wider type.`, and `The literal `1e40` does not fit in `float32`. Use a value in its range or a wider type.` for a float literal whose rounded value is infinite. A float literal that fits rounds to nearest, ties to even, exactly as source text rounds to `float` today. Pattern literals take the scrutinee's type under the same rule. [ARITH-EFFECT-CONST] folds constant expressions at the resolved width, so `uint8` `200 + 100` is `constant arithmetic overflows`.
 
 ### Arithmetic at width — [TYPE-NUMERIC-ARITH-WIDTH]
 
@@ -794,7 +794,7 @@ Codegen resolves a **named-field** payload by name, never by declaration order, 
 
 ### Immutability and Non-Destructive Update — [TYPE-RECORD-UPDATE]
 
-Records cannot be modified. To produce a record that differs in some fields from an existing one, use the update form. The base must be a bound record — a union, a scalar or an erased `any` is rejected (match it first). Each named field is checked as a field read plus an assignment: the field must exist on the record (``record type `Point` has no field `z` ``), the value must be assignable to it, and a field may be written at most once (``record update assigns field `x` more than once``; a construction is held to the same rule). An update through a still-generic parameter is deferred to the call that fixes the record, exactly as a `.field` read is, and keeps the assignment rules there: a bare value still fills a `Result` field, any value still erases into an `any` field. Generic records update like any other, including through a generic function. In both flavors the head's spelling decides the form: a capitalised, qualified or type-applied head constructs, a lowercase head updates the binding it names, and both frontends lower an update to the same `Expr::Update`.
+Records cannot be modified. To produce a record that differs in some fields from an existing one, use the update form. The base must be a bound record — a union, a scalar or an erased `any` is rejected (match it first). Each named field is checked as a field read plus an assignment: the field must exist on the record (``The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type. ``), the value must be assignable to it, and a field may be written at most once (``record update assigns field `x` more than once``; a construction is held to the same rule). An update through a still-generic parameter is deferred to the call that fixes the record, exactly as a `.field` read is, and keeps the assignment rules there: a bare value still fills a `Result` field, any value still erases into an `any` field. Generic records update like any other, including through a generic function. In both flavors the head's spelling decides the form: a capitalised, qualified or type-applied head constructs, a lowercase head updates the binding it names, and both frontends lower an update to the same `Expr::Update`.
 
 The identifier `_` may also name a declared record type. In a construction such as `_ { x: 1 }`, it names that type; it remains a wildcard in pattern position. It never refers to a discarded binding as an update base.
 
@@ -1207,11 +1207,11 @@ that identifier a future configuration names.
 derives without it. There is one line per written annotation the rule judges:
 
 ```
-redundant type annotation on parameter `key` of `numField`: inference derives `string` without it
-redundant return type annotation on `numField`: inference derives `string` without it
-redundant type annotation on `seen`: inference derives `List<int>` without it
-redundant type signature on `decorate`: inference derives `(string) -> string` without it
-redundant type signature on `combine`: inference derives `(int) -> (int) -> int` without it
+The type `string` on parameter `key` of `numField` is not needed because Osprey already infers it. Remove it.
+The return type `string` on `numField` is not needed because Osprey already infers it. Remove it.
+The type `List<int>` on `seen` is not needed because Osprey already infers it. Remove it.
+The type signature on `decorate` is not needed because Osprey already infers `(string) -> string`. Remove it.
+The type signature on `combine` is not needed because Osprey already infers `(int) -> (int) -> int`. Remove it.
 ```
 
 The last shape is one whole curried signature. Its nested arrows are preserved:
@@ -1252,7 +1252,7 @@ fn relay(callback) = callback()
 print(relay(|| => work())) // warning: pass `work` directly
 ```
 
-Write `print(relay(work))` to remove the wrapper. The same rule applies to `\() => work ()` in ML syntax. The diagnostic names the replacement: `redundant callback wrapper: pass ` followed by the function name in backticks and ` directly; it already takes no arguments`. The CLI reports the source location; the editor shows a Warning and marks the wrapper unnecessary. Warnings do not change generated code or exit status.
+Write `print(relay(work))` to remove the wrapper. The same rule applies to `\() => work ()` in ML syntax. The diagnostic names the replacement: `This callback only wraps ` followed by the function name in backticks and `, which already takes no arguments. Pass ` followed by the function name in backticks and ` directly.`. The CLI reports the source location; the editor shows a Warning and marks the wrapper unnecessary. Warnings do not change generated code or exit status.
 
 This is a conservative simplification. A callback that supplies arguments, performs additional work, installs a handler, or reads a mutable or shadowed callee is not reported. Stored callbacks and consumers that could retain the callback are excluded. Comparing functions is a compile error ([BOOL-EQUALITY](0009-BooleanOperations.md#what--and--compare-bool-equality)), so no comparison can observe whether a wrapper was removed. Both the consumer and the forwarded function must resolve to unambiguous immutable declarations. Explicit lambda return constraints, unresolved generic types, and contexts that adapt the callback's result representation are also excluded. Unrelated comparisons, interpolation and foreign declarations do not suppress the rule.
 
@@ -1265,7 +1265,7 @@ A string of 12 or more characters, or a non-empty list of literals spelled in 12
 ```osprey
 fn refused() = "connection refused"
 fn retry() = "connection refused"
-fn report() = "connection refused" // warning: the literal `"connection refused"` is written 3 times in this file; name it once as a constant
+fn report() = "connection refused" // warning: The literal `"connection refused"` is written 3 times in this file. Name it once as a constant and use that.
 ```
 
 Write `let refusal = "connection refused"` once and use the name. Literals in patterns are not counted, because a pattern cannot name a constant. Two literals that differ in any character are different literals. A message quotes at most 32 characters of the literal. The count is per file as written, before project assembly, so two files that each write a literal twice are not reported. Implemented in `osprey-types/src/repeated_literal.rs`.
@@ -1276,7 +1276,7 @@ Osprey writes one interpolated `print` where other languages write a run of them
 
 ```osprey
 print("total")
-print("${total}") // warning (at the line above): 2 `print` calls in a row: join them into one interpolated `print`
+print("${total}") // warning (at the line above): 2 `print` calls run in a row. Join them into one `print` that uses string interpolation.
 ```
 
 Write `print("total\n${total}")`. A `print` separated from the next by any other statement starts a new run. The compiler's warning listing and the language server both report it (`osprey-types/src/consecutive_print.rs`).
@@ -1289,7 +1289,7 @@ Code that ends in a pile of closing brackets is nested too deep to read: a callb
 fn chain(n) = andThen(step(1, n), fn(a) => andThen(step(2, a), fn(b) => andThen(step(3, b), fn(c) =>
     andThen(step(4, c), fn(d) => andThen(step(5, d), fn(e) => andThen(step(6, e), fn(f) =>
         andThen(step(7, f), fn(g) => Success { value: a + b + c + d + e + f + g })))))))
-// warning (at the `}`): 8 brackets close here at once: this code nests 8 deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values
+// warning (at the `}`): 8 brackets close here at once, so this code nests 8 levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names.
 ```
 
 Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested data is reported the same way (`[[[[[[[[1]]]]]]]]`); name its inner values. Brackets in strings and comments are text and are not counted. Closers split over two lines are two runs, so layout that puts each closer on its own line is not reported. The Python and TypeScript flavors keep their own bracket conventions and are not checked. The compiler's warning listing and the language server both report it (`osprey-syntax/src/closing_runs.rs`, `osprey-types/src/source_warnings.rs`). Plan 0060 makes it an error once the tree has no runs left.
@@ -1300,12 +1300,13 @@ A program that passes type checking reports a Warning for each unread lexical bi
 
 | Rule | Binding | Message |
 | --- | --- | --- |
-| `unused-variable` | A local `let` or `mut` whose value is never read | `unused variable ` + the name in backticks |
-| `unused-parameter` | A function or lambda parameter never read by its body | `unused parameter ` + the name in backticks |
-| `unused-pattern-binding` | An unread match or select pattern binder | `unused pattern binding ` + the name in backticks |
-| `unused-handler-parameter` | An unread effect operation argument in a handler arm | `unused handler parameter ` + the name in backticks + ` of ` + the qualified operation in backticks |
+| `unused-variable` | A local `let` or `mut` whose value is never read | `The variable ` + the name in backticks |
+| ` is never used. Remove it.unused-parameter` | A function or lambda parameter never read by its body | `The parameter ` + the name in backticks |
+| ` is never used. Remove it, or rename it `_ + the name in backticks |
+| ` if callers must still pass it.unused-pattern-binding` | An unread match or select pattern binder | `The pattern binding ` + the name in backticks |
+| ` is never used. Replace it with `_`.unused-handler-parameter` | An unread effect operation argument in a handler arm | `The parameter ` + the name in backticks + ` of handler ` + the qualified operation in backticks |
 
-Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of `let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
+Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of ` is never used. Rename it `_ + the name in backticks + `.let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
 
 Names beginning with `_` explicitly opt out. Module and top-level declaration names are excluded because they can be used through exports or native entry points; a private module member is checked by [TYPE-WARNINGS-UNUSED-PRIVATE] instead. Parameters in their function bodies are still checked. Pattern binders inside a top-level expression remain local to that expression and are checked normally. Foreign declarations, effect operation declarations and signature members have no body to analyze and do not receive unused-parameter warnings. Compiler-generated curry or annotation-checking bindings are not user declarations and must not be reported as unused variables. An invalid program receives no speculative unused-symbol warnings.
 
@@ -1317,7 +1318,7 @@ A module is a closed boundary. The compiler reports one `unused-private` warning
 
 ```osprey
 module Cart {
-    fn orphan(x) = x * 2 // warning: private function `Cart::orphan` is never used; delete it
+    fn orphan(x) = x * 2 // warning: The private function `Cart::orphan` is never used. Delete it.
     export fn total(x) = x
 }
 ```

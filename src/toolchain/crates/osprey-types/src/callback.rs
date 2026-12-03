@@ -75,7 +75,7 @@ fn warning(site: Site) -> TypeWarning {
     let name = osprey_ast::symbol::demangle(&site.name).unwrap_or(site.name);
     TypeWarning {
         message: format!(
-            "redundant callback wrapper: pass `{name}` directly; it already takes no arguments"
+            "This callback only wraps `{name}`, which already takes no arguments. Pass `{name}` directly."
         ),
         position: Some(site.position),
         rule: REDUNDANT_CALLBACK,

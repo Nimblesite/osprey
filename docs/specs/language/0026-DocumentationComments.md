@@ -158,7 +158,7 @@ covers:
   comment.
 
 The warning names the declaration with its module path, for example
-`error: exported function `Api::double` has no documentation comment`. A documented
+`error: The exported function `Api::double` has no doc comment.`. A documented
 type covers its variants and fields, which take no documentation of their
 own. Private declarations are not reported.
 
@@ -185,7 +185,7 @@ default still cannot merge with an unexampled export. The rule covers:
 A type, module, namespace or signature is covered by the examples of the
 members that use it, so it is not reported. An undocumented export is reported
 once, as `undocumented-export`. The note names the declaration with its
-module path, for example `exported function `Api::triple` has no example`, and
+module path, for example `The exported function `Api::triple` has no example.`, and
 an operation as `Effect.operation` (`osprey-types/src/undocumented.rs`).
 
 ### Lint levels `[LINT-LEVELS]`

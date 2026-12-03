@@ -54,7 +54,7 @@ pub(super) fn entry_errors(
             .join(", ");
         errors.push(
             TypeError::new(format!(
-                "unhandled effect operations at {context}: {operations}; add a matching `handle`"
+                "Nothing handles the effect operations {operations} at {context}. Wrap the code that performs them in a matching `handle`."
             ))
             .with_pos(locate(UNHANDLED)),
         );

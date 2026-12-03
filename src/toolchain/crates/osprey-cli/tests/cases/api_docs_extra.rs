@@ -120,7 +120,13 @@ fn extra_docs_state_module_exports_public_members_with_inferred_int() {
     assert!(!output.join("api/counter-internal.md").exists());
     // [MODULES-STATE-INVENTORY] lists ownership, never private implementation.
     let inventory = read_text(&output.join("api/project/state-boundaries.md"));
-    assert_page_has(&inventory, &["Counter", "0 private cells"]);
+    assert_page_has(
+        &inventory,
+        &[
+            "Counter",
+            "is a state module. It holds no values of its own.",
+        ],
+    );
     assert!(!inventory.contains("internal"), "{inventory}");
 }
 

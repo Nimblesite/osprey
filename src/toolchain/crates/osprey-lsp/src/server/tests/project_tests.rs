@@ -103,30 +103,37 @@ async fn library_manifest_changes_invalidate_style_advice() -> Result<(), Box<dy
 // [MODULES-STATE-INVENTORY], [LSP-MODULE-ADVICE]: exact ownership locations.
 #[tokio::test]
 async fn state_boundaries_are_visible_in_both_flavors() -> Result<(), Box<dyn std::error::Error>> {
-    for (extension, source) in [
+    let empty = "`vault::Store` is a state module. It holds no values of its own. It exports no effects, so no other code can use it.";
+    for (extension, source, line, message) in [
         (
             "osp",
             "namespace vault;\nstate module Store { export fn zero() = 0 }\n",
+            1,
+            empty,
         ),
         (
             "ospml",
             "namespace vault\nstate Store\n    export zero () = 0\n",
+            1,
+            empty,
+        ),
+        (
+            "osp",
+            STATE_CELLS,
+            9,
+            "`metrics::Tally` is a state module. It holds 2 values that only its own code can read or change, and every place that installs it gets a fresh copy. Other code can use it only through the effect `metrics::Tally::Counter`.",
         ),
     ] {
         let fixture = crate::test_support::ProjectFixture::new(extension)?;
         let uri = fixture.write("main", source)?;
-        assert_opened_first(
-            &uri,
-            source,
-            "state-boundary",
-            INFORMATION,
-            1,
-            "state boundary `vault::Store`: 0 private cells; exported effects: none",
-        )
-        .await?;
+        assert_opened_first(&uri, source, "state-boundary", INFORMATION, line, message).await?;
     }
     Ok(())
 }
+
+/// The corpus program whose state module holds two values behind one effect.
+const STATE_CELLS: &str =
+    include_str!("../../../../../../osprey/tests/modules/state_module_cells.test.osp");
 
 #[tokio::test]
 async fn project_layout_advice_is_warning_only() -> Result<(), Box<dyn std::error::Error>> {
@@ -141,7 +148,7 @@ async fn project_layout_advice_is_warning_only() -> Result<(), Box<dyn std::erro
         "namespace-folder-drift",
         WARNING,
         0,
-        "namespace `app` spans 2 folders; source paths do not change its identity",
+        "The namespace `app` is spread across 2 folders, but folders do not change which namespace code is in. Keep its files in one folder.",
     )
     .await?;
     Ok(())

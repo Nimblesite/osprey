@@ -334,7 +334,8 @@ mod tests {
         assert_eq!(app.level("closing-run"), L::Warn);
         let package = levels("[project]\nname = \"p\"\n[package]\nname = \"@o/p\"\n");
         assert!(package.package);
-        assert_eq!((package.level(DOC), package.level(EX)), (L::Deny, L::Deny));
+        // A package's manifest raises unexampled-export to deny in `[lints]`.
+        assert_eq!((package.level(DOC), package.level(EX)), (L::Deny, L::Warn));
         assert_eq!(package.level("closing-run"), L::Warn);
         assert_eq!(
             (app.level("state-boundary"), package.level("state-boundary")),

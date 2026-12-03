@@ -44,8 +44,8 @@ fn a_redundant_parameter_and_return_are_both_named_exactly() {
         Flavor::Default,
         GREET,
         &[
-            "redundant type annotation on parameter `name` of `greet`: inference derives `string` without it",
-            "redundant return type annotation on `greet`: inference derives `string` without it",
+            "The type `string` on parameter `name` of `greet` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -81,7 +81,7 @@ fn a_redundant_let_annotation_is_reported_by_name() {
     reports(
         Flavor::Default,
         "let n: int = 42\n",
-        &["redundant type annotation on `n`: inference derives `int` without it"],
+        &["The type `int` on `n` is not needed because Osprey already infers it. Remove it."],
     );
 }
 
@@ -96,7 +96,7 @@ fn a_redundant_lambda_parameter_is_reported_against_the_lambda() {
         Flavor::Default,
         "let exclaim = fn(s: string) => s + \"!\"\nlet r = exclaim(\"hi\")\n",
         &[
-            "redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it",
+            "The type `string` on parameter `s` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -137,7 +137,7 @@ fn a_redundant_generic_signature_reports_only_what_can_go_together() {
         Flavor::Default,
         "fn identity<T>(x: T) -> T = x\nlet i = identity(42)\n",
         &[
-            "redundant type annotation on parameter `x` of `identity`: inference derives `T` without it",
+            "The type `T` on parameter `x` of `identity` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -148,8 +148,8 @@ fn a_result_returning_annotation_that_matches_inference_is_still_redundant() {
         Flavor::Default,
         "fn twice(n: int) -> Result<int, string> = checkedMul(n, 2)\n",
         &[
-            "redundant type annotation on parameter `n` of `twice`: inference derives `int` without it",
-            "redundant return type annotation on `twice`: inference derives `Result<int, string>` without it",
+            "The type `int` on parameter `n` of `twice` is not needed because Osprey already infers it. Remove it.",
+            "The return type `Result<int, string>` on `twice` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -175,14 +175,14 @@ fn each_flavor_reports_the_lines_that_flavor_lets_you_delete() {
         Flavor::Default,
         GREET,
         &[
-            "redundant type annotation on parameter `name` of `greet`: inference derives `string` without it",
-            "redundant return type annotation on `greet`: inference derives `string` without it",
+            "The type `string` on parameter `name` of `greet` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.",
         ],
     );
     reports(
         Flavor::Ml,
         "greet : string -> string\ngreet name = \"hi \" + name\n",
-        &["redundant type signature on `greet`: inference derives `(string) -> string` without it"],
+        &["The type signature on `greet` is not needed because Osprey already infers `(string) -> string`. Remove it."],
     );
 }
 
@@ -196,7 +196,7 @@ fn an_ml_module_body_repeating_its_signature_is_still_redundant() {
     reports(
         Flavor::Ml,
         "signature Api\n    shout : string -> string\n\nmodule M : Api\n    shout : string -> string\n    shout s = s + \"!\"\n",
-        &["redundant type signature on `shout`: inference derives `(string) -> string` without it"],
+        &["The type signature on `shout` is not needed because Osprey already infers `(string) -> string`. Remove it."],
     );
 }
 
@@ -208,7 +208,7 @@ fn a_module_member_annotation_that_is_not_its_contract_is_still_reported() {
         Flavor::Ml,
         "signature Api\n    shout : string -> string\n\nmodule M : Api\n    louder : string -> string\n    louder s = s + \"!!\"\n    shout s = louder s\n",
         &[
-            "redundant type signature on `louder`: inference derives `(string) -> string` without it",
+            "The type signature on `louder` is not needed because Osprey already infers `(string) -> string`. Remove it.",
         ],
     );
 }
@@ -227,10 +227,10 @@ fn two_redundant_functions_are_reported_in_source_order() {
         Flavor::Default,
         "fn first(a: string) -> string = a + \"1\"\nfn second(b: string) -> string = b + \"2\"\n",
         &[
-            "redundant type annotation on parameter `a` of `first`: inference derives `string` without it",
-            "redundant return type annotation on `first`: inference derives `string` without it",
-            "redundant type annotation on parameter `b` of `second`: inference derives `string` without it",
-            "redundant return type annotation on `second`: inference derives `string` without it",
+            "The type `string` on parameter `a` of `first` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `first` is not needed because Osprey already infers it. Remove it.",
+            "The type `string` on parameter `b` of `second` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `second` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -241,8 +241,8 @@ fn a_nested_block_binding_is_reached() {
         Flavor::Default,
         "fn run() -> string = {\n  let greeting: string = \"hi\"\n  greeting\n}\n",
         &[
-            "redundant return type annotation on `run`: inference derives `string` without it",
-            "redundant type annotation on `greeting`: inference derives `string` without it",
+            "The return type `string` on `run` is not needed because Osprey already infers it. Remove it.",
+            "The type `string` on `greeting` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -255,8 +255,8 @@ fn only_the_redundant_parameter_of_a_pair_is_reported() {
         Flavor::Default,
         "fn tag(label: string, count: int) -> string = label + toString(count)\n",
         &[
-            "redundant type annotation on parameter `label` of `tag`: inference derives `string` without it",
-            "redundant return type annotation on `tag`: inference derives `string` without it",
+            "The type `string` on parameter `label` of `tag` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `tag` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -269,7 +269,7 @@ fn a_nominal_record_parameter_annotation_is_kept_but_its_return_is_not() {
     reports(
         Flavor::Default,
         "type Point = { x: int, y: int }\nfn px(p: Point) -> int = p.x\nlet v = px(Point { x: 1, y: 2 })\n",
-        &["redundant return type annotation on `px`: inference derives `int` without it"],
+        &["The return type `int` on `px` is not needed because Osprey already infers it. Remove it."],
     );
 }
 
@@ -279,8 +279,8 @@ fn a_union_typed_signature_is_reported_with_its_union_name() {
         Flavor::Default,
         "type Color = Red | Green | Blue\nfn name(c: Color) -> string = match c {\n  Red => \"red\"\n  Green => \"green\"\n  Blue => \"blue\"\n}\nlet n = name(Red)\n",
         &[
-            "redundant type annotation on parameter `c` of `name`: inference derives `Color` without it",
-            "redundant return type annotation on `name`: inference derives `string` without it",
+            "The type `Color` on parameter `c` of `name` is not needed because Osprey already infers it. Remove it.",
+            "The return type `string` on `name` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -293,7 +293,7 @@ fn a_higher_order_parameter_annotation_is_judged_like_any_other() {
     );
     assert!(
         raised.contains(
-            &"redundant type annotation on parameter `x` of `twice`: inference derives `int` without it"
+            &"The type `int` on parameter `x` of `twice` is not needed because Osprey already infers it. Remove it."
                 .to_string()
         ),
         "{raised:?}"
@@ -306,8 +306,8 @@ fn a_mutable_binding_annotation_is_reported_like_an_immutable_one() {
         Flavor::Default,
         "effect State { set: fn(int) -> Unit }\nfn main() -> Unit = {\n  mut cell: int = 0\n  handle State {\n      set value => { cell = value }\n  }\n  perform State.set(1)\n}\n",
         &[
-            "redundant return type annotation on `main`: inference derives `Unit` without it",
-            "redundant type annotation on `cell`: inference derives `int` without it",
+            "The return type `Unit` on `main` is not needed because Osprey already infers it. Remove it.",
+            "The type `int` on `cell` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -318,7 +318,7 @@ fn an_ml_lambda_parameter_is_reported_against_the_lambda() {
         Flavor::Ml,
         "exclaim = \\(s: string) => s + \"!\"\nr = exclaim \"hi\"\n",
         &[
-            "redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it",
+            "The type `string` on parameter `s` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -328,7 +328,7 @@ fn a_namespaced_function_is_reported_by_its_source_name_not_its_symbol() {
     reports(
         Flavor::Ml,
         "namespace tax\n\nrate : string -> string\nrate band = band + \"%\"\n",
-        &["redundant type signature on `rate`: inference derives `(string) -> string` without it"],
+        &["The type signature on `rate` is not needed because Osprey already infers `(string) -> string`. Remove it."],
     );
 }
 

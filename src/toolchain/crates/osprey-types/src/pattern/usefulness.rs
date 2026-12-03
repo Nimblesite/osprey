@@ -65,7 +65,7 @@ impl Checker {
             let earlier = rows.get(..index).unwrap_or_default();
             if self.useful_in(earlier, row, erased).is_none() {
                 self.errors.push(TypeError::new(format!(
-                    "unreachable match arm: earlier arms cover every value `{}` matches",
+                    "This match arm can never run because earlier arms already cover every value `{}` matches. Remove it.",
                     self.render_row(row)
                 )));
             } else {
@@ -81,7 +81,7 @@ impl Checker {
                 super::ERASED_CATCH_ALL.to_owned()
             } else {
                 format!(
-                    "non-exhaustive match: no arm matches `{}`",
+                    "This match has no arm for `{}`. Add an arm for it, or a `_` arm.",
                     self.render_row(&witness)
                 )
             };
@@ -101,7 +101,7 @@ impl Checker {
             rows.extend(before.into_iter().map(|space| vec![space]));
             if self.useful_in(&rows, &[vector], erased).is_none() {
                 self.errors.push(TypeError::new(format!(
-                    "unreachable alternative: earlier arms or alternatives cover every value `{}` matches",
+                    "The alternative `{}` can never match because earlier arms or alternatives already cover it. Remove it.",
                     self.render(&shown)
                 )));
             }

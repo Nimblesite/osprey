@@ -32,8 +32,8 @@ async fn did_open_publishes_warnings_then_errors_on_change() {
     let params = opened.params.expect("diagnostics params");
     assert_at(&params, "/uri", URI);
     let expected: Vec<_> = [
-        "redundant type annotation on parameter `a` of `add`: inference derives `int` without it",
-        "redundant type annotation on parameter `b` of `add`: inference derives `int` without it",
+        "The type `int` on parameter `a` of `add` is not needed because Osprey already infers it. Remove it.",
+        "The type `int` on parameter `b` of `add` is not needed because Osprey already infers it. Remove it.",
     ]
     .into_iter()
     .zip([(8, 13), (16, 21)])

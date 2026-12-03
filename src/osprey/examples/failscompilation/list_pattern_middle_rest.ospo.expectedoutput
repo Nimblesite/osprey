@@ -1,1 +1,1 @@
-8:14: syntax error near `, b`
+8:14: Osprey cannot read the code near `, b`. Check for a missing or extra bracket, comma, operator or keyword.

@@ -348,7 +348,7 @@ fn foreign_callback_imports_cannot_inherit_builtin_provenance() {
         ));
         assert_eq!(
             diagnostics(&format!("{prefix}let result={name}(fn()=>perform Probe.value())\n")),
-            vec![TypeError::new("unhandled effect operations at program entry: Probe.value; add a matching `handle`")
+            vec![TypeError::new("Nothing handles the effect operations Probe.value at program entry. Wrap the code that performs them in a matching `handle`.")
                 .with_pos(Some(Position { line: 3, column: 0 }))],
             "the diagnostic names the statement that performs (#402)"
         );
@@ -457,7 +457,7 @@ fn generic_field_contracts_refuse_different_effect_instances() {
         &format!(
             "{prefix}extern fn control()->GenericControl<int>\nlet answer={{handle Read<string> {{get=>\"x\"}}\ncontrol().press()}}"
         ),
-        &["unhandled effect operations at program entry: Read<int>.get"],
+        &["Nothing handles the effect operations Read<int>.get at program entry"],
     );
 }
 
@@ -511,7 +511,7 @@ fn generic_updates_preserve_every_instantiated_field_obligation() {
 fn phantom_field_contract_instances_cannot_be_unified() {
     crate::effect_rows_tests::assert_rejected_with(
         "effect Read<T>{get:fn()->T}\ntype Control<T>={press:fn()->int ![Read<T>]}\nfn requireInt(control:Control<int>)=1\nlet answer=requireInt(Control<string> {press:fn()=>1})",
-        &["type mismatch"],
+        &["do not match"],
     );
 }
 

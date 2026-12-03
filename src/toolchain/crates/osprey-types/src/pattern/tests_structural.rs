@@ -47,10 +47,10 @@ fn nested_patterns_report_witnesses_in_source_syntax() {
     assert_eq!(
         messages,
         [
-            "non-exhaustive match: no arm matches `{ x: false, y: _ }`",
-            "non-exhaustive match: no arm matches `Sat { text: _, flag: false }`",
-            "non-exhaustive match: no arm matches `Success { value: _ }`",
-            "unreachable match arm: earlier arms cover every value `Measured(1.25, \"a\")` matches",
+            "This match has no arm for `{ x: false, y: _ }`. Add an arm for it, or a `_` arm.",
+            "This match has no arm for `Sat { text: _, flag: false }`. Add an arm for it, or a `_` arm.",
+            "This match has no arm for `Success { value: _ }`. Add an arm for it, or a `_` arm.",
+            "This match arm can never run because earlier arms already cover every value `Measured(1.25, \"a\")` matches. Remove it.",
         ]
     );
 }
@@ -122,7 +122,7 @@ fn a_match_over_any_requires_a_catch_all() {
         "fn f(v: any) -> int = match v {\n\
            { n } => 1\n\
          }\n",
-        "a match over `any` is never exhaustive",
+        "a match over `any` can never cover every value",
     );
 }
 

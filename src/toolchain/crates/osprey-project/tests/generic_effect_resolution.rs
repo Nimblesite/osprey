@@ -63,7 +63,7 @@ fn module_function_aliases_preserve_call_time_effect_requirements() {
     assert!(
         errors
             .iter()
-            .any(|error| error.message.contains("unhandled effect operations")),
+            .any(|error| error.message.contains("Nothing handles the effect operations")),
         "{errors:?}"
     );
 }

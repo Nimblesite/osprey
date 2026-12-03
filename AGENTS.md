@@ -26,6 +26,13 @@
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
+## Compiler Diagnostic Output (Emitted by compiler or analyzer)
+- Simple, plain English and contain all the relevant information to help the reader understand what the diagnostic means. 
+- HUMAN READABLE, with extra details for AI at the end that don't disrupt the readability
+- Format: [Describe issue with concrete mentions of symbols]. [Remediation recommendation]. [AI details] <- E.g. "The variable 'value' is never used. Remove it. [optional AI context here]"
+- SHORT
+- Don't be afraid to change a message if it doesn't meet the criteria. We owe ZERO backwards compatibility here right now
+
 ## Code
 - 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after
 - Files < 500 LOC, functions < 20 LOC. FP: pure functions, named constants, ❌ placeholders

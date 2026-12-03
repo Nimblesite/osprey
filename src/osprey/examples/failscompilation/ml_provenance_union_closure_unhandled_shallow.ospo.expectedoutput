@@ -1,1 +1,1 @@
-37:0: unhandled effect operations at program entry: Log.write; add a matching `handle`
+37:0: Nothing handles the effect operations Log.write at program entry. Wrap the code that performs them in a matching `handle`.

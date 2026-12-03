@@ -386,7 +386,7 @@ mod tests {
         let warnings = super::of(&parsed.program, &|_| false, true, None);
         let input = CompilationInput::script("mixed.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
-            "\nmixed.osp\n  1:3  warning: unused parameter `ignored`\n  2:1  warning: redundant type annotation on `spare`: inference derives `int` without it\n  2:1  warning: unused variable `spare`\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
+            "\nmixed.osp\n  1:3  warning: The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.\n  2:1  warning: The type `int` on `spare` is not needed because Osprey already infers it. Remove it.\n  2:1  warning: The variable `spare` is never used. Remove it.\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
         ));
     }
 
@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         let input = CompilationInput::script("callback.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
-            "\ncallback.osp\n  3:19  warning: redundant callback wrapper: pass `work` directly; it already takes no arguments\n\n1 warning (redundant-callback)".to_owned()
+            "\ncallback.osp\n  3:19  warning: This callback only wraps `work`, which already takes no arguments. Pass `work` directly.\n\n1 warning (redundant-callback)".to_owned()
         ));
     }
 
@@ -442,7 +442,7 @@ mod tests {
             let line_two = source.get(first_line..).expect("char boundary");
             let column = line_two.find("})").unwrap_or(0);
             let expected = format!(
-                "\npyramid.osp\n  2:{column}  warning: {} brackets close here at once: this code nests {} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values\n\n1 warning (closing-run)",
+                "\npyramid.osp\n  2:{column}  warning: {} brackets close here at once, so this code nests {} levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names.\n\n1 warning (closing-run)",
                 depth + 1,
                 depth + 1
             );
@@ -464,7 +464,7 @@ mod tests {
         let warnings = super::of(&parsed.program, &|_| false, true, None);
         assert_eq!(
             unused_warnings(&warnings),
-            [("unused-parameter", "unused parameter `unused`")]
+            [("unused-parameter", "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.")]
         );
         assert_eq!(
             crate::report_type_errors(
@@ -511,7 +511,7 @@ mod tests {
             unused_warnings(&warnings),
             [(
                 "unused-handler-parameter",
-                "unused handler parameter `id` of `test::Vault.balance`"
+                "The parameter `id` of handler `test::Vault.balance` is never used. Rename it `_id`."
             )]
         );
         assert_eq!(
@@ -537,7 +537,7 @@ mod tests {
             assert_checks_clean(&parsed.program);
             let warnings = super::of(&parsed.program, &|_| false, true, None);
             let input = CompilationInput::script("top-level", source.to_owned(), parsed.program);
-            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: unused pattern binding `unused`\n\n1 warning (unused-pattern-binding)".to_owned()));
+            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: The pattern binding `unused` is never used. Replace it with `_`.\n\n1 warning (unused-pattern-binding)".to_owned()));
         }
     }
 }

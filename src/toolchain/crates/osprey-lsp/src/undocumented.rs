@@ -228,7 +228,7 @@ mod tests {
     /// The closing-run advice for a run of `n` brackets.
     fn run_message(n: usize) -> String {
         format!(
-            "{n} brackets close here at once: this code nests {n} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values"
+            "{n} brackets close here at once, so this code nests {n} levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names."
         )
     }
 

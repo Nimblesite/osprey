@@ -27,19 +27,11 @@ impl UnusedKind {
     /// Stable diagnostic code used by compiler and editor clients.
     #[must_use]
     pub const fn rule(self) -> &'static str {
-        self.description().0
-    }
-
-    fn label(self) -> &'static str {
-        self.description().1
-    }
-
-    const fn description(self) -> (&'static str, &'static str) {
         match self {
-            Self::Variable => ("unused-variable", "variable"),
-            Self::Parameter => ("unused-parameter", "parameter"),
-            Self::PatternBinding => ("unused-pattern-binding", "pattern binding"),
-            Self::HandlerParameter => ("unused-handler-parameter", "handler parameter"),
+            Self::Variable => "unused-variable",
+            Self::Parameter => "unused-parameter",
+            Self::PatternBinding => "unused-pattern-binding",
+            Self::HandlerParameter => "unused-handler-parameter",
         }
     }
 }
@@ -390,14 +382,22 @@ fn source_body<'a>(parameters: &[Parameter], mut body: &'a Expr) -> &'a Expr {
 }
 
 fn symbol(name: &str, kind: UnusedKind, owner: Owner<'_>, occurrence: usize) -> UnusedSymbol {
-    let suffix = if matches!(kind, UnusedKind::HandlerParameter) {
-        format!(" of `{}`", owner.name)
-    } else {
-        String::new()
+    let message = match kind {
+        UnusedKind::Variable => format!("The variable `{name}` is never used. Remove it."),
+        UnusedKind::Parameter => {
+            format!("The parameter `{name}` is never used. Remove it, or rename it `_{name}` if callers must still pass it.")
+        }
+        UnusedKind::PatternBinding => {
+            format!("The pattern binding `{name}` is never used. Replace it with `_`.")
+        }
+        UnusedKind::HandlerParameter => format!(
+            "The parameter `{name}` of handler `{}` is never used. Rename it `_{name}`.",
+            owner.name
+        ),
     };
     UnusedSymbol {
         warning: TypeWarning {
-            message: format!("unused {} `{name}`{suffix}", kind.label()),
+            message,
             position: owner.position,
             rule: kind.rule(),
         },

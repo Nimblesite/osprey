@@ -1,1 +1,1 @@
-cannot access field 'length' on non-struct type string
+`string` is not a record, so it has no field `length`. Read `length` from a record value instead.

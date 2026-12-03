@@ -56,7 +56,7 @@ print("${{n}}")"#
     type_application_binds_binders_positionally: accepts(Default, default_binding(PICK, "kept", r#"pick<int, string>(1, "two")"#));
 
     /// The swapped twin of the case above must NOT type-check.
-    swapped_type_arguments_are_rejected: rejects_with(Default, default_binding(PICK, "kept", r#"pick<string, int>(1, "two")"#), "cannot unify");
+    swapped_type_arguments_are_rejected: rejects_with(Default, default_binding(PICK, "kept", r#"pick<string, int>(1, "two")"#), "do not match");
 
     /// A type argument may itself be generic: the `>>` closing two argument lists
     /// must lex as two closers, not as one shift operator.
@@ -154,18 +154,18 @@ print("${{chosen}}")"#
 spec_cases! {
     /// "A written argument that contradicts the value arguments … is a type error,
     /// not a silently ignored annotation."
-    type_application_contradicting_the_value_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>("text")}}")"#), "cannot unify int with string");
+    type_application_contradicting_the_value_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>("text")}}")"#), "do not match int with string");
 
     /// A contradiction against the EXPECTED type is caught the same way, even
     /// though the value argument agrees with what was written.
     type_application_contradicting_the_expected_type_is_rejected: rejects_with(Default, format!(
             r"{IDENTITY}let s: string = identity<int>(5)
 print(s)"
-        ), "cannot unify");
+        ), "do not match");
 
     /// A contradiction one level down: the written `List<int>` disagrees with a
     /// `List<string>` value.
-    a_nested_type_argument_contradiction_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{length(identity<List<int>>(["a"]))}}")"#), "cannot unify");
+    a_nested_type_argument_contradiction_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{length(identity<List<int>>(["a"]))}}")"#), "do not match");
 
     /// "The count must equal the callee's declared binder count."
     too_many_type_arguments_are_rejected_by_count: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int, string>(5)}}")"#), fn_arity_message("identity", 1, 2));
@@ -188,7 +188,7 @@ print("${apply(|n| => n, 5)}")"#, fn_arity_message("f", 0, 1));
 
     /// Value arity is still checked when type arguments are written: the two
     /// argument lists are independent contracts.
-    writing_type_arguments_does_not_excuse_a_missing_value_argument: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>()}}")"#), "call arity mismatch: expected 1 argument(s), got 0");
+    writing_type_arguments_does_not_excuse_a_missing_value_argument: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>()}}")"#), "This call passes 0 argument(s), but the function takes 1. Pass exactly 1.");
 
     /// "Variance markers are not permitted, exactly as on the binder itself."
     a_covariance_marker_at_a_call_site_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<out int>(5)}}")"#), "variance annotations are only valid on type and effect declarations; remove the marker from `int` at the call to `identity`");
@@ -200,7 +200,7 @@ print("${apply(|n| => n, 5)}")"#, fn_arity_message("f", 0, 1));
     an_undeclared_type_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<Nope>(5)}}")"#), "unknown type `Nope`");
 
     /// An empty argument list is not a type list.
-    an_empty_type_argument_list_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<>(5)}}")"#), "syntax error near `<`");
+    an_empty_type_argument_list_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<>(5)}}")"#), "Osprey cannot read the code near `<`. Check for a missing or extra bracket, comma, operator or keyword.");
 
     /// "the matching `>` immediately precedes the call's argument list" — with no
     /// argument list there is no type application, so a bare `identity<int>` value
@@ -208,11 +208,11 @@ print("${apply(|n| => n, 5)}")"#, fn_arity_message("f", 0, 1));
     type_arguments_without_an_argument_list_are_rejected: rejects_with(Default, format!(
             r#"{IDENTITY}let g = identity<int>
 print("${{g(5)}}")"#
-        ), "unknown identifier `int`");
+        ), "`int` is not defined here. Check its spelling, or define or import it before this line.");
 
     /// "recognised when the `<` immediately follows the callee name" — a gap makes
     /// it the comparison operator again, and `identity <int> (5)` is then nonsense.
-    a_gap_before_the_angle_is_not_type_application: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity <int> (5)}}")"#), "unknown identifier `int`");
+    a_gap_before_the_angle_is_not_type_application: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity <int> (5)}}")"#), "`int` is not defined here. Check its spelling, or define or import it before this line.");
 }
 
 // ---------------------------------------------------------------------------

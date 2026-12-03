@@ -243,7 +243,7 @@ fn static_effect_safety_negative_cases_are_rejected_in_both_flavors() {
         ("static_effect_generic_mismatch.ospo", "Stash<int>.put"),
         (
             "static_effect_recursive_handler.ospo",
-            "unhandled effect operations at program entry: Loop.again",
+            "Nothing handles the effect operations Loop.again at program entry",
         ),
     ];
 
@@ -315,7 +315,7 @@ fn failscompilation_corpus_matches_its_expected_diagnostics() {
     // has nothing to do with what it was written to pin. Each `.ospo` therefore
     // carries a sibling `.expectedoutput` holding the exact diagnostics, and
     // this asserts them byte-for-byte. The old ones described Go-era messages
-    // ("line 6:12: cannot access field 'value' on non-struct type"), nothing
+    // ("line 6:12: cannot access field 'value' is not a record"), nothing
     // read them, and 33 of 82 were stale.
     let dir = failscompilation_dir();
     let mut drift = Vec::new();

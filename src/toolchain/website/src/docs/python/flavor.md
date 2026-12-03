@@ -50,7 +50,7 @@ Ada scored 3.5
 
 Osprey rejects it. A list holds one element type, and nothing says whether this one is a list of `int`, `str` or `float`:
 
-{{ capture("/assets/images/guides/python-flavor-static-types.png", "The Playground compiling row = [42, \"Ada\", 3.5] in Python flavor: compilation fails with 3:6: type mismatch: cannot unify int with string, and 3:6: type mismatch: cannot unify int with float.", "Valid Python, rejected before it runs: Osprey cannot give the list a single element type.", 1440, 520) }}
+{{ capture("/assets/images/guides/python-flavor-static-types.png", "The Playground compiling row = [42, \"Ada\", 3.5] in Python flavor: compilation fails with 3:6: The types `int` and `string, and 3:6: type mismatch: cannot unify int with float.` do not match. Change one side so both have the same type.", "Valid Python, rejected before it runs: Osprey cannot give the list a single element type.", 1440, 520) }}
 
 In Python, the same mix of types often hides a bug that only shows up on a code path that rarely runs, such as `row[0] + 1` getting the name instead of the id. In Osprey, give each field its own type with a record:
 

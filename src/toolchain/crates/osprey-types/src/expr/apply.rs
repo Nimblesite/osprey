@@ -38,9 +38,10 @@ impl Checker {
             Type::Fun { params, ret } => {
                 if params.len() != args.len() {
                     self.errors.push(TypeError::new(format!(
-                        "call arity mismatch: expected {} argument(s), got {}",
+                        "This call passes {} argument(s), but the function takes {}. Pass exactly {}.",
+                        args.len(),
                         params.len(),
-                        args.len()
+                        params.len()
                     )));
                     return *ret;
                 }
@@ -59,7 +60,8 @@ impl Checker {
             }
             other => {
                 self.errors.push(TypeError::new(format!(
-                    "cannot call non-function `{other}`"
+                    "`{other}`{} Call a function, or drop the call's arguments.",
+                    crate::error::NOT_CALLABLE
                 )));
                 self.ctx.fresh()
             }

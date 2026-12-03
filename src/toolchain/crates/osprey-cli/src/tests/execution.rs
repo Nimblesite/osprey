@@ -180,7 +180,11 @@ fn load_input_reports_project_and_module_assembly_errors() {
 fn run_rejects_sandbox_violation_before_codegen() {
     let path = temp_source("fs", "let c = readFile(\"x.txt\")\n");
     let refused = run(&cli(path, "--llvm", Policy::sandbox()));
-    assert_ne!(refused, ExitCode::SUCCESS, "the sandbox refuses file access");
+    assert_ne!(
+        refused,
+        ExitCode::SUCCESS,
+        "the sandbox refuses file access"
+    );
 }
 
 #[test]

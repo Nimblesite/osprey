@@ -1,1 +1,1 @@
-2:3: unknown identifier `someUndefinedVariable`
+2:3: `someUndefinedVariable` is not defined here. Check its spelling, or define or import it before this line.

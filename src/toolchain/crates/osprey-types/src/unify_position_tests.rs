@@ -1,6 +1,6 @@
 //! Unify diagnostics carry source positions.
 //!
-//! Every "cannot unify" error used to print with no `line:col` at all — the
+//! Every "do not match" error used to print with no `line:col` at all — the
 //! CLI's `path: message` shape instead of `path:line:col: message` — so a
 //! mismatch in a large program said nothing about where to look. A unify
 //! failure now carries the position of the expression being inferred when it
@@ -30,25 +30,25 @@ fn a_mismatch_names_the_line_that_wrote_it() {
         (
             Flavor::Default,
             "let a = 1\nlet b = \"x\"\nlet c = a + b\nprint(toString(c))",
-            "cannot unify",
+            "do not match",
             3,
         ),
         (
             Flavor::Default,
             "fn id(x: int) = x\nprint(toString(id(1.5)))",
-            "cannot unify",
+            "do not match",
             2,
         ),
         (
             Flavor::Default,
             "let x = abs(\"text\")\nprint(toString(x))",
-            "`abs` requires int or float",
+            "`abs` works only on `int` or `float`",
             1,
         ),
         (
             Flavor::Ml,
             "a = 1\nb = \"x\"\nc = a + b\nprint (toString c)",
-            "cannot unify",
+            "do not match",
             3,
         ),
     ] {
@@ -64,7 +64,7 @@ fn a_deferred_site_conflict_names_its_operator() {
     let position = error_position(
         Flavor::Default,
         "fn f(a, b) = (a - b) <= 1.0\nprint(toString(f(1, 2)))",
-        "cannot unify",
+        "do not match",
     );
     assert_eq!(
         position,
@@ -118,7 +118,7 @@ fn a_result_used_as_its_payload_names_how_to_decode_it() {
     ] {
         let errors = typecheck(Flavor::Default, clean);
         assert!(
-            errors.iter().any(|e| e.message.contains("cannot unify")),
+            errors.iter().any(|e| e.message.contains("do not match")),
             "{clean}\n{errors:?}"
         );
         assert!(

@@ -348,18 +348,18 @@ fn warn(site: &Site) -> TypeWarning {
     let written = &site.written;
     let message = match &site.slot {
         Slot::Signature { owner } => format!(
-            "redundant type signature on `{owner}`: inference derives `{written}` without it"
+            "The type signature on `{owner}` is not needed because Osprey already infers `{written}`. Remove it."
         ),
         Slot::Param {
             owner, parameter, ..
         } => format!(
-            "redundant type annotation on parameter `{parameter}` of `{owner}`: inference derives `{written}` without it"
+            "The type `{written}` on parameter `{parameter}` of `{owner}` is not needed because Osprey already infers it. Remove it."
         ),
         Slot::Return { owner } => format!(
-            "redundant return type annotation on `{owner}`: inference derives `{written}` without it"
+            "The return type `{written}` on `{owner}` is not needed because Osprey already infers it. Remove it."
         ),
         Slot::Binding { name } => format!(
-            "redundant type annotation on `{name}`: inference derives `{written}` without it"
+            "The type `{written}` on `{name}` is not needed because Osprey already infers it. Remove it."
         ),
     };
     TypeWarning {

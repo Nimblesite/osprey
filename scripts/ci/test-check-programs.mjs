@@ -72,8 +72,8 @@ function check(failGraph, expected, total) {
   assert.match(stdout, /loose\/warned\.osp[\s\S]*warning: 2 `print` calls in a row/, 'a warning fails the gate');
   if (!failGraph) assert(!/FAIL info$/m.test(stdout), 'an info finding passes the gate');
   if (!failGraph) {
-    assert.match(stdout, /FAIL pkg\n[\s\S]*?error: exported function `Api::answer` has no example/, 'a deny lint fails --llvm');
-    assert.match(stdout, /FAIL pkg-default\n[\s\S]*?warning: exported function `Api::answer` has no example/, 'the default warn fails the gate too');
+    assert.match(stdout, /FAIL pkg\n[\s\S]*?error: The exported function `Api::answer` has no example./, 'a deny lint fails --llvm');
+    assert.match(stdout, /FAIL pkg-default\n[\s\S]*?warning: The exported function `Api::answer` has no example./, 'the default warn fails the gate too');
   }
   for (const name of ['first', 'second']) {
     assert(stdout.includes(`private function \`Survey::${name}\` is never used; delete it`), stdout);

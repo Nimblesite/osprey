@@ -395,7 +395,7 @@ fn signature_refuses_projects_unreadable_files_and_parse_errors() {
     let name = broken.to_string_lossy().into_owned();
     run_file(&broken, &["--signature"]).expect_stderr(
         1,
-        &[&format!("{name}:1:0: syntax error near `fn = = =`")],
+        &[&format!("{name}:1:0: Osprey cannot read the code near `fn = = =`. Check for a missing or extra bracket, comma, operator or keyword.")],
         &[],
     );
 }

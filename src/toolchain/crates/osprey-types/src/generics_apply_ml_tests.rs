@@ -42,7 +42,7 @@ print "${length held}""#);
     ml_type_application_binds_binders_positionally: accepts(Ml, ml_binding(ML_PICK, "kept", r#"pick<int, string> (1, "two")"#));
 
     /// The swapped ML twin must be rejected.
-    ml_swapped_type_arguments_are_rejected: rejects_with(Ml, ml_binding(ML_PICK, "kept", r#"pick<string, int> (1, "two")"#), "cannot unify");
+    ml_swapped_type_arguments_are_rejected: rejects_with(Ml, ml_binding(ML_PICK, "kept", r#"pick<string, int> (1, "two")"#), "do not match");
 
     /// The arity contract lives in the shared core, so ML reports the same
     /// sentence as Default ([FLAVOR-BOUNDARY]).
@@ -62,7 +62,7 @@ flag = lower (1, 2)
 print "${toString flag}""#);
 
     /// The ML gap rule matches Default's: `identity <int> 5` is not application.
-    ml_a_gap_before_the_angle_is_not_type_application: rejects_with(Ml, pinned_identity(" <int> 5"), "unknown identifier `int`");
+    ml_a_gap_before_the_angle_is_not_type_application: rejects_with(Ml, pinned_identity(" <int> 5"), "`int` is not defined here. Check its spelling, or define or import it before this line.");
 
     /// ML variance markers are declaration-site only, at the call site as well.
     ml_a_variance_marker_at_a_call_site_is_rejected: rejects_with(Ml, pinned_identity("<out int> 5"), "unknown type `out`");
@@ -72,10 +72,10 @@ print "${toString flag}""#);
     ml_type_application_survives_curried_application: accepts(Ml, ml_binding("pick<T, U> : T -> U -> T\npick first second = first\n", "kept", r#"pick<int, string> 1 "two""#));
 
     /// The ML twin of the value-argument contradiction.
-    ml_type_application_contradicting_the_value_argument_is_rejected: rejects_with(Ml, pinned_identity(r#"<int> "text""#), "cannot unify int with string");
+    ml_type_application_contradicting_the_value_argument_is_rejected: rejects_with(Ml, pinned_identity(r#"<int> "text""#), "do not match int with string");
 
     /// The ML twin of the expected-type contradiction, pinned by a signature.
-    ml_type_application_contradicting_the_expected_type_is_rejected: rejects_with(Ml, identity_program(&ml_binding("pinned : string\n", "pinned", "identity<int> 5")), "cannot unify");
+    ml_type_application_contradicting_the_expected_type_is_rejected: rejects_with(Ml, identity_program(&ml_binding("pinned : string\n", "pinned", "identity<int> 5")), "do not match");
 
     /// The ML twin of "too few type arguments".
     ml_too_few_type_arguments_are_rejected_by_count: rejects_with(Ml, ml_binding(ML_PICK, "kept", r#"pick<int> (1, "two")"#), fn_arity_message("pick", 2, 1));
@@ -101,7 +101,7 @@ print "${n} ${s}""#));
     /// Written arguments do not excuse a wrong value argument: applying `Unit`
     /// where `int` was pinned still fails. Curry-by-default reports it as the
     /// missing argument, which is what the written `<int>` failed to supply.
-    ml_writing_type_arguments_does_not_excuse_the_value_argument: rejects_with(Ml, pinned_identity("<int> ()"), "call arity mismatch: expected 1 argument(s), got 0");
+    ml_writing_type_arguments_does_not_excuse_the_value_argument: rejects_with(Ml, pinned_identity("<int> ()"), "This call passes 0 argument(s), but the function takes 1. Pass exactly 1.");
 
     /// A pipe target has no juxtaposed argument, so it is not an application site.
     ml_type_arguments_in_a_pipe_target_are_rejected: parse_rejects_with(Ml, ml_binding(ML_IDENTITY, "pinned", r"5 |> identity<int>"), "a pipe target cannot take type arguments");

@@ -41,7 +41,7 @@ async fn projects_follow_edits_to_a_shared_source_root() -> Result<(), Box<dyn s
     h.notify("initialized", json!({})).await;
     assert_latest(&settled(&mut h, 701).await, &lib.main, RED, "the sweep");
     let edits = [
-        (BROKEN, Some("syntax error")),
+        (BROKEN, Some("Osprey cannot read the code")),
         (RESERVED, RED),
         (FIXED, None),
     ];

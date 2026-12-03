@@ -395,7 +395,7 @@ fn effect_result_parameters_preserve_shape_in_direct_and_resuming_abis() {
     fn try_module(src: &str) -> std::result::Result<String, String> {
         let parsed = parse_program(src);
         if !parsed.errors.is_empty() {
-            return Err(format!("syntax errors: {:?}", parsed.errors));
+            return Err(format!("Osprey cannot read the codes: {:?}", parsed.errors));
         }
         compile_program(&parsed.program).map_err(|error| error.to_string())
     }

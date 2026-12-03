@@ -253,7 +253,7 @@ fn test_subcommand_coverage_survives_type_errors_and_bad_json_paths() {
         "--quiet",
     ]);
     o.expect_stdout(1, &["# suites: 1 passed, 1 failed"], &[]);
-    assert!(o.stderr.contains("type mismatch"), "{}", o.stderr);
+    assert!(o.stderr.contains("do not match"), "{}", o.stderr);
     assert!(o.stderr.contains("no coverage dump"), "{}", o.stderr);
     assert!(
         o.stderr.contains("cannot write coverage json"),

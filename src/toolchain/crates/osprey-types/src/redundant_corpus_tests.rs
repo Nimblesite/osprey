@@ -44,20 +44,20 @@ fn narrowing_does_not_lose_warnings_around_a_load_bearing_annotation() {
     for index in 0..8 {
         assert!(
             raised.contains(&format!(
-                "redundant type annotation on parameter `s` of `f{index}`: inference derives `string` without it"
+                "The type `string` on parameter `s` of `f{index}` is not needed because Osprey already infers it. Remove it."
             )),
             "lost the parameter of f{index}: {raised:?}"
         );
         assert!(
             raised.contains(&format!(
-                "redundant return type annotation on `f{index}`: inference derives `string` without it"
+                "The return type `string` on `f{index}` is not needed because Osprey already infers it. Remove it."
             )),
             "lost the return type of f{index}: {raised:?}"
         );
     }
     assert!(
         raised.contains(
-            &"redundant return type annotation on `keeper`: inference derives `int` without it"
+            &"The return type `int` on `keeper` is not needed because Osprey already infers it. Remove it."
                 .to_string()
         ),
         "{raised:?}"
@@ -148,7 +148,7 @@ fn a_genuinely_redundant_curried_header_is_one_warning_naming_the_function() {
         Flavor::Ml,
         "combine : int -> int -> int\ncombine a b = (a - 1) * (b - 1)\n",
         &[
-            "redundant type signature on `combine`: inference derives `(int) -> (int) -> int` without it",
+            "The type signature on `combine` is not needed because Osprey already infers `(int) -> (int) -> int`. Remove it.",
         ],
     );
 }
@@ -163,8 +163,8 @@ fn a_default_signature_is_unaffected_by_the_curried_collapse() {
         Flavor::Default,
         "fn smaller(a: int, b: int) -> int = match a <= b {\n  true => a\n  false => b\n}\n",
         &[
-            "redundant type annotation on parameter `a` of `smaller`: inference derives `int` without it",
-            "redundant type annotation on parameter `b` of `smaller`: inference derives `int` without it",
+            "The type `int` on parameter `a` of `smaller` is not needed because Osprey already infers it. Remove it.",
+            "The type `int` on parameter `b` of `smaller` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -177,7 +177,7 @@ fn a_hand_written_lambda_is_still_reported_against_the_lambda() {
         Flavor::Ml,
         "exclaim = \\(s: string) => s + \"!\"\nr = exclaim \"hi\"\n",
         &[
-            "redundant type annotation on parameter `s` of `<lambda>`: inference derives `string` without it",
+            "The type `string` on parameter `s` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
@@ -190,7 +190,7 @@ fn a_three_argument_curried_header_preserves_every_arrow() {
         Flavor::Ml,
         "clamp : int -> int -> int -> int\nclamp a b c = (a - 1) * (b - 1) * (c - 1)\n",
         &[
-            "redundant type signature on `clamp`: inference derives `(int) -> (int) -> (int) -> int` without it",
+            "The type signature on `clamp` is not needed because Osprey already infers `(int) -> (int) -> (int) -> int`. Remove it.",
         ],
     );
 }
@@ -216,8 +216,8 @@ fn the_reported_set_is_deletable_as_a_whole_not_only_one_at_a_time() {
     assert_eq!(
         raised,
         vec![
-            "redundant type annotation on parameter `a` of `pick`: inference derives `int` without it",
-            "redundant type annotation on parameter `b` of `pick`: inference derives `int` without it",
+            "The type `int` on parameter `a` of `pick` is not needed because Osprey already infers it. Remove it.",
+            "The type `int` on parameter `b` of `pick` is not needed because Osprey already infers it. Remove it.",
         ],
         "the set must be one the reader can delete whole"
     );

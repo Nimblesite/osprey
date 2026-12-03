@@ -318,7 +318,7 @@ impl Checker {
         }
         // Preserve the physical helper's owner after assembly [LSP-DIAGNOSTICS].
         self.errors.push(
-            TypeError::new(format!("unknown identifier `{name}`")).with_pos(self.expr_position),
+            TypeError::new(format!("`{name}` is not defined here. Check its spelling, or define or import it before this line.")).with_pos(self.expr_position),
         );
         self.ctx.fresh()
     }

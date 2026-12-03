@@ -370,11 +370,11 @@ mod tests {
                 &diags,
                 &[
                     (
-                        "redundant type annotation on parameter `a` of `add`: inference derives `int` without it",
+                        "The type `int` on parameter `a` of `add` is not needed because Osprey already infers it. Remove it.",
                         (0, 8, 0, 13),
                     ),
                     (
-                        "redundant type annotation on parameter `b` of `add`: inference derives `int` without it",
+                        "The type `int` on parameter `b` of `add` is not needed because Osprey already infers it. Remove it.",
                         (0, 16, 0, 21),
                     ),
                 ],

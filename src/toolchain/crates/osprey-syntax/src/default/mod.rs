@@ -155,7 +155,7 @@ fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
         },
         None => SyntaxError {
             message: format!(
-                "syntax error near `{}`",
+                "Osprey cannot read the code near `{}`. Check for a missing or extra bracket, comma, operator or keyword.",
                 snippet(node.utf8_text(src).unwrap_or(""))
             ),
             position: position_from_point(node.start_position()),

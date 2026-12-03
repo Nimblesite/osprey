@@ -105,7 +105,7 @@ fn unread(
     };
     (!used.contains(name)).then(|| TypeWarning {
         message: format!(
-            "private {kind} `{}` is never used; delete it",
+            "The private {kind} `{}` is never used. Delete it.",
             qualified(owner, name)
         ),
         position,
