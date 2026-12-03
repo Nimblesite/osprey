@@ -13,7 +13,7 @@ becomes the tool's `strict`. `$ref`/`$defs` are walked in place, not inlined.
 """
 from pydantic_ai import JsonUtil as J
 
-__all__ = ["Transformed", "transform", "STRICT_INCOMPATIBLE_KEYS", "STRICT_COMPATIBLE_STRING_FORMATS"]
+__all__ = ["Transformed", "transform"]
 
 STRICT_INCOMPATIBLE_KEYS = [
     "minLength", "maxLength", "patternProperties", "unevaluatedProperties", "propertyNames", "minProperties",

@@ -24,7 +24,7 @@ def post_json(base_url, path, body, headers) -> Result[P.HttpReply, str]:
     ```osprey
     from pydantic_ai import ProvidersHttp
 
-    def canned(method, path, _headers, _body):
+    def canned(_method, path, _headers, _body):
         return HttpResponse(status=200, headers="Content-Type: application/json", contentType="application/json", streamFd=0, isComplete=True, partialBody='{"path":"' + path + '"}')
 
     def show():

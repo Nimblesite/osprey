@@ -489,7 +489,7 @@ ok export.map_messages
 ok export.map_tool_definition
 ok export.map_usage
 ok export.chat_request
-ok export.char_of
+ok export.gen_char
 ok export.test_model
 ok export.request_usage
 ok export.details_merge

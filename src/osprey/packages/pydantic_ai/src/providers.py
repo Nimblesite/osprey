@@ -65,9 +65,10 @@ def scripted(name, replies):
         first = Providers.reply(200, "one")
         second = Providers.reply(200, "two")
         provider = Providers.scripted("openai", [first, second])
-        plain = unwrap_or(provider.post("/chat/completions", '{"messages":[]}', ""), Providers.reply(0, "none"))
-        after_one = unwrap_or(provider.post("/chat/completions", '{"messages":[{"role":"tool","content":"3"}]}', ""), Providers.reply(0, "none"))
-        after_many = unwrap_or(provider.post("/chat/completions", '{"messages":[{"role":"tool"},{"role":"tool"},{"role":"tool"}]}', ""), Providers.reply(0, "none"))
+        path = "/chat/completions"
+        plain = unwrap_or(provider.post(path, '{"messages":[]}', ""), Providers.reply(0, "none"))
+        after_one = unwrap_or(provider.post(path, '{"messages":[{"role":"tool","content":"3"}]}', ""), Providers.reply(0, "none"))
+        after_many = unwrap_or(provider.post(path, '{"messages":[{"role":"tool"},{"role":"tool"},{"role":"tool"}]}', ""), Providers.reply(0, "none"))
         print(f"{provider.name} {provider.base_url} {plain.body} {after_one.body} {after_many.body}")
 
     wrappingArithmetic(show)

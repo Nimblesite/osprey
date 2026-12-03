@@ -28,6 +28,8 @@ from pydantic_ai_expected import Expected
 from testing import Check
 
 BOTH_FLAGS = [True, False]
+MIDDLE_TRUE = [False, True, False]
+"""Three flags where only the middle one holds."""
 MINIMAL_LOW_MEDIUM_HIGH = "minimal,low,medium,high"
 AUTO_MEDIUM_AUTO_AUTO = "||auto;medium||auto;||auto;minimal||auto;low||auto;medium||auto;high||auto;xhigh||auto"
 REQUIRED_REQUIRED_REQUIRED_REQUIRED = "||required;||required;||required;||required;||required;||required;||required;||required"
@@ -713,7 +715,7 @@ def provider_flag_cases():
         same("providers.zai_glm-4.7_flags", listConcat(flags(glm47, [SUPPORTS_THINKING, THINKING_ALWAYS_ENABLED, "zai_supports_reasoning_effort"], [False, True, True]), [
             len(J.members_of(unwrap_or(mapGet(glm47, "zai_reasoning_effort_mapping"), JsonNull()))) == 0,
         ]), [True, False, False, True]),
-        same("providers.zai_glm-3-turbo", listConcat(flags(glm3, [SUPPORTS_THINKING, ZAI_THINKING_BODY], BOTH_FLAGS), [Profiles.profile_bool(Profiles.zai_model_profile("glm-3-turbo"), SUPPORTS_THINKING, True)]), [False, True, False]),
+        same("providers.zai_glm-3-turbo", listConcat(flags(glm3, [SUPPORTS_THINKING, ZAI_THINKING_BODY], BOTH_FLAGS), [Profiles.profile_bool(Profiles.zai_model_profile("glm-3-turbo"), SUPPORTS_THINKING, True)]), MIDDLE_TRUE),
         same("providers.deepseek_defaults", listConcat(flags(v4, ["openai_reasoning_enabled_by_default", "openai_supports_forced_tool_choice_with_thinking"], [True, True]), flags(reasoner, ["openai_reasoning_enabled_by_default", "openai_supports_forced_tool_choice_with_thinking", TOOL_CHOICE_REQUIRED], [True, True, True])), [True, False, True, True, False]),
         Check.equal("providers.dispatch", Profiles.profile_text(ModelsOpenai.OpenAIChatModel("glm-5.3", ProvidersHttp.ZaiProvider("k"), {}).profile, "json_schema_transformer", ""), "openai"),
         Check.equal("providers.moonshotai_url", ProvidersHttp.MoonshotAIProvider("k").base_url, "https://api.moonshot.ai/v1"),
@@ -1260,7 +1262,7 @@ def schema_cases():
     strict = JsonSchema.transform(schema(ADD_SCHEMA))
     untyped = JsonSchema.transform(decode("{\"type\":\"object\",\"title\":\"T\",\"properties\":{\"xs\":{\"type\":\"array\",\"items\":{}}},\"required\":[\"xs\"]}"))
     return [
-        same("schema.strict_flags", [loose.is_strict_compatible, strict.is_strict_compatible, untyped.is_strict_compatible], [False, True, False]),
+        same("schema.strict_flags", [loose.is_strict_compatible, strict.is_strict_compatible, untyped.is_strict_compatible], MIDDLE_TRUE),
         Check.equal("schema.loose", canon(loose.schema), "{\"additionalProperties\":false,\"properties\":{\"n\":{\"type\":\"integer\"},\"q\":{\"minLength\":2,\"type\":\"string\"}},\"required\":[\"q\"],\"type\":\"object\"}"),
         Check.equal("schema.strict", canon(strict.schema), "{\"additionalProperties\":false,\"properties\":{\"a\":{\"type\":\"integer\"},\"b\":{\"type\":\"integer\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}"),
         Check.equal("schema.untyped_array", canon(untyped.schema), "{\"additionalProperties\":false,\"properties\":{\"xs\":{\"items\":{},\"type\":\"array\"}},\"required\":[\"xs\"],\"type\":\"object\"}"),
@@ -1344,7 +1346,7 @@ def export_cases():
     built = J.obj([J.member("k", JsonInt(1))])
     merged = Usage.details_merge({"a": 1}, {"a": 2, "b": 3})
     return [
-        Check.truth("export.strict_keys", listContains(JsonSchema.STRICT_INCOMPATIBLE_KEYS, "minLength") and listContains(JsonSchema.STRICT_COMPATIBLE_STRING_FORMATS, "date-time"), "the strict tables lost their entries"),
+        same("export.strict_keys", mapList(['{"type":"string","minLength":2}', '{"type":"string","format":"date-time"}', '{"type":"string","format":"weekday"}'], strict_text), MIDDLE_TRUE),
         Check.equal("export.text_at", J.text_at(value, "t", "") + J.text_at(value, "gone", "fallback"), "xfallback"),
         same("export.bool_at", [J.bool_at(value, "b", False), J.bool_at(value, "gone", False)], BOTH_FLAGS),
         Check.equal("export.list_at", len(J.list_at(value, "l")) + len(J.list_at(value, "gone")), 1),
@@ -1365,12 +1367,17 @@ def export_cases():
         Check.equal("export.map_tool_definition", J.text_at(J.object_at(ModelsOpenai.map_tool_definition(profile, tool), "function"), "name", ""), "f"),
         Check.equal("export.map_usage", ModelsOpenai.map_usage(decode("{\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":4}}")).input_tokens, 3),
         chat_request_case(profile),
-        Check.equal("export.char_of", ModelsTest.char_of(0) + ModelsTest.char_of(1), "ab"),
+        Check.equal("export.gen_char", J.encode(ModelsTest.gen_tool_args(decode("{\"type\":\"string\"}"), 1)), "\"b\""),
         Check.equal("export.test_model", ModelsTest.test_model("named", "hi", [], 0).model_name, "named"),
         Check.equal("export.request_usage", Usage.request_usage().input_tokens, 0),
         Check.equal("export.details_merge", unwrap_or(mapGet(merged, "a"), 0) + unwrap_or(mapGet(merged, "b"), 0), 6),
         post_json_case(),
     ]
+
+
+def strict_text(schema_text) -> bool:
+    """Whether the transformer finds a string schema strict-compatible: `minLength` and an unknown format rule it out, `date-time` does not."""
+    return JsonSchema.transform(decode(schema_text)).is_strict_compatible
 
 
 def chat_request_case(profile):
@@ -1409,10 +1416,6 @@ def typed_delta(delta):
 
 def typed_events(stream: Direct.StreamedResponse):
     return Direct.events_of(stream.response)
-
-
-def typed_gen(generated: ModelsTest.Gen):
-    return J.encode(generated.value)
 
 
 # Each return annotation narrows a pass-through, so the suite names every exported type the
@@ -1477,7 +1480,7 @@ def typed_export_cases():
     run = Agent.run_sync(Agent.agent(ModelsTest.TestModel("hi", ["all"]), "sys"), "go", [])
     stream = Direct.StreamedResponse(events=[], response=M.model_response([M.TextPart(content="a")], "m"))
     transformed = JsonSchema.Transformed(schema=JsonNull(), is_strict_compatible=True)
-    generated = ModelsTest.gen_any(decode("{}"), decode("{\"enum\":[\"only\"]}"), 0)
+    generated = ModelsTest.gen_tool_args(decode("{\"enum\":[\"only\"]}"), 0)
     return [
         Check.equal("typed.agent_run_result", typed_output(run), "hi:2"),
         Check.truth("typed.model_error", contains(typed_error(typed_model_error(E.ModelHTTPError(status_code=500, model_name="m", body="b"))), "500"), "the status is missing"),
@@ -1486,8 +1489,8 @@ def typed_export_cases():
         Check.equal("typed.delta", typed_delta(typed_part_delta(M.TextPartDelta(content_delta="more"))), "more"),
         Check.equal("typed.stream_events", len(typed_stream_events(typed_events(stream))), 2),
         Check.equal("typed.transformed", transformed.is_strict_compatible, True),
-        Check.equal("typed.gen", typed_gen(generated), "\"only\""),
-        Check.equal("typed.gen_seed", generated.seed, 0),
+        Check.equal("typed.gen", J.encode(generated), "\"only\""),
+        Check.equal("typed.gen_seed", J.encode(ModelsTest.gen_tool_args(decode("{\"type\":\"integer\"}"), 7)), "7"),
         Check.truth("typed.profile", structuralEquals(typed_profile(Profiles.model_profile()), Profiles.model_profile()), "profiles differ"),
         Check.equal("typed.http_reply", typed_reply(Providers.reply(201, "x")), 201),
         Check.equal("typed.settings", Settings.setting_int(typed_model_settings(typed_settings()), "seed", 0), 1),
