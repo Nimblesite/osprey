@@ -148,6 +148,13 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "# osprey: flavor=python\ndef broken():\n    return missing\n",
     )?;
     std::fs::write(a.join("tool.py"), "import sys\n")?;
+    let typescript = b.join("bad.ts");
+    std::fs::write(
+        &typescript,
+        "// osprey: flavor=typescript\nfunction broken() {\n  return missing;\n}\n",
+    )?;
+    std::fs::write(a.join("tool.ts"), "export const x = 1;\n")?;
+    let typescript_uri = uri(&typescript, "typescript URI")?;
     let warning_uri = uri(&warning, "warning URI")?;
     let python_uri = uri(&python, "python URI")?;
     let a_uri = uri(&a, "a URI")?;
@@ -168,11 +175,18 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "Python flavor: {reports:?}"
     );
     assert!(
-        !reports.iter().any(|p| p["uri"]
-            .as_str()
-            .is_some_and(|uri| uri.ends_with("tool.py"))),
-        "CPython excluded"
+        reports.iter().any(|p| p["uri"] == typescript_uri
+            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
+        "TypeScript flavor: {reports:?}"
     );
+    for foreign in ["tool.py", "tool.ts"] {
+        assert!(
+            !reports
+                .iter()
+                .any(|p| p["uri"].as_str().is_some_and(|uri| uri.ends_with(foreign))),
+            "{foreign}: a file without an Osprey marker stays the editor's own"
+        );
+    }
     let report = h.open_at(&warning_uri, "double x = x * 2\n").await;
     assert_eq!(
         diagnostics(&report),

@@ -22,7 +22,7 @@ pub(crate) fn is_test_file(path: &Path) -> bool {
         name.ends_with(".test.osp")
             || name.ends_with(".test.ospml")
             || name.ends_with(".test.ts")
-            || (name.ends_with(".test.py") && osprey_project::python_source(path))
+            || (name.ends_with(".test.py") && osprey_project::opted_in_source(path, "python"))
     })
 }
 
