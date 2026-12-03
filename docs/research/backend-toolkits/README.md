@@ -127,10 +127,6 @@ Tail calls ship in Chrome 112, Firefox 121, Safari 18.2 and Wasmtime ([feature t
 
 `wasm-encoder` is "A WebAssembly encoder for Rust" ([README](https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder)): a pure Rust crate that writes bytes. It has no C++, no system library and no external program, so it compiles into `osprey` and into a browser build of `osprey` alike. The C runtime is compiled to wasm once, when Osprey itself is released, and shipped inside the binary. The user installs one file.
 
-Zig is leaving LLVM for the same reasons, in Andrew Kelley's words:
-
-> "The Zig compiler binary goes from about 150 MiB to 5 MiB." and "We stop dealing with annoying problems introduced by Linux distributions and package managers such as Homebrew related to LLVM, Clang, and LLD." ([zig issue 16270](https://github.com/ziglang/zig/issues/16270))
-
 ### Types
 
 Wasm is the only candidate whose type system grew toward Osprey's:
