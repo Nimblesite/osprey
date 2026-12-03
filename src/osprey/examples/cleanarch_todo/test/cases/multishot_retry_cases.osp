@@ -122,6 +122,21 @@ fn retryExpectTooLong(run) = expect(run.settled, faults(["'Title' must be at mos
 /// `run` answered the typed NotFound for `kind` `id`.
 fn retryExpectMissing(run, kind, id) = expect(run.settled, missingRow(kind, id))
 
+/// Five delete attempts and their shared outcomes, from calm through missing.
+fn retryDeleteRuns(ask, oneAsk, missingAsk, kind) = {
+    let calm = retryAsked([], retryItems(), ask)
+    let one = retryAsked(loneRival, retryItems(), oneAsk)
+    let twice = retryAsked(twoRivals, retryItems(), ask)
+    let lost = retryAsked(threeRivals, retryItems(), ask)
+    let missing = retryAsked(threeRivals, retryItems(), missingAsk)
+    retryExpectUpdated(calm)
+    retryExpectUpdated(one)
+    retryExpectUpdated(twice)
+    retryExpectGaveUp(lost)
+    retryExpectMissing(missing, kind, 9)
+    { calm: calm, one: one, twice: twice, lost: lost, missing: missing }
+}
+
 /// The run's items are exactly the three seeded items.
 fn retryItemsKept(run) = structuralEquals(run.items, retryItems())
 /// How many of `titles` equal `title`.
@@ -287,16 +302,12 @@ module MultishotRetryCases {
     /// seeds and every item; a missing list refuses before any commit.
     /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
     export fn retryDeleteListCase() = {
-        let calm = retryAsked([], retryItems(), dropList(1))
-        let one = retryAsked(loneRival, retryItems(), dropList(2))
-        let twice = retryAsked(twoRivals, retryItems(), dropList(1))
-        let lost = retryAsked(threeRivals, retryItems(), dropList(1))
-        let missing = retryAsked(threeRivals, retryItems(), dropList(9))
-        retryExpectUpdated(calm)
-        retryExpectUpdated(one)
-        retryExpectUpdated(twice)
-        retryExpectGaveUp(lost)
-        retryExpectMissing(missing, "TodoList", 9)
+        let runs = retryDeleteRuns(dropList(1), dropList(2), dropList(9), "TodoList")
+        let calm = runs.calm
+        let one = runs.one
+        let twice = runs.twice
+        let lost = runs.lost
+        let missing = runs.missing
         expect(TodoHarness::failures("each lost commit restores the cascade; only the committing attempt deletes", listConcat([
             retryStoredAs(calm, ["Banking"], [2]), retryItemIdsAre(calm, [3]),
             retryStoredAs(one, ["Shopping", "Rival"], [1, 3]), retryItemIdsAre(one, firstTwoIds),
