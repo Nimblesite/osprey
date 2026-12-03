@@ -449,6 +449,8 @@ static void test_file_server_stop_repeatedly(void) {
   }
 }
 
+#include "file_server_spec_tests.h"
+
 int main(void) {
 #ifndef _WIN32
   signal(SIGPIPE, SIG_IGN); // a client writing to a stopped server must fail, not die
@@ -459,6 +461,7 @@ int main(void) {
   test_file_server_refusals();
   test_file_server_start_failures();
   test_file_server_closes_with_the_player();
+  run_file_server_spec_tests();
   test_file_server_folder();
   test_file_server_refuses_every_separator();
   test_file_server_stop_ends_an_idle_connection();
