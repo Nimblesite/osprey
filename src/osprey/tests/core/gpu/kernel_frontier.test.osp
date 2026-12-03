@@ -6,6 +6,7 @@
 /// Numeric operators must specialize this definition from gpuFold's float slots.
 fn plus(a, x) = a + x
 fn atFloat(xs, i) = gpuGet(xs, i) ?: 0.0
+fn gpuValueIs(buffer, index, fallback, expected) = (gpuGet(buffer, index) ?: fallback) == expected
 /// This deliberately has no signature. A concrete device specialization must
 /// be emitted from its use with GpuBuffer<float> values, including the self-call.
 fn rowDot(matrix, vector, cols, row, col) = match col == cols {
@@ -16,18 +17,18 @@ fn rowDot(matrix, vector, cols, row, col) = match col == cols {
 fn multiplicationOrderCase() = {
     let t = 2.0
     withBuffer(toGpu([1.0, 2.0]), fn(xs) => withBuffer(toGpu([3.0, 4.0]), fn(ys) => withBuffer(gpuZipWith(xs, ys, fn(x, y) => t * x * y), fn(captureFirst) => withBuffer(gpuZipWith(xs, ys, fn(x, y) => x * y * t), fn(captureLast) => checkAll("buffer slots type every multiplication order", [
-        gpuSatisfies(gpuFold(captureFirst, 0.0, addF), fn(uploaded203) => (uploaded203) == 22.0), gpuSatisfies(gpuFold(captureLast, 0.0, addF), fn(uploaded202) => (uploaded202) == 22.0), (gpuGet(captureFirst, 0) ?: 0.0) == 6.0, (gpuGet(captureLast, 1) ?: 0.0) == 16.0
+        gpuSatisfies(gpuFold(captureFirst, 0.0, addF), fn(uploaded203) => (uploaded203) == 22.0), gpuSatisfies(gpuFold(captureLast, 0.0, addF), fn(uploaded202) => (uploaded202) == 22.0), gpuValueIs(captureFirst, 0, 0.0, 6.0), gpuValueIs(captureLast, 1, 0.0, 16.0)
     ])))))
 }
 fn genericCombineCase() = {
     withBuffer(toGpu([1.0, 2.0, 3.0]), fn(xs) => checkAll("named generic float combines specialize from buffer slots", [
-        gpuSatisfies(gpuFold(xs, 0.0, plus), fn(uploaded201) => (uploaded201) == 6.0), gpuSatisfies(gpuScan(xs, 0.0, plus), fn(uploaded200) => (gpuGet(uploaded200, 2) ?: 0.0) == 6.0)
+        gpuSatisfies(gpuFold(xs, 0.0, plus), fn(uploaded201) => (uploaded201) == 6.0), gpuSatisfies(gpuScan(xs, 0.0, plus), fn(uploaded200) => gpuValueIs(uploaded200, 2, 0.0, 6.0))
     ]))
 }
 fn recursiveHelperCase() = withBuffer(gpuIota(2), recursiveHelperWith)
 fn recursiveHelperWith(indices) = {
     withBuffer(toGpu([1.0, 2.0, 3.0, 4.0]), fn(matrix) => withBuffer(toGpu([10.0, 20.0]), fn(vector) => withBuffer(gpuMap(indices, fn(row) => rowDot(matrix, vector, 2, row, 0)), fn(rows) => checkAll("recursive GPU helpers monomorphize from their call site", [
-        gpuLength(rows) == 2, (gpuGet(rows, 0) ?: 0.0) == 50.0, (gpuGet(rows, 1) ?: 0.0) == 110.0, gpuSatisfies(gpuFold(rows, 0.0, addF), fn(uploaded1) => (uploaded1) == 160.0)
+        gpuLength(rows) == 2, gpuValueIs(rows, 0, 0.0, 50.0), gpuValueIs(rows, 1, 0.0, 110.0), gpuSatisfies(gpuFold(rows, 0.0, addF), fn(uploaded1) => (uploaded1) == 160.0)
     ]))))
 }
 fn blockBodyCase() = {
@@ -36,7 +37,7 @@ fn blockBodyCase() = {
         let y = t * x
         y + t
     }), fn(mapped) => checkAll("block-bodied kernels preserve local bindings", [
-        gpuLength(mapped) == 3, (gpuGet(mapped, 0) ?: 0.0) == 4.0, (gpuGet(mapped, 1) ?: 0.0) == 6.0, (gpuGet(mapped, 2) ?: 0.0) == 8.0, gpuSatisfies(gpuFold(mapped, 0.0, addF), fn(uploaded198) => (uploaded198) == 18.0)
+        gpuLength(mapped) == 3, gpuValueIs(mapped, 0, 0.0, 4.0), gpuValueIs(mapped, 1, 0.0, 6.0), gpuValueIs(mapped, 2, 0.0, 8.0), gpuSatisfies(gpuFold(mapped, 0.0, addF), fn(uploaded198) => (uploaded198) == 18.0)
     ])))
 }
 exactTests([
@@ -49,20 +50,20 @@ fn builtinMapCase() = withBuffer(toGpu([9007199254740993, -7]), fn(uploaded12) =
 fn builtinMapCaseShadowed(floats, positive) = {
     let abs = fn(x) => x * 2.0
     withBuffer(toGpu([3.0]), fn(uploaded14) => withBuffer(gpuMap(uploaded14, abs), fn(shadowed) => checkAll("builtin maps preserve scalar types and lexical shadowing", [
-        (gpuGet(floats, 0) ?: 0.0) == 9007199254740992.0, (gpuGet(floats, 1) ?: 0.0) == -7.0, (gpuGet(positive, 0) ?: 0.0) == 1.5, toString(gpuGet(positive, 1) ?: 1.0) == "0.0", (gpuGet(positive, 2) ?: 0.0) == 2.25, (gpuGet(shadowed, 0) ?: 0.0) == 6.0
+        gpuValueIs(floats, 0, 0.0, 9007199254740992.0), gpuValueIs(floats, 1, 0.0, -7.0), gpuValueIs(positive, 0, 0.0, 1.5), toString(gpuGet(positive, 1) ?: 1.0) == "0.0", gpuValueIs(positive, 2, 0.0, 2.25), gpuValueIs(shadowed, 0, 0.0, 6.0)
     ])))
 }
 fn builtinZipCase() = withBuffer(toGpu([9223372036854775807, -9223372036854775808, 4000000000]), fn(left) => withBuffer(toGpu([1, -1, 4000000000]), fn(right) => builtinZipCaseUploaded(left, right)))
 fn builtinZipCaseUploaded(left, right) = {
     withBuffer(gpuZipWith(left, right, wrapAdd), fn(added) => withBuffer(gpuZipWith(left, right, wrapSub), fn(subtracted) => withBuffer(gpuZipWith(left, right, wrapMul), fn(multiplied) => withBuffer(gpuZipWith(left, right, satMul), fn(saturated) => checkAll("builtin zip preserves wrapping and saturation boundaries", [
-        (gpuGet(added, 0) ?: 0) == -9223372036854775808, (gpuGet(added, 1) ?: 0) == 9223372036854775807, (gpuGet(subtracted, 0) ?: 0) == 9223372036854775806, (gpuGet(subtracted, 1) ?: 0) == -9223372036854775807, (gpuGet(multiplied, 1) ?: 0) == -9223372036854775808,
-        (gpuGet(multiplied, 2) ?: 0) == -2446744073709551616, (gpuGet(saturated, 1) ?: 0) == 9223372036854775807, (gpuGet(saturated, 2) ?: 0) == 9223372036854775807
+        gpuValueIs(added, 0, 0, -9223372036854775808), gpuValueIs(added, 1, 0, 9223372036854775807), gpuValueIs(subtracted, 0, 0, 9223372036854775806), gpuValueIs(subtracted, 1, 0, -9223372036854775807), gpuValueIs(multiplied, 1, 0, -9223372036854775808),
+        gpuValueIs(multiplied, 2, 0, -2446744073709551616), gpuValueIs(saturated, 1, 0, 9223372036854775807), gpuValueIs(saturated, 2, 0, 9223372036854775807)
     ])))))
 }
 fn builtinFoldCase() = {
     withBuffer(toGpu([1, 1]), fn(source) => withBuffer(gpuScan(source, -9223372036854775808, satSub), fn(lower) => withBuffer(gpuScan(source, 9223372036854775807, satAdd), fn(upper) => checkAll("builtin folds and scans preserve accumulator policy", [
-        gpuEquals(gpuFold(source, 9223372036854775807, wrapAdd), -9223372036854775807), gpuEquals(gpuFold(source, 9223372036854775807, satAdd), 9223372036854775807), (gpuGet(lower, 1) ?: 0) == -9223372036854775808,
-        (gpuGet(upper, 1) ?: 0) == 9223372036854775807
+        gpuEquals(gpuFold(source, 9223372036854775807, wrapAdd), -9223372036854775807), gpuEquals(gpuFold(source, 9223372036854775807, satAdd), 9223372036854775807), gpuValueIs(lower, 1, 0, -9223372036854775808),
+        gpuValueIs(upper, 1, 0, 9223372036854775807)
     ]))))
 }
 fn builtinPolicyCase() = {
@@ -77,7 +78,7 @@ fn builtinPolicyCase() = {
         }
     }
     withBuffer(toGpu([-9223372036854775808, -4, 5]), fn(uploaded10) => withBuffer(gpuMap(uploaded10, abs), fn(values) => checkAll("builtin kernel dispatches to the active arithmetic policy", [
-        faults == 1, (gpuGet(values, 0) ?: 0) == 77, (gpuGet(values, 1) ?: 0) == 4, (gpuGet(values, 2) ?: 0) == 5
+        faults == 1, gpuValueIs(values, 0, 0, 77), gpuValueIs(values, 1, 0, 4), gpuValueIs(values, 2, 0, 5)
     ])))
 }
 testCases([
@@ -103,7 +104,7 @@ fn builtinDivisionCase() = {
         }
     }
     withBuffer(toGpu([-9223372036854775808, 7, 9]), fn(uploaded8) => withBuffer(toGpu([-1, 0, 2]), fn(uploaded9) => withBuffer(gpuZipWith(uploaded8, uploaded9, intDiv), fn(values) => checkAll("builtin division dispatches once in element order", [
-        faults == "overflow;zero;", (gpuGet(values, 0) ?: 0) == 41, (gpuGet(values, 1) ?: 0) == 42, (gpuGet(values, 2) ?: 0) == 4
+        faults == "overflow;zero;", gpuValueIs(values, 0, 0, 41), gpuValueIs(values, 1, 0, 42), gpuValueIs(values, 2, 0, 4)
     ]))))
 }
 test("builtin integer division preserves ordered recovery", builtinDivisionCase)
@@ -114,8 +115,8 @@ fn lexicalKernelCase() = {
     let identity = fn(x) => match enabled { true => x false => x }
     let enabled = false
     withBuffer(toGpu([1.0, 2.0]), fn(source) => withBuffer(toGpu([30.0, 40.0]), fn(uploaded7) => withBuffer(gpuZipWith(source, uploaded7, choose), fn(zipped) => withBuffer(gpuScan(source, 42.0, choose), fn(scanned) => checkAll("closed kernels keep their definition environment", [
-        enabled == false, gpuSatisfies(gpuFilter(source, keep), fn(uploaded182) => gpuLength(uploaded182) == 2), gpuSatisfies(gpuMap(source, identity), fn(uploaded181) => (gpuGet(uploaded181, 1) ?: 0.0) == 2.0), (gpuGet(zipped, 1) ?: 0.0) == 2.0,
-        gpuEquals(gpuFold(source, 42.0, choose), 42.0), (gpuGet(scanned, 0) ?: 0.0) == 42.0, (gpuGet(scanned, 1) ?: 0.0) == 42.0
+        enabled == false, gpuSatisfies(gpuFilter(source, keep), fn(uploaded182) => gpuLength(uploaded182) == 2), gpuSatisfies(gpuMap(source, identity), fn(uploaded181) => gpuValueIs(uploaded181, 1, 0.0, 2.0)), gpuValueIs(zipped, 1, 0.0, 2.0),
+        gpuEquals(gpuFold(source, 42.0, choose), 42.0), gpuValueIs(scanned, 0, 0.0, 42.0), gpuValueIs(scanned, 1, 0.0, 42.0)
     ])))))
 }
 effect KernelSwitch { disable: fn() -> int }
@@ -158,7 +159,7 @@ fn capturedArithmeticCase() = {
         }
     }
     withBuffer(toGpu([1, 0]), fn(uploaded3) => withBuffer(gpuMap(uploaded3, add), fn(values) => checkAll("captured kernel dispatches through the active policy", [
-        limit == 0, faults == 1, (gpuGet(values, 0) ?: 0) == 42, (gpuGet(values, 1) ?: 0) == 9223372036854775807
+        limit == 0, faults == 1, gpuValueIs(values, 0, 0, 42), gpuValueIs(values, 1, 0, 9223372036854775807)
     ])))
 }
 /// The float functions are total over IEEE doubles ([BUILTIN-MATH]): a domain
@@ -167,7 +168,7 @@ fn capturedArithmeticCase() = {
 fn mathTotalityCase() = {
     let nan = sqrt(-1.0)
     withBuffer(toGpu([0.0, 1.0]), fn(value) => withBuffer(gpuMap(value, exp), fn(probabilities) => checkAll("float math builtins are total over IEEE doubles", [
-        sqrt(4.0) == 2.0, nan != nan, ln(0.0) < -1000.0, ln(0.0) == ln(0.0) * 2.0, exp(1000.0) == exp(2000.0), exp(1000.0) > 1.0, tanh(1000000.0) == 1.0, tanh(-1000000.0) == -1.0, (gpuGet(probabilities, 0) ?: 0.0) == 1.0,
+        sqrt(4.0) == 2.0, nan != nan, ln(0.0) < -1000.0, ln(0.0) == ln(0.0) * 2.0, exp(1000.0) == exp(2000.0), exp(1000.0) > 1.0, tanh(1000000.0) == 1.0, tanh(-1000000.0) == -1.0, gpuValueIs(probabilities, 0, 0.0, 1.0),
         gpuSatisfies(toGpu([1.0, 4.0, 9.0]), fn(uploaded1) => gpuSatisfies(gpuMap(uploaded1, sqrt), fn(uploaded175) => gpuSatisfies(gpuFold(uploaded175, 0.0, addF), fn(uploaded206) => (uploaded206) == 6.0)))
     ])))
 }
