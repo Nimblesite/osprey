@@ -23,6 +23,10 @@ extern int64_t spawn_process_with_handler(const char *command,
                                           void (*handler)(int64_t, int64_t,
                                                           char *));
 
+// Collections run so far (memory_gc.c, the collector this suite links): what a
+// case that needs a collection waits on.
+size_t osp_gc_collections(void);
+
 // A fiber body that sleeps 100 ms and answers 999 (fiber_runtime_tests.c).
 
 // A compiled program's `spawn` of a scalar body: the managed handle it holds.
@@ -35,6 +39,7 @@ void run_fiber_handle_tests(void);
 
 // fiber_channel_tests.c
 void test_channel_fifo_and_wraparound(void);
+void test_channel_capacity_is_the_buffered_count(void);
 void test_channel_capacity_rejections(void);
 void test_channel_handle_guards(void);
 void test_channel_blocks_both_directions(void);

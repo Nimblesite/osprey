@@ -7,6 +7,7 @@
 
 #include <assert.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -14,6 +15,8 @@
 #include <unistd.h>
 
 #include "fiber_tests_shared.h"
+#include "memory_hooks.h"
+#include "socket_platform.h"
 
 // The gated fiber fiber_channel_tests.c owns: a body parked on a channel the
 // test releases, so "still running" is a fact about blocking.
@@ -41,7 +44,82 @@ void test_invalid_fiber_await(void) {
   assert(fiber_await(NULL) == -1 && "awaiting no handle is an error");
   assert(fiber_join(NULL) == -1 && "joining no fiber is an error");
   assert(fiber_id(NULL) == -1 && "no fiber has no spawn number");
+  assert(fiber_done(NULL) == -1 && "probing no handle is an error");
   fiber_release(NULL); // ending no hold is a no-op
+}
+
+// [CONCURRENCY-HANDLES] "A fiber's thread ends when the fiber does, whether or
+// not it is awaited": the body runs to completion with nothing driving it.
+static atomic_bool ran_unawaited;
+
+static int64_t sets_a_flag(void *env) {
+  (void)env;
+  atomic_store(&ran_unawaited, true);
+  return 1;
+}
+
+enum { UNAWAITED_POLLS = 10000, UNAWAITED_POLL_US = 1000 };
+
+// The thread ran and ended with no await, and the handle still answers after.
+void test_unawaited_fiber_finishes_its_thread(void) {
+  assert(fiber_set_deterministic_mode(false) == 0);
+  atomic_store(&ran_unawaited, false);
+  void *fiber = spawn_fiber(sets_a_flag, NULL);
+  assert(fiber != NULL);
+  for (int i = 0; i < UNAWAITED_POLLS && !atomic_load(&ran_unawaited); i++) {
+    usleep(UNAWAITED_POLL_US);
+  }
+  assert(atomic_load(&ran_unawaited) && "the body ran with no await");
+  for (int i = 0; i < UNAWAITED_POLLS && fiber_done(fiber) != 1; i++) {
+    usleep(UNAWAITED_POLL_US);
+  }
+  assert(fiber_done(fiber) == 1 && "the fiber finished unawaited");
+  assert(fiber_await(fiber) == 1 && "and its value is still there");
+}
+
+// [MEM-FIBER-ISOLATION] "A managed result is retained as a runtime root after
+// the thunk returns. Every await retains a separate reference, so repeated
+// awaits are safe" [CONCURRENCY-SPAWN-AWAIT]. The block nothing names but the
+// fiber's result survives a collection, and every await answers the same
+// whole value.
+typedef struct {
+  void *value;
+} ManagedEnv;
+
+static int64_t returns_managed(void *env) { return (int64_t)(uintptr_t)((ManagedEnv *)env)->value; }
+
+enum { COLLECT_POLLS = 10000, COLLECT_POLL_US = 1000, MANAGED_BYTES = 24 };
+static const char MANAGED_TEXT[] = "managed result";
+
+// Collects once a collection can run: a fiber thread leaving its baton is
+// not parked for an instant, and the collector waits for none.
+static void collect_once(void) {
+  size_t collections = osp_gc_collections();
+  for (int i = 0; i < COLLECT_POLLS && osp_gc_collections() == collections; i++) {
+    osp_collect();
+    usleep(COLLECT_POLL_US);
+  }
+  assert(osp_gc_collections() == collections + 1 && "the collection ran");
+}
+
+void test_managed_result_is_a_runtime_root(void) {
+  static ManagedEnv env; // off the stack: no word of it is scanned conservatively
+  unsigned char *value = osp_alloc_tagged(MANAGED_BYTES, OSP_MEM_RAW);
+  assert(value != NULL);
+  memcpy(value, MANAGED_TEXT, sizeof MANAGED_TEXT);
+  env.value = value;
+  value = NULL;
+  void *fiber = fiber_spawn_env_owned(returns_managed, &env, 1);
+  assert(fiber != NULL);
+  env.value = NULL; // the fiber's result is now the block's only owner
+  collect_once();
+  int64_t first = fiber_await(fiber);
+  int64_t second = fiber_await(fiber);
+  assert(first == second && first != 0 && "every await answers the same reference");
+  assert(memcmp((void *)(uintptr_t)first, MANAGED_TEXT, sizeof MANAGED_TEXT) == 0 &&
+         "the result survived the collection whole");
+  fiber_cleanup_results();
+  assert(fiber_await(fiber) == first && "a held fiber's result outlives cleanup");
 }
 
 void test_valid_fiber_spawn(void) {
@@ -84,12 +162,26 @@ static void sleep_past_microsecond_word(void) {
   (void)fiber_sleep(INT64_C(4294968)); // 32-bit microseconds would wrap to 704us.
 }
 
+enum { SLEEP_MS = 40 };
+
+static int64_t sleeps_inside_the_fiber(void *env) {
+  (void)env;
+  return fiber_sleep(SLEEP_MS);
+}
+
+// [CONCURRENCY-SLEEP] "blocks the current native thread for the given number
+// of milliseconds. A duration less than or equal to zero returns immediately."
+// The bound is a lower one: a sleep can only run long, never short.
 void test_fiber_sleep(void) {
-  // [CONCURRENCY-SLEEP] Non-positive durations return immediately.
   assert(fiber_sleep(0) == 0);
   assert(fiber_sleep(-1) == 0);
-  int64_t result = fiber_sleep(10);
+  assert(fiber_sleep(INT64_MIN) == 0 && "the smallest duration is still non-positive");
+  uint64_t started = osp_monotonic_ms();
+  int64_t result = fiber_sleep(SLEEP_MS);
   assert(result == 0 && "fiber_sleep should return 0 on success");
+  assert(osp_monotonic_ms() - started >= SLEEP_MS && "the thread blocked for the whole duration");
+  void *sleeper = spawn_fiber(sleeps_inside_the_fiber, NULL);
+  assert(sleeper != NULL && fiber_await(sleeper) == 0 && "a fiber sleeps its own thread");
   assert(osp_death_signal_within(sleep_past_microsecond_word, 1) ==
              OSP_DEATH_STALLED &&
          "[CONCURRENCY-SLEEP] a long sleep must not wrap to a short delay");
@@ -206,6 +298,12 @@ void test_deterministic_mode(void) {
   assert(owned != NULL && owned != c);
   await_repeatedly(owned, 42, 3);
   assert(fiber_done(owned) == 1);
+  // [CONCURRENCY-DETERMINISTIC] "yield therefore cannot switch fibers": the
+  // queued setter stays queued through a yield and runs only when awaited.
+  atomic_store(&ran_unawaited, false);
+  void *queued = spawn_fiber(sets_a_flag, NULL);
+  assert(fiber_yield(1) == 1 && !atomic_load(&ran_unawaited) && "yield runs no queued fiber");
+  assert(fiber_await(queued) == 1 && atomic_load(&ran_unawaited));
   assert(fiber_set_deterministic_mode(false) == 0);
   void *d = spawn_fiber(test_function_1, NULL); // threaded mode works again
   assert(d != NULL && fiber_await(d) == 42);
@@ -270,6 +368,7 @@ void test_fiber_process_bridge(void) {
 
 void run_all_fiber_tests(void) {
   test_invalid_fiber_await();
+  test_unawaited_fiber_finishes_its_thread();
   test_valid_fiber_spawn();
   test_repeated_fiber_await();
   test_multiple_fibers();
@@ -283,6 +382,7 @@ void run_all_fiber_tests(void) {
   test_cleanup_results();
   test_fiber_process_bridge();
   test_channel_fifo_and_wraparound();
+  test_channel_capacity_is_the_buffered_count();
   test_channel_capacity_rejections();
   test_channel_handle_guards();
   test_channel_blocks_both_directions();
@@ -298,6 +398,7 @@ int main(void) {
   // First: later cases allocate from threads the collector does not know,
   // which turns collection off for the rest of the process.
   test_fibers_blocked_for_ever_are_found();
+  test_managed_result_is_a_runtime_root();
   test_channel_select();
   run_all_fiber_tests();
   return 0;

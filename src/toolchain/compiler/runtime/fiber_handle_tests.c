@@ -27,6 +27,7 @@
 #include "fiber_tests_shared.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
+#include "socket_platform.h"
 #include "test_alloc.h"
 #include "test_death.h"
 
@@ -225,11 +226,13 @@ static void check_growth_under_contention(void) {
 
 static atomic_bool hold_fibers;
 static atomic_int ran_on_spawner;
+static atomic_bool ran_on_spawner_at[THREAD_CAP_PROBE];
 static pthread_t spawner;
 
 static int64_t held_until_released(void *word) {
   if (pthread_equal(pthread_self(), spawner)) {
     atomic_fetch_add(&ran_on_spawner, 1);
+    atomic_store(&ran_on_spawner_at[(intptr_t)word], true);
   } else {
     while (atomic_load(&hold_fibers)) {
       usleep(100000);
@@ -248,6 +251,10 @@ static void check_spawn_past_the_thread_limit(void) {
   for (int64_t i = 0; i < THREAD_CAP_PROBE; i++) {
     fibers[i] = spawn_fiber(held_until_released, as_env(i));
     assert(fibers[i] != NULL);
+    // [CONCURRENCY-HANDLES] "spawn runs the body on the spawning thread instead,
+    // and the fiber has finished when spawn returns": one the spawner ran is
+    // complete the moment its spawn answers.
+    assert(!atomic_load(&ran_on_spawner_at[i]) || fiber_done(fibers[i]) == 1);
   }
   atomic_store(&hold_fibers, false);
   for (int64_t i = 0; i < THREAD_CAP_PROBE; i++) {
@@ -297,6 +304,24 @@ static void check_runtime_use_inside_a_queued_fiber(void) {
   assert(fiber_await(selector) == 7);
   void *spawner_fiber = spawn_fiber(spawns_and_awaits, as_env(5));
   assert(fiber_await(spawner_fiber) == 11);
+  // [CONCURRENCY-SELECT] "With nothing ready, a select runs queued fibers one
+  // at a time in spawn order until an arm is ready": a waiting select drives
+  // the queued sender, and one inside a queued fiber drives the next.
+  int64_t received = 0;
+  int64_t kinds[] = {0};
+  void *ids[] = {channel};
+  int64_t words[] = {0};
+  void *sender = spawn_fiber(sends_once, channel);
+  assert(channel_select(1, kinds, ids, words, &received, 0) == 0 && received == 41);
+  assert(fiber_await(sender) == 1);
+  void *blocked = spawn_fiber(selects_a_ready_arm, channel); // queued first: nothing ready
+  void *late = spawn_fiber(sends_once, channel);              // queued second
+  assert(fiber_await(blocked) == 41 && "a select that would block runs the next queued fiber");
+  assert(fiber_await(late) == 1);
+  // "Once none is left, _ or timeout runs without waiting for the clock."
+  uint64_t started = osp_monotonic_ms();
+  assert(channel_select(1, kinds, ids, words, &received, 60000) == 1 && "the timeout arm runs at once");
+  assert(osp_monotonic_ms() - started < 5000);
 }
 
 // A blocked operation runs what is queued, as only that can unblock it.
