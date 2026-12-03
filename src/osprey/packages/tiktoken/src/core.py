@@ -39,7 +39,24 @@ class Encoding:
 def build(name, mergeable_ranks, special_tokens, pattern):
     """The `tiktoken.Encoding` constructor: derives max_token_value, n_vocab
     and the rank-sorted entries. Unlike CPython's, an empty mergeable_ranks
-    does not raise; n_vocab is simply 1 plus the largest id."""
+    does not raise; n_vocab is simply 1 plus the largest id.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105]])
+        enc = Core.build("toy", ranks, {"<|endoftext|>": 257}, Pattern.Gpt2())
+        empty = Core.build("empty", {}, {}, Pattern.Gpt2())
+        print(f"{enc.name} {enc.n_vocab} {enc.max_token_value} {len(enc.entries)} {empty.n_vocab}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    toy 258 257 257 1
+    ```
+    """
     mx = Unicode.max_int(max_of_values(mergeable_ranks), max_of_values(special_tokens))
     return Encoding(
         name=name,
@@ -58,13 +75,44 @@ def max_of_values(m):
 
 
 def encode_ordinary(enc, text) -> Result[list[int], str]:
-    """Encode text ignoring special tokens: `encode(text, disallowed_special=())`."""
+    """Encode text ignoring special tokens: `encode(text, disallowed_special=())`.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]]), {}, Pattern.Gpt2())
+        print(f"{Core.encode_ordinary(enc, "hi there")} {Core.encode_ordinary(enc, "")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256, 32, 116, 104, 101, 114, 101]) Success([])
+    ```
+    """
     cps = Unicode.code_points(text)
     return encode_range(enc.ranks, enc.pattern, cps, 0, len(cps))
 
 
 def encode_range(ranks, pattern, cps, start, stop) -> Result[list[int], str]:
-    """Split cps[start:stop] by the pattern and byte-pair encode each piece."""
+    """Split cps[start:stop] by the pattern and byte-pair encode each piece.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern, Unicode
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]]), {}, Pattern.Gpt2())
+        cps = Unicode.code_points("hi there")
+        print(f"{Core.encode_range(enc.ranks, enc.pattern, cps, 0, 2)} {Core.encode_range(enc.ranks, enc.pattern, cps, 2, 8)} {Core.encode_range(enc.ranks, enc.pattern, cps, 8, 8)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256]) Success([32, 116, 104, 101, 114, 101]) Success([])
+    ```
+    """
     pieces = Pattern.split_cps(pattern, cps, start, stop)
     return encode_pieces(ranks, pieces, 0, [])
 
@@ -90,7 +138,24 @@ def encode_pieces(ranks, pieces, i, acc):
 def encode(enc, text, allowed_special):
     """Encode text with special tokens. tiktoken's default policy applies:
     a special token the caller did not allow makes this fail (ValueError in
-    CPython, Error here), the allowed ones are matched before the pattern."""
+    CPython, Error here), the allowed ones are matched before the pattern.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105]])
+        enc = Core.build("toy", ranks, {"<|endoftext|>": 257}, Pattern.Gpt2())
+        text = "hi<|endoftext|>"
+        print(f"{Core.encode(enc, text, ["<|endoftext|>"])} {Core.encode(enc, text, [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256, 257]) Error(Encountered text corresponding to disallowed special token '<|endoftext|>'.)
+    ```
+    """
     cps = Unicode.code_points(text)
     disallowed = specials_except(enc.special_tokens, allowed_special)
     hit = Bpe.earliest_special(disallowed, cps, 0)
@@ -136,7 +201,23 @@ def specials_within(specials, allowed):
 
 def encode_single_token(enc, text):
     """The id of the token whose bytes text spells: mergeable first, then
-    special, else Error (KeyError in CPython)."""
+    special, else Error (KeyError in CPython).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105]])
+        enc = Core.build("toy", ranks, {"<|endoftext|>": 257}, Pattern.Gpt2())
+        print(f"{Core.encode_single_token(enc, "hi")} {Core.encode_single_token(enc, "<|endoftext|>")} {Core.encode_single_token(enc, "zz")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(256) Success(257) Error(token zz not in vocabulary)
+    ```
+    """
     match mapGet(enc.ranks, Bpe.key(Unicode.utf8_text(text))):
         case Success(value=value):
             return Success(value=value)
@@ -153,12 +234,43 @@ def single_special(enc, text):
 
 
 def decode(enc, tokens):
-    """Decode tokens to text with errors='replace', tiktoken's default."""
+    """Decode tokens to text with errors='replace', tiktoken's default.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]])
+        enc = Core.build("toy", ranks, {"<|endoftext|>": 258}, Pattern.Gpt2())
+        print(f"{Core.decode(enc, [256, 257])} {Core.decode(enc, [258])} {Core.decode(enc, [255])} {Core.decode(enc, [999])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(hi the) Success(<|endoftext|>) Success(�) Error(Invalid token for decoding: 999)
+    ```
+    """
     return decode_errors(enc, tokens, "replace")
 
 
 def decode_errors(enc, tokens, errors):
-    """Decode tokens to text under a Python `errors` policy."""
+    """Decode tokens to text under a Python `errors` policy.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.base_ranks(), {}, Pattern.Gpt2())
+        print(f"{Core.decode_errors(enc, [255], "replace")} {Core.decode_errors(enc, [255], "ignore")} {Core.decode_errors(enc, [255], "strict")} {Core.decode_errors(enc, [255], "bogus")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(�) Success() Error('utf-8' codec can't decode byte sequence at 0) Error(unknown error handler name 'bogus')
+    ```
+    """
     match decode_bytes(enc, tokens):
         case Success(value=value):
             return Unicode.decode_utf8(value, errors)
@@ -167,7 +279,22 @@ def decode_errors(enc, tokens, errors):
 
 
 def decode_bytes(enc, tokens):
-    """The bytes a token list spells; an unknown token id fails (KeyError)."""
+    """The bytes a token list spells; an unknown token id fails (KeyError).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|e|>": 257}, Pattern.Gpt2())
+        print(f"{Core.decode_bytes(enc, [256, 257])} {Core.decode_bytes(enc, [])} {Core.decode_bytes(enc, [999])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([104, 105, 60, 124, 101, 124, 62]) Success([]) Error(Invalid token for decoding: 999)
+    ```
+    """
     return bytes_of_tokens(enc, tokens, 0, [])
 
 
@@ -199,12 +326,42 @@ def special_at(enc, token, acc, k):
 
 
 def decode_single_token_bytes(enc, token):
-    """The bytes one token spells; unknown ids fail (KeyError)."""
+    """The bytes one token spells; unknown ids fail (KeyError).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|e|>": 257}, Pattern.Gpt2())
+        print(f"{Core.decode_single_token_bytes(enc, 256)} {Core.decode_single_token_bytes(enc, 257)} {Core.decode_single_token_bytes(enc, -1)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([104, 105]) Success([60, 124, 101, 124, 62]) Error(Invalid token for decoding: -1)
+    ```
+    """
     return token_bytes(enc, token)
 
 
 def decode_tokens_bytes(enc, tokens):
-    """Each token's bytes, in order; unknown ids fail (KeyError)."""
+    """Each token's bytes, in order; unknown ids fail (KeyError).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]]), {}, Pattern.Gpt2())
+        print(f"{Core.decode_tokens_bytes(enc, [256, 257])} {Core.decode_tokens_bytes(enc, [])} {Core.decode_tokens_bytes(enc, [258])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([[104, 105], [32, 116, 104, 101]]) Success([]) Error(Invalid token for decoding: 258)
+    ```
+    """
     return tokens_bytes_of(enc, tokens, 0, [])
 
 
@@ -214,16 +371,64 @@ def tokens_bytes_of(enc, tokens, i, acc):
 
 def token_byte_values(enc):
     """Every mergeable token's bytes in lexicographic byte order, like the
-    Rust core; special tokens are not included."""
+    Rust core; special tokens are not included.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|endoftext|>": 257}, Pattern.Gpt2())
+        values = Core.token_byte_values(enc)
+        print(f"{len(values)} {unwrap_or(listGet(values, 0), [])} {unwrap_or(listGet(values, 105), [])} {unwrap_or(listGet(values, 256), [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    257 [0] [104, 105] [255]
+    ```
+    """
     entries = listSortBy(enc.entries, lambda a, b: Unicode.cmp_text(a.key, b.key))
     return mapList(entries, lambda e: Bpe.bytes_of_key(e.key))
 
 
 def is_special_token(enc, token):
-    """Whether an id belongs to a special token."""
+    """Whether an id belongs to a special token.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|endoftext|>": 257}, Pattern.Gpt2())
+        print(f"{Core.is_special_token(enc, 257)} {Core.is_special_token(enc, 256)} {Core.is_special_token(enc, 999)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return listContains(mapValues(enc.special_tokens), token)
 
 
 def special_tokens_set(enc):
-    """The special token strings, sorted (CPython's is a set)."""
+    """The special token strings, sorted (CPython's is a set).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Core, Pattern
+
+    def show():
+        specials = {"<|endoftext|>": 300, "<|fim_prefix|>": 301}
+        enc = Core.build("toy", Bpe.base_ranks(), specials, Pattern.Gpt2())
+        none = Core.build("none", Bpe.base_ranks(), {}, Pattern.Gpt2())
+        print(f"{Core.special_tokens_set(enc)} {Core.special_tokens_set(none)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["<|endoftext|>", "<|fim_prefix|>"] []
+    ```
+    """
     return listSortBy(mapKeys(enc.special_tokens), Unicode.cmp_text)

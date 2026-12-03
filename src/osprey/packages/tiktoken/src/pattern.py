@@ -28,24 +28,79 @@ class Pattern:
 
 
 def Gpt2():
-    """The GPT-2 / r50k_base / p50k_base pattern."""
+    """The GPT-2 / r50k_base / p50k_base pattern.
+
+    # Examples
+    ```osprey
+    def show():
+        gpt2 = Gpt2
+        print(f"{gpt2().kind} {split(gpt2(), "hi there")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    gpt2 [[104, 105], [32, 116, 104, 101, 114, 101]]
+    ```
+    """
     return Pattern(kind="gpt2")
 
 
 def Cl100kBase():
     """The cl100k_base pattern, with its case-insensitive contractions,
-    3-digit number chunks and CR/LF tails."""
+    3-digit number chunks and CR/LF tails.
+
+    # Examples
+    ```osprey
+    def show():
+        cl100k = Cl100kBase
+        print(f"{cl100k().kind} {split(cl100k(), "It's 12345")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    cl100k_base [[73, 116], [39, 115], [32], [49, 50, 51], [52, 53]]
+    ```
+    """
     return Pattern(kind="cl100k_base")
 
 
 def split(pattern, text):
-    """The pieces the pattern splits text into, each as its UTF-8 bytes."""
+    """The pieces the pattern splits text into, each as its UTF-8 bytes.
+
+    # Examples
+    ```osprey
+    def show():
+        gpt2 = Gpt2
+        print(f"{split(gpt2(), "hi there")} {split(gpt2(), "")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [[104, 105], [32, 116, 104, 101, 114, 101]] []
+    ```
+    """
     cps = Unicode.code_points(text)
     return split_cps(pattern, cps, 0, len(cps))
 
 
 def split_cps(pattern, cps, start, stop):
-    """The pieces of code points cps[start:stop], each as its UTF-8 bytes."""
+    """The pieces of code points cps[start:stop], each as its UTF-8 bytes.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        cps = Unicode.code_points("hi there")
+        gpt2 = Gpt2
+        print(f"{split_cps(gpt2(), cps, 0, 2)} {split_cps(gpt2(), cps, 2, 9)} {split_cps(gpt2(), cps, 3, 3)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [[104, 105]] [[32, 116, 104, 101, 114, 101], [0]] []
+    ```
+    """
     return split_from(pattern, cps, start, stop, [])
 
 

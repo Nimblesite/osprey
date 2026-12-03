@@ -30,39 +30,157 @@ __all__ = [
 ]
 
 SEP = "Ā"
-"""The separator in a pair's training-count key `first + SEP + second`: code point 257, which no key character (1..256) contains."""
+"""The separator in a pair's training-count key `first + SEP + second`: code point 257, which no key character (1..256) contains.
+
+# Examples
+```osprey
+from tiktoken import Bpe, Unicode
+
+def show():
+    pair = Bpe.pair_key("a", "b")
+    print(f"{Unicode.code_points(Bpe.SEP)} {Bpe.key_char(255) == Bpe.SEP} {pair == "a" + Bpe.SEP + "b"}")
+
+wrappingArithmetic(show)
+```
+```output
+[257] false true
+```
+"""
 
 NO_RANK = 2147483647
-"""The rank of a pair the vocabulary lacks: larger than every real rank, so it loses the lowest-rank-wins search."""
+"""The rank of a pair the vocabulary lacks: larger than every real rank, so it loses the lowest-rank-wins search.
+
+# Examples
+```osprey
+from tiktoken import Bpe
+
+def show():
+    none = Bpe.Best(rank=Bpe.NO_RANK, index=-1)
+    print(f"{Bpe.NO_RANK > 255} {none.rank == Bpe.NO_RANK} {none.index}")
+
+wrappingArithmetic(show)
+```
+```output
+true true -1
+```
+"""
 
 
 def key_char(b):
-    """A byte's key character: the code point b + 1."""
+    """A byte's key character: the code point b + 1.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.code_points(key_char(65))} {key_char(104)} {Unicode.code_points(key_char(0))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [66] i [1]
+    ```
+    """
     return unwrap_or(fromCodePoint(b + 1), "?")
 
 
 def key(bs):
-    """The canonical key of a byte sequence."""
+    """The canonical key of a byte sequence.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        print(f"[{Bpe.key([104, 105])}] [{Bpe.key([32])}] [{Bpe.key([])}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [ij] [!] []
+    ```
+    """
     return fold(range(len(bs)), "", lambda acc, i: acc + key_char(Unicode.at(bs, i)))
 
 
 def bytes_of_key(k):
-    """The byte sequence a canonical key stands for."""
+    """The byte sequence a canonical key stands for.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        k = Bpe.key([104, 105])
+        print(f"{Bpe.bytes_of_key(k)} {Bpe.bytes_of_key("")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104, 105] []
+    ```
+    """
     return mapList(Unicode.code_points(k), lambda cp: cp - 1)
 
 
 def pair_key(a, b):
-    """The training-count key of the adjacent pair (a, b)."""
+    """The training-count key of the adjacent pair (a, b).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Unicode
+
+    def show():
+        pair = Bpe.pair_key("a", "b")
+        print(f"{pair == "a" + Bpe.SEP + "b"} {Unicode.cp_len(pair)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true 3
+    ```
+    """
     return a + SEP + b
 
 
 def base_ranks():
-    """The 256 single-byte ranks every tiktoken vocabulary starts from."""
+    """The 256 single-byte ranks every tiktoken vocabulary starts from.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        ranks = Bpe.base_ranks()
+        print(f"{len(ranks)} {mapGet(ranks, Bpe.key_char(65))} {mapGet(ranks, "ij")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    256 Success(65) Error(mapGet: key not found)
+    ```
+    """
     return fold(range(256), {}, lambda acc, b: mapSet(acc, key_char(b), b))
 
 
 def ranks_with_merges(merges):
-    """The base 256 ranks plus one merge per entry, ranked 256 + i in order."""
+    """The base 256 ranks plus one merge per entry, ranked 256 + i in order.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]])
+        print(f"{len(ranks)} {mapGet(ranks, Bpe.key([104, 105]))} {mapGet(ranks, Bpe.key([32, 116, 104, 101]))} {len(Bpe.ranks_with_merges([]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    258 Success(256) Success(257) 256
+    ```
+    """
     return fold(range(len(merges)), base_ranks(), lambda acc, i: mapSet(acc, key(Unicode.at_list(merges, i)), 256 + i))
 
 
@@ -73,14 +191,46 @@ class Ranked:
 
 
 def entries_by_rank(ranks):
-    """The entries sorted by rank, for rank-keyed binary search."""
+    """The entries sorted by rank, for rank-keyed binary search.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        entries = Bpe.entries_by_rank(Bpe.ranks_with_merges([[104, 105]]))
+        missing = Bpe.Ranked(key="", rank=-1)
+        print(f"{len(entries)} {unwrap_or(listGet(entries, 65), missing)} {unwrap_or(listGet(entries, 256), missing)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    257 { key: "B", rank: 65 } { key: "ij", rank: 256 }
+    ```
+    """
     entries = mapList(mapKeys(ranks), lambda k: Ranked(key=k, rank=unwrap_or(mapGet(ranks, k), -1)))
     return listSortBy(entries, lambda a, b: a.rank - b.rank)
 
 
 def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
     """The key of the entry with this rank, by binary search over the sorted
-    entries; Error when no token has the rank."""
+    entries; Error when no token has the rank.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        entries = Bpe.entries_by_rank(Bpe.ranks_with_merges([[104, 105]]))
+        last = len(entries) - 1
+        print(f"{Bpe.key_of_rank(entries, 65, 0, last)} {Bpe.key_of_rank(entries, 256, 0, last)} {Bpe.key_of_rank(entries, 257, 0, last)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(B) Success(ij) Error(no token with rank 257)
+    ```
+    """
     if lo > hi:
         return Error(message=f"no token with rank {rank}")
     else:
@@ -96,13 +246,43 @@ def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
 
 def merges_of(ranks):
     """The merges a vocabulary holds, in rank order, as byte lists (the base
-    256 single bytes excluded)."""
+    256 single bytes excluded).
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[32, 116, 104, 101], [104, 105]])
+        print(f"{Bpe.merges_of(ranks)} {Bpe.merges_of(Bpe.base_ranks())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [[32, 116, 104, 101], [104, 105]] []
+    ```
+    """
     entries = filterList(entries_by_rank(ranks), lambda e: e.rank >= 256)
     return mapList(entries, lambda e: bytes_of_key(e.key))
 
 
 def bpe_encode(ranks, piece) -> Result[list[int], str]:
-    """Byte-pair encode one piece's bytes into token ids."""
+    """Byte-pair encode one piece's bytes into token ids.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105]])
+        print(f"{Bpe.bpe_encode(ranks, [104, 105, 32])} {Bpe.bpe_encode(ranks, [])} {Bpe.bpe_encode({}, [104])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256, 32]) Success([]) Error(no token for byte sequence [104])
+    ```
+    """
     syms = Unicode.map_indexed(piece, lambda i: key_char(Unicode.at(piece, i)))
     return encode_syms(ranks, syms)
 
@@ -137,7 +317,22 @@ def better_pair(ranks, syms, best, i):
 
 def merge_all(syms, first, second, i, acc) -> list[str]:
     """Merge every non-overlapping occurrence of (first, second), left to
-    right; the merged symbol's key is the pair's concatenated key."""
+    right; the merged symbol's key is the pair's concatenated key.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe
+
+    def show():
+        syms = ["a", "b", "a", "b", "a"]
+        print(f"{Bpe.merge_all(syms, "a", "b", 0, [])} {Bpe.merge_all([], "a", "b", 0, [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["ab", "ab", "a"] []
+    ```
+    """
     if i >= len(syms):
         return acc
     else:
@@ -171,7 +366,23 @@ class Hit:
 
 def earliest_special(tokens, cps, start):
     """The earliest match of any of the tokens (a list already in the order
-    ties break in) at or after `start`, or start -1."""
+    ties break in) at or after `start`, or start -1.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Unicode
+
+    def show():
+        cps = Unicode.code_points("a<|end|>")
+        tokens = ["<|endoftext|>", "<|end|>"]
+        print(f"{Bpe.earliest_special(tokens, cps, 0)} {Bpe.earliest_special(tokens, cps, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { start: 1, token: "<|end|>", next: 8 } { start: -1, token: "", next: -1 }
+    ```
+    """
     tcps = mapList(tokens, Unicode.code_points)
     return scan_from(tokens, tcps, cps, start)
 

@@ -25,37 +25,149 @@ type SimpleBytePairEncoding = Core.Encoding
 
 
 def simple(pattern, mergeable_ranks):
-    """The SimpleBytePairEncoding constructor."""
+    """The SimpleBytePairEncoding constructor.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show():
+        enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
+        print(f"{enc.name} {enc.n_vocab} {len(enc.special_tokens)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    simple 257 0
+    ```
+    """
     return Core.build("simple", mergeable_ranks, {}, pattern)
 
 
 def bpe_encode(mergeable_ranks, piece) -> Result[list[int], str]:
-    """The module-level educational encoder: the core merge loop on raw bytes."""
+    """The module-level educational encoder: the core merge loop on raw bytes.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational
+
+    def show():
+        ranks = Bpe.ranks_with_merges([[104, 105]])
+        print(f"{Educational.bpe_encode(ranks, [104, 105, 33])} {Educational.bpe_encode(ranks, [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256, 33]) Success([])
+    ```
+    """
     return Bpe.bpe_encode(mergeable_ranks, piece)
 
 
 def encode(enc, text) -> Result[list[int], str]:
-    """SimpleBytePairEncoding.encode: split by the pattern, encode each piece."""
+    """SimpleBytePairEncoding.encode: split by the pattern, encode each piece.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show():
+        enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
+        print(f"{Educational.encode(enc, "hi!")} {Educational.encode(enc, "")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([256, 33]) Success([])
+    ```
+    """
     return Core.encode_ordinary(enc, text)
 
 
 def decode_bytes(enc, tokens):
-    """SimpleBytePairEncoding.decode_bytes."""
+    """SimpleBytePairEncoding.decode_bytes.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show():
+        enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
+        print(f"{Educational.decode_bytes(enc, [256])} {Educational.decode_bytes(enc, [999])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([104, 105]) Error(Invalid token for decoding: 999)
+    ```
+    """
     return Core.decode_bytes(enc, tokens)
 
 
 def decode(enc, tokens):
-    """SimpleBytePairEncoding.decode: errors='replace', like the original."""
+    """SimpleBytePairEncoding.decode: errors='replace', like the original.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show():
+        enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
+        print(f"{Educational.decode(enc, [256, 33])} {Educational.decode(enc, [255])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(hi!) Success(�)
+    ```
+    """
     return Core.decode(enc, tokens)
 
 
 def decode_tokens_bytes(enc, tokens):
-    """SimpleBytePairEncoding.decode_tokens_bytes."""
+    """SimpleBytePairEncoding.decode_tokens_bytes.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show():
+        enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
+        print(f"{Educational.decode_tokens_bytes(enc, [256, 33])} {Educational.decode_tokens_bytes(enc, [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([[104, 105], [33]]) Success([])
+    ```
+    """
     return Core.decode_tokens_bytes(enc, tokens)
 
 
 def train(data, vocab_size, pattern):
-    """SimpleBytePairEncoding.train: bpe_train wrapped in the codec."""
+    """SimpleBytePairEncoding.train: bpe_train wrapped in the codec.
+
+    # Examples
+    ```osprey
+    from tiktoken import Bpe, Educational, Pattern
+
+    def show_train(result):
+        match result:
+            case Success(value=enc):
+                return f"{enc.name} {Bpe.merges_of(enc.ranks)}"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        trained = Educational.train("hi hi", 257, Pattern.Gpt2())
+        print(f"{show_train(trained)} {show_train(Educational.train("hi", 255, Pattern.Gpt2()))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    simple [[104, 105]] error: vocab_size must be at least 256, so we can encode all bytes
+    ```
+    """
     match bpe_train(data, vocab_size, pattern):
         case Success(value=value):
             return Success(value=simple(pattern, value))
@@ -64,7 +176,30 @@ def train(data, vocab_size, pattern):
 
 
 def bpe_train(data, vocab_size, pattern):
-    """Train a byte-pair vocabulary on data, up to vocab_size tokens."""
+    """Train a byte-pair vocabulary on data, up to vocab_size tokens.
+
+    # Examples
+    ```osprey
+    from tiktoken import Educational, Pattern
+
+    def show_size(result):
+        match result:
+            case Success(value=ranks):
+                return f"vocab {len(ranks)}"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        trained = Educational.bpe_train("hi hi", 257, Pattern.Gpt2())
+        small = Educational.bpe_train("hi", 255, Pattern.Gpt2())
+        print(f"{show_size(trained)} {show_size(small)} {show_size(Educational.bpe_train("ab", 258, Pattern.Gpt2()))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    vocab 257 error: vocab_size must be at least 256, so we can encode all bytes error: no pairs left to merge before the vocabulary filled
+    ```
+    """
     if vocab_size < 256:
         return Error(message="vocab_size must be at least 256, so we can encode all bytes")
     else:

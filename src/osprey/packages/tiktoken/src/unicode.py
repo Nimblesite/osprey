@@ -25,37 +25,135 @@ __all__ = [
 
 
 def map_indexed(xs, read):
-    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`."""
+    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.map_indexed([10, 20], lambda i: i)} {Unicode.map_indexed([], lambda i: i)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 1] []
+    ```
+    """
     return toList(map(range(len(xs)), read))
 
 
 def at(xs, i):
-    """Element i of an int list, or 0 past the end: the scanners' safe read."""
+    """Element i of an int list, or 0 past the end: the scanners' safe read.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.at([5, 6], 1)} {Unicode.at([5, 6], 9)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    6 0
+    ```
+    """
     return unwrap_or(listGet(xs, i), 0)
 
 
 def at_str(xs, i):
-    """Element i of a string list, or "" past the end."""
+    """Element i of a string list, or "" past the end.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"[{Unicode.at_str(["a", "b"], 1)}] [{Unicode.at_str(["a"], 1)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [b] []
+    ```
+    """
     return unwrap_or(listGet(xs, i), "")
 
 
 def at_list(xs, i):
-    """Element i of a list whose elements are byte lists, or [] past the end."""
+    """Element i of a list whose elements are byte lists, or [] past the end.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.at_list([[1]], 0)} {Unicode.at_list([[1]], 1)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1] []
+    ```
+    """
     return unwrap_or(listGet(xs, i), [])
 
 
 def max_int(a, b):
-    """The larger of two ints."""
+    """The larger of two ints.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.max_int(3, 7)} {Unicode.max_int(-1, -5)} {Unicode.max_int(2, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    7 -1 2
+    ```
+    """
     return a if a > b else b
 
 
 def min_int(a, b):
-    """The smaller of two ints."""
+    """The smaller of two ints.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.min_int(3, 7)} {Unicode.min_int(-1, -5)} {Unicode.min_int(2, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 -5 2
+    ```
+    """
     return a if a < b else b
 
 
 def code_points(s):
-    """The code points of a string, in order."""
+    """The code points of a string, in order.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.code_points("hé")} {Unicode.code_points("")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104, 233] []
+    ```
+    """
     return walk_cps(s, 0, [])
 
 
@@ -68,12 +166,40 @@ def walk_cps(s, i, acc):
 
 
 def cp_len(s):
-    """How many code points a string has."""
+    """How many code points a string has.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.cp_len("hé")} {len("hé")} {Unicode.cp_len("")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 3 0
+    ```
+    """
     return len(code_points(s))
 
 
 def text_of(cps):
-    """The string a code point list spells."""
+    """The string a code point list spells.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"[{Unicode.text_of([104, 233])}] [{Unicode.text_of([])}] [{Unicode.text_of([0])}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hé] [] [?]
+    ```
+    """
     return fold(range(len(cps)), "", lambda acc, i: acc + unwrap_or(fromCodePoint(at(cps, i)), "?"))
 
 
@@ -93,27 +219,97 @@ def in_ranges(ranges, cp, lo, hi):
 
 
 def is_letter(cp):
-    """\\p{L}: a Unicode letter (general category L*)."""
+    """\\p{L}: a Unicode letter (general category L*).
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.is_letter(65)} {Unicode.is_letter(233)} {Unicode.is_letter(32)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return in_ranges(Tables.LETTER_RANGES, cp, 0, len(Tables.LETTER_RANGES) - 1)
 
 
 def is_number(cp):
-    """\\p{N}: a Unicode number (general category N*)."""
+    """\\p{N}: a Unicode number (general category N*).
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.is_number(48)} {Unicode.is_number(1632)} {Unicode.is_number(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return in_ranges(Tables.NUMBER_RANGES, cp, 0, len(Tables.NUMBER_RANGES) - 1)
 
 
 def is_space(cp):
-    """\\s: Unicode White_Space."""
+    """\\s: Unicode White_Space.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.is_space(32)} {Unicode.is_space(160)} {Unicode.is_space(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return in_ranges(Tables.SPACE_RANGES, cp, 0, len(Tables.SPACE_RANGES) - 1)
 
 
 def is_other(cp):
-    """The pre-tokenizers' fourth class: anything but whitespace, letter or number."""
+    """The pre-tokenizers' fourth class: anything but whitespace, letter or number.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.is_other(33)} {Unicode.is_other(32)} {Unicode.is_other(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return not (is_letter(cp) or is_number(cp) or is_space(cp))
 
 
 def class_of(cp):
-    """0 letter, 1 number, 2 space, 3 other."""
+    """0 letter, 1 number, 2 space, 3 other.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.class_of(65)} {Unicode.class_of(48)} {Unicode.class_of(32)} {Unicode.class_of(33)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 1 2 3
+    ```
+    """
     if is_letter(cp):
         return 0
     elif is_number(cp):
@@ -125,7 +321,21 @@ def class_of(cp):
 
 
 def utf8_of_cp(cp, acc):
-    """The UTF-8 bytes of one code point, appended to acc."""
+    """The UTF-8 bytes of one code point, appended to acc.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.utf8_of_cp(233, [104])} {Unicode.utf8_of_cp(65, [])} {Unicode.utf8_of_cp(128512, [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104, 195, 169] [65] [240, 159, 152, 128]
+    ```
+    """
     if cp < 128:
         return listAppend(acc, cp)
     elif cp < 2048:
@@ -144,17 +354,60 @@ def utf8_of_cp(cp, acc):
 
 
 def utf8_range(cps, start, stop):
-    """The UTF-8 bytes of the code points cps[start:stop]."""
+    """The UTF-8 bytes of the code points cps[start:stop].
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        cps = Unicode.code_points("hé")
+        print(f"{Unicode.utf8_range(cps, 0, 2)} {Unicode.utf8_range(cps, 1, 2)} {Unicode.utf8_range(cps, 0, 0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104, 195, 169] [195, 169] []
+    ```
+    """
     return fold(range(start, stop), [], lambda acc, i: utf8_of_cp(at(cps, i), acc))
 
 
 def utf8_text(s):
-    """The UTF-8 bytes of a string."""
+    """The UTF-8 bytes of a string.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.utf8_text("h")} {Unicode.utf8_text("é")} {Unicode.utf8_text("")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [104] [195, 169] []
+    ```
+    """
     return utf8_range(code_points(s), 0, cp_len(s))
 
 
 def ints_text(values):
-    """`[1, 2, 3]`: an int list as Python prints it."""
+    """`[1, 2, 3]`: an int list as Python prints it.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.ints_text([1, 2, 3])} {Unicode.ints_text([])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1, 2, 3] []
+    ```
+    """
     return "[" + join(map_indexed(values, lambda i: toString(at(values, i))), ", ") + "]"
 
 
@@ -166,7 +419,22 @@ class Chunk:
 
 def decode_utf8(octets, errors):
     """Decode UTF-8 bytes like CPython: `replace` writes U+FFFD per maximal
-    subpart, `ignore` drops them, `strict` errors; unknown handlers error."""
+    subpart, `ignore` drops them, `strict` errors; unknown handlers error.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.decode_utf8([104, 195], "replace")} {Unicode.decode_utf8([104, 195], "ignore")}\\n{Unicode.decode_utf8([104, 195], "strict")} {Unicode.decode_utf8([104], "bogus")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(h�) Success(h)
+    Error('utf-8' codec can't decode byte sequence at 1) Error(unknown error handler name 'bogus')
+    ```
+    """
     if errors != "replace" and errors != "ignore" and errors != "strict":
         return Error(message=f"unknown error handler name '{errors}'")
     else:
@@ -289,7 +557,21 @@ def malformed(octets, start, at_byte, errors):
 
 def cmp_text(a, b):
     """-1, 0 or 1: lexicographic order, by UTF-8 bytes (which is also code
-    point order). The order the Rust core sorts special tokens in."""
+    point order). The order the Rust core sorts special tokens in.
+
+    # Examples
+    ```osprey
+    from tiktoken import Unicode
+
+    def show():
+        print(f"{Unicode.cmp_text("a", "b")} {Unicode.cmp_text("b", "a")} {Unicode.cmp_text("ab", "ab")} {Unicode.cmp_text("ab", "abc")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -1 1 0 -1
+    ```
+    """
     return cmp_from(a, b, 0)
 
 
