@@ -39,7 +39,7 @@ module QuotientTests
 
         test ("the recorded export installs four primitives and one axiom", \() => expect (kinds (base (), ["Quot", "Quot.mk", "Quot.lift", "Quot.ind", "Quot.sound"]), "Quot type | Quot.mk ctor | Quot.lift lift | Quot.ind ind | Quot.sound axiom"))
 
-        test ("Quot's changed statement is refused", \() => expect (verdict (edited (typeLine (), claimed ("type", "[6]", 23, 0))), "`Quot` does not have its derived quotient signature"))
+        test ("Quot's changed statement is refused", \() => expect (claimedVerdict (typeLine (), "type", "[6]", 23, 0), "`Quot` does not have its derived quotient signature"))
 
         test ("Quot.mk's changed statement is refused", \() => expect (claimedVerdict (ctorLine (), "ctor", "[6]", 25, 0), "`Quot.mk` does not have its derived quotient signature"))
 
@@ -55,7 +55,7 @@ module QuotientTests
         test ("Quot.sound's changed statement is refused", \() => expect (verdict (edited (soundLine (), "{\"axiom\":{\"isUnsafe\":false,\"levelParams\":[6],\"name\":73,\"type\":0}}")), "`Quot.sound` does not have its derived quotient signature"))
 
     primitiveNames () =
-        test ("Quot declared with the constructor's kind is refused", \() => expect (verdict (edited (typeLine (), claimed ("ctor", "[6]", 23, 74))), invalidPrimitive))
+        test ("Quot declared with the constructor's kind is refused", \() => expect (claimedVerdict (typeLine (), "ctor", "[6]", 23, 74), invalidPrimitive))
 
         test ("Quot.mk declared under Quot.lift's name is refused", \() => expect (verdict (edited (ctorLine (), "{\"in\":99998,\"str\":{\"pre\":23,\"str\":\"lift\"}}\n" + claimed ("ctor", "[6]", 99998, 80))), "invalid quotient primitive `Quot.lift` or initialization order"))
 
@@ -77,7 +77,7 @@ module QuotientTests
     universes () =
         test ("Quot.lift repeating its universe parameter is refused", \() => expect (Support::messageOf (Quotients::declare (without ("Quot.lift"), repeatedLift ())), "constant `Quot.lift` uses a universe parameter it does not declare, or declares one twice"))
 
-        test ("Quot.lift with its universe parameters in the other order is refused", \() => expect (verdict (edited (liftLine (), claimed ("lift", "[27,6]", 26, 100))), "`Quot.lift` does not have its derived quotient signature"))
+        test ("Quot.lift with its universe parameters in the other order is refused", \() => expect (claimedVerdict (liftLine (), "lift", "[27,6]", 26, 100), "`Quot.lift` does not have its derived quotient signature"))
 
         test ("a theorem named Quot is refused as a reserved name, not checked", \() => expect (verdict (edited (typeLine (), "{\"thm\":{\"all\":[23],\"levelParams\":[],\"name\":23,\"type\":0,\"value\":0}}")), "`Quot` is reserved for quotient theory"))
 
