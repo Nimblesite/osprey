@@ -168,7 +168,7 @@ C_LIBS_list_take_gc_tests = -pthread
 C_SRC_memory_pool_tests = runtime/memory_pool_tests.c
 # Every tensor-reader suite shares the numeric binary16 conversion.
 TENSOR_READER_SRC = runtime/tensor_file.c runtime/float_spelling.c
-C_SRC_memory_golden_tests = runtime/memory_golden_tests.c runtime/memory_arc.c $(GPU_BUFFER_TEST_SRC)
+C_SRC_memory_golden_tests = runtime/memory_golden_tests.c runtime/memory_golden_tables_tests.c runtime/memory_arc.c $(GPU_BUFFER_TEST_SRC)
 C_LIBS_memory_golden_tests = -pthread
 C_FLAGS_memory_golden_tests = $(GPU_DEVICE_FLAGS)
 C_LIBS_memory_golden_tests += $(GPU_DEVICE_LINK) $(GPU_DEVICE_LIBS)
