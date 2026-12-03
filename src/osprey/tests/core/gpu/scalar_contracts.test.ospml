@@ -159,24 +159,22 @@ withDivisionInputs (toWidth, check) =
     use numerators <- gpuSatisfies (toGpu([toWidth(1.0), toWidth(-1.0), toWidth(0.0), toWidth(6.0), toWidth(1.0)]))
     use divisors <- gpuSatisfies (toGpu([toWidth(0.0), toWidth(0.0), toWidth(0.0), toWidth(4.0), toWidth(-0.0)]))
     check(numerators, divisors)
+floatDivMatches (q, toBits, positiveInfinity, negativeInfinity, ordinary, hostInfinity, hostQuotient) =
+    (quotientsMatch(q, toBits, positiveInfinity, negativeInfinity, ordinary)
+        && toBits(hostInfinity) == positiveInfinity
+        && hostQuotient == ordinary)
 (** [BUILTIN-MATH-FLOATDIV] floatDiv is the IEEE quotient at width 64 on the host and in a kernel: a zero divisor answers an infinity of the right sign or NaN, never an Arith operation. *)
 floatDiv64Case () = withDivisionInputs(\x => toFloat(x), \(numerators, divisors) =>
     use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
-    (quotientsMatch(q, floatBits, 9218868437227405312, -4503599627370496, toFloat(1.5))
-        && floatBits(floatDiv(toFloat(1.0), toFloat(0.0))) == 9218868437227405312
-        && floatDiv(toFloat(6.0), toFloat(4.0)) == toFloat(1.5)))
+    floatDivMatches(q, floatBits, 9218868437227405312, -4503599627370496, toFloat(1.5), floatDiv(toFloat(1.0), toFloat(0.0)), floatDiv(toFloat(6.0), toFloat(4.0))))
 (** [BUILTIN-MATH-FLOATDIV] The same quotients at width 32, the width the Qwen kernels compute in. *)
 floatDiv32Case () = withDivisionInputs(\x => toFloat32(x), \(numerators, divisors) =>
     use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
-    (quotientsMatch(q, float32Bits, 2139095040, -8388608, toFloat32(1.5))
-        && float32Bits(floatDiv(toFloat32(1.0), toFloat32(0.0))) == 2139095040
-        && floatDiv(toFloat32(6.0), toFloat32(4.0)) == toFloat32(1.5)))
+    floatDivMatches(q, float32Bits, 2139095040, -8388608, toFloat32(1.5), floatDiv(toFloat32(1.0), toFloat32(0.0)), floatDiv(toFloat32(6.0), toFloat32(4.0))))
 (** [BUILTIN-MATH-FLOATDIV] The same quotients at width 16, which a kernel computes in binary32 and rounds back. *)
 floatDiv16Case () = withDivisionInputs(\x => toFloat16(x), \(numerators, divisors) =>
     use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
-    (quotientsMatch(q, float16Bits, 31744, -1024, toFloat16(1.5))
-        && float16Bits(floatDiv(toFloat16(1.0), toFloat16(0.0))) == 31744
-        && floatDiv(toFloat16(6.0), toFloat16(4.0)) == toFloat16(1.5)))
+    floatDivMatches(q, float16Bits, 31744, -1024, toFloat16(1.5), floatDiv(toFloat16(1.0), toFloat16(0.0)), floatDiv(toFloat16(6.0), toFloat16(4.0))))
 (** [GPU-DEVICE-NATIVE] [%]: signs, subnormals and non-finite values at width 16. *)
 remainder16Case () = gpuSatisfies(toGpu([toFloat16(5.5), toFloat16(-5.5), toFloat16(-0.0), float16FromBits(1), float16FromBits(31744), float16FromBits(32256)]), \input => gpuSatisfies(gpuMap(input, \x => x % toFloat16(2.0)), \output => remaindersMatch(output, float16Bits, 15872, -16896, -32768, 1)))
 (** The sized bit views run as kernels too: binary32 words through
