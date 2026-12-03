@@ -168,10 +168,9 @@ pub(crate) fn gen_list(
         && vals.first().is_some_and(|v| {
             v.result_inner.is_none() && matches!(v.ty, LType::I64 | LType::F64 | LType::I1)
         })
+        && let Some(only) = vals.pop()
     {
-        if let Some(only) = vals.pop() {
-            return Ok(gen_singleton_scalar(cg, only));
-        }
+        return Ok(gen_singleton_scalar(cg, only));
     }
     // The first element fixes the slot type; non-empty is guaranteed above.
     let Some(first) = vals.first() else {
