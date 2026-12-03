@@ -194,9 +194,9 @@ Checked on 2026-12-04 against the linked pages.
 
 **The same download includes `wasm-merge`.** It joins wasm modules into one: "tools like wasm-merge, which perform “static linking” on two or more Wasm modules by merging them into one" (Rossberg, [Wasm 3.0 Completed](https://webassembly.org/news/2025-09-17-wasm-3.0/)). That is a second way to join a program to the runtime without `wasm-ld` ([BACKEND-TOOLKIT-COST] item 2).
 
-**Wasmtime optimises again.** Cranelift compiles the wasm to machine code when the program runs, so an unoptimised module still gets a real code generator. `wasm-opt` is therefore optional: it matters most for download size in the browser.
+**Wasmtime optimises again.** Cranelift compiles the wasm to machine code when the program runs, so an unoptimised module still gets a real code generator. An unoptimised module therefore still runs correctly; `wasm-opt` adds smaller files and faster code on top.
 
-**Bundling rule.** The binary never goes into git ([REPO-NO-ARTIFACTS]). The release build downloads one pinned version, checks its `.sha256` and ships `wasm-opt` beside `osprey`. Because the Linux and Windows archives are large, the release should ship only the `wasm-opt` executable from the archive, and Osprey must work without it.
+**Bundling rule.** The binary never goes into git ([REPO-NO-ARTIFACTS]). The release build downloads one pinned version, checks its `.sha256` and ships `wasm-opt` beside `osprey`. Because the Linux and Windows archives are large, the release should ship only the `wasm-opt` executable from the archive.
 
 **No pure Rust equivalent.** This document found no mature wasm optimiser written in Rust. That is a judgment from the search, not a quotation.
 
@@ -219,6 +219,7 @@ Checked on 2026-12-04 against the linked pages.
 
 - **Two wasm targets, side by side ([BACKEND-TOOLKIT-NEXT-TWO-WASM]).** The existing wasm32 target keeps compiling through LLVM, clang and `wasm-ld`, unchanged. The direct emitter is an added target that produces wasm without LLVM. Neither replaces the other, and both must print the same bytes as the native goldens.
 - **The small native backend is deferred ([BACKEND-TOOLKIT-NEXT-NATIVE-LATER]).** No QBE or Cranelift IR backend is planned now. Wasmtime already turns the emitted wasm into machine code. The question reopens only if a measured need appears.
+- **`wasm-opt` is the default optimiser ([BACKEND-TOOLKIT-NEXT-OPT-DEFAULT]).** The direct wasm target runs `wasm-opt` on its output by default. Installing it is not required: when `wasm-opt` is not found, the compiler still writes the module and prints a prominent warning every time, never a silent fallback. Proposed wording, in the [diagnostic format](../../../AGENTS.md): `warning: 'wasm-opt' was not found, so this WebAssembly is NOT optimised. Install Binaryen to optimise it.`
 - Record in plan 0055 that the target-neutral IR's second consumer is the direct wasm emitter.
 - Replace the hosted playground compiler with the browser build once the emitter passes the corpus, and delete the server.
 - Make `osprey file.osp` run through the embedded engine when clang is absent, and say so in one line of output.
