@@ -10,11 +10,12 @@ countTrue (a, x) = match x
 (** The shared float and bool reductions every case repeats. *)
 floatsSum floats = gpuFold(floats, 0.0, addF)
 trueCount flags = gpuFold(flags, 0, countTrue)
+gpuValueIs (buffer, index, fallback, expected) = (gpuGet (buffer, index) ?: fallback) == expected
 (** listReverse forces the runtime-list copy path rather than literal lowering. *)
 floatListValue () = listReverse [2.5, 1.5]
 boolListValue () = listReverse [true, false, false]
 listValueTagsCase () = withBuffer(toGpu (floatListValue ()), \floats => withBuffer(toGpu (boolListValue ()), \flags => checkAll "runtime list values keep GPU scalar tags" [
-            gpuLength floats == 2, (gpuGet (floats, 0) ?: 99.0) == 1.5, (gpuGet (floats, 1) ?: 99.0) == 2.5, gpuSatisfies(floatsSum(floats), \sum => sum == 4.0), gpuLength flags == 3, (gpuGet (flags, 0) ?: true) == false, (gpuGet (flags, 1) ?: true) == false, (gpuGet (flags, 2) ?: false) == true,
+            gpuLength floats == 2, gpuValueIs(floats, 0, 99.0, 1.5), gpuValueIs(floats, 1, 99.0, 2.5), gpuSatisfies(floatsSum(floats), \sum => sum == 4.0), gpuLength flags == 3, gpuValueIs(flags, 0, true, false), gpuValueIs(flags, 1, true, false), gpuValueIs(flags, 2, false, true),
             gpuSatisfies(trueCount(flags), \count => count == 1)
         ]))
 fromGpuScalarCase () = withBuffer(toGpu ([1.25, 2.5, 5.0]), \uploaded17 => withBuffer(fromGpu (uploaded17), fromGpuScalarFloats))
@@ -40,13 +41,13 @@ repeatedCrossingWith (floats, flags, read2, read3) =
     floatsBack = read2
     flagsBack = read3
     checkAll "repeated host and GPU crossings retain scalar types" [
-        gpuLength floats == 2, (gpuGet (floats, 0) ?: 99.0) == 1.5, (gpuGet (floats, 1) ?: 99.0) == 2.5, gpuSatisfies(floatsSum(floats), \sum => sum == 4.0), (listGet (floatsBack, 0) ?: 99.0) == 1.5, (listGet (floatsBack, 1) ?: 99.0) == 2.5,
+        gpuLength floats == 2, gpuValueIs(floats, 0, 99.0, 1.5), gpuValueIs(floats, 1, 99.0, 2.5), gpuSatisfies(floatsSum(floats), \sum => sum == 4.0), (listGet (floatsBack, 0) ?: 99.0) == 1.5, (listGet (floatsBack, 1) ?: 99.0) == 2.5,
         gpuLength flags == 3, gpuSatisfies(trueCount(flags), \count => count == 1), (listGet (flagsBack, 0) ?: true) == false, (listGet (flagsBack, 2) ?: false) == true
     ]
 (** With no first element to inspect, lowering must use the inferred result type. *)
 emptyTypedLiteralCase () =
     checkAll "empty literals retain contextual scalar types" [
-        gpuSatisfies (toGpu ([]), \(uploaded11: GpuBuffer<int>) => gpuLength (uploaded11) == 0), gpuSatisfies (toGpu ([]), \uploaded10 => (gpuGet (uploaded10, 0) ?: 9.5) == 9.5), gpuSatisfies (toGpu ([]), \uploaded9 => (gpuGet (uploaded9, 0) ?: true) == true),
+        gpuSatisfies (toGpu ([]), \(uploaded11: GpuBuffer<int>) => gpuLength (uploaded11) == 0), gpuSatisfies (toGpu ([]), \uploaded10 => gpuValueIs(uploaded10, 0, 9.5, 9.5)), gpuSatisfies (toGpu ([]), \uploaded9 => gpuValueIs(uploaded9, 0, true, true)),
         gpuSatisfies (toGpu (emptyRead), \uploaded8 => gpuSatisfies (fromGpu (uploaded8), \checked0 => listLength (checked0) == 0))
     ]
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
@@ -74,7 +75,7 @@ gpuIeeeInfinity infinityBuffer =
 gpuIeeeNaN (infinityBuffer, infinity, nanBuffer) =
     nan = gpuGet (nanBuffer, 0) ?: 0.0
     withBuffer(toGpu ([infinity, nan, -0.0]), \uploaded7 => withBuffer(fromGpu (uploaded7), \read0 => withBuffer(toGpu (listReverse (read0)), \roundTrip => checkAll "host GPU kernels preserve non-finite values and signed zero" [
-                        infinity > 10000000000000000.0, nan != nan, gpuSatisfies(floatsSum(infinityBuffer), \sum => sum == infinity), (gpuGet (roundTrip, 2) ?: 0.0) == infinity, (gpuGet (roundTrip, 1) ?: 0.0) != (gpuGet (roundTrip, 1) ?: 0.0),
+                        infinity > 10000000000000000.0, nan != nan, gpuSatisfies(floatsSum(infinityBuffer), \sum => sum == infinity), gpuValueIs(roundTrip, 2, 0.0, infinity), (gpuGet (roundTrip, 1) ?: 0.0) != (gpuGet (roundTrip, 1) ?: 0.0),
                         toString (gpuGet (roundTrip, 0) ?: 1.0) == "-0.0"
                     ])))
 (** gpuOpError turns a refused GPU operation into the failed check that names it. *)
@@ -109,7 +110,7 @@ testCases [
     { name = "host GPU float zero divisors use explicit recovery", work = gpuFloatZeroCase }
 ]
 (** [BUILTIN-ABS]: builtin callbacks use their inferred scalar ABI and policy. *)
-absFloatsKept floats = (gpuGet (floats, 0) ?: 0.0) == 2.5 && toString (gpuGet (floats, 1) ?: 1.0) == "0.0" && (gpuGet (floats, 2) ?: 0.0) == 3.5
+absFloatsKept floats = gpuValueIs(floats, 0, 0.0, 2.5) && toString (gpuGet (floats, 1) ?: 1.0) == "0.0" && gpuValueIs(floats, 2, 0.0, 3.5)
 gpuAbsoluteCase () =
     match toGpu ([-2.5, -0.0, 3.5])
         Success value =>
@@ -128,12 +129,12 @@ gpuAbsoluteCase () =
                             match gpuMap(value, abs)
                                 Success integers =>
                                     checkAll "GPU abs keeps float and integer callback contracts" [
-                                        absFloatsKept floats, (gpuGet (integers, 0) ?: 0) == 17, (gpuGet (integers, 1) ?: 0) == 3, (gpuGet (integers, 2) ?: 0) == 4, faults == "abs"
+                                        absFloatsKept floats, gpuValueIs(integers, 0, 0, 17), gpuValueIs(integers, 1, 0, 3), gpuValueIs(integers, 2, 0, 4), faults == "abs"
                                     ]
                                 Error message => checkAll "GPU abs keeps float and integer callback contracts" [
                                     absFloatsKept floats,
                                     gpuDevice () != "host", contains(message, "integer overflow"), faults == "",
-                                    gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => (gpuGet(integers, 0) ?: 0) == 3 && (gpuGet(integers, 1) ?: 0) == 4))
+                                    gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
                                 ]
                         Error message => gpuOpError message
                 Error message => gpuOpError message
