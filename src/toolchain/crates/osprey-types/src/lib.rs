@@ -58,6 +58,8 @@ mod effect_rows_provenance_tests;
 mod effect_rows_tests;
 #[cfg(test)]
 mod effect_rows_transport_tests;
+#[cfg(test)]
+mod entry_position_tests;
 mod env;
 mod error;
 mod expr;

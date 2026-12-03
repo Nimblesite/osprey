@@ -3,8 +3,8 @@ use super::reports::{CheckedEffects, LibraryExports};
 use super::{
     clear_verdicts, converge, entry_errors, file_scope_env, full_application, requirement_name,
     specialize_argument, validate_arithmetic_initializers, validate_handler_arms,
-    validate_statement_handlers, Analyzer, BTreeSet, CallableEnv, Index, Instances, Program,
-    Summary, TypeError,
+    validate_statement_handlers, Analyzer, BTreeSet, CallableEnv, Expr, Function, Index, Instances,
+    Position, Program, Summary, TypeError,
 };
 
 /// Check inferred rows and entry discharge. Implements
@@ -30,7 +30,7 @@ pub(crate) fn check(program: &Program, instances: &Instances) -> CheckedEffects 
 /// Report the operation names `offenders` that a function's row does not admit.
 fn report_row_error(
     errors: &mut Vec<TypeError>,
-    function: &super::Function<'_>,
+    function: &Function<'_>,
     offenders: &BTreeSet<String>,
     wording: &str,
 ) {
@@ -246,6 +246,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         entry.union(rows.get(main).cloned().unwrap_or_default());
     }
     let main = main.and_then(|main| index.functions.get(main));
+    let main_rows = main.map_or_else(Vec::new, |main| body_rows(&analyzer, main));
     errors.extend(entry_errors(
         &entry,
         "program entry",
@@ -254,7 +255,8 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         &|fault| {
             statement_rows
                 .iter()
-                .find(|(_, row)| fault(row))
+                .chain(&main_rows)
+                .find(|(position, row)| position.is_some() && fault(row))
                 .and_then(|(position, _)| *position)
                 .or_else(|| main.and_then(|main| main.position))
         },
@@ -280,4 +282,34 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             },
         )),
     }
+}
+
+/// Each statement of `function`'s block body with its own summary, so an
+/// entry fault inside a `main` (declared, or TypeScript's gathered top-level
+/// statements) names the statement it enters through, as a top-level one does.
+fn body_rows(analyzer: &Analyzer<'_>, function: &Function<'_>) -> Vec<(Option<Position>, Summary)> {
+    let Expr::Block {
+        statements,
+        value,
+        position,
+    } = function.body
+    else {
+        return Vec::new();
+    };
+    let mut env = analyzer.scoped_env(&function.parameters);
+    let mut rows: Vec<_> = statements
+        .iter()
+        .map(|statement| {
+            let row =
+                analyzer.statements(std::slice::from_ref(statement), &function.scope, &mut env);
+            (osprey_ast::stmt_meta::statement_position(statement), row)
+        })
+        .collect();
+    // A block's position is its trailing value's: the parser records it there.
+    rows.extend(
+        value
+            .iter()
+            .map(|value| (*position, analyzer.expression(value, &function.scope, &env))),
+    );
+    rows
 }
