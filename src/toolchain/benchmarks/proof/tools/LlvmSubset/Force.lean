@@ -52,10 +52,10 @@ def forceObj (obj : Obj) (k : Obj → β) : β :=
 
 def forceBlk (blk : Blk) (k : Blk → β) : β :=
   match blk with
-  | ⟨live, heap, size, layout, cells, obj⟩ =>
+  | ⟨live, heap, size, layout, cells, obj, rc⟩ =>
     forceBool live fun live => forceBool heap fun heap => forceNat size fun size =>
-      forceNat layout fun layout => forceObj obj fun obj =>
-        let finish := fun payload => k ⟨live, heap, size, layout, payload, obj⟩
+      forceNat layout fun layout => forceObj obj fun obj => forceNat rc fun rc =>
+        let finish := fun payload => k ⟨live, heap, size, layout, payload, obj, rc⟩
         if heap then finish cells else forceCells cells finish
 
 def forceMem : Mem → (Mem → β) → β
@@ -113,7 +113,7 @@ theorem forceObj_eq (obj : Obj) (k : Obj → β) : forceObj obj k = k obj := by
   cases obj <;> simp [forceObj, forceBool_eq]
 
 theorem forceBlk_eq (blk : Blk) (k : Blk → β) : forceBlk blk k = k blk := by
-  obtain ⟨live, heap, size, layout, cells, obj⟩ := blk
+  obtain ⟨live, heap, size, layout, cells, obj, rc⟩ := blk
   cases heap <;> simp [forceBlk, forceBool_eq, forceNat_eq, forceCells_eq, forceObj_eq]
 
 theorem forceMem_eq (mem : Mem) : ∀ k : Mem → β, forceMem mem k = k mem := by

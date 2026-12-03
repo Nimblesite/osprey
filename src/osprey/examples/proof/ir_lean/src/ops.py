@@ -15,7 +15,7 @@ from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osprey_list_append_of", "osprey_list_length"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_length"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together."""
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]

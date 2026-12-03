@@ -27,6 +27,7 @@ structure Blk where
   layout : Nat
   cells : List (Nat × Val)
   obj : Obj
+  rc : Nat := 1
   deriving DecidableEq, Repr
 
 abbrev Mem := List Blk
@@ -111,7 +112,7 @@ instance : MonadLift (Except Fault) M where
     | .error e => fault e
 
 def St.allocated (s : St) (heap : Bool) (size layout : Nat) (cells : List (Nat × Val)) (obj : Obj) : St :=
-  ⟨s.mem ++ [⟨true, heap, size, layout, cells, obj⟩], (s.mem.length, .alloc s.mem.length) :: s.log⟩
+  ⟨s.mem ++ [⟨true, heap, size, layout, cells, obj, 1⟩], (s.mem.length, .alloc s.mem.length) :: s.log⟩
 
 /-- A fresh allocation: the ledger's `alloc` on a cell that never existed. -/
 def allocBlk (heap : Bool) (size layout : Nat) (cells : List (Nat × Val)) (obj : Obj) : M Nat :=
@@ -130,6 +131,15 @@ def touch (b : Nat) (cells : List (Nat × Val)) (obj : Obj) : M Unit := fun s =>
   | some blk =>
     if blk.live then
       .ok ((), ⟨s.mem.set b { blk with cells := cells, obj := obj }, (b, .read b) :: s.log⟩)
+    else .error .useAfterFree
+
+/-- Update the ARC reference count of a live allocation: records a ledger read. -/
+def setRc (b : Nat) (rc : Nat) : M Unit := fun s =>
+  match s.mem[b]? with
+  | none => .error .badPointer
+  | some blk =>
+    if blk.live then
+      .ok ((), ⟨s.mem.set b { blk with rc := rc }, (b, .read b) :: s.log⟩)
     else .error .useAfterFree
 
 /-- Free a live allocation: the ledger's `free` by its owner. -/
@@ -193,6 +203,23 @@ theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
     Preserves (touch b cells obj) := by
   intro s a next h good
   unfold touch at h
+  split at h
+  · cases h
+  · rename_i blk found
+    split at h
+    · rename_i alive
+      cases h
+      show Run _ _ (view (s.mem.set b _))
+      rw [view_set s.mem b blk _ found]
+      have before : view s.mem b = owned b := by simp [view, found, alive]
+      have accepted : step (view s.mem b) (.read b) = some (owned b) := by
+        simp [before, step, owned]
+      simpa [alive] using Run.edge good accepted
+    · cases h
+
+theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
+  intro s a next h good
+  unfold setRc at h
   split at h
   · cases h
   · rename_i blk found

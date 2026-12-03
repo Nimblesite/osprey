@@ -46,6 +46,9 @@ inductive Ext where
   | osp_alloc_tagged
   | osp_alloc_tagged_noinit
   | osp_ownership_free
+  | osp_retain
+  | osp_release
+  | osp_release_unique
   | osprey_list_append_of
   | osprey_list_length
   deriving DecidableEq, Repr

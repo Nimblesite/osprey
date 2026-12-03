@@ -167,6 +167,15 @@ def rmw (op : RmwOp) (bits : Nat) (found operand : Val) : Except Fault Val :=
   | .add => binary .add bits found operand
   | .sub => binary .sub bits found operand
 
+/-- Collect set bit positions of `mask` starting at `word`, stopping as soon as `mask = 0`. -/
+def maskWords (fuel : Nat) (mask word : Nat) : List Nat :=
+  match fuel, mask with
+  | 0, _ => []
+  | _, 0 => []
+  | fuel + 1, m =>
+    let rest := maskWords fuel (m / 2) (word + 1)
+    if m % 2 = 1 then word :: rest else rest
+
 /-- The values a dying allocation owns: the words its layout mask marks
     ([GC-ARC-PERCEUS]: bit `8 + i` of the layout word is the word at byte
     `8 * i`), or a list's managed elements unless a newer version took them. -/
@@ -175,7 +184,7 @@ def children (blk : Blk) : Except Fault (List Val) :=
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .raw =>
     if blk.layout % 256 = 1 ∨ blk.layout % 256 = 5 then
-      ((List.range 56).filter (fun word => (blk.layout >>> (8 + word)) % 2 = 1)).mapM
+      (maskWords 56 (blk.layout / 256) 0).mapM
         (fun word => match blk.cells.lookup (8 * word) with
           | some v => .ok v
           | none => .error .uninitialised)
@@ -199,6 +208,32 @@ def freeVal : Nat → Val → M Unit
         let owned ← liftM (children blk)
         killBlk b
         freeEach (freeVal fuel) owned
+      else fault .freeOfStack
+
+/-- `osp_retain`: increment the reference count of a live heap allocation.
+    Null or non-pointer values (foreign/rodata) are safe no-ops. -/
+def retainVal : Val → M Unit
+  | .int _ => pure ()
+  | .ptr b off =>
+    if off ≠ 0 then fault .freeInside else do
+      let blk ← liveBlk .useAfterFree b
+      if blk.heap then setRc b (blk.rc + 1) else fault .freeOfStack
+
+/-- `osp_release` / `osp_release_unique`: decrement the reference count of a live
+    heap allocation; when the last owner drops (`rc ≤ 1`), kill the block and
+    recursively release its managed children. -/
+def releaseVal : Nat → Val → M Unit
+  | 0, _ => fault .fuel
+  | _ + 1, .int _ => pure ()
+  | fuel + 1, .ptr b off =>
+    if off ≠ 0 then fault .freeInside else do
+      let blk ← liveBlk .doubleFree b
+      if blk.heap then
+        if blk.rc ≤ 1 then do
+          let owned ← liftM (children blk)
+          killBlk b
+          freeEach (releaseVal fuel) owned
+        else setRc b (blk.rc - 1)
       else fault .freeOfStack
 
 /-- Zeroed words for `size` bytes. -/
@@ -235,6 +270,15 @@ def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osp_alloc_tagged_noinit, [.int size, .int layout] => allocated size layout []
   | .osp_ownership_free, [v] => do
     freeVal fuel v
+    pure (.int 0)
+  | .osp_retain, [v] => do
+    retainVal v
+    pure (.int 0)
+  | .osp_release, [v] => do
+    releaseVal fuel v
+    pure (.int 0)
+  | .osp_release_unique, [v] => do
+    releaseVal fuel v
     pure (.int 0)
   | .osprey_list_append_of, [.int 0, v, .int managed] => do
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
