@@ -13,7 +13,7 @@ function or(found, fallback) {
 }
 
 /** Build a concrete closure that captures one integer offset. */
-function closureAdder(n: int): (x: int) => int {
+function closureAdder(n) {
   return (x) => x + n;
 }
 
@@ -42,7 +42,7 @@ function closuresCase() {
 }
 
 /** Return an explicitly curried addition closure for partial application. */
-function partialAdd(a: int): (b: int) => int {
+function partialAdd(a) {
   return (b) => a + b;
 }
 
@@ -73,19 +73,19 @@ function curryPartialCase() {
 }
 
 /** Apply a supplied unary integer function exactly once. */
-function hofApply(f: (x: int) => int): (x: int) => int {
+function hofApply(f): (x: int) => int {
   return (x) => f(x);
 }
 /** Apply a supplied unary integer function twice in sequence. */
-function hofTwice(f: (x: int) => int): (x: int) => int {
+function hofTwice(f): (x: int) => int {
   return (x) => f(f(x));
 }
 /** Double an integer for use as a first-class function value. */
-function hofDouble(n: int) {
+function hofDouble(n) {
   return n + n;
 }
 /** Increment an integer for use as a first-class function value. */
-function hofInc(n: int) {
+function hofInc(n) {
   return n + 1;
 }
 
@@ -113,15 +113,15 @@ function higherOrderCase() {
 }
 
 /** Increment a value used in deeply nested call expressions. */
-function nestedInc(x: int) {
+function nestedInc(x) {
   return x + 1;
 }
 /** Double a value used in deeply nested call expressions. */
-function nestedDouble(x: int) {
+function nestedDouble(x) {
   return x + x;
 }
 /** Negate a value without relying on a standalone unary helper. */
-function nestedNeg(x: int) {
+function nestedNeg(x) {
   return 0 - x;
 }
 
@@ -151,7 +151,7 @@ function nestedCallsCase() {
 }
 
 /** Sum positive integers recursively with an explicit zero base case. */
-function recursiveSumTo(n: int) {
+function recursiveSumTo(n) {
   // Default matches `0 => 0  _ => …`; a guard clause spells the same branches.
   if (n === 0) {
     return 0;

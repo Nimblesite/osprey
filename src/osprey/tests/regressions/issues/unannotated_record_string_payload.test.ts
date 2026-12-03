@@ -16,6 +16,6 @@ function checked(req) {
   }
 }
 
-function asked(name: string, pairs: Map<string, string>): Request { return { query: pairs, name: name }; }
+function asked(name, pairs): Request { return { query: pairs, name: name }; }
 
 print(`${checked(asked("a", mapSet(Map(), "api-key", "secret")))} | ${checked(asked("b", mapSet(Map(), "api-key", "")))} | ${checked(asked("c", mapSet(Map(), "other", "x")))} | ${checked(asked("d", mapSet(Map(), "api-key", "nope")))}`);
