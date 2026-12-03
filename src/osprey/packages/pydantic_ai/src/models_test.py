@@ -262,7 +262,7 @@ def gen_tool_args(schema, seed) -> Json:
     return gen_any(schema, schema, seed).value
 
 
-def char_of(seed) -> str:
+def char_of(seed):
     """`_char`: a name on the Excel-column principle, a-z, aa-az..."""
     n = len(CHARS)
     rem = intDiv(seed, n)
