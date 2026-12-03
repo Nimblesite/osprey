@@ -264,7 +264,7 @@ module MultishotAuthzCases {
             authzListsKept(drop), authzListsKept(keep),
             authzItemsKept(drop), authzItemsKept(keep),
             authzListsKept(missing), authzItemsKept(missing),
-            length(bare.lists) == 0, length(bare.items) == 0,
+            retryStoreSize(bare, 0, 0),
             noEvents(drop), noEvents(keep), noEvents(missing)
         ])
     }
@@ -402,7 +402,7 @@ module MultishotAuthzCases {
             answeredThree(drop), answeredThree(bare), answeredThree(missing),
             authzItemsKept(drop), authzItemsKept(missing),
             authzListsKept(drop), authzListsKept(missing),
-            length(bare.items) == 0, length(bare.lists) == 0,
+            retryStoreSize(bare, 0, 0),
             noEvents(drop), noEvents(missing), noEvents(bare)
         ])
         authzStartInert(authzTwoLists(), authzThreeItems(), dropItem(3), startInertWhy,

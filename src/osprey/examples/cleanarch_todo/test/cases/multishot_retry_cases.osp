@@ -86,6 +86,9 @@ fn retryStoredAs(run, titles, ids) = retryTitlesAre(run, titles) && retryIdsAre(
 fn retryColoursAre(run, colours) = structuralEquals(retryColours(run.lists), colours)
 fn retryItemIdsAre(run, ids) = structuralEquals(retryItemIds(run.items), ids)
 
+/// The run's stored list and item counts.
+fn retryStoreSize(run, lists, items) = length(run.lists) == lists && length(run.items) == items
+
 /// A contested `ask` over the two seeded lists and `items`.
 fn retryAsked(rivals, items, ask) = TodoHarness::contested(rivals, retryLists(), items, ask)
 
@@ -334,12 +337,12 @@ module MultishotRetryCases {
         expect(twice.settled, purgedCount(4))
         forEachList([lost, five], fn(run) => retryExpectGaveUp(run))
         expect(TodoHarness::failures("the committing attempt purges seeds and landed rivals together", listConcat([
-            length(calm.lists) == 0, length(calm.items) == 0,
-            length(twice.lists) == 0, length(twice.items) == 0,
+            retryStoreSize(calm, 0, 0),
+            retryStoreSize(twice, 0, 0),
             retryStoredAs(lost, titlesAfterThreeRivals, idsOneToFive),
-            length(lost.lists) == 5, length(lost.items) == 3, retryItemIdsAre(lost, firstThreeIds),
+            retryStoreSize(lost, 5, 3), retryItemIdsAre(lost, firstThreeIds),
             retryStoredAs(five, titlesAfterThreeRivals, idsOneToFive),
-            length(five.lists) == 5, length(five.items) == 3, retryItemIdsAre(five, firstThreeIds),
+            retryStoreSize(five, 5, 3), retryItemIdsAre(five, firstThreeIds),
             retryHasTitles(five, "Fourth", 0), retryHasTitles(five, "Fifth", 0),
             retryHasTitles(lost, "X", 1), retryHasTitles(lost, "Y", 1), retryHasTitles(lost, "Z", 1)
         ], retryCalm([calm, twice, lost, five]))), [])
