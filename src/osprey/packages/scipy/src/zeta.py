@@ -94,7 +94,19 @@ def zeta_em_tail(x, s, b, w):
 
 
 def zeta_q(x: float, q: float) -> float:
-    """scipy.special.zeta(x, q): the Hurwitz zeta, Cephes algorithm."""
+    """scipy.special.zeta(x, q): the Hurwitz zeta, Cephes algorithm.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{zeta_q(2.0, 1.0)} {zeta_q(2.0, 2.0)} {zeta_q(1.0, 1.0)} {zeta_q(2.0, 0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.6449340668482264 0.6449340668482265 inf inf
+    ```
+    """
     if x == 1.0:
         return pos_inf()
     elif x < 1.0:
@@ -171,7 +183,19 @@ def zetac_rational(x):
 
 def zetac(x: float) -> float:
     """Cephes zetac: zeta(x) - 1 for x > 0; NaN below (the reflection path
-    needs gamma, which would cycle the module graph)."""
+    needs gamma, which would cycle the module graph)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{zetac(2.0)} {zetac(1.0)} {zetac(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.6449340668482264 inf nan
+    ```
+    """
     if is_nan(x):
         return x
     elif x == neg_inf():
@@ -186,7 +210,19 @@ def zetac(x: float) -> float:
 
 def zeta(x: float) -> float:
     """scipy.special.zeta(x): the Riemann zeta (q=1) for x > 0, inf at 1,
-    and the Cephes Taylor form just below zero; NaN below -0.01."""
+    and the Cephes Taylor form just below zero; NaN below -0.01.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{zeta(2.0)} {zeta(-1.0)} {zeta(1.0)} {zeta(-0.005)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.6449340668482264 nan inf -0.4954302623133413
+    ```
+    """
     if is_nan(x):
         return x
     elif x == neg_inf():

@@ -20,7 +20,19 @@ __all__ = ["factorial", "factorial_exact", "comb", "comb_exact", "perm",
 
 
 def factorial(x: float) -> float:
-    """scipy.special.factorial(n, exact=False): gamma(n+1), zero for n < 0."""
+    """scipy.special.factorial(n, exact=False): gamma(n+1), zero for n < 0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{factorial(5.0)} {factorial(0.5)} {factorial(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    120.0 0.8862269254527579 0.0
+    ```
+    """
     if is_nan(x):
         return x
     elif x < 0.0:
@@ -30,7 +42,19 @@ def factorial(x: float) -> float:
 
 
 def factorial_exact(n):
-    """scipy.special.factorial(n, exact=True) as a 64-bit int (n <= 20)."""
+    """scipy.special.factorial(n, exact=True) as a 64-bit int (n <= 20)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{factorial_exact(5)} {factorial_exact(0)} {factorial_exact(-1)} {factorial_exact(20)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    120 1 0 2432902008176640000
+    ```
+    """
     return 0 if n < 0 else fold(range(n), 1, lambda acc, i: acc * (i + 1))
 
 
@@ -42,12 +66,36 @@ def comb_exact_step(n, k, i, acc):
 
 
 def comb_exact(n, k):
-    """scipy.special.comb(n, k, exact=True) as a 64-bit int."""
+    """scipy.special.comb(n, k, exact=True) as a 64-bit int.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{comb_exact(5, 2)} {comb_exact(5, 5)} {comb_exact(5, 7)} {comb_exact(-1, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    10 1 0 0
+    ```
+    """
     return 0 if n < 0 or k < 0 or k > n else comb_exact_step(n, k, 1, 1)
 
 
 def perm_exact(n, k):
-    """scipy.special.perm(n, k, exact=True) as a 64-bit int."""
+    """scipy.special.perm(n, k, exact=True) as a 64-bit int.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{perm_exact(5, 2)} {perm_exact(5, 0)} {perm_exact(5, 6)} {perm_exact(-1, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    20 1 0 0
+    ```
+    """
     return 0 if n < 0 or k < 0 or k > n else fold(range(k), 1, lambda acc, i: acc * (n - i))
 
 
@@ -128,7 +176,19 @@ def binom_large(n, k):
 
 
 def binom(n: float, k: float) -> float:
-    """scipy.special.binom(n, k): the Cephes binomial."""
+    """scipy.special.binom(n, k): the Cephes binomial.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{binom(5.0, 2.0)} {binom(0.5, 2.0)} {binom(-2.0, 3.0)} {binom(5.0, 7.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    10.0 -0.125 nan 0.0
+    ```
+    """
     if n < 0.0 and n == floor(n):
         return nan()
     else:
@@ -228,14 +288,38 @@ def poch_finish(a, s: PochState):
 
 
 def poch(a: float, m: float) -> float:
-    """scipy.special.poch(a, m): the Cephes rising factorial."""
+    """scipy.special.poch(a, m): the Cephes rising factorial.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{poch(2.0, 3.0)} {poch(5.0, 0.0)} {poch(2.0, -1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    24.0 1.0 1.0
+    ```
+    """
     s0 = poch_down(a, m, 1.0)
     s1 = poch_up(a, s0.m, s0.r)
     return poch_finish(a, s1)
 
 
 def comb(n: float, k: float) -> float:
-    """scipy.special.comb(N, k, exact=False): binom, zero outside 0 <= k <= N."""
+    """scipy.special.comb(N, k, exact=False): binom, zero outside 0 <= k <= N.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{comb(5.0, 2.0)} {comb(5.0, 0.0)} {comb(5.0, 7.0)} {comb(-1.0, 2.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    10.0 1.0 0.0 0.0
+    ```
+    """
     if (k <= n) and (n >= 0.0) and (k >= 0.0):
         return binom(n, k)
     else:
@@ -243,7 +327,19 @@ def comb(n: float, k: float) -> float:
 
 
 def perm(n: float, k: float) -> float:
-    """scipy.special.perm(N, k, exact=False): poch(N-k+1, k), zero outside range."""
+    """scipy.special.perm(N, k, exact=False): poch(N-k+1, k), zero outside range.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{perm(5.0, 2.0)} {perm(5.0, 0.0)} {perm(2.0, 3.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    20.0 1.0 0.0
+    ```
+    """
     if (k <= n) and (n >= 0.0) and (k >= 0.0):
         return poch(n - k + 1.0, k)
     else:

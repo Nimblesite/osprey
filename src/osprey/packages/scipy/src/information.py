@@ -29,17 +29,53 @@ def guarded(x, y, log_of):
 
 
 def xlogy(x: float, y: float) -> float:
-    """scipy.special.xlogy(x, y): x*ln(y), 0 at x=0."""
+    """scipy.special.xlogy(x, y): x*ln(y), 0 at x=0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{xlogy(2.0, 3.0)} {xlogy(0.0, 0.0)} {xlogy(0.0, nan())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2.1972245773362196 0.0 nan
+    ```
+    """
     return guarded(x, y, log_s)
 
 
 def xlog1py(x: float, y: float) -> float:
-    """scipy.special.xlog1py(x, y): x*ln(1+y), 0 at x=0."""
+    """scipy.special.xlog1py(x, y): x*ln(1+y), 0 at x=0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{xlog1py(2.0, 0.5)} {xlog1py(0.0, -1.0)} {xlog1py(0.0, nan())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.8109302162163288 0.0 nan
+    ```
+    """
     return guarded(x, y, log1p)
 
 
 def entr(x: float) -> float:
-    """scipy.special.entr(x): -x*ln(x), 0 at 0, -inf below zero."""
+    """scipy.special.entr(x): -x*ln(x), 0 at 0, -inf below zero.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{entr(0.5)} {entr(0.0)} {entr(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.34657359027997264 0.0 -inf
+    ```
+    """
     if is_nan(x):
         return x
     elif x > 0.0:
@@ -51,7 +87,19 @@ def entr(x: float) -> float:
 
 
 def kl_div(x: float, y: float) -> float:
-    """scipy.special.kl_div(x, y): x*ln(x/y) - x + y."""
+    """scipy.special.kl_div(x, y): x*ln(x/y) - x + y.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{kl_div(1.0, 1.0)} {kl_div(2.0, 1.0)} {kl_div(0.0, 3.0)} {kl_div(-1.0, 1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.0 0.3862943611198906 3.0 inf
+    ```
+    """
     if is_nan(x) or is_nan(y):
         return nan()
     elif x > 0.0 and y > 0.0:
@@ -63,7 +111,19 @@ def kl_div(x: float, y: float) -> float:
 
 
 def rel_entr(x: float, y: float) -> float:
-    """scipy.special.rel_entr(x, y): x*ln(x/y) with the xsf near-ratio-1 form."""
+    """scipy.special.rel_entr(x, y): x*ln(x/y) with the xsf near-ratio-1 form.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{rel_entr(2.0, 1.0)} {rel_entr(0.0, 3.0)} {rel_entr(1.0, 0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.3862943611198906 0.0 inf
+    ```
+    """
     if is_nan(x) or is_nan(y):
         return nan()
     elif x <= 0.0 or y <= 0.0:
@@ -82,7 +142,19 @@ def rel_entr(x: float, y: float) -> float:
 
 
 def huber(delta: float, r: float) -> float:
-    """scipy.special.huber(delta, r): the Huber loss."""
+    """scipy.special.huber(delta, r): the Huber loss.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{huber(1.0, 0.5)} {huber(1.0, 2.0)} {huber(-1.0, 1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.125 1.5 inf
+    ```
+    """
     if delta < 0.0:
         return pos_inf()
     elif abs(r) <= delta:
@@ -92,7 +164,19 @@ def huber(delta: float, r: float) -> float:
 
 
 def pseudo_huber(delta: float, r: float) -> float:
-    """scipy.special.pseudo_huber(delta, r): the pseudo-Huber loss."""
+    """scipy.special.pseudo_huber(delta, r): the pseudo-Huber loss.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{pseudo_huber(1.0, 1.0)} {pseudo_huber(2.0, 3.0)} {pseudo_huber(1.0, 0.0)} {pseudo_huber(-1.0, 1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.41421356237309503 3.211102550927979 0.0 inf
+    ```
+    """
     if delta < 0.0:
         return pos_inf()
     elif delta == 0.0 or r == 0.0:
@@ -138,7 +222,19 @@ def lse_main(a2, weights, a_max):
 
 
 def logsumexp(a) -> float:
-    """scipy.special.logsumexp(a): ln(sum(exp(a))) with max subtraction."""
+    """scipy.special.logsumexp(a): ln(sum(exp(a))) with max subtraction.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{logsumexp([0.0, 0.0])} {logsumexp([1000.0, 1000.0])} {logsumexp([])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.6931471805599453 1000.6931471805599 -inf
+    ```
+    """
     s0 = foldList(a, 0.0, lambda acc, v: acc + exp_s(v))
     out = lse_main(a, ones_like(a), list_max(a))
     if is_nan(out) or is_inf(out):
@@ -148,7 +244,19 @@ def logsumexp(a) -> float:
 
 
 def logsumexp_b(a, b) -> float:
-    """scipy.special.logsumexp(a, b=b): ln(sum(b*exp(a))) with max subtraction."""
+    """scipy.special.logsumexp(a, b=b): ln(sum(b*exp(a))) with max subtraction.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{logsumexp_b([0.0, 0.0], [1.0, 1.0])} {logsumexp_b([1.0, 2.0], [0.0, 3.0])} {logsumexp_b([1.0], [0.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.6931471805599453 3.09861228866811 -inf
+    ```
+    """
     n = len(a)
     s0 = fold(range(n), 0.0, lambda acc, i: acc +
               unwrap_or(listGet(b, i), 0.0) * exp_s(unwrap_or(listGet(a, i), 0.0)))
@@ -162,7 +270,19 @@ def logsumexp_b(a, b) -> float:
 
 
 def softmax(xs) -> list[float]:
-    """scipy.special.softmax(x): exp(x - max) / sum(exp(x - max))."""
+    """scipy.special.softmax(x): exp(x - max) / sum(exp(x - max))
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{softmax([0.0, 1.0, 2.0])} {softmax([0.0, 0.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.09003057317038046, 0.24472847105479764, 0.6652409557748218] [0.5, 0.5]
+    ```
+    """
     x_max = list_max(xs)
     exps = mapList(xs, lambda v: exp_s(v - x_max))
     s = foldList(exps, 0.0, lambda acc, e: acc + e)
@@ -170,7 +290,19 @@ def softmax(xs) -> list[float]:
 
 
 def log_softmax(xs) -> list[float]:
-    """scipy.special.log_softmax(x): x - max - ln(sum(exp(x - max)))."""
+    """scipy.special.log_softmax(x): x - max - ln(sum(exp(x - max)))
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{log_softmax([0.0, 1.0, 2.0])} {log_softmax([0.0, 0.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [-2.4076059644443806, -1.4076059644443804, -0.4076059644443804] [-0.6931471805599453, -0.6931471805599453]
+    ```
+    """
     x_max0 = list_max(xs)
     x_max = 0.0 if (is_nan(x_max0) or is_inf(x_max0)) else x_max0
     tmp = mapList(xs, lambda v: v - x_max)
