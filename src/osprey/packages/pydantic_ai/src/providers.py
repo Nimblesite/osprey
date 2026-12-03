@@ -33,7 +33,19 @@ class Provider:
 
 
 def reply(status, body):
-    """`HttpReply(status, body)`."""
+    """`HttpReply(status, body)`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Providers
+
+    reply = Providers.reply(201, '{"created":true}')
+    print(f"{reply.status} {reply.body}")
+    ```
+    ```output
+    201 {"created":true}
+    ```
+    """
     return HttpReply(status=status, body=body)
 
 
@@ -43,7 +55,27 @@ def tool_message_count(body):
 
 
 def scripted(name, replies):
-    """A provider called `name` answering `replies[n]` to the request carrying `n` tool results (the last reply repeats)."""
+    """A provider called `name` answering `replies[n]` to the request carrying `n` tool results (the last reply repeats).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Providers
+
+    def show():
+        first = Providers.reply(200, "one")
+        second = Providers.reply(200, "two")
+        provider = Providers.scripted("openai", [first, second])
+        plain = unwrap_or(provider.post("/chat/completions", '{"messages":[]}', ""), Providers.reply(0, "none"))
+        after_one = unwrap_or(provider.post("/chat/completions", '{"messages":[{"role":"tool","content":"3"}]}', ""), Providers.reply(0, "none"))
+        after_many = unwrap_or(provider.post("/chat/completions", '{"messages":[{"role":"tool"},{"role":"tool"},{"role":"tool"}]}', ""), Providers.reply(0, "none"))
+        print(f"{provider.name} {provider.base_url} {plain.body} {after_one.body} {after_many.body}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    openai scripted:// one two two
+    ```
+    """
     return Provider(name=name, base_url="scripted://", api_key="", post=lambda _path, body, _headers: scripted_post(replies, body))
 
 
