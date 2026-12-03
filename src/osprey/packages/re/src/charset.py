@@ -64,7 +64,20 @@ def is_octal(cp):
 
 
 def parse_hex(cps, i, n, digits):
-    """[value, read, next]: read up to `digits` hex digits from `i`."""
+    """[value, read, next]: read up to `digits` hex digits from `i`.
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def show():
+        print(f"{toString(parse_hex(Unicode.code_points("41x"), 0, 3, 2))} {toString(parse_hex(Unicode.code_points("4x"), 0, 2, 2))} {toString(parse_hex(Unicode.code_points("zz"), 0, 2, 2))}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [65, 2, 2] [4, 1, 1] [0, 0, 0]
+    ```
+"""
     return read_hex(cps, i, n, digits, 0, 0)
 
 
@@ -93,7 +106,36 @@ def escape_at(cps, i, n, body):
 
 
 def escape_cp(cps, i, n):
-    """Decode one backslash escape at `i` to a single code point."""
+    """Decode one backslash escape at `i` to a single code point.
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        decoded = outcome(escape_cp(Unicode.code_points("\\\\nx"), 0, 3), lambda pair: toString(pair))
+        hexed = outcome(escape_cp(Unicode.code_points("\\\\x41x"), 0, 5), lambda pair: toString(pair))
+        octal = outcome(escape_cp(Unicode.code_points("\\\\101x"), 0, 5), lambda pair: toString(pair))
+        letter = outcome(escape_cp(Unicode.code_points("\\\\q"), 0, 2), lambda pair: toString(pair))
+        short = outcome(escape_cp(Unicode.code_points("\\\\x4"), 0, 3), lambda pair: toString(pair))
+        dangling = outcome(escape_cp(Unicode.code_points("a\\\\"), 1, 2), lambda pair: toString(pair))
+        print(f"{decoded} {hexed} {octal}\\n{letter}\\n{short}\\n{dangling}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok [10, 2] ok [65, 4] ok [65, 4]
+    error bad escape \\q at position 0
+    error incomplete escape \\x4 at position 0
+    error bad escape (end of pattern) at position 1
+    ```
+"""
     return escape_at(cps, i, n, escape_body)
 
 
@@ -183,7 +225,20 @@ def octal_from(cps, i, n, left, acc) -> Result[list[int], str]:
 
 
 def single_cp(pieces):
-    """The code point when `pieces` is one single-codepoint range, else -1."""
+    """The code point when `pieces` is one single-codepoint range, else -1.
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        print(f"{single_cp([Program.range_piece(65, 65)])} {single_cp([[0, 65, 90]])} {single_cp([Program.cat_piece(1)])} {single_cp([])}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    65 -1 -1 -1
+    ```
+"""
     if len(pieces) == 1:
         p = unwrap_or(listGet(pieces, 0), [0, 0, 0])
         if unwrap_or(listGet(p, 0), 0) == 0 and unwrap_or(listGet(p, 1), -1) == unwrap_or(listGet(p, 2), -2):
@@ -195,7 +250,18 @@ def single_cp(pieces):
 
 
 def cat_code(c):
-    """The category piece code for `\\d \\D \\w \\W \\s \\S`, or 0."""
+    """The category piece code for `\\d \\D \\w \\W \\s \\S`, or 0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{cat_code(100)} {cat_code(68)} {cat_code(119)} {cat_code(87)} {cat_code(115)} {cat_code(83)} {cat_code(97)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 -1 2 -2 3 -3 0
+    ```
+"""
     if c == 100:
         return 1
     elif c == 68:
@@ -255,7 +321,38 @@ def class_escape_lit(cps, i, n, c):
 
 
 def parse_class(cps, i, n, icase):
-    """Parse `[...]` at `i`; returns [class_instruction, next] or an Error."""
+    """Parse `[...]` at `i`; returns [class_instruction, next] or an Error.
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def described(result, show):
+        match result:
+            case Success(value=value):
+                return show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def same(text):
+        return text
+
+    def show():
+        shown = lambda atom: f"class negate={atom.ins.a} icase={atom.ins.b} {toString(atom.ins.ranges)} next {atom.next}"
+        letters = described(parse_class(Unicode.code_points("[a-cx]"), 0, 6, 0), shown)
+        not_digit = described(parse_class(Unicode.code_points("[^\\\\d]"), 0, 5, 1), shown)
+        open = described(parse_class(Unicode.code_points("[a"), 0, 2, 0), shown)
+        backwards = described(parse_class(Unicode.code_points("[z-a]"), 0, 5, 0), shown)
+        print(f"{letters}\\n{not_digit}\\n{open}\\n{backwards}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    class negate=0 icase=0 [[0, 97, 99], [0, 120, 120]] next 6
+    class negate=1 icase=1 [[1, 0, 0]] next 5
+    error unterminated character set at position 0
+    error bad character range z-a at position 1
+    ```
+"""
     if i + 1 < n and at(cps, i + 1) == 94:
         return parse_class_items(cps, i, i + 2, n, icase, 1, [])
     else:

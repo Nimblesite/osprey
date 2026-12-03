@@ -36,7 +36,40 @@ class Frame:
 
 
 def run(prog, cps, n, start, endpos):
-    """Run the main program from `start`, requiring end at `endpos` (-1 = any)."""
+    """Run the main program from `start`, requiring end at `endpos` (-1 = any).
+
+    # Examples
+    ```osprey
+    from re import Unicode
+    from re import Parser
+
+    def described(result, show):
+        match result:
+            case Success(value=value):
+                return show(value)
+            case Error(message=message):
+                return "error " + message if message != "" else "no match"
+
+    def same(text):
+        return text
+
+    def show():
+        cps = Unicode.code_points("ab")
+        shown = lambda hit: f"ends at {hit.pos} saves {toString(hit.saves)} lastindex {hit.lastindex}"
+        match Parser.compile_pattern("(a)b", 0):
+            case Success(value=prog):
+                hit = described(run(prog, cps, 2, 0, -1), shown)
+                short = described(run(prog, cps, 2, 0, 1), shown)
+                elsewhere = described(run(prog, cps, 2, 1, -1), shown)
+                print(f"{hit} | {short} | {elsewhere}")
+            case Error(message=message):
+                print(message)
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ends at 2 saves [-1, -1, 0, 1] lastindex 1 | no match | no match
+    ```
+"""
     saves = toList(map(range(2 * prog.groups + 2), lambda _: -1))
     return step(prog, cps, n, "match", endpos, 0, start, saves, [], 0)
 
