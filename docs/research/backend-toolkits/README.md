@@ -13,7 +13,7 @@ The question "QBE or Cranelift?" assumes the second backend should produce machi
 | Tier | Toolkit | What it is for |
 | --- | --- | --- |
 | Zero-install (new) | Direct wasm emission with [`wasm-encoder`](https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder), run by the browser or by [Wasmtime](https://wasmtime.dev/) inside `osprey` | Browser compiler, `osprey script.osp`, first-run experience |
-| Optimised (today) | LLVM through clang | Release executables, real-time audio, bare metal |
+| Optimised (today) | LLVM through clang | Release executables, real-time audio, bare metal, and wasm32 through `wasm-ld` |
 
 Cranelift still ships in this design, but as a part of Wasmtime that Osprey never programs against. QBE has no place in it.
 
@@ -217,7 +217,9 @@ Checked on 2026-12-04 against the linked pages.
 
 ## Decisions for the plan [BACKEND-TOOLKIT-NEXT]
 
-- Record in plan 0055 that the target-neutral IR's second consumer is a direct wasm emitter, not QBE and not Cranelift IR.
+- **Two wasm targets, side by side ([BACKEND-TOOLKIT-NEXT-TWO-WASM]).** The existing wasm32 target keeps compiling through LLVM, clang and `wasm-ld`, unchanged. The direct emitter is an added target that produces wasm without LLVM. Neither replaces the other, and both must print the same bytes as the native goldens.
+- **The small native backend is deferred ([BACKEND-TOOLKIT-NEXT-NATIVE-LATER]).** No QBE or Cranelift IR backend is planned now. Wasmtime already turns the emitted wasm into machine code. The question reopens only if a measured need appears.
+- Record in plan 0055 that the target-neutral IR's second consumer is the direct wasm emitter.
 - Replace the hosted playground compiler with the browser build once the emitter passes the corpus, and delete the server.
 - Make `osprey file.osp` run through the embedded engine when clang is absent, and say so in one line of output.
 - Leave the embedded targets on LLVM.
