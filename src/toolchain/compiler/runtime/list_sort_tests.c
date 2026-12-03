@@ -130,10 +130,29 @@ static void test_refused_sort_buffers_end_the_run_by_name(void) {
   check_ascending(osprey_list_sort(g_refused_source), SORT_REFUSED_N);
 }
 
+// [BUILTIN-LIST-SORT] [TYPE-LIST-OPS] Ordered pairs cover ties, signs, integer
+// extrema and source persistence without relying on the sort to compute wants.
+static void test_sort_pair_matrix(void) {
+  static const int64_t pairs[40][2] = {
+    {0,0},{0,1},{1,0},{-1,0},{0,-1},{-1,1},{1,-1},{2,1},{1,2},{-2,-1},
+    {-1,-2},{7,7},{7,6},{6,7},{31,32},{32,31},{-32,-33},{-33,-32},{100,-100},{-100,100},
+    {INT64_MAX,INT64_MAX},{INT64_MIN,INT64_MIN},{INT64_MIN,INT64_MAX},{INT64_MAX,INT64_MIN},
+    {INT64_MAX-1,INT64_MAX},{INT64_MAX,INT64_MAX-1},{INT64_MIN+1,INT64_MIN},{INT64_MIN,INT64_MIN+1},
+    {42,-42},{-42,42},{99,100},{100,99},{-999,999},{999,-999},{5,4},{4,5},{10,0},{0,10},{-5,5},{5,-5}
+  };
+  for (size_t i=0;i<40;i++) { int64_t a=pairs[i][0],b=pairs[i][1],lo=a<b?a:b,hi=a<b?b:a;
+    OspreyListBuilder *builder=osprey_list_builder_new_of(0); osprey_list_builder_push_of(builder,a,0);
+    osprey_list_builder_push_of(builder,b,0); OspreyList *source=osprey_list_builder_seal(builder);
+    OspreyList *sorted=osprey_list_sort(source); CHECK(osprey_list_length(sorted)==2 &&
+      osprey_list_get(sorted,0)==lo && osprey_list_get(sorted,1)==hi &&
+      osprey_list_get(source,0)==a && osprey_list_get(source,1)==b); }
+}
+
 int64_t run_list_sort_tests(void) {
   test_short_lists_come_back_as_themselves();
   test_scalar_lists_sort_ascending_at_every_length();
   test_managed_lists_sort_by_text();
+  test_sort_pair_matrix();
   test_refused_sort_buffers_end_the_run_by_name();
   return g_checks;
 }
