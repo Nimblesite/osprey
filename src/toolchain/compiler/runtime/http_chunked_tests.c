@@ -379,6 +379,8 @@ static void check_which_headers_mean_chunked(void) {
   assert(!http_header_is_chunked(NULL));
 }
 
+#include "http_chunked_spec_tests.h"
+
 void test_chunked_decoder(void) {
   check_table();
   check_every_prefix();
@@ -389,4 +391,5 @@ void test_chunked_decoder(void) {
   check_large_bodies();
   check_allocation_failure();
   check_which_headers_mean_chunked();
+  run_http_chunked_spec_tests();
 }
