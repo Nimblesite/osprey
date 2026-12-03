@@ -19,6 +19,8 @@ static const char HEAD_CUT[] = "http response: head: truncated";
 static const char HEAD_BAD[] = "http response: head: malformed";
 static const char BODY_CUT[] = "http response: body: truncated";
 static const char LENGTH_BAD[] = "http response: body: invalid Content-Length";
+static const char NOT_HTTP[] = "http response: status line: not HTTP/1.x";
+static const char HEAD_NUL[] = "http response: head: contains NUL";
 
 // 204 and 304 end at the blank line whatever their headers say (RFC 9112 6.3).
 static void check_statuses_without_a_body(void) {
@@ -53,11 +55,11 @@ static void check_nul_bytes(void) {
                  "http response: chunked body: invalid trailer");
   EXPECT_REFUSED("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\0\r\nhello\r\n0\r\n\r\n",
                  "http response: chunked body: invalid chunk size");
-  EXPECT_REFUSED("HTTP/1.1 200 OK\r\nX-A: \0\r\nTransfer-Encoding: chunked\r\n\r\n7FFFFFFF\r\nhi\r\n", "http response: head: contains NUL");
-  EXPECT_REFUSED("HTTP/1.1 200 OK\r\n\0\r\n\r\nhello", "http response: head: contains NUL");
-  EXPECT_REFUSED("HTTP/1.1 2\0 OK\r\n\r\nhello", "http response: head: contains NUL");
-  EXPECT_REFUSED("\0HTTP/1.1 200 OK\r\n\r\nhello", "http response: head: contains NUL");
-  EXPECT_REFUSED("HTTP/1.1 100 Continue\r\nX-A: \0\r\n\r\nHTTP/1.1 200 OK\r\n\r\nok", "http response: head: contains NUL");
+  EXPECT_REFUSED("HTTP/1.1 200 OK\r\nX-A: \0\r\nTransfer-Encoding: chunked\r\n\r\n7FFFFFFF\r\nhi\r\n", HEAD_NUL);
+  EXPECT_REFUSED("HTTP/1.1 200 OK\r\n\0\r\n\r\nhello", HEAD_NUL);
+  EXPECT_REFUSED("HTTP/1.1 2\0 OK\r\n\r\nhello", HEAD_NUL);
+  EXPECT_REFUSED("\0HTTP/1.1 200 OK\r\n\r\nhello", HEAD_NUL);
+  EXPECT_REFUSED("HTTP/1.1 100 Continue\r\nX-A: \0\r\n\r\nHTTP/1.1 200 OK\r\n\r\nok", HEAD_NUL);
   // Past the end of the framing, it isn't part of the response.
   EXPECT_RESPONSE("HTTP/1.1 304 Not Modified\r\n\r\n\0", 304, "");
   EXPECT_RESPONSE("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok\0", 200, "ok");
@@ -245,7 +247,6 @@ static void check_bodies_past_the_transport_buffer(void) {
 // A status is exactly three digits, so a hostile one can't overflow, or pose as
 // one of this API's own negative codes.
 static void check_status_lines(void) {
-  static const char not_http[] = "http response: status line: not HTTP/1.x";
   static const char *const bad[] = {
       "HTTP/1.1 -14 X\r\n\r\nb",       "HTTP/1.1 99999999999999999999 X\r\n\r\nb",
       "HTTP/1.1 20 OK\r\n\r\nb",        "HTTP/1.1 2000 OK\r\n\r\nb",
@@ -259,7 +260,7 @@ static void check_status_lines(void) {
       "HTTP/1.1 100 Continue\r\n\r\n",  "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 -5 X\r\n\r\nb",
   };
   for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-    expect_failure_n(bad[i], strlen(bad[i]), -8, not_http);
+    expect_failure_n(bad[i], strlen(bad[i]), -8, NOT_HTTP);
   }
   EXPECT_RESPONSE("HTTP/1.1 200\r\n\r\nb", 200, "b");
   EXPECT_RESPONSE("HTTP/1.1 200 \r\n\r\nb", 200, "b");
@@ -418,6 +419,8 @@ static void check_every_response_mutation(void) {
   }
 }
 
+#include "http_framing_spec_tests.h"
+
 void test_response_framing(void) {
   shared_origin_client = origin_client();
   check_every_response_mutation();
@@ -435,5 +438,6 @@ void test_response_framing(void) {
   check_interrupted_read();
   check_header_allocation_failure();
   check_bodies_past_the_transport_buffer();
+  run_http_framing_spec_tests();
   http_close_client(shared_origin_client);
 }
