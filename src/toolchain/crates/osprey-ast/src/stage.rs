@@ -17,7 +17,7 @@
 
 use crate::{
     effect_name, walk_program, AstVisitor, EffectOperation, Expr, HandlerArm, OperationMode,
-    Position, Program, Stmt, TypeExpr,
+    Position, Program, Stage, Stmt, TypeExpr,
 };
 use std::collections::BTreeMap;
 
@@ -30,22 +30,6 @@ pub const STATIC_STAGE_KEYWORD: &str = "static";
 /// The marker that opens a device-offload region, spelled once so the grammar,
 /// both lowerers and every diagnostic agree. Implements [STAGE-GPU-KERNEL].
 pub const KERNEL_REGION_KEYWORD: &str = "kernel";
-
-/// When an effect's operations are answered. Implements [STAGE-AXIS].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Stage {
-    /// Default runtime interpretation. Unmarked value effects also permit an
-    /// explicitly selected static interpretation.
-    #[default]
-    Dynamic,
-    /// Answered by rewriting after source type validation. Implements [STAGE-DECL].
-    Static,
-    /// A `kernel` region: discharged exactly as [`Stage::Static`] is, and
-    /// additionally obliged to leave a body whose residual DYNAMIC row is
-    /// empty — the offload boundary cannot reach a runtime handler.
-    /// Implements [STAGE-GPU-KERNEL], [STAGE-GPU-LEGAL].
-    Kernel,
-}
 
 impl Stage {
     /// Whether the region is answered by rewriting rather than at runtime.
@@ -313,7 +297,7 @@ fn instantiation_errors(
         let plural = if expected == 1 { "" } else { "s" };
         return vec![StageError::new(
             format!(
-                "effect `{base}` takes {expected} type parameter{plural}; `{effect}` supplies {supplied}"
+                "The effect `{base}` takes {expected} type parameter{plural}, but `{effect}` gives {supplied}. Give exactly {expected}."
             ),
             position,
         )];
@@ -336,7 +320,7 @@ impl RuleCollector<'_> {
         match (stage, declared_stage) {
             (Stage::Dynamic, Some(Stage::Static)) => self.errors.push(StageError::new(
                 format!(
-                    "effect `{base}` is static; handle it with `handle static {base}` so it is discharged at compile time"
+                    "The effect `{base}` is static, so it must be handled at compile time. Handle it with `handle static {base}`."
                 ),
                 position,
             )),
@@ -363,11 +347,11 @@ fn undeclared_region(stage: Stage, base: &str) -> String {
     let region = stage.region_keyword();
     if base == crate::ARITH_EFFECT {
         format!(
-            "`{region} Arith` is not available: `Arith` has runtime policies only; install one with `handle Arith`"
+            "`{region} Arith` is not available, because `Arith` is handled only at run time. Use `handle Arith` instead."
         )
     } else {
         format!(
-            "{region} names unknown effect `{base}`: a compile-time region needs an effect declaration, and a capability made by `instance` is a runtime identity it cannot answer"
+            "This `{region}` names `{base}`, which is not a declared effect. A compile-time handler needs a declared effect, not a capability made by `instance`; declare the effect, or handle it at run time."
         )
     }
 }
@@ -389,7 +373,7 @@ pub(crate) fn validate_static_arms(
         for operation in &declared.operations {
             if operation.mode.is_control() {
                 errors.push(StageError::new(
-                    format!("static interpretation of `{effect}` requires all value operations; `{effect}.{}` is a control operation", operation.name),
+                    format!("`{effect}` cannot be handled at compile time, because its operation `{effect}.{}` is a control operation. Make every operation of `{effect}` a value operation, or handle it at run time.", operation.name),
                     position.or(operation.position),
                 ));
             }
@@ -415,7 +399,7 @@ fn missing_arms(
         .map(|operation| {
             let name = &operation.name;
             StageError::new(
-                format!("static handler for `{effect}` does not cover operation `{effect}.{name}`"),
+                format!("This static handler for `{effect}` has no arm for `{effect}.{name}`. Add an arm for it."),
                 position.or(declared.position),
             )
         })

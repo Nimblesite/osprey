@@ -572,10 +572,12 @@ _deslop:
 # failscompilation/ and the registry data are left out: each is checked
 # elsewhere (see the script's docstring). The Osprey script lists each failure with the compiler's message and
 # ends on "N programs, F failed"; any F above 0 fails the build.
+# The AST model is checked first: the committed Rust must equal what ast.td generates [TARGET-STAGES-MODELS].
 .PHONY: _check_programs
 _check_programs: export OSPREY_BIN = $(abspath $(BIN))
 _check_programs:
 	node scripts/ci/test-check-programs.mjs --compiler $(abspath $(BIN))
+	$(BIN) scripts/make/ast-model.py --run --quiet --no-warnings | diff - $(AST_MODEL)
 	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages

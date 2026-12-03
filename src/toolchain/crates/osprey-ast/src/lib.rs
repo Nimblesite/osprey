@@ -16,7 +16,10 @@ mod generics;
 mod handler_value;
 pub mod json;
 mod kernel;
+pub use kernel::kernel_runtime_effects;
 mod lower_static;
+mod model;
+pub use model::*;
 pub mod multiplicity;
 pub mod mutate;
 mod pattern;
@@ -29,27 +32,16 @@ pub mod span;
 mod stack;
 pub mod stage;
 mod stage_rows;
-mod stmt;
 pub mod stmt_meta;
 pub mod symbol;
 mod visit;
-pub use doc::{DocComment, DocExample, DocScope};
 pub use documented::Documented;
-pub use expr::{
-    Expr, FieldAssignment, HandlerArm, InterpolatedPart, MapEntry, MatchArm, NamedArgument,
-    SelectOperation,
-};
-pub use generics::{EffectRef, TypeParam, Variance};
 pub use handler_value::{handler_function, handler_value, Clauses};
-pub use multiplicity::{
-    Multiplicity, OperationMode, OperationTable, CONTROL_KEYWORD, REPLAYABLE_KEYWORD,
-};
-pub use pattern::{row_binders, Pattern};
+pub use multiplicity::{OperationTable, CONTROL_KEYWORD, REPLAYABLE_KEYWORD};
+pub use pattern::row_binders;
 pub use resume::{resumes_on_one_path, statement_value};
-pub use signature::{EffectOperation, SignatureItem, SignatureType};
 pub use stack::with_stack;
-pub use stage::{Stage, STATIC_STAGE_KEYWORD};
-pub use stmt::{ModuleItem, Stmt};
+pub use stage::STATIC_STAGE_KEYWORD;
 pub use visit::{walk_each, walk_program, walk_statement, AstNode, AstVisitor};
 
 /// The one wording for an entry conflict [MODULES-ENTRYPOINT]. Two phases can
@@ -60,26 +52,6 @@ pub const ENTRY_CONFLICT: &str =
     "a top-level executable statement cannot sit beside `main`: `main` is the \
      program entry, so move the statement into it (a file-scope `let` or `mut` \
      is a declaration and stays where it is)";
-
-/// A source position: 1-based line, 0-based column.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Position {
-    /// 1-based source line.
-    pub line: u32,
-    /// 0-based column within the line.
-    pub column: u32,
-}
-
-/// A canonical namespace/module/member path (`Tax::Rates::standard`).
-///
-/// Paths are structured at the flavor boundary so later phases never have to
-/// split source spelling or confuse qualification with value member access.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
-pub struct SymbolPath {
-    /// Path segments in source order. A well-formed source path is non-empty;
-    /// the empty value is useful for namespace-only imports.
-    pub segments: Vec<String>,
-}
 
 impl SymbolPath {
     /// Build a path from its ordered segments.
@@ -117,16 +89,6 @@ impl std::fmt::Display for SymbolPath {
     }
 }
 
-/// A logical namespace label. Quotedness is preserved because quoted labels
-/// (notably slash labels) require an import alias before qualified use.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum NamespaceName {
-    /// An ordinary identifier label (`billing`).
-    Identifier(String),
-    /// A quoted opaque label (`"billing/api"`). The stored value is unquoted.
-    Quoted(String),
-}
-
 impl NamespaceName {
     /// The semantic label without source quotes.
     #[must_use]
@@ -141,107 +103,6 @@ impl NamespaceName {
     pub const fn is_quoted(&self) -> bool {
         matches!(self, Self::Quoted(_))
     }
-}
-
-/// The namespace plus optional nested path named by an import.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportTarget {
-    /// Logical namespace label (never a physical file path).
-    pub namespace: NamespaceName,
-    /// Module path inside the namespace; empty for a namespace-only import.
-    pub path: SymbolPath,
-}
-
-/// One explicitly imported member and its optional local alias.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportMember {
-    /// Exported member name.
-    pub name: String,
-    /// Local name introduced by `as`, when present.
-    pub alias: Option<String>,
-}
-
-/// The surface selected from an import target.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ImportSelection {
-    /// Import the target namespace/module as a whole.
-    Whole,
-    /// Import only the listed exported members.
-    Members(Vec<ImportMember>),
-    /// Import every exported member (policy-checked in project mode).
-    Wildcard,
-}
-
-/// A canonical import edge as contributed by one source file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportDecl {
-    /// Namespace/module being imported.
-    pub target: ImportTarget,
-    /// Alias for the whole target (`import billing::Tax as T`).
-    pub alias: Option<String>,
-    /// Whole target, explicit member list, or wildcard.
-    pub selection: ImportSelection,
-    /// Source position of the `import` keyword.
-    pub position: Option<Position>,
-}
-
-/// Whether a module owns ordinary declarations or durable private state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModuleKind {
-    /// A closed, stateless-by-default module boundary.
-    Plain,
-    /// A declared owner of durable private mutable state.
-    State,
-}
-
-/// Visibility of a declaration inside a closed module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Visibility {
-    /// Visible only inside the owning module.
-    Private,
-    /// Part of the module's public surface.
-    Exported,
-}
-
-/// A module/signature ascription (`: StoreSig` / `: StoreSig + extra`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignatureAscription {
-    /// Signature path being ascribed.
-    pub path: SymbolPath,
-    /// Whether exports beyond the signature are explicitly allowed.
-    pub allow_extra: bool,
-}
-
-/// A parsed program: the sequence of top-level statements.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Program {
-    /// Top-level statements in source order.
-    pub statements: Vec<Stmt>,
-    /// The file's own `//!` documentation, when written. Inner scope: it
-    /// documents the file that contains it, not the first declaration in it
-    /// ([DOC-SIGIL-INNER]).
-    pub doc: Option<DocComment>,
-}
-
-/// A type expression — `Result<Int, string>`, `[String]`, `fn(Int) -> Bool`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TypeExpr {
-    /// The head type name (`Result`, `Int`, the array/function marker aside).
-    pub name: String,
-    /// Generic arguments, e.g. `Int`/`Error` in `Result<Int, string>`.
-    pub generic_params: Vec<TypeExpr>,
-    /// Whether this is an array type `[T]`.
-    pub is_array: bool,
-    /// The element type when [`is_array`](Self::is_array) is set.
-    pub array_element: Option<Box<TypeExpr>>,
-    /// Whether this is a function type `fn(...) -> R`.
-    pub is_function: bool,
-    /// Parameter types when [`is_function`](Self::is_function) is set.
-    pub parameter_types: Vec<TypeExpr>,
-    /// Return type when [`is_function`](Self::is_function) is set.
-    pub return_type: Option<Box<TypeExpr>>,
-    /// Source position, when the parser recorded one.
-    pub position: Option<Position>,
 }
 
 impl TypeExpr {
@@ -273,37 +134,6 @@ impl TypeExpr {
             position: None,
         }
     }
-}
-
-/// A function parameter with an optional type annotation.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Parameter {
-    /// Parameter name.
-    pub name: String,
-    /// Declared type, if annotated (otherwise inferred).
-    pub ty: Option<TypeExpr>,
-    /// Lowering inserted a leading self-alias to check an additional written
-    /// inline type against a standalone signature. That alias is part of this
-    /// source parameter, not a separately written local binding.
-    pub inline_constraint: bool,
-}
-
-/// An `extern fn` parameter — type annotation required.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ExternParameter {
-    /// Parameter name.
-    pub name: String,
-    /// Declared type (mandatory for externs).
-    pub ty: TypeExpr,
-}
-
-/// A variant of a union type.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TypeVariant {
-    /// Variant constructor name.
-    pub name: String,
-    /// Declared fields, in layout order.
-    pub fields: Vec<TypeField>,
 }
 
 /// The declared field name of positional payload slot `index`
@@ -402,22 +232,6 @@ pub fn wildcard_param_name(index: usize) -> String {
 #[must_use]
 pub fn clause_param_name(index: usize) -> String {
     generated_name("arg", index)
-}
-
-/// A field within a record/variant, with an optional `where` constraint.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TypeField {
-    /// Field name.
-    pub name: String,
-    /// Field type as written (`int`, `string`, `Point`, …).
-    pub ty: String,
-    /// An optional `where` validation expression over the field.
-    pub constraint: Option<Box<Expr>>,
-    /// The closed effect row written on a function-typed field
-    /// (`edit: fn(string) -> A ![]`), or `None` when the row is left to
-    /// inference. A construction must satisfy it and a call through the field
-    /// trusts it. Implements [EFFECTS-FIELD-ROWS].
-    pub effects: Option<Vec<EffectRef>>,
 }
 
 #[cfg(test)]
