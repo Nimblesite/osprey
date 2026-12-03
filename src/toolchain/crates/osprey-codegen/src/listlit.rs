@@ -117,15 +117,12 @@ pub(crate) fn gen_list(
 ) -> Result<Value> {
     let sized = sized_elem(cg, position);
     if elements.is_empty() {
-        // No data block, no elements: nothing for the drop walk to release.
-        let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
-        crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, "0");
-        crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 1, LType::Str, "null");
-        // An empty literal has no element to read a spelling off, so inference
-        // supplies one; `i8*` is the historical fallback when even that is
-        // still polymorphic.
-        let elem = inferred_elem(cg, position).unwrap_or_else(|| LType::Str.as_str().to_string());
-        let v = Value::handle(obj, lit_owner_of(&elem));
+        // An empty list literal needs no flat `{ 0, null }` allocation or
+        // builder round-trip on escape: `osprey_list_empty()` is an immortal
+        // singleton `OspreyList` with length 0 and zero heap churn.
+        let elem = inferred_elem(cg, position);
+        let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
+        let v = Value::handle(obj, crate::collections::list_owner(elem.as_deref()));
         crate::arc::own(cg, &v);
         return Ok(v);
     }

@@ -184,6 +184,9 @@ pub(crate) struct Codegen {
     /// concrete argument types there (specialisation by inlining rather than by
     /// emitting a name-mangled copy per instantiation).
     pub(crate) fn_defs: HashMap<String, (Vec<osprey_ast::Parameter>, Expr, Option<Position>)>,
+    /// Monomorphic `(int, int) -> int` wrappers `fn f(a, b) = a + b`, recognized
+    /// by checked-add accumulator TCO (`crate::tco`).
+    pub(crate) add_wrappers: HashSet<String>,
     /// Generic functions currently being inlined — a re-entry guard so a
     /// (mutually) recursive generic call falls back to a direct call instead of
     /// inlining forever.
@@ -374,6 +377,7 @@ impl Codegen {
             obj_layouts: HashMap::new(),
             obj_count: 0,
             fn_defs: HashMap::new(),
+            add_wrappers: HashSet::new(),
             inlining: HashSet::new(),
             inline_expansions: 0,
             monofns: HashMap::new(),

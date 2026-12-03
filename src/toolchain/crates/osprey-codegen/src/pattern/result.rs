@@ -197,16 +197,23 @@ pub(super) fn gen_list_get_match(
         applications.push(*position);
         callee = function;
     }
-    let builtin = matches!(callee, Expr::Identifier(name) if name == "listGet")
-        && named_arguments.is_empty()
+    let builtin_name = match callee {
+        Expr::Identifier(name) if name == "listGet" || name == "mapGet" => name.as_str(),
+        _ => return Ok(None),
+    };
+    let builtin = named_arguments.is_empty()
         && arguments.len() == 2
-        && cg.lookup("listGet").is_none()
-        && cg.lambda_def("listGet").is_none();
+        && cg.lookup(builtin_name).is_none()
+        && cg.lambda_def(builtin_name).is_none();
     if !builtin || !fusible(arms) {
         return Ok(None);
     }
     within(cg, callee, &applications, &mut |cg| {
-        fused_list_get(cg, arguments, arms)
+        if builtin_name == "mapGet" {
+            fused_map_get(cg, arguments, arms)
+        } else {
+            fused_list_get(cg, arguments, arms)
+        }
     })
     .map(Some)
 }
@@ -247,6 +254,24 @@ fn fused_list_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Re
     } else {
         Value::new("null", LType::Ptr)
     };
+    emit_result_body(cg, error, reason, None, &mut phi_in)?;
+    finish_phi(cg, &phi_in, &end, mark)
+}
+
+fn fused_map_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Result<Value> {
+    let (map, key) = crate::collections::list_get_operands(cg, arguments)?;
+    let slot = cg.hoist_slot("i64");
+    let operands = [map.operand.as_str(), key.operand.as_str(), slot.as_str()];
+    let has = cg.call("i32", "osprey_map_try_get", "i8*, i64, i64*", &operands);
+    let cond = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
+    let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
+    cg.start_block(&sl);
+    let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
+    let element = crate::collections::map_elem_value(cg, &map, &raw);
+    emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
+    cg.start_block(&el);
+    let error = result_arm(arms, "Error");
+    let reason = cg.string_constant("mapGet: key not found");
     emit_result_body(cg, error, reason, None, &mut phi_in)?;
     finish_phi(cg, &phi_in, &end, mark)
 }

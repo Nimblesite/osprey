@@ -288,6 +288,8 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                         .fn_defs
                         .insert(name.clone(), (parameters.clone(), body.clone(), *position));
                     cg.cov_note_inline_fn(name, *position);
+                } else if crate::tco::is_add_wrapper(cg, name, parameters, body) {
+                    let _ = cg.add_wrappers.insert(name.clone());
                 }
             }
             // A union an extern claims to return loses its MASK_DIRECT proof
@@ -408,6 +410,9 @@ fn emit_function_body(
     // The definition line counts as covered when the body executes
     // [TESTING-COVERAGE-CODEGEN].
     cg.cov_hit(position);
+    if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
+        return Ok(());
+    }
     let body_val = gen_fn_body(cg, name, body)?;
     crate::iter::reject_escape(cg, &body_val)?;
     let ret = coerce_return(cg, name, body_val)?;
