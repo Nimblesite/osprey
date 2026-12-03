@@ -98,7 +98,7 @@ def qwen_from_vocabulary(tokens, types, merges) -> Result[QwenTokenizer, str]:
         space = Unicode.cps_text([288])
         bytes_tokens = toList(map(range(256), lambda b: PreTokenizers.bytelevel_text([b])))
         tokens = listConcat(bytes_tokens, [space + "t", "<|endoftext|>"])
-        types = listConcat(toList(map(range(257), lambda b: 1)), [CONTROL])
+        types = listConcat(toList(map(range(257), lambda _: 1)), [CONTROL])
         merges = [space + " t"]
         print(f"{describe(qwen_from_vocabulary(tokens, types, merges))} | {describe(qwen_from_vocabulary([], [], []))}")
 

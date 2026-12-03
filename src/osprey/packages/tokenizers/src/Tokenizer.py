@@ -339,16 +339,19 @@ def qwen_encode(tok, text) -> Result[Encoding, str]:
             case Success(value=model):
                 added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
                 return QwenTokenizer(model=model, added=[added])
-            case Error(message=m):
+            case Error():
                 return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
 
+    def ids_of(result):
+        return unwrap_or(result, empty_encoding()).ids
+
     def show():
-        print(f"{qwen_encode(loaded(), \"hi<eos>\")} {qwen_encode(loaded(), \"<eos>hi t\").ids}")
+        print(f"{qwen_encode(loaded(), \"hi<eos>\")} {ids_of(qwen_encode(loaded(), \"<eos>hi t\"))}")
 
     wrappingArithmetic(show)
     ```
     ```output
-    @@qwen_encode@@
+    Success({ ids: [104, 105, 300], tokens: ["h", "i", "<eos>"], offsets: [{ start: 0, end: 1 }, { start: 1, end: 2 }, { start: 2, end: 7 }], type_ids: [0, 0, 0] }) [300, 104, 105, 256]
     ```
     """
     cps = text_cps(text)
@@ -565,7 +568,7 @@ def qwen_decode(tok, ids, skip_special) -> Result[str, str]:
             case Success(value=model):
                 added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
                 return QwenTokenizer(model=model, added=[added])
-            case Error(message=m):
+            case Error():
                 return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
 
     def show():

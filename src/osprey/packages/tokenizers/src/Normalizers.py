@@ -307,14 +307,15 @@ def nfc_normalize(n) -> Norm:
 
     # Examples
     ```osprey
+    from tokenizers import Unicode
+
     def show():
-        from tokenizers import Unicode
         print(nfc_normalize(norm_of(Unicode.cps_text([101, 769]))))
 
     wrappingArithmetic(show)
     ```
     ```output
-    @@nfc_normalize@@
+    { chars: [233], starts: [0], ends: [1] }
     ```
     """
     return align_by_decomposition(n, Nfc.nfc_cps(n.chars))

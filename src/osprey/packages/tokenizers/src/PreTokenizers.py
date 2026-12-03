@@ -28,16 +28,15 @@ META_CP = 9601
 
 # Examples
 ```osprey
-    from tokenizers import Unicode
-
+from tokenizers import Unicode
 
 def show():
-    print(f"[{Unicode.Unicode.cps_text([META_CP])}] {META_CP}")
+    print(f"[{Unicode.cps_text([META_CP])}] {META_CP}")
 
 wrappingArithmetic(show)
 ```
 ```output
-@@META_CP@@
+[▁] 9601
 ```
 """
 
@@ -568,12 +567,12 @@ def qwen_pretokenize(n):
     from tokenizers import Normalizers
 
     def show():
-        print(mapList(qwen_pretokenize(Normalizers.Normalizers.norm_of("hé")), lambda p: p.chars))
+        print(mapList(qwen_pretokenize(Normalizers.norm_of("hé")), lambda p: p.chars))
 
     wrappingArithmetic(show)
     ```
     ```output
-    @@qwen_pretokenize@@
+    [[104, 195, 169]]
     ```
     """
     return mapList(qwen_split(n), bytelevel_piece)
@@ -589,12 +588,12 @@ def bytelevel_piece(n):
     from tokenizers import Normalizers
 
     def show():
-        print(bytelevel_piece(Normalizers.Normalizers.norm_of("é")).chars)
+        print(bytelevel_piece(Normalizers.norm_of("é")).chars)
 
     wrappingArithmetic(show)
     ```
     ```output
-    @@bytelevel_piece@@
+    [195, 169]
     ```
     """
     return norm_each(n, lambda acc, i: append_char_bytes(acc, n, i))

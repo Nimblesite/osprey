@@ -284,15 +284,16 @@ def bytelevel_decode(tokens) -> Result[str, str]:
 
     # Examples
     ```osprey
+    from tokenizers import Unicode
+
     def show():
-        from tokenizers import Unicode
         space = Unicode.cps_text([288])
-        print(f"{bytelevel_decode([space + \"hello\", space + \"world\"])} {bytelevel_decode([Unicode.cps_text([326])])}")
+        print(f"[{bytelevel_decode([space + \"hello\", space + \"world\"])}] {bytelevel_decode([Unicode.cps_text([326])])}")
 
     wrappingArithmetic(show)
     ```
     ```output
-    @@bytelevel_decode@@
+    [Success( hello world)] Error(character 326 is not a byte-level symbol)
     ```
     """
     match bytelevel_raw(join(tokens, "")):
