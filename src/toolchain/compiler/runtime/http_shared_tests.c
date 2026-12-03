@@ -16,11 +16,12 @@
 // its input-validation contract is pinned rather than inferred.
 void sha1_websocket(const char *input, unsigned char output[20]);
 
-// Every reply the handshake writes, byte for byte: 128 of them.
-#define WS_RESPONSE_BYTES 128
+// Every reply the handshake writes, byte for byte: 129 of them (status line,
+// three fields, the 28-character accept, the field end and the blank line).
+#define WS_RESPONSE_BYTES 129
 #define WS_KEY_INPUT_ROOM 80
 #define WS_ACCEPT_PREFIX \
-  "HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\n" \
+  "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" \
   "Sec-WebSocket-Accept: "
 
 // Every HttpMethod maps to its wire spelling, and an out-of-range enum value
@@ -191,7 +192,7 @@ static bool is_base64_char(char c) {
 // other length or byte is. Each 101 is the whole response, released whole.
 static void test_handshake_key_is_exactly_24_base64_characters(void) {
   static const char *const keys[] = {
-      "dGhlIHNhbXBsZSBub25jZQ==", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwx",
+      "dGhlIHNhbXBsZSBub25jZQ==", "ABCDEFGHIJKLMNOPQRSTUVWX", "abcdefghijklmnopqrstuvwx",
       "012345678901234567890123", "+/+/+/+/+/+/+/+/+/+/+/+/", "Aa0+/Aa0+/Aa0+/Aa0+/Aa==",
   };
   long live = osp_alloc_live();
@@ -201,9 +202,11 @@ static void test_handshake_key_is_exactly_24_base64_characters(void) {
     assert(strncmp(response, WS_ACCEPT_PREFIX, sizeof(WS_ACCEPT_PREFIX) - 1) == 0);
     const char *accept = response + sizeof(WS_ACCEPT_PREFIX) - 1;
     assert(strlen(accept) == 32 && accept[28] == '\r' && accept[30] == '\r' && accept[31] == '\n');
-    for (size_t j = 0; j < 28; j++) {
+    // 20 digest bytes encode to 27 data characters and one pad.
+    for (size_t j = 0; j < 27; j++) {
       assert(is_base64_char(accept[j]) && accept[j] != '=');
     }
+    assert(accept[27] == '=');
     free(response);
   }
   static const char *const refused[] = {
@@ -263,8 +266,8 @@ static void test_upgrade_request_is_read_as_the_rfcs_allow(void) {
       "GET / HTTP/1.1\r\nUpgrade: h2c\r\nUPGRADE: WEBSOCKET\r\nConnection: Upgrade\r\nSec-WebSocket-Key: k\r\n\r\n",
       "GET / HTTP/1.1\r\nUpgrade:\twebsocket\r\nConnection:\tUpgrade\t\r\nSec-WebSocket-Key:\tk\t\r\n\r\n",
       "GET / HTTP/1.1\nUpgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Key: k\n\n",
-      "GET http://h/x HTTP/1.1\r\nno colon\r\n: empty name\r\nUpgradeX: websocket\r\nConnection-Extra: Upgrade\r\n"
-      "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: k\r\n\r\n",
+      // One head, spelled on one literal: the compiler reads two adjacent literals as a slip.
+      "GET http://h/x HTTP/1.1\r\nno colon\r\n: empty name\r\nUpgradeX: websocket\r\nConnection-Extra: Upgrade\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: k\r\n\r\n",
   };
   for (size_t i = 0; i < sizeof(handshakes) / sizeof(handshakes[0]); i++) {
     HttpUpgrade upgrade = upgrade_of(handshakes[i]);
@@ -317,6 +320,8 @@ static void test_accept_response_needs_a_complete_upgrade(void) {
   assert(create_websocket_accept_response(&upgrade) == NULL && "25 characters are not a key");
 }
 
+#include "http_shared_spec_tests.h"
+
 int main(void) {
   test_http_method_strings();
   test_url_parsing();
@@ -331,6 +336,7 @@ int main(void) {
   test_client_key_is_sixteen_fresh_bytes();
   test_upgrade_request_is_read_as_the_rfcs_allow();
   test_accept_response_needs_a_complete_upgrade();
+  run_http_shared_spec_tests();
   printf("✅ http_shared tests passed\n");
   return 0;
 }
