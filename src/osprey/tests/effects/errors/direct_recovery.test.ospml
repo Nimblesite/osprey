@@ -560,29 +560,29 @@ everyResultTypeCase () =
     rendered =
         handle ValueError
             asInt field =>
-                trail := "${trail}i:${field}|"
+                trail := barOn(trail, "i:${field}")
                 12
             asFloat field =>
-                trail := "${trail}f:${field}|"
+                trail := barOn(trail, "f:${field}")
                 2.5
             asBool field =>
-                trail := "${trail}b:${field}|"
+                trail := barOn(trail, "b:${field}")
                 true
             asText field =>
-                trail := "${trail}t:${field}|"
+                trail := barOn(trail, "t:${field}")
                 "fallback"
             asSpare field =>
-                trail := "${trail}s:${field}|"
+                trail := barOn(trail, "s:${field}")
                 Spare(tag = "spare", weight = 1.5, ready = true)
             asGrade field =>
-                trail := "${trail}g:${field}|"
+                trail := barOn(trail, "g:${field}")
                 Granted(score = 30)
             asResult field =>
-                trail := "${trail}r:${field}|"
+                trail := barOn(trail, "r:${field}")
                 Success(value = 9)
             mark field =>
                 marks := marks + 1 
-                trail := "${trail}m:${field}|"
+                trail := barOn(trail, "m:${field}")
         everyValue()
     intValue = intWith(0, "zero")
     floatValue = floatWith(2.5, "ratio")
@@ -676,15 +676,15 @@ partialOverrideLatticeCase () =
         handle TierError
             base label =>
                 flatCalls := flatCalls + 1 
-                flatTrail := "${flatTrail}base:${label}|"
+                flatTrail := barOn(flatTrail, "base:${label}")
                 100
             bonus label =>
                 flatCalls := flatCalls + 1 
-                flatTrail := "${flatTrail}bonus:${label}|"
+                flatTrail := barOn(flatTrail, "bonus:${label}")
                 5
             tier label =>
                 flatCalls := flatCalls + 1 
-                flatTrail := "${flatTrail}tier:${label}|"
+                flatTrail := barOn(flatTrail, "tier:${label}")
                 "gold"
         first = tierQuote("a")
         second = tierQuote("b")
