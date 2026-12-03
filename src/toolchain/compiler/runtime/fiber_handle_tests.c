@@ -37,6 +37,12 @@ enum { MANY = 5000, THREADS = 8, PER_THREAD = 600, THREAD_CAP_PROBE = 12000, HAN
 enum { RECLAIM_ROUNDS = 10, RECLAIMED_BYTES_MAX = 8, CHANNEL_SLOTS = 64 };
 
 
+// test_alloc.h defines the allocator replacements, so only this TU includes
+// it; fiber_channel_spec_tests.h arms the injector through these forwarders.
+long test_alloc_live(void) { return osp_alloc_live(); }
+void test_alloc_fail_after(long successes) { osp_alloc_fail_after(successes); }
+void test_alloc_fail_off(void) { osp_alloc_fail_off(); }
+
 static int64_t doubled(void *word) { return (intptr_t)word * 2; }
 
 static void *as_env(int64_t word) { return (void *)(intptr_t)word; }
@@ -311,9 +317,9 @@ static void check_runtime_use_inside_a_queued_fiber(void) {
   int64_t kinds[] = {0};
   void *ids[] = {channel};
   int64_t words[] = {0};
-  void *sender = spawn_fiber(sends_once, channel);
+  void *queued_sender = spawn_fiber(sends_once, channel);
   assert(channel_select(1, kinds, ids, words, &received, 0) == 0 && received == 41);
-  assert(fiber_await(sender) == 1);
+  assert(fiber_await(queued_sender) == 1);
   void *blocked = spawn_fiber(selects_a_ready_arm, channel); // queued first: nothing ready
   void *late = spawn_fiber(sends_once, channel);              // queued second
   assert(fiber_await(blocked) == 41 && "a select that would block runs the next queued fiber");

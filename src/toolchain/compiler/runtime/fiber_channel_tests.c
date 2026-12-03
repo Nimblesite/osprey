@@ -450,3 +450,5 @@ void test_channel_select(void) {
   check_select_timeouts();
   printf("  ok  channel select\n");
 }
+
+#include "fiber_channel_spec_tests.h"

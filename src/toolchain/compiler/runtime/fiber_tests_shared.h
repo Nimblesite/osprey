@@ -37,7 +37,14 @@ static inline void *spawn_fiber(int64_t (*fn)(void *), void *env) {
 // fiber_handle_tests.c
 void run_fiber_handle_tests(void);
 
+// Cross-TU forwarders for the allocation injector (fiber_handle_tests.c, the
+// one TU of this suite that includes test_alloc.h): arm it and read its count.
+long test_alloc_live(void);
+void test_alloc_fail_after(long successes);
+void test_alloc_fail_off(void);
+
 // fiber_channel_tests.c
+void test_channel_spec_permutations(void); // fiber_channel_spec_tests.h
 void test_channel_fifo_and_wraparound(void);
 void test_channel_capacity_is_the_buffered_count(void);
 void test_channel_capacity_rejections(void);

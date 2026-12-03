@@ -111,6 +111,12 @@ void test_managed_result_is_a_runtime_root(void) {
   value = NULL;
   void *fiber = fiber_spawn_env_owned(returns_managed, &env, 1);
   assert(fiber != NULL);
+  // The body reads the env on its own thread: clear it only once the result
+  // is in the fiber, so the result really is the block's one owner.
+  for (int i = 0; i < COLLECT_POLLS && fiber_done(fiber) != 1; i++) {
+    usleep(COLLECT_POLL_US);
+  }
+  assert(fiber_done(fiber) == 1);
   env.value = NULL; // the fiber's result is now the block's only owner
   collect_once();
   int64_t first = fiber_await(fiber);
@@ -400,6 +406,7 @@ int main(void) {
   test_fibers_blocked_for_ever_are_found();
   test_managed_result_is_a_runtime_root();
   test_channel_select();
+  test_channel_spec_permutations();
   run_all_fiber_tests();
   return 0;
 }
