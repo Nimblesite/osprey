@@ -130,6 +130,7 @@ PROF_T = -O2 -g -fno-omit-frame-pointer -D_FORTIFY_SOURCE=2 -fstack-protector-st
 # C_PROFILE_<name> optionally replaces the default $(T) flag core.
 C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_tests memory_gc_tests \
   host_import_gc_tests host_import_arc_tests \
+  list_take_arc_tests list_take_gc_tests \
   memory_pool_tests memory_golden_tests gpu_runtime_tests gpu_shader_tests gpu_float_tests gpu_opencl_tests gpu_selection_tests gpu_no_device_tests \
   list_tests map_tests string_runtime_tests float_spelling_portable_tests json_runtime_tests \
   effects_runtime_tests builtins_runtime_tests test_system_runtime \
@@ -155,6 +156,15 @@ C_SRC_host_import_arc_tests = $(filter-out runtime/memory_gc.c,$(C_SRC_host_impo
 C_FLAGS_host_import_gc_tests = -DOSP_NATIVE_TEST
 C_FLAGS_host_import_arc_tests = -DHOST_IMPORT_ARC -DOSP_NATIVE_TEST
 C_LIBS_memory_gc_tests = -pthread
+# [GC-ARC-PERCEUS] The consuming list inserts (osprey_list_*_take) under each
+# counting backend. ARC builds list_runtime.c behind osp_arc_shim.h (the
+# C_SUITE_SHIM line below), as the arc archive builds it, so every header and
+# chunk carries the header its assertions read; the GC suite takes the gc shim
+# through C_SUITE_GC like every shared container suite.
+C_SRC_list_take_arc_tests = runtime/list_take_arc_tests.c runtime/list_runtime.c runtime/memory_arc.c
+C_LIBS_list_take_arc_tests = -pthread
+C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c $(C_TEST_MEMORY_SRC)
+C_LIBS_list_take_gc_tests = -pthread
 C_SRC_memory_pool_tests = runtime/memory_pool_tests.c
 # Every tensor-reader suite shares the numeric binary16 conversion.
 TENSOR_READER_SRC = runtime/tensor_file.c runtime/float_spelling.c
@@ -255,7 +265,7 @@ C_SUITE_FLAGS = $(or $(C_PROFILE_$(1)),$(T)) $(C_FLAGS_$(1)) $(4)
 C_SUITE_OBJECT = $(3)-$(basename $(notdir $(2))).o
 C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_bulk_tests.c
 C_SUITE_SHIM = $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
-  $(if $(and $(filter memory_ownership_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
+  $(if $(and $(filter memory_ownership_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
 C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 
@@ -273,7 +283,7 @@ _test_gc_stack_root:
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
 C_TEST_TARGETS = $(addprefix _test_c_suite_,$(C_TEST_SUITES))
-C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests
+C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests
 C_ASAN_BUILD_TARGETS = $(addprefix _build_c_asan_,$(C_ASAN_SUITES))
 C_ASAN_TEST_TARGETS = $(addprefix _test_c_asan_,$(C_ASAN_SUITES))
 .PHONY: _build_c_runtime_tests $(C_BUILD_TARGETS) $(C_TEST_TARGETS) $(C_ASAN_BUILD_TARGETS) $(C_ASAN_TEST_TARGETS)
@@ -295,6 +305,7 @@ _test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
 C_ASAN_OPTIONS = intercept_strstr=0:detect_stack_use_after_return=0
 $(C_ASAN_BUILD_TARGETS): T := $(filter-out -D_FORTIFY_SOURCE=2,$(T))
 _build_c_asan_memory_ownership_tests: T += -DOSP_TEST_POISONED_FREES
+_build_c_asan_list_take_arc_tests: T += -DOSP_TEST_POISONED_FREES
 $(C_ASAN_BUILD_TARGETS): _build_c_asan_%: $(GPU_DEVICE_NATIVE)
 	@mkdir -p "$(C_COV_DIR)/$*/asan"
 	@cd "$(C_COV_DIR)/$*/asan" && $(call C_SUITE_BUILD,$*,../../../../,$*,-fsanitize=address -fno-omit-frame-pointer -g) && rm -f -- *.o
