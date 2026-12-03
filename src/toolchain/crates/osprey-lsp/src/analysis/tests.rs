@@ -178,7 +178,7 @@ fn a_partially_resolved_return_type_reports_its_proven_part_never_unit() {
     // [`fill_inferred`] refuses a type holding a variable — correctly, `t6`
     // is a private name — but the fallback then claimed `-> Unit`, and the
     // checker refutes that itself: annotating `-> Unit` fails with
-    // "cannot unify Unit with Result<t5, t6>". A tool must not assert what
+    // "do not match Unit with Result<t5, t6>". A tool must not assert what
     // the compiler rejects. `Result<int, _>` says exactly what is proven.
     let src = "fn onlySuccess(s) = Success { value: length(s) }\n";
     let json = symbols_json(&crate::test_support::parsed(src));

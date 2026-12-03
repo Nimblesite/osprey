@@ -1,8 +1,43 @@
 # Plan 0055 — Compile targets and code generation
 
-Contract: [WASM-TARGET-CAPABILITIES], [IOS-TARGET-CAPABILITIES], [IOS-HOST-ABI], [SYMEX-CORPUS], [spec 0034 GPU computation](../specs/runtime/0034-GPUComputation.md), [spec 0037 arithmetic effects](../specs/language/0037-ArithmeticEffects.md), [performance gate](../specs/ecosystem/PerformanceGate.md), [GC heap layout](../specs/compiler/0018-MemoryManagement.md#tracing-heap-layout-mem-backends-gc-heap), [embedded targets](../specs/compiler/EmbeddedTargets.md) and the [graphics contract](../../src/osprey/examples/graphics/README.md).
+Contract: the [target model](../specs/compiler/Targets.md) ([TARGET]), [WASM-TARGET-CAPABILITIES], [IOS-TARGET-CAPABILITIES], [IOS-HOST-ABI], [SYMEX-CORPUS], [spec 0034 GPU computation](../specs/runtime/0034-GPUComputation.md), [spec 0037 arithmetic effects](../specs/language/0037-ArithmeticEffects.md), [performance gate](../specs/ecosystem/PerformanceGate.md), [GC heap layout](../specs/compiler/0018-MemoryManagement.md#tracing-heap-layout-mem-backends-gc-heap), [embedded targets](../specs/compiler/EmbeddedTargets.md) and the [graphics contract](../../src/osprey/examples/graphics/README.md).
 
 Goal: every program in `src/osprey/tests/` and `src/osprey/examples/` runs on every target, the generated code meets the performance gate, and the GPU, embedded, JavaScript and .NET targets land behind one typed program. The three `src/osprey/tests/*_UNPORTABLE.txt` manifests are the corpus acceptance: a row leaves only when the program works on that target, and `src/toolchain/crates/run_test_corpus.sh` fails on any other change to them.
+
+## Target model and emitters [TARGET-PLAN]
+
+Contract: [Targets](../specs/compiler/Targets.md). This restructure comes first: every later target in this plan lands on it. Each step is test-first and changes no output byte ([TARGET-VERIFY]).
+
+- [ ] Declare `Target` in typeDiagram and generate its code. Replace the three `Target` enums (`ios.rs`, `android.rs`, `desktop.rs`), `parse_target` and the usage text in `osprey-cli/src/invocation.rs` and `host_archive_target` with the one table [TARGET-MODEL-TABLE]. Check: usage, parse errors and every diagnostic that names a target are produced from the table; deslop reports no duplicate; the CLI tests are unchanged and green.
+- [ ] Capabilities as data: `osprey-cli/src/target_capabilities.rs` reads the target's row and no longer matches on a name [TARGET-CAPS]. Check: the three `*_UNPORTABLE.txt` manifests and their diagnostics are unchanged.
+- [ ] Split the backend: typed program → lowered program, declared in typeDiagram, with structured control flow, closure conversion, ADT layout, the effect operation table, fiber and channel operations, resumable regions, memory operations, per-function calling convention and every runtime import made explicit [TARGET-LOWERED]. Check: LLVM output stays byte-identical across the corpus.
+- [ ] Move the LLVM emitter behind the emitter contract: lowered program in, output units and the origin map out [TARGET-EMIT]. Check: debug information, coverage and profiles read the map and their tests are unchanged.
+- [ ] Units and boundaries: every function and every hookable expression is emitted as a unit, and the LLVM emitter publishes its boundary representation [TARGET-EMIT-REGION], [TARGET-EMIT-BOUNDARY]. Check: a test replaces one unit's output with an equal hand-written unit through the internal seam and the program's bytes of output are unchanged. This is the allowance output hooks need; no hook syntax is built here.
+- [ ] `[target.<name>]` profiles in `osprey.toml` [TARGET-PROFILE]. Check: a profile that sets an unknown key, an unknown base or `unsafe` is a manifest error naming it.
+- [ ] Closed-front test: a script fails when a change that adds a target touches the parser, checker, expander or lowering crates [TARGET-ADD-CLOSED].
+- [ ] Proofs, with Osprey's proof kernel: the lowering's origin map composes with expansion origins; every unit has one entry and one exit; the width rules of [WASM-TARGET-WIDTH] hold in the lowered program.
+
+## Direct wasm target [WASM-TARGET-DIRECT]
+
+Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct); the reasoning is in the [backend toolkit research](../research/backend-toolkits/README.md). The LLVM `wasm32` target stays as it is.
+
+- [ ] Failing CLI test first: `--target=wasm32-direct` builds and runs the hello fixture with no clang, `wasm-ld` or WASI sysroot on the machine.
+- [ ] Decide by spike how the program joins the runtime without `wasm-ld`: imports resolved at instantiation, or a merge step. Record the measurement here.
+- [ ] The wasm emitter, written against [TARGET-EMIT] with `wasm-encoder`. Check: the corpus matches the native goldens under ARC and ownership; the CI `wasm` job runs it; the differential test against `wasm32` passes.
+- [ ] `wasm-opt` by default, found at build time [WASM-TARGET-DIRECT-OPT]. Check: a test with it present and a test with it absent, the second asserting the exact warning and a valid module.
+- [ ] The built-in engine for `--run`. Decide the engine by measured binary size and start-up time. Check: `osprey file.osp` runs on a machine with no clang.
+- [ ] The release build compiles the runtime to WebAssembly and ships it and `wasm-opt` with the compiler; nothing compiled is committed ([REPO-NO-ARTIFACTS]).
+- [ ] Browser build of the compiler. Check: the playground compiles and runs in the page; then delete the hosted compiler (`src/toolchain/webcompiler/`), its deploy workflow and its spend.
+
+## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
+
+**Status: not started, and not the current focus.** The contract is [TARGET-UNSAFE] and [TARGET-HOOK]. The unit, boundary and origin steps above are the only work done for hooks now.
+
+- [ ] Fix the spelling of a hook site and of `unsafe` in each flavor, with the other shapes of [plan 0062](0062-metaprogramming.md#surface-syntax) [TARGET-HOOK-SITE].
+- [ ] `--unsafe`, the safe-build warning and the unsafe-build notice [TARGET-UNSAFE]. Check: `--unsafe --sandbox` is refused; no environment variable, manifest key or profile turns the mode on.
+- [ ] Apply hooks in the LLVM emitter, then in the wasm emitter, with the emitter's verifier run on each [TARGET-HOOK-CHECK].
+- [ ] Evidence, cache keys and proof coverage report every applied hook; a hooked function is never reported as verified [TARGET-HOOK-RECORD].
+- [ ] The differential test and the attack suite of [TARGET-VERIFY].
 
 ## Corpus: `osprey hunt` cannot explore (`HUNT_UNPORTABLE.txt`) [SYMEX-CORPUS]
 
@@ -40,7 +75,7 @@ Not accepted yet: feasibility work only. Both need a new emitter and a non-C run
 - [ ] Decide: .NET emits an IL assembly, C# source, or C# first and IL later.
 - [ ] Decide: JavaScript `int` is `BigInt` or `number`.
 - [ ] Decide: whether `resume` and blocking fibers are out of the MVP.
-- [ ] Split the backend: typed program → target-neutral lowered IR → LLVM, JavaScript and IL emitters, making explicit closure conversion, control flow, ADT layout, the effect operation table, fiber and channel operations, resumable regions, per-function calling convention and each target's runtime imports. Check: LLVM output stays byte-identical or golden-equivalent.
+- [ ] Each is a new emitter on the [target model](#target-model-and-emitters-target-plan); the backend split is tracked there, not here.
 - [ ] JavaScript MVP: ES modules and a runtime for values, ADTs, closures, `Result`, lists, maps and effect context. Check: the portable corpus matches its goldens.
 - [ ] .NET MVP: the same surface with `Task`-backed fibers and channels. Check: the portable corpus matches its goldens.
 - [ ] Shared resumable lowering: mark the functions that cross suspension points (`perform`, `resume`, `yield`, `await`, `send`, `recv`, `select`) and lower them to compiler-emitted state machines or CPS; mapping `resume` onto promises, `Task` or plain calls is the one too-lossy approach. Check: control-operation programs give the native answers on both targets, and `many` continuations run as the ordinary heap closures the compiler already writes ([EFFECTS-INV-MULTISHOT-PORTABLE], [plan 0016](0016-algebraic-effects-and-handlers.md)).

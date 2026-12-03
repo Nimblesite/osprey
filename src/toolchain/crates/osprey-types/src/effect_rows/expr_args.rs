@@ -454,7 +454,7 @@ fn type_applied_named_forwarding_keeps_the_alarm_latent() {
     ));
     crate::effect_rows_tests::assert_rejected_with(
         &format!("{prefix}let answer=packet.callback()\n"),
-        &["Nothing handles the effect operations", "Alarm.ring"],
+        &["Nothing handles `", "Alarm.ring"],
     );
 }
 

@@ -49,6 +49,9 @@ pub struct Gate {
     /// The text of every `theorem` in the Lean modules it proves, and of
     /// every declaration those theorems reach.
     pub theorems: String,
+    /// Where its run writes the Lean `ir_lean` translated, relative to the
+    /// repository root: `<out>/emitted/<Namespace>.lean`.
+    pub emitted: String,
 }
 
 impl Gate {
@@ -73,10 +76,12 @@ pub fn load(repo: &Path) -> Result<Vec<Gate>, String> {
         let script = read(&repo.join(GATE_DIR).join(format!("{name}.sh")))?;
         if let Some(target) = target(&script).map_err(|e| format!("{name}.sh: {e}"))? {
             let theorems = theorem_text(repo, &script).map_err(|e| format!("{name}.sh: {e}"))?;
+            let emitted = emitted_path(&script).map_err(|e| format!("{name}.sh: {e}"))?;
             gates.push(Gate {
                 name,
                 target,
                 theorems,
+                emitted,
             });
         }
     }
@@ -120,6 +125,32 @@ fn target(script: &str) -> Result<Option<Target>, String> {
         memory,
         prefixes,
     }))
+}
+
+/// Where the script's own run writes its translated Lean module: the
+/// `translate` call into `$out/emitted`, under the `ir_lean` namespace.
+fn emitted_path(script: &str) -> Result<String, String> {
+    let out = assignment(script, "out").ok_or("no out=\"$root/...\" directory")?;
+    if !script
+        .lines()
+        .any(|l| l.trim() == "translate \"$out/emitted.ll\" \"$out/emitted\"")
+    {
+        return Err("its run does not translate into $out/emitted".to_owned());
+    }
+    let namespace = ir_lean_namespace(script).ok_or("ir_lean without a namespace")?;
+    Ok(format!("{out}/emitted/{namespace}.lean"))
+}
+
+fn ir_lean_namespace(script: &str) -> Option<String> {
+    let line = script
+        .lines()
+        .find(|l| l.contains("\"$out/ir_lean\" \"$dir/emitted.mlir\""))?;
+    let word = line
+        .split("\"$dir/emitted.mlir\"")
+        .nth(1)?
+        .split_whitespace()
+        .next()?;
+    Some(word.to_owned())
 }
 
 /// The arguments after the namespace of the script's `ir_lean` translation.

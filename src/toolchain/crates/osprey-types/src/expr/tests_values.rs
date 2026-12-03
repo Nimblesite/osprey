@@ -82,13 +82,15 @@ fn pipe_and_update_ast_nodes() {
     assert!(
         errs.iter().all(
             |e| e.message.contains("argument(s), but the function takes")
-                || e.message.contains("`int` is not a record, so it has no field `x`")
+                || e.message
+                    .contains("`int` is not a record, so it has no field `x`")
         ),
         "unexpected errors: {errs:?}"
     );
     assert!(
-        errs.iter()
-            .any(|e| e.message.contains("`int` is not a record, so it has no field")),
+        errs.iter().any(|e| e
+            .message
+            .contains("`int` is not a record, so it has no field")),
         "an update on an int must be rejected: {errs:?}"
     );
 }
@@ -399,7 +401,10 @@ fn calling_a_non_identifier_and_a_non_function() {
           let r = (fn(x) => x + 1)(41)\n\
         }\n");
     // Calling a non-function value is an error (`apply_fn` non-function arm).
-    bad_with("let x = 5\nlet r = x(1)\n", "is not a function, so it cannot be called");
+    bad_with(
+        "let x = 5\nlet r = x(1)\n",
+        "is not a function, so it cannot be called",
+    );
 }
 
 #[test]

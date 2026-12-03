@@ -243,7 +243,7 @@ fn static_effect_safety_negative_cases_are_rejected_in_both_flavors() {
         ("static_effect_generic_mismatch.ospo", "Stash<int>.put"),
         (
             "static_effect_recursive_handler.ospo",
-            "Nothing handles the effect operations Loop.again at program entry",
+            "Nothing handles `Loop.again` at program entry",
         ),
     ];
 

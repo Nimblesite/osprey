@@ -116,7 +116,7 @@ A region states its arithmetic policy once, in a handler, instead of at every op
 An unhandled arithmetic operation is a compile error naming the effect and operation, not a runtime surprise:
 
 ```text
-main.osp:3:0: Nothing handles the effect operations Arith.overflow at program entry. Wrap the code that performs them in a matching `handle`.
+main.osp:3:0: Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.
 ```
 
 

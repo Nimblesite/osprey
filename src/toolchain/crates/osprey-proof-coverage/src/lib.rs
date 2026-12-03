@@ -10,6 +10,7 @@
 
 pub mod c_source;
 pub mod cli;
+pub mod crosscheck;
 pub mod gates;
 pub mod ir;
 pub mod report;

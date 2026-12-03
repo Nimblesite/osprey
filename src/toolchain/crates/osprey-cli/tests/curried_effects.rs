@@ -55,7 +55,7 @@ fn assert_shadowed_alarm_refused(index: usize, shape: ShadowType) {
                 &source,
                 memory,
             ),
-            "Nothing handles the effect operations Alarm.ring at program entry. Wrap the code that performs them in a matching `handle`.",
+            "Nothing handles `Alarm.ring` at program entry. Put the code that performs it inside a handler for `Alarm` with an arm for `ring`.",
         );
     }
 }

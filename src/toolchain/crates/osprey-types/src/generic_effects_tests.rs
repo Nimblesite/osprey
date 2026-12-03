@@ -109,7 +109,7 @@ fn main() -> Unit = {
         doubled()
     }
     print("${held}")
-}"#, "Nothing handles the effect operations Stash<int>.take at program entry");
+}"#, "Nothing handles `Stash<int>.take` at program entry");
 
     /// The instantiation may also be left to inference at both sites.
     an_inferred_instantiation_is_accepted: accepts(Default, stash_program("9"));
@@ -169,7 +169,7 @@ fn main() -> Unit = {
         store()
     }
     print("${done}")
-}"#, "Nothing handles the effect operations Stash<string>.put at program entry");
+}"#, "Nothing handles `Stash<string>.put` at program entry");
 
     /// Two handlers at two instantiations coexist in ONE program: "Each handler
     /// site instantiates a generic effect independently", and each infers its own.

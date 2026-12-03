@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn text_without_the_prefix_is_returned_borrowed() {
         assert!(matches!(
-            demangle_message("Nothing handles the effect operations Alarm.ring at program entry"),
+            demangle_message("Nothing handles `Alarm.ring` at program entry"),
             Cow::Borrowed(_)
         ));
     }

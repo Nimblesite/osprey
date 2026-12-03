@@ -271,7 +271,10 @@ fn result_is_not_a_boolean_condition_and_bool_matches_stay_exhaustive() {
         .iter()
         .any(|e| e.message.contains("Result") && e.message.contains("bool")));
 
-    bad_with("let x = match true { true => 1 }\n", "This match on `bool` must cover both");
+    bad_with(
+        "let x = match true { true => 1 }\n",
+        "This match on `bool` must cover both",
+    );
 }
 
 #[test]

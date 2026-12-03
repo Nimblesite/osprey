@@ -75,8 +75,8 @@ fn a_handler_discharges_a_generic_record_instance_only_at_its_own_instantiation(
     };
     assert_eq!(
         only.message,
-        "Nothing handles the effect operations Stash<{ value: int }>.put at program entry. \
-         Wrap the code that performs them in a matching `handle`.",
+        "Nothing handles `Stash<{ value: int }>.put` at program entry. \
+         Put the code that performs it inside a handler for `Stash<{ value: int }>` with an arm for `put`.",
         "the diagnostic must name the operation at its instantiation \
          structurally, not collapse it to `Box`"
     );

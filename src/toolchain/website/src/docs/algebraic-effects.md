@@ -280,7 +280,7 @@ test "a healthy disk writes manifest then lock" (\() => expect (memory false upg
 Remove `disk(...)` around a call that performs `Files`, and the compiler stops before anything runs:
 
 ```text
-Nothing handles the effect operations Files.read at program entry. Wrap the code that performs them in a matching `handle`.
+Nothing handles `Files.read` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `read`.
 ```
 
 This is checked through helpers, lambdas and fibers, so production code can't accidentally run without its real implementation, and a test can't accidentally touch the real one.

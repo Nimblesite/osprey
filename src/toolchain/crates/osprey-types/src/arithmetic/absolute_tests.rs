@@ -57,7 +57,7 @@ fn absolute_float_values_are_total_and_integer_values_still_require_policy() {
         assert!(
             errors.iter().any(|error| error
                 .message
-                .contains("Nothing handles the effect operations Arith.overflow at program entry")),
+                .contains("Nothing handles `Arith.overflow` at program entry")),
             "{errors:?}"
         );
     }

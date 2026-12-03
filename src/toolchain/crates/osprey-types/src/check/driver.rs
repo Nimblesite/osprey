@@ -467,7 +467,7 @@ mod tests {
         assert!(
             errors.iter().any(|error| error
                 .message
-                .contains("Nothing handles the effect operations")),
+                .contains("Nothing handles `")),
             "{errors:?}"
         );
     }

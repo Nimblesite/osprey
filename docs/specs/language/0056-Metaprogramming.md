@@ -140,7 +140,7 @@ An expression marked `static` is evaluated at level 1 and replaced by its value.
 A template is a level-1 function that takes types and compile-time values and returns code. Calling it with level-1 arguments specialises it.
 
 - A parameter marked `static` must be known at compile time. Branching on it is ordinary `match`; there is no separate conditional-compilation form.
-- `[META-TEMPLATE-GONE]` Nothing of level 1 remains in the generated program: no closure, tag or dictionary introduced only to pass a compile-time argument [Kovács 2022]. A test compares the emitted IR of a specialised template with the hand-written equivalent.
+- `[META-TEMPLATE-GONE]` Nothing of level 1 remains in the generated program: no closure, tag or dictionary introduced only to pass a compile-time argument [Kovács 2022]. A test compares the lowered program ([TARGET-LOWERED](../compiler/Targets.md#lowered-program-target-lowered)) of a specialised template with the hand-written equivalent, so the comparison holds for every emitter.
 - Specialisations are shared: the same template with equal arguments expands once per program.
 - Generic functions keep their meaning. Templates do not replace Hindley-Milner generics; they cover what generics cannot express, such as a function generated per field of a record.
 
@@ -176,6 +176,14 @@ A provider turns an external description into declarations: a [typeDiagram](http
 
 A new mechanism is a package that defines expanders, plus at most a new compile-time effect. It must not require a kernel rule to be relaxed. A proposal that needs one, such as rewriting code outside an invocation, is a change to this specification and states which principle it gives up and why.
 
+## Targets `[META-TARGET]`
+
+Metaprogramming is above every target ([Targets](../compiler/Targets.md)).
+
+- `[META-TARGET-BEFORE]` Expansion finishes before lowering. An emitter never sees an invocation, a level-1 value or a macro, so every mechanism works on every target with no work per target.
+- `[META-TARGET-REFLECT]` The target description is a `Reflect` answer: its name, platform, emitter, pointer width and capabilities. A template branches on it with ordinary `match`; there is no conditional-compilation form. The question is recorded, so the answer is part of the cache key. Code that does not ask is the same for every target and is expanded once.
+- `[META-TARGET-HOOK]` An [output hook](../compiler/Targets.md#output-hooks-target-hook) is a mechanism under [META-OPEN] that relaxes kernel rules, and says which. For the one unit it replaces, it gives up [META-KERNEL-RECHECK] and [META-KERNEL-HYGIENE]: emitter output is not Osprey and cannot be checked as Osprey. It keeps static parse, additivity, origin, purity, explicit failure and termination. Because it gives up recheck, it exists only in unsafe mode ([TARGET-UNSAFE](../compiler/Targets.md#unsafe-mode-target-unsafe)), and compile-time evaluation runs the Osprey body, never the hook, so [META-EVAL-AGREE] is unaffected.
+
 ## Order of expansion `[META-ORDER]`
 
 Some macros need only syntax; some need types. Both are allowed, and the cost of the second is bounded.
@@ -196,6 +204,7 @@ These contracts already move work to compile time or generate code. Each keeps i
 | [Language flavors](0023-LanguageFlavors.md) | Lower each syntax to one canonical AST | Macros operate on that AST; flavors stay fixed grammars ([META-KERNEL-PARSE]). |
 | [Type disciplines](0050-TypeDisciplines.md) | Check a module with another type system and erase it | A discipline transforms a whole module by its checker; a macro answers one invocation. They share the worker process, limits and cache of the [expansion engine](../compiler/ExpansionEngine.md#shared-infrastructure-expand-shared). |
 | [Math to code](../tooling/MathToCode.md) | Generates Osprey from Lean formulas | A provider once [META-PROVIDER] exists; its proof contract is unchanged. |
+| [Targets](../compiler/Targets.md) | Describe each target and its emitter | Expansion ends before lowering; level-1 code reads the target through `Reflect`; output hooks are the unsafe exception ([META-TARGET]). |
 | [Documentation examples](0026-DocumentationComments.md) | Compile and run examples in comments | Examples may use macros; documentation lists generated members ([LSP-MACRO-DOCS](../tooling/MacroTooling.md#documentation-lsp-macro-docs)). |
 
 ## Packages and security `[META-SECURITY]`

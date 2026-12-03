@@ -63,7 +63,7 @@ The shared protocol is required whichever is chosen, so an expander written for 
 | Evaluator | Osprey level-1 code, run by the compile-time evaluator | Macros written in Osprey, compile-time evaluation, templates |
 | Worker | A persistent external process speaking the protocol | Engines in other languages; providers such as dmx |
 
-- `[EXPAND-EVALUATOR]` There is one evaluator contract: run level-1 Osprey with a step limit, a memory limit and only compile-time effect handlers, and agree with run-time semantics ([META-EVAL-AGREE](../language/0056-Metaprogramming.md#compile-time-evaluation-meta-eval)). Two implementations can meet it: an interpreter over the typed canonical AST, and the existing wasm32 backend with an embedded WebAssembly runtime. The plan builds one first and adds the second only if a measured budget requires it; if both exist, a differential test holds them equal.
+- `[EXPAND-EVALUATOR]` There is one evaluator contract: run level-1 Osprey with a step limit, a memory limit and only compile-time effect handlers, and agree with run-time semantics ([META-EVAL-AGREE](../language/0056-Metaprogramming.md#compile-time-evaluation-meta-eval)). Two implementations can meet it: an interpreter over the typed canonical AST, and WebAssembly run by an engine built into the compiler. The WebAssembly route uses the direct emitter ([WASM-TARGET-DIRECT](0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)), so compile-time evaluation never needs clang or a linker. The plan builds one first and adds the second only if a measured budget requires it; if both exist, a differential test holds them equal.
 - A worker is started once per build or editor session and reused. Starting a process per invocation is prohibited.
 - A tier is not visible to the program. Moving an expander between tiers changes speed, never output.
 
@@ -117,7 +117,7 @@ Template engines and workers in other languages produce text. Text is admitted a
 
 An expansion is a memoised query [Mokhov et al. 2018].
 
-- Its key is: the expander's identity and content hash, the engine and protocol versions, the invocation's syntax, every reflective answer it received, and the content hash of every input it read.
+- Its key is: the expander's identity and content hash, the engine and protocol versions, the invocation's syntax, every reflective answer it received (the target description included, when asked: [META-TARGET-REFLECT](../language/0056-Metaprogramming.md#targets-meta-target)), and the content hash of every input it read.
 - An expansion is reused while its key is unchanged. A changed source file whose invocations have unchanged keys re-expands nothing.
 - **Early cutoff:** an expansion that is recomputed and comes out equal does not invalidate what depends on it.
 - The cache is shared by `osprey build`, `osprey check`, the test runner and the language server. An answer computed by one is valid for the others.

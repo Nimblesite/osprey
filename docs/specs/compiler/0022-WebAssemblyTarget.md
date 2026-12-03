@@ -67,6 +67,19 @@ The driver:
 linker, and runtime commands. Direct linking does not require clang's wasm
 compiler-rt archive.
 
+## Direct emitter [WASM-TARGET-DIRECT]
+
+Status: specified, not built ([plan 0055](../../plans/0055-targets.md#direct-wasm-target-wasm-target-direct)).
+
+`--target=wasm32-direct` is a second WebAssembly target beside `wasm32`. It does not replace it. Both are rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) with the same platform and a different emitter.
+
+- **Same contract.** The entry point, width rules, browser host ABI, capability checks, effect support, memory backends and goldens of this document apply unchanged. The two targets share `WASM_UNPORTABLE.txt`.
+- **No LLVM.** The compiler writes the module's bytes itself from the lowered program ([TARGET-EMIT](Targets.md#emitter-contract-target-emit)). No clang, `wasm-ld` or WASI sysroot is needed on the user's machine.
+- **Runtime.** The runtime is the same C sources, compiled to WebAssembly when Osprey is released and shipped with the compiler. Nothing compiled is committed ([REPO-NO-ARTIFACTS]).
+- **`[WASM-TARGET-DIRECT-OPT]` Optimiser.** `wasm-opt` runs on the module by default. It is not required: when it is not found the module is still written, with this warning on every build: `warning: 'wasm-opt' was not found, so this WebAssembly is NOT optimised. Install Binaryen to optimise it.`
+- **Run.** `--run` executes the module in an engine built into `osprey`, with no external runner.
+- **Verification.** The corpus runs under `wasm32-direct` against the native goldens in the CI `wasm` job, and a differential test holds `wasm32` and `wasm32-direct` to the same bytes of output for every program both accept.
+
 ## Portable Runtime Archive [WASM-TARGET-RUNTIME]
 
 `make _runtime_wasm` builds `libosprey_runtime_wasm_arc.a` and `libosprey_runtime_wasm_ownership.a` in `src/toolchain/compiler/bin/`. Both use the portable runtime units and ownership shims. Static archive members are linked on

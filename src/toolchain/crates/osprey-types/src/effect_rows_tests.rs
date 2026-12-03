@@ -331,7 +331,7 @@ fn callable_handler_does_not_discharge_a_closure_invoked_after_it_returns() {
          let h = handler Read { read => 41 }\n\
          let escaped = h(|| => || => perform Read.read())\n\
          let answer = escaped()\n",
-        &["at program entry. Wrap the code", "Read.read"],
+        &["at program entry. Put the code that performs", "Read.read"],
     );
 }
 
@@ -453,7 +453,7 @@ fn a_recursive_curried_function_still_carries_its_effect_to_the_call_site() {
            false => countDown(wrapSub(n, 1))(wrapAdd(acc, perform Alarm.ring()))\n\
          }\n\
          let total = countDown(3)(0)\n",
-        &["at program entry. Wrap the code", "Alarm.ring"],
+        &["at program entry. Put the code that performs", "Alarm.ring"],
     );
 }
 

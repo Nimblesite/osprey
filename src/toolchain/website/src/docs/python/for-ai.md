@@ -460,7 +460,7 @@ Supported `for` loops, comprehensions, unions and renamed pattern bindings are d
 | --- | --- | --- |
 | `redundant type annotation on ...` | an annotation inference already derives | delete the annotation |
 | `unhandled effect operations at program entry: Arith.overflow` | integer arithmetic with no `Arith` handler | wrap the work in `with wrapping:` or another policy |
-| ``Nothing handles the effect operations E.op at program entry. Wrap the code that performs them in a matching `handle`. `` | an operation performed with no handler installed | install a handler for `E` around the call |
+| ``Nothing handles `E.op` at program entry. Put the code that performs it inside a handler for `E` with an arm for `op`. `` | an operation performed with no handler installed | install a handler for `E` around the call |
 | `unhandled effect operations at program entry: Arith.divideByZero` or `Arith.remainderByZero` | `/`, `//` or `%` with a run-time divisor and no matching arm | add the named arm (see the `total` policy) |
 | ``Python `…` has no supported Osprey lowering`` | a Python construct outside the supported surface | use the replacement in the table above |
 | `state mutation is only allowed inside an effect handler arm` | assignment outside a permitted handler arm | bind a new name or use a fold |

@@ -14,7 +14,7 @@ use osprey_ast::{Expr, FieldAssignment, Program, Stmt};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 /// Fragments every "this escaped to the entry point" diagnostic carries.
-const UNHANDLED_RING: &[&str] = &["at program entry. Wrap the code", "Alarm.ring"];
+const UNHANDLED_RING: &[&str] = &["at program entry. Put the code that performs", "Alarm.ring"];
 
 /// The `Alarm` effect every fixture declares — see the module docs for why.
 const ALARM: &str = "effect Alarm { ring: fn() -> int }\n";
@@ -185,7 +185,7 @@ fn an_element_mapped_into_one_callback_and_invoked_in_another_fails_closed() {
          fn ring() = perform Alarm.ring()\n\
          let armed = map(range(0, 3), |n| => ring)\n\
          let done = forEach(armed, |armedRing| => armedRing())\n",
-        &["Nothing handles the effect operations Alarm.ring at program entry"],
+        &["Nothing handles `Alarm.ring` at program entry"],
     );
 }
 

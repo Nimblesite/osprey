@@ -1,3 +1,3 @@
 9:4: The types `int` and `string` do not match. Change one side so both have the same type.
 8:3: function `bad` performs effects outside its declared row: Stash<string>.put
-13:3: Nothing handles the effect operations Stash<string>.put at program entry. Wrap the code that performs them in a matching `handle`.
+13:3: Nothing handles `Stash<string>.put` at program entry. Put the code that performs it inside a handler for `Stash<string>` with an arm for `put`.

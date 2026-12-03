@@ -284,7 +284,7 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
         ),
     ] {
         let source = scalar_kernel_program(flavor, sources, call);
-        rejects_with(flavor, &source, "at program entry. Wrap the code");
+        rejects_with(flavor, &source, "at program entry. Put the code that performs");
         rejects_with(flavor, &source, operation);
     }
 }
@@ -308,7 +308,7 @@ fn every_gpu_combinator_propagates_arithmetic_and_outer_recovery_requirements() 
             rejects_with(
                 flavor,
                 unhandled,
-                "Nothing handles the effect operations Arith.overflow at program entry",
+                "Nothing handles `Arith.overflow` at program entry",
             );
             accepts(flavor, arithmetic_program(flavor, combinator, "wrapped"));
             rejects_with(

@@ -15,6 +15,8 @@ pub struct Total {
     /// One subtotal per kind present: Rust source, C source and, the figure
     /// that matters most, emitted IR.
     pub kinds: Vec<KindTotal>,
+    /// Every proved emitted-IR function, as `<unit> :: <symbol>`, sorted.
+    pub ir_proved: Vec<String>,
     /// Code lines in every function body of every unit.
     pub total_lines: u64,
     /// Code lines in verified function bodies.
@@ -112,9 +114,22 @@ pub fn total(reports: &[Report]) -> Total {
         .into_iter()
         .filter_map(|kind| kind_total(&units, kind))
         .collect();
+    let mut ir_proved: Vec<String> = reports
+        .iter()
+        .filter(|r| r.kind == Kind::Ir)
+        .flat_map(|r| {
+            r.functions
+                .iter()
+                .filter(|f| f.verified())
+                .map(move |f| format!("{} :: {}", r.unit, f.name))
+        })
+        .collect();
+    ir_proved.sort();
+    ir_proved.dedup();
     Total {
         units,
         kinds,
+        ir_proved,
         total_lines,
         verified_lines,
         basis_points: basis_points(verified_lines, total_lines),

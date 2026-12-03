@@ -76,7 +76,10 @@ fn select_types_each_operation_and_joins_its_arms() {
     );
     for (arm, message) in [
         ("y = recv(a) => length(y)", "`length` supports only"),
-        ("send(a, \"text\") => 1", "The types `int` and `string` do not match"),
+        (
+            "send(a, \"text\") => 1",
+            "The types `int` and `string` do not match",
+        ),
         ("recv(a) => \"text\"", "do not match"),
     ] {
         bad_with(

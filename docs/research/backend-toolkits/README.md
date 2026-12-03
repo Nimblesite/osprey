@@ -217,6 +217,8 @@ Checked on 2026-12-04 against the linked pages.
 
 ## Decisions for the plan [BACKEND-TOOLKIT-NEXT]
 
+These decisions are now specified in [Targets](../../specs/compiler/Targets.md) and [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct), and tracked in [plan 0055](../../plans/0055-targets.md#target-model-and-emitters-target-plan).
+
 - **Two wasm targets, side by side ([BACKEND-TOOLKIT-NEXT-TWO-WASM]).** The existing wasm32 target keeps compiling through LLVM, clang and `wasm-ld`, unchanged. The direct emitter is an added target that produces wasm without LLVM. Neither replaces the other, and both must print the same bytes as the native goldens.
 - **The small native backend is deferred ([BACKEND-TOOLKIT-NEXT-NATIVE-LATER]).** No QBE or Cranelift IR backend is planned now. Wasmtime already turns the emitted wasm into machine code. The question reopens only if a measured need appears.
 - **`wasm-opt` is the default optimiser ([BACKEND-TOOLKIT-NEXT-OPT-DEFAULT]).** The direct wasm target runs `wasm-opt` on its output by default. Installing it is not required: when `wasm-opt` is not found, the compiler still writes the module and prints a prominent warning every time, never a silent fallback. Proposed wording, in the [diagnostic format](../../../AGENTS.md): `warning: 'wasm-opt' was not found, so this WebAssembly is NOT optimised. Install Binaryen to optimise it.`

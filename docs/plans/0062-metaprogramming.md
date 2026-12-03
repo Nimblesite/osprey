@@ -15,13 +15,14 @@ Every step meets one of the [META-PRINCIPLES](../specs/language/0056-Metaprogram
 Each is settled by a short, measured spike before the stage that depends on it, and recorded here with its evidence.
 
 - [ ] Engine arrangement ([EXPAND-CHOICE](../specs/compiler/ExpansionEngine.md#one-engine-or-two-expand-choice)): shared protocol only, a shared core crate, or Osprey as a host of a generalised dmx. Spike: run one dmx Mustache macro against an Osprey record through the protocol and list which dmx modules were reused unchanged; decide by [EXPAND-CHOICE-RULE].
-- [ ] Evaluator ([EXPAND-EVALUATOR](../specs/compiler/ExpansionEngine.md#expander-tiers-expand-tiers)): an interpreter over the typed canonical AST, or wasm32 with an embedded runtime. Spike: evaluate the same twenty corpus functions both ways and compare start-up, per-call time, added dependencies and exactness of the step limit. Build one.
+- [ ] Evaluator ([EXPAND-EVALUATOR](../specs/compiler/ExpansionEngine.md#expander-tiers-expand-tiers)): an interpreter over the typed canonical AST, or WebAssembly from the direct emitter run by the engine built into the compiler ([WASM-TARGET-DIRECT](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)), never a route that needs clang at compile time. Spike: evaluate the same twenty corpus functions both ways and compare start-up, per-call time, added dependencies and exactness of the step limit. Build one.
 - [ ] Staging escape check ([META-STAGE-EXTRUSION](../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): how much is rejected statically and how much is detected during expansion. Spike: the escape examples of [Kiselyov 2014] written in Osprey.
 - [ ] Typed versus untyped analysis ([META-STAGE-ANALYSE](../specs/language/0056-Metaprogramming.md#typed-staging-meta-stage)): whether typed matching on `Code<T>` ships in the first staging stage or after it.
 
 ## Surface syntax
 
 - [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
+- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [plan 0055](0055-targets.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../specs/language/0056-Metaprogramming.md#targets-meta-target).
 - [ ] One definition of "known at compile time" cited by both [META-STAGE-LEVEL] and `[STAGE]`, replacing any second wording.
 
 ## Stage A — Kernel and compile-time evaluation
@@ -35,8 +36,9 @@ Each is settled by a short, measured spike before the stage that depends on it, 
 ## Stage B — Typed staging and templates
 
 - [ ] `Code<T>`, quote, splice and the level rule, with effect rows on code [META-STAGE].
-- [ ] Templates with `static` parameters and shared specialisations [META-TEMPLATE]. Check: an IR comparison against the hand-written equivalent for [META-TEMPLATE-GONE], and one existing duplicated family in `src/osprey/packages/` replaced by a template with identical output.
+- [ ] Templates with `static` parameters and shared specialisations [META-TEMPLATE]. Check: a comparison of the lowered program against the hand-written equivalent for [META-TEMPLATE-GONE], and one existing duplicated family in `src/osprey/packages/` replaced by a template with identical output.
 - [ ] `Reflect` for records, unions, effects and argument types, as recorded questions [META-REFLECT], [META-ORDER-TYPED], [META-ORDER-CYCLE].
+- [ ] `Reflect` for the target description [META-TARGET-REFLECT]. Check: one template that branches on the emitter gives the right code on `native`, `wasm32` and `wasm32-direct`; a template that does not ask is expanded once for all three.
 
 ## Stage C — Syntax and declaration macros
 

@@ -46,18 +46,12 @@ pub(super) fn entry_errors(
 ) -> Vec<TypeError> {
     let mut errors = Vec::new();
     if !entry.required.is_empty() {
-        let operations = entry
+        let operations: Vec<String> = entry
             .required
             .iter()
             .map(|requirement| super::reports::operation_name(instances, requirement))
-            .collect::<Vec<_>>()
-            .join(", ");
-        errors.push(
-            TypeError::new(format!(
-                "Nothing handles the effect operations {operations} at {context}. Wrap the code that performs them in a matching `handle`."
-            ))
-            .with_pos(locate(UNHANDLED)),
-        );
+            .collect();
+        errors.push(TypeError::new(unhandled(&operations, context)).with_pos(locate(UNHANDLED)));
     }
     if !entry.parameter_uses.is_empty() {
         errors.push(
@@ -106,4 +100,43 @@ pub(super) fn validate_statement_handlers(
             _ => {}
         }
     }
+}
+
+/// What is unhandled where, then exactly which handlers and arms fix it.
+fn unhandled(operations: &[String], context: &str) -> String {
+    let named = operations
+        .iter()
+        .map(|operation| format!("`{operation}`"))
+        .collect::<Vec<_>>();
+    let mut message = format!(
+        "Nothing handles {} at {context}. Put the code that performs {} inside {}.",
+        named.join(", "),
+        if operations.len() == 1 { "it" } else { "them" },
+        handlers(operations).join(" and ")
+    );
+    if operations
+        .iter()
+        .any(|operation| operation.starts_with("Arith."))
+    {
+        message.push_str(" Each `Arith` arm returns the number to use when the arithmetic fails.");
+    }
+    message
+}
+
+/// One handler per effect, naming the arm each of its operations needs.
+fn handlers(operations: &[String]) -> Vec<String> {
+    let mut arms: std::collections::BTreeMap<&str, Vec<String>> = std::collections::BTreeMap::new();
+    for operation in operations {
+        let (effect, arm) = operation.rsplit_once('.').unwrap_or((operation, operation));
+        arms.entry(effect).or_default().push(format!("`{arm}`"));
+    }
+    arms.into_iter()
+        .map(|(effect, arms)| {
+            let noun = if arms.len() == 1 { "an arm" } else { "arms" };
+            format!(
+                "a handler for `{effect}` with {noun} for {}",
+                arms.join(" and ")
+            )
+        })
+        .collect()
 }

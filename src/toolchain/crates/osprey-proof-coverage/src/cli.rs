@@ -105,24 +105,45 @@ enum Gate {
     None,
     /// The whole total is at least this many basis points.
     Min(u64),
-    /// Each scope (`all`, or a kind: `rust`, `c`, `ir`) is exactly the floor
-    /// recorded for it in this JSON file: never below it, and never above it
-    /// either, so every gain is written down and becomes the floor.
-    Ratchet(String, Vec<(String, u64)>),
+    /// The floor file's scopes and proved functions, held exactly.
+    Ratchet(Floor),
+}
+
+/// [PROOF-COVERAGE-RATCHET] A floor file: each scope (`all`, or a kind: `rust`,
+/// `c`, `ir`) is held to exactly its recorded figure, never below it and never
+/// above it, so every gain is written down and becomes the floor; and
+/// `ir_proved` lists every proved emitted-IR function, so no single proof can
+/// be lost even where the percentage would hide it. EMITTED IR is the main
+/// goal: a floor without `ir` and `ir_proved` is refused.
+struct Floor {
+    file: String,
+    scopes: Vec<(String, u64)>,
+    ir_proved: Vec<String>,
 }
 
 /// The scopes a floor file may name.
 const SCOPES: [&str; 4] = ["all", "rust", "c", "ir"];
+/// The key of the proved emitted-IR functions.
+const IR_PROVED: &str = "ir_proved";
 
 fn ratchet(path: &str) -> Result<Gate, String> {
     let bad = |e: String| format!("{path}: {e}");
     let floors: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&read(Path::new(path))?).map_err(|e| bad(e.to_string()))?;
     let mut scopes = Vec::new();
+    let mut ir_proved = None;
     for (scope, value) in floors {
+        if scope == IR_PROVED {
+            ir_proved = Some(proved_list(&value).ok_or_else(|| {
+                bad(format!(
+                    "{IR_PROVED} is not a sorted list of distinct `<unit> :: <symbol>` strings"
+                ))
+            })?);
+            continue;
+        }
         if !SCOPES.contains(&scope.as_str()) {
             return Err(bad(format!(
-                "unknown scope {scope}; floors name {}",
+                "unknown scope {scope}; floors name {} and {IR_PROVED}",
                 SCOPES.join(", ")
             )));
         }
@@ -131,11 +152,30 @@ fn ratchet(path: &str) -> Result<Gate, String> {
             .ok_or_else(|| bad(format!("{scope} is not a number")))?;
         scopes.push((scope, parse_percent(&number.to_string()).map_err(bad)?));
     }
-    if scopes.is_empty() {
-        Err(bad("names no floor".to_owned()))
-    } else {
-        Ok(Gate::Ratchet(path.to_owned(), scopes))
+    let ir_proved = ir_proved
+        .ok_or_else(|| bad(format!("names no {IR_PROVED}: emitted IR is the main goal")))?;
+    if !scopes.iter().any(|(scope, _)| scope == "ir") {
+        return Err(bad(
+            "names no ir floor: emitted IR is the main goal".to_owned()
+        ));
     }
+    Ok(Gate::Ratchet(Floor {
+        file: path.to_owned(),
+        scopes,
+        ir_proved,
+    }))
+}
+
+/// A JSON list of distinct strings in sorted order, so the floor file has one
+/// spelling and a diff shows exactly which proof came or went.
+fn proved_list(value: &serde_json::Value) -> Option<Vec<String>> {
+    let list: Vec<String> = value
+        .as_array()?
+        .iter()
+        .map(|v| v.as_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let ordered = list.windows(2).all(|pair| matches!(pair, [a, b] if a < b));
+    (ordered && list.iter().all(|p| p.contains(" :: "))).then_some(list)
 }
 
 /// Every way the totals fail `gate`.
@@ -145,17 +185,34 @@ fn verdicts(gate: &Gate, total: &sum::Total) -> Result<Vec<String>, String> {
         Gate::Min(floor) => Ok(below("all", total.basis_points, *floor)
             .into_iter()
             .collect()),
-        Gate::Ratchet(file, floors) => {
+        Gate::Ratchet(floor) => {
             let mut failures = Vec::new();
-            for (scope, floor) in floors {
+            for (scope, at) in &floor.scopes {
                 let points = total
                     .scope_points(scope)
-                    .ok_or_else(|| format!("{file}: no {scope} units were measured"))?;
-                failures.extend(below(scope, points, *floor));
-                if points > *floor {
+                    .ok_or_else(|| format!("{}: no {scope} units were measured", floor.file))?;
+                failures.extend(below(scope, points, *at));
+                if points > *at {
                     let now = percent(points);
-                    failures.push(format!("proof coverage ({scope}) rose to {now}% above the floor of {}%: lock it in by setting \"{scope}\" to {now} in {file}", percent(*floor)));
+                    failures.push(format!("proof coverage ({scope}) rose to {now}% above the floor of {}%: lock it in by setting \"{scope}\" to {now} in {}", percent(*at), floor.file));
                 }
+            }
+            for lost in floor
+                .ir_proved
+                .iter()
+                .filter(|p| !total.ir_proved.contains(p))
+            {
+                failures.push(format!("EMITTED IR PROOF LOST: {lost} is no longer proved; restore its proof, never drop it from {IR_PROVED}"));
+            }
+            for gained in total
+                .ir_proved
+                .iter()
+                .filter(|p| !floor.ir_proved.contains(p))
+            {
+                failures.push(format!(
+                    "new emitted IR proof {gained}: lock it in by adding it to {IR_PROVED} in {}",
+                    floor.file
+                ));
             }
             Ok(failures)
         }
@@ -212,7 +269,8 @@ fn json(report: &Report) -> Result<String, String> {
 
 /// Writes one report per workspace crate, the C runtime and each gate program,
 /// replacing the reports of an earlier run so a unit that no longer exists is
-/// never summed.
+/// never summed, then fails unless the proved functions agree exactly with
+/// what each gate's own run proved ([PROOF-COVERAGE-CROSSCHECK]).
 fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> {
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for stale in fs::read_dir(out)
@@ -225,21 +283,25 @@ fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> 
         }
     }
     let gates = gates::load(repo)?;
-    let mut written = Vec::new();
+    let mut reports = Vec::new();
     for dir in workspace_crates(repo)? {
-        written.push(write(out, &units::rust_crate(repo, &dir)?)?);
+        reports.push(units::rust_crate(repo, &dir)?);
     }
-    written.push(write(
-        out,
-        &units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?,
-    )?);
+    reports.push(units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?);
     for pair in units::gate_programs(&gates) {
         let rows = ir_lean_rows(repo, tools, &pair, &out.join("ir"))?;
-        written.push(write(
-            out,
-            &units::ir_module(&rows, &pair.program, &pair.memory, &gates)?,
+        reports.push(units::ir_module(
+            &rows,
+            &pair.program,
+            &pair.memory,
+            &gates,
         )?);
     }
+    let written = reports
+        .iter()
+        .map(|r| write(out, r))
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::crosscheck::check(repo, &gates, &reports)?;
     Ok(written.join("\n") + "\n")
 }
 

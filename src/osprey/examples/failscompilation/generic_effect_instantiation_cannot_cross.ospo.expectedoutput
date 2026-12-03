@@ -1,1 +1,1 @@
-14:3: Nothing handles the effect operations Signal<Count>.read at program entry. Wrap the code that performs them in a matching `handle`.
+14:3: Nothing handles `Signal<Count>.read` at program entry. Put the code that performs it inside a handler for `Signal<Count>` with an arm for `read`.

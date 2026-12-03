@@ -384,7 +384,10 @@ fn an_import_nothing_resolves_through_is_reported_and_a_used_one_is_not() -> Res
         .collect();
     assert_eq!(
         rules,
-        [("unused-import", "The import `billing::Idle` is never used. Remove it.")]
+        [(
+            "unused-import",
+            "The import `billing::Idle` is never used. Remove it."
+        )]
     );
     Ok(())
 }
