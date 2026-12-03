@@ -48,6 +48,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
     have rest := freeEach_preserves (freeVal n) ih
     cases v with
     | int _ => unfold freeVal; exact Preserves.pure _
+    | pair _ _ => unfold freeVal; exact Preserves.fault _
     | ptr b off =>
       unfold freeVal
       split
@@ -65,6 +66,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
 theorem retainVal_preserves (v : Val) : Preserves (retainVal v) := by
   cases v with
   | int _ => exact Preserves.pure _
+  | pair _ _ => exact Preserves.fault _
   | ptr b off =>
     simp only [retainVal]
     split
@@ -83,6 +85,7 @@ theorem releaseVal_preserves (fuel : Nat) : ∀ v, Preserves (releaseVal fuel v)
     have rest := freeEach_preserves (releaseVal n) ih
     cases v with
     | int _ => unfold releaseVal; exact Preserves.pure _
+    | pair _ _ => unfold releaseVal; exact Preserves.fault _
     | ptr b off =>
       unfold releaseVal
       split

@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: proof math mathlib-manifest mathlib-ledger
+.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
 ##       math source is accepted by the pinned Lean, and Lean computes the same bits
@@ -37,6 +37,11 @@ mathlib-ledger: build
 	cd src/toolchain/benchmarks/proof/mathlib && PATH="$$HOME/.elan/bin:$$PATH" lake exe incremental Mathlib $(CURDIR)/target/proof/mathlib/incremental 0 $(or $(MODULES),1)
 	$(BIN) src/osprey/examples/proof/ledger --compile --no-warnings -o target/proof/ledger
 	target/proof/ledger target/proof/mathlib/incremental $(or $(MODULES),1) 655176
+
+## ir-lean: End-to-end LLVM IR -> MLIR -> Lean -> Osprey proof kernel verification
+##          (ownership, Perceus ARC runtime, ARC codegen, checked arithmetic, fiber lifetime).
+ir-lean: build
+	$(MAKE) _test_ir_lean_proofs
 
 ## proof: Proof CI locally (plan 0041). Fresh Lean exports must be byte-identical
 ##        (Lean 4.25.0); recorder (18) and corpus/staging (41) regressions pass;

@@ -85,6 +85,29 @@ def zero(scope: Types.Scope, op: Ir.Operation):
         return Error(message="a zero of an aggregate type")
 
 
+def addressof(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.mlir.addressof`: a non-null foreign rodata address (never freed)."""
+    return andThen(result(scope, op), lambda d: Success(value=f".const {d} 1"))
+
+
+def overflow_op(scope: Types.Scope, op: Ir.Operation, kind: str):
+    """`llvm.intr.s{add,sub,mul}.with.overflow`: signed arithmetic with overflow flag."""
+    return two(scope, op, lambda d: f".ovf {d} .{kind}")
+
+
+def extractvalue(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.extractvalue`: read one field from an aggregate pair."""
+    match Ir.dense_attr(op.properties, "position"):
+        case Success(value=pos):
+            match listGet(pos, 0):
+                case Success(value=i):
+                    return andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: Success(value=f".extract {d} {a} {i}")))
+                case Error():
+                    return Error(message="an extractvalue with empty position")
+        case Error():
+            return Error(message="an extractvalue without position")
+
+
 def alloca(scope: Types.Scope, op: Ir.Operation):
     """`llvm.alloca` of one element of `elem_type`."""
     count = andThen(nth(op.operands, 0), lambda name: mapGet(scope.consts, name))
@@ -209,12 +232,12 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr"], [alloca, store, load, gep], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
     """One non-terminator operation as a Lean `Instr`."""
-    return routed(scope, op, ["llvm.mlir.constant", "llvm.mlir.zero", "llvm.call", "llvm.icmp", "llvm.select", "llvm.atomicrmw"], [constant, zero, call, icmp, select, atomicrmw], memory)
+    return routed(scope, op, ["llvm.mlir.constant", "llvm.mlir.zero", "llvm.mlir.addressof", "llvm.call", "llvm.icmp", "llvm.select", "llvm.atomicrmw"], [constant, zero, addressof, call, icmp, select, atomicrmw], memory)
 
 
 def is_term(op):

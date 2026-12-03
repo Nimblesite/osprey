@@ -1,0 +1,15 @@
+// [IR-LEAN-SAFETY] Checked arithmetic fixture verified via ir_lean and Osprey's proof kernel.
+fn safeAdd(a: int, b: int) -> Result<int, string> = checkedAdd(a, b)
+fn safeSub(a: int, b: int) -> Result<int, string> = checkedSub(a, b)
+fn safeMul(a: int, b: int) -> Result<int, string> = checkedMul(a, b)
+
+fn main() -> int = match safeAdd(1, 2) {
+  Success { value } => match safeSub(value, 1) {
+    Success { value: v2 } => match safeMul(v2, 3) {
+      Success { value: v3 } => v3
+      Error { message: _ } => 0
+    }
+    Error { message: _ } => 0
+  }
+  Error { message: _ } => 0
+}

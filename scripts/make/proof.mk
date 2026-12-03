@@ -200,14 +200,29 @@ _test_disciplines:
 PROOF_BATCH_TARGETS := _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm
 PROOF_CORPUS_TARGETS := _test_proof_openai _test_proof_lean_core _test_proof_unicode
 
-_test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof $(PROOF_CORPUS_TARGETS)
+_test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof _test_compiler_proofs $(PROOF_CORPUS_TARGETS)
 	OSPREY_BIN="$(abspath $(BIN))" zsh src/toolchain/benchmarks/proof/run.sh
 
 # Verify single ownership and lender liveness along accepted ledger paths.
-.PHONY: _test_ownership_proof
+.PHONY: _test_ownership_proof _test_compiler_proofs _test_ir_lean_proofs
 _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-ledger.sh
 	bash scripts/proof/ownership-lowering.sh "$(abspath $(BIN))"
+
+# [MEM-OWNERSHIP-STATIC-BORROWS] [GC-ARC-PERCEUS] [EFFECT-ROWS]
+# Verify compiler ARC borrow/phi-join analysis and effect-row discharge in Lean.
+_test_compiler_proofs: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/compiler-passes.sh
+
+# [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
+# verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
+# arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
+_test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
 	@$(MKDIR) target/proof/openai

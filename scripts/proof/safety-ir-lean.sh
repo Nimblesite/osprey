@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Prove Osprey's emitted checked-arithmetic
+# LLVM IR (`safeAdd`, `safeSub`, `safeMul`) via ir_lean and Osprey's proof kernel:
+#   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
+# Every theorem is replayed across gc, arc and wasm32, and three LLVM IR mutants
+# (inverted overflow branch, wrong sub intrinsic, wrong mul intrinsic) must each
+# be rejected by Lean's kernel.
+#   safety-ir-lean.sh <osprey>
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out="$root/target/proof/safety-ir-lean"
+tools="$root/src/toolchain/benchmarks/proof/tools"
+program="$root/src/osprey/examples/proof/safety/checked_arith.osp"
+source "$root/scripts/proof/replay.sh"
+mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
+mkdir -p "$out/emitted" "$out/mutations"
+"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
+cd "$tools"
+lake build LlvmSubset lean4export
+exporter=$(lake env which lean4export)
+lean_path=$(lake env printenv LEAN_PATH)
+
+translate() {
+  local ir=$1 dir=$2
+  mkdir -p "$dir"
+  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul > "$dir/EmittedSafetyMod.lean"
+  if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
+    grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
+    return 1
+  fi
+  lake env lean -DwarningAsError=true --root="$dir" -o "$dir/EmittedSafetyMod.olean" "$dir/EmittedSafetyMod.lean"
+}
+
+prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedSafetyChecks.olean" EmittedSafetyChecks.lean; }
+
+translate "$out/emitted.ll" "$out/emitted"
+grep -m1 'Translated 3 of ' "$out/emitted/EmittedSafetyMod.lean"
+prove_module "$out/emitted"
+
+export_and_replay() {
+  local name=$1 axioms=$2
+  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedSafetyChecks -- "EmittedSafetyChecks.$name" > "$out/emitted/$name.ndjson"
+  replay "$name.ndjson" "EmittedSafetyChecks.$name" "$axioms" "$out/emitted"
+}
+
+for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
+            safeSub_in_range safeSub_overflow \
+            safeMul_in_range safeMul_overflow; do
+  export_and_replay "$name" "propext"
+done
+for name in safeAdd_ledger safeSub_ledger safeMul_ledger; do
+  export_and_replay "$name" "propext, Quot.sound"
+done
+
+reject() {
+  local fault=$1 edit=$2 dir="$out/mutations/$1"
+  shift 2
+  sed -E "$edit" "$out/emitted.ll" > "$dir.ll"
+  if cmp -s "$out/emitted.ll" "$dir.ll"; then
+    echo "the $fault mutation changed nothing" >&2
+    return 1
+  fi
+  translate "$dir.ll" "$dir"
+  if prove_module "$dir" > "$dir/proof.log" 2>&1; then
+    echo "accepted $fault" >&2
+    return 1
+  fi
+  local theorem
+  for theorem in "$@"; do
+    kernel_rejected_at EmittedSafetyChecks.lean "$theorem" "$dir/proof.log" || return 1
+    echo "REJECT $fault at $theorem"
+  done
+}
+
+# 1. Invert overflow branch (treats overflow as Success and valid sums as Error).
+reject invert-overflow 's/br i1 %r1, label %L0, label %L1/br i1 %r1, label %L1, label %L0/' safeAdd_in_range safeAdd_overflow_pos
+# 2. Wrong sub intrinsic (uses sadd instead of ssub).
+reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeSub_in_range
+# 3. Wrong mul intrinsic (uses sadd instead of smul).
+reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow

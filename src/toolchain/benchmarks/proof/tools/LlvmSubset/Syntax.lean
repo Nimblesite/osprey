@@ -20,6 +20,7 @@ inductive Ty where
 inductive Val where
   | int (v : Int)
   | ptr (block : Nat) (off : Nat)
+  | pair (value : Int) (overflow : Bool)
   deriving DecidableEq, Repr
 
 inductive CastOp where
@@ -28,6 +29,11 @@ inductive CastOp where
 
 inductive BinOp where
   | add | sub | mul | and | or | xor | shl
+  deriving Repr
+
+/-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
+inductive OvfOp where
+  | sadd | ssub | smul
   deriving Repr
 
 /-- What an `atomicrmw` does to the word: the dialect's `bin_op` 0, 1 and 2. -/
@@ -76,6 +82,8 @@ inductive Instr where
   | gep (dst : Nat) (ty : Ty) (base : Nat) (indices : List Index)
   | cast (dst : Nat) (op : CastOp) (source : Ty) (value : Nat) (target : Ty)
   | bin (dst : Nat) (op : BinOp) (ty : Ty) (left right : Nat)
+  | ovf (dst : Nat) (op : OvfOp) (ty : Ty) (left right : Nat)
+  | extract (dst : Nat) (agg : Nat) (index : Nat)
   | icmp (dst : Nat) (pred : Pred) (ty : Ty) (left right : Nat)
   | select (dst : Nat) (condition whenTrue whenFalse : Nat)
   /-- `atomicrmw`: one indivisible read-modify-write of the word at `pointer`

@@ -85,7 +85,7 @@ def evalIndices (env : Env) : List Index → Except Fault (List Val)
     .ok (v :: more)
 
 def loadAt (ty : Ty) : Val → M Val
-  | .int _ => fault .badPointer
+  | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     if off + ty.size ≤ blk.size then
@@ -97,7 +97,7 @@ def loadAt (ty : Ty) : Val → M Val
     else fault .outOfBounds
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
-  | .int _ => fault .badPointer
+  | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     if off + ty.size ≤ blk.size then
@@ -122,6 +122,7 @@ def gep (ty : Ty) (base : Val) : List Val → Except Fault Val
     match gepOffset ty rest, base with
     | some offset, .ptr b off => .ok (.ptr b (off + first.toNat * ty.size + offset))
     | some offset, .int n => .ok (.int (n + (first.toNat * ty.size + offset : Nat)))
+    | some _, .pair _ _ => .error .unsupported
     | none, _ => .error .unsupported
   | _ => .error .unsupported
 
@@ -144,6 +145,28 @@ def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
       | .shl => if b < 0 then .error .unsupported else .ok (a * (2 ^ b.toNat : Nat))
     .ok (.int (wrap bits exact))
   | _, _ => .error .unsupported
+
+/-- Signed arithmetic with overflow check: returns `(wrapped, overflowed)`.
+    Uses `intLe`/`intLt` + `Nat.pow` so in-range and boundary checks stay fast
+    in Osprey's proof kernel. -/
+def evalOvf (op : OvfOp) (bits : Nat) : Val → Val → Except Fault Val
+  | .int a, .int b =>
+    let exact : Int := match op with
+      | .sadd => a + b
+      | .ssub => a - b
+      | .smul => a * b
+    let half : Nat := 2 ^ (bits - 1)
+    let inRange : Bool := intLe (Int.negOfNat half) exact && intLt exact (Int.ofNat half)
+    .ok (.pair (if inRange then exact else wrap bits exact) (!inRange))
+  | _, _ => .error .unsupported
+
+def extractVal (index : Nat) : Val → Except Fault Val
+  | .pair v ovf =>
+    match index with
+    | 0 => .ok (.int v)
+    | 1 => .ok (.int (if ovf then 1 else 0))
+    | _ => .error .unsupported
+  | _ => .error .unsupported
 
 def compare (pred : Pred) (bits : Nat) (left right : Val) : Except Fault Val :=
   let bit (holds : Bool) : Except Fault Val := .ok (.int (if holds then 1 else 0))
@@ -201,6 +224,7 @@ def freeEach (free : Val → M Unit) : List Val → M Unit
 def freeVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
+  | _ + 1, .pair _ _ => fault .badPointer
   | fuel + 1, .ptr b off =>
     if off ≠ 0 then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -214,6 +238,7 @@ def freeVal : Nat → Val → M Unit
     Null or non-pointer values (foreign/rodata) are safe no-ops. -/
 def retainVal : Val → M Unit
   | .int _ => pure ()
+  | .pair _ _ => fault .badPointer
   | .ptr b off =>
     if off ≠ 0 then fault .freeInside else do
       let blk ← liveBlk .useAfterFree b
@@ -225,6 +250,7 @@ def retainVal : Val → M Unit
 def releaseVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
+  | _ + 1, .pair _ _ => fault .badPointer
   | fuel + 1, .ptr b off =>
     if off ≠ 0 then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -303,7 +329,7 @@ def rmwAt (op : RmwOp) (ty : Ty) (p operand : Val) : M Val := do
 /-- A call through a function pointer: the function whose number it holds. -/
 def callAt (callFn : CallFn) (values : List Val) : Val → M Val
   | .int index => if index < 0 then fault .badPointer else callFn index.toNat values
-  | .ptr _ _ => fault .badPointer
+  | .ptr _ _ | .pair _ _ => fault .badPointer
 
 /-- `env` with `dst` bound to the value `found`, when there is one. -/
 def bound (env : Env) (dst : Nat) : Except Fault Val → Except Fault Env
@@ -333,6 +359,8 @@ def execPure (env : Env) : Instr → Except Fault Env
   | .gep dst ty base indices => bound env dst (offsetOf env ty base indices)
   | .cast dst op source value target => bound env dst (cast op source target <$> evalOp env value)
   | .bin dst op ty left right => bound env dst (ofTwo env left right (binary op ty.bits))
+  | .ovf dst op ty left right => bound env dst (ofTwo env left right (evalOvf op ty.bits))
+  | .extract dst agg index => bound env dst (evalOp env agg >>= extractVal index)
   | .icmp dst pred ty left right => bound env dst (ofTwo env left right (compare pred ty.bits))
   | .select dst condition whenTrue whenFalse => bound env dst (selected env condition whenTrue whenFalse)
   | _ => .error .unsupported
@@ -382,7 +410,7 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
 /-- Whether `instr` can change the state. One that cannot hands on the state
     it was given, which is already data ([IR-LEAN-FORCE]). -/
 def Instr.changesState : Instr → Bool
-  | .const .. | .gep .. | .cast .. | .bin .. | .icmp .. | .select .. => false
+  | .const .. | .gep .. | .cast .. | .bin .. | .ovf .. | .extract .. | .icmp .. | .select .. => false
   | _ => true
 
 /-- An instruction that cannot change the state is exactly one that only
