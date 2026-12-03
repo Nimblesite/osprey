@@ -214,7 +214,10 @@ module Export
         "param" => paramLevel (reading, json, index)
         other => refusal (other, false)
 
-    levelSucc (reading, json, index) = Terms::upon (ExportJson::intIn (json, "succ"), \ref => Terms::upon (ExportJson::levelOf (reading.tables, ref), \level => Success(value = setLevel (reading, index, Succ level))))
+    (** Read an integer reference through one of the export tables. *)
+    referenced (reading, json, key, lookup, next) = Terms::upon (ExportJson::intIn (json, key), \ref => Terms::upon (lookup (reading.tables, ref), next))
+
+    levelSucc (reading, json, index) = referenced (reading, json, "succ", \(tables, ref) => ExportJson::levelOf (tables, ref), \level => Success(value = setLevel (reading, index, Succ level)))
 
     (** `max` and `imax` carry their two sides as one two-element array. *)
     paired (reading, json, index, key, imax) = Terms::upon (ExportJson::arrayIn (json, key), \sides => pairSides (reading, sides, index, key, imax))
@@ -236,7 +239,7 @@ module Export
         false => Max first second
 
     (** A parameter level names its parameter through the name table. *)
-    paramLevel (reading, json, index) = Terms::upon (ExportJson::intIn (json, "param"), \ref => Terms::upon (ExportJson::nameOf (reading.tables, ref), \name => Success(value = setLevel (reading, index, Param name))))
+    paramLevel (reading, json, index) = referenced (reading, json, "param", \(tables, ref) => ExportJson::nameOf (tables, ref), \name => Success(value = setLevel (reading, index, Param name)))
 
     (** Read a supported expression; unknown kinds are refused. *)
     exprLine (reading, json) = freshLine (reading, json, "ie", reading.tables.exprs, 0, "expr", exprForm)
@@ -265,7 +268,7 @@ module Export
         use term <- exprIn (reading, proj, "struct")
         Success(value = setExpr (reading, index, Proj name field term))
 
-    sorted (reading, json, index) = Terms::upon (ExportJson::intIn (json, "sort"), \ref => Terms::upon (ExportJson::levelOf (reading.tables, ref), \level => Success(value = setExpr (reading, index, Sort level))))
+    sorted (reading, json, index) = referenced (reading, json, "sort", \(tables, ref) => ExportJson::levelOf (tables, ref), \level => Success(value = setExpr (reading, index, Sort level)))
 
     varred (reading, json, index) = Terms::upon (ExportJson::intIn (json, "bvar"), \depth => Success(value = setExpr (reading, index, BVar depth)))
 
