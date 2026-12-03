@@ -118,6 +118,30 @@ theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) :
 theorem lengthOf_preserves (source : Nat) : Preserves (lengthOf source) := by
   unfold lengthOf; preserve
 
+theorem inBoundsOf_preserves (source : Nat) (idx : Int) : Preserves (inBoundsOf source idx) := by
+  unfold inBoundsOf
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | raw => exact Preserves.fault _
+  | list _ _ _ =>
+    apply Preserves.bind (touch_preserves _ _ _)
+    intro _
+    exact Preserves.pure _
+
+theorem getAt_preserves (source : Nat) (idx : Int) : Preserves (getAt source idx) := by
+  unfold getAt
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | raw => exact Preserves.fault _
+  | list _ _ _ =>
+    apply Preserves.bind (touch_preserves _ _ _)
+    intro _
+    split
+    · split <;> exact Preserves.pure _
+    · exact Preserves.pure _
+
 theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
     Preserves (callExt fuel name args) := by
   have free := freeVal_preserves fuel
@@ -126,6 +150,8 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have made := allocated_preserves
   have appended := appendTo_preserves
   have counted := lengthOf_preserves
+  have bounded := inBoundsOf_preserves
+  have indexed := getAt_preserves
   unfold callExt; preserve
 
 theorem rmwAt_preserves (op : RmwOp) (ty : Ty) (p operand : Val) :

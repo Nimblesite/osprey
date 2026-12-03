@@ -37,7 +37,7 @@ grep -m1 'Translated' "$out/emitted/Emitted.lean"
 prove_module "$out/emitted" EmittedOwnership
 # Osprey's kernel replays each theorem; the axioms are pinned.
 export_and_replay() {
-  local module=$1 theorem=$2 name=${2##*.} axioms=${3:-propext}
+  local module=$1 theorem=$2 name=${2##*.} axioms=${3:-none}
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" "$module" -- "$theorem" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "$theorem" "$axioms" "$out/emitted"
 }

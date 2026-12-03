@@ -28,7 +28,7 @@ inductive CastOp where
   deriving Repr
 
 inductive BinOp where
-  | add | sub | mul | and | or | xor | shl
+  | add | sub | mul | and | or | xor | shl | smax
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
@@ -57,6 +57,8 @@ inductive Ext where
   | osp_release_unique
   | osprey_list_append_of
   | osprey_list_length
+  | osprey_list_in_bounds
+  | osprey_list_get
   deriving DecidableEq, Repr
 
 inductive Callee where
@@ -97,6 +99,8 @@ inductive Term where
   | br (target : Nat) (args : List Nat)
   | condBr (condition : Nat) (whenTrue : Nat) (trueArgs : List Nat)
       (whenFalse : Nat) (falseArgs : List Nat)
+  | switch (value : Nat) (defaultTarget : Nat) (defaultArgs : List Nat)
+      (cases : List (Int × Nat × List Nat))
   | unreachable
   deriving Repr
 

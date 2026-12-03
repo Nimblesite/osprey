@@ -49,7 +49,7 @@ export_and_replay() {
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
 }
-for name in hold release_last release_more release_null release_last_is_step; do export_and_replay "$name" "propext"; done
+for name in hold release_last release_more release_null release_last_is_step; do export_and_replay "$name" "none"; done
 for name in hold_is_step release_more_is_step; do export_and_replay "$name" "propext, Quot.sound"; done
 # Each mutant is valid LLVM IR in the supported subset. It must reach its
 # theorem and be refused there by Lean's kernel.

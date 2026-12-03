@@ -88,7 +88,7 @@ static bool own_share_handle(OspArcHdr *h) {
       OSP_MEM_EXTERN_SUBTYPE(h->meta) < OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_FIBER_HANDLE)) {
     return false;
   }
-  h->rc = h->rc == OSP_OWN_OWNED ? OSP_OWN_HELD + 1 : h->rc + 1;
+  h->rc = h->rc == OSP_OWN_OWNED ? OSP_OWN_HELD + 1 : (h->rc == INT32_MAX ? -1 : h->rc + 1);
   return true;
 }
 

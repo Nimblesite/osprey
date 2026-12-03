@@ -220,8 +220,10 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 _test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:

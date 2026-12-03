@@ -15,7 +15,7 @@ from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_length"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together."""
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
@@ -232,7 +232,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
@@ -242,7 +242,7 @@ def instr(scope, op) -> Result[str, str]:
 
 def is_term(op):
     """Whether `op` ends a block."""
-    return op.name == "llvm.return" or op.name == "llvm.br" or op.name == "llvm.cond_br" or op.name == "llvm.unreachable"
+    return op.name == "llvm.return" or op.name == "llvm.br" or op.name == "llvm.cond_br" or op.name == "llvm.switch" or op.name == "llvm.unreachable"
 
 
 def segment(names, start, count):
@@ -260,6 +260,28 @@ def cond_br(scope, op):
             return Error(message="a cond_br without operandSegmentSizes")
 
 
+def switch_cases(scope, op, values, segs, i, offset, acc):
+    """Build `(caseVal, targetBlock, args)` entries for `llvm.switch`."""
+    match listGet(values, i):
+        case Success(value=k):
+            count = unwrap_or(listGet(segs, i), 0)
+            return andThen(andThen(nth(op.successors, wrapAdd(i, 1)), lambda name: Types.block(scope, name)), lambda blk: andThen(Types.regs(scope, segment(op.operands, offset, count)), lambda args: switch_cases(scope, op, values, segs, wrapAdd(i, 1), wrapAdd(offset, count), listAppend(acc, f"({lean_int(k)}, {blk}, {args})"))))
+        case Error():
+            return Success(value="[" + join(acc, ", ") + "]")
+
+
+def switch_term(scope, op):
+    """`llvm.switch`: selector, default target + args, and case table."""
+    match Ir.dense_attr(op.properties, "case_values"):
+        case Success(value=values):
+            sizes = unwrap_or(Ir.dense_attr(op.properties, "operandSegmentSizes"), [1, 0, 0])
+            segs = unwrap_or(Ir.dense_attr(op.properties, "case_operand_segments"), [])
+            def_count = unwrap_or(listGet(sizes, 1), 0)
+            return andThen(operand(scope, op, 0), lambda v: andThen(andThen(nth(op.successors, 0), lambda name: Types.block(scope, name)), lambda dt: andThen(Types.regs(scope, segment(op.operands, 1, def_count)), lambda da: andThen(switch_cases(scope, op, values, segs, 0, wrapAdd(1, def_count), []), lambda cs: Success(value=f".switch {v} {dt} {da} {cs}")))))
+        case Error():
+            return Error(message="a switch without case_values")
+
+
 def term(scope, op) -> Result[str, str]:
     """A terminator as a Lean `Term`."""
     if op.name == "llvm.return" and isEmpty(op.operands):
@@ -270,5 +292,7 @@ def term(scope, op) -> Result[str, str]:
         return andThen(andThen(nth(op.successors, 0), lambda name: Types.block(scope, name)), lambda t: andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".br {t} {args}")))
     elif op.name == "llvm.cond_br":
         return cond_br(scope, op)
+    elif op.name == "llvm.switch":
+        return switch_term(scope, op)
     else:
         return Success(value=".unreachable")

@@ -133,16 +133,43 @@ def cast (op : CastOp) (source target : Ty) : Val → Val
     | _ => .int v
   | pointer => pointer
 
+/-- Structural bitwise operations on `Nat` (fuel-bounded, zero `WellFounded.fix`)
+    so Osprey's proof kernel reduces `and`/`or`/`xor` cleanly without `Acc.rec`. -/
+def natAnd : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, _ => 0
+  | _, _, 0 => 0
+  | fuel + 1, a, b =>
+    if Nat.beq b 255 && Nat.ble a 255 then a
+    else (if a % 2 = 1 && b % 2 = 1 then 1 else 0) + 2 * natAnd fuel (a / 2) (b / 2)
+
+def natOr : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, b => b
+  | _, a, 0 => a
+  | fuel + 1, a, b =>
+    (if a % 2 = 1 || b % 2 = 1 then 1 else 0) + 2 * natOr fuel (a / 2) (b / 2)
+
+def natXor : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, b => b
+  | _, a, 0 => a
+  | fuel + 1, a, b =>
+    (if (a % 2 = 1) != (b % 2 = 1) then 1 else 0) + 2 * natXor fuel (a / 2) (b / 2)
+
 def bitwise (op : Nat → Nat → Nat) (a b : Int) : Except Fault Int :=
-  if a < 0 ∨ b < 0 then .error .unsupported else .ok (op a.toNat b.toNat : Nat)
+  match a, b with
+  | .ofNat x, .ofNat y => .ok (op x y : Nat)
+  | _, _ => .error .unsupported
 
 def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b => do
     let exact ← match op with
       | .add => .ok (a + b) | .sub => .ok (a - b) | .mul => .ok (a * b)
-      | .and => bitwise Nat.land a b | .or => bitwise Nat.lor a b
-      | .xor => bitwise Nat.xor a b
+      | .and => bitwise (natAnd 64) a b | .or => bitwise (natOr 64) a b
+      | .xor => bitwise (natXor 64) a b
       | .shl => if b < 0 then .error .unsupported else .ok (a * (2 ^ b.toNat : Nat))
+      | .smax => .ok (if intLt a b then b else a)
     .ok (.int (wrap bits exact))
   | _, _ => .error .unsupported
 
@@ -289,6 +316,26 @@ def lengthOf (source : Nat) : M Val := do
     pure (.int elems.length)
   | .raw => fault .badPointer
 
+def inBoundsOf (source : Nat) (idx : Int) : M Val := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ => do
+    touch source blk.cells blk.obj
+    pure (.int (if intLe 0 idx && intLt idx elems.length then 1 else 0))
+  | .raw => fault .badPointer
+
+def getAt (source : Nat) (idx : Int) : M Val := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ => do
+    touch source blk.cells blk.obj
+    if intLe 0 idx && intLt idx elems.length then
+      match elems[idx.toNat]? with
+      | some v => pure v
+      | none => pure (.int 0)
+    else pure (.int 0)
+  | .raw => fault .badPointer
+
 /-- The runtime entry points, each at the level the emitted code can observe. -/
 def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osp_alloc, [.int size] => allocated size 0 []
@@ -311,6 +358,8 @@ def callExt (fuel : Nat) : Ext → List Val → M Val
     pure (.ptr b 0)
   | .osprey_list_append_of, [.ptr source 0, v, .int managed] => appendTo source v (managed != 0)
   | .osprey_list_length, [.ptr source 0] => lengthOf source
+  | .osprey_list_in_bounds, [.ptr source 0, .int idx] => inBoundsOf source idx
+  | .osprey_list_get, [.ptr source 0, .int idx] => getAt source idx
   | _, _ => fault .badArguments
 
 abbrev CallFn := Nat → List Val → M Val
@@ -439,6 +488,12 @@ def enter (f : Func) (env : Env) (target : Nat) (args : List Nat) : Except Fault
       .ok (block, block.params.zip values ++ env)
     else .error .badPhi
 
+def leaveSwitch (f : Func) (env : Env) (v : Val) (defaultTarget : Nat) (defaultArgs : List Nat) :
+    List (Int × Nat × List Nat) → Except Fault (Block × Env)
+  | [] => enter f env defaultTarget defaultArgs
+  | (k, target, args) :: rest =>
+    if v == .int k then enter f env target args else leaveSwitch f env v defaultTarget defaultArgs rest
+
 /-- Where a block's terminator leads: a returned value, or the next block. -/
 def leave (f : Func) (env : Env) : Term → Except Fault (Val ⊕ (Block × Env))
   | .ret none => .ok (.inl (Val.int 0))
@@ -447,6 +502,9 @@ def leave (f : Func) (env : Env) : Term → Except Fault (Val ⊕ (Block × Env)
   | .condBr condition whenTrue trueArgs whenFalse falseArgs => do
     let c ← evalOp env condition
     .inr <$> (if c = Val.int 0 then enter f env whenFalse falseArgs else enter f env whenTrue trueArgs)
+  | .switch value defaultTarget defaultArgs cases => do
+    let v ← evalOp env value
+    .inr <$> leaveSwitch f env v defaultTarget defaultArgs cases
   | .unreachable => .error .unreachable
 
 def runBlocks (callFn : CallFn) (fuel : Nat) (f : Func) : Nat → Block → Env → M Val
