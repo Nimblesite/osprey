@@ -1,0 +1,129 @@
+//! [PROOF-COVERAGE-REPORT] One unit's coverage: every function it defines, its
+//! size in lines, and the proof gates whose kernel-checked theorems cover it.
+
+use serde::{Deserialize, Serialize};
+
+/// What a unit is measured from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A Cargo package: Rust source lines in function bodies.
+    Rust,
+    /// A C library directory: C source lines in function bodies.
+    C,
+    /// An emitted LLVM IR module: instructions in function bodies.
+    Ir,
+}
+
+/// One function definition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Function {
+    /// The symbol as it is defined.
+    pub name: String,
+    /// The file that defines it, relative to the repository root.
+    pub file: String,
+    /// Code lines in its body (IR: instructions).
+    pub lines: u64,
+    /// The proof gates (`scripts/proof/<gate>.sh`) whose theorems cover it.
+    pub proofs: Vec<String>,
+}
+
+impl Function {
+    /// Whether a proof gate covers this function.
+    #[must_use]
+    pub const fn verified(&self) -> bool {
+        !self.proofs.is_empty()
+    }
+}
+
+/// One measured unit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    /// The unit's name: a crate, a library path or `program (memory)`.
+    pub unit: String,
+    /// What it was measured from.
+    pub kind: Kind,
+    /// Code lines in every function body.
+    pub total_lines: u64,
+    /// Code lines in verified function bodies.
+    pub verified_lines: u64,
+    /// `verified_lines / total_lines` in hundredths of a percent.
+    pub basis_points: u64,
+    /// Every function, in source order.
+    pub functions: Vec<Function>,
+}
+
+impl Report {
+    /// A report whose totals are derived from `functions`.
+    #[must_use]
+    pub fn new(unit: String, kind: Kind, functions: Vec<Function>) -> Self {
+        let total_lines = functions.iter().map(|f| f.lines).sum();
+        let verified_lines = functions
+            .iter()
+            .filter(|f| f.verified())
+            .map(|f| f.lines)
+            .sum();
+        Self {
+            unit,
+            kind,
+            total_lines,
+            verified_lines,
+            basis_points: basis_points(verified_lines, total_lines),
+            functions,
+        }
+    }
+
+    /// The same report with its totals derived again from its functions, so a
+    /// report edited by hand cannot claim more than its functions show.
+    #[must_use]
+    pub fn recomputed(self) -> Self {
+        Self::new(self.unit, self.kind, self.functions)
+    }
+}
+
+/// `part / whole` in hundredths of a percent, rounded down; an empty whole is 0.
+#[must_use]
+pub fn basis_points(part: u64, whole: u64) -> u64 {
+    let scaled = u128::from(part).saturating_mul(10_000);
+    u64::try_from(scaled.checked_div(u128::from(whole)).unwrap_or(0)).unwrap_or(u64::MAX)
+}
+
+/// Basis points as a percentage with two decimals: `1234` is `12.34`.
+#[must_use]
+pub fn percent(basis_points: u64) -> String {
+    format!("{}.{:02}", basis_points / 100, basis_points % 100)
+}
+
+/// A percentage such as `12`, `12.3` or `12.34` as basis points.
+///
+/// # Errors
+/// When the text is not a percentage from 0 to 100 with at most two decimals.
+pub fn parse_percent(text: &str) -> Result<u64, String> {
+    let (whole, fraction) = text
+        .split_once('.')
+        .map_or((text, None), |(w, f)| (w, Some(f)));
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let fraction_ok = fraction.is_none_or(|f| f.len() <= 2 && digits(f));
+    let fraction = fraction.unwrap_or_default();
+    let invalid = || format!("not a percentage with at most two decimals: {text}");
+    if !digits(whole) || !fraction_ok {
+        return Err(invalid());
+    }
+    let number = |s: &str| s.parse::<u64>().map_err(|e| format!("{}: {e}", invalid()));
+    let cents = number(&format!("{fraction:0<2}"))?;
+    let points = number(whole)?.saturating_mul(100).saturating_add(cents);
+    if points > 10_000 {
+        Err(invalid())
+    } else {
+        Ok(points)
+    }
+}
+
+/// Code lines among `lines`: not blank and not only a `//` comment.
+pub fn code_lines<'a>(lines: impl Iterator<Item = &'a str>) -> u64 {
+    let counted = lines.filter(|line| {
+        let trimmed = line.trim();
+        !trimmed.is_empty() && !trimmed.starts_with("//")
+    });
+    u64::try_from(counted.count()).unwrap_or(u64::MAX)
+}

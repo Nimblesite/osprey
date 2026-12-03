@@ -179,6 +179,11 @@ jobs:
       - name: Package the CI test VSIX
         run: make _vsix_package VSIX_PACKAGES=1
 
+      # [PROOF-COVERAGE] The measuring tools ship with the build, so the proof job
+      # gates on coverage without compiling them again.
+      - name: Build the proof coverage tools
+        run: make _proof_coverage_tools
+
       - name: Build instrumented C runtime suites
         run: |
           make -j2 _build_c_runtime_tests
@@ -200,6 +205,8 @@ jobs:
           # compiler itself resolves them via src/toolchain/compiler/lib.
           path: |
             target/release/osprey
+            target/release/proof-coverage
+            target/release/proof-coverage-sum
             target/osprey-pkg
             target/osprey-registry
             target/package-workspace.wasm
@@ -826,7 +833,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -898,6 +905,13 @@ jobs:
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         run: make _test_ir_lean_proofs
+
+      # [PROOF-COVERAGE] After every gate above has passed: the share of the
+      # repository's code those gates verify, failing below the recorded floor.
+      - name: Formal verification coverage is at or above the floor
+        run: make _test_proof_coverage
+        env:
+          OSPREY_PREBUILT: "1"
 
   test-c-runtime:
     name: "Tests: C runtime (coverage)"

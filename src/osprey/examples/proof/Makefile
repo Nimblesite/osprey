@@ -8,7 +8,17 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean
+.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage
+
+## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE). A
+##                 function counts only when a CI proof gate translates its compiled code to
+##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
+##                 workspace crate, the C runtime and each gate-proved program to
+##                 target/proof/coverage, then prints a table worst unit first and a `TOTAL`
+##                 row of verified/total code lines; fails below the floor in
+##                 src/toolchain/benchmarks/proof/proof-coverage-floor.txt.
+proof-coverage: build
+	$(MAKE) _test_proof_coverage
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
 ##       math source is accepted by the pinned Lean, and Lean computes the same bits

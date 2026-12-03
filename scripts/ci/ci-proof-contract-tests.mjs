@@ -37,7 +37,8 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make _test_ir_lean_proofs']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make _test_ir_lean_proofs',
+    'make _test_proof_coverage']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
@@ -59,6 +60,10 @@ function assertProofGraph() {
     'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
+  // [PROOF-COVERAGE] The coverage gate reads its floor from one file and never
+  // skips the floor.
+  assert.match(graph, /proof-coverage-sum --min "\$\$\(cat \$\(PROOF_COVERAGE_FLOOR\)\)" \$\(PROOF_COVERAGE_DIR\)/)
+  assert.match(readFileSync('src/toolchain/benchmarks/proof/proof-coverage-floor.txt', 'utf8'), /^\d{1,3}(\.\d{1,2})?\n$/)
   const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')
   assert.match(passes, /mutate_lean "\$tools\/\$mod\.lean"/)
   assert.match(passes, /rejected_at "\$mutant" "\$theorem"/)

@@ -226,6 +226,20 @@ _test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 
+# [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
+# report per workspace crate, the C runtime and each program a gate proves, in
+# target/proof/coverage (replacing any earlier reports), then the total; fails
+# below the floor, which only rises.
+PROOF_COVERAGE_DIR := target/proof/coverage
+PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.txt
+.PHONY: _test_proof_coverage _proof_coverage_tools
+_test_proof_coverage: _proof_coverage_tools
+	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	target/release/proof-coverage-sum --min "$$(cat $(PROOF_COVERAGE_FLOOR))" $(PROOF_COVERAGE_DIR)
+
+_proof_coverage_tools:
+	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)
+
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
 	@$(MKDIR) target/proof/openai
 	./$(BIN) src/osprey/examples/proof/batch --compile --quiet --no-warnings --memory=$* -o target/proof/openai/check-batch.$*

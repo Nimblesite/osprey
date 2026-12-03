@@ -1,0 +1,18 @@
+[package]
+name = "osprey-proof-coverage"
+description = "Measures how much of each crate, C library and emitted IR module Osprey's proof gates formally verify, and sums it across the repository [PROOF-COVERAGE]"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Already in the lockfile; `full` parses whole Rust files, `span-locations`
+# gives each function's line range.
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
+proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
