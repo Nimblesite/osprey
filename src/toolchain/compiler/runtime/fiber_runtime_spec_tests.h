@@ -1,0 +1,148 @@
+// Spec-driven permutations for fibers, included by fiber_runtime_tests.c
+// (size budget): [CONCURRENCY-SPAWN-AWAIT] (every word, a pointer and a float
+// come back from every await), [CONCURRENCY-YIELD] (every word, in both
+// modes), [CONCURRENCY-SLEEP] (every sign and magnitude), [MEM-FIBER-ISOLATION]
+// (every await retains its own reference) and [CONCURRENCY-FIBER-LIFETIME]
+// (cleanup never releases a result a handle still names).
+#ifndef OSPREY_FIBER_RUNTIME_SPEC_TESTS_H
+#define OSPREY_FIBER_RUNTIME_SPEC_TESTS_H
+
+enum { SLEEP_SLACK_MS = 1000, YIELD_TIMES = 3 };
+
+// --- [CONCURRENCY-SPAWN-AWAIT] -----------------------------------------------
+// "awaiting the same completed fiber more than once MUST return the same T
+// value on every call": every word through a program's handle (three awaits)
+// and through the runtime's own hold (two joins).
+static const int64_t RESULT_WORDS[] = {
+    0, 1, -1, 2, 31, 32, 33, INT32_MAX, INT32_MIN,
+    INT64_C(1) << 32, -(INT64_C(1) << 32), INT64_MAX, INT64_MIN,
+    INT64_C(0x5555555555555555), -INT64_C(0x5555555555555555), INT64_C(1) << 62,
+};
+
+static int64_t answers_env(void *env) { return *(int64_t *)env; }
+
+static void check_a_result_is_answered_whole(int64_t word) {
+  void *fiber = fiber_spawn_env_owned(answers_env, &word, 0);
+  Fiber *held = fiber_spawn_env(answers_env, &word);
+  assert(fiber != NULL && held != NULL);
+  for (int i = 0; i < YIELD_TIMES; i++) {
+    assert(fiber_await(fiber) == word && "every await answers the word whole");
+  }
+  assert(fiber_join(held) == word && fiber_join(held) == word && "and every join");
+  fiber_release(held);
+}
+
+// "Pointer and floating-point values likewise return with their source type":
+// a pointer to a static and a double's bits cross like any word.
+static double floating = 3.141592653589793;
+
+static void check_pointer_and_float_results(void) {
+  int64_t bits = 0;
+  memcpy(&bits, &floating, sizeof bits);
+  assert(bits != 0 && "the double's bits are a word of their own");
+  check_a_result_is_answered_whole(bits);
+  check_a_result_is_answered_whole((int64_t)(uintptr_t)&floating);
+}
+
+// --- [CONCURRENCY-YIELD] -----------------------------------------------------
+// "yield value ... returns the same value with the same type. ... In
+// deterministic mode the scheduler hand-off is skipped, but the value is still
+// returned": every word, in both modes, on the main thread and inside a fiber.
+static int64_t yields_inside(void *env) { return fiber_yield(*(int64_t *)env); }
+
+static void check_yield_forwards_every_word(bool deterministic) {
+  assert(fiber_set_deterministic_mode(deterministic) == 0);
+  for (size_t i = 0; i < sizeof RESULT_WORDS / sizeof RESULT_WORDS[0]; i++) {
+    assert(fiber_yield(RESULT_WORDS[i]) == RESULT_WORDS[i] && "yield forwards the word");
+  }
+  if (!deterministic) {
+    return;
+  }
+  for (size_t i = 0; i < sizeof RESULT_WORDS / sizeof RESULT_WORDS[0]; i++) {
+    int64_t word = RESULT_WORDS[i];
+    void *fiber = spawn_fiber(yields_inside, &word);
+    assert(fiber != NULL && fiber_await(fiber) == word && "and inside a fiber");
+  }
+}
+
+// --- [CONCURRENCY-SLEEP] -----------------------------------------------------
+// "blocks the current native thread for the given number of milliseconds. A
+// duration less than or equal to zero returns immediately": every sign and
+// magnitude, the smallest included. A sleep can only run long, never short.
+static const struct {
+  int64_t ms;
+  bool blocks;
+} SLEEP_CASES[] = {{0, false}, {-1, false}, {-1000, false}, {INT64_MIN + 1, false}, {INT64_MIN, false},
+                   {1, true}, {2, true}, {5, true}, {10, true}};
+
+static void check_sleep(int64_t ms, bool blocks) {
+  uint64_t started = osp_monotonic_ms();
+  assert(fiber_sleep(ms) == 0 && "the runtime's status is 0");
+  uint64_t elapsed = osp_monotonic_ms() - started;
+  assert(blocks ? elapsed >= (uint64_t)ms : elapsed < SLEEP_SLACK_MS);
+}
+
+// --- [MEM-FIBER-ISOLATION] ---------------------------------------------------
+// "Every await retains a separate reference, so repeated awaits are safe": a
+// managed result is answered whole by any number of awaits.
+static const int64_t AWAIT_COUNTS[] = {1, 2, 3, 7, 33};
+
+static void check_every_await_retains(int64_t awaits) {
+  static ManagedEnv env;
+  unsigned char *value = osp_alloc_tagged(MANAGED_BYTES, OSP_MEM_RAW);
+  assert(value != NULL);
+  memcpy(value, MANAGED_TEXT, sizeof MANAGED_TEXT);
+  env.value = value;
+  value = NULL;
+  void *fiber = fiber_spawn_env_owned(returns_managed, &env, 1);
+  assert(fiber != NULL);
+  for (int i = 0; i < COLLECT_POLLS && fiber_done(fiber) != 1; i++) {
+    usleep(COLLECT_POLL_US);
+  }
+  assert(fiber_done(fiber) == 1);
+  env.value = NULL; // the fiber's result is now the block's only owner
+  for (int64_t i = 0; i < awaits; i++) {
+    int64_t got = fiber_await(fiber);
+    assert(got != 0 && memcmp((void *)(uintptr_t)got, MANAGED_TEXT, sizeof MANAGED_TEXT) == 0);
+  }
+}
+
+// --- [CONCURRENCY-FIBER-LIFETIME] -------------------------------------------
+// "A fiber's result is released with the fiber, when nothing can await it
+// again; it MUST NOT be released while any handle to the fiber is still held":
+// any number of cleanups between the awaits leave a held fiber's answer whole.
+static const int64_t CLEANUP_COUNTS[] = {1, 2, 5, 33};
+
+static void check_cleanup_keeps_a_held_result(int64_t cleanups) {
+  int64_t word = INT64_C(1) << 40;
+  void *fiber = fiber_spawn_env_owned(answers_env, &word, 0);
+  assert(fiber != NULL && fiber_await(fiber) == word);
+  for (int64_t i = 0; i < cleanups; i++) {
+    fiber_cleanup_results();
+    assert(fiber_done(fiber) == 1 && "a held fiber is finished, not freed");
+  }
+  assert(fiber_await(fiber) == word && "and its answer outlives every cleanup");
+}
+
+// Entry point, from run_all_fiber_tests in threaded mode.
+void test_fiber_spec_permutations(void) {
+  for (size_t i = 0; i < sizeof RESULT_WORDS / sizeof RESULT_WORDS[0]; i++) {
+    check_a_result_is_answered_whole(RESULT_WORDS[i]);
+  }
+  check_pointer_and_float_results();
+  check_yield_forwards_every_word(false);
+  check_yield_forwards_every_word(true);
+  assert(fiber_set_deterministic_mode(false) == 0);
+  for (size_t i = 0; i < sizeof SLEEP_CASES / sizeof SLEEP_CASES[0]; i++) {
+    check_sleep(SLEEP_CASES[i].ms, SLEEP_CASES[i].blocks);
+  }
+  for (size_t i = 0; i < sizeof AWAIT_COUNTS / sizeof AWAIT_COUNTS[0]; i++) {
+    check_every_await_retains(AWAIT_COUNTS[i]);
+  }
+  for (size_t i = 0; i < sizeof CLEANUP_COUNTS / sizeof CLEANUP_COUNTS[0]; i++) {
+    check_cleanup_keeps_a_held_result(CLEANUP_COUNTS[i]);
+  }
+  printf("  ok  fiber spec permutations\n");
+}
+
+#endif // OSPREY_FIBER_RUNTIME_SPEC_TESTS_H

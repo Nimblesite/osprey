@@ -372,6 +372,8 @@ void test_fiber_process_bridge(void) {
   await_with_callback(NULL); // NULL: plain await
 }
 
+#include "fiber_runtime_spec_tests.h"
+
 void run_all_fiber_tests(void) {
   test_invalid_fiber_await();
   test_unawaited_fiber_finishes_its_thread();
@@ -395,6 +397,7 @@ void run_all_fiber_tests(void) {
   test_cleanup_defers_while_a_fiber_runs();
   test_cleanup_keeps_what_a_held_channel_buffers();
   test_rejected_managed_send_releases_its_value();
+  test_fiber_spec_permutations();
   run_fiber_handle_tests();
 
   puts("fiber runtime tests passed");

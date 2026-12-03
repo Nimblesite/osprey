@@ -402,17 +402,21 @@ static void test_a_refused_spawn_names_the_bytes_refused(void) {
   assert(osp_child_refusal_names(refuse_the_fiber_record, spawn_once, needle));
 }
 
+#include "fiber_handle_spec_tests.h"
+
 void run_fiber_handle_tests(void) {
   test_a_refused_compiled_spawn_stops_by_name();
   test_a_refused_spawn_names_the_bytes_refused();
   check_what_a_handle_costs();
   check_finished_fibers_are_reclaimed();
   check_dropped_channels_are_reclaimed();
+  test_dropped_channels_release_what_they_buffer();
   check_a_dropped_running_fiber_finishes();
   check_fibers_and_channels_interleave();
   check_growth_under_contention();
   check_spawn_past_the_thread_limit();
   assert(fiber_set_deterministic_mode(true) == 0);
+  run_fiber_handle_spec_tests();
   check_runtime_use_inside_a_queued_fiber();
   check_blocked_operations_run_the_queue();
   check_nested_and_impossible_awaits();
