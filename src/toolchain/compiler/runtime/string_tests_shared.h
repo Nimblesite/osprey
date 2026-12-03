@@ -38,6 +38,23 @@ static inline void list_is(osp_string_list *list, const char *const *items) {
     osp_release(list);
 }
 
+// [PORT-STRING-NUL-OPERATIONS] An owned string of exactly `n` bytes, embedded
+// NULs included, carrying its byte length in the manager's metadata and
+// keeping a C terminator after it. Release it through release_test_buffer.
+static inline char *owned_bytes(const void *bytes, size_t n) {
+    char *s = osp_string_dup_internal((const char *)bytes, n);
+    assert(s != NULL && s[n] == '\0' && osp_strlen(s) == (int64_t)n);
+    return s;
+}
+
+// Asserts `out` holds exactly the `n` bytes of `want` plus its terminator
+// (the extent a derived text must retain), then releases it.
+static inline void bytes_are(char *out, const void *want, size_t n) {
+    assert(out != NULL && osp_strlen(out) == (int64_t)n && out[n] == '\0');
+    assert(memcmp(out, want, n) == 0);
+    release_test_buffer(out);
+}
+
 
 // string_parse_tests.c
 void test_parse_int(void);
@@ -50,6 +67,13 @@ void test_join_runtime_list(void);
 void test_parse_int_signs(void);
 void test_parse_int_long_prefixes(void);
 void test_parse_int_byte_mutations(void);
+void test_parse_int_matrix(void);
+void test_parse_float_matrix(void);
+void test_split_matrix(void);
+void test_lines_matrix(void);
+void test_words_matrix(void);
+void test_join_matrix(void);
+void test_parsers_reject_embedded_nul(void);
 
 // string_edge_tests.c
 void test_long_strings(void);
@@ -58,6 +82,28 @@ void test_unicode_bytes(void);
 void test_repeated_replace(void);
 void test_split_pathological(void);
 void test_pad_overflow_guards(void);
+void test_long_search_matrix(void);
+void test_utf8_byte_matrix(void);
+
+// string_transform_tests.c
+void test_length_matrix(void);
+void test_search_matrix(void);
+void test_take_drop_matrix(void);
+void test_substring_matrix(void);
+void test_case_ascii_matrix(void);
+void test_case_byte_range(void);
+void test_trim_matrix(void);
+void test_reverse_matrix(void);
+void test_replace_matrix(void);
+void test_repeat_matrix(void);
+void test_pad_matrix(void);
+void test_show_matrix(void);
+void test_embedded_nul_text(void);
+void test_embedded_nul_text_ops(void);
+void test_embedded_nul_lists(void);
+void test_format_matrix(void);
+void test_format_measure_write(void);
+void test_show(void);
 
 // string_cursor_tests.c
 void test_cursor_byte_length(void);
@@ -67,6 +113,12 @@ void test_cursor_codepoint_width(void);
 void test_cursor_from_codepoint(void);
 void test_cursor_error_messages(void);
 void test_cursor_roundtrip_exhaustive(void);
+void test_cursor_byte_range(void);
+void test_cursor_index_extremes(void);
+void test_cursor_interior_indices(void);
+void test_cursor_truncated_in_exact_buffer(void);
+void test_cursor_width_extremes(void);
+void test_cursor_encode_boundaries(void);
 
 // string_float_tests.c
 void test_float_to_string(void);
@@ -75,5 +127,9 @@ void test_float16_spelling_roundtrip(void);
 void test_float32_spelling_roundtrip(void);
 void test_sized_float_strings(void);
 void test_float_to_string_matches_reference(void);
+void test_float32_string_matrix(void);
+void test_float16_string_matrix(void);
+void test_float_marker_matrix(void);
+void test_float_special_spellings(void);
 
 #endif

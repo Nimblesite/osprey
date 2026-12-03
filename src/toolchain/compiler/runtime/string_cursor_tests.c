@@ -184,3 +184,153 @@ void test_cursor_roundtrip_exhaustive(void) {
     assert(checked == 0x10FFFF - (0xDFFF - 0xD800 + 1));
     printf("  ok  cursor.roundtrip_exhaustive (%lld scalars)\n", (long long)checked);
 }
+
+/* ---------- spec matrices ---------- */
+
+/* [BUILTIN-STRING-BYTEAT] every byte value is addressable by value in an
+   owned string, NUL and 0xFF included, up to but not including its
+   terminator; byteLength agrees with the extent. */
+void test_cursor_byte_range(void) {
+    char bytes[256];
+    for (unsigned b = 0; b < 256; b++) bytes[b] = (char)b;
+    char *s = owned_bytes(bytes, sizeof bytes);
+    assert(osp_string_byte_length(s) == 256);
+    for (unsigned b = 0; b < 256; b++) {
+        int64_t out = 71;
+        assert(osp_string_byte_at(s, (int64_t)b, &out) == NULL && out == (int64_t)b);
+    }
+    int64_t out = 71;
+    assert(osp_string_byte_at(s, 256, &out) != NULL && out == 71);
+    assert(osp_string_byte_at(s, INT64_MAX, &out) != NULL && out == 71);
+    release_test_buffer(s);
+}
+
+/* [BUILTIN-STRING-BYTEAT] [BUILTIN-STRING-CODEPOINTAT] the index contract at
+   the int64 limits and on NULL and empty operands: every negative index,
+   INT64_MIN included, and every index at or past the length, INT64_MAX
+   included, is the range Error and writes nothing; a NULL operand or a NULL
+   out pointer is refused with a message. */
+void test_cursor_index_extremes(void) {
+    static const int64_t bad[] = {-1, INT64_MIN, INT64_MIN + 1, 3, 4, 1000, INT64_MAX - 1, INT64_MAX};
+    int64_t out;
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        out = 71;
+        const char *e = osp_string_byte_at("abc", bad[i], &out); /* sequenced before `out` */
+        assert(e != NULL && strcmp(e, "byteAt: index out of range") == 0 && out == 71);
+        out = 71;
+        e = osp_string_codepoint_at("abc", bad[i], &out); /* sequenced before `out` */
+        assert(e != NULL && strcmp(e, "codePointAt: index out of range") == 0 && out == 71);
+        out = 71;
+        assert(osp_string_byte_at("", bad[i], &out) != NULL && out == 71);
+        assert(osp_string_codepoint_at("", bad[i], &out) != NULL && out == 71);
+        assert(osp_string_byte_at(NULL, bad[i], &out) != NULL);
+        assert(osp_string_codepoint_at(NULL, bad[i], &out) != NULL);
+    }
+    assert(osp_string_byte_at("a", 0, NULL) != NULL);
+    assert(osp_string_codepoint_at("a", 0, NULL) != NULL);
+    assert(osp_string_codepoint_width(0x41, NULL) != NULL);
+}
+
+/* [BUILTIN-STRING-CODEPOINTAT] every byte index of these strings: a lead
+   byte decodes to the pinned scalar and a continuation byte, never a
+   boundary, is an Error even in valid text; one past the end is out of range. */
+void test_cursor_interior_indices(void) {
+    static const struct { const char *s; int64_t cps[6]; } rows[] = {
+        {"A\xc3\xa9", {0x41, 0xE9}},
+        {"\xe4\xb8\x96\xe6\x9c\xac", {0x4E16, 0x672C}},
+        {"\xf0\x9f\x98\x80x", {0x1F600, 0x78}},
+        {"a\xe2\x80\x9c" "b", {0x61, 0x201C, 0x62}},
+        {"\xc2\x80\xc2\x81", {0x80, 0x81}},
+        {"h\xc3\xa9llo", {0x68, 0xE9, 0x6C, 0x6C, 0x6F}},
+        {"\xf4\x8f\xbf\xbf\xf0\x90\x80\x80", {0x10FFFF, 0x10000}},
+    };
+    for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++) {
+        int64_t len = osp_string_byte_length(rows[r].s), k = 0, out = 71;
+        for (int64_t i = 0; i < len; i++) {
+            const char *e = osp_string_codepoint_at(rows[r].s, i, &out);
+            if (((unsigned char)rows[r].s[i] & 0xC0) == 0x80)
+                assert(e != NULL && strcmp(e, "codePointAt: invalid UTF-8 lead byte") == 0 && out == 71);
+            else {
+                assert(e == NULL && out == rows[r].cps[k]);
+                k++;
+            }
+            out = 71;
+        }
+        assert(osp_string_codepoint_at(rows[r].s, len, &out) != NULL && out == 71); /* one past the end */
+    }
+}
+
+/* [BUILTIN-STRING-CODEPOINTAT] "reads at most 4 bytes once the index is
+   bounds-checked": a sequence cut off by the end of an exact-size buffer is
+   the truncation Error, never a read past the allocation, and a complete one
+   at the very end decodes. */
+void test_cursor_truncated_in_exact_buffer(void) {
+    static const struct { const char *bytes; size_t n; int64_t at; int64_t cp; } rows[] = {
+        {"\xc3", 1, 0, WANT_REJECTED},
+        {"\xe4\xb8", 2, 0, WANT_REJECTED},
+        {"\xf0\x9f\x98", 3, 0, WANT_REJECTED},
+        {"\xf4\x8f\xbf", 3, 0, WANT_REJECTED},
+        {"\xed\xa0", 2, 0, WANT_REJECTED},
+        {"\xc2", 1, 0, WANT_REJECTED},
+        {"x\xf0\x9f", 3, 1, WANT_REJECTED},
+        {"ab\xc3", 3, 2, WANT_REJECTED},
+        {"\xf0\x9f\x98\x80", 4, 0, 0x1F600},
+        {"\xf0\x90\x80\x80", 4, 0, 0x10000},
+        {"x\xc3\xa9", 3, 1, 0xE9},
+        {"\xef\xbf\xbf", 3, 0, 0xFFFF},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        char *s = owned_bytes(rows[i].bytes, rows[i].n);
+        int64_t out = 71;
+        const char *e = osp_string_codepoint_at(s, rows[i].at, &out);
+        assert_value(e, out, rows[i].cp);
+        if (rows[i].cp == WANT_REJECTED) assert(strcmp(e, "codePointAt: truncated codepoint") == 0);
+        release_test_buffer(s);
+    }
+}
+
+/* [BUILTIN-STRING-CODEPOINTWIDTH]: 1 to 4 over the whole scalar range and
+   the exact Errors outside it, at the int64 limits; nothing is written on
+   an Error. */
+void test_cursor_width_extremes(void) {
+    static const struct { int64_t cp; int64_t want; } rows[] = {
+        {INT64_MIN, WANT_REJECTED}, {INT64_MIN + 1, WANT_REJECTED}, {-1, WANT_REJECTED},
+        {0, 1}, {1, 1}, {0x7F, 1}, {0x80, 2}, {0x7FF, 2}, {0x800, 3}, {0xD7FF, 3},
+        {0xD800, WANT_REJECTED}, {0xDFFF, WANT_REJECTED}, {0xE000, 3}, {0xFFFF, 3},
+        {0x10000, 4}, {0x10FFFE, 4}, {0x10FFFF, 4}, {0x110000, WANT_REJECTED},
+        {INT64_MAX - 1, WANT_REJECTED}, {INT64_MAX, WANT_REJECTED},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        int64_t out = 71;
+        const char *e = osp_string_codepoint_width(rows[i].cp, &out); /* sequenced before `out` */
+        assert_value(e, out, rows[i].want);
+    }
+}
+
+/* [BUILTIN-STRING-FROMCODEPOINT] the exact encoding at every width boundary:
+   U+0000, surrogates, anything past U+10FFFF and both int64 limits are
+   Errors (NULL); every encoding keeps its extent and terminator, and
+   codePointWidth agrees with its byte count. */
+void test_cursor_encode_boundaries(void) {
+    static const struct { int64_t cp; const char *bytes; } rows[] = {
+        {INT64_MIN, NULL}, {-1, NULL}, {0, NULL}, {1, "\x01"}, {0x41, "A"}, {0x7F, "\x7f"},
+        {0x80, "\xc2\x80"}, {0x7FF, "\xdf\xbf"}, {0x800, "\xe0\xa0\x80"}, {0xD7FF, "\xed\x9f\xbf"},
+        {0xD800, NULL}, {0xDFFF, NULL}, {0xE000, "\xee\x80\x80"}, {0xE9, "\xc3\xa9"}, {0xFFFF, "\xef\xbf\xbf"},
+        {0x10000, "\xf0\x90\x80\x80"}, {0x1F600, "\xf0\x9f\x98\x80"}, {0x10FFFF, "\xf4\x8f\xbf\xbf"},
+        {0x110000, NULL}, {INT64_MAX, NULL},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        char *e = osp_string_from_codepoint(rows[i].cp);
+        int64_t w = 71;
+        if (rows[i].bytes == NULL) {
+            int64_t cp = rows[i].cp;
+            int scalar = cp >= 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF);
+            assert(e == NULL); /* U+0000 alone is a scalar width() accepts but cannot encode */
+            assert((osp_string_codepoint_width(cp, &w) == NULL) == scalar);
+            assert(w == (cp == 0 ? 1 : 71));
+            continue;
+        }
+        bytes_are(e, rows[i].bytes, strlen(rows[i].bytes));
+        assert(osp_string_codepoint_width(rows[i].cp, &w) == NULL && w == (int64_t)strlen(rows[i].bytes));
+    }
+}
