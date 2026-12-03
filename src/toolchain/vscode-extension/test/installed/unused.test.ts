@@ -200,7 +200,7 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
     const editor = await openSource("unused-handler-fiber.osp", source);
     const warning = {
       ...unused("handler-parameter", "second", "handler parameter"),
-      message: "The parameter `second` of handler `Pick.choose` is never used. Rename it `_second`.",
+      message: "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
     };
     await noRemoval(editor, [warning]);
     await replace(editor, "resume(first)", "resume(wrapAdd(first, second))");

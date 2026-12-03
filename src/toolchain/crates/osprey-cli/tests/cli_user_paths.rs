@@ -355,7 +355,11 @@ fn a_target_that_cannot_be_built_is_refused_by_name() {
 fn hunt_answers_before_it_looks_for_its_engine() {
     let scratch = Scratch::new("hunt");
     let broken = scratch.write("broken.osp", "fn broken(\n");
-    assert_refused(osprey().arg("hunt").arg(&broken), 1, "Osprey cannot read the code");
+    assert_refused(
+        osprey().arg("hunt").arg(&broken),
+        1,
+        "Osprey cannot read the code",
+    );
     let missing = scratch.0.join("missing.osp");
     assert_refused(osprey().arg("hunt").arg(&missing), 2, "cannot read");
     assert_refused(osprey().arg("hunt"), 2, "a source file is required");
@@ -555,7 +559,7 @@ fn a_build_runs_the_redundant_annotation_analyser_only_when_asked() {
         "main.osp",
         "fn greet(unused) -> string = \"hi\"\nprint(greet(1))\n",
     );
-    let unused = "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.";
+    let unused = "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.";
     let redundant = "redundant return type annotation on `greet`";
     let no_flags: &[&str] = &[];
     let plain_advice: &[&str] = &[unused, "1 warning (unused-parameter)"];

@@ -385,7 +385,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
     const editor = await openSource("interpolated-warning.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
+      message: "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
       text: "ignored",
       unnecessary: true,
     };
@@ -586,7 +586,7 @@ ${body}`;
     const editor = await openSource("mixed-warnings.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
+      message: "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
       text: "ignored",
       unnecessary: true,
     };

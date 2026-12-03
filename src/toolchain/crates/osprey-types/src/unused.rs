@@ -385,13 +385,13 @@ fn symbol(name: &str, kind: UnusedKind, owner: Owner<'_>, occurrence: usize) -> 
     let message = match kind {
         UnusedKind::Variable => format!("The variable `{name}` is never used. Remove it."),
         UnusedKind::Parameter => {
-            format!("The parameter `{name}` is never used. Remove it, or rename it `_{name}` if callers must still pass it.")
+            format!("The parameter `{name}` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_{name}`.")
         }
         UnusedKind::PatternBinding => {
-            format!("The pattern binding `{name}` is never used. Replace it with `_`.")
+            format!("The pattern binding `{name}` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")
         }
         UnusedKind::HandlerParameter => format!(
-            "The parameter `{name}` of handler `{}` is never used. Rename it `_{name}`.",
+            "The parameter `{name}` of handler `{}` is never used. Remove it. Only if the operation's signature requires it, rename it `_{name}`.",
             owner.name
         ),
     };

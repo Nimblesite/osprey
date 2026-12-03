@@ -386,7 +386,7 @@ mod tests {
         let warnings = super::of(&parsed.program, &|_| false, true, None);
         let input = CompilationInput::script("mixed.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
-            "\nmixed.osp\n  1:3  warning: The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.\n  2:1  warning: The type `int` on `spare` is not needed because Osprey already infers it. Remove it.\n  2:1  warning: The variable `spare` is never used. Remove it.\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
+            "\nmixed.osp\n  1:3  warning: The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.\n  2:1  warning: The type `int` on `spare` is not needed because Osprey already infers it. Remove it.\n  2:1  warning: The variable `spare` is never used. Remove it.\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
         ));
     }
 
@@ -464,7 +464,7 @@ mod tests {
         let warnings = super::of(&parsed.program, &|_| false, true, None);
         assert_eq!(
             unused_warnings(&warnings),
-            [("unused-parameter", "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.")]
+            [("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")]
         );
         assert_eq!(
             crate::report_type_errors(
@@ -511,7 +511,7 @@ mod tests {
             unused_warnings(&warnings),
             [(
                 "unused-handler-parameter",
-                "The parameter `id` of handler `test::Vault.balance` is never used. Rename it `_id`."
+                "The parameter `id` of handler `test::Vault.balance` is never used. Remove it. Only if the operation's signature requires it, rename it `_id`."
             )]
         );
         assert_eq!(
@@ -537,7 +537,7 @@ mod tests {
             assert_checks_clean(&parsed.program);
             let warnings = super::of(&parsed.program, &|_| false, true, None);
             let input = CompilationInput::script("top-level", source.to_owned(), parsed.program);
-            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: The pattern binding `unused` is never used. Replace it with `_`.\n\n1 warning (unused-pattern-binding)".to_owned()));
+            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.\n\n1 warning (unused-pattern-binding)".to_owned()));
         }
     }
 }

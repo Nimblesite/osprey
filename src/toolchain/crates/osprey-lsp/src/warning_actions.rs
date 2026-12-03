@@ -338,7 +338,7 @@ mod tests {
             [
                 (
                     Some("unused-parameter"),
-                    "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.",
+                    "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
                     (1, 14, 1, 21)
                 ),
                 (
@@ -348,7 +348,7 @@ mod tests {
                 ),
                 (
                     Some("unused-pattern-binding"),
-                    "The pattern binding `right` is never used. Replace it with `_`.",
+                    "The pattern binding `right` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.",
                     (4, 22, 4, 27)
                 ),
             ]
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(diagnostic.code.as_deref(), Some("unused-handler-parameter"));
         assert_eq!(
             diagnostic.message,
-            "The parameter `second` of handler `Pick.choose` is never used. Rename it `_second`."
+            "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`."
         );
         assert_eq!(diagnostic.range, (3, 21, 3, 27));
         assert!(analysis.fixes.is_empty());
@@ -465,7 +465,10 @@ mod tests {
             assert!(analysis.fixes.is_empty());
             for (diagnostic, range) in analysis.diagnostics.iter().zip(ranges) {
                 assert_eq!(diagnostic.code.as_deref(), Some("unused-pattern-binding"));
-                assert_eq!(diagnostic.message, "The pattern binding `unused` is never used. Replace it with `_`.");
+                assert_eq!(
+                    diagnostic.message,
+                    "The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there."
+                );
                 assert_eq!(diagnostic.range, range, "{path}");
                 assert_eq!(diagnostic.source.as_deref(), Some("osprey"));
                 assert_eq!(diagnostic.severity, lspkit_server::Severity::Warning);

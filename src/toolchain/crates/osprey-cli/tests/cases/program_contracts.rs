@@ -88,7 +88,7 @@ fn a_contradicting_written_type_argument_is_rejected_by_the_cli() {
          print(\"${identity<int>(\\\"text\\\")}\")\n",
         &["--check"],
     );
-    o.expect_rejected(&["do not match int with string"]);
+    o.expect_rejected(&["The types `int` and `string` do not match"]);
 }
 
 /// A program ends by returning: `main`'s integer is its exit status in every
@@ -325,10 +325,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     let broken = temp_osp("strict_broken", "fn f() -> string = 1\nprint(f())\n");
     for mode in ["--check", "--run", "--llvm"] {
         let advisory = run_file(&warned, &[mode]);
-        advisory.expect_stderr(0, &["The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it."], &[]);
+        advisory.expect_stderr(0, &["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."], &[]);
 
         let strict = run_file(&warned, &[mode, "--warnings-as-errors"]);
-        strict.expect_rejected(&["The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.", "1 warning (unused-parameter)"]);
+        strict.expect_rejected(&["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.", "1 warning (unused-parameter)"]);
         assert!(!strict.stdout.contains("ok ("), "{mode}: {}", strict.stdout);
 
         let skipped = accepted(&warned, mode, &["--no-warnings"]);
@@ -341,7 +341,7 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         drop(accepted(&clean, mode, &["--warnings-as-errors"]));
 
         let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
-        errors.expect_rejected(&["do not match string with int"]);
+        errors.expect_rejected(&["The types `string` and `int` do not match"]);
     }
     let output = warned.with_extension("bin");
     let output = output.to_str().unwrap_or_default();

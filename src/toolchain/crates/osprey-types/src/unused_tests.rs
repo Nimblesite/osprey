@@ -65,7 +65,7 @@ fn parameters_and_locals_are_named_in_declaration_order() {
         Flavor::Default,
         source,
         &[
-            ("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it."),
+            ("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."),
             ("unused-variable", "The variable `spare` is never used. Remove it."),
         ],
     );
@@ -88,7 +88,7 @@ fn shadows_do_not_count_as_reads_of_the_outer_binding() {
     reports(
         Flavor::Default,
         "fn shadow(value) = { let value = 7\nvalue }\nlet result = shadow(1)\n",
-        &[("unused-parameter", "The parameter `value` is never used. Remove it, or rename it `_value` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `value` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_value`.")],
     );
     reports(
         Flavor::Default,
@@ -102,12 +102,12 @@ fn closure_capture_is_a_read_but_shadowing_lambda_parameter_is_not() {
     reports(
         Flavor::Default,
         "fn outer(value) = fn(other) => value\nlet result = outer(1)(2)\n",
-        &[("unused-parameter", "The parameter `other` is never used. Remove it, or rename it `_other` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `other` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_other`.")],
     );
     reports(
         Flavor::Default,
         "fn outer(value) = fn(value) => value\nlet result = outer(1)(2)\n",
-        &[("unused-parameter", "The parameter `value` is never used. Remove it, or rename it `_value` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `value` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_value`.")],
     );
 }
 
@@ -144,12 +144,12 @@ fn nested_pattern_bindings_have_independent_arm_scopes() {
     reports(
         Flavor::Default,
         "type Pair = { left: int, right: int }\nfn first(pair: Pair) = match pair { { left, right } => left }\nlet result = first(Pair { left: 1, right: 2 })\n",
-        &[("unused-pattern-binding", "The pattern binding `right` is never used. Replace it with `_`.")],
+        &[("unused-pattern-binding", "The pattern binding `right` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")],
     );
     reports(
         Flavor::Default,
         "fn first(items: List<int>) = match items { [head, ...tail] => head\n[] => 0 }\nlet result = first([1, 2])\n",
-        &[("unused-pattern-binding", "The pattern binding `tail` is never used. Replace it with `_`.")],
+        &[("unused-pattern-binding", "The pattern binding `tail` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")],
     );
 }
 
@@ -160,7 +160,7 @@ fn handlers_and_fibers_preserve_outer_captures() {
         "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => resume(first)\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
         &[(
             "unused-handler-parameter",
-            "The parameter `second` of handler `Pick.choose` is never used. Rename it `_second`.",
+            "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
         )],
     );
 }
@@ -171,7 +171,7 @@ fn curried_ml_parameters_and_locals_follow_the_lowered_scopes() {
         Flavor::Ml,
         "choose used ignored =\n    spare = 1\n    used\nresult = choose 2 3\n",
         &[
-            ("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it."),
+            ("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."),
             ("unused-variable", "The variable `spare` is never used. Remove it."),
         ],
     );
@@ -193,17 +193,17 @@ fn signed_inline_constraints_retain_the_source_parameter_identity() {
     reports(
         Flavor::Ml,
         "choose : int -> int -> int\nchoose (unused : int) (used : int) = used\nresult = choose 1 2\n",
-        &[("unused-parameter", "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")],
     );
     reports(
         Flavor::Ml,
         "choose : int -> int -> int\nchoose (used : int) (unused : int) = used\nresult = choose 1 2\n",
-        &[("unused-parameter", "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")],
     );
     reports(
         Flavor::Ml,
         "choose : (int, int) -> int\nchoose (unused : int, used : int) = used\nresult = choose (1, 2)\n",
-        &[("unused-parameter", "The parameter `unused` is never used. Remove it, or rename it `_unused` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")],
     );
 }
 
@@ -260,7 +260,7 @@ fn constructors_are_not_pattern_binders() {
     reports(
         Flavor::Default,
         "type Choice = Empty | Full(int)\nfn choose(value: Choice) = match value {\n Empty => 0\n Full(unused) => 1\n}\nlet result = choose(Empty)\n",
-        &[("unused-pattern-binding", "The pattern binding `unused` is never used. Replace it with `_`.")],
+        &[("unused-pattern-binding", "The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")],
     );
 }
 
@@ -272,7 +272,7 @@ fn repeated_pattern_names_are_resolved_in_their_own_arms() {
         source,
         &[(
             "unused-pattern-binding",
-            "The pattern binding `item` is never used. Replace it with `_`.",
+            "The pattern binding `item` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.",
         )],
     );
     let actual = warnings(Flavor::Default, source);
@@ -377,7 +377,7 @@ fn binders_are_source_ordered_before_their_initializer_lambdas() {
         "fn choose() = {\n let unused = fn(ignored) => 1\n 2\n}\nlet result = choose()\n",
         &[
             ("unused-variable", "The variable `unused` is never used. Remove it."),
-            ("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it."),
+            ("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."),
         ],
     );
 }
@@ -387,7 +387,7 @@ fn module_exports_and_namespace_members_are_not_mislabelled_unused() {
     reports(
         Flavor::Default,
         "module Public {\n export fn choose(used, ignored) = used\n}\nnamespace other { fn identity(value) = value }\n",
-        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.")],
     );
 }
 
@@ -396,12 +396,12 @@ fn interpolation_lambdas_have_real_ranges_even_after_escapes_and_unicode() {
     reports(
         Flavor::Default,
         "let text = \"🦅\\n${(fn(value: int, ignored) => value)(1, 2)}\"\n",
-        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.")],
     );
     reports(
         Flavor::Ml,
         "text = \"🦅\\n${(\\(value : int, ignored) => value) (1, 2)}\"\n",
-        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, or rename it `_ignored` if callers must still pass it.")],
+        &[("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.")],
     );
 }
 
@@ -425,7 +425,7 @@ fn top_level_matches_keep_distinct_source_owners_for_repeated_binders() {
             assert_eq!(warning.warning.rule, "unused-pattern-binding");
             assert_eq!(
                 warning.warning.message,
-                "The pattern binding `unused` is never used. Replace it with `_`."
+                "The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there."
             );
             assert_eq!(warning.owner_position, Some(Position { line, column: 0 }));
             assert_eq!(warning.occurrence, 0);
