@@ -42,7 +42,15 @@ type Rendered =
 
 (** Reads a walked view as a host would ([NATIVE-SHM-VIEW]). *)
 module Read
-    (** Nothing seen yet. *)
+    (** Nothing seen yet.
+    # Examples
+    ```osprey
+    print "${Read::blank ()}"
+    ```
+    ```output
+    { renderedControls: [], renderedLetters: [], renderedCurves: [], renderedAccess: [], renderedRequests: [], renderedOrdinal: -1, renderedScenes: [] }
+    ```
+    *)
     export blank () = Rendered(renderedControls = [], renderedLetters = [], renderedCurves = [], renderedAccess = [], renderedRequests = [], renderedOrdinal = 0 - 1, renderedScenes = [])
 
     rowAt<A> : (ui::Walk<A>, int) -> ui::Seated
@@ -91,24 +99,87 @@ module Read
             one = parsed (walk, all, index)
             gathered (walk, all, parent, one.rebuiltNext, listConcat so one.rebuilt)
 
-    (** The told trees of a frame's rows: what a host rebuilds before it draws ([NATIVE-SHM-NODES]). *)
+    (** The told trees of a frame's rows: what a host rebuilds before it draws ([NATIVE-SHM-NODES]).
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    print "${length trees} ${mapList (trees, \t => Read::name t)}"
+    ```
+    ```output
+    1 ["region"]
+    ```
+    *)
     export trees<A> : ui::Walk<A> -> List<ui::Told>
     trees walk = (gathered (walk, names walk, Views::none, 0, [])).rebuilt
 
-    (** Everything a record, list or scene holds, or none. *)
+    (** Everything a record, list or scene holds, or none.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    region = listGet trees 0 ?: ui::ToldRecord(recordName = "", members = [])
+    print "${mapList (Read::inside region, \t => Read::name t)}"
+    ```
+    ```output
+    ["key", "node"]
+    ```
+    *)
     export inside told = ui::Tell::childrenOf told
 
-    (** A told value's member name, or "" when it carries none. *)
+    (** A told value's member name, or "" when it carries none.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    region = listGet trees 0 ?: ui::ToldRecord(recordName = "", members = [])
+    key = listGet (Read::inside region) 0 ?: ui::ToldRecord(recordName = "", members = [])
+    print "${Read::name region} ${Read::name key} [${Read::name (ui::ToldRecord(recordName = "", members = []))}]"
+    ```
+    ```output
+    region key []
+    ```
+    *)
     export name told = ui::Tell::nameOf told
 
     textNamed (name, found, member) = match member
         ui::ToldText key text => Pick::either (key == name && found == "", text, found)
         _ => found
 
-    (** The text member named `name`, first one wins, or "". *)
+    (** The text member named `name`, first one wins, or "".
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    region = listGet trees 0 ?: ui::ToldRecord(recordName = "", members = [])
+    field = Read::kinded (trees, "field", \_ => true)
+    print "${Read::words (Read::inside region, "key")} ${Read::words (Read::inside field, "value")} [${Read::words (Read::inside region, "absent")}]"
+    ```
+    ```output
+    root Zoë []
+    ```
+    *)
     export words (members, name) = foldList (members, "", \(found, member) => textNamed (name, found, member))
 
-    (** The member named `key`, or an empty record when none is told. *)
+    (** The member named `key`, or an empty record when none is told.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    region = listGet trees 0 ?: ui::ToldRecord(recordName = "", members = [])
+    node = Read::member (Read::inside region, "node")
+    absent = Read::member (Read::inside region, "absent")
+    print "${Read::name node} ${length (Read::inside node)} [${Read::name absent}] ${length (Read::inside absent)}"
+    ```
+    ```output
+    node 3 [] 0
+    ```
+    *)
     export member (members, key) = match Lists::find (members, \one => name one == key)
         Success found => found
         Error _ => ui::ToldRecord(recordName = "", members = [])
@@ -117,7 +188,19 @@ module Read
         ui::ToldCount key value => Pick::either (key == name, value, found)
         _ => found
 
-    (** The whole-number member named `name`, first one wins, or `absent`. *)
+    (** The whole-number member named `name`, first one wins, or `absent`.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    button = Read::kinded (trees, "button", \_ => true)
+    print "${Read::whole (Read::inside button, "event", 0 - 1)} ${Read::whole (Read::inside button, "missing", 0 - 1)}"
+    ```
+    ```output
+    1 -1
+    ```
+    *)
     export whole (members, name, absent) = foldList (members, absent, \(found, member) => countNamed (name, found, member))
 
     flagNamed (name, found, member) = match member
@@ -139,13 +222,51 @@ module Read
     // The members of the record member called `name`, or none.
     recorded (members, name) = Lists::flatten (mapList (members, \member => recordNamed (name, member)))
 
-    (** The entries `told` keeps under its member named `name`, in drawing order. *)
+    (** The entries `told` keeps under its member named `name`, in drawing order.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    region = listGet trees 0 ?: ui::ToldRecord(recordName = "", members = [])
+    column = Read::member (Read::inside region, "node")
+    print "${length (Read::entries (column, "children"))} ${length (Read::entries (column, "missing"))}"
+    ```
+    ```output
+    4 0
+    ```
+    *)
     export entries (told, name) = inside (member (inside told, name))
 
-    (** A told value and everything under it, depth first. *)
+    (** A told value and everything under it, depth first.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    button = Read::kinded (trees, "button", \_ => true)
+    print "${mapList (Read::under button, \t => Read::name t)}"
+    ```
+    ```output
+    ["", "kind", "label", "symbol", "role", "enabled", "event"]
+    ```
+    *)
     export under told = listConcat [told] (Lists::flatten (mapList (inside told, under)))
 
-    (** The first component of kind `name` under `trees` that `sought` accepts, or an empty record when none is. *)
+    (** The first component of kind `name` under `trees` that `sought` accepts, or an empty record when none is.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    trees = Read::trees walk
+    button = Read::kinded (trees, "button", \_ => true)
+    none = Read::kinded (trees, "widget", \_ => true)
+    print "${Read::words (Read::inside button, "label")} ${length (Read::inside none)} [${Read::name none}]"
+    ```
+    ```output
+    Add 0 []
+    ```
+    *)
     export kinded (trees, name, sought) = match Lists::find (Lists::flatten (mapList (trees, under)), \told => words (inside told, "kind") == name && sought told)
         Success found => found
         Error _ => ui::ToldRecord(recordName = "", members = [])
@@ -205,6 +326,18 @@ module Read
     // The control number of one scene.
     ordinalOf (walk, all, sketch) = whole ((gathered (walk, all, sketch.sketchedRow, satAdd sketch.sketchedRow 1, [])).rebuilt, "event", 0 - 1)
 
-    (** A walked view and the requests its step sent, as a host reads them. *)
+    (** A walked view and the requests its step sent, as a host reads them.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    asked = ui::Runtime::guarded (\() => Read::seen (walk, [ui::Requests::ask ("run:1", ui::Run(executable = "/bin/ps", arguments = [], timeout = 10, outputLimit = 64, plist = false, runSlice = ""))]))
+    plain = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    print "${Views::texts plain} ${join asked.renderedRequests ","} ${asked.renderedOrdinal} ${length asked.renderedLetters}"
+    ```
+    ```output
+    Hello|Add|Note run 0 1
+    ```
+    *)
     export seen<A> : (ui::Walk<A>, List<ui::Request>) -> Rendered
     seen (walk, asked) = Rendered(renderedControls = Lists::flatten (mapList (trees walk, controls)), renderedLetters = Lists::flatten (mapList (shapes walk, lettered)), renderedCurves = Lists::flatten (mapList (shapes walk, curved)), renderedAccess = Lists::flatten (mapList (walk.walkSketches, \s => s.sketchedAs.sketchAccess)), renderedRequests = mapList (asked, \r => Requests::kind r.capability), renderedOrdinal = sceneOrdinal (walk, names walk), renderedScenes = mapList (walk.walkSketches, \s => ordinalOf (walk, names walk, s)))

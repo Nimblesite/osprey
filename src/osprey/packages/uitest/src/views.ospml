@@ -6,23 +6,106 @@ import ui::Lists
 
 (** Finds rendered controls by their label, text or title, and the canvas's lettering. *)
 module Views
-    (** Every drawn control whose words, or whose prompt or picker's name, are `label`. *)
+    (** Every drawn control whose words, or whose prompt or picker's name, are `label`.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    prompted = Views::labelled (seen, "Type here")
+    valued = Views::labelled (seen, "Zoë")
+    missing = Views::labelled (seen, "Missing")
+    print "${length (Views::labelled (seen, "Hello"))} ${length prompted} ${(listGet prompted 0 ?: Views::control (seen, "")).controlKind} ${length valued} ${length missing}"
+    ```
+    ```output
+    1 1 field 1 0
+    ```
+    *)
     export labelled (seen, label) = filterList (seen.renderedControls, \c => c.controlText == label || c.controlHint == label || (c.controlValue == label && label != ""))
 
-    (** The first drawn control matching `label`, or an empty one with no kind when none does. *)
+    (** The first drawn control matching `label`, or an empty one with no kind when none does.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    add = Views::control (seen, "Add")
+    missing = Views::control (seen, "Missing")
+    print "${add.controlKind} ${add.controlText} ${add.controlOrdinal} ${add.controlEnabled} | ${missing.controlKind} ${missing.controlOrdinal}"
+    ```
+    ```output
+    button Add 1 true |  -1
+    ```
+    *)
     export control (seen, label) = listGet (labelled (seen, label)) 0 ?: Control(controlKind = "", controlText = "", controlHint = "", controlValue = "", controlTone = "", controlOrdinal = 0 - 1, controlEnabled = false, controlSelected = "", controlChoices = [])
 
-    (** Whether any drawn control matches `label`. *)
+    (** Whether any drawn control matches `label`.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    print "${Views::shows (seen, "Type here")} ${Views::shows (seen, "Zoë")} ${Views::shows (seen, "Missing")}"
+    ```
+    ```output
+    true true false
+    ```
+    *)
     export shows (seen, label) = length (labelled (seen, label)) > 0
 
-    (** Every control's nonempty words in the view, `|`-separated, for a failure message. *)
+    (** Every control's nonempty words in the view, `|`-separated, for a failure message.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    print "${Views::texts seen}"
+    ```
+    ```output
+    Hello|Add|Note
+    ```
+    *)
     export texts seen = join (filterList (mapList (seen.renderedControls, \c => c.controlText), \t => t != "")) "|"
 
-    (** Whether the last step made a request of `kind`. *)
+    (** Whether the last step made a request of `kind`.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    asked = ui::Runtime::guarded (\() => Read::seen (walk, [ui::Requests::ask ("run:1", ui::Run(executable = "/bin/ps", arguments = [], timeout = 10, outputLimit = 64, plist = false, runSlice = ""))]))
+    print "${Views::requested (asked, "run")} ${Views::requested (asked, "choose-file")} ${Views::requested (seen, "run")}"
+    ```
+    ```output
+    true false false
+    ```
+    *)
     export requested (seen, kind) = Lists::any (seen.renderedRequests, \k => k == kind)
 
-    (** The strings the canvas letters, `|`-separated. *)
+    (** The strings the canvas letters, `|`-separated.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    print "${Views::lettered seen}"
+    ```
+    ```output
+    Hello
+    ```
+    *)
     export lettered seen = join seen.renderedLetters "|"
 
-    (** Whether the canvas letters `text` exactly. *)
+    (** Whether the canvas letters `text` exactly.
+    # Examples
+    ```osprey
+    view = ui::Ui::column [ui::Ui::text "Hello", ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "Zoë", prompt = "Type here", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)]
+    walk = ui::Tellings::alone view
+    seen = ui::Runtime::guarded (\() => Read::seen (walk, []))
+    print "${Views::letters (seen, "Hello")} ${Views::letters (seen, "Pressed")}"
+    ```
+    ```output
+    true false
+    ```
+    *)
     export letters (seen, text) = Lists::any (seen.renderedLetters, \t => t == text)

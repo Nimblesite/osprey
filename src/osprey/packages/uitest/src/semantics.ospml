@@ -12,30 +12,133 @@ type Point =
 
 (** Finds accessible elements by label, as a screen reader or agent does ([UI-MACHINE-A11Y]). *)
 module Semantics
-    (** Every element's label, in hit order, `|`-separated. *)
+    (** Every element's label, in hit order, `|`-separated.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    menu = spotted (ui::Popup, "Speed: 1x", 200.0, 100.0)
+    print "${Semantics::labels [play, volume, menu]}"
+    ```
+    ```output
+    Play|Volume|Speed: 1x
+    ```
+    *)
     export labels elements = join (mapList (elements, \e => e.accessLabel)) "|"
 
-    (** Whether an element labelled `label` is offered. *)
+    (** Whether an element labelled `label` is offered.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    print "${Semantics::offered ([play, volume], "Volume")} ${Semantics::offered ([play, volume], "Pause")}"
+    ```
+    ```output
+    true false
+    ```
+    *)
     export offered (elements, label) = Lists::any (elements, \e => e.accessLabel == label)
 
-    (** The first element labelled `label`, or `Unannounced` with no bounds when none is offered. *)
+    (** The first element labelled `label`, or `Unannounced` with no bounds when none is offered.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    missing = Semantics::element ([play, volume], "Missing")
+    print "${(Semantics::element ([play, volume], "Volume")).accessWidth} ${Canvases::roleName missing.accessRole} ${missing.accessWidth}"
+    ```
+    ```output
+    80.0 none 0.0
+    ```
+    *)
     export element (elements, label) = match Lists::find (elements, \e => e.accessLabel == label)
         Success e => e
         Error _ => ui::Accessible(accessRole = ui::Unannounced, accessLabel = "", accessLeft = 0.0, accessTop = 0.0, accessWidth = 0.0, accessHeight = 0.0, accessValue = 0.0, accessMin = 0.0, accessMax = 0.0, accessSelected = false, accessMovable = false)
 
-    (** The role of the element labelled `label`, as hosts name it (`button`, `slider`, `popup`, `menuitem`, `none`). *)
+    (** The role of the element labelled `label`, as hosts name it (`button`, `slider`, `popup`, `menuitem`, `none`).
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    menu = spotted (ui::Popup, "Speed: 1x", 200.0, 100.0)
+    print "${Semantics::role ([play, volume, menu], "Volume")} ${Semantics::role ([play, volume, menu], "Play")} ${Semantics::role ([play, volume, menu], "Missing")}"
+    ```
+    ```output
+    slider button none
+    ```
+    *)
     export role (elements, label) = Canvases::roleName (element (elements, label)).accessRole
 
-    (** The value of the slider labelled `label`; 0 for anything else. *)
+    (** The value of the slider labelled `label`; 0 for anything else.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    print "${Semantics::value ([play, volume], "Volume")} ${Semantics::value ([play, volume], "Play")} ${Semantics::value ([play, volume], "Missing")}"
+    ```
+    ```output
+    0.5 0.0 0.0
+    ```
+    *)
     export value (elements, label) = (element (elements, label)).accessValue
 
-    (** Whether an element labelled `label` is announced as the machine's current choice. *)
+    (** Whether an element labelled `label` is announced as the machine's current choice.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    item = spotted (ui::MenuItem, "Kitchen", 300.0, 100.0)
+    picked = item(accessSelected = true)
+    print "${Semantics::selected ([play, item], "Kitchen")} ${Semantics::selected ([play, item, picked], "Kitchen")} ${Semantics::selected ([play, item, picked], "Play")}"
+    ```
+    ```output
+    false true false
+    ```
+    *)
     export selected (elements, label) = Lists::any (elements, \(e : ui::Accessible) => e.accessLabel == label && e.accessSelected)
 
-    (** The point `fraction` across an element's bounds and halfway down it. *)
+    (** The point `fraction` across an element's bounds and halfway down it.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    at = Semantics::point (volume, 0.25)
+    print "${at.pointX} ${at.pointY}"
+    ```
+    ```output
+    120.0 20.0
+    ```
+    *)
     export point (e, fraction) = Point(pointX = e.accessLeft + e.accessWidth * fraction, pointY = e.accessTop + e.accessHeight / 2.0)
 
-    (** One element as an agent reads it: its role and label, a slider's value and range, `selected` when it is the current choice, and `movable` when a drag moves it. *)
+    (** One element as an agent reads it: its role and label, a slider's value and range, `selected` when it is the current choice, and `movable` when a drag moves it.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    item = spotted (ui::MenuItem, "Kitchen", 300.0, 100.0)
+    picked = item(accessSelected = true)
+    print "${join (mapList ([volume, play, picked], \e => Semantics::announced e)) "\n"}"
+    ```
+    ```output
+    slider "Volume" value 0.5 of 0.0 to 1.0
+    button "Play"
+    menuitem "Kitchen" selected
+    ```
+    *)
     export announced e =
         called = Canvases::roleName e.accessRole
         ranged = match e.accessRole
@@ -49,17 +152,54 @@ module Semantics
             false => ""
         "${called} \"${e.accessLabel}\"${ranged}${chosen}${moved}"
 
-    (** The whole tree as an agent reads it, one element a line, in hit order. *)
+    (** The whole tree as an agent reads it, one element a line, in hit order.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    item = spotted (ui::MenuItem, "Kitchen", 300.0, 100.0)
+    print "${Semantics::outline [play, item]}"
+    ```
+    ```output
+    button "Play"
+    menuitem "Kitchen"
+    ```
+    *)
     export outline elements = join (mapList (elements, announced)) "\n"
 
-    (** The point an activation of the element labelled `label` lands: `fraction` of the way across for a slider, its middle otherwise. *)
+    (** The point an activation of the element labelled `label` lands: `fraction` of the way across for a slider, its middle otherwise.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    print "${(Semantics::spot ([play, volume], "Volume", 0.25)).pointX} ${(Semantics::spot ([play, volume], "Play", 0.25)).pointX} ${(Semantics::spot ([play, volume], "Missing", 0.25)).pointX}"
+    ```
+    ```output
+    120.0 50.0 0.0
+    ```
+    *)
     export spot (elements, label, fraction) =
         e = element (elements, label)
         match e.accessRole
             ui::Slidable => point (e, fraction)
             _ => point (e, 0.5)
 
-    (** Why an agent could not tell these elements apart or say what one does: each empty label, label cut short by an empty value, and label given twice. Empty when the tree is clear. *)
+    (** Why an agent could not tell these elements apart or say what one does: each empty label, label cut short by an empty value, and label given twice. Empty when the tree is clear.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    play = spotted (ui::Pressable, "Play", 0.0, 100.0)
+    slider = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    volume = slider(accessValue = 0.5)
+    blank = play(accessLabel = "")
+    print "[${Semantics::unclear [play, volume]}] [${Semantics::unclear [play, play]}] [${Semantics::unclear [blank]}]"
+    ```
+    ```output
+    [] [twice: "Play"|twice: "Play"] [unnamed: ""]
+    ```
+    *)
     export unclear elements =
         named = mapList (elements, \e => e.accessLabel)
         blank = mapList (filterList (named, \l => l == "" || endsWith l ": "), \l => "unnamed: \"${l}\"")

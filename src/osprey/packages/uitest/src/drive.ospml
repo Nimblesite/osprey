@@ -20,32 +20,129 @@ type Driven S A =
 module Drive
     looked (d, held) = d(drivenSurface = held, drivenSeen = Read::seen (Surfaces::seen (held, d.drivenProgram), held.surfaceAsked), drivenNow = satAdd d.drivenNow 1)
 
-    (** What `d`'s surface holds now. *)
+    (** What `d`'s surface holds now.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    pressed = ui::Runtime::guarded (\() => Drive::press (opened, "Add"))
+    print "${Drive::holding opened} ${Drive::holding pressed}"
+    ```
+    ```output
+    [] ["pressed"]
+    ```
+    *)
     export holding d = d.drivenSurface.surfaceSession.sessionStore
 
-    (** A surface holding `store` before its host opens it, the clock at 1. *)
+    (** A surface holding `store` before its host opens it, the clock at 1.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    idle = ui::Runtime::guarded (\() => Drive::idle (program, []))
+    print "now=${idle.drivenNow} holding=${Drive::holding idle} shown=${length idle.drivenSeen.renderedControls}"
+    ```
+    ```output
+    now=1 holding=[] shown=0
+    ```
+    *)
     export idle (program, store) = Driven(drivenSurface = Surfaces::idle store, drivenProgram = program, drivenSeen = Read::blank (), drivenNow = 1)
 
-    (** `d` opened on `platform` with the launch `arguments`, its home `/home/tester` and its appearance light. *)
+    (** `d` opened on `platform` with the launch `arguments`, its home `/home/tester` and its appearance light.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    launched = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", ["--skin", "tiny"]))
+    context = launched.drivenSurface.surfaceSession.sessionContext
+    print "${context.platform} ${context.home} ${context.arguments} now=${launched.drivenNow} ${Views::texts launched.drivenSeen}"
+    ```
+    ```output
+    macos /home/tester ["--skin", "tiny"] now=2 Add|Note
+    ```
+    *)
     export launched (d, platform, arguments) = launchedAt (d, platform, arguments, "/home/tester")
 
-    (** Launch with an isolated home for tests that persist app preferences. *)
+    (** Launch with an isolated home for tests that persist app preferences.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    boxed = ui::Runtime::guarded (\() => Drive::launchedAt (Drive::idle (program, []), "linux", [], "/tmp/sandbox"))
+    print "${boxed.drivenSurface.surfaceSession.sessionContext.home} ${boxed.drivenSurface.surfaceSession.sessionContext.platform}"
+    ```
+    ```output
+    /tmp/sandbox linux
+    ```
+    *)
     export launchedAt (d, platform, arguments, home) =
         given = foldList (arguments, d.drivenSurface, \(held, text) => Surfaces::argued (held, text))
         looked (d, ui::Views::quiet (\() => Hosting::opened (given, d.drivenProgram, d.drivenNow, 0, platform, home, false)))
 
     touch (d, kind, ordinal, words, detail, x, y, down, shift) = ui::Touch(touchNow = d.drivenNow, touchKind = kind, touchOrdinal = ordinal, touchWords = words, touchDetail = detail, touchX = x, touchY = y, touchDown = down, touchShift = shift)
 
-    (** `d` after the host event `event`. *)
+    (** `d` after the host event `event`.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    tapped = ui::Runtime::guarded (\() => Drive::sent (opened, ui::Touch(touchNow = 7, touchKind = ui::Hosting::control, touchOrdinal = 1, touchWords = "", touchDetail = "", touchX = 0.0, touchY = 0.0, touchDown = false, touchShift = false)))
+    print "${Drive::holding tapped} now=${tapped.drivenNow}"
+    ```
+    ```output
+    ["pressed"] now=3
+    ```
+    *)
     export sent (d, event) = looked (d, ui::Views::quiet (\() => Hosting::event (d.drivenSurface, d.drivenProgram, event)))
 
     // The control a person or an agent finds by `label`.
     numbered (d, label) = (Views::control (d.drivenSeen, label)).controlOrdinal
 
-    (** A press of the control labelled `label`. *)
+    (** A press of the control labelled `label`.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    pressed = ui::Runtime::guarded (\() => Drive::press (opened, "Add"))
+    missed = ui::Runtime::guarded (\() => Drive::press (pressed, "Missing"))
+    print "${Drive::holding pressed} ${Drive::shows (pressed, "Add")} ${Drive::holding missed} problem=[${missed.drivenSurface.surfaceProblem}]"
+    ```
+    ```output
+    ["pressed"] true ["pressed"] problem=[Unknown control -1]
+    ```
+    *)
     export press (d, label) = sent (d, touch (d, Hosting::control, numbered (d, label), "", "", 0.0, 0.0, false, false))
 
-    (** `words` typed into, or a key chosen on, the control labelled `label`. *)
+    (** `words` typed into, or a key chosen on, the control labelled `label`.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    typed = ui::Runtime::guarded (\() => Drive::choose (opened, "Note", "Zoë"))
+    print "${Drive::holding typed}"
+    ```
+    ```output
+    ["entered Zoë"]
+    ```
+    *)
     export choose (d, label, words) = sent (d, touch (d, Hosting::control, valued (d, label), words, "", 0.0, 0.0, false, false))
 
     // The control `label` names that takes a value, ahead of a heading or press with the same words.
@@ -53,40 +150,191 @@ module Drive
         Success found => found.controlOrdinal
         Error _ => numbered (d, label)
 
-    (** A pointer at `x`, `y` on the scene, pressed or released. *)
+    (** A pointer at `x`, `y` on the scene, pressed or released.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    dragged = ui::Runtime::guarded (\() => Drive::pointer (opened, 10.0, 20.0, true))
+    print "${Drive::holding dragged}"
+    ```
+    ```output
+    ["pointer 10.0 20.0 true"]
+    ```
+    *)
     export pointer (d, x, y, down) = sent (d, touch (d, Hosting::pointer, d.drivenSeen.renderedOrdinal, "", "", x, y, down, false))
 
-    (** Press and release at the given fraction of an accessible canvas element. *)
+    (** Press and release at the given fraction of an accessible canvas element.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    volume = spotted (ui::Slidable, "Volume", 100.0, 80.0)
+    _taps = Drive::tapAt (\(x, y, down) => (print "pointer ${x} ${y} ${down}"), volume, 0.25)
+    ```
+    ```output
+    pointer 120.0 20.0 true
+    pointer 120.0 20.0 false
+    ```
+    *)
     export tapAt (pointerStep, element, fraction) =
         at = Semantics::point (element, fraction)
         pointerStep (at.pointX, at.pointY, true)
         pointerStep (at.pointX, at.pointY, false)
 
-    (** Whether the named machine input is within one millionth of the expected value. *)
+    (** Whether the named machine input is within one millionth of the expected value.
+    # Examples
+    ```osprey
+    machine = ui::Machine(knobs = [ui::Knob(knobName = "level", knobType = ui::IsNumber, knobValue = ui::Values::number 0.5)], currents = [], asks = [], machineFault = "", machineLayers = [], machineView = ui::Templates::bare ui::Stacked, machineSkins = [], machineGrip = ui::Loose)
+    near = Drive::numberNear (machine, "level", 0.5000001)
+    far = Drive::numberNear (machine, "level", 0.49)
+    print "${near} ${far} ${Drive::numberNear (machine, "missing", 0.0)}"
+    ```
+    ```output
+    true false true
+    ```
+    *)
     export numberNear (machine, name, expected) = abs (ui::Machines::number (machine, name) - expected) < 0.000001
 
-    (** A key going down or up over the scene. *)
+    (** A key going down or up over the scene.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    keyed = ui::Runtime::guarded (\() => Drive::key (opened, "space", true))
+    print "${Drive::holding keyed}"
+    ```
+    ```output
+    ["key space true"]
+    ```
+    *)
     export key (d, name, down) = sent (d, touch (d, Hosting::key, d.drivenSeen.renderedOrdinal, name, "", 0.0, 0.0, down, false))
 
-    (** The scene's region measured at `width` by `height` scene units, as the host reports it on showing or resizing. *)
+    (** The scene's region measured at `width` by `height` scene units, as the host reports it on showing or resizing.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    sized = ui::Runtime::guarded (\() => Drive::viewed (opened, 400.0, 300.0))
+    print "${Drive::holding sized}"
+    ```
+    ```output
+    ["viewed 400.0 300.0"]
+    ```
+    *)
     export viewed (d, width, height) = sent (d, touch (d, Hosting::viewed, d.drivenSeen.renderedOrdinal, "", "", width, height, false, false))
 
-    (** A display frame `seconds` after the last. *)
+    (** A display frame `seconds` after the last.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    ticked = ui::Runtime::guarded (\() => Drive::frame (opened, 0.25))
+    early = ui::Runtime::guarded (\() => Drive::frame (ticked, 0.0 - 1.0))
+    print "${Drive::holding ticked} ${early.drivenSurface.surfaceProblem}"
+    ```
+    ```output
+    ["frame 0.25"] Invalid frame elapsed time
+    ```
+    *)
     export frame (d, seconds) = sent (d, touch (d, Hosting::frame, 0, "", "", seconds, 0.0, false, false))
 
-    (** The capability of request `ticket` completed: `ok` with its result `text`, or its reason. *)
+    (** The capability of request `ticket` completed: `ok` with its result `text`, or its reason.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    answered = ui::Runtime::guarded (\() => Drive::completed (opened, "discover", false, "no route"))
+    print "${Drive::holding answered}"
+    ```
+    ```output
+    ["completed discover Error(no route)"]
+    ```
+    *)
     export completed (d, ticket, ok, text) = sent (d, touch (d, Hosting::completed, 0, ticket, text, 0.0, 0.0, ok, false))
 
-    (** The file picker of request `ticket` answered with `path`; an empty path is a cancel. *)
+    (** The file picker of request `ticket` answered with `path`; an empty path is a cancel.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    picked = ui::Runtime::guarded (\() => Drive::chosen (opened, "pick:1", "/tmp/a.png"))
+    cancelled = ui::Runtime::guarded (\() => Drive::chosen (picked, "pick:1", ""))
+    print "${Drive::holding picked} ${Drive::holding cancelled}"
+    ```
+    ```output
+    ["completed pick:1 Success(/tmp/a.png)"] ["completed pick:1 Success(/tmp/a.png)", "completed pick:1 Success()"]
+    ```
+    *)
     export chosen (d, ticket, path) = completed (d, ticket, true, path)
 
-    (** The process of request `ticket` finished: a zero `status` succeeds, any other fails with `stderr`. *)
+    (** The process of request `ticket` finished: a zero `status` succeeds, any other fails with `stderr`.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    failed = ui::Runtime::guarded (\() => Drive::ran (opened, "discover", 2, "no route"))
+    passed = ui::Runtime::guarded (\() => Drive::ran (failed, "discover", 0, ""))
+    print "${Drive::holding failed} ${Drive::holding passed}"
+    ```
+    ```output
+    ["completed discover Error(no route)"] ["completed discover Error(no route)", "completed discover Success()"]
+    ```
+    *)
     export ran (d, ticket, status, stderr) = completed (d, ticket, status == 0, stderr)
 
-    (** The host reaching the lifecycle `phase`, such as `resume` or `open:<path>`. *)
+    (** The host reaching the lifecycle `phase`, such as `resume` or `open:<path>`.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    resumed = ui::Runtime::guarded (\() => Drive::phase (opened, "resume"))
+    print "${Drive::holding resumed} ${resumed.drivenNow}"
+    ```
+    ```output
+    ["phase resume"] 3
+    ```
+    *)
     export phase (d, name) = sent (d, touch (d, Hosting::phase, 0, name, "", 0.0, 0.0, false, false))
 
-    (** The platform opening `path` with the app. *)
+    (** The platform opening `path` with the app.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    openedPath = ui::Runtime::guarded (\() => Drive::opened (opened, "/tmp/example.mp3"))
+    print "${Drive::holding openedPath}"
+    ```
+    ```output
+    ["phase open:/tmp/example.mp3"]
+    ```
+    *)
     export opened (d, path) = phase (d, "open:${path}")
 
     explained (ok, why) = match ok
@@ -95,11 +343,57 @@ module Drive
             print "# ${why}"
             false
 
-    (** Whether the view shows `label`; when not, prints what it does show. *)
+    (** Whether the view shows `label`; when not, prints what it does show.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    shown = Drive::shows (opened, "Add")
+    missing = Drive::shows (opened, "Missing")
+    print "${shown} ${missing}"
+    ```
+    ```output
+    # not shown: Missing; the view shows Add|Note
+    true false
+    ```
+    *)
     export shows (d, label) = explained (Views::shows (d.drivenSeen, label), "not shown: ${label}; the view shows ${Views::texts d.drivenSeen}")
 
-    (** Whether the canvas letters `text`; when not, prints what it does letter. *)
+    (** Whether the canvas letters `text`; when not, prints what it does letter.
+    # Examples
+    ```osprey
+    // One button, one field and a scene that letters "Hello"; the store is every word the view heard.
+    update = \(_, store, message) => ui::Messages::route (message, \_ => ui::Runtime::step (listAppend store "pressed"), \(_, text) => ui::Runtime::step (listAppend store "entered ${text}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \(ticket, outcome) => ui::Runtime::step (listAppend store "completed ${ticket} ${outcome}"), \phase => ui::Runtime::step (listAppend store "phase ${phase}"), \(_, _) => ui::Runtime::step store, \(_, _) => ui::Runtime::step store, \elapsed => ui::Runtime::step (listAppend store "frame ${elapsed}"), \(_, input) => ui::Runtime::step (listAppend store (ui::Inputs::route (input, \(name, down) => "key ${name} ${down}", \(x, y, down, _) => "pointer ${x} ${y} ${down}", \(w, h) => "viewed ${w} ${h}", \(_, _) => "secondary"))))
+    regions = \(_, _, frames, _) => [ui::Keyed::region (frames, ui::Surfaces::rootKey, [], \() => ui::Ui::column [ui::Ui::scene (40.0, 20.0, [], [ui::Scenes::lettering ("Hello", 1.0, 2.0, 10.0, 0, 0, 400.0, 0)], 1), ui::Ui::button ("Add", "", 1), ui::Field(label = "Note", value = "", prompt = "", secure = false, multiline = false, commit = ui::OnEdit, bind = 1)])]
+    program = ui::Program(programInit = \_ => ui::Runtime::step [], programUpdate = update, programRender = regions, programTheme = \_ => ui::Theme(tokens = [], spacing = [4, 8], feedback = 120, settle = 220))
+    opened = ui::Runtime::guarded (\() => Drive::launched (Drive::idle (program, []), "macos", []))
+    hello = Drive::letters (opened, "Hello")
+    gone = Drive::letters (opened, "Pressed")
+    print "${hello} ${gone}"
+    ```
+    ```output
+    # not lettered: Pressed; the artboard letters Hello
+    true false
+    ```
+    *)
     export letters (d, text) = explained (Views::letters (d.drivenSeen, text), "not lettered: ${text}; the artboard letters ${Views::lettered d.drivenSeen}")
 
-    (** Whether the accessibility tree offers `label`; when not, prints the tree as an agent reads it. *)
+    (** Whether the accessibility tree offers `label`; when not, prints the tree as an agent reads it.
+    # Examples
+    ```osprey
+    spotted = \(role, label, x, width) => ui::Accessible(accessRole = role, accessLabel = label, accessLeft = x, accessTop = 10.0, accessWidth = width, accessHeight = 20.0, accessValue = 0.0, accessMin = 0.0, accessMax = 1.0, accessSelected = false, accessMovable = false)
+    tree = [spotted (ui::Pressable, "Play", 0.0, 100.0)]
+    offered = Drive::offers (tree, "Play")
+    missing = Drive::offers (tree, "Pause")
+    print "${offered} ${missing}"
+    ```
+    ```output
+    # not offered: Pause; the tree offers:
+    button "Play"
+    true false
+    ```
+    *)
     export offers (elements, label) = explained (Semantics::offered (elements, label), "not offered: ${label}; the tree offers:\n${Semantics::outline elements}")
