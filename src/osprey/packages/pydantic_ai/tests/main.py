@@ -1344,7 +1344,6 @@ def export_cases():
     built = J.obj([J.member("k", JsonInt(1))])
     merged = Usage.details_merge({"a": 1}, {"a": 2, "b": 3})
     return [
-        Check.equal("export.request_limit", Agent.REQUEST_LIMIT, 50),
         Check.truth("export.strict_keys", listContains(JsonSchema.STRICT_INCOMPATIBLE_KEYS, "minLength") and listContains(JsonSchema.STRICT_COMPATIBLE_STRING_FORMATS, "date-time"), "the strict tables lost their entries"),
         Check.equal("export.text_at", J.text_at(value, "t", "") + J.text_at(value, "gone", "fallback"), "xfallback"),
         same("export.bool_at", [J.bool_at(value, "b", False), J.bool_at(value, "gone", False)], BOTH_FLAGS),

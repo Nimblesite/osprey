@@ -18,7 +18,7 @@ from pydantic_ai import Models
 from pydantic_ai import Tools
 from pydantic_ai import Usage
 
-__all__ = ["Agent", "AgentRunResult", "agent", "tool_plain", "run_sync", "REQUEST_LIMIT", "all_messages", "new_messages"]
+__all__ = ["Agent", "AgentRunResult", "agent", "tool_plain", "run_sync", "all_messages", "new_messages"]
 
 REQUEST_LIMIT = 50
 """`UsageLimits.request_limit`: the most model requests one run may make."""

@@ -468,7 +468,6 @@ ok walk.union_members
 ok walk.prefix_items
 ok walk.additional_not_strict
 ok walk.additional_walked
-ok export.request_limit
 ok export.strict_keys
 ok export.text_at
 ok export.bool_at
@@ -509,4 +508,4 @@ ok typed.http_reply
 ok typed.settings
 ok typed.tool_definition
 ok typed.run_usage
-511 passed, 0 failed
+510 passed, 0 failed
