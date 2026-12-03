@@ -75,8 +75,8 @@ fn a_handler_discharges_a_generic_record_instance_only_at_its_own_instantiation(
     };
     assert_eq!(
         only.message,
-        "unhandled effect operations at program entry: \
-         Stash<{ value: int }>.put; add a matching `handle`",
+        "Nothing handles the effect operations Stash<{ value: int }>.put at program entry. \
+         Wrap the code that performs them in a matching `handle`.",
         "the diagnostic must name the operation at its instantiation \
          structurally, not collapse it to `Box`"
     );
@@ -96,14 +96,14 @@ fn module_bodies_are_checked_in_a_child_scope() {
            let y: int = \"not an int\"\n\
          }\n",
     );
-    assert!(errs.iter().any(|e| e.message.contains("type mismatch")));
+    assert!(errs.iter().any(|e| e.message.contains("do not match")));
     // Module functions must run both declaration collection and body
     // checking; historically only module lets reached inference.
     bad_with(
         "module BadFn {\n\
            fn broken() -> int = \"not an int\"\n\
          }\n",
-        "type mismatch",
+        "do not match",
     );
 }
 

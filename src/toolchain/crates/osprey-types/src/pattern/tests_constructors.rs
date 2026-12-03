@@ -134,7 +134,10 @@ fn bare_payload_variant_arm_ties_the_scrutinee_to_its_union() {
     // `bitcast i8* 7 to i64*`.
     let src =
         describe_shape("Circle => \"circle\"\n_ => \"other\"\n") + "let wrong = describe(7)\n";
-    bad_with(&src, "The types `Shape` and `int` do not match. Change one side so both have the same type.");
+    bad_with(
+        &src,
+        "The types `Shape` and `int` do not match. Change one side so both have the same type.",
+    );
 }
 
 #[test]
@@ -268,7 +271,7 @@ fn result_is_not_a_boolean_condition_and_bool_matches_stay_exhaustive() {
         .iter()
         .any(|e| e.message.contains("Result") && e.message.contains("bool")));
 
-    bad_with("let x = match true { true => 1 }\n", "has no arm for");
+    bad_with("let x = match true { true => 1 }\n", "This match on `bool` must cover both");
 }
 
 #[test]
@@ -318,7 +321,7 @@ fn arm_after_a_catch_all_is_unreachable() {
            _ => \"?\"\n\
            Green => \"g\"\n\
          }\n",
-        "unreachable",
+        "can never run",
     );
 }
 
@@ -335,7 +338,7 @@ fn duplicate_variant_arm_is_unreachable() {
     );
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("unreachable") && e.message.contains("Red")),
+            .any(|e| e.message.contains("can never run") && e.message.contains("Red")),
         "expected a duplicate-variant unreachable error: {errs:?}"
     );
 }

@@ -164,7 +164,7 @@ fn label(f: Feed<(int) -> int>) = match f {
     Dry => "dry"
 }
 fn mkFeed() -> Feed<(int) -> Result<int, string>> = Feed { supply: |n| => n * 2 }
-print(label(mkFeed()))"#, "cannot unify");
+print(label(mkFeed()))"#, "do not match");
 
     /// The direct value site keeps the one safe promotion `T -> Result<T, E>`,
     /// which is what makes the container rejections above a real restriction rather

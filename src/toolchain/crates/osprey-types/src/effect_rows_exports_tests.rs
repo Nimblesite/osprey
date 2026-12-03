@@ -207,7 +207,7 @@ fn reactive_snapshots_preserve_escaped_callback_effects() {
             errors
                 .iter()
                 .any(|error| error.message.contains("Audit.write")
-                    && error.message.contains("unhandled")),
+                    && error.message.contains("Nothing handles")),
             "{flavor:?}: {errors:?}"
         );
     }

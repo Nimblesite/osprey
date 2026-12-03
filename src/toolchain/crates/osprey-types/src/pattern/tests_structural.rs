@@ -122,7 +122,7 @@ fn a_match_over_any_requires_a_catch_all() {
         "fn f(v: any) -> int = match v {\n\
            { n } => 1\n\
          }\n",
-        "a match over `any` can never cover every value",
+        "A match over `any` can never cover every value",
     );
 }
 
@@ -144,7 +144,7 @@ fn an_open_row_arm_shadows_every_extension_after_it() {
            { y, x } => 2\n\
            _ => 0\n\
          }\n",
-        "already matched by an earlier arm",
+        "already matches this row",
     );
 }
 

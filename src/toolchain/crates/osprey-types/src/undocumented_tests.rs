@@ -123,8 +123,8 @@ fn a_documentation_warning_says_how_to_fix_it_in_each_flavor() {
     for (flavor, undocumented, unexampled, comment) in [
         (Flavor::Default, "/// Api.\nmodule Api {\n    export fn twice(x) = x * 2\n}\n", "/// Api.\nmodule Api {\n    /// Twice.\n    export fn twice(x) = x * 2\n}\n", "`///` doc comment"),
         (Flavor::Ml, "(** Api. *)\nmodule Api\n    export twice x = x * 2\n", "(** Api. *)\nmodule Api\n    (** Twice. *)\n    export twice x = x * 2\n", "`(** ... *)` doc comment"),
-        (Flavor::Python, "# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    return x * 2\n", "# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    \"\"\"Twice.\"\"\"\n    return x * 2\n", "docstring"),
-        (Flavor::TypeScript, "// osprey: module=Api\n\n/**\n * Api.\n */\n\nexport function twice(x) {\n  return x * 2;\n}\n", "// osprey: module=Api\n\n/**\n * Api.\n */\n\n/** Twice. */\nexport function twice(x) {\n  return x * 2;\n}\n", "`/** ... */` doc comment"),
+        (Flavor::Python, "# osprey: namespace=demo\n# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    return x * 2\n", "# osprey: namespace=demo\n# osprey: module=Api\n\"\"\"Api.\"\"\"\n__all__ = [\"twice\"]\n\ndef twice(x):\n    \"\"\"Twice.\"\"\"\n    return x * 2\n", "docstring"),
+        (Flavor::TypeScript, "// osprey: namespace=demo\n// osprey: module=Api\n/** Api. */\nimport { cents } from \"./units\";\n\nexport function twice(x) {\n  return x * 2;\n}\n", "// osprey: namespace=demo\n// osprey: module=Api\n\n/**\n * Api.\n */\n\n/** Twice. */\nexport function twice(x) {\n  return x * 2;\n}\n", "`/** ... */` doc comment"),
     ] {
         assert_eq!(
             raised(flavor, undocumented, UNDOCUMENTED_EXPORT),

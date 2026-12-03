@@ -1,7 +1,7 @@
 //! Deferred-arithmetic overload resolution.
 //!
 //! `abs(a - b) <= atol + rtol * abs(want)` was rejected with four bare
-//! "do not match float with int": the callee `abs` records its obligation
+//! "The types `float` and `int` do not match": the callee `abs` records its obligation
 //! before the argument that feeds it is inferred, so the `abs` site settled
 //! first, defaulted the shared operand to int, and every float use of it
 //! failed. A deferred site may only settle once something decides it — an

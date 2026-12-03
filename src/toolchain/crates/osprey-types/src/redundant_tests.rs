@@ -340,11 +340,11 @@ fn every_message_names_a_type_and_never_leaks_a_type_variable() {
     assert_ne!(raised, Vec::<String>::new());
     for message in &raised {
         assert!(
-            message.starts_with("redundant "),
-            "message does not open with the rule: {message}"
+            message.starts_with("The ") && message.contains(" is not needed because Osprey already infers "),
+            "message does not open with what is redundant: {message}"
         );
         assert!(
-            message.ends_with(" without it"),
+            message.ends_with(" Remove it."),
             "message does not close with the fix: {message}"
         );
         assert!(

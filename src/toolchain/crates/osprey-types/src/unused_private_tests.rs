@@ -12,7 +12,7 @@ fn warned(flavor: Flavor, source: &str) -> Vec<(String, u32)> {
 
 fn dead(kind: &str, name: &str, line: u32) -> (String, u32) {
     (
-        format!("private {kind} `{name}` is never used; delete it"),
+        format!("The private {kind} `{name}` is never used. Delete it."),
         line,
     )
 }

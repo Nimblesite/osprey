@@ -99,7 +99,7 @@ fn numeric_operand_errors_retain_the_operator_position() {
         let errors = check_program(&parsed.program);
         let error = errors
             .iter()
-            .find(|e| e.message.contains("requires int or float"));
+            .find(|e| e.message.contains("works only on `int` or `float`"));
         assert!(error.is_some(), "{errors:?}");
         assert_eq!(
             error.and_then(|e| e.position),
@@ -120,7 +120,7 @@ fn float_helpers_reject_non_numeric_arguments_before_codegen() {
                     rejects_with(
                         flavor,
                         source,
-                        format!("operator `{op}` requires int or float"),
+                        format!("operator `{op}` works only on `int` or `float`"),
                     );
                 }
             }
@@ -167,12 +167,12 @@ fn float_operand_constraints_follow_aliases_and_higher_order_calls() {
     rejects_with(
         Flavor::Default,
         "fn scale(x) = x * 1.5\nfn apply(f, x) = f(x)\nlet alias = scale\nlet bad = apply(alias, \"text\")\n",
-        "operator `*` requires int or float",
+        "operator `*` works only on `int` or `float`",
     );
     rejects_with(
         Flavor::Ml,
         "scale x = x * 1.5\napply f x = f x\nalias = scale\nbad = apply alias \"text\"\n",
-        "operator `*` requires int or float",
+        "operator `*` works only on `int` or `float`",
     );
 }
 
@@ -181,7 +181,7 @@ fn non_adjacent_ml_functions_with_one_name_are_duplicates() {
     let parsed = parse_program_with_flavor("f 0 = 1\ng x = x\nf n = n\n", Flavor::Ml);
     assert!(
         parsed.errors.is_empty(),
-        "syntax errors: {:?}",
+        "Osprey cannot read the codes: {:?}",
         parsed.errors
     );
     let errors = check_program(&parsed.program);
@@ -317,7 +317,7 @@ fn ml_mutable_assignment_requires_an_effect_handler_arm() {
     let parsed = parse_program_with_flavor("mut cell = 0\ncell := 1\n", Flavor::Ml);
     assert!(
         parsed.errors.is_empty(),
-        "syntax errors: {:?}",
+        "Osprey cannot read the codes: {:?}",
         parsed.errors
     );
     let errors = check_program(&parsed.program);
@@ -388,7 +388,9 @@ fn reports_type_mismatch_in_call() {
 #[test]
 fn reports_non_exhaustive_bool_match() {
     let errs = bad("fn f(b: bool) -> int = match b { true => 1 }\n");
-    assert!(errs.iter().any(|e| e.message.contains("non-exhaustive")));
+    assert!(errs
+        .iter()
+        .any(|e| e.message.contains("This match on `bool` must cover both")));
 }
 
 #[test]
@@ -396,5 +398,5 @@ fn reports_unknown_identifier() {
     let errs = bad("let x = totallyUndefinedThing\n");
     assert!(errs
         .iter()
-        .any(|e| e.message.contains("unknown identifier")));
+        .any(|e| e.message.contains("is not defined here")));
 }

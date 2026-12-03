@@ -32,7 +32,7 @@ print(label(Full { left: 1, right: "one" }))"#);
     /// One binder used twice in one variant pins both fields to one type.
     one_binder_used_twice_pins_both_fields: rejects_with(Default, r#"type Both<T> = { left: T, right: T }
 let b = Both { left: 1, right: "two" }
-print("${b.left}")"#, "cannot unify");
+print("${b.left}")"#, "do not match");
 
     /// "A construction site may apply explicit type arguments … which unify with
     /// the instantiation the fields would otherwise infer."
@@ -147,7 +147,7 @@ spec_cases! {
     /// "without it, `T` in an annotation names a nominal type" — an undeclared
     /// nominal name is not a type.
     an_unbound_annotation_name_is_nominal_not_a_binder: rejects_with(Default, r#"fn nom(a: T) -> T = a
-print("${nom(1)}")"#, "cannot unify T with int");
+print("${nom(1)}")"#, "The types `T` and `int` do not match");
 }
 
 /// …and when that nominal name IS declared, it binds nothing: the function is
@@ -185,7 +185,7 @@ print(f"{number} {text}")
 def apply(f, x):
     return f(x)
 bad = apply(scale, "text")
-"#, "operator `*` requires int or float");
+"#, "The operator `*` works only on `int` or `float`");
 
     /// A closure whose concrete ABI remains unknowable fails in the shared checker.
     python_still_generic_closure_value_requires_a_constraint: rejects_with(Python, r#"def mk(x):
@@ -197,7 +197,7 @@ print(f"{mk(1)}")
     python_annotation_conflicts_fail_in_the_shared_checker: rejects_with(Python, r#"def identity(x: int) -> int:
     return x
 bad = identity("text")
-"#, "cannot unify");
+"#, "do not match");
 
     /// A consuming annotation supplies the closure ABI rather than erasing it.
     python_callable_annotation_constrains_returned_closure: accepts(Python, r#"from typing import Callable

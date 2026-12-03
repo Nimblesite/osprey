@@ -72,7 +72,7 @@ print "${toString flag}""#);
     ml_type_application_survives_curried_application: accepts(Ml, ml_binding("pick<T, U> : T -> U -> T\npick first second = first\n", "kept", r#"pick<int, string> 1 "two""#));
 
     /// The ML twin of the value-argument contradiction.
-    ml_type_application_contradicting_the_value_argument_is_rejected: rejects_with(Ml, pinned_identity(r#"<int> "text""#), "do not match int with string");
+    ml_type_application_contradicting_the_value_argument_is_rejected: rejects_with(Ml, pinned_identity(r#"<int> "text""#), "The types `int` and `string` do not match");
 
     /// The ML twin of the expected-type contradiction, pinned by a signature.
     ml_type_application_contradicting_the_expected_type_is_rejected: rejects_with(Ml, identity_program(&ml_binding("pinned : string\n", "pinned", "identity<int> 5")), "do not match");

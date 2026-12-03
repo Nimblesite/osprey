@@ -25,7 +25,7 @@ fn absolute_rejects_nonnumeric_values_without_fabricating_effect_errors() {
             assert!(
                 errors.iter().all(|error| error
                     .message
-                    .starts_with("operator `abs` works only on `int` or `float`")),
+                    .starts_with("The operator `abs` works only on `int` or `float`")),
                 "{errors:?}"
             );
         }

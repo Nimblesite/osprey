@@ -82,7 +82,7 @@ fn a_deferred_site_conflict_names_its_operator() {
 /// with no `Result` in it never does.
 #[test]
 fn a_result_used_as_its_payload_names_how_to_decode_it() {
-    const HINT: &str = "decode the `Result` with `match` or `?:` before using it as";
+    const HINT: &str = "Decode the `Result` with `match` or `?:` before using it as";
     let calls = [
         "httpCreateServer(8080, \"127.0.0.1\")",
         "httpGet(1, \"/\", \"\")",
@@ -104,7 +104,7 @@ fn a_result_used_as_its_payload_names_how_to_decode_it() {
             for error in hinted {
                 let message = &error.message;
                 assert!(message.contains("Result<int, string>"), "{message}");
-                assert!(message.ends_with(&format!("{HINT} `int`")), "{message}");
+                assert!(message.ends_with(&format!("{HINT} `int`.")), "{message}");
                 assert!(error.position.is_some(), "{message}");
             }
         }

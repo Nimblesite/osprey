@@ -284,11 +284,7 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
         ),
     ] {
         let source = scalar_kernel_program(flavor, sources, call);
-        rejects_with(
-            flavor,
-            &source,
-            "at program entry. Wrap the code",
-        );
+        rejects_with(flavor, &source, "at program entry. Wrap the code");
         rejects_with(flavor, &source, operation);
     }
 }

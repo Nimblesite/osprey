@@ -76,7 +76,7 @@ fn select_types_each_operation_and_joins_its_arms() {
     );
     for (arm, message) in [
         ("y = recv(a) => length(y)", "`length` supports only"),
-        ("send(a, \"text\") => 1", "do not match int with string"),
+        ("send(a, \"text\") => 1", "The types `int` and `string` do not match"),
         ("recv(a) => \"text\"", "do not match"),
     ] {
         bad_with(
@@ -86,7 +86,7 @@ fn select_types_each_operation_and_joins_its_arms() {
     }
     bad_with(
         "fn pick(a: Channel<int>) -> int = select {\n recv(a) => 1\n timeout(\"soon\") => 2\n}\n",
-        "do not match int with string",
+        "The types `int` and `string` do not match",
     );
     bad_with(
         "fn pick() -> int = select {\n timeout(1) => 2\n}\n",

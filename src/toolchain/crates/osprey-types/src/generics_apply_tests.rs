@@ -154,7 +154,7 @@ print("${{chosen}}")"#
 spec_cases! {
     /// "A written argument that contradicts the value arguments … is a type error,
     /// not a silently ignored annotation."
-    type_application_contradicting_the_value_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>("text")}}")"#), "do not match int with string");
+    type_application_contradicting_the_value_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>("text")}}")"#), "The types `int` and `string` do not match");
 
     /// A contradiction against the EXPECTED type is caught the same way, even
     /// though the value argument agrees with what was written.

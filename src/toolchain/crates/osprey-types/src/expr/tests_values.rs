@@ -80,13 +80,15 @@ fn pipe_and_update_ast_nodes() {
     // Only the deliberate pipe arity mismatch and the update are expected.
     let errs = check_program(&prog);
     assert!(
-        errs.iter().all(|e| e.message.contains("argument(s), but the function takes")
-            || e.message.contains("field 'x' is not a record int")),
+        errs.iter().all(
+            |e| e.message.contains("argument(s), but the function takes")
+                || e.message.contains("`int` is not a record, so it has no field `x`")
+        ),
         "unexpected errors: {errs:?}"
     );
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("is not a record type int")),
+            .any(|e| e.message.contains("`int` is not a record, so it has no field")),
         "an update on an int must be rejected: {errs:?}"
     );
 }
@@ -107,11 +109,11 @@ fn record_update_is_checked_in_every_direction() {
     );
     bad_with(
         &format!("{DECLS}let q = p {{ x: \"s\" }}\n"),
-        "do not match int with string",
+        "The types `int` and `string` do not match",
     );
     bad_with(
         &format!("{DECLS}fn bump(r) = r {{ v: 9 }}\nlet q = bump(Label {{ v: \"a\" }})\n"),
-        "do not match string with int",
+        "The types `string` and `int` do not match",
     );
     bad_with(
         &format!("{DECLS}fn setZ(r) = r {{ z: 1 }}\nlet q = setZ(p)\n"),
@@ -119,7 +121,7 @@ fn record_update_is_checked_in_every_direction() {
     );
     bad_with(
         &format!("{DECLS}let b = Box {{ held: 1 }}\nlet q = b {{ held: \"s\" }}\n"),
-        "do not match int with string",
+        "The types `int` and `string` do not match",
     );
     bad_with(
         &format!("{DECLS}let n = 2\nlet q = n {{ x: 1 }}\n"),
@@ -158,7 +160,7 @@ fn record_update_through_a_generic_function_keeps_assignment_rules() {
          fn setX(r, v) = r { x: v }\n\
          let fine = setX(Point { x: 1, y: 2 }, 3)\n\
          let wrong = setX(Point { x: 1, y: 2 }, \"s\")\n",
-        "do not match int with string",
+        "The types `int` and `string` do not match",
     );
 }
 
@@ -297,7 +299,7 @@ fn natural_arithmetic_infers_plain_numbers() {
     assert!(
         errors.iter().any(|e| e
             .message
-            .contains("do not match int with Result<int, string>")),
+            .contains("The types `int` and `Result<int, string>` do not match")),
         "{errors:?}"
     );
 }
@@ -397,7 +399,7 @@ fn calling_a_non_identifier_and_a_non_function() {
           let r = (fn(x) => x + 1)(41)\n\
         }\n");
     // Calling a non-function value is an error (`apply_fn` non-function arm).
-    bad_with("let x = 5\nlet r = x(1)\n", "cannot call");
+    bad_with("let x = 5\nlet r = x(1)\n", "is not a function, so it cannot be called");
 }
 
 #[test]
