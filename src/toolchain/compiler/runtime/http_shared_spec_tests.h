@@ -1,7 +1,8 @@
 // Spec-driven permutations for the shared HTTP helpers, included by
 // http_shared_tests.c (size budget): field lines [HTTP-FIELDS]
 // [HTTP-SERVER-HEADERS], Connection tokens [HTTP-SERVER-CONNECTIONS], hex
-// digits [HTTP-CHUNKED-DECODE], URLs and server ids [HTTP-STATUS-CLIENT], and the exit hold [HTTP-SERVER-KEEPALIVE].
+// digits [HTTP-CHUNKED-DECODE], URLs and server ids [HTTP-STATUS-CLIENT]
+// [BUILTIN-WEBSOCKET-CLIENT], and the exit hold [HTTP-SERVER-KEEPALIVE].
 #ifndef HTTP_SHARED_SPEC_TESTS_H
 #define HTTP_SHARED_SPEC_TESTS_H
 
@@ -189,6 +190,27 @@ static void check_url_case(const char *url, const char *host, int port, const ch
   assert(osp_alloc_live() == live && "both copies are the caller's to free");
 }
 
+// [BUILTIN-WEBSOCKET-CLIENT] "it rejects a URL whose host or port cannot be
+// parsed" (websocketConnect reads it with parse_url): a port is digits only,
+// 1 through 65535, so a sign, a blank, a letter, a second colon or a value
+// past an int is no port. RED: parse_url reads the port with atoi, which stops
+// at the first non-digit and truncates what it read, so each of these is
+// answered as a URL (ws://host:80abc/ would be dialled on port 80).
+static const char *const UNPARSEABLE_PORTS[] = {
+    "http://example.com:80abc/x", "http://example.com:80 /x", "http://example.com:+80/x",
+    "http://example.com:4294967376/x", "http://host:1:path/x",
+};
+
+static void check_unparseable_ports_are_rejected(void) {
+  char *host = NULL;
+  char *path = NULL;
+  int port = -1;
+  for (size_t i = 0; i < sizeof UNPARSEABLE_PORTS / sizeof UNPARSEABLE_PORTS[0]; i++) {
+    assert(parse_url(UNPARSEABLE_PORTS[i], &host, &port, &path) == -1 &&
+           "[BUILTIN-WEBSOCKET-CLIENT] a port that cannot be parsed is no URL");
+  }
+}
+
 // "httpKeepAlive ... answers 0, or an Error when no server has that identifier.
 // A server that never asked holds nothing open": with no server registered,
 // every identifier is unknown, and the exit wait has nothing to wait for.
@@ -243,6 +265,7 @@ void run_http_shared_spec_tests(void) {
   check_server_ids();
   check_ids_count_by_one();
   printf("  ok  http shared spec permutations\n");
+  check_unparseable_ports_are_rejected(); // RED: last, so everything before is verified
 }
 
 #endif // HTTP_SHARED_SPEC_TESTS_H
