@@ -496,23 +496,20 @@ def subn(pattern, repl, text, count, flags):
 
     # Examples
     ```osprey
+    def outcome(template):
+        match subn("(o)", template, "foo", 0, 0):
+            case Success(value=result):
+                return f"{result.text} {result.count}"
+            case Error(message=message):
+                return f"error: {message}"
+
     def show():
-        match subn("o", "0", "foo", 0, 0):
-            case Success(value=result):
-                print(f"{result.text} {result.count}")
-            case Error(message=message):
-                print(f"error: {message}")
-        match subn("o", "\\\\9", "foo", 0, 0):
-            case Error(message=message):
-                print(f"error: {message}")
-            case Success(value=result):
-                print(result.text)
+        print(f"{outcome("0")} | {outcome("\\\\9")} | {outcome("ab\\\\q")} | {outcome("x\\\\2")} | {outcome("[\\\\1]")}")
 
     wrappingArithmetic(show)
     ```
     ```output
-    f00 2
-    error: invalid group reference 9 at position 1
+    f00 2 | error: invalid group reference 9 at position 1 | error: bad escape \\q at position 2 | error: invalid group reference 2 at position 2 | f[o][o] 2
     ```
     """
     match compile(pattern, flags):
@@ -591,7 +588,7 @@ def template_escape(cps, n, prog, i, acc):
     """One backslash escape inside a replacement template."""
     c = Unicode.at(cps, i + 1)
     if c >= 49 and c <= 57:
-        return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=c - 48)))
+        return template_digit_ref(cps, n, prog, i, acc, c - 48)
     elif c == 103:
         return template_group(cps, n, prog, i, acc)
     elif c == 110:
@@ -603,9 +600,18 @@ def template_escape(cps, n, prog, i, acc):
     elif c == 92:
         return template_literal(cps, n, prog, i, acc, "\\")
     elif c >= 65 and c <= 122:
-        return Error(message="bad escape \\" + Unicode.utf8_of(c) + " at position 0")
+        return Error(message="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=0, text="\\" + Unicode.utf8_of(c), gid=0)))
+
+
+def template_digit_ref(cps, n, prog, i, acc, gid):
+    """A `\\1`..`\\9` reference: a group the pattern has, else CPython's error
+    naming the digit's position."""
+    if gid > prog.groups:
+        return Error(message=f"invalid group reference {gid} at position {i + 1}")
+    else:
+        return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
 
 def template_literal(cps, n, prog, i, acc, text):
