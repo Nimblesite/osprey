@@ -6,8 +6,8 @@
 # Usage: scripts/ci/native-source.sh
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-commit=f49e259c9bd835bbfb5ab22bd02260d8f70b5556
-sha=cd2beb320d522dfcec1b0ee42f1d137e4a2d0a268b9336a14d4f1ce1730f1aee
+commit=fad576a149feceaf09fc3fb21eb53e4c10ca51f5
+sha=98732fece605e7af5e743b8993dd8baa39578aca43859b48cef6dd59e5e582cc
 package=src/osprey/packages/native
 if [ -n "$(git -C "$root" ls-files -- "$package")" ]; then
     echo "native-source: $package is tracked here; Nimblesite/osprey-native owns it" >&2
