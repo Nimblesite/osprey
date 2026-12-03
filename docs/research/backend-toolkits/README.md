@@ -177,9 +177,32 @@ Osprey's embedded targets are a Raspberry Pi 5 under Linux first, then bare-meta
 
 An interpreter will not meet an audio deadline. Interpreted wasm on a device is for control code, configuration and tools. The audio engine is LLVM.
 
+## Emitter and optimiser facts [BACKEND-TOOLKIT-OPTIMISER]
+
+Checked on 2026-12-04 against the linked pages.
+
+**`wasm-encoder` is only a writer.** It is "A WebAssembly encoder for Rust" ([README](https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder)), a pure Rust crate from the Bytecode Alliance. The compiler calls methods such as `local_get(0)` and `i32_add()` and gets the bytes of a `.wasm` file back. It has no optimiser, no register allocator and no linker. Osprey's compiler does all the lowering and hands it final instructions.
+
+**An optimiser exists: Binaryen's `wasm-opt`.** Binaryen is "a compiler and toolchain infrastructure library for WebAssembly, written in C++" whose optimiser aims "to make Binaryen powerful enough to be used as a compiler backend by itself" ([README](https://github.com/WebAssembly/binaryen)). The same page lists Emscripten, `wasm-pack` (Rust), Kotlin and Dart as toolchains that run `wasm-opt`. It reads a `.wasm` file and writes a smaller, faster one.
+
+**It is a download, not a build.**
+
+- [GitHub Releases](https://github.com/WebAssembly/binaryen/releases): release `version_134.a` (2026-12-03) has one archive per platform, each with a `.sha256` file: x86-64 and ARM64 for Linux, macOS and Windows.
+- The archives hold the whole tool set, not only `wasm-opt`, and their sizes differ widely: about 7 to 8 MB for macOS and about 116 to 124 MB for Linux and Windows.
+- Homebrew: `brew install binaryen` (formula at version 133).
+- npm: the `binaryen` package (132.0.0), described as "Browser & Node.js builds of Binaryen", installs a `wasm-opt` command. This is the build that also runs in a browser.
+
+**The same download includes `wasm-merge`.** It joins wasm modules into one: "tools like wasm-merge, which perform “static linking” on two or more Wasm modules by merging them into one" (Rossberg, [Wasm 3.0 Completed](https://webassembly.org/news/2025-09-17-wasm-3.0/)). That is a second way to join a program to the runtime without `wasm-ld` ([BACKEND-TOOLKIT-COST] item 2).
+
+**Wasmtime optimises again.** Cranelift compiles the wasm to machine code when the program runs, so an unoptimised module still gets a real code generator. `wasm-opt` is therefore optional: it matters most for download size in the browser.
+
+**Bundling rule.** The binary never goes into git ([REPO-NO-ARTIFACTS]). The release build downloads one pinned version, checks its `.sha256` and ships `wasm-opt` beside `osprey`. Because the Linux and Windows archives are large, the release should ship only the `wasm-opt` executable from the archive, and Osprey must work without it.
+
+**No pure Rust equivalent.** This document found no mature wasm optimiser written in Rust. That is a judgment from the search, not a quotation.
+
 ## Others, briefly [BACKEND-TOOLKIT-OTHERS]
 
-- **Binaryen**: "a compiler and toolchain infrastructure library for WebAssembly, written in C++" ([README](https://github.com/WebAssembly/binaryen)). It is the right *optional optimiser* for emitted wasm at release time. It is the wrong emitter: it is a large C++ dependency where a small Rust crate does the job.
+- **Binaryen**: the right *optional optimiser* for emitted wasm ([BACKEND-TOOLKIT-OPTIMISER]). It is the wrong emitter: it is a large C++ dependency where a small Rust crate does the job.
 - **MIR**: "MIR project goal is to provide a basis to implement fast and lightweight JITs", with "absolutely no warranty that the code will work" beyond a short list of 64-bit platforms ([README](https://github.com/vnmakarov/mir)). It is C, has no wasm output and has one maintainer. No.
 - **LLVM compiled to wasm**: it works and it is tens of megabytes of download before the first program runs. It defeats "small".
 
