@@ -9,3 +9,6 @@ name = "@osprey/express"
 license = "MIT"
 summary = "Express behavior port in TypeScript flavor Osprey"
 keywords = []
+
+[lints]
+unexampled-export = "deny"

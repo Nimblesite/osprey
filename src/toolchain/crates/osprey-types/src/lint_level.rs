@@ -7,7 +7,8 @@
 //! depends on whether the project is a package (its manifest has `[package]`).
 //! An application's exports are its own, so documentation rules are
 //! `allow` there; a package's are its API, so every export must be
-//! documented and carry an example (`deny`). A state
+//! documented (`deny`) and a missing example is a `warn`, which every
+//! package raises to `deny` in its own `[lints]` table. A state
 //! boundary is an inventory, not a defect, so it is `info` everywhere.
 
 use crate::{
@@ -117,7 +118,7 @@ impl LintLevels {
     /// library does; an application keeps its exports to itself.
     fn default_level(&self, rule: &str) -> LintLevel {
         match (rule, self.package) {
-            (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, true) => LintLevel::Deny,
+            (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
             (STATE_BOUNDARY, _) => LintLevel::Info,
             (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, false)
             | (MODULE_DEEP_HIERARCHY | NAMESPACE_REVERSE_DOMAIN, true) => LintLevel::Allow,

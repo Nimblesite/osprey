@@ -355,8 +355,8 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         "a refused build writes nothing"
     );
 
-    // [DOC-EXPORT-EXAMPLE-REQUIRED] A package denies an export without an
-    // example, even without --warnings-as-errors ([LINT-LEVELS]).
+    // [DOC-EXPORT-EXAMPLE-REQUIRED] A missing example is a warning by
+    // default ([LINT-LEVELS]): it builds, and fails --warnings-as-errors.
     let package = temp_dir("strict_staged_package");
     let manifest = package.join("osprey.toml");
     let _ = std::fs::write(&manifest, "[package]\nname = \"@o/staged\"\n");
@@ -366,6 +366,17 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         "namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
     );
     let missing_example = "exported function `Api::answer` has no example";
+    let warned = format!("warning: {missing_example}");
+    for mode in ["--check", "--llvm"] {
+        accepted(&staged, mode, &[]).expect_stderr(0, &[&warned], &["error:"]);
+        run_file(&staged, &[mode, "--warnings-as-errors"]).expect_rejected(&[&warned]);
+    }
+    // A package raises it to deny in its own [lints] table, and then every
+    // mode refuses the export, even without --warnings-as-errors.
+    let _ = std::fs::write(
+        &manifest,
+        "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"deny\"\n",
+    );
     let denied = format!("error: {missing_example}");
     run_file(&staged, &["--check"])
         .expect_rejected(&[&denied, "1 error, 0 warnings (unexampled-export)"]);

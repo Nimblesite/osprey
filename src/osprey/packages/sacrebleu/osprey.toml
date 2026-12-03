@@ -9,3 +9,6 @@ name = "@osprey/sacrebleu"
 license = "MIT"
 summary = "BLEU and chrF evaluation metrics with sacrebleu's 13a tokenizer"
 keywords = ["natural-language-processing", "python-flavor", "testing-and-evaluation"]
+
+[lints]
+unexampled-export = "deny"

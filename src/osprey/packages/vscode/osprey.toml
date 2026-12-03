@@ -16,3 +16,6 @@ keywords = ["developer-tools", "ui"]
 
 [modules]
 allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "deny"

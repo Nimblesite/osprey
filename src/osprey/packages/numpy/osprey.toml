@@ -9,3 +9,6 @@ name = "@osprey/numpy"
 license = "MIT"
 summary = "Row-major float64 ndarray with broadcasting, reductions and linalg, over a host or GPU storage effect"
 keywords = ["data-processing", "machine-learning", "python-flavor", "scientific-computing"]
+
+[lints]
+unexampled-export = "deny"

@@ -79,6 +79,8 @@ mod tests {
     const DOCUMENTED: &str =
         "(** Doubling. *)\nmodule Api\n    (** Twice `x`. *)\n    export double x = x * 2\n";
     const BARE: &str = "(** Doubling. *)\nmodule Api\n    export double x = x * 2\n";
+    /// The `[lints]` line every package carries ([DOC-EXPORT-EXAMPLE-REQUIRED]).
+    const STRICT: &str = "unexampled-export = \"deny\"\n";
 
     fn at(code: &str, line: u32, severity: Severity) -> (String, u32, Severity) {
         (code.to_owned(), line, severity)
@@ -87,13 +89,21 @@ mod tests {
     use lspkit_server::Severity;
 
     #[test]
-    fn a_package_export_without_docs_or_without_an_example_is_an_editor_error() {
+    fn a_package_export_without_docs_is_an_error_and_without_an_example_a_warning() {
         // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED], [DOC-EXPORT-EXAMPLE-REQUIRED].
         let package = project(true, "");
         let bare = [at("undocumented-export", 2, Severity::Error)];
-        let unexampled = [at("unexampled-export", 3, Severity::Error)];
         assert_eq!(findings(&package, "src/api.ospml", BARE), bare);
-        assert_eq!(findings(&package, "src/api.ospml", DOCUMENTED), unexampled);
+        assert_eq!(
+            findings(&package, "src/api.ospml", DOCUMENTED),
+            [at("unexampled-export", 3, Severity::Warning)]
+        );
+        let strict = project(true, STRICT);
+        assert_eq!(
+            findings(&strict, "src/api.ospml", DOCUMENTED),
+            [at("unexampled-export", 3, Severity::Error)],
+            "a package raises it to deny in its [lints] table"
+        );
         assert_eq!(
             findings(&package, "lib/api.ospml", BARE),
             bare,
@@ -149,7 +159,7 @@ mod tests {
     fn test_support_needs_documentation_but_no_examples() {
         // [DOC-EXPORT-EXAMPLE-TEST-SUPPORT]: a module under a `tests` or
         // `test` folder serves its suite, not readers of the API.
-        let package = project(true, "");
+        let package = project(true, STRICT);
         for relative in [
             "tests/api.ospml",
             "test/api.ospml",
