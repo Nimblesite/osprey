@@ -11,6 +11,61 @@
 #undef free
 #include "test_alloc.h"
 
+/* [BUILTIN-MAP-MERGE] [TYPE-MAP-OPS] right bias for one key pair: right's
+   value wins on b and left's survives on a (one entry when a == b); the
+   union has one entry per distinct key; swapping the operands swaps the
+   winner; both sources stay byte-for-byte as they were [GC-ARC-PERCEUS]. */
+static void merge_pair(int64_t a, int64_t b) {
+  OspreyMap *left = osprey_map_set_of(osprey_map_empty(KI), a, 11, 0);
+  OspreyMap *right = osprey_map_set_of(osprey_map_empty(KI), b, 22, 0);
+  MapSnap l = snap_map(left), r = snap_map(right);
+  int64_t both = (a == b) ? 1 : 2;
+  OspreyMap *m = osprey_map_merge(left, right);
+  chk_map(m, both); chk_entry(m, b, 22); chk_absent(m, ABSENT_KEY);
+  if (a != b) chk_entry(m, a, 11);
+  chk_unchanged(left, &l); chk_unchanged(right, &r);
+  OspreyMap *flipped = osprey_map_merge(right, left);
+  chk_map(flipped, both); chk_entry(flipped, a, 11);
+  if (a != b) chk_entry(flipped, b, 22);
+  chk_unchanged(left, &l); chk_unchanged(right, &r);
+}
+/* The same rule over empty-adjacent, boundary and extreme key pairs. */
+void test_merge_matrix(void) {
+  static const int64_t keys[][2] = {
+    {0, 0}, {0, 1}, {1, 0}, {1, 1}, {-1, -1}, {-1, 1}, {1, -1}, {2, 3}, {3, 2}, {31, 32},
+    {32, 31}, {32, 32}, {33, 33}, {63, 64}, {64, 63}, {64, 64}, {127, 128}, {128, 127},
+    {255, 256}, {256, 255}, {1023, 1024}, {1024, 1023}, {INT64_MAX, INT64_MAX},
+    {INT64_MIN, INT64_MIN}, {INT64_MIN, INT64_MAX}, {INT64_MAX, INT64_MIN},
+    {INT64_MAX - 1, INT64_MAX}, {INT64_MIN + 1, INT64_MIN}, {42, 42}, {42, -42}, {-42, 42},
+    {99, 100}, {100, 99}, {1000, -1000}, {-1000, 1000}, {INT32_MAX, INT32_MIN},
+    {INT32_MIN, INT32_MAX}, {123456789, 123456789}, {123456789, -123456789},
+    {-123456789, 123456789}, {COLL_A, COLL_B}, {COLL_B, COLL_A}, {COLL_C, COLL_D}};
+  for (size_t i = 0; i < sizeof keys / sizeof *keys; i++)
+    merge_pair(keys[i][0], keys[i][1]);
+}
+/* [BUILTIN-MAP-MERGE] [GC-ARC-PERCEUS] a NULL or empty operand contributes
+   nothing, so the other operand comes back verbatim (the alias return carries
+   the caller's reference), under every key type; a self-merge keeps the
+   content [TYPE-MAP-OPS]. */
+void test_merge_alias_matrix(void) {
+  static const OspreyKeyType kts[] = {KI, KS, KB, KBAD};
+  CHECK(osprey_map_merge(NULL, NULL) == NULL);
+  for (size_t i = 0; i < sizeof kts / sizeof *kts; i++) {
+    int64_t key = kts[i] == KS ? skey("alice") : 7;
+    OspreyMap *e = osprey_map_empty(kts[i]);
+    OspreyMap *m = osprey_map_set_of(e, key, 70, 0);
+    MapSnap s = snap_map(m);
+    CHECK(osprey_map_merge(NULL, e) == e); /* an empty left side yields right verbatim */
+    CHECK(osprey_map_length(osprey_map_merge(e, NULL)) == 0); /* empty U empty is empty */
+    CHECK(osprey_map_merge(NULL, m) == m); CHECK(osprey_map_merge(m, NULL) == m);
+    CHECK(osprey_map_merge(e, e) == e); CHECK(osprey_map_merge(e, m) == m);
+    CHECK(osprey_map_merge(m, e) == m);
+    OspreyMap *self = osprey_map_merge(m, m);
+    chk_map(self, 1); chk_entry(self, key, 70); CHECK(osprey_map_key_managed(self) == (kts[i] == KS));
+    chk_unchanged(m, &s); chk_map(e, 0);
+  }
+}
+
 void test_merge(void) {
   OspreyMap *e = osprey_map_empty(KI);
   OspreyMap *a = osprey_map_empty(KI);
@@ -132,6 +187,36 @@ void test_entry_kind_flags(void) {
   CHECK(osprey_map_value_managed(sealed) == 1);
   CHECK(osprey_map_get(sealed, 1) == 100 && osprey_map_get(sealed, 2) == 200);
 }
+/* [MEM-BACKENDS-ELEMENTS] the flags for one key type x value kind: the KEY
+   side comes from the key type alone, the VALUE side from the insertion, and
+   set, remove, merge and the builder all carry it to every later version. */
+static void flags_case(OspreyKeyType kt, int vm) {
+  int km = kt == KS;
+  int64_t k1 = km ? skey("alice") : 5, k2 = km ? skey("bob") : 9;
+  int64_t absent = km ? skey("zz") : ABSENT_KEY;
+  OspreyMap *e = osprey_map_empty(kt);
+  CHECK(osprey_map_key_managed(e) == km); CHECK(osprey_map_value_managed(e) == 0);
+  OspreyMap *m = osprey_map_set_of(e, k1, 50, vm), *n = osprey_map_set_of(e, k2, 90, vm);
+  CHECK(osprey_map_key_managed(m) == km); CHECK(osprey_map_value_managed(m) == vm);
+  OspreyMap *gone = osprey_map_remove(m, k1);
+  CHECK(osprey_map_value_managed(gone) == vm); CHECK(osprey_map_key_managed(gone) == km);
+  CHECK(osprey_map_value_managed(osprey_map_remove(m, absent)) == vm);
+  OspreyMap *both = osprey_map_merge(m, n);
+  CHECK(osprey_map_value_managed(both) == vm); CHECK(osprey_map_key_managed(both) == km);
+  chk_map(both, 2); chk_entry(both, k1, 50); chk_entry(both, k2, 90);
+  CHECK(osprey_map_value_managed(e) == 0); /* the source is never stamped */
+  OspreyMapBuilder *b = osprey_map_builder_new(kt);
+  osprey_map_builder_put_of(b, k1, 500, vm); /* every put stamps its kind */
+  osprey_map_builder_put_of(b, k2, 600, vm);
+  OspreyMap *sealed = osprey_map_builder_seal(b);
+  CHECK(osprey_map_value_managed(sealed) == vm); CHECK(osprey_map_key_managed(sealed) == km);
+  chk_map(sealed, 2); chk_entry(sealed, k1, 500); chk_entry(sealed, k2, 600);
+}
+void test_flags_matrix(void) {
+  static const OspreyKeyType kts[] = {KI, KS, KB, KBAD};
+  for (size_t i = 0; i < sizeof kts / sizeof *kts; i++)
+    for (int vm = 0; vm < 2; vm++) flags_case(kts[i], vm);
+}
 
 /* [BUILTIN-MAP-KEYS]/[BUILTIN-MAP-VALUES] cursors: a full walk yields every
    entry exactly once, exhaustion is stable, and the dedicated free entry
@@ -158,6 +243,31 @@ void test_iter_lifecycle(void) {
   CHECK(osprey_map_iter_next(it, &key, &value) == 0); /* stays exhausted */
   osprey_map_iter_free(it);
   osprey_map_iter_free(NULL); /* tolerated, like free(NULL) */
+}
+
+/* [GC-ARC-PERCEUS] a version chain nobody holds is reclaimed whole: a few
+   thousand derived versions, built in a frame that keeps no pointer once it
+   returns, leave the live set no higher than it was once the collector ran
+   [MEM-BACKENDS-ELEMENTS]. */
+#define CHAIN_VERSIONS 3000
+size_t osp_gc_live_objects(void);
+__attribute__((noinline)) static void build_hidden_chain(void) {
+  OspreyMap *m = make_int_map(0, 32);
+  for (int64_t i = 0; i < CHAIN_VERSIONS; i++) m = osprey_map_set_of(m, 32 + i, i, 0);
+  for (int64_t i = 0; i < CHAIN_VERSIONS; i++) m = osprey_map_remove(m, 32 + i);
+  for (int64_t i = 0; i < 24; i++) m = osprey_map_remove(m, i);
+  CHECK(osprey_map_length(m) == 8); chk_int_range(m, 24, 32);
+}
+__attribute__((noinline)) static void scrub_stack(void) {
+  volatile unsigned char pad[1 << 16];
+  for (size_t i = 0; i < sizeof pad; i++) pad[i] = 0;
+}
+void test_versions_reclaimed(void) {
+  scrub_stack(); osp_collect(); osp_collect();
+  size_t baseline = osp_gc_live_objects();
+  build_hidden_chain();
+  scrub_stack(); osp_collect(); osp_collect();
+  CHECK(osp_gc_live_objects() <= baseline);
 }
 
 /* A BOOL-key collision node this wide keeps its keys in a block larger than a
