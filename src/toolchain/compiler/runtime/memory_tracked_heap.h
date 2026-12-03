@@ -244,8 +244,33 @@ static void *arc_request(int64_t size, int64_t meta, int zero) {
   return p;
 }
 
+// Single-threaded recycling-pool fast path: skips lock/acquire barriers and
+// arc_alloc_locked when a same-size block is already parked on g_arc_pool.
+static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
+  if (__builtin_expect(
+          !atomic_load_explicit(&g_heap_mt, memory_order_relaxed) &&
+              !g_arc_track && g_debug_armed && size > 0 &&
+              (uint64_t)size <= OSP_POOL_MAX_CAP,
+          1)) {
+    size_t cap = osp_pool_cap((size_t)size);
+    void *body = osp_pool_pop(&g_arc_pool, cap);
+    if (__builtin_expect(body != NULL, 1)) {
+      OspArcHdr *h = arc_hdr(body);
+      h->meta = meta;
+      h->rc = 1;
+      h->size = (uint32_t)size;
+      if (zero && OSP_ARC_KIND(meta) != OSP_MEM_RAW) {
+        memset(body, 0, (size_t)size);
+      }
+      return body;
+    }
+  }
+  return NULL;
+}
+
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
-  return arc_request(size, meta, 1);
+  void *fast = arc_fast_pop(size, meta, 1);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
@@ -261,7 +286,8 @@ int64_t osp_mem_string_length(const void *p) {
 // Fully-initialized-by-caller twin: skip the drop-safety pre-zero (see
 // arc_init_body). Every masked word MUST be stored before the block can drop.
 void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
-  return arc_request(size, meta, 0);
+  void *fast = arc_fast_pop(size, meta, 0);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
 }
 
 void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
@@ -360,6 +386,12 @@ void osp_arc_peak_reset(void) {
 // dup/drop).
 
 void *osp_arc_malloc(size_t size) {
+  if (__builtin_expect(size <= OSP_POOL_MAX_CAP, 1)) {
+    void *fast = arc_fast_pop((int64_t)size, OSP_MEM_RAW, 0);
+    if (__builtin_expect(fast != NULL, 1)) {
+      return fast;
+    }
+  }
   heap_lock();
   void *p = arc_alloc_locked(size, OSP_MEM_RAW, 1);
   heap_unlock();

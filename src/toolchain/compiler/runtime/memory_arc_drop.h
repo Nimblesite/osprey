@@ -5,10 +5,17 @@
 // fits, else remove it from the registry and hand the block back to libc. The
 // hot path (small nodes) never probes the registry — the worklist already holds
 // the body, and a pooled slot is left in place for the next same-sized alloc.
-static void arc_free_or_recycle(void *body) {
+static inline void arc_free_or_recycle(void *body) {
   OspArcHdr *h = arc_hdr(body);
-  arc_live_dec(h->size);
   h->rc = 0; // pooled sentinel; the leak report skips parked blocks
+  if (__builtin_expect(!g_arc_track && !g_scribble_frees, 1)) {
+    if (__builtin_expect(osp_pool_push(&g_arc_pool, body, osp_pool_cap(h->size)), 1)) {
+      return;
+    }
+    arc_return_block(body);
+    return;
+  }
+  arc_live_dec(h->size);
   // [MEM-OWNERSHIP-STATIC-VERIFICATION] Bypass the pool so ASan poisons
   // the allocation. Volatile stores preserve the scribble before free.
   if (g_scribble_frees) {
@@ -40,18 +47,22 @@ static size_t arc_wl_growth_bytes(size_t capacity) {
   return (capacity ? capacity * 2 : 256) * sizeof(uintptr_t);
 }
 
-static void arc_wl_push(uintptr_t body) {
-  if (g_wl_top == g_wl_cap) {
-    size_t bytes = arc_wl_growth_bytes(g_wl_cap);
-    uintptr_t *wl = bytes ? realloc(g_wl, bytes) : NULL;
-    if (!wl) {
-      // Broken-code quarantine: losing this body would silently abandon its
-      // owners.
-      fputs("osprey: ARC release worklist exhausted\n", stderr);
-      abort();
-    }
-    g_wl = wl;
-    g_wl_cap = bytes / sizeof(uintptr_t);
+static __attribute__((noinline)) void arc_wl_grow(void) {
+  size_t bytes = arc_wl_growth_bytes(g_wl_cap);
+  uintptr_t *wl = bytes ? realloc(g_wl, bytes) : NULL;
+  if (!wl) {
+    // Broken-code quarantine: losing this body would silently abandon its
+    // owners.
+    fputs("osprey: ARC release worklist exhausted\n", stderr);
+    abort();
+  }
+  g_wl = wl;
+  g_wl_cap = bytes / sizeof(uintptr_t);
+}
+
+static inline void arc_wl_push(uintptr_t body) {
+  if (__builtin_expect(g_wl_top == g_wl_cap, 0)) {
+    arc_wl_grow();
   }
   g_wl[g_wl_top++] = body;
 }
@@ -77,8 +88,25 @@ static void arc_drop_child(void *child) {
 // osp_alloc_tagged), so the registry probe above — which dominated
 // deep-structure drops at ~52% of binarytrees' CPU — collapses to a direct
 // header read. NULL (a zeroed never-stored slot) and immortals stay no-ops.
-static void arc_drop_child_direct(void *child) {
-  arc_drop_hdr(child, child ? arc_hdr(child) : NULL);
+static inline void arc_drop_child_direct(void *child) {
+  if (__builtin_expect(!child, 0)) {
+    return;
+  }
+  OspArcHdr *h = arc_hdr(child);
+#ifdef OSP_HEAP_OWNERSHIP_FAST
+  int32_t rc = h->rc;
+  if (__builtin_expect(rc == OSP_OWN_OWNED, 1)) {
+    arc_wl_push((uintptr_t)child);
+  } else if (__builtin_expect(rc > OSP_OWN_OWNED, 0)) {
+    if (OSP_HEAP_DROP_LAST(h)) {
+      arc_wl_push((uintptr_t)child);
+    }
+  }
+#else
+  if (OSP_HEAP_DROP_LAST(h)) {
+    arc_wl_push((uintptr_t)child);
+  }
+#endif
 }
 
 // Bodies are 16-byte aligned (16-byte header + malloc's 16-byte guarantee), so
@@ -99,19 +127,33 @@ static inline void *arc_load_child(const char *at) {
 #endif
 }
 
+static inline void arc_drop_masked_direct(char *body, uint32_t size,
+                                          uint64_t mask) {
+  const size_t stride = sizeof(void *);
+  while (mask != 0) {
+    unsigned i = (unsigned)__builtin_ctzll(mask);
+    mask &= mask - 1;
+    if (((size_t)i + 1) * stride > size) {
+      break;
+    }
+    arc_drop_child_direct(arc_load_child(body + (size_t)i * stride));
+  }
+}
+
 static void arc_drop_masked(char *body, uint32_t size, uint64_t mask,
                             int direct) {
+  if (direct) {
+    arc_drop_masked_direct(body, size, mask);
+    return;
+  }
   const size_t stride = sizeof(void *);
-  for (unsigned i = 0; mask != 0 && ((size_t)i + 1) * stride <= size;
-       i++, mask >>= 1) {
-    if (mask & 1) {
-      void *child = arc_load_child(body + (size_t)i * stride);
-      if (direct) {
-        arc_drop_child_direct(child);
-      } else {
-        arc_drop_child(child);
-      }
+  while (mask != 0) {
+    unsigned i = (unsigned)__builtin_ctzll(mask);
+    mask &= mask - 1;
+    if (((size_t)i + 1) * stride > size) {
+      break;
     }
+    arc_drop_child(arc_load_child(body + (size_t)i * stride));
   }
 }
 
@@ -154,12 +196,13 @@ static void arc_drop_ptr_array(char *body, uint32_t size) {
   }
 }
 
-static void arc_drop_body(void *body) {
+static inline void arc_drop_body(void *body) {
   OspArcHdr *h = arc_hdr(body);
   int kind = OSP_ARC_KIND(h->meta);
-  if (kind == OSP_MEM_MASK || kind == OSP_MEM_MASK_DIRECT) {
-    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta),
-                    kind == OSP_MEM_MASK_DIRECT);
+  if (__builtin_expect(kind == OSP_MEM_MASK_DIRECT, 1)) {
+    arc_drop_masked_direct((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta));
+  } else if (kind == OSP_MEM_MASK) {
+    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 0);
   } else if (kind == OSP_MEM_LIST_HDR_PTR ||
              kind == OSP_MEM_LIST_HDR_SCALAR ||
              kind == OSP_MEM_LIST_HDR_EXTERN) {

@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00.000 --> 00:17.488
+Rust UI without Rust
+
+00:17.488 --> 01:03.470
+Goal: GPUI, from Osprey
+
+01:03.470 --> 01:23.953
+Code: the boundary
+
+01:23.953 --> 02:07.150
+Code: the store
+
+02:07.150 --> 02:42.838
+Code: drawing rules
+
+02:42.838 --> 03:41.480
+Code: the view
+
+03:41.480 --> 04:05.200
+Run: tests, no window
+
+04:05.200 --> 04:23.889
+Change it: a new dash
+
+04:23.889 --> 04:48.780
+Or: one machine document
+
+04:48.780 --> 05:16.220
+Try it
