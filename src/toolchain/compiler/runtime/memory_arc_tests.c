@@ -61,6 +61,32 @@ static void t_scribble_bypasses_pool(void) {
   CHECK(g_present == held);
 }
 
+// A parked block (rc == 0, slot still in registry) must never be resurrected by
+// osp_retain, underflowed to immortal (-1) by arc_drop_child, or double-freed
+// by osp_arc_free; retaining at INT32_MAX saturates to immortal (-1) without UB.
+static void t_parked_and_rc_saturation(void) {
+  void *parked = mk(48, OSP_MEM_RAW);
+  size_t live_before = g_live;
+  osp_release(parked);
+  CHECK(rc_of(parked) == 0 && g_live == live_before - 1);
+  osp_retain(parked);
+  CHECK(rc_of(parked) == 0);
+  arc_drop_child(parked);
+  CHECK(rc_of(parked) == 0);
+  osp_arc_free(parked);
+  CHECK(rc_of(parked) == 0 && g_live == live_before - 1);
+
+  void *sat = mk(48, OSP_MEM_RAW);
+  arc_hdr(sat)->rc = INT32_MAX;
+  osp_retain(sat);
+  CHECK(rc_of(sat) == -1);
+  osp_release(sat);
+  CHECK(rc_of(sat) == -1);
+  // Restore rc=1 so leak report stays clean.
+  arc_hdr(sat)->rc = 1;
+  osp_release(sat);
+}
+
 static void t_alloc_sizes_oom(void) {
   void *zero = osp_alloc(0); // malloc(HDR+1): still a distinct live address
   void *neg = osp_alloc(-8); // size <= 0 clamps to 0
@@ -240,6 +266,7 @@ int main(void) {
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
   t_scribble_bypasses_pool();
+  t_parked_and_rc_saturation();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
   t_mask_drop(); t_mask_bounds_and_bits();

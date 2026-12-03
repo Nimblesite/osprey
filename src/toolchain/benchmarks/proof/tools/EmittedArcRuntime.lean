@@ -1,0 +1,271 @@
+/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
+   that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
+   from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
+   (`osp_retain`, `tracked_drop`, `arc_drop_hdr`), so each statement is about
+   those exact LLVM instructions.
+
+   State layout:
+   - Block 0 (24 bytes): runtime probe `{ lockDepth : i64 @ 0, reclaimed : i64 @ 8, wlPushed : i64 @ 16 }`.
+   - Block 1 (16 bytes): `OspArcHdr { meta : i64 @ 0, rc : i32 @ 8, size : u32 @ 12 }`.
+
+   The helper dispatch (`runtimeCall`) models the internal helpers:
+   - `heap_lock`: increments `lockDepth`.
+   - `heap_unlock`: faults if `lockDepth ≤ 0`, otherwise decrements `lockDepth`.
+   - `arc_lookup_body(p)`: returns `.ptr 1 0` when `p` is the managed body `.ptr 1 0`, else null (`.int 0`).
+   - `arc_release_zero_locked(p)`: faults unless `lockDepth = 1` and `p = .ptr 1 0`, sets `reclaimed = 1`.
+   - `arc_wl_push(p)`: faults unless `p = .ptr 1 0`, sets `wlPushed = 1`.
+
+   Every theorem proves BOTH the exact header/reclaim transition AND lock balance (`lockDepth = 0`),
+   and refines directly to `ArcLifetime.step` and `ArcLifetime.reclaims`. -/
+import LlvmSubset
+import ArcLifetime
+import EmittedArc
+
+namespace EmittedArcRuntime
+open LlvmSubset
+open ArcLifetime (State Event step reclaims ofRc maxRc)
+
+/-- Read an integer from the probe block (block 0) at byte offset `off`. -/
+def readProbe (off : Nat) : M Int := do
+  match (← loadAt (.int 64) (.ptr 0 off)) with
+  | .int v => pure v
+  | _ => fault .badPointer
+
+/-- Write an integer to the probe block (block 0) at byte offset `off`. -/
+def writeProbe (off : Nat) (v : Int) : M Unit :=
+  storeAt (.int 64) (.int v) (.ptr 0 off)
+
+/-- Internal runtime helper dispatch for `memory_arc.c`. -/
+def runtimeCall : CallFn := fun index args =>
+  if index = EmittedArc.«heap_lock» then do
+    let d ← readProbe 0
+    writeProbe 0 (d + 1)
+    pure (.int 0)
+  else if index = EmittedArc.«heap_unlock» then do
+    let d ← readProbe 0
+    if d ≤ 0 then fault .badArguments
+    else do
+      writeProbe 0 (d - 1)
+      pure (.int 0)
+  else if index = EmittedArc.«arc_lookup_body» then
+    match args with
+    | [.ptr 1 0] => pure (.ptr 1 0)
+    | [_] => pure (.int 0)
+    | _ => fault .badArguments
+  else if index = EmittedArc.«arc_release_zero_locked» then
+    match args with
+    | [.ptr 1 0] => do
+      let d ← readProbe 0
+      if d = 1 then do
+        writeProbe 8 1
+        pure (.int 0)
+      else fault .badArguments
+    | _ => fault .badArguments
+  else if index = EmittedArc.«arc_wl_push» then
+    match args with
+    | [.ptr 1 0] => do
+      writeProbe 16 1
+      pure (.int 0)
+    | _ => fault .badArguments
+  else fault .noFunction
+
+/-- Initial heap: probe block (block 0) + managed `OspArcHdr` (block 1) with refcount `rc`. -/
+def arcState (rc : Int) : St :=
+  let s0 := St.empty.allocated true 24 0 [(0, .int 0), (8, .int 0), (16, .int 0)] .raw
+  s0.allocated true 16 0 [(0, .int 0), (8, .int rc), (12, .int 16)] .raw
+
+/-- Run compiled function `index` of `EmittedArc` on `args`. -/
+def run (index : Nat) (args : List Val) : M Val :=
+  match EmittedArc.module.funcs[index]? with
+  | some ⟨entry :: rest⟩ => runBlocks runtimeCall 4 ⟨entry :: rest⟩ 16 entry (entry.params.zip args)
+  | _ => fault .noFunction
+
+/-- Observable post-state: lock depth, reclaimed flag, worklist-pushed flag, and header `rc`. -/
+structure Seen where
+  lockDepth : Option Val
+  reclaimed : Option Val
+  wlPushed : Option Val
+  rc : Option Val
+  deriving DecidableEq, Repr
+
+def seen (ran : Except Fault (Val × St)) : Except Fault Seen :=
+  ran.map fun (_, s) =>
+    match s.mem[0]?, s.mem[1]? with
+    | some probe, some hdr =>
+      ⟨probe.cells.lookup 0, probe.cells.lookup 8, probe.cells.lookup 16, hdr.cells.lookup 8⟩
+    | _, _ => ⟨none, none, none, none⟩
+
+/-! ### `osp_retain` -/
+
+/-- `osp_retain(NULL)` is a no-op and never touches the lock or header. -/
+theorem retain_null (rc : Int) :
+    seen (run EmittedArc.«osp_retain» [.int 0] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- `osp_retain(foreign)` acquires and releases the lock cleanly without touching the header. -/
+theorem retain_foreign (rc : Int) :
+    seen (run EmittedArc.«osp_retain» [.int 4096] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- `osp_retain` on a parked block (`rc = 0`) leaves `rc = 0` (no resurrection!). -/
+theorem retain_parked :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 0))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
+
+/-- `osp_retain` on an immortal block (`rc = -1`) leaves `rc = -1`. -/
+theorem retain_immortal :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (-1)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
+
+/-- `osp_retain` at `INT32_MAX` saturates to `-1` (immortal) with zero overflow. -/
+theorem retain_saturates :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483647))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
+
+/-- `osp_retain` on a live block (`rc = 1`) increments to `2`. -/
+theorem retain_one :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 1))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2)⟩ := by kernel_rfl
+
+/-- `osp_retain` one below saturation (`rc = INT32_MAX - 1`) increments to `INT32_MAX`. -/
+theorem retain_near_max :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483646))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2147483647)⟩ := by kernel_rfl
+
+/-- `osp_retain` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged. -/
+theorem retain_immortal_any (k : Nat) :
+    seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+
+/-! ### `tracked_drop` (`osp_release`) -/
+
+/-- `tracked_drop(NULL)` is a no-op and never touches the lock or header. -/
+theorem drop_null (rc : Int) :
+    seen (run EmittedArc.«tracked_drop» [.int 0] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- `tracked_drop(foreign)` locks & unlocks cleanly without touching the header or reclaiming. -/
+theorem drop_foreign (rc : Int) :
+    seen (run EmittedArc.«tracked_drop» [.int 4096] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- `tracked_drop` on a parked block (`rc = 0`) leaves `rc = 0` and does NOT reclaim. -/
+theorem drop_parked :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 0))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
+
+/-- `tracked_drop` on an immortal block (`rc = -1`) leaves `rc = -1` and does NOT reclaim. -/
+theorem drop_immortal :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (-1)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
+
+/-- `tracked_drop` on the last owner (`rc = 1`) sets `rc = 0`, calls `arc_release_zero_locked`
+    while holding the lock, and releases the lock cleanly. -/
+theorem drop_last :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 1))
+      = .ok ⟨some (.int 0), some (.int 1), some (.int 0), some (.int 0)⟩ := by kernel_rfl
+
+/-- `tracked_drop` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged and never reclaims. -/
+theorem drop_immortal_any (k : Nat) :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+
+/-- `tracked_drop` on `rc = 2` decrements to `1` without reclaiming. -/
+theorem drop_two :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 2))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
+
+/-- `tracked_drop` on `rc = 3` decrements to `2` without reclaiming. -/
+theorem drop_three :
+    seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 3))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2)⟩ := by kernel_rfl
+
+/-! ### `arc_drop_hdr` (child drop in worklist walk) -/
+
+/-- `arc_drop_hdr` with a NULL header is a no-op. -/
+theorem drop_hdr_null (rc : Int) :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .int 0] (arcState rc))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int rc)⟩ := by kernel_rfl
+
+/-- `arc_drop_hdr` on a parked child (`rc = 0`) leaves `rc = 0` and does NOT push to worklist. -/
+theorem drop_hdr_parked :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 0))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
+
+/-- `arc_drop_hdr` on an immortal child (`rc = -1`) leaves `rc = -1` and does NOT push. -/
+theorem drop_hdr_immortal :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (-1)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (-1))⟩ := by kernel_rfl
+
+/-- `arc_drop_hdr` on a child's last owner (`rc = 1`) sets `rc = 0` and pushes to worklist. -/
+theorem drop_hdr_last :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 1))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 1), some (.int 0)⟩ := by kernel_rfl
+
+/-- `arc_drop_hdr` on ANY immortal child (`rc < 0`) leaves `rc` unchanged and does NOT push. -/
+theorem drop_hdr_immortal_any (k : Nat) :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (Int.negSucc k)))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+
+/-- `arc_drop_hdr` on a shared child (`rc = 2`) decrements to `1` and does NOT push. -/
+theorem drop_hdr_two :
+    seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 2))
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 1)⟩ := by kernel_rfl
+
+/-! ### Refinement to `ArcLifetime.step` & `ArcLifetime.reclaims` -/
+
+/-- Project an observed runtime state onto `(ArcLifetime.State, reclaimed?)`. -/
+def model : Seen → Option (State × Bool)
+  | ⟨some (.int 0), some (.int rec), _, some (.int rc)⟩ => some (ofRc rc, rec != 0)
+  | _ => none
+
+/-- Compiled `osp_retain` on a fresh object (`rc = 1`) refines `ArcLifetime.step (.live 0) .retain`. -/
+theorem retain_one_is_step :
+    (seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 1))).map model
+      = .ok (some (step (.live 0) .retain, reclaims (.live 0) .retain)) := by
+  rw [retain_one]
+  rfl
+
+/-- Compiled `osp_retain` at `maxRc` refines `ArcLifetime.step _ .retain` (saturating to `immortal`). -/
+theorem retain_saturates_is_step :
+    (seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483647))).map model
+      = .ok (some (step (.live (maxRc - 1)) .retain, reclaims (.live (maxRc - 1)) .retain)) := by
+  rw [retain_saturates]
+  rfl
+
+/-- Compiled `osp_retain` on any immortal object refines `ArcLifetime.step .immortal .retain`. -/
+theorem retain_immortal_is_step (k : Nat) :
+    (seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
+      = .ok (some (step .immortal .retain, reclaims .immortal .retain)) := by
+  rw [retain_immortal_any]
+  rfl
+
+/-- Compiled `tracked_drop` on the last owner refines `ArcLifetime.step (.live 0) .release`. -/
+theorem drop_last_is_step :
+    (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 1))).map model
+      = .ok (some (step (.live 0) .release, reclaims (.live 0) .release)) := by
+  rw [drop_last]
+  rfl
+
+/-- Compiled `tracked_drop` on a shared object (`rc = 2`) refines `ArcLifetime.step (.live 1) .release`. -/
+theorem drop_two_is_step :
+    (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 2))).map model
+      = .ok (some (step (.live 1) .release, reclaims (.live 1) .release)) := by
+  rw [drop_two]
+  rfl
+
+/-- Compiled `tracked_drop` on a parked block refines `ArcLifetime.step .parked .release`. -/
+theorem drop_parked_is_step :
+    (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 0))).map model
+      = .ok (some (step .parked .release, reclaims .parked .release)) := by
+  rw [drop_parked]
+  rfl
+
+/-- Compiled `tracked_drop` on any immortal block refines `ArcLifetime.step .immortal .release`. -/
+theorem drop_immortal_is_step (k : Nat) :
+    (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
+      = .ok (some (step .immortal .release, reclaims .immortal .release)) := by
+  rw [drop_immortal_any]
+  rfl
+
+end EmittedArcRuntime

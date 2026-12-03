@@ -8,8 +8,30 @@ namespace LlvmSubset
 
 abbrev Env := List (Nat × Val)
 
-/-- An integer brought back into `bits` bits, two's complement. -/
-def wrap (bits : Nat) (v : Int) : Int := if bits = 1 then v % 2 else Int.bmod v (2 ^ bits)
+/-- Signed `<` on `Int` by constructor matching, so `0 < Int.ofNat (n + 1)` and
+    `0 < Int.negSucc n` reduce definitionally inside `kernel_rfl` without
+    carrying `Int.decLt` proof terms. -/
+def intLt : Int → Int → Bool
+  | .ofNat a, .ofNat b => Nat.blt a b
+  | .ofNat _, .negSucc _ => false
+  | .negSucc _, .ofNat _ => true
+  | .negSucc a, .negSucc b => Nat.blt b a
+
+def intLe : Int → Int → Bool
+  | .ofNat a, .ofNat b => Nat.ble a b
+  | .ofNat _, .negSucc _ => false
+  | .negSucc _, .ofNat _ => true
+  | .negSucc a, .negSucc b => Nat.ble b a
+
+/-- An integer brought back into `bits` bits, two's complement.
+    In-range values return directly via `Nat.pow` + `Nat.ble` (both natively
+    accelerated in Osprey's proof kernel), avoiding `Int.bmod` unless wrapping. -/
+def wrap (bits : Nat) (v : Int) : Int :=
+  if bits = 1 then v % 2
+  else
+    let half : Nat := 2 ^ (bits - 1)
+    if intLe (Int.negOfNat half) v && intLt v (Int.ofNat half) then v
+    else Int.bmod v (2 ^ bits)
 
 /-- The same bits read as an unsigned number. -/
 def unsigned (bits : Nat) (v : Int) : Int := if bits = 1 then v else v % (2 ^ bits : Nat)
@@ -128,14 +150,14 @@ def compare (pred : Pred) (bits : Nat) (left right : Val) : Except Fault Val :=
   match pred, left, right with
   | .eq, a, b => bit (a == b)
   | .ne, a, b => bit (a != b)
-  | .slt, .int a, .int b => bit (a < b)
-  | .sle, .int a, .int b => bit (a ≤ b)
-  | .sgt, .int a, .int b => bit (b < a)
-  | .sge, .int a, .int b => bit (b ≤ a)
-  | .ult, .int a, .int b => bit (unsigned bits a < unsigned bits b)
-  | .ule, .int a, .int b => bit (unsigned bits a ≤ unsigned bits b)
-  | .ugt, .int a, .int b => bit (unsigned bits b < unsigned bits a)
-  | .uge, .int a, .int b => bit (unsigned bits b ≤ unsigned bits a)
+  | .slt, .int a, .int b => bit (intLt a b)
+  | .sle, .int a, .int b => bit (intLe a b)
+  | .sgt, .int a, .int b => bit (intLt b a)
+  | .sge, .int a, .int b => bit (intLe b a)
+  | .ult, .int a, .int b => bit (intLt (unsigned bits a) (unsigned bits b))
+  | .ule, .int a, .int b => bit (intLe (unsigned bits a) (unsigned bits b))
+  | .ugt, .int a, .int b => bit (intLt (unsigned bits b) (unsigned bits a))
+  | .uge, .int a, .int b => bit (intLe (unsigned bits b) (unsigned bits a))
   | _, _, _ => .error .unsupported
 
 /-- The word an `atomicrmw` leaves, from the word it found and its operand. -/

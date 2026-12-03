@@ -78,3 +78,7 @@ name = "OwnershipLedger"
 
 [[lean_lib]]
 name = "LlvmSubset"
+
+# [GC-ARC-PERCEUS] [IR-LEAN-ARC] Perceus ARC reference-count state machine.
+[[lean_lib]]
+name = "ArcLifetime"

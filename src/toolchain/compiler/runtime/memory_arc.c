@@ -30,8 +30,9 @@
 
 #define OSP_HEAP_TAG "arc"
 #define OSP_HEAP_DEBUG_ENV "OSPREY_ARC_DEBUG"
-// A reference count reaching zero ends the block; immortals (rc < 0) never do.
-#define OSP_HEAP_DROP_LAST(h) ((h)->rc >= 0 && --(h)->rc == 0)
+// A reference count reaching zero ends the block; immortals (rc < 0) and
+// parked blocks (rc == 0) never do.
+#define OSP_HEAP_DROP_LAST(h) ((h)->rc > 0 && --(h)->rc == 0)
 
 #include "memory_tracked_heap.h"
 
@@ -47,8 +48,8 @@ void osp_retain(void *o) {
   }
   heap_lock();
   OspArcHdr *h = arc_lookup_body((uintptr_t)o);
-  if (h && h->rc >= 0) {
-    h->rc++;
+  if (h && h->rc > 0) {
+    h->rc = (h->rc == INT32_MAX) ? -1 : (h->rc + 1);
   }
   heap_unlock();
 }

@@ -384,7 +384,7 @@ void osp_arc_free(void *p) {
     // Immortals (rc < 0 — the empty-list singleton and friends) are returned
     // from many call sites by construction: "authoritative" does not extend to
     // them, or the next caller reads freed memory.
-    if (arc_hdr((void *)*slot)->rc >= 0) {
+    if (arc_hdr((void *)*slot)->rc > 0) {
       arc_release_zero_locked(*slot);
     }
     heap_unlock();

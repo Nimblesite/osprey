@@ -15,11 +15,13 @@ def rest(items, start):
     return toList(map(range(start, len(items)), lambda i: unwrap_or(listGet(items, i), "")))
 
 
-def run(path, namespace, wanted):
+def run(path, namespace, flags):
     """Translate the file at `path`."""
+    allow_declared = listContains(flags, "--allow-declared")
+    wanted = filterList(flags, lambda arg: arg != "--allow-declared")
     match andThen(readFile(path), Parser.parse_module):
         case Success(value=module):
-            return Emit.lean_module(module, namespace, wanted)
+            return Emit.lean_module(module, namespace, wanted, allow_declared)
         case Error(message=message):
             return f"IR-LEAN-FAILED {path}: {message}"
 
