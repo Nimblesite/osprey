@@ -68,3 +68,9 @@ Contracts: [MEM-OWNERSHIP-STATIC](../specs/compiler/0018-MemoryManagement.md#com
 ## Completion
 
 - [ ] Update [MEM-OWNERSHIP-STATIC] to the shipped contract, remove its planned status and make the spec's built/not-built marks in [MEM-OWNERSHIP-STATIC-BEYOND-RUST] match the code. Check: the ownership corpus, proof matrix, quiet benchmarks and branch-wide CI are green; retire the plan only then.
+
+## Memory safety lint acceptance [MEM-LINT-SELECTION]
+
+- [x] Specify the severity, strategy set, and runtime or source evidence for every memory safety rule in [the memory management spec](../specs/compiler/0018-MemoryManagement.md#memory-safety-diagnostics-mem-lint-selection).
+- [x] Verify positive and negative findings through the compiler and editor, including manifest selection, explicit overrides, target defaults, and severity enforcement.
+- [x] Replay the lower bound on retained recursive text [MEM-LINT-GROWTH] in Osprey's proof kernel.

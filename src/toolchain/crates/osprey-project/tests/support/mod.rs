@@ -20,6 +20,7 @@ pub(crate) fn config(entry: &str) -> ProjectConfig {
         typescript_sources: Vec::new(),
         default_namespace: Some("app".to_string()),
         entry: Some(PathBuf::from(entry)),
+        memory: None,
         flavor: None,
         allow_wildcard_imports: false,
         types: None,

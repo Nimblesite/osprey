@@ -16,6 +16,8 @@
 mod applications;
 #[cfg(test)]
 mod applications_tests;
+mod memory_safety;
+pub use memory_safety::{memory_safety_warnings, MemoryLint, MEMORY_SAFETY_LINTS};
 mod arithmetic;
 mod binders;
 mod select;

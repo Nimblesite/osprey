@@ -62,11 +62,16 @@ pub(crate) fn analyze_cached(
     cache: &crate::project_cache::ProjectCache,
     prove: bool,
 ) -> Analysis {
-    let mut analysis = analyze_every_rule(source, path, encoding, vfs, cache, prove);
     let file = file_path(path).unwrap_or_else(|| PathBuf::from(path));
+    let config = osprey_project::ProjectConfig::nearest(&file).ok().flatten();
+    let strategy = config
+        .as_ref()
+        .and_then(|config| config.memory.as_deref())
+        .unwrap_or("gc");
+    let mut analysis = analyze_every_rule(source, path, encoding, vfs, cache, prove, strategy);
     leveled(
         &mut analysis.diagnostics,
-        &osprey_project::ProjectConfig::lint_levels(&file),
+        &config.map_or_default(|config| config.lints),
     );
     analysis
 }
@@ -81,7 +86,7 @@ fn leveled(diagnostics: &mut Vec<Diagnostic>, levels: &osprey_types::LintLevels)
         let Some(code) = diagnostic.code.as_deref() else {
             return true;
         };
-        if diagnostic.severity == Severity::Error || !osprey_types::LINT_RULES.contains(&code) {
+        if diagnostic.severity == Severity::Error || !osprey_types::LintLevels::recognizes(code) {
             return true;
         }
         diagnostic.severity = match levels.level(code) {
@@ -101,6 +106,7 @@ fn analyze_every_rule(
     vfs: Option<&lspkit::vfs::Vfs>,
     cache: &crate::project_cache::ProjectCache,
     prove: bool,
+    strategy: &str,
 ) -> Analysis {
     let snapshot = cache.sources(path, vfs, Some(source));
     let view = snapshot
@@ -154,6 +160,7 @@ fn analyze_every_rule(
                 flavor,
                 Path::new(path),
                 encoding,
+                strategy,
             ));
     }
     analysis

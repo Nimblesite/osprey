@@ -799,3 +799,24 @@ Rust is the reference point for static ownership. This backend has to do better 
 - [Wadler 1990] Wadler. "Linear Types Can Change the World!" IFIP TC 2 Working Conference on Programming Concepts and Methods, 1990. [homepages.inf.ed.ac.uk/wadler/topics/linear-logic.html](https://homepages.inf.ed.ac.uk/wadler/topics/linear-logic.html)
 - [Weiss 2019] Weiss, Gierczak, Patterson, Ahmed. "Oxide: The Essence of Rust." 2019. [arXiv:1903.00982](https://arxiv.org/abs/1903.00982)
 - [Xu 2021] Xu, Chen, Sun, Zhou, Lyu. "Memory-Safety Challenge Considered Solved? An In-Depth Study with All Rust CVEs." ACM TOSEM 31(1), 2021. [doi:10.1145/3466642](https://doi.org/10.1145/3466642)
+
+## Memory safety diagnostics [MEM-LINT-SELECTION]
+
+The compiler resolves the heap strategy once for both linting and code generation. An explicit `--memory` takes precedence over `memory = "gc" | "arc" | "ownership"` in the enclosing manifest's `[project]` or `[package]` table. When both are absent, the target default in [MEM-BACKENDS] applies. The editor uses the package setting with the native default. A diagnostic carries the `memory-safety` tag and every strategy to which its rule applies. Only membership of the selected strategy enables the rule. Memory safety findings have a severity floor of `warn`, including under `--no-warnings`. A package can set `deny` to fail the build.
+
+| Rule | Strategies | Default | Evidence reported |
+| --- | --- | --- | --- |
+| `memory-permanent-root` | gc, arc, ownership | warn | An authored extern exposes `osp_mem_immortal`, which lets its caller pin a managed allocation for the process lifetime. |
+| `memory-gc-scanned-root` | gc | warn | An extern exposes allocation or resizing of a collector-scanned block. Managed objects reachable through it can remain live until the block is freed. |
+| `memory-manual-retain` | arc, ownership | warn | An extern exposes `osp_retain` or `osp_retain_body`. ARC counts the extra reference. Ownership can change the transfer state or retain the object. |
+| `memory-manual-share` | ownership | warn | An extern exposes `osp_ownership_share`. Its fallback keeps an ordinary allocation presented as a shareable handle. |
+| `memory-manual-unique-release` | arc | deny | An extern exposes `osp_release_unique`, allowing an application to invalidate an outstanding reference. GC and ownership implement this particular hook as a no-op. |
+| `memory-unbounded-growth` | gc, arc, ownership | warn | An unconditional direct recursive call carries a string parameter plus a nonempty string literal into the same parameter's next activation. |
+
+### Evidence for retention [MEM-LINT-GROWTH]
+
+“Object reachability does not necessarily imply usability, as an object may be obsolete and still reachable.” A permanent root can therefore retain obsolete data even under tracing GC. The extern diagnostic identifies the capability at the declaration. Only a call can actually pin an object. [Can self-healing software cope with loitering?, ESEC/FSE 2007](https://research.ibm.com/publications/can-self-healing-software-cope-with-loitering)
+
+Bacon and Rajan describe reference counting's “inability to reclaim cyclic data structures.” Osprey already prevents cycles in ordinary managed values through immutable construction [MEM-ACYCLIC]. A recursive type declaration alone supplies no evidence of a live reference cycle. Direct access to a runtime hook is a separate FFI boundary, shared across source flavors. Checking this boundary preserves legitimate extern declarations and the compiler's internal heap operations. [Concurrent Cycle Collection in Reference Counted Systems, ECOOP 2001](https://doi.org/10.1007/3-540-45337-7_12)
+
+For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. The ownership ledger proof target replays `retained_text_lower_bound` with zero axioms in Osprey’s GC, ARC and WASI proof kernels. Its premise is the per-step growth in byte length. CLI tests separately exercise recognition of the source syntax.

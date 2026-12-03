@@ -161,10 +161,10 @@ fn tool_error(message: &str) -> ExitCode {
 }
 
 fn load(options: &Options) -> Result<CompilationInput, ExitCode> {
-    let cli =
-        parse_args(std::slice::from_ref(&options.path)).map_err(|message| tool_error(&message))?;
+    let cli = parse_args(&[options.path.clone(), format!("--memory={}", options.memory)])
+        .map_err(|message| tool_error(&message))?;
     let input = load_input(&cli)?;
-    if report_type_errors(&input, cli.warnings) != 0 {
+    if report_type_errors(&input, cli.warnings, &cli.memory) != 0 {
         return Err(ExitCode::FAILURE);
     }
     Ok(input)

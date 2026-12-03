@@ -164,10 +164,14 @@ fn print_ir(cli: &Cli, input: &CompilationInput) -> ExitCode {
 /// proof, so it is its own pass: only `--analyse` and `--warnings-as-errors`
 /// run it, and a plain build never pays for it.
 /// Errors are reported either way.
-pub(crate) fn report_type_errors(input: &CompilationInput, warnings: Warnings) -> usize {
+pub(crate) fn report_type_errors(
+    input: &CompilationInput,
+    warnings: Warnings,
+    memory: &str,
+) -> usize {
     let errors = osprey_types::check_program(input.program());
     let count = report_errors(&errors, input);
-    count + report_warnings(input, warnings, None)
+    count + report_warnings(input, warnings, memory, None)
 }
 
 /// Gate a compiling mode exactly like [`report_type_errors`], retaining the
@@ -178,7 +182,7 @@ fn gate(cli: &Cli, input: &CompilationInput) -> Result<osprey_types::CheckedProg
         let _ = report_errors(&errors, input);
         ExitCode::FAILURE
     });
-    if report_warnings(input, cli.warnings, checked.as_ref().ok()) > 0 {
+    if report_warnings(input, cli.warnings, &cli.memory, checked.as_ref().ok()) > 0 {
         return Err(ExitCode::FAILURE);
     }
     checked
@@ -198,9 +202,14 @@ fn report_errors(errors: &[osprey_types::TypeError], input: &CompilationInput) -
 fn report_warnings(
     input: &CompilationInput,
     warnings: Warnings,
+    memory: &str,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> usize {
-    let diagnostics = warnings::collect(input, warnings.analyses(), checked);
+    let mut diagnostics = warnings::collect(input, warnings.analyses(), checked);
+    diagnostics.extend(osprey_types::memory_safety_warnings(
+        input.program(),
+        memory,
+    ));
     let reported = warnings::report(input, &diagnostics, warnings == Warnings::Skip);
     reported.denied
         + if warnings == Warnings::Deny {

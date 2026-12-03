@@ -125,7 +125,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {
     let (path, mode_chosen, memory_given) = parse_options(&mut cli, args, project_build)?;
     cli.path = invocation_path(path, project_build)?;
     cli.exports = mobile_exports(cli.exports.entry_only(), &cli.target)?;
-    apply_default_memory(&mut cli, memory_given);
+    apply_default_memory(&mut cli, memory_given)?;
     apply_profile_rules(&mut cli, mode_chosen)?;
     crate::debug_options::validate(&cli)?;
     if !cli.program_args.is_empty() && cli.mode != "--run" {
@@ -137,10 +137,20 @@ pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {
 /// Hosted targets default to ARC: their runtimes do not provide the native
 /// executable's tracing roots. Explicit GC reaches target validation and is
 /// rejected. Native programs retain the GC default. [MEM-BACKENDS]
-fn apply_default_memory(cli: &mut Cli, memory_given: bool) {
-    if !memory_given && cli.target != "native" {
-        cli.memory = "arc".into();
+fn apply_default_memory(cli: &mut Cli, memory_given: bool) -> Result<(), String> {
+    let configured = configured_memory(&cli.path)?;
+    if !memory_given {
+        cli.memory =
+            configured.unwrap_or_else(|| if cli.target == "native" { "gc" } else { "arc" }.into());
     }
+    Ok(())
+}
+
+/// The manifest's backend before applying a command's target defaults.
+pub(super) fn configured_memory(path: &str) -> Result<Option<String>, String> {
+    osprey_project::ProjectConfig::nearest(std::path::Path::new(path))
+        .map(|config| config.and_then(|config| config.memory))
+        .map_err(|errors| crate::project::format_project_errors(&errors, path))
 }
 
 fn parse_options(
@@ -353,12 +363,7 @@ pub(super) fn parse_target(value: &str) -> Result<String, String> {
 
 /// Validate the memory backend [MEM-BACKENDS] [MEM-OWNERSHIP-STATIC].
 pub(super) fn parse_memory(value: &str) -> Result<String, String> {
-    match value {
-        "gc" | "arc" | OWNERSHIP => Ok(value.to_string()),
-        other => Err(format!(
-            "unknown memory backend '{other}' (available: gc, arc, ownership)\n{USAGE}"
-        )),
-    }
+    osprey_project::parse_memory(value).map_err(|message| format!("{message}\n{USAGE}"))
 }
 
 /// The backend `--memory=ownership` selects.

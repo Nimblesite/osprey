@@ -17,9 +17,11 @@ pub(crate) fn diagnostics(
     flavor: Flavor,
     path: &std::path::Path,
     encoding: PositionEncoding,
+    strategy: &str,
 ) -> Vec<Diagnostic> {
     osprey_types::source_warnings(program, source, flavor, path)
-        .iter()
+        .into_iter()
+        .chain(osprey_types::memory_safety_warnings(program, strategy))
         .filter_map(|export| {
             let position = export.position?;
             Some(crate::diagnostics::warning(
@@ -87,6 +89,28 @@ mod tests {
     }
 
     use lspkit_server::Severity;
+
+    #[test]
+    fn memory_rules_track_the_open_files_package() {
+        let fixture = crate::test_support::ProjectFixture::new("osp").expect("project");
+        let source = "extern fn osp_retain(p: int) -> int\nextern fn osp_release_unique(p: int) -> int\nprint(1)\n";
+        for backend in ["gc", "arc", "ownership"] {
+            std::fs::write(
+                fixture.root.join("osprey.toml"),
+                format!("[project]\nentry = \"src/main.osp\"\nmemory = \"{backend}\"\n"),
+            )
+            .expect("manifest");
+            let actual = findings(&fixture, "src/main.osp", source);
+            let mut expected = Vec::new();
+            if backend != "gc" {
+                expected.push(at("memory-manual-retain", 0, Severity::Warning));
+            }
+            if backend == "arc" {
+                expected.push(at("memory-manual-unique-release", 1, Severity::Error));
+            }
+            assert_eq!(actual, expected, "{backend}");
+        }
+    }
 
     #[test]
     fn a_package_export_without_docs_is_an_error_and_without_an_example_a_warning() {

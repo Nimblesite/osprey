@@ -102,7 +102,7 @@ pub(crate) fn report(
     warnings.retain(|w| match levels.level(w.rule) {
         LintLevel::Allow => false,
         LintLevel::Deny => true,
-        LintLevel::Info | LintLevel::Warn => !denied_only,
+        LintLevel::Info | LintLevel::Warn => !denied_only || LintLevels::memory_safety(w.rule),
     });
     in_source_order(&mut warnings);
     if let Some(text) = render(input, &warnings, &levels) {
@@ -469,7 +469,8 @@ mod tests {
         assert_eq!(
             crate::report_type_errors(
                 &CompilationInput::script("signed.ospml", String::new(), parsed.program),
-                crate::invocation::Warnings::Report
+                crate::invocation::Warnings::Report,
+                "gc"
             ),
             0
         );
@@ -486,7 +487,8 @@ mod tests {
         assert_eq!(
             crate::report_type_errors(
                 &CompilationInput::script("broken.osp", String::new(), parsed.program),
-                crate::invocation::Warnings::Report
+                crate::invocation::Warnings::Report,
+                "gc"
             ),
             1
         );
@@ -513,7 +515,7 @@ mod tests {
             )]
         );
         assert_eq!(
-            crate::report_type_errors(&input, crate::invocation::Warnings::Report),
+            crate::report_type_errors(&input, crate::invocation::Warnings::Report, "gc"),
             0
         );
     }

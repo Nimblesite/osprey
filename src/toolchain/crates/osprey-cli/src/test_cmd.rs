@@ -15,8 +15,7 @@
 //! `--coverage` instruments each suite and reports per-file and total line
 //! coverage; `--coverage-json <path>` also writes the merged hit counts.
 //! `--memory=gc|arc|ownership` selects one backend for every discovered suite;
-//! when omitted, child compiler invocations use the compiler's default and
-//! report the native GC default to their own programs.
+//! when omitted, each suite uses its package setting or the native GC default.
 //! Every child is handed `OSPREY_TEST_COMPILER` (this executable) and
 //! `OSPREY_TEST_MEMORY` (the selected backend), overriding any inherited value,
 //! so suites can select matching nested compiler builds.
@@ -297,6 +296,9 @@ fn suite_command(
         .args(["--run", "--quiet", "--no-warnings"])
         .env(TEST_CACHE_DIR_ENV, std::path::absolute(cache_dir)?);
     crate::toolchain::ends_with_this_process(&mut command);
+    let configured = crate::invocation::configured_memory(&file.to_string_lossy())
+        .map_err(std::io::Error::other)?;
+    let memory = memory.or(configured.as_deref());
     if let Some(memory) = memory {
         let _ = command.arg(format!("--memory={memory}"));
     }

@@ -396,4 +396,14 @@ theorem lent_element_not_given {c lent : Cell} {holder owner : Slot}
   subst shape
   simp [step, owned]
 
+/-- [MEM-LINT-GROWTH] A string accumulator adding at least one byte at each
+    completed recursive call retains at least its initial size plus the number
+    of calls. The premise is independent of allocation and collection policy. -/
+theorem retained_text_lower_bound (bytes : Nat → Nat)
+    (grows : ∀ n, bytes n + 1 ≤ bytes (n + 1)) (steps : Nat) :
+    bytes 0 + steps ≤ bytes steps := by
+  induction steps with
+  | zero => exact Nat.le_refl _
+  | succ n ih => exact Nat.le_trans (Nat.succ_le_succ ih) (grows n)
+
 end OwnershipLedger

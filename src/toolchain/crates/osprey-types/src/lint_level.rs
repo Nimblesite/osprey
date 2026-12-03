@@ -91,15 +91,34 @@ pub struct LintLevels {
 }
 
 impl LintLevels {
+    /// Whether this rule concerns memory safety [MEM-LINT-SELECTION].
+    #[must_use]
+    pub fn memory_safety(rule: &str) -> bool {
+        crate::MEMORY_SAFETY_LINTS
+            .iter()
+            .any(|lint| lint.rule == rule)
+    }
+
+    /// Whether a rule can be configured in a manifest.
+    #[must_use]
+    pub fn recognizes(rule: &str) -> bool {
+        LINT_RULES.contains(&rule) || Self::memory_safety(rule)
+    }
+
     /// Set `rule` to `level`, as one `[lints]` line does.
     ///
     /// # Errors
     ///
     /// Returns a message naming the rule when it is not in [`LINT_RULES`].
     pub fn set(&mut self, rule: &str, level: LintLevel) -> Result<(), String> {
-        if !LINT_RULES.contains(&rule) {
+        if !Self::recognizes(rule) {
             return Err(format!(
                 "unknown lint `{rule}`; `[lints]` names an analyzer rule such as `{UNDOCUMENTED_EXPORT}`"
+            ));
+        }
+        if Self::memory_safety(rule) && matches!(level, LintLevel::Allow | LintLevel::Info) {
+            return Err(format!(
+                "Memory safety lint `{rule}` requires warn or deny."
             ));
         }
         self.overrides.push((rule.to_owned(), level));
@@ -120,7 +139,7 @@ impl LintLevels {
     /// library does; an application keeps its exports to itself.
     fn default_level(&self, rule: &str) -> LintLevel {
         match (rule, self.package) {
-            (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
+            ("memory-manual-unique-release", _) | (UNDOCUMENTED_EXPORT, true) => LintLevel::Deny,
             (STATE_BOUNDARY, _) => LintLevel::Info,
             (UNDOCUMENTED_EXPORT | UNEXAMPLED_EXPORT, false)
             | (MODULE_DEEP_HIERARCHY | NAMESPACE_REVERSE_DOMAIN, true) => LintLevel::Allow,
