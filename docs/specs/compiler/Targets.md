@@ -43,10 +43,10 @@ type Platform { triple: String pointerBits: Int }
 type Target { name: String platform: Platform emitter: Emitter artifact: Artifact steps: List<Step> memory: List<Memory> capabilities: List<Capability> runtime: String }
 ```
 
-- `[TARGET-MODEL-AXES]` The fields are independent: `wasm32` and `wasm32-direct` differ only in emitter.
+- `[TARGET-MODEL-AXES]` The fields are independent: `wasm32` and `wasm32-direct` differ only in emitter and steps.
 - `[TARGET-MODEL-TABLE]` One table of `Target` values is the only list of targets: the rows the toolchain ships, then the rows the project and its named packages declare ([TARGET-EXTERNAL]). The `--target` parser, the usage text, every diagnostic that names a target and the documentation are produced from it. No code matches on a target's name.
 - `[TARGET-MODEL-INTERNAL]` A row may be internal: a subcommand selects it and `--target` does not offer it. The symbolic row that `osprey hunt` uses is one ([SYMEX-CODEGEN](KleeCodegen.md#symbolic-codegen-symex-codegen)). What differs for it, such as ending a fatal path with `abort`, is a field of its row, never a second lowering ([TARGET-STAGES-ONE]).
-- `[TARGET-MODEL-TEXT]` A flag that prints an emitter's text form belongs to that emitter. `--llvm` is an error on a target whose emitter is not LLVM.
+- `[TARGET-MODEL-TEXT]` A flag that prints an emitter's text form belongs to that emitter. `--llvm` is an error on a target whose emitter is not LLVM, as `--wat` is on one whose emitter is not WebAssembly ([WASM-TARGET-DIRECT-TEXT](0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)).
 - `[TARGET-MODEL-NAMES]` `--target=<name>` selects one row. The names that exist today keep their meaning: `native`, `wasm32`, `ios`, `ios-sim`, `macos`, `android-arm64`, `android-x64`, `linux-x64`, `linux-arm64`, `windows-x64` and `python`. All use the LLVM emitter. `wasm32-direct` is added ([WASM-TARGET-DIRECT](0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)).
 
 ## Capabilities [TARGET-CAPS]
@@ -59,7 +59,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 The lowered program is the only program an emitter reads.
 
-- It makes explicit what the emitter must not decide: closure conversion, ADT layout, the effect operation table, fiber and channel operations, resumable regions, the calling convention of each function, memory operations (retain, release, roots) and every runtime import.
+- It makes explicit what the emitter must not decide: closure conversion, ADT layout, the effect operation table, fiber and channel operations, resumable regions, the calling convention of each function, which calls are tail calls, memory operations (retain, release, roots) and every runtime import.
 - `[TARGET-LOWERED-STRUCTURED]` Control flow stays structured: blocks, branches, loops and matches, never arbitrary jumps.
 - `[TARGET-LOWERED-NEUTRAL]` It names no output language. Differences between platforms reach it only as fields of the target description, such as pointer width.
 - `[TARGET-LOWERED-ORIGIN]` Every node keeps its origin: the source span and the chain of invocations that produced it ([META-KERNEL-ORIGIN](../language/0056-Metaprogramming.md#kernel-meta-kernel)).

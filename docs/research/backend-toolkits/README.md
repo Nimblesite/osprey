@@ -192,7 +192,7 @@ Checked on 2026-12-04 against the linked pages.
 - Homebrew: `brew install binaryen` (formula at version 133).
 - npm: the `binaryen` package (132.0.0), described as "Browser & Node.js builds of Binaryen", installs a `wasm-opt` command. This is the build that also runs in a browser.
 
-**The same download includes `wasm-merge`.** It joins wasm modules into one: "tools like wasm-merge, which perform “static linking” on two or more Wasm modules by merging them into one" (Rossberg, [Wasm 3.0 Completed](https://webassembly.org/news/2025-09-17-wasm-3.0/)). That is a second way to join a program to the runtime without `wasm-ld` ([BACKEND-TOOLKIT-COST] item 2).
+**The same download includes `wasm-merge`.** It joins wasm modules into one: "tools like wasm-merge, which perform “static linking” on two or more Wasm modules by merging them into one" (Rossberg, [Wasm 3.0 Completed](https://webassembly.org/news/2025-09-17-wasm-3.0/)). Osprey cannot rely on it, because `wasm-opt` and its tool set are optional ([BACKEND-TOOLKIT-COST] item 2).
 
 **Wasmtime optimises again.** Cranelift compiles the wasm to machine code when the program runs, so an unoptimised module still gets a real code generator. An unoptimised module therefore still runs correctly; `wasm-opt` adds smaller files and faster code on top.
 
@@ -209,7 +209,7 @@ Checked on 2026-12-04 against the linked pages.
 ## Costs of the verdict [BACKEND-TOOLKIT-COST]
 
 1. **A second emitter.** The typed program must lower to a target-neutral IR first; plan 0055 already requires that split. Without it, a wasm emitter duplicates 35,000 lines.
-2. **Linking to the runtime without `wasm-ld`.** Either the program module imports the runtime module's functions and memory at instantiation, or Osprey writes a small static linker. Importing is less code and is this document's recommendation.
+2. **Linking to the runtime without `wasm-ld`.** The output must be one command module that any WASI host runs, so importing the runtime at instantiation is ruled out and the compiler joins the two itself ([WASM-TARGET-DIRECT-JOIN](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)).
 3. **Structured control flow.** Wasm has no arbitrary jumps. Lowering from Osprey's typed tree should keep control flow structured; that is an expectation to test, not a measured fact.
 4. **Engine size.** Wasmtime with Cranelift adds megabytes to `osprey`. It is still far smaller than a clang install, and Wasmi is the fallback if size wins.
 5. **Speed.** Wasm run by Cranelift is slower than LLVM `-O2`. Performance is not the first concern for scripts, and release builds keep LLVM.
@@ -217,12 +217,10 @@ Checked on 2026-12-04 against the linked pages.
 
 ## Decisions for the plan [BACKEND-TOOLKIT-NEXT]
 
-These decisions are now specified in [Targets](../../specs/compiler/Targets.md) and [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct), and tracked in [plan 0055](../../plans/0055-targets.md#target-model-and-emitters-target-plan).
+The decisions are specified in [Targets](../../specs/compiler/Targets.md) and [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct), and tracked in [plan 0055](../../plans/0055-targets.md#direct-wasm-target-wasm-target-direct). This document only records why.
 
-- **Two wasm targets, side by side ([BACKEND-TOOLKIT-NEXT-TWO-WASM]).** The existing wasm32 target keeps compiling through LLVM, clang and `wasm-ld`, unchanged. The direct emitter is an added target that produces wasm without LLVM. Neither replaces the other, and both must print the same bytes as the native goldens.
-- **The small native backend is deferred ([BACKEND-TOOLKIT-NEXT-NATIVE-LATER]).** No QBE or Cranelift IR backend is planned now. Wasmtime already turns the emitted wasm into machine code. The question reopens only if a measured need appears.
-- **`wasm-opt` is the default optimiser ([BACKEND-TOOLKIT-NEXT-OPT-DEFAULT]).** The direct wasm target runs `wasm-opt` on its output by default. Installing it is not required: when `wasm-opt` is not found, the compiler still writes the module and prints a prominent warning every time, never a silent fallback. Proposed wording, in the [diagnostic format](../../../AGENTS.md): `warning: 'wasm-opt' was not found, so this WebAssembly is NOT optimised. Install Binaryen to optimise it.`
-- Record in plan 0055 that the target-neutral IR's second consumer is the direct wasm emitter.
-- Replace the hosted playground compiler with the browser build once the emitter passes the corpus, and delete the server.
-- Make `osprey file.osp` run through the embedded engine when clang is absent, and say so in one line of output.
-- Leave the embedded targets on LLVM.
+- **Two wasm targets, side by side.** `wasm32` keeps compiling through LLVM; `wasm32-direct` is added and neither replaces the other.
+- **The small native backend is deferred.** No QBE or Cranelift IR backend is planned. The built-in engine already turns the emitted wasm into machine code. The question reopens only if a measured need appears.
+- **`wasm-opt` is the default optimiser and is never required.** A missing `wasm-opt` is a warning on every build, never a silent fallback.
+- **The browser build replaces the hosted playground compiler** once the emitter passes the corpus, and the server is deleted.
+- **The embedded targets stay on LLVM.**

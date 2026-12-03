@@ -34,12 +34,13 @@ Not started. It follows the lowered-program model and the emitter contract above
 Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct); the reasoning is in the [backend toolkit research](../research/backend-toolkits/README.md). The LLVM `wasm32` target stays as it is.
 
 - [ ] Failing CLI test first: `--target=wasm32-direct` builds and runs the hello fixture with no clang, `wasm-ld` or WASI sysroot on the machine.
-- [ ] Decide by spike how the program joins the runtime without `wasm-ld`: imports resolved at instantiation, or a merge step. Record the measurement here.
-- [ ] The wasm emitter, written against [TARGET-EMIT] with `wasm-encoder`. Check: the corpus matches the native goldens under ARC and ownership; the CI `wasm` job runs it; the differential test against `wasm32` passes.
+- [ ] Spike the join of the program and the shipped runtime into one command module [WASM-TARGET-DIRECT-JOIN]: how the program's data, its function table entries and its entry point are placed, and how unreached runtime functions are dropped. Record the design and the size of the hello module here. Check: the module runs under wasmtime, Node's WASI host and the browser shim with no loader of its own, and has no `osprey_web` import.
+- [ ] The wasm emitter, written against [TARGET-EMIT] with `wasm-encoder`, using only the features of [WASM-TARGET-DIRECT-FEATURES] and validating every module before writing it [WASM-TARGET-DIRECT-VALID]. Check: the corpus matches the native goldens under ARC and ownership; the CI `wasm` job runs it; the differential test against `wasm32` passes; a test feeds the validator a broken unit and gets the compiler error, not a file.
+- [ ] `--wat`, the name section and the origin map [WASM-TARGET-DIRECT-TEXT] [WASM-TARGET-DIRECT-NAMES]. Check: `--llvm` on `wasm32-direct` and `--wat` on `wasm32` are errors; a trapping fixture's trace names the Osprey function.
 - [ ] The WebAssembly translator to Lean in the IR-to-Lean package, the gates that prove emitted WebAssembly and the `wasm` floor [PROOF-COVERAGE-EMITTER-FLOOR]. Check: the emitter does not merge until its figure is at least the `ir` floor of that day [PROOF-COVERAGE-EMITTER-ENTRY]; `verify-threshold-ratchet.mjs` covers the new scope.
-- [ ] `wasm-opt` by default, found at build time [WASM-TARGET-DIRECT-OPT]. Check: a test with it present and a test with it absent, the second asserting the exact warning and a valid module.
-- [ ] The built-in engine for `--run`. Decide the engine by measured binary size and start-up time. Check: `osprey file.osp` runs on a machine with no clang.
-- [ ] The release build compiles the runtime to WebAssembly and ships it and `wasm-opt` with the compiler; nothing compiled is committed ([REPO-NO-ARTIFACTS]).
+- [ ] `wasm-opt` by default, found at build time [WASM-TARGET-DIRECT-OPT]. Check: a test with it present and a test with it absent, the second asserting the exact warning and a valid module; the corpus runs both ways [WASM-TARGET-DIRECT-VERIFY].
+- [ ] The built-in engine for `--run` [WASM-TARGET-DIRECT-RUN]. Decide the engine by measured binary size and start-up time. Check: `osprey file.osp` runs on a machine with no clang, and the deep-recursion fixture of [WASM-TARGET-NODE] passes.
+- [ ] The release build compiles the runtime to WebAssembly once per memory backend and ships it and `wasm-opt` with the compiler [WASM-TARGET-DIRECT-RUNTIME]; nothing compiled is committed ([REPO-NO-ARTIFACTS]).
 - [ ] Browser build of the compiler. Check: the playground compiles and runs in the page; then delete the hosted compiler (`src/toolchain/webcompiler/`), its deploy workflow and its spend.
 
 ## Unsafe mode and output hooks [TARGET-HOOK-PLAN]
