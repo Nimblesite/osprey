@@ -19,8 +19,15 @@ static size_t g_text_finalized;
 void t_owned_text_preserves_nul_cursor_bounds(void) {
   CHECK(osp_alloc_tagged(0, 7) == NULL && osp_alloc_tagged_noinit(-1, 7) == NULL);
   CHECK(osp_alloc_tagged(INT64_MAX, 7) == NULL);
-  const char *samples[] = {"head\0tail", "\0lead", "tail\0", "é\0😀", "first\0middle\0last", ""};
-  const size_t lengths[] = {9, 5, 5, 7, 17, 0};
+  const char *samples[] = {"head\0tail", "\0lead", "tail\0", "é\0😀", "first\0middle\0last", "",
+    "a", "ab", "abc", "\0", "\0\0", "a\0", "\0a", "a\0b", "ab\0cd", "\0ab\0",
+    " ", "\t", "\n", "\r", "~", "\x7f", "\x80", "\xff", "\xc3\xa9", "\xe2\x82\xac",
+    "\xf0\x9f\x98\x80", "x\0y\0z", "\0x\0y\0", "left\0right", "0123456789", "abcdefghijklmnopqrstuvwxyz",
+    "\0\0\0\0", "a\0\0b", "\0\0a\0\0", "é", "😀", "é\0", "\0😀", "aé\0😀z",
+    "NUL\0inside", "\0start", "end\0", "mid\0dle\0", "last", "zz\0yy"};
+  const size_t lengths[] = {9, 5, 5, 7, 17, 0,
+    1,2,3,1,2,2,2,3,5,4, 1,1,1,1,1,1,1,1,2,3,
+    4,5,5,9,10,26, 4,4,5,2,4,3,5,9, 10,6,4,8,4,5};
   for (size_t i = 0; i < sizeof(lengths) / sizeof(*lengths); i++) {
     char *text = osp_alloc_tagged((int64_t)(lengths[i] + 1), 7); // STRING layout ABI, independent of its implementation.
     CHECK(text != NULL);
