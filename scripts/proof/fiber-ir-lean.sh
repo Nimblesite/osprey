@@ -13,7 +13,7 @@ out="$root/target/proof/fiber-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
-cc=${2:-cc}
+cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"

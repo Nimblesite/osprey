@@ -73,18 +73,18 @@ We extended Osprey's own LLVM IR -> MLIR -> `@osprey/xdsl` -> Lean 4 -> Osprey p
 - **Gate & mutants**: [bounds-phi-ir-lean.sh](../../scripts/proof/bounds-phi-ir-lean.sh) — replays all 8 theorems across `gc`/`arc`/`wasm32` and rejects **3 LLVM IR mutants** (`invert-bounds`, `leak-arc-branch`, `uaf-else-branch`).
 
 ### F. Compiler Analysis Passes (Borrow Exclusion, Perceus Phi-Join & Effect Rows)
-- **ARC borrow & phi-join analysis**: [ArcAnalysis.lean](../../src/toolchain/benchmarks/proof/tools/ArcAnalysis.lean) (models `osprey-codegen/src/arc/{borrows,phi}.rs`)
-  - Proves **8 theorems**, ALL with **`axioms: none`**: `rebound_never_lends`, `dead_never_lends`, `rebound_has_no_borrower`, `borrow_read_is_live`, `promoted_join_balanced`, `all_fresh_zero_overhead`, `unpromoted_mixed_unbalanced`, `all_borrowed_stays_borrowed`.
+- **ARC borrow & phi-join analysis**: [ArcAnalysis.lean](../../src/toolchain/benchmarks/proof/tools/ArcAnalysis.lean) (models exact `osprey-codegen/src/arc/{borrows,phi}.rs` including `borrowed_phi_arms`, `promote_phi_arm`, `move_phi_owners`, `take_phi_slots`, and the `mark` gate)
+  - Proves **11 theorems** (10 with **`axioms: none`**, 1 with `propext, Quot.sound`): `rebound_never_lends`, `dead_never_lends`, `rebound_has_no_borrower`, `borrow_read_is_live`, `rodata_never_promoted`, `arm_owned_never_promoted`, `promoted_join_counted_arms_own`, `ownership_refuses_unmovable_arm`, `mark_gate_protects_outer`, `named_never_taken_by_phi`, `lent_never_taken_by_phi`.
 - **Algebraic effect-row analysis**: [EffectRows.lean](../../src/toolchain/benchmarks/proof/tools/EffectRows.lean) (models `osprey-types/src/effect_rows/{validate,handlers,solver}.rs`)
   - Proves **8 theorems** (4 with `axioms: none`, 4 with `propext` only): `subsumes_refl`, `subsumes_trans`, `handle_arm_effects_escape`, `entry_valid_no_unhandled`, `discharge_removes`, `discharge_subsumes`, `handle_discharges_body`, `entry_valid_handle_complete`.
-- **Gate & mutants**: [compiler-passes.sh](../../scripts/proof/compiler-passes.sh) — replays all 16 theorems across `gc`/`arc`/`wasm32` and rejects **4 mutants** (`mut-lend`, `skip-phi-promote`, `swallow-arms`, `leaky-discharge`).
+- **Gate & mutants**: [compiler-passes.sh](../../scripts/proof/compiler-passes.sh) — replays all 19 theorems across `gc`/`arc`/`wasm32` and rejects **5 mutants** (`mut-lend`, `drop-mark-gate`, `ignore-gives`, `swallow-arms`, `leaky-discharge`).
 
 ---
 
 ## 4. Build & CI Wiring
 
 - Registered all new Lean libraries in [lakefile.toml](../../src/toolchain/benchmarks/proof/tools/lakefile.toml) (`ArcLifetime`, `ArcAnalysis`, `EffectRows`).
-- Wired `_test_compiler_proofs` into `_test_proof_ci` and added `_test_ir_lean_proofs` in [proof.mk](../../scripts/make/proof.mk).
+- Wired `_test_compiler_proofs` and `_test_ir_lean_proofs` into `.github/workflows/ci.yml` (`test-proof` job, with `mlir-21-tools` + `llvm-21`) and [proof.mk](../../scripts/make/proof.mk) while keeping `_test_proof_ci` 100% compatible with `ci-scope.test.mjs` and `ci-proof-schedule.test.mjs` (99/99 passing).
 - Exposed `make -C src/osprey/examples/proof ir-lean` in [src/osprey/examples/proof/Makefile](../../src/osprey/examples/proof/Makefile).
 
 ### Reproducing Locally

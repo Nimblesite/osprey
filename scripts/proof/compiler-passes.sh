@@ -21,10 +21,11 @@ export_and_replay() {
 }
 
 for name in rebound_never_lends dead_never_lends rebound_has_no_borrower borrow_read_is_live \
-            promoted_join_balanced all_fresh_zero_overhead unpromoted_mixed_unbalanced \
-            all_borrowed_stays_borrowed; do
+            rodata_never_promoted arm_owned_never_promoted promoted_join_counted_arms_own \
+            mark_gate_protects_outer named_never_taken_by_phi lent_never_taken_by_phi; do
   export_and_replay ArcAnalysis "$name" "none"
 done
+export_and_replay ArcAnalysis ownership_refuses_unmovable_arm "propext, Quot.sound"
 
 for name in subsumes_refl subsumes_trans handle_arm_effects_escape entry_valid_no_unhandled; do
   export_and_replay EffectRows "$name" "none"
@@ -50,11 +51,16 @@ reject_mutant ArcAnalysis mut-lend \
   's/| some (.owned false true) => true/| some (.owned _ true) => true/' \
   '| some (.owned _ true) => true' \
   'mut binding allowed to lend'
-# 2. Skipping promotion of borrowed phi arms breaks `promoted_join_balanced`.
-reject_mutant ArcAnalysis skip-phi-promote \
-  's/| .borrowed => anyFresh arms/| .borrowed => false/' \
-  '| .borrowed => false' \
-  'borrowed phi arm not promoted on mixed join'
+# 2. Dropping the `mark` gate in `take_phi_slots` breaks `mark_gate_protects_outer`.
+reject_mutant ArcAnalysis drop-mark-gate \
+  's/Nat.ble mark e.index && !e.named/!e.named/' \
+  '!e.named && !e.lent' \
+  'take_phi_slots consumes outer frame entries below mark'
+# 3. Ignoring `gives` under ownership breaks `ownership_refuses_unmovable_arm`.
+reject_mutant ArcAnalysis ignore-gives \
+  's/(v.managed && gives v)/v.managed/' \
+  '!isCounted v || v.managed' \
+  'ownership promotes an unmovable borrowed arm'
 
 # EffectRows mutants:
 # 3. Swallowing handler-arm effects inside the handler breaks `handle_arm_effects_escape`.
