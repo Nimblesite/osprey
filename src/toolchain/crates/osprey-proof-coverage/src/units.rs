@@ -217,34 +217,42 @@ fn c_proofs(file: &str, name: &str, reach: &[Reach<'_>]) -> Vec<String> {
         .collect()
 }
 
-/// An Osprey program's emitted IR under one memory backend. A function is
-/// verified when a gate over that program and backend selects it by prefix
-/// and a theorem names it as `ir_lean` does.
-#[must_use]
-pub fn ir_module(text: &str, program: &str, memory: &str, gates: &[Gate]) -> Report {
-    let definitions = ir::definitions(text);
-    let functions = definitions
-        .iter()
+/// An Osprey program's emitted IR under one memory backend, from the rows
+/// `ir_lean --coverage` printed for it. A function is verified when `ir_lean`
+/// translated it, a gate over that program and backend selects it by prefix,
+/// and one of that gate's theorems names it as `ir_lean` does.
+///
+/// # Errors
+/// When the rows are not `ir_lean` coverage rows.
+pub fn ir_module(
+    rows: &str,
+    program: &str,
+    memory: &str,
+    gates: &[Gate],
+) -> Result<Report, String> {
+    let functions = ir::definitions(rows)?
+        .into_iter()
         .map(|d| {
-            let names = ir::lean_names(&definitions, d);
             let proofs = gates
                 .iter()
-                .filter(|g| selects(g, program, memory, &d.name) && g.names(&names))
+                .filter(|g| {
+                    d.translated && selects(g, program, memory, &d.name) && g.names(&d.lean_names)
+                })
                 .map(|g| g.name.clone())
                 .collect();
             Function {
-                name: d.name.clone(),
+                name: d.name,
                 file: program.to_owned(),
                 lines: d.lines,
                 proofs,
             }
         })
         .collect();
-    Report::new(
+    Ok(Report::new(
         format!("{program} (--memory={memory})"),
         Kind::Ir,
         functions,
-    )
+    ))
 }
 
 fn selects(gate: &Gate, program: &str, memory: &str, name: &str) -> bool {
@@ -258,20 +266,44 @@ fn selects(gate: &Gate, program: &str, memory: &str, name: &str) -> bool {
     }
 }
 
-/// The `(program, memory)` pairs the gates prove, each once.
+/// One program the gates prove under one backend, with every prefix any of
+/// those gates selects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateProgram {
+    /// The `.osp` program, relative to the repository root.
+    pub program: String,
+    /// The `--memory` backend.
+    pub memory: String,
+    /// The `ir_lean` prefixes of every gate over this pair.
+    pub prefixes: Vec<String>,
+}
+
+/// Each `(program, memory)` pair the gates prove, once, with its prefixes.
 #[must_use]
-pub fn gate_programs(gates: &[Gate]) -> Vec<(String, String)> {
-    let mut pairs: Vec<(String, String)> = gates
-        .iter()
-        .filter_map(|g| match &g.target {
-            Target::Program {
-                program, memory, ..
-            } => Some((program.clone(), memory.clone())),
-            Target::Runtime { .. } => None,
-        })
-        .collect();
-    pairs.sort();
-    pairs.dedup();
+pub fn gate_programs(gates: &[Gate]) -> Vec<GateProgram> {
+    let mut pairs: Vec<GateProgram> = Vec::new();
+    for gate in gates {
+        let Target::Program {
+            program,
+            memory,
+            prefixes,
+        } = &gate.target
+        else {
+            continue;
+        };
+        match pairs
+            .iter_mut()
+            .find(|p| &p.program == program && &p.memory == memory)
+        {
+            Some(pair) => pair.prefixes.extend(prefixes.iter().cloned()),
+            None => pairs.push(GateProgram {
+                program: program.clone(),
+                memory: memory.clone(),
+                prefixes: prefixes.clone(),
+            }),
+        }
+    }
+    pairs.sort_by(|a, b| (&a.program, &a.memory).cmp(&(&b.program, &b.memory)));
     pairs
 }
 

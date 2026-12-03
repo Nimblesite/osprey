@@ -1,128 +1,59 @@
-//! [PROOF-COVERAGE-IR] Function definitions in textual LLVM IR: each `define`,
-//! its instruction count, and the names `ir_lean` gives it in Lean (the
-//! symbol, and `base(types)` when no other function shares that signature).
+//! [PROOF-COVERAGE-IR] Emitted IR as `ir_lean --coverage` measures it. The
+//! IR-to-Lean package is the authority on what it translates, how big each
+//! function is and what Lean calls it; this module only reads its rows:
+//! `IR-LEAN-COVERAGE <instructions> <translated 0|1> <symbol> <signature>`.
 
-/// One IR function definition.
+/// One function `ir_lean` read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Definition {
-    /// The symbol, without `@` or quotes.
+    /// The symbol.
     pub name: String,
-    /// `ir_lean`'s signature name: the symbol before `$mono`, then the
-    /// parameter types (`ptr`, `iN`, or `other`).
-    pub signature: String,
-    /// Instructions in its body: no labels, comments or braces.
+    /// Its instructions, as `ir_lean` counts them.
     pub lines: u64,
+    /// Whether `ir_lean` translated its body.
+    pub translated: bool,
+    /// The names its Lean module gives it: the symbol, and the signature name
+    /// when it has one.
+    pub lean_names: Vec<String>,
 }
 
-/// Every function `ir` defines, in order.
-#[must_use]
-pub fn definitions(ir: &str) -> Vec<Definition> {
-    let mut found = Vec::new();
-    let mut open: Option<(String, String, u64)> = None;
-    for line in ir.lines() {
-        let trimmed = line.trim();
-        if let Some((name, signature, lines)) = open.take() {
-            if trimmed == "}" {
-                found.push(Definition {
-                    name,
-                    signature,
-                    lines,
-                });
-            } else {
-                open = Some((
-                    name,
-                    signature,
-                    lines.saturating_add(u64::from(is_instruction(trimmed))),
-                ));
-            }
-        } else if trimmed.starts_with("define ") && trimmed.ends_with('{') {
-            open = header(trimmed).map(|(name, signature)| (name, signature, 0));
-        }
+/// The marker every coverage row starts with.
+const ROW: &str = "IR-LEAN-COVERAGE";
+
+/// Every function in `ir_lean --coverage` output.
+///
+/// # Errors
+/// When the output holds `ir_lean`'s failure line or a malformed row.
+pub fn definitions(rows: &str) -> Result<Vec<Definition>, String> {
+    rows.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(row)
+        .collect()
+}
+
+fn row(line: &str) -> Result<Definition, String> {
+    let fields: Vec<&str> = line.split('\t').collect();
+    let malformed = || format!("not an {ROW} row: {line}");
+    let [marker, count, done, name, signature] = fields.as_slice() else {
+        return Err(malformed());
+    };
+    if *marker != ROW || name.is_empty() {
+        return Err(malformed());
     }
-    found
-}
-
-/// The Lean names `ir_lean` gives each of `functions`: always `«symbol»`, and
-/// `«signature»` when that signature is unique and differs from the symbol.
-#[must_use]
-pub fn lean_names(functions: &[Definition], function: &Definition) -> Vec<String> {
-    let shared = functions
-        .iter()
-        .filter(|other| other.signature == function.signature)
-        .count();
-    let mut names = vec![function.name.clone()];
-    if shared == 1 && function.signature != function.name {
-        names.push(function.signature.clone());
-    }
-    names
-}
-
-fn is_instruction(line: &str) -> bool {
-    let code = line.split(';').next().unwrap_or_default().trim();
-    !code.is_empty() && !code.ends_with(':')
-}
-
-/// The symbol and signature name of a `define` line.
-fn header(line: &str) -> Option<(String, String)> {
-    let after_at = line.get(line.find('@')?.saturating_add(1)..)?;
-    let (name, rest) = symbol(after_at)?;
-    let params = rest.strip_prefix('(')?;
-    let base = name.split("$mono").next().unwrap_or(&name);
-    let types: Vec<String> = parameter_list(params).iter().map(|p| spelled(p)).collect();
-    let signature = format!("{base}({})", types.join(","));
-    Some((name, signature))
-}
-
-/// A symbol, quoted or bare, and the text after it.
-fn symbol(text: &str) -> Option<(String, &str)> {
-    if let Some(quoted) = text.strip_prefix('"') {
-        let end = quoted.find('"')?;
-        return Some((
-            quoted.get(..end)?.to_owned(),
-            quoted.get(end.saturating_add(1)..)?,
-        ));
-    }
-    let end = text.find(|c: char| !(c.is_ascii_alphanumeric() || "$._-".contains(c)))?;
-    Some((text.get(..end)?.to_owned(), text.get(end..)?))
-}
-
-/// The top-level comma-separated parameters before the closing `)`.
-fn parameter_list(params: &str) -> Vec<String> {
-    let mut list = Vec::new();
-    let mut current = String::new();
-    let mut depth = 0_usize;
-    for c in params.chars() {
-        match c {
-            ')' if depth == 0 => break,
-            ',' if depth == 0 => list.push(std::mem::take(&mut current)),
-            '(' | '{' | '[' | '<' => {
-                depth = depth.saturating_add(1);
-                current.push(c);
-            }
-            ')' | '}' | ']' | '>' => {
-                depth = depth.saturating_sub(1);
-                current.push(c);
-            }
-            _ => current.push(c),
-        }
-    }
-    if !current.trim().is_empty() {
-        list.push(current);
-    }
-    list
-}
-
-/// A parameter's type as `ir_lean` spells it in a signature name.
-fn spelled(parameter: &str) -> String {
-    let ty = parameter.split_whitespace().next().unwrap_or_default();
-    let integer = ty
-        .strip_prefix('i')
-        .is_some_and(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()));
-    if ty == "ptr" || ty.ends_with('*') {
-        "ptr".to_owned()
-    } else if integer {
-        ty.to_owned()
-    } else {
-        "other".to_owned()
-    }
+    let lines = count
+        .parse::<u64>()
+        .map_err(|e| format!("{}: {e}", malformed()))?;
+    let translated = match *done {
+        "1" => true,
+        "0" => false,
+        _ => return Err(malformed()),
+    };
+    let mut lean_names = vec![(*name).to_owned()];
+    lean_names.extend((!signature.is_empty()).then(|| (*signature).to_owned()));
+    Ok(Definition {
+        name: (*name).to_owned(),
+        lines,
+        translated,
+        lean_names,
+    })
 }

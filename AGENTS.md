@@ -24,13 +24,16 @@
 - 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
-- 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]).** The share of code the proof kernel verifies (`make -C src/osprey/examples/proof proof-coverage`) increases monotonically from PR to PR: CI fails any PR that lowers it or lowers its floor (`src/toolchain/benchmarks/proof/proof-coverage-floor.txt`), and any PR that raises it must write the new figure to that floor. Adding code means proving code
+- 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]).** The share of code the proof kernel verifies (`make -C src/osprey/examples/proof proof-coverage`), overall and for EMITTED IR separately, increases monotonically from PR to PR: CI fails any PR that lowers it or lowers its floor (`src/toolchain/benchmarks/proof/proof-coverage-floor.json`), and any PR that raises it must write the new figure to that floor. Adding code means proving code
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
 ## Compiler Diagnostic Output (Emitted by compiler or analyzer)
 - Simple, plain English and contain all the relevant information to help the reader understand what the diagnostic means. 
 - HUMAN READABLE, with extra details for AI at the end that don't disrupt the readability
 - Format: [Describe issue with concrete mentions of symbols]. [Remediation recommendation]. [AI details] <- E.g. "The variable 'value' is never used. Remove it. [optional AI context here]"
+- Messages should be MOSTLY UNIFORM across flavors (shared), although some nuance is required where the message may be slightly different across flavors (only extreme cases). 
+- Messages must be HEAVILY tested across ALL flavors
+- The LSP MUST report diagnostics for ALL flavors, including python, typescript etc - not just the OSprey native flavors
 - SHORT
 - Don't be afraid to change a message if it doesn't meet the criteria. We owe ZERO backwards compatibility here right now
 

@@ -26,7 +26,11 @@ fn sums_units_worst_first_and_recomputes_every_total() {
     assert!(output.status.success());
     let table = String::from_utf8_lossy(&output.stdout).into_owned();
     let rows: Vec<&str> = table.lines().collect();
-    assert_eq!(rows.len(), 5, "header, three units, total:\n{table}");
+    assert_eq!(
+        rows.len(),
+        8,
+        "header, three units, three kind subtotals, total:\n{table}"
+    );
     assert!(
         rows.first()
             .is_some_and(|r| r.starts_with("unit") && r.contains("proved")),
@@ -52,7 +56,7 @@ fn sums_units_worst_first_and_recomputes_every_total() {
         "{table}"
     );
     assert!(
-        rows.get(4).is_some_and(|r| r.starts_with("TOTAL")
+        rows.get(7).is_some_and(|r| r.starts_with("TOTAL ")
             && r.contains("10/50")
             && r.ends_with("20.00%")),
         "{table}"
@@ -98,7 +102,7 @@ fn the_floor_passes_at_the_total_and_fails_one_hundredth_above() {
     }
     let below = run(SUM, &dir, &["r", "--min", "33"]);
     assert!(String::from_utf8_lossy(&below.stdout)
-        .contains("proof coverage 20.00% is below the floor of 33.00%"));
+        .contains("proof coverage (all) 20.00% is below the floor of 33.00%"));
     let json_below = run(SUM, &dir, &["--json", "--min", "21", "r"]);
     assert_eq!(
         json_below.status.code(),
@@ -136,83 +140,139 @@ fn refuses_bad_floors_duplicates_and_missing_reports() {
 }
 
 #[test]
-fn the_ratchet_holds_the_total_to_exactly_the_committed_floor() {
+fn the_ratchet_holds_each_scope_to_exactly_its_committed_floor() {
     let dir = reports();
-    let write = |floor: &str| std::fs::write(dir.join("floor.txt"), floor).expect("write floor");
-    for exact in ["20\n", "20.0\n", "20.00\n", "20.00"] {
+    let write = |floor: &str| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
+    let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
+    // alpha (rust) 0/30, beta (c) 10/20, gamma (ir) 0/0: all 20.00%, rust 0.00%, c 50.00%, ir 0.00%.
+    write(r#"{"all": 20}"#);
+    let table = String::from_utf8_lossy(&gate(&["r"]).stdout).into_owned();
+    for subtotal in ["TOTAL Rust source", "TOTAL C source", "TOTAL EMITTED IR"] {
+        assert!(
+            table.lines().any(|l| l.starts_with(subtotal)),
+            "{subtotal} row in:\n{table}"
+        );
+    }
+    assert!(
+        table.lines().any(|l| l.starts_with("TOTAL C source")
+            && l.contains("10/20")
+            && l.ends_with("50.00%")),
+        "{table}"
+    );
+    for exact in [
+        r#"{"all": 20}"#,
+        r#"{"all": 20.0, "c": 50}"#,
+        r#"{"all": 20.00, "rust": 0, "c": 50.00, "ir": 0}"#,
+    ] {
         write(exact);
-        let output = run(SUM, &dir, &["--ratchet", "floor.txt", "r"]);
+        let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
             Some(0),
-            "the total 20.00% equals the floor {exact:?}"
+            "every scope equals its floor in {exact}"
         );
         assert!(
             !String::from_utf8_lossy(&output.stdout).contains("floor"),
-            "{exact:?}"
+            "{exact}"
         );
     }
-    for (below, shown) in [("20.01\n", "20.01"), ("21\n", "21.00"), ("100\n", "100.00")] {
+    for (below, scope, shown) in [
+        (r#"{"all": 20.01}"#, "all", "20.01"),
+        (r#"{"all": 20, "c": 51}"#, "c", "51.00"),
+        (r#"{"ir": 0.01}"#, "ir", "0.01"),
+    ] {
         write(below);
-        let output = run(SUM, &dir, &["--ratchet", "floor.txt", "r"]);
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "coverage fell under {below:?}"
-        );
+        let output = gate(&["r"]);
+        assert_eq!(output.status.code(), Some(1), "{scope} fell under {below}");
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(
-            text.contains(&format!(
-                "proof coverage 20.00% is below the floor of {shown}%"
-            )),
+            text.contains(&format!("proof coverage ({scope})"))
+                && text.contains(&format!("is below the floor of {shown}%")),
             "{text}"
         );
         assert!(text.contains("never lower the floor"), "{text}");
     }
-    for above in ["19.99\n", "0\n", "5.5\n"] {
+    for (above, scope, now) in [
+        (r#"{"all": 19.99}"#, "all", "20.00"),
+        (r#"{"all": 20, "c": 5.5}"#, "c", "50.00"),
+    ] {
         write(above);
-        let output = run(SUM, &dir, &["r", "--ratchet", "floor.txt"]);
+        let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
             Some(1),
-            "a gain over {above:?} must be locked in"
+            "a gain in {scope} over {above} must be locked in"
         );
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(
-            text.contains("proof coverage rose to 20.00%")
-                && text.contains("by writing 20.00 to floor.txt"),
+            text.contains(&format!("proof coverage ({scope}) rose to {now}%")),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("by setting \"{scope}\" to {now} in floor.json")),
             "{text}"
         );
     }
-    write("20\n");
-    let as_json = run(
-        SUM,
-        &dir,
-        &["--json", "--ratchet", "floor.txt", "r/beta.json"],
+    write(r#"{"all": 21, "c": 49}"#);
+    let both = String::from_utf8_lossy(&gate(&["r"]).stdout).into_owned();
+    assert!(
+        both.contains("(all) 20.00% is below") && both.contains("(c) rose to 50.00%"),
+        "every failing scope is reported:\n{both}"
     );
+    write(r#"{"all": 20}"#);
+    let as_json = gate(&["--json", "r/beta.json"]);
     assert_eq!(
         as_json.status.code(),
         Some(1),
         "beta alone is 50.00%, above the floor"
     );
-    assert!(String::from_utf8_lossy(&as_json.stdout).contains("rose to 50.00%"));
-    for bad in ["abc\n", "", "20.123\n", "-1\n", "101\n"] {
+    let text = String::from_utf8_lossy(&as_json.stdout);
+    assert!(
+        text.contains("rose to 50.00%") && text.contains("\"kinds\""),
+        "{text}"
+    );
+}
+
+#[test]
+fn malformed_or_unmeasurable_floor_files_are_refused() {
+    let dir = reports();
+    let write = |floor: &str| std::fs::write(dir.join("floor.json"), floor).expect("write floor");
+    let gate = |args: &[&str]| run(SUM, &dir, &[&["--ratchet", "floor.json"], args].concat());
+    for (bad, why) in [
+        ("abc", "expected value"),
+        ("{}", "names no floor"),
+        (r#"{"rest": 2}"#, "unknown scope"),
+        (r#"{"all": "20"}"#, "is not a number"),
+        (r#"{"all": 20.123}"#, "two decimals"),
+        (r#"{"all": -1}"#, "two decimals"),
+        (r#"{"all": 101}"#, "two decimals"),
+        ("[20]", "invalid type"),
+    ] {
         write(bad);
-        let output = run(SUM, &dir, &["--ratchet", "floor.txt", "r"]);
+        let output = gate(&["r"]);
         assert_eq!(
             output.status.code(),
             Some(2),
-            "a floor file of {bad:?} is refused"
+            "a floor file of {bad} is refused"
         );
+        let message = String::from_utf8_lossy(&output.stderr);
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("floor.txt"),
-            "{bad:?}"
+            message.contains("floor.json") && message.contains(why),
+            "{bad}: {message}"
         );
     }
-    let missing = run(SUM, &dir, &["--ratchet", "absent.txt", "r"]);
+    write(r#"{"ir": 0}"#);
+    let no_ir = run(SUM, &dir, &["--ratchet", "floor.json", "r/alpha.json"]);
+    assert_eq!(
+        no_ir.status.code(),
+        Some(2),
+        "a floor for a kind nothing measured is an error, not a pass"
+    );
+    assert!(String::from_utf8_lossy(&no_ir.stderr).contains("no ir units were measured"));
+    let missing = run(SUM, &dir, &["--ratchet", "absent.json", "r"]);
     assert_eq!(missing.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("absent.txt"));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("absent.json"));
     let no_file = run(SUM, &dir, &["r", "--ratchet"]);
     assert_eq!(no_file.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&no_file.stderr).contains("--ratchet FLOOR-FILE"));
+    assert!(String::from_utf8_lossy(&no_file.stderr).contains("--ratchet FLOOR.json"));
 }

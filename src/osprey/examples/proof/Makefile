@@ -14,9 +14,10 @@ include Makefile
 ##                 function counts only when a CI proof gate translates its compiled code to
 ##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
 ##                 workspace crate, the C runtime and each gate-proved program to
-##                 target/proof/coverage, then prints a table worst unit first and a `TOTAL`
-##                 row of verified/total code lines; fails unless the total equals the floor in
-##                 src/toolchain/benchmarks/proof/proof-coverage-floor.txt (it only ratchets up).
+##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
+##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
+##                 --coverage) and a `TOTAL` row; fails unless each figure equals its floor in
+##                 src/toolchain/benchmarks/proof/proof-coverage-floor.json (it only ratchets up).
 proof-coverage: build
 	$(MAKE) _test_proof_coverage
 

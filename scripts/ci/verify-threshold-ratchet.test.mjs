@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { floorValue, lowered, PROOF_FLOOR, proofFloorLowered, THRESHOLDS } from './verify-threshold-ratchet.mjs'
+import { lowered, PROOF_FLOOR, proofFloorLowered, THRESHOLDS } from './verify-threshold-ratchet.mjs'
 
 const gate = (rust, c) => ({ projects: { rust, c_runtime: c } })
 
@@ -23,18 +23,21 @@ test('the committed thresholds parse and have numbers to ratchet', () => {
   assert.ok(JSON.stringify(current).match(/"threshold":\d/g).length > 50, 'the ratchet reads the real file')
 })
 
-test('[PROOF-COVERAGE-RATCHET] the proof coverage floor never drops below main', () => {
-  for (const [before, after] of [['0.34\n', '0.34\n'], ['0.34\n', '0.35\n'], ['0.34\n', '1\n'], ['0.3\n', '0.30\n'], ['9.99\n', '10.0\n']]) {
-    assert.deepEqual(proofFloorLowered(before, after), [], `${before.trim()} -> ${after.trim()} holds or rises`)
+test('[PROOF-COVERAGE-RATCHET] no proof coverage floor drops below main', () => {
+  const floor = (all, ir) => JSON.stringify({ all, ir })
+  for (const [before, after] of [[floor(0.33, 1.52), floor(0.33, 1.52)], [floor(0.33, 1.52), floor(0.34, 1.52)],
+    [floor(0.33, 1.52), floor(0.33, 2)], [floor(0.33, 1.52), floor(5, 50)]]) {
+    assert.deepEqual(proofFloorLowered(before, after), [], `${before} -> ${after} holds or rises`)
   }
-  for (const [before, after] of [['0.34\n', '0.33\n'], ['0.34\n', '0\n'], ['10\n', '9.99\n'], ['100\n', '99\n']]) {
-    assert.deepEqual(proofFloorLowered(before, after), [`${PROOF_FLOOR}: ${Number(before)} -> ${Number(after)}`], `${before.trim()} -> ${after.trim()} drops`)
-  }
-  assert.deepEqual(proofFloorLowered(null, '0.34\n'), [], 'a floor main does not have yet starts the ratchet')
-  for (const bad of ['', '0.34', 'abc\n', '0.345\n', '-1\n', '0.34\n0.35\n', '1e2\n', ' 0.34\n']) {
-    assert.throws(() => proofFloorLowered('0.34\n', bad), /is not one percentage line/, `refuses ${JSON.stringify(bad)}`)
-    assert.throws(() => floorValue(bad), /is not one percentage line/)
-  }
-  const committed = floorValue(readFileSync(PROOF_FLOOR, 'utf8'))
-  assert.ok(committed > 0 && committed <= 100, 'the committed floor is a real percentage')
+  assert.deepEqual(proofFloorLowered(floor(0.33, 1.52), floor(0.32, 1.52)), [`${PROOF_FLOOR}: all: 0.33 -> 0.32`])
+  assert.deepEqual(proofFloorLowered(floor(0.33, 1.52), floor(0.33, 1.51)), [`${PROOF_FLOOR}: ir: 1.52 -> 1.51`],
+    'the emitted-IR floor ratchets on its own')
+  assert.deepEqual(proofFloorLowered(floor(0.33, 1.52), floor(0, 0)),
+    [`${PROOF_FLOOR}: all: 0.33 -> 0`, `${PROOF_FLOOR}: ir: 1.52 -> 0`], 'every lowered floor is named')
+  assert.deepEqual(proofFloorLowered(null, floor(0.33, 1.52)), [], 'a floor main does not have yet starts the ratchet')
+  assert.throws(() => proofFloorLowered(floor(0.33, 1.52), 'not json'), SyntaxError)
+  const committed = JSON.parse(readFileSync(PROOF_FLOOR, 'utf8'))
+  assert.deepEqual(Object.keys(committed).sort(), ['all', 'ir'], 'the committed floor holds the total and the emitted-IR figure')
+  assert.ok(Object.values(committed).every((n) => typeof n === 'number' && n > 0 && n <= 100), 'each floor is a real percentage')
+  assert.deepEqual(proofFloorLowered(JSON.stringify(committed), JSON.stringify(committed)), [])
 })

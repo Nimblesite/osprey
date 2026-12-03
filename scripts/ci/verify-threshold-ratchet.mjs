@@ -10,21 +10,14 @@ import { fileURLToPath } from 'node:url'
 
 export const THRESHOLDS = 'src/osprey/tests/coverage-thresholds.json'
 // [PROOF-COVERAGE-RATCHET] The share of code the proof kernel verifies only
-// rises from PR to PR: this floor may never drop below main's, and the proof
-// job holds the measured total to exactly this floor.
-export const PROOF_FLOOR = 'src/toolchain/benchmarks/proof/proof-coverage-floor.txt'
+// rises from PR to PR: no floor here (`all`, and the emitted-IR figure `ir`) may
+// drop below main's, and the proof job holds each measured figure to exactly
+// its floor.
+export const PROOF_FLOOR = 'src/toolchain/benchmarks/proof/proof-coverage-floor.json'
 
-/** The floor as a number, refusing anything but a plain percentage. */
-export const floorValue = (text) => {
-  if (!/^\d{1,3}(\.\d{1,2})?\n$/.test(text)) throw new Error(`${PROOF_FLOOR} is not one percentage line: ${JSON.stringify(text)}`)
-  return Number(text)
-}
-
-/** The drop of the proof coverage floor against the baseline, if any. */
+/** Each proof coverage floor lower than main's; a file main lacks starts the ratchet. */
 export const proofFloorLowered = (baseline, current) =>
-  baseline === null || floorValue(current) >= floorValue(baseline)
-    ? []
-    : [`${PROOF_FLOOR}: ${floorValue(baseline)} -> ${floorValue(current)}`]
+  baseline === null ? [] : lowered(JSON.parse(baseline), JSON.parse(current)).map((drop) => `${PROOF_FLOOR}: ${drop}`)
 
 /** `path` at `ref`, or null when it does not exist there yet. */
 const atRef = (ref, path) => {

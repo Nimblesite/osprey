@@ -49,6 +49,7 @@ const LONELY_PROOFS: &str = "theorem lonely_ok : run EmittedLonely.«lonely» []
 const DEMO_PROOFS: &str = "theorem grows : runFn EmittedDemo.«grow(ptr,i64)» [] = 1 := rfl
 theorem picks : run EmittedDemo.«pick$mono7» [] = 2 := rfl
 theorem stray : run EmittedDemo.«growth» [] = 3 := rfl
+theorem refused : run EmittedDemo.«grow$mono5» [] = 4 := rfl
 ";
 
 const CORE_C: &str = r#"#include "inc.h"
@@ -236,43 +237,27 @@ fn c_library_errors_are_reported_not_hidden() {
     assert!(String::from_utf8_lossy(&unproved.stderr).contains("no prove_module"));
 }
 
-const DEMO_LL: &str = r#"; ModuleID = 'demo'
-declare i8* @f(i8*)
+/// What `ir_lean --coverage` prints: instructions, translated, symbol, signature name.
+const DEMO_ROWS: &str = "IR-LEAN-COVERAGE\t2\t1\tgrow$mono0\tgrow(ptr,i64)
+IR-LEAN-COVERAGE\t1\t1\tgrow$mono1\tgrow(ptr,ptr)
+IR-LEAN-COVERAGE\t4\t0\tgrow$mono5\t
+IR-LEAN-COVERAGE\t2\t1\tpick$mono7\tpick(i64,other)
+IR-LEAN-COVERAGE\t1\t0\tgrowth\tgrowth(i64)
+IR-LEAN-COVERAGE\t1\t0\tmain\tmain()
 
-define internal i8* @"grow$mono0"(i8* %$p0, i64 %$p1) #0 {
-entry:
-  %r1 = call i8* @f(i8* %$p0) ; a trailing comment
-  ret i8* %r1
-}
-
-define internal i8* @grow$mono1(i8* %$p0, i8* %$p1) #0 {
-  ret i8* %$p0
-}
-
-define i64 @pick$mono7(i64 %x, { i64, i8* } %pair) {
-b0:
-  br label %b1
-
-b1:                                               ; preds = %b0
-  ret i64 %x
-}
-
-define i64 @growth(i64 %x) {
-  ret i64 %x
-}
-
-define i32 @main() {
-  ; only a comment
-  ret i32 0
-}
-"#;
+";
 
 #[test]
-fn ir_module_counts_prefix_selected_functions_named_as_ir_lean_names_them() {
+fn ir_module_counts_what_ir_lean_translated_and_a_theorem_names() {
     let repo = c_repo();
-    let twin = DEMO_LL.replace("define i32 @main", "define internal i8* @\"grow$mono9\"(i8* %a, i64 %b) {\n  ret i8* %a\n}\n\ndefine i32 @main");
-    std::fs::write(repo.join("demo.ll"), DEMO_LL).expect("write IR");
-    std::fs::write(repo.join("twin.ll"), twin).expect("write IR");
+    let write = |file: &str, text: &str| std::fs::write(repo.join(file), text).expect("write rows");
+    write("demo.txt", DEMO_ROWS);
+    write(
+        "all.txt",
+        &DEMO_ROWS
+            .replace("\t0\tgrowth", "\t1\tgrowth")
+            .replace("\t0\tgrow$mono5", "\t1\tgrow$mono5"),
+    );
     let ir = |file: &str, memory: &str| {
         json(&run(
             MEASURE,
@@ -287,68 +272,120 @@ fn ir_module_counts_prefix_selected_functions_named_as_ir_lean_names_them() {
             ],
         ))
     };
-    let report = ir("demo.ll", "arc");
+    let report = ir("demo.txt", "arc");
     assert_eq!(field(&report, "unit"), "progs/demo.osp (--memory=arc)");
     assert_eq!(field(&report, "kind"), "ir");
     let gate = vec!["prog-gate".to_owned()];
     assert_eq!(
         function(&report, "grow$mono0"),
         (2, gate.clone()),
-        "named by its unique signature grow(ptr,i64)"
+        "named by its signature name"
     );
     assert_eq!(
         function(&report, "grow$mono1"),
         (1, Vec::new()),
-        "grow(ptr,ptr) is selected but no theorem names it"
+        "translated, but no theorem names it"
+    );
+    assert_eq!(
+        function(&report, "grow$mono5"),
+        (4, Vec::new()),
+        "a theorem names it but ir_lean refused it"
     );
     assert_eq!(
         function(&report, "pick$mono7"),
         (2, gate),
-        "named by its symbol; labels are not instructions"
+        "named by its symbol"
     );
     assert_eq!(
         function(&report, "growth"),
         (1, Vec::new()),
-        "a theorem names it but no prefix selects it"
+        "named, but not translated"
     );
-    assert_eq!(
-        function(&report, "main"),
-        (1, Vec::new()),
-        "comments are not instructions"
-    );
-    assert_eq!(
-        functions(&report).len(),
-        5,
-        "declarations are not definitions"
-    );
+    assert_eq!(function(&report, "main"), (1, Vec::new()));
+    assert_eq!(functions(&report).len(), 6, "blank lines are not rows");
     assert_eq!(
         (
             field(&report, "verified_lines").as_u64(),
             field(&report, "total_lines").as_u64()
         ),
-        (Some(4), Some(7))
+        (Some(4), Some(11))
     );
-    assert_eq!(field(&report, "basis_points"), 5714);
-    let other_backend = ir("demo.ll", "ownership");
+    assert_eq!(field(&report, "basis_points"), 3636);
+    let widened = ir("all.txt", "arc");
+    assert_eq!(
+        function(&widened, "growth").1,
+        Vec::<String>::new(),
+        "translated outside every gate prefix still counts for nothing"
+    );
+    assert_eq!(
+        function(&widened, "grow$mono5").1,
+        vec!["prog-gate".to_owned()],
+        "translated, selected and named"
+    );
+    let other_backend = ir("demo.txt", "ownership");
     assert_eq!(
         field(&other_backend, "verified_lines"),
         0,
         "the gate proves the arc build only"
     );
-    let shared = ir("twin.ll", "arc");
-    assert_eq!(
-        function(&shared, "grow$mono0").1,
-        Vec::<String>::new(),
-        "a shared signature gets no signature name"
-    );
-    assert_eq!(function(&shared, "grow$mono9").1, Vec::<String>::new());
+}
+
+#[test]
+fn ir_rows_that_are_not_ir_lean_coverage_rows_are_refused() {
+    let repo = c_repo();
+    let write = |file: &str, text: &str| std::fs::write(repo.join(file), text).expect("write rows");
+    write("demo.txt", DEMO_ROWS);
+    for (bad, why) in [
+        (
+            "IR-LEAN-FAILED demo.mlir: unexpected token\n",
+            "ir_lean's failure line",
+        ),
+        ("IR-LEAN-COVERAGE\t2\t1\tf\n", "a missing field"),
+        (
+            "IR-LEAN-COVERAGE\tx\t1\tf\t\n",
+            "a count that is not a number",
+        ),
+        (
+            "IR-LEAN-COVERAGE\t2\t2\tf\t\n",
+            "a translated flag that is not 0 or 1",
+        ),
+        ("IR-LEAN-COVERAGE\t2\t1\t\t\n", "no symbol"),
+    ] {
+        write("bad.txt", bad);
+        let refused = run(
+            MEASURE,
+            &repo,
+            &[
+                "ir",
+                "bad.txt",
+                "--program",
+                "progs/demo.osp",
+                "--memory",
+                "arc",
+            ],
+        );
+        assert_eq!(refused.status.code(), Some(2), "{why}");
+        assert!(
+            String::from_utf8_lossy(&refused.stderr).contains("not an IR-LEAN-COVERAGE row"),
+            "{why}"
+        );
+    }
     let unknown = run(
         MEASURE,
         &repo,
-        &["ir", "demo.ll", "--program", "progs/demo.osp"],
+        &["ir", "demo.txt", "--program", "progs/demo.osp"],
     );
     assert_eq!(unknown.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("missing --memory"));
+    let partial = run(
+        MEASURE,
+        &repo,
+        &["repo", "--osprey", "osprey", "--out", "x"],
+    );
+    assert!(
+        String::from_utf8_lossy(&partial.stderr).contains("missing --ir-lean"),
+        "repo needs ir_lean to measure emitted IR"
+    );
 }
 
 const LIB_RS: &str = r#"//! demo

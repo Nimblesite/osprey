@@ -12,17 +12,20 @@ use std::process::Command;
 pub const MEASURE_USAGE: &str = "\
 usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] c <library-dir>
-       proof-coverage [--repo DIR] ir <module.ll> --program <file.osp> --memory <backend>
-       proof-coverage [--repo DIR] repo --osprey <osprey-binary> --out <dir>
-Prints one unit's proof coverage as JSON; `repo` writes a report for every
-workspace crate, the C runtime and every program a proof gate proves.";
+       proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
+       proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
+Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
+printed for a program's emitted IR. `repo` writes a report for every workspace
+crate, the C runtime and every program a proof gate proves, running the
+program through osprey --llvm, mlir-translate, mlir-opt and ir_lean itself.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
-usage: proof-coverage-sum [--min PERCENT | --ratchet FLOOR-FILE] [--json] <report.json|dir>...
-Totals proof coverage across reports; exits 1 when the total is below --min,
-or differs from the floor in FLOOR-FILE (below: coverage fell; above: write
-the new total to FLOOR-FILE so it becomes the floor).";
+usage: proof-coverage-sum [--min PERCENT | --ratchet FLOOR.json] [--json] <report.json|dir>...
+Totals proof coverage across reports, with a subtotal per kind (rust, c, ir);
+exits 1 when the total is below --min, or when a scope FLOOR.json names
+(`all`, `rust`, `c`, `ir`) differs from its floor (below: coverage fell;
+above: write the new figure to FLOOR.json so it becomes the floor).";
 
 /// The C library the `repo` command measures.
 const RUNTIME_DIR: &str = "src/toolchain/compiler/runtime";
@@ -50,13 +53,16 @@ pub fn measure(args: &[String]) -> Result<String, String> {
                 &program,
                 &memory,
                 &gates::load(&repo)?,
-            ))
+            )?)
         }
-        [command, flags @ ..] if command == "repo" => whole_repo(
-            &repo,
-            &flag(flags, "--osprey")?,
-            &PathBuf::from(flag(flags, "--out")?),
-        ),
+        [command, flags @ ..] if command == "repo" => {
+            let tools = Tools {
+                osprey: flag(flags, "--osprey")?,
+                ir_lean: flag(flags, "--ir-lean")?,
+                mlir_bin: PathBuf::from(flag(flags, "--mlir-bin")?),
+            };
+            whole_repo(&repo, &tools, &PathBuf::from(flag(flags, "--out")?))
+        }
         _ => Err(MEASURE_USAGE.to_owned()),
     }
 }
@@ -85,40 +91,81 @@ pub fn total(args: &[String]) -> Result<(String, bool), String> {
     } else {
         sum::table(&total)
     };
-    match verdict(&gate, total.basis_points) {
-        Some(failure) => Ok((format!("{out}\n{failure}\n"), false)),
-        None => Ok((out, true)),
+    let failures = verdicts(&gate, &total)?;
+    if failures.is_empty() {
+        Ok((out, true))
+    } else {
+        Ok((format!("{out}\n{}\n", failures.join("\n")), false))
     }
 }
 
-/// What the total is held to.
+/// What the totals are held to.
 enum Gate {
     /// Nothing.
     None,
-    /// At least this many basis points.
+    /// The whole total is at least this many basis points.
     Min(u64),
-    /// Exactly the floor recorded in this file: never below it, and never
-    /// above it either, so every gain is written down and becomes the floor.
-    Ratchet(String, u64),
+    /// Each scope (`all`, or a kind: `rust`, `c`, `ir`) is exactly the floor
+    /// recorded for it in this JSON file: never below it, and never above it
+    /// either, so every gain is written down and becomes the floor.
+    Ratchet(String, Vec<(String, u64)>),
 }
+
+/// The scopes a floor file may name.
+const SCOPES: [&str; 4] = ["all", "rust", "c", "ir"];
 
 fn ratchet(path: &str) -> Result<Gate, String> {
-    let floor = parse_percent(read(Path::new(path))?.trim()).map_err(|e| format!("{path}: {e}"))?;
-    Ok(Gate::Ratchet(path.to_owned(), floor))
+    let bad = |e: String| format!("{path}: {e}");
+    let floors: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&read(Path::new(path))?).map_err(|e| bad(e.to_string()))?;
+    let mut scopes = Vec::new();
+    for (scope, value) in floors {
+        if !SCOPES.contains(&scope.as_str()) {
+            return Err(bad(format!(
+                "unknown scope {scope}; floors name {}",
+                SCOPES.join(", ")
+            )));
+        }
+        let number = value
+            .as_number()
+            .ok_or_else(|| bad(format!("{scope} is not a number")))?;
+        scopes.push((scope, parse_percent(&number.to_string()).map_err(bad)?));
+    }
+    if scopes.is_empty() {
+        Err(bad("names no floor".to_owned()))
+    } else {
+        Ok(Gate::Ratchet(path.to_owned(), scopes))
+    }
 }
 
-/// Why `points` fails `gate`, if it does.
-fn verdict(gate: &Gate, points: u64) -> Option<String> {
-    let now = percent(points);
-    match *gate {
-        Gate::Min(floor) | Gate::Ratchet(_, floor) if points < floor => {
-            Some(format!("proof coverage {now}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(floor)))
+/// Every way the totals fail `gate`.
+fn verdicts(gate: &Gate, total: &sum::Total) -> Result<Vec<String>, String> {
+    match gate {
+        Gate::None => Ok(Vec::new()),
+        Gate::Min(floor) => Ok(below("all", total.basis_points, *floor)
+            .into_iter()
+            .collect()),
+        Gate::Ratchet(file, floors) => {
+            let mut failures = Vec::new();
+            for (scope, floor) in floors {
+                let points = total
+                    .scope_points(scope)
+                    .ok_or_else(|| format!("{file}: no {scope} units were measured"))?;
+                failures.extend(below(scope, points, *floor));
+                if points > *floor {
+                    let now = percent(points);
+                    failures.push(format!("proof coverage ({scope}) rose to {now}% above the floor of {}%: lock it in by setting \"{scope}\" to {now} in {file}", percent(*floor)));
+                }
+            }
+            Ok(failures)
         }
-        Gate::Ratchet(ref file, floor) if points > floor => {
-            Some(format!("proof coverage rose to {now}% above the floor of {}%: lock it in by writing {now} to {file}", percent(floor)))
-        }
-        Gate::None | Gate::Min(_) | Gate::Ratchet(..) => None,
     }
+}
+
+fn below(scope: &str, points: u64, floor: u64) -> Option<String> {
+    (points < floor).then(|| {
+        format!("proof coverage ({scope}) {}% is below the floor of {}%; it only ratchets up: prove more code, never lower the floor", percent(points), percent(floor))
+    })
 }
 
 fn absolute(path: &str) -> Result<PathBuf, String> {
@@ -166,7 +213,7 @@ fn json(report: &Report) -> Result<String, String> {
 /// Writes one report per workspace crate, the C runtime and each gate program,
 /// replacing the reports of an earlier run so a unit that no longer exists is
 /// never summed.
-fn whole_repo(repo: &Path, osprey: &str, out: &Path) -> Result<String, String> {
+fn whole_repo(repo: &Path, tools: &Tools, out: &Path) -> Result<String, String> {
     fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for stale in fs::read_dir(out)
         .map_err(|e| format!("{}: {e}", out.display()))?
@@ -186,11 +233,11 @@ fn whole_repo(repo: &Path, osprey: &str, out: &Path) -> Result<String, String> {
         out,
         &units::c_library(repo, &repo.join(RUNTIME_DIR), &gates)?,
     )?);
-    for (program, memory) in units::gate_programs(&gates) {
-        let ir = emit_ir(repo, osprey, &program, &memory)?;
+    for pair in units::gate_programs(&gates) {
+        let rows = ir_lean_rows(repo, tools, &pair, &out.join("ir"))?;
         written.push(write(
             out,
-            &units::ir_module(&ir, &program, &memory, &gates),
+            &units::ir_module(&rows, &pair.program, &pair.memory, &gates)?,
         )?);
     }
     Ok(written.join("\n") + "\n")
@@ -222,11 +269,58 @@ fn workspace_crates(repo: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(dirs)
 }
 
-fn emit_ir(repo: &Path, osprey: &str, program: &str, memory: &str) -> Result<String, String> {
-    run(Command::new(osprey)
-        .arg(repo.join(program))
+/// The programs and directory the `repo` command measures emitted IR with.
+struct Tools {
+    osprey: String,
+    ir_lean: String,
+    mlir_bin: PathBuf,
+}
+
+/// `ir_lean --coverage` over the IR `osprey` emits for one gate program, read
+/// through MLIR exactly as the proof gates read it. The intermediate `.ll` and
+/// `.mlir` files stay in `work`.
+fn ir_lean_rows(
+    repo: &Path,
+    tools: &Tools,
+    pair: &units::GateProgram,
+    work: &Path,
+) -> Result<String, String> {
+    fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    let stem: String = format!("{}-{}", pair.program, pair.memory)
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let (ll, imported, generic) = (
+        work.join(format!("{stem}.ll")),
+        work.join(format!("{stem}.import.mlir")),
+        work.join(format!("{stem}.mlir")),
+    );
+    let emitted = run(Command::new(&tools.osprey)
+        .arg(repo.join(&pair.program))
         .arg("--llvm")
-        .arg(format!("--memory={memory}")))
+        .arg(format!("--memory={}", pair.memory)))?;
+    save(&ll, &emitted)?;
+    save(
+        &imported,
+        &run(Command::new(tools.mlir_bin.join("mlir-translate"))
+            .arg("--import-llvm")
+            .arg(&ll))?,
+    )?;
+    save(
+        &generic,
+        &run(Command::new(tools.mlir_bin.join("mlir-opt"))
+            .arg("--mlir-print-op-generic")
+            .arg(&imported))?,
+    )?;
+    run(Command::new(&tools.ir_lean)
+        .arg(&generic)
+        .arg("Coverage")
+        .args(&pair.prefixes)
+        .arg("--coverage"))
+}
+
+fn save(path: &Path, text: &str) -> Result<(), String> {
+    fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn run(command: &mut Command) -> Result<String, String> {

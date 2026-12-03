@@ -12,11 +12,27 @@ use std::path::{Path, PathBuf};
 pub struct Total {
     /// Every unit, worst coverage first.
     pub units: Vec<UnitTotal>,
+    /// One subtotal per kind present: Rust source, C source and, the figure
+    /// that matters most, emitted IR.
+    pub kinds: Vec<KindTotal>,
     /// Code lines in every function body of every unit.
     pub total_lines: u64,
     /// Code lines in verified function bodies.
     pub verified_lines: u64,
     /// `verified_lines / total_lines` in hundredths of a percent.
+    pub basis_points: u64,
+}
+
+/// The subtotal of one kind of unit.
+#[derive(Debug, Serialize)]
+pub struct KindTotal {
+    /// The kind.
+    pub kind: Kind,
+    /// Its code lines (IR: instructions).
+    pub total_lines: u64,
+    /// Its verified code lines.
+    pub verified_lines: u64,
+    /// Its coverage in hundredths of a percent.
     pub basis_points: u64,
 }
 
@@ -92,11 +108,42 @@ pub fn total(reports: &[Report]) -> Total {
     });
     let total_lines = units.iter().map(|u| u.total_lines).sum();
     let verified_lines = units.iter().map(|u| u.verified_lines).sum();
+    let kinds = [Kind::Rust, Kind::C, Kind::Ir]
+        .into_iter()
+        .filter_map(|kind| kind_total(&units, kind))
+        .collect();
     Total {
         units,
+        kinds,
         total_lines,
         verified_lines,
         basis_points: basis_points(verified_lines, total_lines),
+    }
+}
+
+fn kind_total(units: &[UnitTotal], kind: Kind) -> Option<KindTotal> {
+    let of_kind: Vec<&UnitTotal> = units.iter().filter(|u| u.kind == kind).collect();
+    let total_lines = of_kind.iter().map(|u| u.total_lines).sum();
+    let verified_lines = of_kind.iter().map(|u| u.verified_lines).sum();
+    (!of_kind.is_empty()).then(|| KindTotal {
+        kind,
+        total_lines,
+        verified_lines,
+        basis_points: basis_points(verified_lines, total_lines),
+    })
+}
+
+impl Total {
+    /// The basis points of `scope`: `all`, or a kind's name.
+    #[must_use]
+    pub fn scope_points(&self, scope: &str) -> Option<u64> {
+        if scope == "all" {
+            return Some(self.basis_points);
+        }
+        self.kinds
+            .iter()
+            .find(|k| kind_name(k.kind) == scope)
+            .map(|k| k.basis_points)
     }
 }
 
@@ -121,7 +168,7 @@ pub fn table(total: &Total) -> String {
         .map(|u| u.unit.len())
         .max()
         .unwrap_or(0)
-        .max(5);
+        .max(18);
     let row = |unit: &str, kind: &str, functions: &str, lines: String, points: u64| {
         format!(
             "{unit:<width$}  {kind:<4}  {functions:>9}  {lines:>13}  {:>6}%",
@@ -149,15 +196,37 @@ pub fn table(total: &Total) -> String {
         format!("{}/{}", total.verified_lines, total.total_lines),
         total.basis_points,
     );
+    let kinds = total.kinds.iter().map(|k| {
+        let label = format!("TOTAL {}", scope_label(k.kind));
+        row(
+            &label,
+            kind_name(k.kind),
+            "",
+            format!("{}/{}", k.verified_lines, k.total_lines),
+            k.basis_points,
+        )
+    });
     let mut lines: Vec<String> = std::iter::once(header)
         .chain(units)
+        .chain(kinds)
         .chain(std::iter::once(footer))
         .collect();
     lines.push(String::new());
     lines.join("\n")
 }
 
-const fn kind_name(kind: Kind) -> &'static str {
+/// What a kind's subtotal row is called.
+const fn scope_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Rust => "Rust source",
+        Kind::C => "C source",
+        Kind::Ir => "EMITTED IR",
+    }
+}
+
+/// A kind as reports and floors name it.
+#[must_use]
+pub const fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Rust => "rust",
         Kind::C => "c",

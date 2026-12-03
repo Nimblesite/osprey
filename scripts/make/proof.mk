@@ -228,15 +228,21 @@ _test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in
-# target/proof/coverage (replacing any earlier reports), then the total.
-# [PROOF-COVERAGE-RATCHET] The total must equal the floor: below it fails (the
-# share fell), above it fails until the PR writes the new total to the floor,
+# target/proof/coverage (replacing any earlier reports), then the total and,
+# separately, the EMITTED IR figure. [PROOF-COVERAGE-IR] Emitted IR is measured
+# by the IR-to-Lean package itself (`ir_lean --coverage`), read through MLIR as
+# the proof gates read it.
+# [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
+# share fell), above fails until the PR writes the new figure to the floor,
 # and verify-threshold-ratchet.mjs fails any floor lower than main's.
 PROOF_COVERAGE_DIR := target/proof/coverage
-PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.txt
+PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.json
+PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
 .PHONY: _test_proof_coverage _proof_coverage_tools
 _test_proof_coverage: _proof_coverage_tools
-	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	@$(MKDIR) $(PROOF_COVERAGE_DIR)
+	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
+	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
 	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
 
 _proof_coverage_tools:

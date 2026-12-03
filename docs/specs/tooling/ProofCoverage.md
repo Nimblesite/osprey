@@ -33,26 +33,43 @@ The measure is code lines in function bodies, from the signature to the closing 
 | --- | --- | --- |
 | Rust crate | `proof-coverage rust <crate-dir>` | Every function, impl method and provided trait method reachable through the crate's module tree from `src/lib.rs`, `src/main.rs`, `src/bin/*.rs`, `src/bin/*/main.rs` and `build.rs`. `#[path]` is followed. Test code (`#[test]`, `cfg(test)`, `cfg(all(test, ..))`) and files that no `mod` reaches are not counted. Each file is counted once. |
 | C library | `proof-coverage c <dir>` | Every function defined in the directory's `.c`, `.h`, `.m` and `.metal` files, platform `#ifdef` branches included. Each multi-line `#define` with a braced body counts as `#define NAME`. Files whose name contains `test` are not counted. |
-| IR module | `proof-coverage ir <module.ll> --program <file.osp> --memory <backend>` | Every `define` in the module. |
-| Repository | `proof-coverage repo --osprey <bin> --out <dir>` | One report for each workspace member (`cargo metadata`), one for `src/toolchain/compiler/runtime`, and one for each `(program, backend)` pair a gate proves. Earlier `*.json` reports in `<dir>` are replaced. |
+| IR module | `proof-coverage ir <rows.txt> --program <file.osp> --memory <backend>` | Every function `ir_lean --coverage` reports for the module ([PROOF-COVERAGE-IR]). |
+| Repository | `proof-coverage repo --osprey <bin> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>` | One report for each workspace member (`cargo metadata`), one for `src/toolchain/compiler/runtime`, and one for each `(program, backend)` pair a gate proves. Earlier `*.json` reports in `<dir>` are replaced. |
+
+## Emitted IR [PROOF-COVERAGE-IR]
+
+Emitted IR has its own figure, separate from the source figures. It is the code the compiler actually produces and the code the proofs are about.
+
+The IR-to-Lean package (`src/osprey/examples/proof/ir_lean`) measures it itself. `ir_lean <module.mlir> <Namespace> <prefix...> --coverage` reads the same MLIR as the proof gates and prints one `IR-LEAN-COVERAGE` row per defined function, tab-separated, with these fields:
+
+1. `IR-LEAN-COVERAGE`
+2. The function's instruction count. MLIR operations are counted; `llvm.mlir.*` constant and address materialisations are not.
+3. `1` if this translation covers the function, `0` if not. A function is not covered when no prefix selects it or when the translation refused it.
+4. The function's symbol.
+5. The function's signature name, when it has one.
+
+`repo` runs each gate program through `osprey --llvm`, `mlir-translate --import-llvm`, `mlir-opt --mlir-print-op-generic` and `ir_lean --coverage`, with the prefixes of every gate over that program and backend. A function counts as verified when `ir_lean` translated it and a theorem of a gate over that program and backend names it. The Rust tool does no IR parsing of its own.
 
 Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_lines`, `basis_points` (hundredths of a percent, rounded down), and every function with `name`, `file`, `lines` and `proofs`, the gates that verify it.
 
 ## Totals and the floor [PROOF-COVERAGE-SUM]
 
-`proof-coverage-sum [--min PERCENT] [--json] <report.json|dir>...` adds up the reports. It recomputes every total from the reports' functions, so an edited total cannot raise the result. It refuses to count a unit twice. It prints one row per unit, the worst first, then a `TOTAL` row of verified and total lines.
+`proof-coverage-sum [--min PERCENT | --ratchet FLOOR.json] [--json] <report.json|dir>...` adds up the reports. It gives a subtotal for each kind (`TOTAL Rust source`, `TOTAL C source`, `TOTAL EMITTED IR`) as well as the overall total. It recomputes every total from the reports' functions, so an edited total cannot raise the result. It refuses to count a unit twice. It prints one row per unit, the worst first, then a `TOTAL` row of verified and total lines.
 
 - `--min` accepts 0 to 100 with at most two decimals.
-- Below the floor, the command prints `proof coverage X% is below the floor of Y%` and exits 1.
+- Below `--min`, the command prints `proof coverage (all) X% is below the floor of Y%` and exits 1.
 - Bad input exits 2.
 
 ## The ratchet [PROOF-COVERAGE-RATCHET]
 
 Formal verification coverage only goes up from PR to PR. Two CI checks enforce this:
 
-- **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.txt`, which holds the measured total to exactly the committed floor.
-  - Below the floor fails: `proof coverage X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
-  - Above the floor also fails: `proof coverage rose to X%`. The PR must write `X` to the floor file, so the gain becomes the new floor.
-- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`, which fails any floor lower than the one on `main`.
+The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds one floor per scope: `all` (everything) and `ir` (emitted IR). It may also name `rust` or `c`.
+
+- **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.json`. It holds each named scope to exactly its floor.
+  - Below the floor fails: `proof coverage (scope) X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
+  - Above the floor also fails: `proof coverage (scope) rose to X%`. The PR must set that scope to `X` in the floor file, so the gain becomes the new floor.
+  - A floor for a kind of unit that nothing measured is an error, not a pass.
+- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`.
 
 A PR that adds code without proofs lowers the share, so it fails until it adds proofs.
