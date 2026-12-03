@@ -6,6 +6,7 @@ core/arithmetic/precedence_associativity_stress.test.osp
 core/arithmetic/precedence_associativity_stress.test.ospml
 core/arithmetic/result_chain_unary_stress.test.osp
 core/arithmetic/result_chain_unary_stress.test.ospml
+core/collections/map_get_match.test.osp
 core/gpu/flavor_parity.test.osp
 core/gpu/flavor_parity.test.ospml
 core/gpu/gamedev.test.osp
