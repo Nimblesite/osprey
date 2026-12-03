@@ -70,7 +70,7 @@ _downstream_packages: $(BIN) | _runtime_wasm
 target/osprey-pkg target/osprey-registry target/package-workspace.wasm: _downstream_packages
 	cp $(PACKAGES_CHECKOUT)/$@ $@
 
-NATIVE_HOST_ENTRY := src/osprey/packages/native/host/entry.ospml
+NATIVE_HOST_ENTRY := src/toolchain/hosts/kit/app/entry.ospml
 
 WORKBENCH_SOURCES := $(NATIVE_HOST_ENTRY) src/osprey/workbench/osprey.toml $(shell find src/osprey/workbench/src src/osprey/examples/proof/kernel/src src/osprey/packages/native/src src/osprey/packages/graphics/src src/osprey/packages/json/src src/osprey/packages/vscode/src -type f -name '*.ospml')
 target/workbench.wasm: $(BIN) $(WORKBENCH_SOURCES) | _runtime_wasm
