@@ -44,13 +44,62 @@ def provider_profile(provider, model_name):
 
 
 def OpenAIChatModel(model_name, provider, profile):
-    """`OpenAIChatModel(model_name, provider=provider, profile=profile)`: `profile` overrides the provider's profile for the model; pass `{}` for none."""
+    """`OpenAIChatModel(model_name, provider=provider, profile=profile)`: `profile` overrides the provider's profile for the model; pass `{}` for none.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+    from pydantic_ai import ProvidersHttp
+
+    gpt = ModelsOpenai.OpenAIChatModel("gpt-4o", ProvidersHttp.OpenAIProvider("https://api.openai.com/v1", "k"), {})
+    kimi = ModelsOpenai.OpenAIChatModel("kimi-k3", ProvidersHttp.MoonshotAIProvider("k"), {})
+    glm = ModelsOpenai.OpenAIChatModel("glm-5.3", ProvidersHttp.ZaiProvider("k"), {})
+    print(f"{gpt.model_name} {gpt.system} {Profiles.profile_text(gpt.profile, "json_schema_transformer", "")} {Profiles.profile_bool(kimi.profile, "openai_supports_tool_choice_required", True)} {Profiles.profile_bool(glm.profile, "zai_thinking_body", False)} {Profiles.profile_bool(glm.profile, "thinking_always_enabled", False)}")
+    ```
+    ```output
+    gpt-4o openai openai false true true
+    ```
+    """
     merged = Profiles.merge_profile(provider_profile(provider, model_name), profile)
     return Models.model(model_name, provider.name, merged, lambda messages, settings, parameters: chat_request(model_name, provider, merged, messages, settings, parameters))
 
 
 def chat_request(model_name, provider, profile, messages, settings, parameters) -> E.Outcome[M.ModelResponse]:
-    """`OpenAIChatModel.request`: POST /chat/completions and map the reply."""
+    """`OpenAIChatModel.request`: POST /chat/completions and map the reply.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+    from pydantic_ai import Messages
+    from pydantic_ai import Models
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+    from pydantic_ai import Providers
+
+    def show():
+        done = Providers.reply(200, '{"choices":[{"message":{"role":"assistant","content":"done"},"finish_reason":"stop"}]}')
+        profile = Profiles.openai_model_profile("gpt-4o")
+        messages = [Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))]
+        match ModelsOpenai.chat_request("gpt-4o", Providers.scripted("openai", [done]), profile, messages, {}, Models.model_request_parameters()):
+            case Exceptions.Ok(value=response):
+                print(f"{Messages.text(response)} {response.provider_name} {response.finish_reason}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+        broken = Providers.scripted("openai", [Providers.reply(500, "boom")])
+        match ModelsOpenai.chat_request("gpt-4o", broken, profile, messages, {}, Models.model_request_parameters()):
+            case Exceptions.Ok(value=response):
+                print(f"{Messages.text(response)}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    done openai stop
+    error status_code: 500, model_name: gpt-4o, body: boom
+    ```
+    """
     body = J.encode(completions_body(model_name, profile, messages, settings, parameters))
     match provider.post("/chat/completions", body, ""):
         case Success(value=reply):
@@ -97,7 +146,24 @@ def is_instruction(part):
 
 
 def map_request(profile, request) -> list[Json]:
-    """`_map_user_message`: one chat message per part (instruction parts travel through the parameters instead)."""
+    """`_map_user_message`: one chat message per part (instruction parts travel through the parameters instead).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+
+    profile = Profiles.openai_model_profile("o1-mini")
+    request = Messages.ModelRequest(parts=[Messages.SystemPromptPart(content="sys"), Messages.UserPromptPart(content="hello"), Messages.ToolReturnPart(tool_name="f", content="3", tool_call_id="c")], instructions="")
+    mapped = ModelsOpenai.map_request(profile, request)
+    print(f"{len(mapped)} {JsonUtil.encode(unwrap_or(listGet(mapped, 0), JsonNull()))} {JsonUtil.encode(unwrap_or(listGet(mapped, 2), JsonNull()))}")
+    ```
+    ```output
+    3 {"role":"user","content":"sys"} {"role":"tool","tool_call_id":"c","content":"3"}
+    ```
+    """
     return mapList(filterList(request.parts, lambda p: not is_instruction(p)), lambda p: map_request_part(profile, p))
 
 
@@ -137,7 +203,25 @@ def sent_text(profile, part):
 
 
 def map_response(profile, response) -> list[Json]:
-    """`_MapModelResponseContext.map_assistant_message`: one assistant message, or none when the response is empty."""
+    """`_MapModelResponseContext.map_assistant_message`: one assistant message, or none when the response is empty.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+
+    profile = Profiles.openai_model_profile("gpt-4o")
+    response = Messages.model_response([Messages.TextPart(content="calling"), Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c")], "gpt-4o")
+    empty = Messages.model_response([], "gpt-4o")
+    mapped = ModelsOpenai.map_response(profile, response)
+    print(f"{len(mapped)} {JsonUtil.encode(unwrap_or(listGet(mapped, 0), JsonNull()))} {len(ModelsOpenai.map_response(profile, empty))}")
+    ```
+    ```output
+    1 {"role":"assistant","content":"calling","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"}}]} 0
+    ```
+    """
     texts = filterList(mapList(response.parts, lambda p: sent_text(profile, p)), lambda s: s != "")
     thinkings = filterList(mapList(response.parts, thinking_text), lambda s: s != "")
     calls = mapList(M.tool_calls(response), map_tool_call)
@@ -201,7 +285,30 @@ def count_leading(mapped, role, i):
 
 
 def map_messages(profile, messages, parameters) -> list[Json]:
-    """`_map_messages`: the chat messages, with the instructions inserted after the leading system messages."""
+    """`_map_messages`: the chat messages, with the instructions inserted after the leading system messages.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import Models
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+
+    def show():
+        profile = Profiles.openai_model_profile("gpt-4o")
+        request = Messages.ModelRequest(parts=[Messages.UserPromptPart(content="hello")], instructions="be brief")
+        answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "gpt-4o"))
+        mapped = ModelsOpenai.map_messages(profile, [Messages.of_request(request), answer], Models.model_request_parameters())
+        first = unwrap_or(listGet(mapped, 0), JsonNull())
+        print(f"{len(mapped)} {JsonUtil.text_at(first, "role", "")} {JsonUtil.text_at(first, "content", "")} {JsonUtil.text_at(unwrap_or(listGet(mapped, 1), JsonNull()), "content", "")} {JsonUtil.text_at(unwrap_or(listGet(mapped, 2), JsonNull()), "role", "")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 system be brief hello assistant
+    ```
+    """
     thinking_active = len(filterList(M.responses(messages), has_thinking)) > 0
     backfill_field = thinking_active and Profiles.profile_text(profile, SEND_BACK_PARTS, "auto") == "field" and Profiles.profile_text(profile, THINKING_FIELD, "") != ""
     mapped = foldList(messages, [], lambda acc, m: listConcat(acc, map_message(profile, backfill_field, m)))
@@ -217,7 +324,24 @@ def map_messages(profile, messages, parameters) -> list[Json]:
 
 
 def map_tool_definition(profile, tool) -> Json:
-    """`_customize_tool_def` then `_map_tool_definition`: the walked schema as the `function` tool parameter, `strict` when the tool asks for it or the schema allows it."""
+    """`_customize_tool_def` then `_map_tool_definition`: the walked schema as the `function` tool parameter, `strict` when the tool asks for it or the schema allows it.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+    from pydantic_ai import Tools
+
+    profile = Profiles.openai_model_profile("gpt-4o")
+    loose = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"a":{"type":"integer"}},"required":[]}'), JsonNull())
+    closed = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"a":{"type":"integer"}},"required":["a"]}'), JsonNull())
+    print(f"{JsonUtil.encode(ModelsOpenai.map_tool_definition(profile, Tools.tool_definition("add", "", loose)))}|{JsonUtil.encode(ModelsOpenai.map_tool_definition(profile, Tools.tool_definition("add", "", closed)))}|{JsonUtil.encode(ModelsOpenai.map_tool_definition(profile, Tools.ToolDefinition(name="add", description="", parameters_json_schema=loose, strict=True)))}")
+    ```
+    ```output
+    {"type":"function","function":{"name":"add","description":"","parameters":{"type":"object","required":[],"properties":{"a":{"type":"integer"}},"additionalProperties":false}}}|{"type":"function","function":{"name":"add","description":"","parameters":{"type":"object","required":["a"],"properties":{"a":{"type":"integer"}},"additionalProperties":false},"strict":true}}|{"type":"function","function":{"name":"add","description":"","parameters":{"type":"object","required":[],"properties":{"a":{"type":"integer"}},"additionalProperties":false},"strict":true}}
+    ```
+    """
     has_transformer = Profiles.profile_text(profile, "json_schema_transformer", "") == "openai"
     transformed = JsonSchema.transform(tool.parameters_json_schema) if has_transformer else JsonSchema.Transformed(schema=tool.parameters_json_schema, is_strict_compatible=False)
     function = [J.member("name", JsonString(tool.name)), J.member("description", JsonString(tool.description)), J.member("parameters", transformed.schema)]
@@ -237,7 +361,33 @@ def setting_member(settings, key, name):
 def completions_body(model_name, profile, messages, settings, parameters) -> Json:
     """`_completions_create`'s request body: model, messages, tools, tool_choice and the given settings;
     the unified `thinking` setting becomes `reasoning_effort` (Z.AI's profile sends it as `extra_body`
-    instead, where `ZaiModel.prepare_request` builds the `thinking` object)."""
+    instead, where `ZaiModel.prepare_request` builds the `thinking` object).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import Models
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+    from pydantic_ai import Tools
+
+    def show():
+        profile = Profiles.openai_model_profile("gpt-4o")
+        closed = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"a":{"type":"integer"}},"required":["a"]}'), JsonNull())
+        add = Tools.tool_definition("add", "Adds two numbers.", closed)
+        parameters = Models.ModelRequestParameters(function_tools=[add], allow_text_output=False, instruction_parts=[])
+        request = Messages.ModelRequest(parts=[Messages.UserPromptPart(content="1 + 2?")], instructions="be brief")
+        settings = {"max_tokens": JsonInt(50), "temperature": JsonFloat(0.5)}
+        body = ModelsOpenai.completions_body("gpt-4o", profile, [Messages.of_request(request)], settings, parameters)
+        print(f"{JsonUtil.encode(body)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {"model":"gpt-4o","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"1 + 2?"}],"tools":[{"type":"function","function":{"name":"add","description":"Adds two numbers.","parameters":{"type":"object","required":["a"],"properties":{"a":{"type":"integer"}},"additionalProperties":false},"strict":true}}],"tool_choice":"required","stream":false,"max_completion_tokens":50,"temperature":0.5}
+    ```
+    """
     tools = mapList(parameters.function_tools, lambda t: map_tool_definition(profile, t))
     supports_max_completion = Profiles.profile_bool(profile, "openai_chat_supports_max_completion_tokens", True)
     sampling = Profiles.profile_bool(profile, "openai_supports_sampling_settings", True)
@@ -391,7 +541,18 @@ def extra_body_members(settings):
 
 
 def map_finish_reason(key) -> str:
-    """`_CHAT_FINISH_REASON_MAP`: the API's finish reason as pydantic-ai's; unknown keys map to empty (CPython's None)."""
+    """`_CHAT_FINISH_REASON_MAP`: the API's finish reason as pydantic-ai's; unknown keys map to empty (CPython's None).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import ModelsOpenai
+
+    print(f"[{ModelsOpenai.map_finish_reason("stop")}] [{ModelsOpenai.map_finish_reason("tool_calls")}] [{ModelsOpenai.map_finish_reason("function_call")}] [{ModelsOpenai.map_finish_reason("mystery")}]")
+    ```
+    ```output
+    [stop] [tool_call] [tool_call] []
+    ```
+    """
     if key == "stop":
         return "stop"
     elif key == "length":
@@ -423,7 +584,24 @@ def int_member_step(acc, m):
 
 
 def map_usage(response) -> Usage.RequestUsage:
-    """`_map_usage` for a chat completion: prompt/completion tokens, cached prompt tokens, every other integer as a detail."""
+    """`_map_usage` for a chat completion: prompt/completion tokens, cached prompt tokens, every other integer as a detail.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import ModelsOpenai
+
+    def show():
+        body = unwrap_or(JsonUtil.decode('{"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":6},"completion_tokens_details":{"reasoning_tokens":2}}}'), JsonNull())
+        usage = ModelsOpenai.map_usage(body)
+        print(f"{usage.input_tokens} {usage.output_tokens} {usage.cache_read_tokens} {toString(listSort(mapKeys(usage.details)))} {mapGet(usage.details, "reasoning_tokens")} {ModelsOpenai.map_usage(JsonNull()).input_tokens}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    10 4 6 ["reasoning_tokens"] Success(2) 0
+    ```
+    """
     usage = J.object_at(response, "usage")
     if J.is_null(usage):
         return Usage.request_usage()
@@ -457,7 +635,38 @@ def thinking_parts(profile, message):
 
 
 def process_response(model_name, provider_name, profile, body) -> E.Outcome[M.ModelResponse]:
-    """`_process_response`: the first choice's thinking, content and tool calls, usage, model and id."""
+    """`_process_response`: the first choice's thinking, content and tool calls, usage, model and id.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+    from pydantic_ai import Messages
+    from pydantic_ai import ModelsOpenai
+    from pydantic_ai import Profiles
+
+    def show():
+        profile = Profiles.openai_model_profile("gpt-4o")
+        body = '{"id":"r1","model":"gpt-4o-2024-08-06","choices":[{"message":{"role":"assistant","content":"<think>hm</think>Hello","tool_calls":[{"id":"c1","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}'
+        match ModelsOpenai.process_response("gpt-4o", "openai", profile, body):
+            case Exceptions.Ok(value=response):
+                call = unwrap_or(listGet(Messages.tool_calls(response), 0), Messages.TextPart(content=""))
+                print(f"{response.model_name} {response.provider_response_id} {response.finish_reason} {len(response.parts)} [{Messages.text(response)}] {Messages.tool_name_of(call)} {response.usage.input_tokens}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+        match ModelsOpenai.process_response("gpt-4o", "openai", profile, '{"choices":[{}]}'):
+            case Exceptions.Ok(value=response):
+                print(f"{len(response.parts)} parts")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    gpt-4o-2024-08-06 r1 tool_call 3 [Hello] f 3
+    error Invalid response from openai chat completions endpoint, expected JSON data, body:
+    {"choices":[{}]}
+    ```
+    """
     match J.decode(body):
         case Success(value=data):
             choice = unwrap_or(listGet(J.list_at(data, "choices"), 0), JsonNull())
