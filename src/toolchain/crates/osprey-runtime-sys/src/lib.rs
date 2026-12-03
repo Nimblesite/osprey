@@ -7,7 +7,13 @@
 
 use std::os::raw::c_void;
 
-extern "C" {
+// SAFETY: each declaration matches its definition in the C runtime's
+// `ffi_runtime.c`, which the linked static archive provides.
+#[expect(
+    unsafe_code,
+    reason = "sealed FFI boundary: these are the C runtime's own entry points"
+)]
+unsafe extern "C" {
     /// Allocate a zeroed pointer-sized cell for a C out-parameter.
     pub fn osprey_ffi_cell() -> *mut c_void;
     /// Read the pointer stored in a cell (`*(void**)cell`).
@@ -30,15 +36,17 @@ mod tests {
         reason = "drives the sealed FFI boundary this crate declares"
     )]
     fn cell_roundtrip_and_free() {
-        // SAFETY: the cell is allocated, read and freed once, in that order,
-        // through the runtime's own entry points.
-        unsafe {
-            let cell = osprey_ffi_cell();
-            assert!(!cell.is_null());
-            // A freshly calloc'd cell dereferences to null.
-            assert!(osprey_ffi_deref(cell).is_null());
-            assert_eq!(osprey_ffi_is_null(osprey_ffi_null()), 1);
-            osprey_ffi_free(cell);
-        }
+        // SAFETY: allocates a fresh cell; it is freed once, below.
+        let cell = unsafe { osprey_ffi_cell() };
+        assert!(!cell.is_null());
+        // SAFETY: `cell` is live: allocated above, not yet freed. A freshly
+        // calloc'd cell dereferences to null.
+        assert!(unsafe { osprey_ffi_deref(cell) }.is_null());
+        // SAFETY: takes no arguments and returns a null constant.
+        let null = unsafe { osprey_ffi_null() };
+        // SAFETY: only compares the pointer with null; it is never read.
+        assert_eq!(unsafe { osprey_ffi_is_null(null) }, 1);
+        // SAFETY: `cell` is freed exactly once and never used afterwards.
+        unsafe { osprey_ffi_free(cell) };
     }
 }

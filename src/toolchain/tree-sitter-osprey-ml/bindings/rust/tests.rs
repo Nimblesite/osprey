@@ -58,6 +58,19 @@ fn nodes<'tree>(node: Node<'tree>, kind: &str) -> Vec<Node<'tree>> {
 }
 
 #[track_caller]
+fn count(root: Node<'_>, kind: &str, expected: usize) {
+    assert_eq!(nodes(root, kind).len(), expected, "unexpected {kind} count");
+}
+
+/// The source text `node` spans.
+#[track_caller]
+fn text<'a>(source: &'a str, node: &Node<'_>) -> &'a str {
+    source
+        .get(node.byte_range())
+        .expect("node spans its source")
+}
+
+#[track_caller]
 fn counted<'tree>(root: Node<'tree>, kind: &str, expected: usize) -> Vec<Node<'tree>> {
     let found = nodes(root, kind);
     assert_eq!(found.len(), expected, "unexpected {kind} count");
@@ -67,7 +80,11 @@ fn counted<'tree>(root: Node<'tree>, kind: &str, expected: usize) -> Vec<Node<'t
 #[track_caller]
 fn sole_slice<'a>(source: &'a str, kind: &str) -> &'a str {
     let tree = parse(source);
-    &source[counted(tree.root_node(), kind, 1)[0].byte_range()]
+    let node = counted(tree.root_node(), kind, 1)
+        .first()
+        .copied()
+        .expect("one node");
+    text(source, &node)
 }
 
 fn replace(tree: &mut Tree, byte: usize, old_len: usize, new_len: usize, row: usize, col: usize) {
@@ -85,31 +102,34 @@ fn replace(tree: &mut Tree, byte: usize, old_len: usize, new_len: usize, row: us
 fn interpolation_retains_native_operators_and_unicode_byte_ranges() {
     let tree = parse(BINDINGS);
     let root = tree.root_node();
-    counted(root, "function_declaration", 2);
-    counted(root, "interpolation", 1);
+    count(root, "function_declaration", 2);
+    count(root, "interpolation", 1);
     let expressions = counted(root, "binary_expression", 2);
     let slices: Vec<_> = expressions
         .iter()
-        .map(|node| &BINDINGS[node.byte_range()])
+        .map(|node| text(BINDINGS, node))
         .collect();
     assert_eq!(slices, ["x * 2", "value + 1"]);
-    let operator = expressions[1]
+    let operator = expressions
+        .get(1)
+        .copied()
+        .expect("element 1")
         .child_by_field_name("operator")
         .expect("operator");
-    assert_eq!(&BINDINGS[operator.byte_range()], "+");
+    assert_eq!(text(BINDINGS, &operator), "+");
     assert_eq!(operator.start_position().row, 1);
 }
 
 #[test]
 fn layout_effects_handlers_and_nested_bracket_regions_are_native_nodes() {
     let tree = parse(LAYOUT);
-    counted(tree.root_node(), "effect_declaration", 1);
-    counted(tree.root_node(), "handler_arm", 1);
-    counted(tree.root_node(), "perform_expression", 1);
+    count(tree.root_node(), "effect_declaration", 1);
+    count(tree.root_node(), "handler_arm", 1);
+    count(tree.root_node(), "perform_expression", 1);
     let nested = parse(NESTED);
-    counted(nested.root_node(), "block", 2);
-    counted(nested.root_node(), "function_declaration", 3);
-    counted(nested.root_node(), "lambda_expression", 1);
+    count(nested.root_node(), "block", 2);
+    count(nested.root_node(), "function_declaration", 3);
+    count(nested.root_node(), "lambda_expression", 1);
 }
 
 #[test]
@@ -140,11 +160,14 @@ fn incremental_operator_edit_matches_fresh_parse_and_ranges() {
         parse(CHANGED).root_node().to_sexp()
     );
     let binaries = counted(changed.root_node(), "binary_expression", 1);
-    let operator = binaries[0]
+    let operator = binaries
+        .first()
+        .copied()
+        .expect("element 0")
         .child_by_field_name("operator")
         .expect("operator field");
     assert_eq!(operator.byte_range(), OPERATOR_BYTE..OPERATOR_END);
-    assert_eq!(&CHANGED[operator.byte_range()], "-");
+    assert_eq!(text(CHANGED, &operator), "-");
 }
 
 fn ml_sources(directory: &std::path::Path) -> std::io::Result<Vec<std::path::PathBuf>> {
@@ -185,12 +208,15 @@ fn empty_maps_and_function_lists_remain_distinct_collections() {
     let source = "empty = [=>]\ncallbacks = [(\\x => x + 1)]\nvalues = [\"key\" => 3]\nbare = [\\x => x + 1]\n";
     let tree = parse(source);
     let maps = counted(tree.root_node(), "map_literal", 2);
-    assert_eq!(&source[maps[0].byte_range()], "[=>]");
+    assert_eq!(
+        text(source, &maps.first().copied().expect("element 0")),
+        "[=>]"
+    );
     let lists = counted(tree.root_node(), "list_literal", 2);
     for list in lists {
-        counted(list, "lambda_expression", 1);
+        count(list, "lambda_expression", 1);
     }
-    counted(maps[1], "map_entry", 1);
+    count(maps.get(1).copied().expect("element 1"), "map_entry", 1);
 }
 
 #[test]
@@ -198,12 +224,12 @@ fn layout_types_and_effect_rows_retain_structural_nodes() {
     let source = "type Envelope T U =\n    payload : T\n    metadata : U\ntype Tree T =\n    Leaf\n    Node\n        value : T\nread : Unit -> List<int> ! [Clock]\n";
     let tree = parse(source);
     let root = tree.root_node();
-    counted(root, "type_declaration", 2);
-    counted(root, "type_parameter", 3);
-    counted(root, "field_declaration", 3);
-    counted(root, "ml_variant", 2);
-    counted(root, "ml_effect_row", 1);
-    counted(root, "generic_type", 1);
+    count(root, "type_declaration", 2);
+    count(root, "type_parameter", 3);
+    count(root, "field_declaration", 3);
+    count(root, "ml_variant", 2);
+    count(root, "ml_effect_row", 1);
+    count(root, "generic_type", 1);
     let module = "module Numbers\n    export extern twice (n : int) -> int\n";
     assert_eq!(
         sole_slice(module, "extern_declaration"),
@@ -211,16 +237,16 @@ fn layout_types_and_effect_rows_retain_structural_nodes() {
     );
     let arms = "pick r = match r\n    { n = Digit (0 | 1) } | { n = Blank } => 1\n    _ => 0\n";
     let patterns = parse(arms);
-    counted(patterns.root_node(), "or_pattern", 2);
-    counted(patterns.root_node(), "field_slot", 2);
+    count(patterns.root_node(), "or_pattern", 2);
+    count(patterns.root_node(), "field_slot", 2);
 }
 
 #[test]
 fn multiargument_type_application_stays_one_signature_statement() {
     let source = "value : Result string string\n";
     let tree = parse(source);
-    counted(tree.root_node(), "statement", 1);
-    counted(tree.root_node(), "type_identifier", 3);
+    count(tree.root_node(), "statement", 1);
+    count(tree.root_node(), "type_identifier", 3);
     assert_eq!(sole_slice(source, "ml_signature"), source.trim_end());
 }
 
@@ -229,10 +255,18 @@ fn tupled_and_curried_parameter_shapes_remain_distinct() {
     let source = "flat (x, y) = x + y\ncurried x y = x + y\n";
     let tree = parse(source);
     let functions = counted(tree.root_node(), "function_declaration", 2);
-    counted(functions[0], "tuple_parameters", 1);
-    counted(functions[1], "tuple_parameters", 0);
+    count(
+        functions.first().copied().expect("element 0"),
+        "tuple_parameters",
+        1,
+    );
+    count(
+        functions.get(1).copied().expect("element 1"),
+        "tuple_parameters",
+        0,
+    );
     for function in functions {
-        counted(function, "parameter", 2);
+        count(function, "parameter", 2);
     }
 }
 
@@ -247,7 +281,7 @@ fn concurrency_keywords_have_native_operation_nodes() {
         "recv_expression",
         "yield_expression",
     ] {
-        counted(tree.root_node(), kind, 1);
+        count(tree.root_node(), kind, 1);
     }
     // [CONCURRENCY-SELECT] The editor exposes each selectable operation and its binder.
     let selection = "pick ch = select\n    n = recv ch => n\n    recv ch => 1\n    send ch 7 => 2\n    timeout 5 => 3\n    _ => 4\n";
@@ -280,15 +314,26 @@ fn negative_argument_spacing_preserves_calls_and_subtraction() {
     let source = "applied = f -3\ntight = f-3\nspaced = f - 3\n";
     let tree = parse(source);
     let functions = counted(tree.root_node(), "function_declaration", 3);
-    counted(functions[0], "call_expression", 1);
-    counted(functions[0], "binary_expression", 0);
-    for function in &functions[1..] {
+    count(
+        functions.first().copied().expect("element 0"),
+        "call_expression",
+        1,
+    );
+    count(
+        functions.first().copied().expect("element 0"),
+        "binary_expression",
+        0,
+    );
+    for function in functions.iter().skip(1) {
         let binary = counted(*function, "binary_expression", 1);
-        let operator = binary[0]
+        let operator = binary
+            .first()
+            .copied()
+            .expect("element 0")
             .child_by_field_name("operator")
             .expect("subtraction operator");
-        assert_eq!(&source[operator.byte_range()], "-");
-        counted(*function, "call_expression", 0);
+        assert_eq!(text(source, &operator), "-");
+        count(*function, "call_expression", 0);
     }
 }
 
@@ -301,7 +346,7 @@ fn block_use_keeps_binders_and_tight_comparisons_distinct() {
         uses.iter()
             .map(|node| node
                 .child_by_field_name("binders")
-                .map(|n| &source[n.byte_range()]))
+                .map(|n| text(source, &n)))
             .collect::<Vec<_>>(),
         [Some("a, b"), None, Some("_")]
     );
@@ -309,7 +354,7 @@ fn block_use_keeps_binders_and_tight_comparisons_distinct() {
     assert_eq!(sole_slice(source, "unary_expression"), "-1");
     assert!(nodes(tree.root_node(), "call_expression")
         .iter()
-        .any(|node| &source[node.byte_range()] == "identity<int> 5"));
+        .any(|node| text(source, node) == "identity<int> 5"));
 }
 
 fn ranges(tree: &Tree) -> Vec<(String, std::ops::Range<usize>, Point, Point)> {
@@ -387,7 +432,10 @@ fn declarations(source: &str) -> Vec<&str> {
         .named_children(&mut cursor)
         .map(|node| node.byte_range())
         .collect();
-    ranges.into_iter().map(|range| &source[range]).collect()
+    ranges
+        .into_iter()
+        .map(|range| source.get(range).expect("range inside source"))
+        .collect()
 }
 
 const BLOCK: &str = "double x =\n    x * 2\n";

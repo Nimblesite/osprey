@@ -140,12 +140,13 @@ fn the_parameter_reader_reads_every_shape_a_header_can_take() {
         spellings("let f = fn(x: int) => x").is_empty(),
         "only `fn` headers are read"
     );
-    let (start, end, _) = parameter_annotations("fn add(a: int, b) = a").remove(0);
+    let source = "fn add(a: int, b) = a";
+    let (start, end, _) = parameter_annotations(source).remove(0);
     assert_eq!(
         format!(
             "{}{}",
-            &"fn add(a: int, b) = a"[..start],
-            &"fn add(a: int, b) = a"[end..]
+            source.get(..start).unwrap_or_default(),
+            source.get(end..).unwrap_or_default()
         ),
         "fn add(a, b) = a",
         "deleting the span leaves the bare parameter"

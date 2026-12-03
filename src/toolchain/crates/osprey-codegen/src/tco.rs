@@ -341,6 +341,17 @@ mod tests {
         crate::compile_program(&parsed.program).expect("codegen")
     }
 
+    /// The text of the function `header` opens, up to its closing brace.
+    fn function_body<'a>(ir: &'a str, header: &str) -> &'a str {
+        let from = ir
+            .split_once(header)
+            .map(|(_, rest)| rest)
+            .expect("function present");
+        from.split_once("\n}\n")
+            .map(|(body, _)| body)
+            .expect("function closes")
+    }
+
     #[test]
     fn checked_add_recursion_lowers_to_loop_with_overflow_check() {
         let ir = compile(
@@ -351,8 +362,7 @@ mod tests {
              }\n\
              fn main() = print(\"${steps(10)}\")\n",
         );
-        let start = ir.find("define internal i64 @steps(").expect("steps fn");
-        let body = &ir[start..start + ir[start..].find("\n}\n").unwrap()];
+        let body = function_body(&ir, "define internal i64 @steps(");
         assert!(
             !body.contains("call i64 @steps("),
             "expected loop without recursive self-call:\n{body}"
@@ -372,8 +382,7 @@ mod tests {
              }\n\
              fn main() = print(\"${down(5)}\")\n",
         );
-        let start = ir.find("define internal i64 @down(").expect("down fn");
-        let body = &ir[start..start + ir[start..].find("\n}\n").unwrap()];
+        let body = function_body(&ir, "define internal i64 @down(");
         assert!(
             body.contains("call i64 @down("),
             "negative summand must stay recursive to preserve overflow semantics:\n{body}"

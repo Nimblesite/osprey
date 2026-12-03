@@ -2,7 +2,13 @@
 
 use tree_sitter_language::LanguageFn;
 
-extern "C" {
+// SAFETY: the generated C parser defines this symbol with exactly this
+// signature: no arguments, a pointer to its static language table.
+#[expect(
+    unsafe_code,
+    reason = "sealed FFI boundary: the C parser's language function is the grammar"
+)]
+unsafe extern "C" {
     fn tree_sitter_osprey() -> *const ();
 }
 

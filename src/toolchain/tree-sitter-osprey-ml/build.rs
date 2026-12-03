@@ -1,3 +1,5 @@
+//! Compile the generated ML-flavor tree-sitter parser and its external scanner.
+
 fn main() {
     cc::Build::new()
         .include("src")
