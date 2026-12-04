@@ -173,7 +173,7 @@ fn return_clauses_keep_outer_obligations_and_check_answer_types() {
     for (source, expected) in [
         (
             "effect E { op: fn() -> int }\nlet h = handler E { op => 1 return n => perform E.op() }\nprint(h(|| => 0))",
-            "unhandled",
+            "Nothing handles `E.op` at program entry. Put the code that performs it inside a handler for `E` with an arm for `op`.",
         ),
         (
             "effect E { control op: fn() -> int }\nlet h = handler E { op => 1 return n => \"text\" }\nprint(h(|| => perform E.op()))",
