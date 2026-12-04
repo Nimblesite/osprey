@@ -95,9 +95,11 @@ fn mixed_and_control_effects_cannot_be_selected_statically() {
         );
         let result = osprey_ast::stage::discharge(&parse_clean(&source, Flavor::Default));
         assert!(
-            result.as_ref().is_err_and(|errors| errors
-                .iter()
-                .any(|error| error.message.contains("a value operation, or handle it at run time"))),
+            result
+                .as_ref()
+                .is_err_and(|errors| errors.iter().any(|error| error
+                    .message
+                    .contains("a value operation, or handle it at run time"))),
             "{result:?}"
         );
     }
