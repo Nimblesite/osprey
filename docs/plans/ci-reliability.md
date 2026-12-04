@@ -48,7 +48,7 @@ Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped t
 ## Job deadlines and capacity
 
 - [ ] Size job timeouts from measured p95 durations: `Tests: C runtime (coverage)` (`test-c-runtime`) still has a 14-minute limit over concurrent coverage and ASan suites, and seven jobs had overruns on reruns that later went green; split sanitizer work without running suites twice.
-- [ ] Shorten the next critical paths, the `Tests: Rust workspace (rest)` shard (17 min) and the WinUI job (16 min), and the macOS runner wait (iOS Inbox started 13 min late); keep the 16-worker pool, whose 15m13s median beat the batched baseline against the 17-minute target.
+- [ ] Shorten the next critical paths, the `Tests: Rust workspace (rest)` shard (17 min) and the WinUI job (16 min), and the macOS runner wait (iOS Inbox started 13 min late); keep the 16-worker pool, whose 15m13s median beat the batched baseline against the 17-minute target. (rest: fiber_lifetime's 96 s moved to the packages shard, which had 4 min of slack; WinUI and macOS waits remain)
 - [ ] **[CI-CACHE-MAIN]** A new PR restores only its own caches or main's, and CI runs only on pull requests, so main had none and every new PR built cold (PR #452's `GPUI host (ubuntu-latest)` was cancelled at 20 minutes, still compiling). [`cache-main.yml`](../../.github/workflows/cache-main.yml) builds the slow Linux caches under main once per merge. Tick it when a new PR's first run restores them.
 - [ ] (verify) The hosted gates last observed green at `4f3215fa8` stay green on the current push: the FerroUI dependency audit, the desktop replays within the 20-minute limit, the Linux DAW suite and the WinUI Prism replay.
 
