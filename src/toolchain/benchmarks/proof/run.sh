@@ -13,8 +13,8 @@
 # `kernel` symlink to one — and its Lean module: `<case>.lean`, or the
 # directory's single `*.lean` when the case is named after its theorem rather
 # than its file. M0's case points at src/osprey/examples/proof/kernel. Directories without
-# an Osprey project (reports/, and tools/ whose lakefile.toml marks it as
-# tooling) are not cases and are skipped.
+# an Osprey project (reports/, tools/ whose lakefile.toml marks it as
+# tooling, and osprey-proof-coverage/ whose Cargo.toml does) are not cases and are skipped.
 #
 # Three optional files change a case's command lines:
 #   lean.cmd    a shell command line, run from the case directory, that replaces
@@ -346,9 +346,9 @@ prepare() {
   preflight "$1" lean "$2" "${lean_argv[@]}"
 }
 
-# is_tooling <dir> — a Lake project (tools/) is the Lean side's tooling, not a
+# is_tooling <dir> — a Lake project (tools/) or a Cargo crate (osprey-proof-coverage/) is tooling, not a
 # case.
-is_tooling() { [[ -f $1/lakefile.toml ]] }
+is_tooling() { [[ -f $1/lakefile.toml || -f $1/Cargo.toml ]] }
 
 # run_case <dir> — build, preflight, time and record one case: 0 pass, 1 fail.
 # A directory with an Osprey project but no Lean side, or a Lean side but no
