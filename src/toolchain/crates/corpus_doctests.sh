@@ -4,8 +4,9 @@
 # examples take its type-checking path and never enter the golden counter.
 # Corpus files run one by one; each package under src/osprey/packages/ with an
 # example runs as a project, so its examples see the package's own imports.
-# Targets run $JOBS at a time with one example worker each. Their reports are
-# read back in order, so the log matches a serial run.
+# Targets run one at a time with $JOBS example workers each, so a package with
+# hundreds of examples spreads them over every worker instead of running them
+# one by one beside small targets that finish early.
 
 zmodload zsh/parameter
 
@@ -27,21 +28,31 @@ run_corpus_doctests() {
   for package in "$ROOT"/src/osprey/packages/*/osprey.toml(N:h); do
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
+  targets=(${(f)"$(doctest_shard "${targets[@]}")"}) || return 1
   for (( index = 1; index <= ${#targets}; index++ )); do
-    while (( ${#${(M)jobstates:#running*}} >= limit )); do sleep 0.05; done
-    run_doctest_worker "$targets[$index]" "$RESULTDIR/doctest-$index" &
-  done
-  wait
-  for (( index = 1; index <= ${#targets}; index++ )); do
+    run_doctest_worker "$targets[$index]" "$RESULTDIR/doctest-$index" "$limit"
     read_doctest_report "$targets[$index]" "$RESULTDIR/doctest-$index"
   done
   echo "TEST_CORPUS_DOCTEST_PASS=$count TEST_CORPUS_DOCTEST_FAIL=$failed (floor 28)"
   [[ $failed -eq 0 && $count -ge 28 ]]
 }
 
-# Runs the examples of one file or package, keeping its report, errors and exit status.
+# The targets OSPREY_DOCTEST_SHARD=part/parts selects: every parts-th one from
+# the part-th, so CI splits the examples over jobs that each fit their timeout.
+# Unset selects them all.
+doctest_shard() {
+  local shard=${OSPREY_DOCTEST_SHARD:-1/1} index
+  local part=${shard%%/*} parts=${shard##*/}
+  if [[ $part != <-> || $parts != <-> ]] || (( parts < 1 || part < 1 || part > parts )); then
+    echo "OSPREY_DOCTEST_SHARD must be part/parts with 1 <= part <= parts, not $shard" >&2
+    return 1
+  fi
+  for (( index = part; index <= $#; index += parts )); do print -r -- "${@[index]}"; done
+}
+
+# Runs the examples of one file or package on $3 workers, keeping its report, errors and exit status.
 run_doctest_worker() {
-  OSPREY_TEST_JOBS=1 "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
+  OSPREY_TEST_JOBS=$3 "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
   print -r -- $? > "$2.rc"
 }
 
