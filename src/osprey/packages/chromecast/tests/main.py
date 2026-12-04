@@ -148,7 +148,7 @@ def hex_cases():
     return [
         Check.equal("hex.of_text", Hex.of_text(text), "41c3a9e29895f09f988001"),
         Check.equal("hex.to_text", Hex.to_text(Hex.of_text(text)), text),
-        Check.equal("hex.byte_at", Hex.byte_at("00ff7f", 1), 255),
+        Check.ints_equal("hex.byte_at", mapList([0, 1, 2, 3], lambda i: Hex.byte_at("00fF7F", i)), [0, 255, 127, 0]),
         Check.equal("hex.byte_hex", Hex.byte_hex(10), "0a"),
         Check.ints_equal("hex.code_points", Hex.code_points(text), [65, 233, 9749, 128512, 1]),
         Check.equal("quote.escapes", Protocol.quote("\"\\\n\r\t\b\f\x01é😀"), "\"\\\"\\\\\\n\\r\\t\\b\\f\\u0001\\u00e9\\ud83d\\ude00\""),
