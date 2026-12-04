@@ -1166,7 +1166,7 @@ jobs:
   # output under Node's WASI host: the doctest half of the wasm corpus, run
   # beside test-wasm so each half fits its timeout. [DOC-DOCTEST-HARNESS]
   test-wasm-doctests:
-    name: "Tests: WebAssembly documentation examples (wasm32-wasip1, ${{ matrix.shard }}/3)"
+    name: "Tests: WebAssembly documentation examples (wasm32-wasip1, ${{ matrix.shard }}/5)"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -1174,7 +1174,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       # signal_flow, uitest and vscode build on @osprey/native, laid from its
@@ -1193,17 +1193,17 @@ jobs:
       - name: WebAssembly documentation examples
         run: make _test_wasm_doctests
         env:
-          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/3
+          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/5
 
   # Every documentation example under each native memory backend, beside the
   # corpus jobs so each half fits its timeout. [DOC-DOCTEST-HARNESS]
   test-doctests:
-    name: "Tests: documentation examples (${{ matrix.memory }}, ${{ matrix.shard }}/3)"
+    name: "Tests: documentation examples (${{ matrix.memory }}, ${{ matrix.shard }}/5)"
     strategy:
       fail-fast: false
       matrix:
         memory: [gc, arc]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -1222,7 +1222,7 @@ jobs:
       - name: Documentation examples
         run: make _doctests-${{ matrix.memory }}
         env:
-          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/3
+          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/5
 
   # Builds the site and runs the Playwright suite: every page template at three
   # breakpoints (no JS errors, no horizontal overflow, dark theme, chrome
