@@ -159,6 +159,17 @@ int guarded(List<int> items) {
   return ok * 100 + failed;
 }
 
+String numbered(List<String> words) {
+  var out = '';
+  for (final (int index, String word) in words.indexed) {
+    if (index == 2) {
+      break;
+    }
+    out = '$out$index=$word ';
+  }
+  return out;
+}
+
 int shadow() {
   var total = 0;
   for (var i = 0; i < 3; i++) {
@@ -179,12 +190,13 @@ void main() {
   print(grade([0, 1, 7, 0]));
   print(guarded([1, 2, 3, 4, 3]));
   print(shadow());
+  print(numbered(['a', 'b', 'c']));
 }
 ";
     assert_flavored_output(
         "dart_for_each",
         "dart",
         source,
-        "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n",
+        "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n0=a 1=b \n",
     );
 }

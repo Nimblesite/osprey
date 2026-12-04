@@ -153,6 +153,10 @@ Dart exceptions are an algebraic effect. A program has exactly one throw effect,
 
 The Dart frontend records the concrete class name in every vtable family. `runtimeType` reads that name when the value's static type is known and no concrete class of its family declares type parameters; otherwise the name would drop type arguments Dart shows, so the frontend rejects `runtimeType` there. `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
 
+### Indexed iteration — [FLAVOR-DART-FOR-INDEXED]
+
+`for (final (i, x) in xs.indexed)` and its typed form `for (final (int i, T x) in xs.indexed)` walk `xs` by index, as a plain `for`-`in` over `xs` does, and bind `i` to the current index before the body. `xs` evaluates once. Other record patterns in a `for`-`in` head, and `indexed` in a collection `for`, remain open.
+
 ### Named records — [FLAVOR-DART-RECORDS]
 
 A `typedef` whose target is a record type, such as `typedef Named = ({String path, bool caseSensitive});` or `typedef Mixed = (int, {String label});`, lowers to an Osprey record type with one field per record field. A positional field is named by its slot, as in a positional record literal. A record literal with labelled fields, such as `(path: '/', caseSensitive: false)`, lowers to an Osprey record. Dart records are structural, so when exactly one non-generic record typedef in the project has exactly the literal's field names, the literal constructs that type; otherwise it stays an anonymous record, which Osprey accepts only where the expected record type is annotated. Generic record typedefs, record types written outside a `typedef`, `$1`-style positional field access and record patterns with labelled fields remain open.

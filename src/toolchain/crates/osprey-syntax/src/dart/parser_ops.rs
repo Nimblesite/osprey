@@ -209,6 +209,10 @@ impl Parser {
                 construct: "collection `for` without a `for`-`in` declaration",
                 pos,
             },
+            super::parser_stmt::ForHead::ForInIndexed(..) => DartExpr::Unlowered {
+                construct: "collection `for` over `indexed`",
+                pos,
+            },
         }
     }
 

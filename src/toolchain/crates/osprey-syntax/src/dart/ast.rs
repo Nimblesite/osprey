@@ -274,6 +274,9 @@ pub(super) enum DartStmt {
 pub(super) struct DartForIn {
     pub(super) variable: DartParam,
     pub(super) iterable: DartExpr,
+    /// `for (final (i, x) in xs.indexed)`: the index binder; `iterable` is
+    /// then `xs` and `variable` is `x` ([FLAVOR-DART-FOR-INDEXED]).
+    pub(super) index: Option<DartParam>,
     pub(super) body: Vec<DartStmt>,
     pub(super) pos: Position,
 }

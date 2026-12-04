@@ -17,6 +17,8 @@ const STEP: &str = "$step";
 /// namespace.
 const EACH_LIST: &str = "__dart#each_list";
 const EACH_INDEX: &str = "__dart#each_index";
+/// Generated sites per loop.
+const EACH_SLOTS: u32 = 8;
 
 impl Lowerer<'_> {
     /// `lp` as a call to its hoisted function, with the loop's outcome shape.
@@ -84,6 +86,9 @@ impl Lowerer<'_> {
             pos: site(1),
         };
         let mut body = vec![local(&each.variable.name, element_ty, element, site(2))];
+        if let Some(index) = &each.index {
+            body.push(local(&index.name, index.ty.clone(), ident(EACH_INDEX), site(7)));
+        }
         body.extend(each.body.iter().cloned());
         let walk = DartLoop {
             init: vec![
@@ -271,7 +276,7 @@ fn each_site(pos: Position, slot: u32) -> Position {
     Position {
         line: pos.line,
         column: EACH_COLUMN
-            .saturating_add(pos.column.saturating_mul(8))
+            .saturating_add(pos.column.saturating_mul(EACH_SLOTS))
             .saturating_add(slot),
     }
 }
@@ -350,3 +355,4 @@ fn fill_recursion(expr: &mut Expr, name: &str, params: &[String]) {
     }
     osprey_ast::mutate::children_mut(expr, &mut |child| fill_recursion(child, name, params));
 }
+
