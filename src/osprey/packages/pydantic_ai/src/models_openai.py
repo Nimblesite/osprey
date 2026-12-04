@@ -47,7 +47,7 @@ def OpenAIChatModel(model_name, provider, profile):
     """`OpenAIChatModel(model_name, provider=provider, profile=profile)`: `profile` overrides the provider's profile for the model; pass `{}` for none.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ModelsOpenai
     from pydantic_ai import Profiles
     from pydantic_ai import ProvidersHttp

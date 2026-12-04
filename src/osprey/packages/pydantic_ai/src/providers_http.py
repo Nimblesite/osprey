@@ -21,7 +21,7 @@ def post_json(base_url, path, body, headers) -> Result[P.HttpReply, str]:
     """One POST through the runtime HTTP client; `Error` names a transport failure.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     def canned(_method, path, _headers, _body):
@@ -160,7 +160,7 @@ def provider(name, base_url, api_key):
     """A provider whose `post` sends `Authorization: Bearer <api_key>` and JSON to `base_url`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import Providers
     from pydantic_ai import ProvidersHttp
 
@@ -178,7 +178,7 @@ def OpenAIProvider(base_url, api_key):
     """`OpenAIProvider(base_url=, api_key=)`; an empty key becomes `api-key-not-set` as CPython does when a base URL is given.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     cloud = ProvidersHttp.OpenAIProvider("", "")
@@ -196,7 +196,7 @@ def OllamaProvider(base_url):
     """`OllamaProvider(base_url=)`: Ollama's OpenAI-compatible endpoint, no key.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     provider = ProvidersHttp.OllamaProvider("http://localhost:11434/v1")
@@ -213,7 +213,7 @@ def DeepSeekProvider(api_key):
     """`DeepSeekProvider(api_key=)`: https://api.deepseek.com.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     provider = ProvidersHttp.DeepSeekProvider("sk-1")
@@ -230,7 +230,7 @@ def MoonshotAIProvider(api_key):
     """`MoonshotAIProvider(api_key=)`: MoonshotAI's OpenAI-compatible endpoint.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     provider = ProvidersHttp.MoonshotAIProvider("sk-1")
@@ -247,7 +247,7 @@ def ZaiProvider(api_key):
     """`ZaiProvider(api_key=)`: Z.AI's OpenAI-compatible endpoint.
 
     # Examples
-    ```osprey
+    ```osprey native
     from pydantic_ai import ProvidersHttp
 
     provider = ProvidersHttp.ZaiProvider("sk-1")
