@@ -1,0 +1,264 @@
+[package]
+name = "osprey-wasm"
+description = "Writes WebAssembly from the compiler's lowered IR with no LLVM tool, and joins it with the shipped runtime module [WASM-TARGET-DIRECT]"
+version = "0.0.0-dev"
+edition = "2024"
+license = "MIT"
+
+# Temporary: its own workspace until the crate is green, then it joins src/toolchain/Cargo.toml.
+[workspace]
+
+[workspace.lints]
+
+# ── Memory safety: MAX ([LINTS-MEMORY-SAFETY]) ────────────────────────────────
+# ONE list, identical in every Nimblesite Rust workspace (SharpLsp, lspkit,
+# Deslop, Osprey): every rustc and clippy lint guarding unsafe code, raw
+# pointers, transmutes, uninit/dangling memory, FFI and layout, drop/forget
+# order, locks, ref-counting and memory footprint, as an error. rustc first,
+# then clippy, each alphabetical; only ever add, and add to every workspace
+# at once.
+rust.aarch64_softfloat_neon = "deny"
+rust.aligned_fields_in_packed = "deny"
+rust.ambiguous_wide_pointer_comparisons = "deny"
+rust.arithmetic_overflow = "deny"
+rust.asm_sub_register = "deny"
+rust.bad_asm_style = "deny"
+rust.binary_asm_labels = "deny"
+rust.clashing_extern_declarations = "deny"
+rust.conflicting_repr_hints = "deny"
+rust.dangerous_implicit_autorefs = "deny"
+rust.dangling_pointers_from_locals = "deny"
+rust.dangling_pointers_from_temporaries = "deny"
+rust.deprecated_safe_2024 = "deny"
+rust.deref_nullptr = "deny"
+rust.drop_bounds = "deny"
+rust.dropping_copy_types = "deny"
+rust.dropping_references = "deny"
+rust.dyn_drop = "deny"
+rust.enum_intrinsics_non_enums = "deny"
+rust.ffi_unwind_calls = "deny"
+rust.forgetting_copy_types = "deny"
+rust.forgetting_references = "deny"
+rust.function_casts_as_integer = "deny"
+rust.if_let_rescope = "deny"
+rust.improper_ctypes = "deny"
+rust.improper_ctypes_definitions = "deny"
+rust.improper_gpu_kernel_arg = "deny"
+rust.integer_to_ptr_transmutes = "deny"
+rust.invalid_atomic_ordering = "deny"
+rust.invalid_from_utf8 = "deny"
+rust.invalid_from_utf8_unchecked = "deny"
+rust.invalid_null_arguments = "deny"
+rust.invalid_reference_casting = "deny"
+rust.invalid_runtime_symbol_definitions = "deny"
+rust.invalid_value = "deny"
+rust.large_assignments = "deny"
+rust.let_underscore_drop = "deny"
+rust.let_underscore_lock = "deny"
+rust.missing_abi = "deny"
+rust.missing_unsafe_on_extern = "deny"
+rust.mutable_transmutes = "deny"
+rust.named_asm_labels = "deny"
+rust.never_type_fallback_flowing_into_unsafe = "deny"
+rust.overflowing_literals = "deny"
+rust.ptr_to_integer_transmute_in_consts = "deny"
+rust.raw_borrows_via_references = "deny"
+rust.repr_c_enums_larger_than_int = "deny"
+rust.static_mut_refs = "deny"
+rust.tail_expr_drop_order = "deny"
+rust.tyvar_behind_raw_pointer = "deny"
+rust.unconditional_panic = "deny"
+rust.unconditional_recursion = "deny"
+rust.undropped_manually_drops = "deny"
+rust.uninhabited_static = "deny"
+rust.unnecessary_transmutes = "deny"
+rust.unpredictable_function_pointer_comparisons = "deny"
+rust.unsafe_attr_outside_unsafe = "deny"
+rust.unsafe_code = "deny"
+rust.unsafe_op_in_unsafe_fn = "deny"
+rust.unused_must_use = "deny"
+rust.unused_unsafe = "deny"
+rust.useless_ptr_null_checks = "deny"
+rust.uses_power_alignment = "deny"
+rust.variant_size_differences = "deny"
+clippy.arc_with_non_send_sync = "deny"
+clippy.as_pointer_underscore = "deny"
+clippy.as_ptr_cast_mut = "deny"
+clippy.await_holding_invalid_type = "deny"
+clippy.await_holding_lock = "deny"
+clippy.await_holding_refcell_ref = "deny"
+clippy.borrow_as_ptr = "deny"
+clippy.borrow_interior_mutable_const = "deny"
+clippy.box_collection = "deny"
+clippy.boxed_local = "deny"
+clippy.cast_ptr_alignment = "deny"
+clippy.cast_slice_different_sizes = "deny"
+clippy.cast_slice_from_raw_parts = "deny"
+clippy.char_indices_as_byte_indices = "deny"
+clippy.clone_on_ref_ptr = "deny"
+clippy.cmp_null = "deny"
+clippy.crosspointer_transmute = "deny"
+clippy.declare_interior_mutable_const = "deny"
+clippy.default_union_representation = "deny"
+clippy.drop_non_drop = "deny"
+clippy.eager_transmute = "deny"
+clippy.fn_to_numeric_cast = "deny"
+clippy.fn_to_numeric_cast_any = "deny"
+clippy.fn_to_numeric_cast_with_truncation = "deny"
+clippy.forget_non_drop = "deny"
+clippy.from_raw_with_void_ptr = "deny"
+clippy.indexing_slicing = "deny"
+clippy.iter_out_of_bounds = "deny"
+clippy.large_const_arrays = "deny"
+clippy.large_enum_variant = "deny"
+clippy.large_futures = "deny"
+clippy.large_include_file = "deny"
+clippy.large_stack_arrays = "deny"
+clippy.large_stack_frames = "deny"
+clippy.large_types_passed_by_value = "deny"
+clippy.let_underscore_future = "deny"
+clippy.let_underscore_lock = "deny"
+clippy.let_underscore_must_use = "deny"
+clippy.macro_metavars_in_unsafe = "deny"
+clippy.manual_c_str_literals = "deny"
+clippy.manual_dangling_ptr = "deny"
+clippy.manual_slice_size_calculation = "deny"
+clippy.mem_forget = "deny"
+clippy.mem_replace_with_uninit = "deny"
+clippy.missing_asserts_for_indexing = "deny"
+clippy.missing_safety_doc = "deny"
+clippy.missing_transmute_annotations = "deny"
+clippy.multiple_unsafe_ops_per_block = "deny"
+clippy.mut_from_ref = "deny"
+clippy.mut_mutex_lock = "deny"
+clippy.mutex_atomic = "deny"
+clippy.mutex_integer = "deny"
+clippy.non_send_fields_in_send_ty = "deny"
+clippy.nonnull_unchecked_on_box_ptr = "deny"
+clippy.not_unsafe_ptr_arg_deref = "deny"
+clippy.out_of_bounds_indexing = "deny"
+clippy.pointers_in_nomem_asm_block = "deny"
+clippy.ptr_as_ptr = "deny"
+clippy.ptr_cast_constness = "deny"
+clippy.ptr_eq = "deny"
+clippy.ptr_offset_by_literal = "deny"
+clippy.ptr_offset_with_cast = "deny"
+clippy.rc_buffer = "deny"
+clippy.rc_clone_in_vec_init = "deny"
+clippy.rc_mutex = "deny"
+clippy.read_zero_byte_vec = "deny"
+clippy.readonly_write_lock = "deny"
+clippy.recursive_format_impl = "deny"
+clippy.redundant_allocation = "deny"
+clippy.ref_as_ptr = "deny"
+clippy.repr_packed_without_abi = "deny"
+clippy.significant_drop_in_scrutinee = "deny"
+clippy.significant_drop_tightening = "deny"
+clippy.size_of_in_element_count = "deny"
+clippy.size_of_ref = "deny"
+clippy.string_slice = "deny"
+clippy.strlen_on_c_strings = "deny"
+clippy.swap_ptr_to_ref = "deny"
+clippy.transmute_bytes_to_str = "deny"
+clippy.transmute_int_to_bool = "deny"
+clippy.transmute_int_to_non_zero = "deny"
+clippy.transmute_null_to_fn = "deny"
+clippy.transmute_ptr_to_ptr = "deny"
+clippy.transmute_ptr_to_ref = "deny"
+clippy.transmute_undefined_repr = "deny"
+clippy.transmutes_expressible_as_ptr_casts = "deny"
+clippy.transmuting_null = "deny"
+clippy.unconditional_recursion = "deny"
+clippy.undocumented_unsafe_blocks = "deny"
+clippy.uninhabited_references = "deny"
+clippy.uninit_assumed_init = "deny"
+clippy.uninit_vec = "deny"
+clippy.unnecessary_box_returns = "deny"
+clippy.unnecessary_safety_comment = "deny"
+clippy.unnecessary_safety_doc = "deny"
+clippy.unnecessary_unwrap_unchecked = "deny"
+clippy.unsafe_derive_deserialize = "deny"
+clippy.unsafe_removed_from_name = "deny"
+clippy.unsound_collection_transmute = "deny"
+clippy.useless_nonzero_new_unchecked = "deny"
+clippy.useless_transmute = "deny"
+clippy.vec_box = "deny"
+clippy.volatile_composites = "deny"
+clippy.wrong_transmute = "deny"
+clippy.zero_ptr = "deny"
+clippy.zst_offset = "deny"
+# ── End memory safety ──────────────────────────────────────────────────────────
+
+# ── Everything else ───────────────────────────────────────────────────────────
+rust.missing_docs = "deny"
+rust.missing_debug_implementations = "deny"
+rust.unused_imports = "deny"
+rust.dead_code = "deny"
+rust.unused_variables = "deny"
+rust.unused_mut = "deny"
+rust.unused_assignments = "deny"
+rust.unused_results = "deny"
+# A `pub` item not reachable from the crate root is invisible outside the crate,
+# so `dead_code` never evaluates it and it can rot forever. Forcing `pub(crate)`
+# puts every such item back under the dead-code lint. [LINTS-DEADCODE-REACH]
+rust.unreachable_pub = "deny"
+rust.unused_lifetimes = "deny"
+rust.unused_macro_rules = "deny"
+rust.unused_qualifications = "deny"
+rust.trivial_casts = "deny"
+rust.trivial_numeric_casts = "deny"
+rust.elided_lifetimes_in_paths = "deny"
+# A stale #[expect] must be an error, not a silent dead suppression.
+rust.unfulfilled_lint_expectations = "deny"
+rust.future_incompatible = { level = "deny", priority = -1 }
+rust.nonstandard_style = { level = "deny", priority = -1 }
+rust.rust_2018_idioms = { level = "deny", priority = -1 }
+
+# `all` + `pedantic` at maximum; restriction lints cherry-picked (the full
+# restriction group contains mutually-contradictory lints).
+clippy.all = { level = "deny", priority = -1 }
+clippy.pedantic = { level = "deny", priority = -1 }
+clippy.as_conversions = "deny"
+# Panics are bugs — return Result<T, E> and pattern-match instead.
+clippy.unwrap_used = "deny"
+clippy.expect_used = "deny"
+clippy.panic = "deny"
+clippy.unreachable = "deny"
+clippy.todo = "deny"
+clippy.unimplemented = "deny"
+# Forgotten debug macros leaking to stderr.
+clippy.dbg_macro = "deny"
+# Force #[expect] over #[allow] so stale suppressions are errors, not hidden.
+clippy.allow_attributes = "deny"
+# Don't discard the error cause in .map_err(|_| ...) — preserve provenance.
+clippy.map_err_ignore = "deny"
+# Critical restriction lints: process exits, leaks, unsound unsafe, swallowed
+# errors and silent float or lock hazards.
+clippy.exit = "deny"
+clippy.get_unwrap = "deny"
+clippy.unwrap_in_result = "deny"
+clippy.fallible_impl_from = "deny"
+clippy.lossy_float_literal = "deny"
+clippy.infinite_loop = "deny"
+clippy.mixed_read_write_in_expression = "deny"
+clippy.try_err = "deny"
+clippy.rest_pat_in_fully_bound_structs = "deny"
+clippy.float_cmp_const = "deny"
+# NOTE: `arithmetic_side_effects` / `float_arithmetic` are deliberately NOT
+# denied — the codegen crate does pervasive width/offset math while emitting
+# textual LLVM IR, and denying them workspace-wide just forces `#[expect]`
+# noise. Add `#![deny(...)]` at a specific crate root if one ever needs it.
+
+# Fast-compile profile for `cargo llvm-cov` / test runs. Use with
+# `cargo llvm-cov --profile ci`: trades runtime speed for much faster builds.
+
+[lints]
+workspace = true
+
+[dependencies]
+# The binary encoder [WASM-TARGET-DIRECT-EMIT]; `wasmparser` turns on `reencode`,
+# which copies the runtime module's sections into the joined module.
+wasm-encoder = { version = "0.244", default-features = false, features = ["std", "wasmparser"] }
+# Reads the runtime module and validates every module before it is written
+# [WASM-TARGET-DIRECT-VALID].
+wasmparser = { version = "0.244", default-features = false, features = ["std", "validate", "features"] }
