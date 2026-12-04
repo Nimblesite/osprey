@@ -76,7 +76,7 @@ A PR that adds code without proofs lowers the share, so it fails until it adds p
 
 ## Emitters and targets [PROOF-COVERAGE-EMITTER]
 
-**Status:** specified, not built ([plan 0055](../../plans/0055-targets.md#target-model-and-emitters-target-plan)). Today there is one emitter, so [PROOF-COVERAGE-IR] and the `ir` floor are the LLVM figure.
+**Status:** specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan)). Today there is one emitter, so [PROOF-COVERAGE-IR] and the `ir` floor are the LLVM figure.
 
 Emitted code is what the proofs are about, so every emitter ([TARGET-EMIT](../compiler/Targets.md#emitter-contract-target-emit)) has its own figure and its own floor. The calculation and the threshold are part of the target tooling, not a script beside it.
 

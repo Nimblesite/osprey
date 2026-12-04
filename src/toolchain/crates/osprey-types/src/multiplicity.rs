@@ -219,7 +219,7 @@ resumption has no defined order. Perform it outside the fiber, or resume only on
 /// must abandon the region rather than substitute its value ([MULTI-HANDLE-ABORT-MODE]).
 /// Abandoning needs the unwinding [MULTI-COST-ABORT] requires — `finally` arms
 /// run and the discarded frames' owned operands released — which
-/// the structured-concurrency work in docs/plans/0016-algebraic-effects-and-handlers.md
+/// the structured-concurrency work in docs/plans/algebraic-effects-and-structured-concurrency.md
 /// has yet to build. Compiling the arm
 /// under the substituting rule would make the `perform` RETURN, which is the
 /// opposite of what the declaration says. Implements [MULTI-COST].
