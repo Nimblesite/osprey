@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { steps } from './preflight.mjs'
+import { matrixRows, steps } from './preflight.mjs'
 
 export function registerProofContracts(proof) {
   test('the proof kernel and the Lean speed gate run on the staged build', () => {
@@ -37,8 +37,7 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make _test_ir_lean_proofs',
-    'make _test_proof_coverage']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
@@ -67,15 +66,21 @@ function assertProofGraph(proof) {
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofFloorLowered\(atRef\(ref, PROOF_FLOOR\)/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   assert.deepEqual(Object.keys(JSON.parse(readFileSync('src/toolchain/benchmarks/proof/proof-coverage-floor.json', 'utf8'))).sort(), ['all', 'ir', 'ir_proved'])
-  // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: the coverage step runs in the
-  // proof job only after every IR-to-Lean gate (its cross-check reads their runs),
+  // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
+  // exactly one part of the proof job and uploads its translation, and the
+  // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.
-  const job = proof.slice(proof.indexOf('  test-proof:'), proof.indexOf('\n  test-c-runtime:'))
-  const gatesAt = job.indexOf('run: make _test_ir_lean_proofs')
-  const coverageAt = job.indexOf('run: make _test_proof_coverage')
-  assert.ok(gatesAt > 0 && coverageAt > gatesAt, 'the coverage step follows the IR-to-Lean gates in the proof job')
-  assert.match(job.slice(coverageAt), /^run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
-  assert.doesNotMatch(job, /continue-on-error|if: always\(\)/)
+  const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean))
+  assert.deepEqual([...split].sort(), gates.map((gate) => `_test_gate_${gate}`).sort(), 'each gate runs in exactly one part')
+  assert.match(proof, /path: target\/proof\/\*\/emitted\/\n\s+if-no-files-found: error/)
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
+  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-c-runtime:'))
+  assert.match(coverage, /needs: \[changes, build, test-proof\]/)
+  assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
+  assert.match(coverage, /run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
+  assert.doesNotMatch(coverage, /continue-on-error|if: always\(\)/)
+  assert.match(ci, /^      - test-proof-coverage$/m)
   assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
   const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')

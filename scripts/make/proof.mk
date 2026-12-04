@@ -217,13 +217,23 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
-_test_ir_lean_proofs: $(PROOF_BATCH_TARGETS)
+# One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean arc-codegen-ir-lean safety-ir-lean bounds-phi-ir-lean fiber-ir-lean
+.PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
+_test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
+_test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+_test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON

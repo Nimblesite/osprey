@@ -172,3 +172,11 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
   assert.deepEqual(matrixRows('    strategy:\n      matrix:\n        shard: [a, b]\n        memory: [gc, arc]\n    steps:\n'),
     [{ shard: 'a', memory: 'gc' }, { shard: 'a', memory: 'arc' }, { shard: 'b', memory: 'gc' }, { shard: 'b', memory: 'arc' }])
 })
+
+test('a step gated on a matrix value runs only in the rows that set it', () => {
+  const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
+  assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
+  const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
+  assert.equal(gates.length, 3, 'each emitted-IR part runs its own gates')
+  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 7, 'every gate runs once')
+})

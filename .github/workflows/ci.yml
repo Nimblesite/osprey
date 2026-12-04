@@ -800,13 +800,20 @@ jobs:
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
-    # take as long as the rest together, so the two halves run side by side
-    # on the same setup.
+    # take as long as the rest together, so they run beside it in three parts
+    # weighed by theorem count (ARC runtime alone is half of them).
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        part: [Lean speed gate, emitted IR]
+        include:
+          - part: Lean speed gate
+          - part: emitted IR (ARC runtime)
+            gates: _test_gate_arc-ir-lean
+          - part: emitted IR (ownership runtime, safety)
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean
+          - part: emitted IR (ownership, ARC codegen, bounds, fiber)
+            gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean _test_gate_bounds-phi-ir-lean _test_gate_fiber-ir-lean
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -920,13 +927,54 @@ jobs:
         run: make _test_compiler_proofs
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
-        if: ${{ matrix.part == 'emitted IR' }}
-        run: make _test_ir_lean_proofs
+        if: ${{ matrix.gates }}
+        run: make ${{ matrix.gates }}
 
-      # [PROOF-COVERAGE] After every gate above has passed: the share of the
-      # repository's code those gates verify, failing below the recorded floor.
+      # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
+      # coverage job checks its counts against.
+      - name: Upload the Lean each emitted-IR gate translated
+        if: ${{ matrix.gates }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-emitted-${{ strategy.job-index }}
+          path: target/proof/*/emitted/
+          if-no-files-found: error
+          retention-days: 1
+
+  # [PROOF-COVERAGE] After every emitted-IR gate has passed: the share of the
+  # repository's code those gates verify, failing off the recorded floor.
+  test-proof-coverage:
+    name: "Tests: formal verification coverage"
+    needs: [changes, build, test-proof]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+
+      - name: Install mlir-21-tools
+        run: |
+          sudo apt-get install -y mlir-21-tools llvm-21
+          echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: proof-emitted-*
+          path: target/proof
+          merge-multiple: true
+
       - name: Formal verification coverage is at or above the floor
-        if: ${{ matrix.part == 'emitted IR' }}
         run: make _test_proof_coverage
         env:
           OSPREY_PREBUILT: "1"
@@ -1661,6 +1709,7 @@ jobs:
       - test-qwen-gc
       - test-qwen-arc
       - test-proof
+      - test-proof-coverage
       - test-c-runtime
       - test-extension
       - test-wasm
