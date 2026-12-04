@@ -59,6 +59,8 @@ for name in "$@"; do
     paths=("${laid[@]}")
     files=$(git -C "$dir" ls-files -- "${paths[@]}" | wc -l | tr -d " ")
     [ "$files" -gt 0 ] || { echo "downstream: $name lays no files; its paths match nothing" >&2; exit 1; }
-    git -C "$dir" ls-files -z -- "${paths[@]}" | tar -C "$dir" --null -T - -cf - | tar -C "$root" -xf -
+    # -h lays a symlink's target, not the link: a link into the split repository's root (its
+    # rust-toolchain.toml) would dangle here, and Windows tar refuses to create one.
+    git -C "$dir" ls-files -z -- "${paths[@]}" | tar -C "$dir" -h --null -T - -cf - | tar -C "$root" -xf -
     echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD), $files files"
 done
