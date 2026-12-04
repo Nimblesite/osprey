@@ -171,8 +171,9 @@ _runtime_wasm_direct: _runtime_wasm
 	@cd src/toolchain/compiler && set -e && \
 	  sys="$(WASI_SYSROOT)/lib/$(WASM_TARGET)" && \
 	  $(WASM_CC) $(WASM_CFLAGS) runtime/wasm_direct_entry.c -o bin/wasm/wasm_direct_entry.o && \
-	  forced=$$($(WASM_LLVM_BIN)/llvm-nm --defined-only -g -j "$$sys/libc.a" "$$sys/libm.a" 2>/dev/null \
+	  forced=$$($(WASM_NM) --defined-only -g -j "$$sys/libc.a" "$$sys/libm.a" 2>/dev/null \
 	    | grep -v ':$$' | grep -v '^$$' | sort -u | sed 's/^/-u /') && \
+	  case "$$forced" in *"-u puts"*) ;; *) echo "error: '$(WASM_NM)' listed no libc symbols to keep, puts among them; install llvm-nm or set WASM_NM" >&2; exit 1;; esac && \
 	  for mem in arc ownership; do \
 	    wasm-ld "$$sys/crt1-command.o" bin/wasm/wasm_direct_entry.o \
 	      --whole-archive bin/libosprey_runtime_wasm_$$mem.a --no-whole-archive \
