@@ -129,6 +129,16 @@ impl<'a> Proofs<'a> {
         })
     }
 
+    /// Only the cut candidate program, without cloning `self.program` when the
+    /// caller already compares against the whole baseline ([ANALYZER-PERF-SCC]).
+    pub(super) fn cut_part(&self, members: &[usize], candidate: &Program) -> Option<Program> {
+        let kept = self
+            .slicer
+            .get_or_init(|| Slicer::of(self.program))
+            .keeps(members)?;
+        Some(cut(candidate, &kept))
+    }
+
     /// The part of the program, and of `candidate`, that a proof erasing
     /// `members` infers; `None` when it must infer the whole program (#467).
     pub(super) fn cut_of(&self, members: &[usize], candidate: &Program) -> Option<Slice> {

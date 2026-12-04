@@ -192,7 +192,10 @@ impl Trials<'_> {
                     let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
                         break;
                     };
-                    drop(slot.set(self.decide_group(accepted, group)));
+                    // Judge each suspect group on its own so the slicer cuts to
+                    // just its binding group; `reconcile` and the final oracle
+                    // certify the combined set with `accepted` ([ANALYZER-PERF-SCC]).
+                    drop(slot.set(self.decide_group(&[], group)));
                 }));
             }
         });
@@ -266,10 +269,7 @@ impl Trials<'_> {
         let probe = self.signature_probe(chosen, added);
         // A cut trial is judged against the whole baseline on the labels it
         // publishes; the final oracle certifies whatever the search selects.
-        let cut = self
-            .proofs
-            .cut_of(members, &candidate)
-            .map(|slice| slice.part);
+        let cut = self.proofs.cut_part(members, &candidate);
         let judged = cut.as_ref().unwrap_or(&candidate);
         let trial = tried(judged, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),

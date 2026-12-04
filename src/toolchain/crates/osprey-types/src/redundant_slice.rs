@@ -167,7 +167,6 @@ impl osprey_ast::AstVisitor for Names {
         use osprey_ast::Expr;
         let name = match expression {
             Expr::Identifier(name)
-            | Expr::FieldAccess { field: name, .. }
             | Expr::MethodCall { method: name, .. }
             | Expr::Binary { op: name, .. }
             | Expr::Unary { op: name, .. } => name.clone(),
