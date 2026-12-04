@@ -86,6 +86,8 @@ tmp/
 
 # Build output
 target/
+# A source module named `target`, not build output [TARGET-MODEL-TABLE].
+!src/toolchain/crates/osprey-cli/src/target/
 node_modules/
 dist/
 out/

@@ -403,3 +403,114 @@ fn signature_refuses_projects_unreadable_files_and_parse_errors() {
         &[],
     );
 }
+
+// `--target=wasm32-direct` writes WebAssembly with no LLVM tool, no `wasm-ld` and no WASI
+// sysroot [WASM-TARGET-DIRECT]. These tests run `osprey` with a `PATH` that holds only a WASI
+// host, so a build that reached for clang or `wasm-ld` fails.
+
+#[cfg(unix)]
+/// A directory whose only program is the WASI host `--run` executes the module under.
+fn host_only_path() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("osprey_direct_path_{}", std::process::id()));
+    drop(std::fs::create_dir_all(&dir));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let host = std::env::split_paths(&path)
+        .map(|entry| entry.join("wasmtime"))
+        .find(|host| host.exists());
+    if let Some(host) = host {
+        drop(std::os::unix::fs::symlink(host, dir.join("wasmtime")));
+    }
+    dir
+}
+
+#[cfg(unix)]
+fn direct(args: &[&str]) -> super::Out {
+    let mut command = super::osprey();
+    let _ = command
+        .args(args)
+        .env("PATH", host_only_path())
+        .env_remove("WASI_SYSROOT")
+        .env_remove("OSPREY_WASI_SYSROOT")
+        .env_remove("WASI_SDK_PATH")
+        .env_remove("OSPREY_WASM_RUN");
+    super::finish(&mut command)
+}
+
+#[cfg(unix)]
+fn hello() -> (String, String) {
+    let root = repo_root().join("src/osprey/examples/wasm");
+    let source = root.join("hello.osp").display().to_string();
+    let expected = std::fs::read_to_string(root.join("hello.expectedoutput")).unwrap_or_default();
+    (source, expected)
+}
+
+#[cfg(unix)]
+/// The language tour runs byte for byte as its golden says, under ARC and under ownership,
+/// with nothing but `osprey` and a WASI host on the `PATH`.
+#[test]
+fn the_tour_runs_with_no_llvm_tool_under_both_backends() {
+    let (source, expected) = hello();
+    assert!(!expected.is_empty(), "the golden is missing");
+    for memory in ["--memory=arc", "--memory=ownership"] {
+        let ran = direct(&[
+            &source,
+            "--target=wasm32-direct",
+            memory,
+            "--run",
+            "--quiet",
+            "--no-warnings",
+        ]);
+        assert_eq!(ran.code, Some(0), "{memory}: stderr={}", ran.stderr);
+        assert_eq!(ran.stdout, expected, "{memory}");
+        assert!(!ran.stderr.contains("clang"), "{memory}: {}", ran.stderr);
+    }
+}
+
+#[cfg(unix)]
+/// `--compile` writes one validated WASI command module that exports only `memory` and
+/// `_start` and imports nothing from the browser bridge [WASM-TARGET-DIRECT-JOIN].
+#[test]
+fn compile_writes_one_command_module_without_the_browser_bridge() {
+    let (source, _) = hello();
+    let out = std::env::temp_dir().join(format!("osprey_direct_{}.wasm", std::process::id()));
+    let out_arg = out.display().to_string();
+    let built = direct(&[
+        &source,
+        "--target=wasm32-direct",
+        "--compile",
+        "--quiet",
+        "--no-warnings",
+        "-o",
+        &out_arg,
+    ]);
+    let module = std::fs::read(&out).unwrap_or_default();
+    drop(std::fs::remove_file(&out));
+    assert_eq!(built.code, Some(0), "stderr={}", built.stderr);
+    assert_eq!(
+        module.get(..8),
+        Some(&b"\0asm\x01\0\0\0"[..]),
+        "not a wasm 1.0 module"
+    );
+    let names = |name: &str| {
+        module
+            .windows(name.len())
+            .any(|bytes| bytes == name.as_bytes())
+    };
+    assert!(names("_start") && names("memory"), "missing an export");
+    assert!(
+        !names("osprey_web"),
+        "the module imports the browser bridge"
+    );
+    assert!(!names("__main_void\0"), "the module exports the C entry");
+}
+
+#[cfg(unix)]
+/// `--memory=gc` has no runtime module, and `--llvm` has no text form on this target.
+#[test]
+fn gc_and_llvm_text_are_refused_by_name() {
+    let (source, _) = hello();
+    let gc = direct(&[&source, "--target=wasm32-direct", "--memory=gc", "--run"]);
+    gc.expect_stderr(1, &["wasm32-direct", "--memory=arc"], &[]);
+    let text = direct(&[&source, "--target=wasm32-direct", "--llvm"]);
+    text.expect_stderr(1, &["wasm32-direct", "LLVM"], &[]);
+}

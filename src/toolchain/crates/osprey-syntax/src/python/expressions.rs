@@ -81,8 +81,9 @@ impl Lowerer<'_> {
         self.text(node)
             .replace('_', "")
             .parse::<i64>()
+            .ok()
             .map(Expr::Integer)
-            .map_err(|_| Self::error(node, crate::int_out_of_range(self.text(node))))
+            .ok_or_else(|| Self::error(node, crate::int_out_of_range(self.text(node))))
     }
 
     fn float(&self, node: Node<'_>) -> Result<Expr> {

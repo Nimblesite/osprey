@@ -7,6 +7,8 @@ pub(crate) enum Ty {
     Void,
     /// An integer of the given bit width.
     Int(u32),
+    /// IEEE binary16, carried as its 16 bits in an `i32`.
+    Half,
     F32,
     F64,
     Ptr,

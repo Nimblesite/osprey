@@ -11,6 +11,8 @@ typeDiagram
 union Emitter {
     # LLVM IR, lowered by clang.
     Llvm
+    # WebAssembly the compiler writes itself, with no LLVM tool [WASM-TARGET-DIRECT].
+    Wasm
 }
 
 # What a build of the target leaves on disk.

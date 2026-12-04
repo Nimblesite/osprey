@@ -157,6 +157,7 @@ fn base_type(cursor: &mut Cursor) -> Parsed<Ty> {
         Some(Token::Local(name)) => Ok(Ty::Named(name)),
         Some(Token::Word(word)) => match word.as_str() {
             "void" => Ok(Ty::Void),
+            "half" => Ok(Ty::Half),
             "float" => Ok(Ty::F32),
             "double" => Ok(Ty::F64),
             "ptr" => Ok(Ty::Ptr),

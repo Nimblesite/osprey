@@ -1,9 +1,9 @@
 //! Calls: direct, through a function pointer, variadic, and the intrinsics
 //! the compiler's IR names, which are written inline.
 
-use crate::body::{field_name, mem, Body, Emit, Ins};
+use crate::body::{mem, Body, Emit, Ins};
 use crate::ir::{Call, Ty, Typed, Val};
-use wasm_encoder::{BlockType, ValType};
+use wasm_encoder::ValType;
 
 impl Body<'_, '_> {
     pub(crate) fn call(&mut self, dst: Option<&str>, call: &Call) -> Emit {
@@ -99,7 +99,7 @@ impl Body<'_, '_> {
     fn intrinsic(&mut self, name: &str, dst: Option<&str>, call: &Call) -> Emit {
         let base = name.split('.').next().unwrap_or(name);
         match base {
-            "sadd" | "ssub" | "smul" => self.checked(base, dst, call),
+            "sadd" | "ssub" | "smul" | "uadd" | "usub" | "umul" => self.checked(name, dst, call),
             "memcpy" | "memmove" | "memset" => self.memory(base, call),
             "trap" => {
                 self.ins(Ins::Unreachable);
@@ -175,80 +175,5 @@ impl Body<'_, '_> {
         };
         self.ins(instruction);
         self.result(dst, &call.ret)
-    }
-
-    /// `llvm.{sadd,ssub,smul}.with.overflow.i64`: the wrapped result and
-    /// whether it overflowed, in the two locals of the call's pair.
-    fn checked(&mut self, base: &str, dst: Option<&str>, call: &Call) -> Emit {
-        let dst = dst.ok_or("an overflow check must bind its result")?;
-        let (Some(left), Some(right)) = (call.args.first(), call.args.get(1)) else {
-            return Err("an overflow check takes two operands".to_string());
-        };
-        if self.val_type(&left.ty)? != ValType::I64 {
-            return Err(format!(
-                "overflow checks are written for i64, not {:?}",
-                left.ty
-            ));
-        }
-        let (a, b) = (self.fresh(ValType::I64), self.fresh(ValType::I64));
-        let (wrapped, _) = self.local(&field_name(dst, 0))?;
-        let (flag, _) = self.local(&field_name(dst, 1))?;
-        self.push(&left.val, &left.ty)?;
-        self.ins(Ins::LocalSet(a));
-        self.push(&right.val, &right.ty)?;
-        self.ins(Ins::LocalSet(b));
-        self.ins(Ins::LocalGet(a));
-        self.ins(Ins::LocalGet(b));
-        self.ins(match base {
-            "sadd" => Ins::I64Add,
-            "ssub" => Ins::I64Sub,
-            _ => Ins::I64Mul,
-        });
-        self.ins(Ins::LocalSet(wrapped));
-        match base {
-            "sadd" => self.sign_overflow([(a, wrapped), (b, wrapped)]),
-            "ssub" => self.sign_overflow([(a, b), (a, wrapped)]),
-            _ => self.product_overflow(a, b, wrapped),
-        }
-        self.ins(Ins::LocalSet(flag));
-        Ok(())
-    }
-
-    /// Overflow when both XORs have their sign bit set.
-    fn sign_overflow(&mut self, pairs: [(u32, u32); 2]) {
-        for (x, y) in pairs {
-            self.ins(Ins::LocalGet(x));
-            self.ins(Ins::LocalGet(y));
-            self.ins(Ins::I64Xor);
-        }
-        self.ins(Ins::I64And);
-        self.ins(Ins::I64Const(0));
-        self.ins(Ins::I64LtS);
-    }
-
-    /// `a * b` overflowed unless `a` is zero, or dividing the wrapped product
-    /// by `a` gives `b` back. `a == -1` is checked apart: that division traps
-    /// on the minimum integer.
-    fn product_overflow(&mut self, a: u32, b: u32, wrapped: u32) {
-        self.ins(Ins::LocalGet(a));
-        self.ins(Ins::I64Eqz);
-        self.ins(Ins::If(BlockType::Result(ValType::I32)));
-        self.ins(Ins::I32Const(0));
-        self.ins(Ins::Else);
-        self.ins(Ins::LocalGet(a));
-        self.ins(Ins::I64Const(-1));
-        self.ins(Ins::I64Eq);
-        self.ins(Ins::If(BlockType::Result(ValType::I32)));
-        self.ins(Ins::LocalGet(b));
-        self.ins(Ins::I64Const(i64::MIN));
-        self.ins(Ins::I64Eq);
-        self.ins(Ins::Else);
-        self.ins(Ins::LocalGet(wrapped));
-        self.ins(Ins::LocalGet(a));
-        self.ins(Ins::I64DivS);
-        self.ins(Ins::LocalGet(b));
-        self.ins(Ins::I64Ne);
-        self.ins(Ins::End);
-        self.ins(Ins::End);
     }
 }

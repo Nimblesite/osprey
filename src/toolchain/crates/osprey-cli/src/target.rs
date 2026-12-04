@@ -65,6 +65,17 @@ pub(crate) fn names(separator: &str) -> String {
     names.join(separator)
 }
 
+impl Memory {
+    /// The `--memory` spelling.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Gc => "gc",
+            Self::Arc => "arc",
+            Self::Ownership => crate::invocation::OWNERSHIP,
+        }
+    }
+}
+
 impl Target {
     pub(crate) fn has(&self, capability: &str) -> bool {
         self.capabilities.iter().any(|have| have == capability)
@@ -72,11 +83,12 @@ impl Target {
 
     /// The backend used when neither the command line nor the manifest names one.
     pub(crate) fn default_memory(&self) -> &'static str {
-        match self.memory.first() {
-            Some(Memory::Gc) | None => "gc",
-            Some(Memory::Arc) => "arc",
-            Some(Memory::Ownership) => crate::invocation::OWNERSHIP,
-        }
+        self.memory.first().map_or("gc", |memory| memory.name())
+    }
+
+    /// The row accepts the `--memory` backend named `memory`.
+    pub(crate) fn accepts(&self, memory: &str) -> bool {
+        self.memory.iter().any(|backend| backend.name() == memory)
     }
 
     /// The runtime archive for a memory backend [MEM-BACKENDS].

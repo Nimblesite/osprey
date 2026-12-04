@@ -21,6 +21,7 @@ members = [
     "crates/lsp-profiler-osprey",
     "crates/osprey-cli",
     "crates/osprey-proof-coverage",
+    "crates/osprey-wasm",
 ]
 
 [workspace.package]
@@ -47,6 +48,10 @@ osprey-fmt = { path = "crates/osprey-fmt" }
 osprey-lsp = { path = "crates/osprey-lsp" }
 osprey-profiler = { path = "crates/osprey-profiler" }
 lsp-profiler-osprey = { path = "crates/lsp-profiler-osprey" }
+osprey-wasm = { path = "crates/osprey-wasm" }
+# The direct wasm target's encoder and validator [WASM-TARGET-DIRECT-EMIT] [WASM-TARGET-DIRECT-VALID].
+wasm-encoder = { version = "0.244", default-features = false, features = ["std", "wasmparser"] }
+wasmparser = { version = "0.244", default-features = false, features = ["std", "validate", "features"] }
 tree-sitter-osprey = { path = "tree-sitter-osprey" }
 
 # Grows a recursive compiler pass onto the heap when a deeply nested program

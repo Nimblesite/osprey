@@ -2,14 +2,15 @@
 # cargo test is fail-fast at the binary level by
 # default (a failing test binary aborts the run); coverage via cargo-llvm-cov.
 # `--profile ci` is the workspace's fast-compile profile (see src/toolchain/Cargo.toml).
-# `_runtime_wasm` is a prerequisite because the coverage gate below already
+# `_runtime_wasm_direct` (which builds `_runtime_wasm` first) is a prerequisite: osprey-wasm's
+# tests and the wasm32-direct CLI tests join with its runtime modules, and the coverage gate below already
 # DEPENDS on it: osprey-cli's wasm end-to-end test (src/toolchain/crates/osprey-cli/src/wasm.rs)
 # self-skips unless wasm-ld, a WASI sysroot and libosprey_runtime_wasm_arc.a are all
 # present, and skipping it drops osprey-cli from 96.7% to 94.8% — under its 95%
 # floor. Without this line the archive is whatever an earlier target happened to
 # leave behind, so a plain `make clean && make ci` fails on a coverage number
 # that says nothing about the code that changed. Build what the gate measures.
-_test_rust: _runtime_wasm
+_test_rust: _runtime_wasm_direct
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) 2>&1 | tee $(RUST_LOG)
@@ -25,7 +26,7 @@ RUST_SHARD_ARGS_workbench := --test generic_effect_arc_result --test emitted_ir_
 RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_WORKBENCH) $(RUST_SHARD_CORPUS))
 
 .PHONY: _test_rust_shard
-_test_rust_shard: _runtime_wasm
+_test_rust_shard: _runtime_wasm_direct
 	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)

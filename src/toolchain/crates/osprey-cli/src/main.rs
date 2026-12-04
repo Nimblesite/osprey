@@ -27,9 +27,9 @@ mod debug_options;
 mod desktop;
 mod docs;
 mod doctests;
-mod driver;
 mod document_entries;
 mod document_source;
+mod driver;
 mod environment;
 mod fmt;
 mod html_escape;
@@ -53,6 +53,7 @@ mod warnings;
 #[cfg(test)]
 use osprey_syntax::Flavor;
 mod wasm;
+mod wasm_direct;
 
 use std::process::ExitCode;
 

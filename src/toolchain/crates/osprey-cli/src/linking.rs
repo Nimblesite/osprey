@@ -58,7 +58,8 @@ fn runtime_archive(http: bool, memory: &str) -> Option<String> {
 
 pub(crate) fn runtime_name(base: &str, memory: &str) -> String {
     // [MEM-BACKENDS]: the reclaiming backend is an archive swap.
-    format!("{}_{memory}.a", base.trim_end_matches(".a"))
+    let (stem, extension) = base.rsplit_once('.').unwrap_or((base, "a"));
+    format!("{stem}_{memory}.{extension}")
 }
 
 /// The IR spellings that reach libm: `frem` may lower to `fmod`

@@ -162,6 +162,25 @@ _runtime_wasm:
 	  $(WASM_AR) rcs bin/$(WASM_OWNERSHIP_LIB) $(addprefix bin/wasm/arc/,$(addsuffix .o,$(WASM_OWNERSHIP_RT_SRC))) && \
 	  cp bin/$(WASM_ARC_LIB) bin/$(WASM_OWNERSHIP_LIB) lib/
 
+# The runtime modules `wasm32-direct` joins with each program, one per memory
+# backend [WASM-TARGET-DIRECT-RUNTIME]: the WASI archive, wasi-libc's command
+# entry and every libc and libm function, exported by name. The join keeps only
+# what a program reaches, so carrying all of libc costs a program nothing.
+_runtime_wasm_direct: _runtime_wasm
+	@echo "==> building wasm32-direct runtime modules"
+	@cd src/toolchain/compiler && set -e && \
+	  sys="$(WASI_SYSROOT)/lib/$(WASM_TARGET)" && \
+	  $(WASM_CC) $(WASM_CFLAGS) runtime/wasm_direct_entry.c -o bin/wasm/wasm_direct_entry.o && \
+	  forced=$$($(WASM_LLVM_BIN)/llvm-nm --defined-only -g -j "$$sys/libc.a" "$$sys/libm.a" 2>/dev/null \
+	    | grep -v ':$$' | grep -v '^$$' | sort -u | sed 's/^/-u /') && \
+	  for mem in arc ownership; do \
+	    wasm-ld "$$sys/crt1-command.o" bin/wasm/wasm_direct_entry.o \
+	      --whole-archive bin/libosprey_runtime_wasm_$$mem.a --no-whole-archive \
+	      "$$sys/libc.a" "$$sys/libm.a" $$forced --stack-first -z stack-size=8388608 \
+	      --export-all --export-table --allow-undefined -o bin/osprey_runtime_wasm_$$mem.wasm; \
+	    cp bin/osprey_runtime_wasm_$$mem.wasm lib/; \
+	  done
+
 # The runtime bitcode `osprey hunt` links under KLEE [SYMEX-RUNTIME-BITCODE]:
 # the portable runtime subset plus the mock C library, compiled with KLEE's
 # clang and linked into one module. Skips loudly without the toolchain, so

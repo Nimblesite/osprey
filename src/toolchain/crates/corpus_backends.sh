@@ -40,7 +40,7 @@ target_rejection() {
 # may skip execution; the exact program and reason remain pinned below.
 run_wasm() {
   local file=$1 out=$2 err=$3 module=$4 memory=$5
-  if ! $BIN "$file" --target=wasm32 --memory="$memory" --compile -o "$module" >"$err" 2>&1; then
+  if ! $BIN "$file" --target="$TARGET" --memory="$memory" --compile -o "$module" >"$err" 2>&1; then
     [[ -n $(target_rejection "$err") ]] && return $SKIP_CODE
     return 1
   fi

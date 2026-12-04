@@ -33,6 +33,7 @@ impl<'a> Layout<'a> {
         match self.resolve(ty) {
             Ty::Void | Ty::Named(_) => 1,
             Ty::Int(bits) => u64::from(bits.div_ceil(8)).next_power_of_two().min(8),
+            Ty::Half => 2,
             Ty::F32 | Ty::Ptr => 4,
             Ty::F64 => 8,
             Ty::Array(_, element) => self.align(element),
@@ -44,6 +45,7 @@ impl<'a> Layout<'a> {
         match self.resolve(ty) {
             Ty::Void | Ty::Named(_) => 0,
             Ty::Int(bits) => u64::from(bits.div_ceil(8)).next_power_of_two(),
+            Ty::Half => 2,
             Ty::F32 | Ty::Ptr => 4,
             Ty::F64 => 8,
             Ty::Array(count, element) => count * self.size(element),
@@ -73,7 +75,7 @@ impl<'a> Layout<'a> {
         match self.resolve(ty) {
             Ty::Int(bits) if *bits <= 32 => Some(ValType::I32),
             Ty::Int(64) => Some(ValType::I64),
-            Ty::Ptr => Some(ValType::I32),
+            Ty::Ptr | Ty::Half => Some(ValType::I32),
             Ty::F32 => Some(ValType::F32),
             Ty::F64 => Some(ValType::F64),
             _ => None,

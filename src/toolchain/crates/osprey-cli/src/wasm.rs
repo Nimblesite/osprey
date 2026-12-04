@@ -23,8 +23,8 @@
 //! symbol, not silently. Browser UI messaging uses the portable `osprey_web`
 //! host ABI below.
 
-use crate::toolchain::{fail, run_tool, tool};
 use crate::target::Target;
+use crate::toolchain::{fail, run_tool, tool};
 use crate::{find_runtime_lib, scratch_stem};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -432,7 +432,7 @@ fn host_args(runner: &str) -> Vec<String> {
 /// Run a compiled `.wasm` under the first available WASI host (`wasmtime`, or
 /// `OSPREY_WASM_RUN`), propagating its exit code. Without one, point the user at
 /// a runtime or the browser loader.
-fn run_host(wasm: &Path, args: &[String]) -> ExitCode {
+pub(crate) fn run_host(wasm: &Path, args: &[String]) -> ExitCode {
     let runner = tool("OSPREY_WASM_RUN", "wasmtime");
     match Command::new(&runner)
         .args(host_args(&runner))

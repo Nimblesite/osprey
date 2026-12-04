@@ -7,7 +7,7 @@
 //!   with the runtime's `malloc`, copies the segment in, and stores the
 //!   addresses the data holds, so the program needs no fixed address.
 //! - Functions whose address is taken get table slots after the runtime's.
-//! - The runtime's C entry calls through `__osprey_entry`, a function pointer
+//! - The runtime's C entry calls through `osprey_direct_entry`, a function pointer
 //!   `_start` fills with the program's `main` before it runs the runtime's
 //!   own `_start`.
 
@@ -32,7 +32,7 @@ type Joined<T> = Result<T, String>;
 const MAIN: &str = "main";
 const RUNTIME_START: &str = "_start";
 const ALLOCATE: &str = "malloc";
-const ENTRY_POINTER: &str = "__osprey_entry";
+const ENTRY_POINTER: &str = "osprey_direct_entry";
 /// The runtime's shadow stack pointer is its first global.
 const STACK_POINTER: u32 = 0;
 
@@ -82,6 +82,9 @@ pub(crate) fn externals(program: &mut Module) -> BTreeSet<String> {
 /// The libm function a float remainder or a float intrinsic calls.
 fn libm(instr: &Instr) -> Option<String> {
     match instr {
+        Instr::Cast { op, value, to, .. } => {
+            crate::ops::half_helper(op, &value.ty, to).map(str::to_string)
+        }
         Instr::Binary { op, ty, .. } if op == "frem" => {
             Some(if *ty == Ty::F32 { "fmodf" } else { "fmod" }.to_string())
         }
@@ -219,7 +222,7 @@ fn start(
     }
     let pointer = runtime
         .address(ENTRY_POINTER)
-        .ok_or_else(|| bad("it has no `__osprey_entry`"))?;
+        .ok_or_else(|| bad("it has no `osprey_direct_entry`"))?;
     body.ins(Ins::I32Const(pointer.cast_signed()));
     body.address(&Val::Global(MAIN.to_string()))?;
     body.ins(Ins::I32Store(mem(0)));

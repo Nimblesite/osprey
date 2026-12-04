@@ -10,17 +10,18 @@ use wasm_encoder::ValType;
 fn bits(ty: &Ty) -> u32 {
     match ty {
         Ty::Int(bits) => *bits,
+        Ty::Half => 16,
         _ => 32,
     }
 }
 
 impl Body<'_, '_> {
-    fn width(&self, ty: &Ty) -> u32 {
+    pub(crate) fn width(&self, ty: &Ty) -> u32 {
         bits(self.cx.layout.resolve(ty))
     }
 
     /// Clear the bits above a narrow integer's width.
-    fn mask(&mut self, width: u32) {
+    pub(crate) fn mask(&mut self, width: u32) {
         if width < 32 {
             self.ins(Ins::I32Const(((1_u32 << width) - 1).cast_signed()));
             self.ins(Ins::I32And);
@@ -28,7 +29,7 @@ impl Body<'_, '_> {
     }
 
     /// Sign-extend a narrow integer to the whole `i32`.
-    fn sign(&mut self, width: u32) {
+    pub(crate) fn sign(&mut self, width: u32) {
         if width < 32 {
             let shift = (32 - width).cast_signed();
             self.ins(Ins::I32Const(shift));
@@ -99,6 +100,15 @@ impl Body<'_, '_> {
     }
 
     fn cast(&mut self, op: &str, value: &Typed, to: &Ty) -> Emit {
+        if let Some(helper) = half_helper(op, &value.ty, to) {
+            self.push(&value.val, &value.ty)?;
+            let index = self.cx.function(helper)?.index;
+            self.ins(Ins::Call(index));
+            if *to == Ty::F64 {
+                self.ins(Ins::F64PromoteF32);
+            }
+            return Ok(());
+        }
         let (from, into) = (self.val_type(&value.ty)?, self.val_type(to)?);
         let (from_bits, to_bits) = (self.width(&value.ty), self.width(to));
         if op == "sext" {
@@ -292,6 +302,16 @@ impl Body<'_, '_> {
             self.ins(Ins::I32Eqz);
         }
         Ok(())
+    }
+}
+
+/// The runtime function that widens or narrows a binary16 value through
+/// binary32; `bitcast` to and from `i16` keeps the bits and needs none.
+pub(crate) fn half_helper(op: &str, from: &Ty, to: &Ty) -> Option<&'static str> {
+    match (op, from, to) {
+        ("fpext", Ty::Half, Ty::F32 | Ty::F64) => Some("__extendhfsf2"),
+        ("fptrunc", Ty::F32, Ty::Half) => Some("__truncsfhf2"),
+        _ => None,
     }
 }
 

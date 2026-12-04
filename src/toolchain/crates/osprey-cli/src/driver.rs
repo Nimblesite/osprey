@@ -16,7 +16,7 @@ use crate::profiling::execute_profiled;
 use crate::project::CompilationInput;
 use crate::target::{Artifact, Emitter, Sdk, Target};
 use crate::toolchain::fail;
-use crate::{android, desktop, ios, python_target, wasm};
+use crate::{android, desktop, ios, python_target, wasm, wasm_direct};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -41,6 +41,7 @@ pub(crate) fn of(target: &Target) -> &'static dyn Driver {
         (Emitter::Llvm, Artifact::HostArchive, Sdk::Ndk) => &Android,
         (Emitter::Llvm, Artifact::HostArchive, Sdk::Host | Sdk::Wasi) => &Desktop,
         (Emitter::Llvm, Artifact::Executable, _) => &Native,
+        (Emitter::Wasm, ..) => &Direct,
     }
 }
 
@@ -96,7 +97,7 @@ impl Driver for Wasi {
     /// wasm32 does not have [WASM-TARGET-MEMORY].
     fn options(&self, cli: &Cli) -> Result<(), ExitCode> {
         crate::pipeline::reject_debug_cross_target(cli).map_or(Ok(()), Err)?;
-        if cli.memory == "gc" {
+        if !cli.target.accepts(&cli.memory) {
             return Err(fail(
                 "wasm32 has no garbage-collecting runtime; use --memory=arc (the default) or --memory=ownership",
             ));
@@ -133,6 +134,27 @@ impl Driver for Wasi {
                 )
             },
         )
+    }
+}
+
+/// A WASI command module the compiler writes itself [WASM-TARGET-DIRECT].
+struct Direct;
+
+impl Driver for Direct {
+    fn options(&self, cli: &Cli) -> Result<(), ExitCode> {
+        wasm_direct::options(cli)
+    }
+
+    fn text(&self, cli: &Cli, _: &CompilationInput) -> Result<String, String> {
+        Err(wasm_direct::text(cli.target))
+    }
+
+    fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
+        wasm_direct::build(cli, input, out)
+    }
+
+    fn run(&self, cli: &Cli, input: &CompilationInput) -> ExitCode {
+        wasm_direct::run(cli, input)
     }
 }
 
@@ -232,4 +254,3 @@ impl Driver for Python {
         fail("Python libraries must run inside a Python host; use python -m osprey")
     }
 }
-

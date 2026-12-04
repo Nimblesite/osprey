@@ -456,7 +456,7 @@ impl<'a, 'c> Body<'a, 'c> {
     pub(crate) fn load(&self, ty: &Ty) -> Emit<Ins> {
         Ok(match self.cx.layout.resolve(ty) {
             Ty::Int(bits) if *bits <= 8 => Ins::I32Load8U(mem(0)),
-            Ty::Int(16) => Ins::I32Load16U(mem(0)),
+            Ty::Int(16) | Ty::Half => Ins::I32Load16U(mem(0)),
             Ty::Int(32) | Ty::Ptr => Ins::I32Load(mem(0)),
             Ty::Int(64) => Ins::I64Load(mem(0)),
             Ty::F32 => Ins::F32Load(mem(0)),
@@ -468,7 +468,7 @@ impl<'a, 'c> Body<'a, 'c> {
     pub(crate) fn store(&self, ty: &Ty) -> Emit<Ins> {
         Ok(match self.cx.layout.resolve(ty) {
             Ty::Int(bits) if *bits <= 8 => Ins::I32Store8(mem(0)),
-            Ty::Int(16) => Ins::I32Store16(mem(0)),
+            Ty::Int(16) | Ty::Half => Ins::I32Store16(mem(0)),
             Ty::Int(32) | Ty::Ptr => Ins::I32Store(mem(0)),
             Ty::Int(64) => Ins::I64Store(mem(0)),
             Ty::F32 => Ins::F32Store(mem(0)),

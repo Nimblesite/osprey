@@ -80,8 +80,9 @@ impl Lowerer<'_> {
             _ => raw.parse::<i64>(),
         };
         parsed
+            .ok()
             .map(Expr::Integer)
-            .map_err(|_| self.error(literal.span, crate::int_out_of_range(&raw)))
+            .ok_or_else(|| self.error(literal.span, crate::int_out_of_range(&raw)))
     }
 
     pub(super) fn string(&self, literal: &StringLiteral<'_>) -> Result<String> {

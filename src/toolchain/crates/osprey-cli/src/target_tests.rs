@@ -2,9 +2,10 @@
 
 use super::*;
 
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 12] = [
     "native",
     "wasm32",
+    "wasm32-direct",
     "ios",
     "ios-sim",
     "macos",
@@ -43,10 +44,15 @@ fn every_name_selects_its_own_row_and_nothing_else_does() {
 
 #[test]
 fn artifacts_decide_extensions_and_default_memory() {
-    let python = if cfg!(target_os = "macos") { ".dylib" } else { ".so" };
+    let python = if cfg!(target_os = "macos") {
+        ".dylib"
+    } else {
+        ".so"
+    };
     for (name, extension, memory) in [
         ("native", "", "gc"),
         ("wasm32", ".wasm", "arc"),
+        ("wasm32-direct", ".wasm", "arc"),
         ("ios", ".a", "arc"),
         ("android-x64", ".a", "arc"),
         ("windows-x64", ".a", "arc"),
@@ -58,8 +64,36 @@ fn artifacts_decide_extensions_and_default_memory() {
     for name in NAMES {
         let archive = row(name).is_host_archive();
         assert_eq!(archive, row(name).extension() == ".a", "{name}");
-        assert_eq!(row(name).emitter, Emitter::Llvm, "{name}");
+        let direct = name == "wasm32-direct";
+        let emitter = if direct { Emitter::Wasm } else { Emitter::Llvm };
+        assert_eq!(row(name).emitter, emitter, "{name}");
+        assert_eq!(
+            row(name).steps.is_empty(),
+            direct,
+            "{name}: only the direct row runs no tool"
+        );
     }
+    let direct = row("wasm32-direct");
+    assert_eq!(
+        direct.platform,
+        row("wasm32").platform,
+        "the two wasm rows share their platform"
+    );
+    assert_eq!(direct.capabilities, row("wasm32").capabilities);
+    assert_eq!(
+        direct.runtime_archive("arc"),
+        "osprey_runtime_wasm_arc.wasm"
+    );
+    assert_eq!(
+        direct.runtime_archive("ownership"),
+        "osprey_runtime_wasm_ownership.wasm"
+    );
+    assert_eq!(
+        row("wasm32").runtime_archive("arc"),
+        "libosprey_runtime_wasm_arc.a"
+    );
+    assert!(direct.accepts("arc") && direct.accepts("ownership") && !direct.accepts("gc"));
+    assert!(row("native").accepts("gc") && !row("native").accepts("none"));
     assert!(row("native").is_executable() && !row("wasm32").is_executable());
     assert!(row("wasm32").is_wasm_module() && row("python").is_python_library());
 }
@@ -67,14 +101,24 @@ fn artifacts_decide_extensions_and_default_memory() {
 #[test]
 fn platforms_state_triples_runtimes_and_the_bool_abi() {
     for (name, triple, runtime, extends) in [
-        ("ios", "arm64-apple-ios15.0", "libosprey_runtime_ios_arc.a", false),
+        (
+            "ios",
+            "arm64-apple-ios15.0",
+            "libosprey_runtime_ios_arc.a",
+            false,
+        ),
         (
             "ios-sim",
             "arm64-apple-ios15.0-simulator",
             "libosprey_runtime_ios_sim_arc.a",
             false,
         ),
-        ("macos", "arm64-apple-macos12.0", "libosprey_runtime_macos_arc.a", false),
+        (
+            "macos",
+            "arm64-apple-macos12.0",
+            "libosprey_runtime_macos_arc.a",
+            false,
+        ),
         (
             "android-arm64",
             "aarch64-linux-android26",
@@ -90,7 +134,12 @@ fn platforms_state_triples_runtimes_and_the_bool_abi() {
         ("linux-x64", "", "libfiber_runtime_arc.a", true),
         ("linux-arm64", "", "libfiber_runtime_arc.a", false),
         ("windows-x64", "", "libfiber_runtime_arc.a", true),
-        ("wasm32", "wasm32-wasip1", "libosprey_runtime_wasm_arc.a", false),
+        (
+            "wasm32",
+            "wasm32-wasip1",
+            "libosprey_runtime_wasm_arc.a",
+            false,
+        ),
     ] {
         let target = row(name);
         assert_eq!(target.platform.triple, triple, "{name}");
@@ -106,9 +155,17 @@ fn capabilities_are_stated_per_row() {
     use capability::{FIBERS, HTTP, LINK_DIRECTIVES, ONE_SHOT_CONTINUATIONS, TERMINAL};
     for (name, has, lacks) in [
         ("native", [FIBERS, HTTP, ONE_SHOT_CONTINUATIONS], [""; 2]),
-        ("wasm32", [FIBERS, LINK_DIRECTIVES, FIBERS], [HTTP, TERMINAL]),
+        (
+            "wasm32",
+            [FIBERS, LINK_DIRECTIVES, FIBERS],
+            [HTTP, TERMINAL],
+        ),
         ("ios", [FIBERS, TERMINAL, FIBERS], [HTTP, LINK_DIRECTIVES]),
-        ("python", [TERMINAL, LINK_DIRECTIVES, TERMINAL], [FIBERS, HTTP]),
+        (
+            "python",
+            [TERMINAL, LINK_DIRECTIVES, TERMINAL],
+            [FIBERS, HTTP],
+        ),
     ] {
         for capability in has {
             assert!(row(name).has(capability), "{name} has {capability}");

@@ -1,6 +1,7 @@
 //! Writes WebAssembly from the compiler's lowered IR with `wasm-encoder`: no
 //! clang, no `wasm-ld`, no WASI sysroot [WASM-TARGET-DIRECT].
 
+mod arith;
 mod body;
 mod calls;
 mod context;
@@ -37,3 +38,6 @@ pub fn compile(ir: &str, runtime: &[u8]) -> Result<Vec<u8>, String> {
     );
     Ok(module)
 }
+
+#[cfg(test)]
+mod tests;
