@@ -77,7 +77,7 @@ function assertProofGraph(proof) {
   assert.match(job.slice(coverageAt), /^run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
   assert.doesNotMatch(job, /continue-on-error|if: always\(\)/)
   assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
-  const crosscheck = readFileSync('src/toolchain/crates/osprey-proof-coverage/src/cli.rs', 'utf8')
+  const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
   assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
   assert.match(graph, /ir_lean --compile [^\n]*\n\ttarget\/release\/proof-coverage repo [^\n]*--ir-lean /)
   const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')

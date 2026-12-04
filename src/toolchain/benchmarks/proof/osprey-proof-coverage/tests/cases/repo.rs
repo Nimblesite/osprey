@@ -7,7 +7,10 @@ use std::path::PathBuf;
 
 fn repo() -> PathBuf {
     let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    here.ancestors().nth(4).map(PathBuf::from).unwrap_or(here)
+    here.ancestors()
+        .find(|dir| dir.join("scripts/make/proof.mk").is_file())
+        .map(PathBuf::from)
+        .unwrap_or(here)
 }
 
 /// Every `--func=<name>` in the gate scripts `scripts/make/proof.mk` runs.
@@ -95,7 +98,10 @@ fn no_rust_crate_is_proved_and_this_crate_counts_its_own_code() {
     let report = json(&run(
         MEASURE,
         &root,
-        &["rust", "src/toolchain/crates/osprey-proof-coverage"],
+        &[
+            "rust",
+            "src/toolchain/benchmarks/proof/osprey-proof-coverage",
+        ],
     ));
     assert_eq!(field(&report, "unit"), "osprey-proof-coverage");
     assert_eq!(field(&report, "verified_lines"), 0);

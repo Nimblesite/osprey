@@ -20,7 +20,7 @@ members = [
     "crates/osprey-profiler",
     "crates/lsp-profiler-osprey",
     "crates/osprey-cli",
-    "crates/osprey-proof-coverage",
+    "benchmarks/proof/osprey-proof-coverage",
     "crates/osprey-wasm",
 ]
 
