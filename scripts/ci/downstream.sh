@@ -40,6 +40,11 @@ for name in "$@"; do
     # first: nothing tracked is ever overwritten, and the next ospreylang commit that drops it is laid.
     laid=()
     for path in "${paths[@]}"; do
+        # The root is locked [REPO-ROOT-LAYOUT]: a split repository never lays a file there.
+        if [ "${path%%/*}" = "$path" ]; then
+            echo "downstream: $name lays $path in the root, which is locked; skipping it" >&2
+            continue
+        fi
         if [ -n "$(git -C "$root" ls-files -- "$path")" ]; then
             echo "downstream: $path is still tracked by ospreylang; keeping its copy" >&2
             continue
