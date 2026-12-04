@@ -412,6 +412,12 @@ static void ops_keep_receiver(OspreyMap *m, int64_t key, int present) {
   MapSnap o = snap_map(one);
   int64_t len = osprey_map_length(m);
   chk_map(osprey_map_set_of(m, key, 7, 0), len + !present);
+  osp_retain(m); // Set-take consumes this reference. The original remains shared.
+  OspreyMap *taken = osprey_map_set_take(m, key, 7, 0);
+  CHECK(taken != m);
+  chk_map(taken, len + !present);
+  chk_entry(taken, key, 7);
+  osp_release(taken);
   chk_map(osprey_map_remove(m, key), len - present);
   chk_map(osprey_map_merge(m, one), len + !present);
   chk_map(osprey_map_merge(one, m), 1 + len - present);
