@@ -6,9 +6,9 @@ Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='packa
 
 ## 1. The official default (the bug) [EDITOR-PACKAGE-REGISTRY-DEFAULT]
 
-- [ ] Failing test first: an untouched setting's `defaultValue` and a cleared setting's resolved registry are both `https://packages-api.ospreylang.dev`. A cleared setting opens Manage Packages with no local-registry prompt. Written in `package-workspace-folders.test.ts`; not yet run red.
-- [ ] `package.json`: the `osprey.packages.registry` default becomes `https://packages-api.ospreylang.dev`, matching `osprey-pkg`'s `defaultRegistry`.
-- [ ] `client/src/local-registry.ts`: `registryFor` falls back to the official origin. The local origin stays only as the remedy that the Start Local Registry command names.
+- [x] Failing test first: an untouched setting's `defaultValue` and a cleared setting's resolved registry are both `https://packages-api.ospreylang.dev`. A cleared setting opens Manage Packages with no local-registry prompt. Pinned in `package-workspace-folders.test.ts` (passes).
+- [x] `package.json`: the `osprey.packages.registry` default becomes `https://packages-api.ospreylang.dev`, matching `osprey-pkg`'s `defaultRegistry`.
+- [x] `client/src/local-registry.ts`: `registryFor` falls back to the official origin. The local origin stays only as the remedy that the Start Local Registry command names.
 - [ ] `local-registry.test.ts`: the start prompt appears only for a loopback origin the user configured, never for the default.
 - [ ] One constant for the official origin, shared by the setting test, the resolver and the docs page (`src/toolchain/website/src/docs/package-manager.md`), so they cannot drift.
 
