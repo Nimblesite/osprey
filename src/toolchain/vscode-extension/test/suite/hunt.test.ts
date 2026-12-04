@@ -50,7 +50,7 @@ suite("Hunt command E2E", () => {
     try {
       const output = await runBrokenHunt(root, source);
       assert.match(output, /=== HUNT FAILED \(exit 1\) ===\n\S/);
-      assert.match(output, /syntax error near/);
+      assert.match(output, /Osprey cannot read the code near/);
       assert.ok(!output.includes("Hunt reported no findings"), output);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });

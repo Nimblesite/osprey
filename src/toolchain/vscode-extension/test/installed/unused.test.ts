@@ -14,15 +14,24 @@ import {
   undoTo,
 } from "./editor";
 
+/** The compiler's unused-symbol messages (osprey-types `unused.rs`), by label. */
+const UNUSED_MESSAGES = {
+  variable: (name) => `The variable \`${name}\` is never used. Remove it.`,
+  parameter: (name) =>
+    `The parameter \`${name}\` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it \`_${name}\`.`,
+  "pattern binding": (name) =>
+    `The pattern binding \`${name}\` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write \`_\` there.`,
+} satisfies Record<string, (name: string) => string>;
+
 function unused(
   code: string,
   name: string,
-  label: string,
+  label: keyof typeof UNUSED_MESSAGES,
   occurrence = 0,
 ): ExpectedDiagnostic {
   return {
     code: `unused-${code}`,
-    message: `unused ${label} \`${name}\``,
+    message: UNUSED_MESSAGES[label](name),
     text: name,
     occurrence,
     unnecessary: true,
@@ -199,7 +208,7 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
       "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = { handle Pick { choose first second => resume(first) }\nawait (spawn (perform Pick.choose(seed, 2))) }\nlet result = work(7)\n";
     const editor = await openSource("unused-handler-fiber.osp", source);
     const warning = {
-      ...unused("handler-parameter", "second", "handler parameter"),
+      ...unused("handler-parameter", "second", "parameter"),
       message: "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
     };
     await noRemoval(editor, [warning]);

@@ -37,7 +37,7 @@ function signature(
   return {
     code: "redundant-annotation",
     text,
-    message: `redundant type signature on \`${name}\`: inference derives \`${type}\` without it`,
+    message: `The type signature on \`${name}\` is not needed because Osprey already infers \`${type}\`. Remove it.`,
   };
 }
 
