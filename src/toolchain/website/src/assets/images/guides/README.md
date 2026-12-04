@@ -4,9 +4,7 @@ Captured on 3 November 2026. Screens show running tools or their real saved outp
 
 | Assets | Evidence and reproduction |
 | --- | --- |
-| python-functions, python-records, python-effects | Python-flavor examples, shown in docs/python/for-ai.md, compiled natively; output checked before capture. |
 | python-hello, python-strings, python-lists | Osprey Python-flavor greeting, interpolation/byte length and iterator-comprehension programs; native output is respectively a greeting, Osprey: 6 bytes, and 0,1,2. |
-| python-type-error, python-effect-error | Recaptured 5 December 2026: terminal renders of the real source and the native compiler's real diagnostics for integer-plus-string and an unhandled Log.write effect. The compiler exits 1. |
 | flavors-one-program, flavors-missing-arm | Captured 5 December 2026: terminal renders of the four-flavor Shape program from docs/flavors.md and its real `osprey --run` output (area: 9.0), then each file with its Square arm removed and the compiler's real diagnostic. |
 | product-host, product-metal | Identical 2 × 2 matrix product source on host and Apple M4 Max Metal. Both return first element 7.0. Both the product and element read handle Result. This is an execution check, not a performance benchmark. |
 | first-app-run, first-app-json | Complete tutorial source, assembled from its six Default-flavor blocks; check succeeds without warnings. Two native runs save runs=2.0, ready=true and tags=[cli,adt]. JSON image is the actual file in Chrome's pretty-print viewer. The tutorial's missing-file policy qualification remains beside its code. |

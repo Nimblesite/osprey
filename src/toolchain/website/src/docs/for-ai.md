@@ -1,14 +1,13 @@
 ---
 layout: page
 title: "Osprey for AI agents"
-description: "Directives for AI coding agents: how to install, write, check, test and ship Osprey code, which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
+description: "Directives and an index for AI coding agents: install, write, check, test and ship Osprey code in any flavor, which repository owns what (compiler, Osprey Native, Osprey Packages, Perception), and how to report failures."
 permalink: /docs/for-ai/
+audience: ai
 tags: [ai-agents, reference]
 ---
 
-{% from "native-capture.njk" import capture %}
-
-**This page is for AI coding agents.** It states rules and points to references. People should start at the [documentation home](/docs/).
+**This page is for AI coding agents.** It gives directives and indexes every Osprey resource. It has no images or videos. People should start at the [documentation home](/docs/).
 
 ## Directives
 
@@ -18,25 +17,23 @@ tags: [ai-agents, reference]
 4. **Model failure as `Result`.** There are no exceptions, no `null` and no panics. Return `Success`/`Error` and `match` on it; every `match` must cover every case.
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
 6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler. The compiler rejects any operation no handler answers.
-7. **Give integer arithmetic a policy.** `+`, `-`, `*`, `/` and `%` on runtime integers perform the `Arith` effect. Install a handler (see [arithmetic effects](/spec/0037-arithmeticeffects/)) or use `checkedAdd`/`checkedSub`/`checkedMul`.
+7. **Give integer arithmetic a policy.** Runtime integer `+`, `-`, `*`, `//` and `%` perform the `Arith` effect. Install a handler ([arithmetic policy](#arithmetic-policy)) or call `checkedAdd`/`checkedSub`/`checkedMul`.
 8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`.
 9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/interop/), never imported directly.
 10. **Format before you finish:** `osprey fmt <path>`.
 11. **Report every compiler failure as a Bug.** See [report failures](#report-failures). Do not silently work around one.
-
-{{ capture("/assets/images/guides/python-effect-error.png", "A Python-flavor file performs Log.write with no handler; osprey --run fails at 8:4: Nothing handles Log.write at program entry. Put the code that performs it inside a handler for Log with an arm for write. Exit 1.", "Directive 6 in action: an operation with no handler does not compile.", 1440, 920) }}
 
 ## The platform
 
 | Repository | What it is | Use it when |
 | --- | --- | --- |
 | [Nimblesite/osprey](https://github.com/Nimblesite/osprey) | The language: compiler, runtime, standard library, language server, VS Code extension, proof kernel, the `@osprey/*` packages in `src/osprey/packages/`, this website | Writing any Osprey program |
-| [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) | Osprey Native: the `@osprey/native` UI framework and its hosts (SwiftUI, WinUI, Android, FerroUI, web), plus its apps (Issue Inbox, Talon Bank, Storage, Osprey Agent) | Building a desktop, mobile or web app with a UI |
+| [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) | Osprey Native: the `@osprey/native` UI framework and its hosts (SwiftUI, WinUI, Android, FerroUI, web), plus its apps and the Proof Workbench | Building a desktop, mobile or web app with a UI |
 | [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages) | Osprey Packages: the `osprey-pkg` client and the registry at [packages.ospreylang.dev](https://packages.ospreylang.dev/) | Adding, locking or publishing dependencies |
 | [Nimblesite/perception](https://github.com/Nimblesite/perception) | Perception: a music studio (DAW) written in Osprey, built on Osprey Native | Audio and synthesis work; an example of a large Osprey app |
 | Vigil (not public yet) | A Mac and iPhone security investigation app built on Osprey Native | — |
 
-Dependencies point one way: Osprey Native, Osprey Packages and Perception depend on the compiler; the compiler depends on none of them. A change to the compiler that breaks one of them is fixed in that repository. Each has its own `AGENTS.md`; read it before editing there.
+Dependencies point one way: Osprey Native, Osprey Packages and Perception depend on the compiler; the compiler depends on none of them. A change to the compiler that breaks one of them is fixed in that repository. Each repository has its own `AGENTS.md`; read it before editing there.
 
 ## Install
 
@@ -72,8 +69,6 @@ Native builds need LLVM clang 15 or newer on `PATH`, or set `OSPREY_CC`. [Instal
 
 Errors go to stderr as `file:line:column: message`, and the exit status is non-zero.
 
-{{ capture("/assets/images/guides/python-type-error.png", "A Python-flavor file prints 1 + \"two\"; osprey --run fails at 3:10: The types string and int do not match. Change one side so both have the same type. Exit 1.", "A diagnostic: the file, line and column, what is wrong, and how to fix it.", 1440, 920) }}
-
 ## Projects
 
 A single file needs no project. For several files, write `osprey.toml`:
@@ -90,19 +85,72 @@ typescript_sources = ["src/routes.ts"]   # TypeScript-flavor files, listed expli
 
 Unlisted `.py` and `.ts` files are ignored. Modules in any flavor import each other.
 
-## Where to look
+## Arithmetic policy
+
+The compiler requires an `Arith` handler wherever it cannot prove integer arithmetic total. Constants need none.
+
+| Operation | Raised by | Arm returns |
+| --- | --- | --- |
+| `overflow(op, left, right, wrapped)` | integer `+`, `-`, `*`, unary `-`, `abs`, minimum integer `//` `-1` | int |
+| `divideByZero(op, left)` | `/`; `%` with a float operand | float |
+| `remainderByZero(left)` | integer `//` or `%` with a zero divisor | int |
+
+```python
+# osprey: flavor=python
+@handler(Arith)
+class total:
+    def overflow(_op, _left, _right, wrapped):
+        return wrapped
+
+    def divideByZero(_op, _left):
+        return 0.0
+
+    def remainderByZero(_left):
+        return 0
+```
+
+Wrap the computation in `with total:`. `wrapAdd`/`satAdd` (and `Sub`, `Mul`) need no handler; `checkedAdd` (and `Sub`, `Mul`) return a `Result`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) has the full rules.
+
+## Python flavor: rejected constructs
+
+Python flavor is Python syntax over Osprey semantics. These are rejected; write the replacement.
+
+| Python | Write instead |
+| --- | --- |
+| `import os`, `import json`, any unported package | built-in functions, or a [ported package](/docs/flavors/#python-packages) |
+| `while`, `break`, `continue` | `for`, comprehensions, `fold`, recursion |
+| `try`/`except`/`finally`, `raise` | return a `Result` |
+| `async`, `await`, `yield` | fibers |
+| methods, `__init__`, `self`, inheritance | free functions over records; `@union` for variants |
+| reassignment, `+=`, field or index assignment | a new binding, `update(record, field=value)`, a fold |
+| early `return` | a final `if`/`match` expression |
+| truthiness (`if xs:`) | an explicit `bool`, such as `not isEmpty(xs)` |
+| tuples and tuple unpacking | records |
+| slices `xs[1:3]` | `take`, `drop`, `substring` |
+| default, `*args`, `**kwargs` parameters | explicit parameters, records |
+| format specs `f"{x:.2f}"` | plain `{x}` |
+| `if __name__ == "__main__":` | `def main():` |
+
+TypeScript flavor does not yet support classes, exceptions or `async`/`await`. Both flavors' full contracts: [Python](/spec/0041-pythonflavorsyntax/), [TypeScript](/spec/0054-typescriptflavorsyntax/).
+
+## Index
 
 | Need | Go to |
 | --- | --- |
+| A site index for agents | [/llms.txt](/llms.txt) |
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
-| Every Python-flavor rule, rejected construct and diagnostic | [Python flavor for AI agents](/docs/python/for-ai/) |
-| Effects and handlers | [Algebraic effects](/docs/effects/) |
+| Effects and handlers | [Algebraic effects](/docs/effects/), [effects specification](/spec/0017-algebraiceffects/) |
 | Builtin functions and types | [Functions](/docs/functions/), [types](/docs/types/), [keywords](/docs/keywords/), [operators](/docs/operators/) |
 | What works today and its limits | [Feature status](/status/) |
+| Every specification | [Specification index](/spec/) |
+| Calling Python libraries, or Osprey from Python | [Python interop](/docs/python/interop/) |
+| Packages | [Package manager](/docs/package-manager/), [packages.ospreylang.dev](https://packages.ospreylang.dev/) |
 | UI apps | [Osprey Native](https://ospreynative.dev/) |
+| Music and audio | [Perception](https://perceptionsynth.studio/) |
 | Proofs | [Formal verification](/docs/proofs/formal-verification/) |
-| Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples) and the tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
-| A site index for agents | [/llms.txt](/llms.txt) |
+| Crash search, API docs, profiling | [Hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
+| Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples), tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
+| The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) |
 
 ## Report failures
 
@@ -123,3 +171,10 @@ Procedure:
 5. Put the issue URL in your report to the user, then continue with a documented alternative if one exists.
 
 If `gh auth status` fails, say filing was blocked and include `report.md` in your reply.
+
+## Before you finish
+
+- [ ] `osprey <path>` reports no errors and no warnings.
+- [ ] `--run` or `osprey test` gives the expected output and exit status.
+- [ ] `osprey fmt --check <path>` passes.
+- [ ] Every failure you hit has a Bug issue, and its URL is in your report.

@@ -60,10 +60,6 @@
         {
           "text": "Python interop",
           "url": "/docs/python/interop/"
-        },
-        {
-          "text": "Python flavor for AI",
-          "url": "/docs/python/for-ai/"
         }
       ]
     },
@@ -90,10 +86,6 @@
         {
           "text": "Algebraic effects",
           "url": "/docs/effects/"
-        },
-        {
-          "text": "Same model on CPU or GPU",
-          "url": "/docs/cpu-or-gpu/"
         },
         {
           "text": "Reactive signals",
@@ -156,28 +148,9 @@
       "title": "Reference",
       "items": [
         {
-          "text": "API overview",
-          "url": "/docs/stdlib/"
-        },
-        {
-          "text": "Functions",
-          "url": "/docs/functions/"
-        },
-        {
-          "text": "Types",
-          "url": "/docs/types/"
-        },
-        {
-          "text": "Operators",
-          "url": "/docs/operators/"
-        },
-        {
-          "text": "Keywords",
-          "url": "/docs/keywords/"
-        },
-        {
-          "text": "@osprey/json",
-          "url": "/docs/packages/json/"
+          "text": "API reference",
+          "url": "/docs/stdlib/",
+          "also": ["/docs/functions/", "/docs/types/", "/docs/operators/", "/docs/keywords/"]
         },
         {
           "text": "Benchmarks",

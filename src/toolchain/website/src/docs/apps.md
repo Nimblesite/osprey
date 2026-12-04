@@ -5,8 +5,9 @@ description: "What runs on Osprey today: native apps on Mac, Windows, iPhone and
 permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
+{% from "native-capture.njk" import capture %}
 
-Every app below is written in Osprey and runs today. The film shows them: Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.
+Build native apps for Mac, Windows, iPhone, Android and the web with **[Osprey Native](https://ospreynative.dev/)**: one Osprey app, drawn by each platform's own widgets. Every app below is written in Osprey and runs today. The film shows Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.
 
 <figure class="video video-embedded">
   <video controls playsinline preload="none" poster="/assets/videos/osprey-showcase-poster.jpg" width="1920" height="1080" aria-label="Osprey showcase: apps built with Osprey running on web, Android, iPhone, macOS, Windows and the GPU">
@@ -48,10 +49,33 @@ Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit b
 
 ## AI and machine learning
 
-GPT-2 runs from the published weights, written once against a `Tensor` effect. One handler runs it on the CPU, another on the GPU through Metal or OpenCL. It is written in Python flavor on Osprey's ports of `numpy`, `torch` and `transformers`.
+[GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) runs from its published Hugging Face weights, generating text and taking training steps. It is written in Python flavor on Osprey's ports of `numpy`, `torch` and `transformers`.
 
-- [Same model on CPU or GPU](/docs/cpu-or-gpu/)
-- [Python packages](/docs/flavors/#python-packages)
+**The model's maths is written once; a handler decides whether it runs on the CPU or the GPU.** The model asks for operations such as "multiply these matrices" through an [algebraic effect](/docs/effects/) called `Tensor`. One handler answers with lists on the CPU; another answers with GPU buffers on Metal or OpenCL. `Tensor` is a static effect, so the compiler builds a separate copy of the model for each handler and nothing is looked up at run time.
+
+```python
+{{ gpuExample.tensor | safe }}
+```
+
+The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with an `Error` instead of a made-up tensor:
+
+```python
+{{ gpuExample.gpuProduct | safe }}
+```
+
+{{ capture("/assets/images/guides/product-host.png", "Osprey matrix product running through the host GPU surface and returning first element 7", "A 2 × 2 matrix product on the CPU: the first element is 7.", 1440, 920) }}
+
+{{ capture("/assets/images/guides/product-metal.png", "The same Osprey matrix product running on Metal and returning first element 7", "The same source on a Metal GPU: the same answer.", 1440, 920) }}
+
+Run it from a built checkout. The first output line names the backend:
+
+```sh
+make -C src/toolchain/targets/llms gpt2 FLAVOR=python GPU=metal PROMPT="The capital of France is" TOKENS=20
+```
+
+The compiler checks that both handlers answer every operation with matching types and that GPU kernels perform no effects. A [regression test](https://github.com/Nimblesite/osprey/blob/main/src/osprey/tests/effects/staged/tensor_backends.test.osp) runs a small transformer under both handlers. **Limits:** device-kernel faults currently abort instead of reaching an arithmetic handler, kernels are not fused, and GPU maths can differ from the CPU's in the last digit ([GPU specification](/spec/0034-gpucomputation/)). [GPT-2's README](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2) has timings.
+
+A Qwen model and an Ollama-compatible server are [in progress](/docs/flavors/#local-llms). See also [Python packages](/docs/flavors/#python-packages).
 
 ## WebAssembly
 

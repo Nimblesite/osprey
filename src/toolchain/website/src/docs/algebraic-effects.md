@@ -304,7 +304,7 @@ print(shown)
 
 A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
-`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/cpu-or-gpu/).
+`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
 
 ```osprey
 effect DraftConfig { autosaveSeconds: fn() -> int }

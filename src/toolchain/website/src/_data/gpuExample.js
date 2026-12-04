@@ -9,11 +9,9 @@ const required = (source, pattern) => {
 };
 module.exports = () => {
   const tensor = read("backends.py");
-  const native = read("../model/backends.osp");
-  const nativeGpu = read("../model/gpu.osp");
+  const gpu = read("gpu.py");
   return {
-    nativeTensor: required(native, /^    export static effect Tensor<B> \{[\s\S]*?^    \}/m).replace(/^    /gm, ""),
-    nativeGpuProduct: nativeGpu.split("\n").filter(line => /matMul a b|load path name/.test(line)).map(line => line.trim()).join("\n"),
+    gpuProduct: required(gpu, /^    def mat_mul\(a, b, rows, inner, cols\):\n.*$/m).replace(/^    /gm, ""),
     tensor: `@static_effect\nclass Tensor[B]:\n${tensor.split("\n").filter(line => /^    def (build|get|mat_mul|load|device)\(/.test(line)).join("\n")}`,
   };
 };

@@ -263,7 +263,7 @@ declined: Alice has only 100
 - `update(record, field=value)` returns a changed copy; records never change in place.
 - Failure is a `Result` you `match` on. There are no exceptions.
 - `@effect` declares operations, `perform(...)` asks for one, and `@handler(E)` answers it. `with console:` installs the handler. The compiler rejects a program that performs an operation no handler answers.
-- Integer `+`, `-` and `*` can overflow, so they perform the built-in `Arith` effect. You choose the policy with a handler; [arithmetic needs a policy](/docs/python/for-ai/#arithmetic-needs-a-policy) lists the options.
+- Integer `+`, `-` and `*` can overflow, so they perform the built-in `Arith` effect. You choose the policy with a handler; the [arithmetic policy](/docs/for-ai/#arithmetic-policy) lists the options.
 
 ### What Python flavor rejects
 
@@ -290,11 +290,7 @@ For a library that has no port, call CPython through [Python interop](/docs/pyth
 
 ### Local LLMs
 
-Osprey's language-model work is written in Python flavor. [GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) loads published Hugging Face weights and runs on the CPU, Metal or OpenCL. The handler picks the device: see [same model on CPU or GPU](/docs/cpu-or-gpu/). A Qwen3.8-27B model and an Ollama-compatible server built on the [`@osprey/transformers`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/transformers) port are in progress; the [local coding model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/local-coding-model-and-agent.md) tracks them.
-
-```bash
-make -C src/toolchain/targets/llms gpt2 FLAVOR=python GPU=metal PROMPT="The capital of France is" TOKENS=20
-```
+Osprey's language-model work is written in Python flavor: [GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) runs from published Hugging Face weights, and a handler picks CPU or GPU ([AI and machine learning](/docs/apps/#ai-and-machine-learning)). A Qwen3.8-27B model and an Ollama-compatible server on [`@osprey/transformers`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/transformers) are in progress; the [local coding model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/local-coding-model-and-agent.md) tracks them.
 
 ## TypeScript flavor
 
@@ -321,4 +317,4 @@ A converter is planned: it will print a file in another flavor and refuse to wri
 
 - [Language flavors](/spec/0023-languageflavors/): how every flavor lowers into the shared syntax tree.
 - [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/) and [TypeScript](/spec/0054-typescriptflavorsyntax/) syntax.
-- [Python flavor for AI agents](/docs/python/for-ai/): the full Python-flavor rule set.
+- [Osprey for AI agents](/docs/for-ai/): directives, commands and rejected constructs for coding agents.

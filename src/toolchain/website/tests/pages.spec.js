@@ -344,10 +344,11 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }
   });
 }
 
-test("backend guide handles product failures without the removed abort helpers", async ({ page }) => {
-  await page.goto("/docs/cpu-or-gpu/");
-  const code = (await page.locator('pre code').allTextContents()).join("\n");
-  expect(code).toContain("Result<B, string>");
+test("AI section handles product failures without the removed abort helpers", async ({ page }) => {
+  expect((await page.request.get("/docs/cpu-or-gpu/")).status()).toBe(404);
+  await page.goto("/docs/apps/");
+  const code = (await page.locator('#ai-and-machine-learning ~ div pre code, #ai-and-machine-learning ~ pre code').allTextContents()).join("\n");
+  expect(code).toContain("    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:");
   expect(code).toContain("answered(gpuMatMul(a, b, rows, inner, cols))");
   expect(code).not.toContain("orAbort");
   await expect(page.locator("article")).toContainText("device-kernel faults");
@@ -368,7 +369,8 @@ test("long authored guides retain a useful image or inline video per 500 prose w
     const words = markdown.parse(prose, {}).filter(token => token.type === "inline")
       .flatMap(token => token.children || []).filter(token => ["text", "code_inline"].includes(token.type))
       .reduce((count, token) => count + (token.content.match(/\b[\w]+(?:['’-][\w]+)*\b/g) || []).length, 0);
-    if (words < 500) continue;
+    // Pages for AI agents carry no images or videos; the For AI test asserts that.
+    if (words < 500 || /^audience:\s*ai$/m.test(source)) continue;
     const route = source.match(/^permalink:\s*["']?([^\s"']+)/m)?.[1]
       || `/${file.replace(/^src\/toolchain\/website\/src\//, "").replace(/(?:index)?\.md$/, "")}${file.endsWith("index.md") ? "" : "/"}`;
     await page.goto(route);
@@ -448,7 +450,7 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   const prose = page.locator(".prose");
   const headings = await prose.locator("h2").allTextContents();
   expect(headings.slice(0, 2)).toEqual(["Directives", "The platform"]);
-  for (const heading of ["Install", "Commands", "Projects", "Where to look", "Report failures"]) expect(headings).toContain(heading);
+  for (const heading of ["Install", "Commands", "Projects", "Arithmetic policy", "Python flavor: rejected constructs", "Index", "Report failures"]) expect(headings).toContain(heading);
   expect(await prose.locator("h2#directives + ol > li").count()).toBeGreaterThanOrEqual(10);
   for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception"]) {
     await expect(prose.locator(`a[href="https://github.com/Nimblesite/${repo}"]`), repo).toHaveCount(1);
@@ -464,7 +466,10 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
     const sub = command.split(" ")[1];
     if (!sub.includes(".") && !sub.startsWith("-") && !sub.startsWith("<")) expect(known, `${command}: ${sub}`).toContain(`osprey ${sub}`);
   }
-  for (const href of ["/docs/flavors/", "/docs/python/for-ai/", "/docs/effects/", "/docs/functions/", "/status/", "/llms.txt"]) {
+  await expect(page.locator("article img, article video, article iframe")).toHaveCount(0);
+  for (const href of ["https://ospreynative.dev/", "https://packages.ospreylang.dev/", "https://perceptionsynth.studio/"]) await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
+  expect((await page.request.get("/docs/python/for-ai/")).status()).toBe(404);
+  for (const href of ["/docs/flavors/", "/docs/python/interop/", "/docs/effects/", "/docs/functions/", "/spec/", "/status/", "/llms.txt"]) {
     await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
     expect((await page.request.get(href)).status(), href).toBe(200);
   }

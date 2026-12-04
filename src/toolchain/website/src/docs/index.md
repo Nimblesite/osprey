@@ -24,13 +24,12 @@ One language, four syntaxes: **Default** (braces), **ML** (indentation), **Pytho
 - **[Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native)**: one app, drawn with SwiftUI, WinUI and Android's own widgets, or on a GPU canvas.
 - **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app. Public soon.
 - **[Perception](/docs/apps/#music-perception)**: a music studio where every sound is a patch you can open.
-- **[Web servers](/docs/apps/#web-servers)**, **[AI on the GPU](/docs/cpu-or-gpu/)** and **[WebAssembly](/docs/apps/#webassembly)**.
+- **[Web servers](/docs/apps/#web-servers)**, **[AI on the CPU or GPU](/docs/apps/#ai-and-machine-learning)** and **[WebAssembly](/docs/apps/#webassembly)**.
 - **[Packages](/docs/package-manager/)**: add dependencies, lock them, build offline.
 
 ## Core ideas
 
 - **[Algebraic effects](/docs/effects/)**: declare what code needs, and let the caller decide how it happens. Swap the handler in a test.
-- **[Same model on CPU or GPU](/docs/cpu-or-gpu/)**: GPT-2 moves to the GPU by changing one handler.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
 ## Test, profile, ship
