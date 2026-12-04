@@ -7,7 +7,7 @@
 //! [FLAVOR-DART-LIST-FOR-IN]) collects the literal's maps in source order and
 //! `mapMerge` folds them left to right: a later entry for a key replaces an
 //! earlier one, as Dart's does.
-use super::ast::DartExpr;
+use super::ast::{DartExpr, DartType};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
 use super::parser::Parser;
@@ -57,14 +57,40 @@ impl Parser {
     /// A map element's leaf: `key: value`, or the bare expression when no `:`
     /// follows (a set element).
     pub(super) fn parse_map_leaf(&mut self) -> DartExpr {
+        let pos = self.pos();
+        let null_key = self.eat(&TokenKind::Question);
         let key = self.parse_expr();
         if !self.eat(&TokenKind::Colon) {
             return key;
         }
+        let null_value = self.eat(&TokenKind::Question);
+        let value = self.parse_expr();
+        if null_key || null_value {
+            return DartExpr::Unlowered {
+                construct: "null-aware map entries",
+                pos,
+            };
+        }
         DartExpr::MapEntry {
             key: Box::new(key),
-            value: Box::new(self.parse_expr()),
+            value: Box::new(value),
         }
+    }
+}
+
+/// The expressions a list, record or map literal (or a map element or entry)
+/// holds, for walkers that visit every subexpression; none for anything else.
+pub(super) fn literal_children(expr: &DartExpr) -> Vec<&DartExpr> {
+    match expr {
+        DartExpr::Map(entries) => entries
+            .iter()
+            .flat_map(|(key, value)| [key, value])
+            .collect(),
+        DartExpr::MapEntry { key, value } => vec![key, value],
+        DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
+            items.iter().collect()
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -167,6 +193,52 @@ impl Lowerer<'_> {
             }),
         };
         positional_call("foldList", vec![maps, Expr::Map(Vec::new()), merge])
+    }
+
+    /// A map literal's type, and a `Map` index read's `V?`.
+    pub(super) fn map_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
+        match expression {
+            DartExpr::Map(entries) => {
+                let args = entries
+                    .first()
+                    .and_then(|(k, v)| {
+                        Some(vec![
+                            self.expression_type_hint(k)?,
+                            self.expression_type_hint(v)?,
+                        ])
+                    })
+                    .unwrap_or_default();
+                Some(DartType::Named {
+                    name: "Map".to_owned(),
+                    args,
+                    pos: Position { line: 1, column: 1 },
+                })
+            }
+            DartExpr::MapElements(_, pos) => Some(DartType::Named {
+                name: "Map".to_owned(),
+                args: Vec::new(),
+                pos: *pos,
+            }),
+            DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
+                DartType::Named { name, args, .. } if name == "Map" => {
+                    Some(DartType::Nullable(Box::new(args.get(1)?.clone())))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// A map literal of plain `key: value` entries.
+    pub(super) fn lower_map(&mut self, entries: &[(DartExpr, DartExpr)]) -> Expr {
+        let lowered = entries
+            .iter()
+            .map(|(key, value)| MapEntry {
+                key: self.lower_expr(key),
+                value: self.lower_expr(value),
+            })
+            .collect();
+        Expr::Map(lowered)
     }
 
     /// One `key: value` entry as the one-entry map it contributes.

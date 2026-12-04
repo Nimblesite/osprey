@@ -2,9 +2,7 @@
 use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase};
 use super::lower::{enum_variant_name, Lowerer};
 use super::nullable;
-use osprey_ast::{
-    Expr, FieldAssignment, MapEntry, MatchArm, NamedArgument, Pattern, Position, Stmt,
-};
+use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
 
 impl Lowerer<'_> {
     pub(super) fn lower_block(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
@@ -360,16 +358,7 @@ impl Lowerer<'_> {
             }
             DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
-            DartExpr::Map(entries) => {
-                let lowered = entries
-                    .iter()
-                    .map(|(k, v)| MapEntry {
-                        key: self.lower_expr(k),
-                        value: self.lower_expr(v),
-                    })
-                    .collect();
-                Expr::Map(lowered)
-            }
+            DartExpr::Map(entries) => self.lower_map(entries),
             DartExpr::Unary { op, operand } if op == "~" => Expr::Call {
                 function: Box::new(Expr::Identifier("bitNot".to_owned())),
                 arguments: vec![self.lower_expr(operand)],
@@ -577,9 +566,7 @@ impl Lowerer<'_> {
         }
         let rhs = self.lower_expr(value);
         let bound = match op {
-            Some("??") => {
-                crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs)
-            }
+            Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
             Some(bin_op) => Expr::Binary {
                 op: bin_op.to_owned(),
                 left: Box::new(Expr::Identifier(name.to_owned())),

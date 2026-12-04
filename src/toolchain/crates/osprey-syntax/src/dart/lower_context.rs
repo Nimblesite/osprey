@@ -77,12 +77,9 @@ impl Lowerer<'_> {
         }
         match expression {
             DartExpr::Cast { ty, .. } => Some(ty.clone()),
-            DartExpr::Index { target, .. } => match self.expression_type_hint(target)? {
-                DartType::Named { name, args, .. } if name == "Map" => {
-                    Some(DartType::Nullable(Box::new(args.get(1)?.clone())))
-                }
-                _ => None,
-            },
+            DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
+                self.map_type_hint(expression)
+            }
             DartExpr::NullCheck(value, _) => match self.expression_type_hint(value)? {
                 DartType::Nullable(inner) => Some(*inner),
                 existing => Some(existing),
@@ -135,27 +132,6 @@ impl Lowerer<'_> {
                         args: vec![elem],
                         pos: *pos,
                     }),
-            }),
-            DartExpr::Map(entries) => {
-                let args = entries
-                    .first()
-                    .and_then(|(k, v)| {
-                        Some(vec![
-                            self.expression_type_hint(k)?,
-                            self.expression_type_hint(v)?,
-                        ])
-                    })
-                    .unwrap_or_default();
-                Some(DartType::Named {
-                    name: "Map".to_owned(),
-                    args,
-                    pos: osprey_ast::Position { line: 1, column: 1 },
-                })
-            }
-            DartExpr::MapElements(_, pos) => Some(DartType::Named {
-                name: "Map".to_owned(),
-                args: Vec::new(),
-                pos: *pos,
             }),
             DartExpr::Int(_) => Some(DartType::Named {
                 name: "int".to_owned(),

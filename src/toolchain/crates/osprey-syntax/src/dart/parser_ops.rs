@@ -172,6 +172,7 @@ impl Parser {
                     pos,
                 }
             }
+            TokenKind::Question if self.map_elements => self.parse_map_leaf(),
             TokenKind::Question => {
                 self.bump();
                 let _ = self.parse_expr();

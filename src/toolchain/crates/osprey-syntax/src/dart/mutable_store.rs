@@ -6,6 +6,7 @@
 //! UFCS field getters/setters/list mutators (`__get_f`, `__set_f`, `__add_f`,
 //! `__clear_f`), and an entry handler `C_Store_run` installed around `main()`.
 use super::ast::{DartArg, DartClass, DartDecl, DartExpr, DartField, DartFile, DartStmt, DartType};
+use super::collection_maps::literal_children;
 use super::hierarchy::ProjectIndex;
 use super::library::DartLibrary;
 use super::lower::Lowerer;
@@ -314,22 +315,11 @@ fn scan_expr(
                 assign_fields,
             );
         }
-        DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
-            for item in items {
-                scan_expr(item, owner, mutable_classes, list_fields, assign_fields);
+        _ => {
+            for child in literal_children(expr) {
+                scan_expr(child, owner, mutable_classes, list_fields, assign_fields);
             }
         }
-        DartExpr::MapEntry { key, value } => {
-            scan_expr(key, owner, mutable_classes, list_fields, assign_fields);
-            scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
-        }
-        DartExpr::Map(entries) => {
-            for (key, value) in entries {
-                scan_expr(key, owner, mutable_classes, list_fields, assign_fields);
-                scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
-            }
-        }
-        _ => {}
     }
 }
 
