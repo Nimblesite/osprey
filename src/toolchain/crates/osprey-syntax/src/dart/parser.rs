@@ -249,7 +249,7 @@ impl Parser {
             }
             _ if self.class_ahead() => vec![DartDecl::Class(self.parse_class())],
             _ if self.at_word("mixin") => vec![self.parse_mixin()],
-            _ if self.at_word("extension") => vec![self.parse_extension()],
+            _ if self.at_word("extension") => self.parse_extension(),
             _ if self.at_word("part") => vec![self.parse_part()],
             TokenKind::Const | TokenKind::Final | TokenKind::Var => self
                 .parse_var_decls()

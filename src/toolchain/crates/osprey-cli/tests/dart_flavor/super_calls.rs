@@ -249,6 +249,15 @@ class Label {
   int size() => text.length;
   int area() => size() * 2;
 }
+
+extension Framed on Label {
+  String framed(String edge) => '$edge${this.text}$edge ${this.size()}';
+  int get doubled => this.size() * 2;
+}
+
+extension Firsts<T> on List<T> {
+  T firstOr(T fallback) => this.isEmpty ? fallback : this.first;
+}
 ",
     ),
     (
@@ -267,6 +276,8 @@ void main() {
   print(l.describe());
   print('${s == Square(3)} ${s == Square(4)} ${r == Rect(2, 5)} ${r != Rect(5, 2)}');
   print('${s.hashCode} ${r.hashCode}');
+  final none = <int>[];
+  print('${l.framed('*')} ${l.doubled} ${<int>[7, 8].firstOr(0)} ${none.firstOr(-1)}');
 }
 ",
     ),
@@ -275,12 +286,14 @@ void main() {
 /// [FLAVOR-DART-METHODS] Instance methods of plain classes belong to their
 /// class: two classes in one library, and a third in another, each declare
 /// `area`, `describe`, `operator ==` and `hashCode`, and every call reaches
-/// its receiver's own method, from outside and from inside the class.
+/// its receiver's own method, from outside and from inside the class. An
+/// extension in one library, on a class or a generic `List`, is called from
+/// another ([FLAVOR-DART-EXTENSIONS]).
 #[test]
 fn dart_same_named_methods_of_plain_classes_dispatch_by_receiver(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let expected =
-        "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n";
+        "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n*hey* 3 6 7 -1\n";
     for (memory, run) in run_project("osprey_dart_plain", PLAIN_FILES)? {
         assert_run(&run, expected, memory, memory);
     }

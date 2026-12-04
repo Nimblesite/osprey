@@ -73,6 +73,8 @@ pub(super) struct ProjectIndex {
     /// Class names two libraries each declare: `classes` holds only one of
     /// them, so neither is resolved through it.
     pub(super) shared_class_names: BTreeSet<String>,
+    /// Every extension member in the project ([FLAVOR-DART-EXTENSIONS]).
+    pub(super) extensions: Vec<super::extensions::ExtensionMember>,
 }
 
 impl ProjectIndex {
@@ -98,6 +100,7 @@ impl ProjectIndex {
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
         index.collect_getters_and_statics();
+        index.collect_extensions(files);
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();

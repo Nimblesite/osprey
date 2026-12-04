@@ -47,6 +47,9 @@ pub(super) enum DartDecl {
     Class(DartClass),
     Function(DartFn),
     Var(DartVar),
+    /// The members an extension's functions implement, for call resolution
+    /// ([FLAVOR-DART-EXTENSIONS]); the functions are their own declarations.
+    Extension(Vec<super::extensions::ExtensionMember>),
     /// A declaration the parser accepts but lowering does not support yet;
     /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
     Unlowered {

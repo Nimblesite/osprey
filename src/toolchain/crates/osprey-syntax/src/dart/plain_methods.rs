@@ -86,14 +86,20 @@ impl Lowerer<'_> {
                 }
             }
         }
-        let project = self.project;
-        let scoped = match self.expression_type_hint(target).map(non_nullable) {
-            Some(DartType::Named { name, .. }) => {
-                project.and_then(|project| project.scoped_member(&name, member))
-            }
-            _ => project.and_then(|project| project.sole_scoped_member(member)),
+        let Some(project) = self.project else {
+            return member.to_owned();
         };
-        scoped.unwrap_or_else(|| member.to_owned())
+        let owner = match self.expression_type_hint(target).map(non_nullable) {
+            Some(DartType::Named { name, .. }) => Some(name),
+            _ => None,
+        };
+        let scoped = match owner.as_deref() {
+            Some(owner) => project.scoped_member(owner, member),
+            None => project.sole_scoped_member(member),
+        };
+        scoped
+            .or_else(|| project.extension_member(owner.as_deref(), member))
+            .unwrap_or_else(|| member.to_owned())
     }
 
     /// Lower a plain class's members with its own instance methods dispatched

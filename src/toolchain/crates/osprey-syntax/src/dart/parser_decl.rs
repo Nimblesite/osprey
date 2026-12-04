@@ -60,7 +60,7 @@ impl Parser {
     }
 
     /// `keyword T, U` clause of types, or empty.
-    fn parse_type_clause(&mut self, keyword: &TokenKind) -> Vec<DartType> {
+    pub(super) fn parse_type_clause(&mut self, keyword: &TokenKind) -> Vec<DartType> {
         if !self.eat(keyword) {
             return Vec::new();
         }
@@ -110,24 +110,9 @@ impl Parser {
         })
     }
 
-    /// `extension Name on Type { … }` or `extension type Name(Value value) { … }`:
-    /// members that apply to another type, which lowering does not support yet.
-    pub(super) fn parse_extension(&mut self) -> DartDecl {
-        let pos = self.pos();
-        self.bump();
-        let construct = if self.at_word("type") && self.peek_at(1) != Some(&TokenKind::Lt) {
-            self.parse_extension_type();
-            "extension type declarations"
-        } else {
-            self.parse_extension_body();
-            "extension declarations"
-        };
-        DartDecl::Unlowered { construct, pos }
-    }
-
     /// `type const Name<T>.named(Value representation) on Type implements … {}`
     /// after `extension`.
-    fn parse_extension_type(&mut self) {
+    pub(super) fn parse_extension_type(&mut self) {
         self.bump();
         let _is_const = self.eat(&TokenKind::Const);
         let name = self.expect_ident("extension type name");
@@ -145,25 +130,6 @@ impl Parser {
         if self.at_word("on") {
             self.bump();
             let _ = self.parse_type();
-        }
-        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
-        self.expect(&TokenKind::LBrace, "`{`");
-        let _ = self.parse_members(&name);
-    }
-
-    /// `[Name<TypeParams>] on Type implements … { … }` after `extension`.
-    fn parse_extension_body(&mut self) {
-        let name = if self.at_identifier() && !self.at_word("on") {
-            self.expect_ident("extension name")
-        } else {
-            String::new()
-        };
-        let _ = self.parse_type_params();
-        if self.at_word("on") {
-            self.bump();
-            let _ = self.parse_type();
-        } else {
-            self.error_here("expected `on`");
         }
         let _interfaces = self.parse_type_clause(&TokenKind::Implements);
         self.expect(&TokenKind::LBrace, "`{`");
