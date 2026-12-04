@@ -3,7 +3,7 @@
 //! The 35-line source below checks in about 20 s; with the field replaced by a
 //! tag it checks in under one. Found by src/osprey/workbench's formula reader.
 
-mod support;
+use super::support;
 
 use std::time::{Duration, Instant};
 

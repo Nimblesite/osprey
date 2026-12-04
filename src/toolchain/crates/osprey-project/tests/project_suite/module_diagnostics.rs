@@ -11,7 +11,7 @@
 //! diagnostic that regresses on one flavor cannot hide behind the other
 //! ([FLAVOR-IR-EQUIV], [MODULES-FLAVOR-PROJECTION]).
 
-mod support;
+use super::support;
 
 use osprey_ast::Stmt;
 use osprey_project::{assemble, SourceFile};

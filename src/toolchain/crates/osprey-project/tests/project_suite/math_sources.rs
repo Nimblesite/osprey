@@ -12,8 +12,8 @@ use osprey_project::{discover, load_and_assemble, AssembledProject, ProjectError
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const KERNELS: &str = include_str!("../../osprey-math/tests/fixtures/Kernels.lean");
-const GENERATED: &str = include_str!("../../osprey-math/tests/fixtures/Kernels.ospml");
+const KERNELS: &str = include_str!("../../../osprey-math/tests/fixtures/Kernels.lean");
+const GENERATED: &str = include_str!("../../../osprey-math/tests/fixtures/Kernels.ospml");
 const MAIN: &str = "namespace synth\n\nmain () =\n    print \"${Kernels::wrap 2.75} ${Kernels::blep (0.01, 0.02)} ${Kernels::sine 0.25} ${Kernels::inside (0.1, 0.5, true)} ${Kernels::pick 3.0}\"\n";
 
 struct Project(PathBuf);

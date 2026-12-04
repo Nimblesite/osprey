@@ -1,7 +1,7 @@
 //! Project resolver coverage for [MODULES-MODEL], [MODULES-DIAG], imports,
 //! signatures, ABI names, and [MODULES-ENTRYPOINT].
 
-mod support;
+use super::support;
 
 use osprey_ast::{
     Expr, ImportMember, ImportSelection, ModuleItem, ModuleKind, NamespaceName, Parameter,

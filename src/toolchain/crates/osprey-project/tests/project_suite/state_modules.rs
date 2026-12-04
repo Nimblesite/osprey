@@ -1,7 +1,7 @@
 //! State-module ownership and initializer regression coverage for
 //! [MODULES-STATE], [MODULES-EFFECTS], and the specific state-module contracts.
 
-mod support;
+use super::support;
 
 use osprey_ast::{Expr, ImportSelection, ModuleKind, Stmt, SymbolPath, Visibility};
 use osprey_project::{assemble, ProjectConfig};

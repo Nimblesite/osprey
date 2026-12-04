@@ -1,8 +1,3 @@
-#![expect(
-    dead_code,
-    reason = "this support module is compiled independently by focused integration-test crates"
-)]
-
 use osprey_ast::{
     EffectOperation, Expr, HandlerArm, ModuleItem, ModuleKind, Program, Stmt, SymbolPath,
     Visibility,

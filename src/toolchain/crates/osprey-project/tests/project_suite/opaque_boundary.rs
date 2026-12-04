@@ -1,6 +1,6 @@
 //! Opaque signatures must hide their representation in the flattened public API.
 
-mod support;
+use super::support;
 
 use osprey_ast::{Stmt, TypeExpr};
 use osprey_project::assemble;

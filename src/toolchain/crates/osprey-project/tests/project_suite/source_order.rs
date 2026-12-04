@@ -3,7 +3,7 @@
 //! such as `../lib` resolves its `..`; the sources then sorted by their resolved folders, unlike
 //! every other OS, and the program was assembled in another order. Implements [PROJECT-SOURCES].
 
-#[path = "../../testkit.rs"]
+#[path = "../../../testkit.rs"]
 mod testkit;
 
 use osprey_project::discover;

@@ -1,5 +1,5 @@
 //! Compiler-resolved source ownership, consumed by package usage analysis.
-mod support;
+use super::support;
 
 use osprey_project::assemble;
 use osprey_syntax::Flavor;

@@ -2,7 +2,7 @@
 //! through its qualified name [MODULES-RESOLUTION]. One field resolves; two
 //! fields must too (found by src/osprey/workbench, which works around it).
 
-mod support;
+use super::support;
 
 use osprey_syntax::Flavor;
 use support::{assembles_cleanly, config, parsed};

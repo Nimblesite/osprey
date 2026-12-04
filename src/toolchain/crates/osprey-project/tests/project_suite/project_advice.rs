@@ -1,5 +1,5 @@
 //! Spec-driven project advice; warnings must never alter program acceptance.
-mod support;
+use super::support;
 
 use osprey_project::{assemble, AssembledProject, ProjectConfig, SourceFile};
 use osprey_syntax::Flavor;

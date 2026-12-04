@@ -1,5 +1,5 @@
 //! A library project has nothing to run, so it needs no entry source.
-mod support;
+use super::support;
 
 use osprey_project::assemble;
 use osprey_syntax::Flavor;

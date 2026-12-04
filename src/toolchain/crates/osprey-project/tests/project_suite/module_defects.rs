@@ -2,7 +2,7 @@
 //! namespace scope, entrypoint selection and exported constructors remain mandatory
 //! contracts. See `src/osprey/tests/modules/README.md` for current coverage.
 
-mod support;
+use super::support;
 
 use osprey_ast::Stmt;
 use osprey_project::{assemble, AssembledProject, SourceFile};

@@ -1,6 +1,6 @@
 //! Explicit generic effect mentions resolve heads and argument types separately.
 
-mod support;
+use super::support;
 
 use osprey_ast::{walk_program, AstVisitor, Expr, Stmt};
 use osprey_project::{assemble, SourceFile};

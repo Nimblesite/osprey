@@ -2,7 +2,7 @@
 //! handler-owned cells at file scope, as a single-file program can, so an
 //! application library keeps state between host calls. Every other source keeps
 //! [MODULES-STATE-TOPLEVEL].
-mod support;
+use super::support;
 
 use osprey_ast::Stmt;
 use osprey_project::assemble;

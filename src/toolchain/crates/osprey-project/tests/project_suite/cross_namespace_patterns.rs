@@ -3,7 +3,7 @@
 //! and an exported module union is matched by its bare variants wherever the
 //! module's members are imported.
 
-mod support;
+use super::support;
 
 use osprey_project::ProjectConfig;
 use osprey_syntax::Flavor;
