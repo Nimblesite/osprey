@@ -29,7 +29,7 @@ class on_gpu:
     an example prints do not depend on it.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Device, Errors, Storage
 
     def work():

@@ -97,7 +97,7 @@ def sgd(params, grads, state, lr, momentum, dampening, nesterov, weight_decay):
     adds `momentum * buf` on top, and `p -= lr * d`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -141,7 +141,7 @@ def adam(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
     bias correction, and `p -= (lr / bc1) * (m / denom)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -196,7 +196,7 @@ def adamw(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
     before the Adam update, which uses the raw gradient.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -225,7 +225,7 @@ def rmsprop(params, grads, state, lr, alpha, eps, weight_decay, momentum, center
     * g^2`, optional centered variance, optional momentum, L2 weight decay.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -272,7 +272,7 @@ def adagrad(params, grads, state, lr, lr_decay, weight_decay, eps):
     `p -= (lr / (1 + (step - 1) * lr_decay)) * (g / (sqrt(sum) + eps))`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -314,7 +314,7 @@ def clip_grad_norm_(grads, max_norm, norm_type):
     +inf (torch's Lp and infinity cases).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -368,7 +368,7 @@ def clip_grad_value_(grads, clip_value):
     `[-clip_value, clip_value]`, returning the new gradients.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():

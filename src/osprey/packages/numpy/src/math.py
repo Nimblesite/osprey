@@ -26,7 +26,7 @@ def exp_of(x):
     """The flavor's `exp`, renamed so `Array.exp` keeps numpy's name.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -46,7 +46,7 @@ def sqrt_of(x):
     """The flavor's `sqrt`, renamed so `Array.sqrt` keeps numpy's name.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -66,7 +66,7 @@ def tanh_of(x):
     """The flavor's `tanh`, renamed so `Array.tanh` keeps numpy's name.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -86,7 +86,7 @@ def ln_of(x):
     """The flavor's `ln` (natural log), which numpy calls `log`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -106,7 +106,7 @@ def pow10(n):
     """10 raised to a non-negative integer power, by repeated multiplication.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -128,7 +128,7 @@ def trunc_int(x):
     decimal point and `e` exponent.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -160,7 +160,7 @@ def ceil_int(x):
     """Smallest integer >= x, via truncation (no ceil builtin yet).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -181,7 +181,7 @@ def floor_int(x):
     """Largest integer <= x, via truncation (no floor builtin yet).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -202,7 +202,7 @@ def variance(total, count, ddof):
     """NumPy clamps nonpositive variance degrees of freedom to zero.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():

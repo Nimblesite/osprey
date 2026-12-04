@@ -91,7 +91,7 @@ def matmul(a, b):
     """np.matmul: 1-D promotion, 2-D product, batched broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():
@@ -145,7 +145,7 @@ def dot(a, b):
     axis.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():
@@ -175,7 +175,7 @@ def outer(a, b):
     """np.outer: the outer product of two flattened operands.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():
@@ -196,7 +196,7 @@ def inner(a, b):
     """np.inner contracts the last axes and combines the remaining dimensions.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():
@@ -233,7 +233,7 @@ def vdot(a, b):
     float64).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():
@@ -257,7 +257,7 @@ def trace(a):
     array for 2-D input, numpy's scalar).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host, Linalg
 
     def work():

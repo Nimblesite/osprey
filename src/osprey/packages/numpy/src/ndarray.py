@@ -44,7 +44,7 @@ def scalar(value):
     operand: `add(a, scalar(2.0))`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -65,7 +65,7 @@ def empty():
     `unwrap_or` over a list of arrays needs; never actually read.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -86,7 +86,7 @@ def array(values, shape):
     """An array from a flat list and an explicit shape, sized to match.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -106,7 +106,7 @@ def array1(values):
     """A rank-1 array from a flat list.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -138,7 +138,7 @@ def array2(rows):
     """A rank-2 array from a list of equal-length rows.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -161,7 +161,7 @@ def array3(blocks):
     """A rank-3 array from a list of equal-shaped rank-2 blocks.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -194,7 +194,7 @@ def full(shape, value):
     """An array of `shape` with every element `value`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -213,7 +213,7 @@ def zeros(shape):
     """An array of `shape` filled with 0.0.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -232,7 +232,7 @@ def ones(shape):
     """An array of `shape` filled with 1.0.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -251,7 +251,7 @@ def full_like(a, value):
     """An array shaped like `a` with every element `value`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -271,7 +271,7 @@ def zeros_like(a):
     """An array shaped like `a` filled with 0.0.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -291,7 +291,7 @@ def ones_like(a):
     """An array shaped like `a` filled with 1.0.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -317,7 +317,7 @@ def arange(start, stop, step):
     matching numpy's element count and values.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -338,7 +338,7 @@ def linspace(start, stop, num):
     """np.linspace: `num` evenly spaced values including `stop`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -363,7 +363,7 @@ def eye(n):
     """The `n` by `n` identity matrix.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -382,7 +382,7 @@ def eye_m(n, m):
     """The `n` by `m` matrix with ones on the main diagonal.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -402,7 +402,7 @@ def identity(n):
     """The `n` by `n` identity matrix (numpy's `identity`).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -422,7 +422,7 @@ def diag(a):
     diagonal is extracted.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -450,7 +450,7 @@ def tri(n):
     main diagonal.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -470,7 +470,7 @@ def tri_k(n, m, k):
     `column <= row + k`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -493,7 +493,7 @@ def tolist(a):
     """The elements as a flat host list of floats.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -513,7 +513,7 @@ def flatten(a):
     """The elements as a flat host list of floats (numpy's `flatten`).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -533,7 +533,7 @@ def size(a):
     """The element count.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -553,7 +553,7 @@ def ndim(a):
     """The number of dimensions.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -575,7 +575,7 @@ def reshape(a, shape):
     """numpy's `reshape`, with one `-1` dimension allowed.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -596,7 +596,7 @@ def ravel(a):
     """A rank-1 view of `a`'s elements in row-major order.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -627,7 +627,7 @@ def transpose(a, axes):
     """numpy's `transpose`: a permutation of the axes.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -647,7 +647,7 @@ def transpose_all(a):
     """numpy's `a.T`: every axis reversed.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -673,7 +673,7 @@ def swapaxes(a, axis1, axis2):
     """numpy's `swapaxes`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -695,7 +695,7 @@ def moveaxis(a, source, dest):
     """numpy's `moveaxis`: move `source` axes to `dest` positions.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -715,7 +715,7 @@ def expand_dims(a, axis):
     """numpy's `expand_dims`: a size-1 dimension inserted at `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -736,7 +736,7 @@ def squeeze(a):
     """numpy's `squeeze` with no axis: every size-1 dimension removed.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -756,7 +756,7 @@ def squeeze_axis(a, axis):
     """numpy's `squeeze` of one axis, which must have size 1.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -778,7 +778,7 @@ def broadcast_shapes(shapes):
     """np.broadcast_shapes over a list of shapes.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -797,7 +797,7 @@ def broadcast_to(a, shape):
     """np.broadcast_to: `a` read through broadcast strides over `shape`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -850,7 +850,7 @@ def concatenate(arrays, axis):
     """np.concatenate: join arrays along `axis`, which must match elsewhere.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -907,7 +907,7 @@ def stack(arrays, axis):
     """np.stack: join equal-shaped arrays along a new axis of their count.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -943,7 +943,7 @@ def take(a, indices, axis):
     """np.take: gather `indices` along `axis` (negative indices wrap).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1012,7 +1012,7 @@ def flip(a, axis):
     """np.flip along one axis.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1032,7 +1032,7 @@ def flip_all(a):
     """np.flip with no axis: every dimension reversed.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1058,7 +1058,7 @@ def roll(a, shift, axis):
     """np.roll along one axis.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1078,7 +1078,7 @@ def repeat(a, repeats, axis):
     """np.repeat with a scalar count along one axis.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1107,7 +1107,7 @@ def tile(a, reps):
     """np.tile: repeat `a` `reps[d]` times along each dimension.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1224,7 +1224,7 @@ def add(a, b):
     """np.add, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1244,7 +1244,7 @@ def subtract(a, b):
     """np.subtract, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1264,7 +1264,7 @@ def multiply(a, b):
     """np.multiply, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1284,7 +1284,7 @@ def divide(a, b):
     """np.divide, broadcast. A zero divisor performs Arith.divideByZero.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1304,7 +1304,7 @@ def maximum(a, b):
     """np.maximum, broadcast: NaN wins, else the larger.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1324,7 +1324,7 @@ def minimum(a, b):
     """np.minimum, broadcast: NaN wins, else the smaller.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1345,7 +1345,7 @@ def where(cond, a, b):
     broadcast together.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1368,7 +1368,7 @@ def equal(a, b):
     """np.equal as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1388,7 +1388,7 @@ def not_equal(a, b):
     """np.not_equal as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1408,7 +1408,7 @@ def less(a, b):
     """np.less as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1428,7 +1428,7 @@ def less_equal(a, b):
     """np.less_equal as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1448,7 +1448,7 @@ def greater(a, b):
     """np.greater as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1468,7 +1468,7 @@ def greater_equal(a, b):
     """np.greater_equal as 0.0/1.0 floats, broadcast.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1488,7 +1488,7 @@ def clip(a, lo, hi):
     """np.clip with scalar bounds.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1543,7 +1543,7 @@ def negative(a):
     """np.negative.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1563,7 +1563,7 @@ def absolute(a):
     """np.absolute.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1582,7 +1582,7 @@ def exp(a):
     """np.exp (elementwise natural exponential).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1601,7 +1601,7 @@ def log(a):
     """np.log (elementwise natural logarithm).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1620,7 +1620,7 @@ def sqrt(a):
     """np.sqrt.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1639,7 +1639,7 @@ def tanh(a):
     """np.tanh.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1658,7 +1658,7 @@ def square(a):
     """np.square.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1678,7 +1678,7 @@ def reciprocal(a):
     """np.reciprocal. A zero element performs Arith.divideByZero.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1697,7 +1697,7 @@ def sign(a):
     """np.sign: -1.0, 0.0, 1.0, or NaN for NaN.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1798,7 +1798,7 @@ def sum(a):
     """np.sum over all elements.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1818,7 +1818,7 @@ def sum_axis(a, axis, keepdims):
     """np.sum along `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1838,7 +1838,7 @@ def mean(a):
     """np.mean over all elements.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1858,7 +1858,7 @@ def mean_axis(a, axis, keepdims):
     """np.mean along `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1884,7 +1884,7 @@ def max(a):
     """np.max over all elements (NaN wins).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1904,7 +1904,7 @@ def max_axis(a, axis, keepdims):
     """np.max along `axis` (NaN wins).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1924,7 +1924,7 @@ def min(a):
     """np.min over all elements (NaN wins).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1944,7 +1944,7 @@ def min_axis(a, axis, keepdims):
     """np.min along `axis` (NaN wins).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1964,7 +1964,7 @@ def prod(a):
     """np.prod over all elements.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -1984,7 +1984,7 @@ def prod_axis(a, axis, keepdims):
     """np.prod along `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2004,7 +2004,7 @@ def var(a, ddof):
     """np.var over all elements with `ddof` degrees of freedom.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2026,7 +2026,7 @@ def var_axis(a, axis, keepdims, ddof):
     """np.var along `axis` with `ddof` degrees of freedom.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2049,7 +2049,7 @@ def std(a, ddof):
     """np.std over all elements with `ddof` degrees of freedom.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2069,7 +2069,7 @@ def std_axis(a, axis, keepdims, ddof):
     """np.std along `axis` with `ddof` degrees of freedom.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2094,7 +2094,7 @@ def argmax(a):
     """np.argmax over all elements: the flat index of the first maximum.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2114,7 +2114,7 @@ def argmin(a):
     """np.argmin over all elements: the flat index of the first minimum.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2139,7 +2139,7 @@ def argmax_axis(a, axis):
     the reduced shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2160,7 +2160,7 @@ def argmin_axis(a, axis):
     the reduced shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2211,7 +2211,7 @@ def all(a):
     """np.all over all elements (bool).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2231,7 +2231,7 @@ def all_axis(a, axis, keepdims):
     """np.all along `axis`, as 0.0/1.0 floats.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2251,7 +2251,7 @@ def any(a):
     """np.any over all elements (bool).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2271,7 +2271,7 @@ def any_axis(a, axis, keepdims):
     """np.any along `axis`, as 0.0/1.0 floats.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2295,7 +2295,7 @@ def cumsum(a, axis):
     """np.cumsum along `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():
@@ -2315,7 +2315,7 @@ def cumprod(a, axis):
     """np.cumprod along `axis`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host
 
     def work():

@@ -32,7 +32,7 @@ class Buffer[B]:
         """Builds a buffer of `size` elements, element `i` given by `kernel(i)`, or an Error when the runtime cannot run it.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -51,7 +51,7 @@ class Buffer[B]:
         """Reads `buffer`'s element at `index`.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -70,7 +70,7 @@ class Buffer[B]:
         """The element count of `buffer`.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -88,7 +88,7 @@ class Buffer[B]:
         """Combines two buffers elementwise with `combine`, as long as the shorter one; an Error when the kernel cannot run.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -106,7 +106,7 @@ class Buffer[B]:
         """Folds `combine` over `buffer` from `seed` in element order; an Error when the kernel cannot run.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -124,7 +124,7 @@ class Buffer[B]:
         """The row-major `rows` x `cols` product of two buffers sharing `inner` elements, or the product-length error when an operand disagrees with its shape.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -143,7 +143,7 @@ class Buffer[B]:
         """Lifts a host list of doubles into a buffer; an Error when the transfer fails.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -161,7 +161,7 @@ class Buffer[B]:
         """Lowers a buffer into a host list of doubles; an Error when the transfer fails.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -179,7 +179,7 @@ class Buffer[B]:
         """Which interpretation answers: `host`, or the GPU backend executing the kernels.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors, Host, Storage
 
         def work():
@@ -203,7 +203,7 @@ def built(result):
     as in Linalg.product_data.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -231,7 +231,7 @@ def reduced(result):
     abandoned branch's float type, as in Linalg.product_data.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -256,7 +256,7 @@ def at(buffer, index):
     """Reads one element of a buffer.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -277,7 +277,7 @@ def length_of(buffer):
     """The element count of a buffer.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -298,7 +298,7 @@ def lift(values):
     with the runtime's reason.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -319,7 +319,7 @@ def lower(buffer):
     """Lowers a buffer into a host list of doubles.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -344,7 +344,7 @@ def add_f(a, b):
     """Addition as a combine kernel.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -364,7 +364,7 @@ def mul_f(a, b):
     """Multiplication as a combine kernel.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -384,7 +384,7 @@ def max_f(a, b):
     """np.maximum's kernel: NaN wins, else the larger.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -404,7 +404,7 @@ def min_f(a, b):
     """np.minimum's kernel: NaN wins, else the smaller.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -424,7 +424,7 @@ def infinity():
     """IEEE positive infinity (the flavor has no infinity literal).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():
@@ -444,7 +444,7 @@ def not_a_number():
     """IEEE NaN (the flavor has no NaN literal).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():

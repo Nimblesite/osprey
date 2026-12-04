@@ -26,7 +26,7 @@ class on_host:
     """Host lists: a buffer is a plain list of doubles.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors, Host, Storage
 
     def work():

@@ -13,7 +13,7 @@ module Repository
 
     (** `relative`, a path from the repository root, made reachable from the current directory: the nearest ancestor holding `marker` is climbed to; when none within `searched` levels holds it, the path is left as it is.
     # Examples
-    ```osprey
+    ```osprey native
     reached = Repository::path "src/osprey/packages/signal_flow/signal_flow.machine.json"
     print "${kindOf reached ?: "missing"} ${endsWith reached "src/osprey/packages/signal_flow/signal_flow.machine.json"}"
     ```
@@ -25,7 +25,7 @@ module Repository
 
     (** The `../` prefix, at most `left` levels above `prefix`, under which the file `marker` exists: "" when it is here or nowhere within reach.
     # Examples
-    ```osprey
+    ```osprey native
     print "[${Repository::climbed ("no/such/marker.json", "", 3)}] [${Repository::climbed ("no/such/marker.json", "../", 2)}]"
     ```
     ```output

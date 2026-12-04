@@ -70,7 +70,7 @@ def empty():
     """An empty tape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -100,7 +100,7 @@ def value_of(tape, i):
     """The forward value stored at node id `i`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -137,7 +137,7 @@ def leaf(tape, value):
     """A constant input node: no inputs, no backward contribution.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -188,7 +188,7 @@ def backward(tape, loss_id, seed):
     every node's gradient from its consumers, in reverse order.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -318,7 +318,7 @@ def grad(f, x):
     seeded with a ones cotangent.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def cubed(tape, i):
@@ -354,7 +354,7 @@ def vjp(f, x, v):
     """torch.func.vjp: run `f` at `x` and pull back the cotangent `v`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -394,7 +394,7 @@ def add(tape, a, b):
     """Tape add (torch's `+`): broadcasts, backward passes the gradient.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -425,7 +425,7 @@ def sub(tape, a, b):
     """Tape subtract (torch's `-`).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -456,7 +456,7 @@ def mul(tape, a, b):
     """Tape multiply (torch's `*`): backward is `g * other`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -487,7 +487,7 @@ def div(tape, a, b):
     """Tape divide (torch's `/`): backward `g / b` and `-g * a / b^2`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -525,7 +525,7 @@ def neg(tape, a):
     """Tape negative.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -553,7 +553,7 @@ def exp(tape, a):
     """Tape elementwise exp: backward is `g * out`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -581,7 +581,7 @@ def log(tape, a):
     """Tape elementwise natural log: backward is `g / a`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -609,7 +609,7 @@ def sqrt(tape, a):
     """Tape elementwise sqrt: backward is `g / (2 * out)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -637,7 +637,7 @@ def square(tape, a):
     """Tape elementwise square: backward is `2 * g * a`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -665,7 +665,7 @@ def tanh(tape, a):
     """Tape elementwise tanh: backward is `g * (1 - out^2)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -693,7 +693,7 @@ def sigmoid(tape, a):
     """Tape elementwise sigmoid: backward is `g * out * (1 - out)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -721,7 +721,7 @@ def relu(tape, a):
     """Tape elementwise ReLU: backward is `g * (out > 0)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -750,7 +750,7 @@ def leaky_relu(tape, a, slope):
     slope)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -780,7 +780,7 @@ def gelu(tape, a):
     """Tape GELU with torch's default exact forward and backward formulas.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -808,7 +808,7 @@ def silu(tape, a):
     """Tape SiLU (swish): `x * sigmoid(x)`, torch's exact backward.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -842,7 +842,7 @@ def sum_all(tape, a):
     """Tape sum over every element: the output is a rank-0 scalar tensor.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -878,7 +878,7 @@ def sum_axis(tape, a, axis, keepdims):
     """Tape sum along `axis`, with torch's keepdims flag.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -906,7 +906,7 @@ def mean_all(tape, a):
     """Tape mean over every element: the output is a rank-0 scalar tensor.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -934,7 +934,7 @@ def mean_axis(tape, a, axis, keepdims):
     """Tape mean along `axis`, with torch's keepdims flag.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -963,7 +963,7 @@ def matmul(tape, a, b):
     for 2-D operands.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -1010,7 +1010,7 @@ def softmax(tape, a, dim):
     `out * (g - sum(g * out, dim, keepdim))`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -1039,7 +1039,7 @@ def log_softmax(tape, a, dim):
     """Tape log-softmax along `dim`: backward `g - exp(out) * sum(g, dim)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():

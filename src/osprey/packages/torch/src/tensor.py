@@ -135,7 +135,7 @@ broadcast_to = Array.broadcast_to
 """Broadcast an array through the shared NumPy shape and stride rules.
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -159,7 +159,7 @@ badd = Array.add
 """Broadcast add.
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -183,7 +183,7 @@ bsub = Array.subtract
 """Broadcast subtract.
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -207,7 +207,7 @@ bmul = Array.multiply
 """Broadcast multiply.
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -231,7 +231,7 @@ bdiv = Array.divide
 """Broadcast divide.
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -255,7 +255,7 @@ bmax = Array.maximum
 """Broadcast maximum (NaN wins, as numpy's maximum).
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -279,7 +279,7 @@ bmin = Array.minimum
 """Broadcast minimum (NaN wins, as numpy's minimum).
 
 # Examples
-```osprey
+```osprey native
 from numpy import Array, Errors, Host
 
 def work():
@@ -304,7 +304,7 @@ def scale(a, c):
     operand (a same-shape fill, which numpy's offset path handles).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -329,7 +329,7 @@ def add_scalar(a, c):
     """`a + c`, elementwise with a scalar, same-shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -354,7 +354,7 @@ def sub_scalar(a, c):
     """`a - c`, elementwise with a scalar, same-shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -379,7 +379,7 @@ def sub_from(c, a):
     """`c - a`, elementwise with a scalar, same-shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -404,7 +404,7 @@ def max_scalar(a, c):
     """`max(a, c)`, elementwise with a scalar, same-shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -430,7 +430,7 @@ def div_scalar(a, c):
     for Adam's `sqrt(m) / sqrt(bc)`).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -455,7 +455,7 @@ def gt_zero(a):
     """`a > 0` as 0.0/1.0 floats, same-shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -497,7 +497,7 @@ def sum_axes(a, axes):
     order given, so the positions of later axes are unchanged.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():
@@ -525,7 +525,7 @@ def sum_to_size(g, shape):
     (keeping the axis), and the result is reshaped to `shape`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Array, Errors, Host
 
     def work():

@@ -17,7 +17,7 @@ module App
 
     (** The document the interface is read from: `--machine <path>` among the launch arguments, else the repository copy, wherever the program was launched from.
     # Examples
-    ```osprey
+    ```osprey native
     default = App::documentPath []
     print "${App::documentPath ["--machine", "bench.machine.json"]} ${kindOf default ?: "missing"} ${endsWith default "src/osprey/packages/signal_flow/signal_flow.machine.json"}"
     ```
@@ -29,7 +29,7 @@ module App
 
     (** `relative`, a path from the repository root, made reachable from the current directory ([signalflow::Repository]).
     # Examples
-    ```osprey
+    ```osprey native
     print "${kindOf (App::fromRepository "src/osprey/packages/signal_flow/signal_flow.machine.json") ?: "missing"} ${App::fromRepository "no/such/file.json"}"
     ```
     ```output
@@ -55,7 +55,7 @@ module App
 
     (** The store from the document at `path`: a read that fails shows the path and its reason in place of the editor.
     # Examples
-    ```osprey
+    ```osprey native
     shown = ((App::read "/no/such/file.json").screen.screenMachine).machineFault
     print "${startsWith shown "the machine document could not be read: readFile: /no/such/file.json"} [${((App::read (App::documentPath [])).screen.screenMachine).machineFault}]"
     ```
@@ -69,7 +69,7 @@ module App
 
     (** Loads the document in `skin` unless `--skin` names another, and answers the initial states' requests; an application built on the editor picks its own skin. A document that did not load is shown as it is: launching it would bury its fault under one about the launch inputs.
     # Examples
-    ```osprey
+    ```osprey native
     shown skin =
         context = Runtime::host (0, 0, "macos", "", [])
         handle Arith
@@ -94,7 +94,7 @@ module App
 
     (** Loads the document, applies `--skin` and answers the initial states' requests.
     # Examples
-    ```osprey
+    ```osprey native
     skinOf arguments =
         handle Arith
             overflow _ _ _ wrapped => wrapped
@@ -113,7 +113,7 @@ module App
 
     (** Routes every framework message: controls pull the machine's levers and canvas releases hit its listeners.
     # Examples
-    ```osprey
+    ```osprey native
     histories () =
         context = Runtime::host (0, 0, "macos", "", [])
         handle Arith
@@ -172,7 +172,7 @@ module App
 
     (** The repository document's colours in `skin`, or its default skin when empty: the window paints its background around the view.
     # Examples
-    ```osprey
+    ```osprey native
     paper = App::theme "paper"
     print "${length paper.tokens} ${paper.settle} ${length paper.spacing} ${length (App::theme "no such skin").tokens}"
     ```
@@ -186,7 +186,7 @@ module App
 
     (** The editor as its boundary runs it: the store drawn with its machine's live skin's theme.
     # Examples
-    ```osprey
+    ```osprey native
     run () =
         handle Arith
             overflow _ _ _ wrapped => wrapped

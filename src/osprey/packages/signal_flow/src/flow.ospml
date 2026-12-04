@@ -119,7 +119,7 @@ module Flow
 
     (** The store after answering every pending `flow.` request, as a framework step.
     # Examples
-    ```osprey
+    ```osprey native
     fresh = App::read (App::documentPath [])
     before = length (Machines::requests fresh.screen.screenMachine)
     after = (Flow::settled fresh).stepStore
@@ -133,7 +133,7 @@ module Flow
 
     (** A control's lever pulled with its value, then the requests answered.
     # Examples
-    ```osprey
+    ```osprey native
     fresh = (Flow::settled (App::read (App::documentPath []))).stepStore
     quiet = (Flow::pulled (fresh, ui::Assign (assignName = "control", assignFire = "changed"), ui::Values::number 0.25)).stepStore
     undone = (Flow::pulled (quiet, ui::Fire (fireName = "undo"), ui::Values::none ())).stepStore
@@ -147,7 +147,7 @@ module Flow
 
     (** The store as launched: the canvas artwork's folder as `assets` and a `--skin` when given.
     # Examples
-    ```osprey
+    ```osprey native
     fresh = App::read (App::documentPath [])
     paper = Flow::launched (fresh, "src/osprey/packages/signal_flow", "paper")
     plain = Flow::launched (fresh, "art", "")
@@ -164,7 +164,7 @@ module Flow
 
     (** A canvas pointer event: a press grips the listener under it, a drag moves a node or slider, and the release acts once ([UI-MACHINE-DRAG]); the region's size gives the canvas room; keys change nothing.
     # Examples
-    ```osprey
+    ```osprey native
     fresh = (Flow::settled (App::read (App::documentPath []))).stepStore
     grip () =
         handle Arith

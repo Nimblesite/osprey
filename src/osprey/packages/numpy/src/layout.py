@@ -28,7 +28,7 @@ def map_indexed(xs, read):
     """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -49,7 +49,7 @@ def flat_size(shape):
     1 for rank 0.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -69,7 +69,7 @@ def second_dim(shape):
     """The extent of the second axis, 0 when the shape has none.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -89,7 +89,7 @@ def diag_extent(shape):
     """The diagonal length of the first two axes.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -112,7 +112,7 @@ def strides_of(shape):
     moves. The stride of the last dimension is 1; a rank-0 shape has none.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -134,7 +134,7 @@ def offset_of(i, shape, strides):
     coordinate times its stride.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -155,7 +155,7 @@ def coords_of(i, shape):
     """The coordinates of flat index `i` over `shape` (unravel).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -175,7 +175,7 @@ def ravel_index(coords, shape):
     """The flat index of `coords` over `shape` (ravel).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -214,7 +214,7 @@ def broadcast_two(a, b):
     binary operations print.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -235,7 +235,7 @@ def compatible(a, b):
     """Whether two shapes broadcast (numpy's rule), without numpy's error.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -286,7 +286,7 @@ def broadcast_shapes(shapes):
     the first shape that cannot join, with numpy's multi-operand error.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -308,7 +308,7 @@ def broadcast_strides(shape, out_shape):
     dimensions it broadcasts, so a gather repeats its elements there.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -332,7 +332,7 @@ def normalize_axis(axis, span, prefix):
     inserted), failing with numpy's AxisError text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -354,7 +354,7 @@ def axis_of(a, axis):
     -1 of a rank-0 array is the array itself, not an error.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -378,7 +378,7 @@ def contains(xs, x):
     """Whether `x` appears in `xs`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -404,7 +404,7 @@ def normalize_axes(axes, ndim):
     and one per dimension, with numpy's transpose messages.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -427,7 +427,7 @@ def drop_at(xs, i):
     """`xs` without its `i`-th element.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -447,7 +447,7 @@ def insert_at(xs, i, x):
     """`xs` with `x` inserted at position `i`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -467,7 +467,7 @@ def set_at(xs, i, x):
     """`xs` with its `i`-th element replaced by `x`.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -487,7 +487,7 @@ def permuted(shape, axes):
     """The output shape of a transpose: shape[axes[0]], shape[axes[1]], ...
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -507,7 +507,7 @@ def swap_perm(ndim, a, b):
     """The axis permutation swapaxes applies.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -540,7 +540,7 @@ def moveaxis_perm(ndim, sources, dests):
     AxisError and repeat messages.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -589,7 +589,7 @@ def resolve_reshape(size, requested):
     exactly. Fails with numpy's three reshape messages.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():

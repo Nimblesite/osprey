@@ -37,7 +37,7 @@ class ValueError:
         """Performs the ValueError carrying `message`: the surrounding `raising` or `checked` region answers with it.
 
         # Examples
-        ```osprey
+        ```osprey native
         from numpy import Errors
 
         def work():
@@ -59,7 +59,7 @@ class raising:
     message text, which a `checked` region turns into a Result.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def guarded(flag):
@@ -84,7 +84,7 @@ def checked(work: Callable[[], None]) -> Result[None, str]:
     """Runs a Unit computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def square(a):
@@ -110,7 +110,7 @@ def checked_float(work: Callable[[], float]) -> Result[float, str]:
     """Runs a float computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -131,7 +131,7 @@ def checked_int(work: Callable[[], int]) -> Result[int, str]:
     """Runs an int computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -152,7 +152,7 @@ def checked_bool(work: Callable[[], bool]) -> Result[bool, str]:
     """Runs a bool computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def positive(a):
@@ -177,7 +177,7 @@ def checked_values(work: Callable[[], list[float]]) -> Result[list[float], str]:
     """Runs a float-list computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def squares(xs):
@@ -202,7 +202,7 @@ def checked_ints(work: Callable[[], list[int]]) -> Result[list[int], str]:
     """Runs an int-list computation under the ValueError policy.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def shape_of(xs, rows):
@@ -228,7 +228,7 @@ def fail(message):
     abandon's declared type; the computation never resumes past it.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -250,7 +250,7 @@ def require(cond, message):
     a failed guard abandons the computation before the binding happens.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -273,7 +273,7 @@ def product_lengths(side, has, needs):
     alike.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -301,7 +301,7 @@ def shape_text(shape):
     none — the form the broadcast and reshape messages print.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -322,7 +322,7 @@ def tuple_text(shape):
     np.broadcast_shapes' message prints.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -342,7 +342,7 @@ def broadcast_failed(a, b):
     """numpy's two-operand broadcast error text (note the trailing space).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -363,7 +363,7 @@ def axis_out_of_bounds(axis, span, prefix):
     numpy's role prefix ("source: ", "axis1: ") when one applies.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -383,7 +383,7 @@ def reshape_failed(size, shape):
     """numpy's reshape error text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -410,7 +410,7 @@ def reshape_unknown_text(size, requested, unknown):
     `newaxis`, and a lone dimension prints without a trailing comma.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -437,7 +437,7 @@ def broadcast_to_failed(original, requested):
     """np.broadcast_to's error text (note the two spaces before `and`).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -464,7 +464,7 @@ def concat_dims_failed(i, nd_i, j, nd_j):
     """np.concatenate's ndim mismatch error text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -484,7 +484,7 @@ def concat_size_failed(d, i, s_i, j, s_j):
     """np.concatenate's non-axis size mismatch error text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -504,7 +504,7 @@ def squeeze_failed():
     """np.squeeze's error text for a non-singleton selected axis.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -524,7 +524,7 @@ def stack_shape_failed():
     """np.stack's error text for mismatched input shapes.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -544,7 +544,7 @@ def matmul_mismatch(k_b, k_a):
     """np.matmul's core-dimension mismatch error text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -564,7 +564,7 @@ def index_out_of_bounds(index, axis, size):
     """np.take's IndexError text (folded into the ValueError effect).
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -584,7 +584,7 @@ def negative_dimensions():
     """np.eye's error text for a negative dimension.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -604,7 +604,7 @@ def linspace_samples(num):
     """np.linspace's error text for a negative sample count.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -624,7 +624,7 @@ def moveaxis_len():
     """np.moveaxis's error text for mismatched source/destination counts.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -644,7 +644,7 @@ def need_one_array(op):
     """The error np.concatenate/stack print for an empty input tuple.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -664,7 +664,7 @@ def inhomogeneous(level, shape):
     """np.asarray's error text for a ragged nested list.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -685,7 +685,7 @@ def broadcast_to_dims():
     the requested shape.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
@@ -705,7 +705,7 @@ def aligned_failed(a_shape, b_shape, ka, a_axis, kb, b_axis):
     """np.dot/np.inner's contraction mismatch error text.
 
     # Examples
-    ```osprey
+    ```osprey native
     from numpy import Errors
 
     def work():
