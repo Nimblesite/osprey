@@ -925,9 +925,9 @@
     ]
   },
   "dependencies": {
-    "@nimblesite/lsp-profiler-ui": "^0.10.1",
+    "@nimblesite/lsp-profiler-ui": "^0.10.2",
     "@nimblesite/shipwright-vscode": "^0.11.0",
-    "@preact/signals-core": "^1.14.4",
+    "@preact/signals-core": "^1.14.5",
     "@vscode/codicons": "^0.0.46-24",
     "vscode-languageclient": "^10.1.2"
   },
@@ -938,7 +938,7 @@
     "@types/vscode": "^1.96.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "mocha": "^12.0.3",
@@ -946,7 +946,7 @@
     "sinon": "^22.1.0",
     "typescript": "^5.9.3",
     "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.3.2",
+    "vscode-textmate": "^9.4.0",
     "yauzl": "3.4.0"
   },
   "scripts": {
