@@ -284,21 +284,18 @@ function expectNavierSolution(text, label) {
   expect(text, label).toContain("Lean");
 }
 
-test("Navier tutorial and docs credit the published OpenAI solution with its forcing hypothesis", () => {
-  const lesson = require("../../../osprey/workbench/lessons/navier-stokes.json");
-  const lessonText = lesson.blocks.filter(block => block.kind === "prose").map(block => block.text).join(" ");
-  const classical = lesson.blocks.find(block => block.kind === "prose" && block.text.includes("Leray"));
-  expect(classical.text).toMatch(/unforced.*small|small.*unforced/is);
-  const guides = ["proof-workbench.md", "mathlib-port.md", "proofs/index.md"];
-  for (const [label, text] of [["Workbench lesson", lessonText], ...guides.map(file => [file, fs.readFileSync(path.resolve(__dirname, "../src/docs", file), "utf8")])]) {
-    expect(text, label).toContain("https://openai.com/index/navier-stokes-solution/");
-    expectNavierSolution(text, label);
-    expect(text, label).not.toMatch(/remains marked Active|evaluation process would continue/);
+// The Workbench lesson's own prose is tested in osprey-native (scripts/proof/test-workbench-navier-lesson.py).
+test("Navier docs credit the published OpenAI solution with its forcing hypothesis", () => {
+  for (const file of ["proof-workbench.md", "mathlib-port.md", "proofs/index.md"]) {
+    const text = fs.readFileSync(path.resolve(__dirname, "../src/docs", file), "utf8");
+    expect(text, file).toContain("https://openai.com/index/navier-stokes-solution/");
+    expectNavierSolution(text, file);
+    expect(text, file).not.toMatch(/remains marked Active|evaluation process would continue/);
   }
 });
 
-test("shipped Navier lesson and both audience films narrate the solution and smooth forcing", () => {
-  const captions = ["../../../osprey/workbench/lessons/media/navier-stokes/film.en.vtt", "../src/assets/videos/osprey-navier-stokes-proof.en.vtt", "../src/assets/videos/osprey-navier-stokes-proof-math.en.vtt"];
+test("both audience films narrate the solution and smooth forcing", () => {
+  const captions = ["../src/assets/videos/osprey-navier-stokes-proof.en.vtt", "../src/assets/videos/osprey-navier-stokes-proof-math.en.vtt"];
   for (const file of captions) {
     const text = fs.readFileSync(path.resolve(__dirname, file), "utf8");
     expectNavierSolution(text, file);
