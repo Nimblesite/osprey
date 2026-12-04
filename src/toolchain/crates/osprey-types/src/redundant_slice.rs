@@ -46,10 +46,30 @@ impl Slicer {
     fn visit(&mut self, statements: &[Stmt], path: &mut Vec<usize>) {
         for (index, statement) in statements.iter().enumerate() {
             path.push(index);
-            if let Stmt::Namespace { body, .. } = statement {
-                self.visit(body, path);
-            } else {
-                self.add(statement, path);
+            match statement {
+                Stmt::Namespace { body, .. } => self.visit(body, path),
+                Stmt::Module {
+                    signature: None,
+                    body,
+                    ..
+                } => self.visit_module_items(body, path),
+                _ => self.add(statement, path),
+            }
+            let _ = path.pop();
+        }
+    }
+
+    fn visit_module_items(&mut self, items: &[osprey_ast::ModuleItem], path: &mut Vec<usize>) {
+        for (index, item) in items.iter().enumerate() {
+            path.push(index);
+            match item.declaration.as_ref() {
+                Stmt::Namespace { body, .. } => self.visit(body, path),
+                Stmt::Module {
+                    signature: None,
+                    body,
+                    ..
+                } => self.visit_module_items(body, path),
+                other => self.add(other, path),
             }
             let _ = path.pop();
         }
@@ -188,30 +208,76 @@ fn cut_statements(
     let mut out = Vec::new();
     for (index, statement) in statements.iter().enumerate() {
         path.push(index);
-        match statement {
-            Stmt::Namespace {
-                name,
-                body,
-                file_scoped,
-                doc,
-                inner_doc,
-                position,
-            } => out.push(Stmt::Namespace {
-                name: name.clone(),
-                body: cut_statements(body, kept, path),
-                file_scoped: *file_scoped,
-                doc: doc.clone(),
-                inner_doc: inner_doc.clone(),
-                position: *position,
-            }),
-            other if droppable(other).is_none() || kept.contains(path.as_slice()) => {
-                out.push(other.clone());
-            }
-            _ => {}
+        if let Some(kept_stmt) = cut_statement(statement, kept, path) {
+            out.push(kept_stmt);
         }
         let _ = path.pop();
     }
     out
+}
+
+fn cut_module_items(
+    items: &[osprey_ast::ModuleItem],
+    kept: &HashSet<Vec<usize>>,
+    path: &mut Vec<usize>,
+) -> Vec<osprey_ast::ModuleItem> {
+    let mut out = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        path.push(index);
+        if let Some(declaration) = cut_statement(item.declaration.as_ref(), kept, path) {
+            out.push(osprey_ast::ModuleItem {
+                declaration: Box::new(declaration),
+                ..item.clone()
+            });
+        }
+        let _ = path.pop();
+    }
+    out
+}
+
+fn cut_statement(
+    statement: &Stmt,
+    kept: &HashSet<Vec<usize>>,
+    path: &mut Vec<usize>,
+) -> Option<Stmt> {
+    match statement {
+        Stmt::Namespace {
+            name,
+            body,
+            file_scoped,
+            doc,
+            inner_doc,
+            position,
+        } => Some(Stmt::Namespace {
+            name: name.clone(),
+            body: cut_statements(body, kept, path),
+            file_scoped: *file_scoped,
+            doc: doc.clone(),
+            inner_doc: inner_doc.clone(),
+            position: *position,
+        }),
+        Stmt::Module {
+            path: mod_path,
+            kind,
+            signature: None,
+            body,
+            doc,
+            inner_doc,
+            position,
+        } => Some(Stmt::Module {
+            path: mod_path.clone(),
+            kind: *kind,
+            signature: None,
+            body: cut_module_items(body, kept, path),
+            doc: doc.clone(),
+            inner_doc: inner_doc.clone(),
+            position: *position,
+        }),
+        other if droppable(other).is_none() || kept.contains(path.as_slice()) => {
+            Some(other.clone())
+        }
+        _ => None,
+    }
 }
 
 /// The name a droppable declaration binds; `None` for one every cut keeps
