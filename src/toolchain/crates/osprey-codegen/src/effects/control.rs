@@ -184,6 +184,7 @@ pub(super) fn emit_resuming_body_fn(
     let saved = cg.enter_nested_body(body);
     reload_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, body)?;
+    let body = crate::listlit::escaping(cg, body);
     let answer = AnswerShape::of(&body);
     let boxed = box_codegen_value(cg, body);
     crate::arc::epilogue(cg, None);
@@ -266,7 +267,10 @@ pub(super) fn emit_resuming_arm_fn(
         answer_inferred_type: spec.answer.inferred_type.clone(),
         op_return: op_return.clone(),
     });
+    // An arm's answer and the body's both cross the coroutine boundary as the
+    // runtime list, so a literal from either reads alike [EFFECTS-HANDLER-ARMS].
     let body_raw = crate::expr::gen_body(cg, &arm.body)?;
+    let body_raw = crate::listlit::escaping(cg, body_raw);
     // Control arms answer the region even when they never invoke resume.
     // Value arms supply the operation result. Implements [EFFECTS-HANDLER-ARMS].
     let body = if spec.sig.mode.is_control() {

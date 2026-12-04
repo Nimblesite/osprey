@@ -103,6 +103,7 @@ void osprey_list_builder_push_of(OspreyListBuilder *b, int64_t v,
 /* Dups `v` first: for elements BORROWED out of another container. */
 void osprey_list_builder_push_borrowed(OspreyListBuilder *b, int64_t v);
 OspreyList *osprey_list_builder_seal(OspreyListBuilder *b);
+void osprey_list_builders_discard(void);
 
 /* ============ Map API ============ */
 

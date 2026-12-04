@@ -100,6 +100,29 @@ let stoppedAnswer = exactArithmetic(fn() => {
 
 print("mixed answer: ${stoppedAnswer}")
 
+effect Halt {
+    control halt: fn(int) -> string
+}
+
+/// A computation abandoned while `toList(map(...))` fills its list releases
+/// the elements built so far: the loop never seals the list, so the
+/// abandonment does. [MULTI-COST-ABORT] [GC-ARC-PERCEUS]
+fn label(i) !Halt = match i == 2 {
+    true => perform Halt.halt(i)
+    false => "label ${i}"
+}
+
+fn labels(n) !Halt = toList(map(range(0, n), label))
+
+fn haltedLabels(n) = {
+    handle Halt {
+        halt i => ["halted at ${i}"]
+    }
+    labels(n)
+}
+
+print("halted: ${toString(haltedLabels(4))} finished: ${toString(haltedLabels(2))} first: ${toString(haltedLabels(3))}")
+
 // Verifies both continuation policies and their exact operation counts.
 
 test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [
