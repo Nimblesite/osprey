@@ -84,6 +84,9 @@ pub(super) struct ProjectIndex {
     /// Plain record classes carrying a runtime type tag
     /// ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) runtime_tags: BTreeSet<String>,
+    /// Each set of record field names to the record typedefs declaring
+    /// exactly those fields ([FLAVOR-DART-RECORDS]).
+    pub(super) record_typedefs: BTreeMap<BTreeSet<String>, Vec<String>>,
 }
 
 impl ProjectIndex {
@@ -126,7 +129,27 @@ impl ProjectIndex {
         index.collect_ctors();
         index.collect_receiver_witnesses();
         index.collect_runtime_tags(files);
+        index.collect_record_typedefs(files);
         index
+    }
+
+    fn collect_record_typedefs(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, _) in files {
+            for decl in &file.decls {
+                if let DartDecl::Typedef {
+                    name,
+                    type_params,
+                    record: Some(fields),
+                    ..
+                } = decl
+                {
+                    if type_params.is_empty() {
+                        let names = fields.iter().map(|(field, _)| field.clone()).collect();
+                        self.record_typedefs.entry(names).or_default().push(name.clone());
+                    }
+                }
+            }
+        }
     }
 
     fn collect_classes(&mut self, files: &[(&DartFile, &[Comment])]) {

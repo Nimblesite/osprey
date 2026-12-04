@@ -1,6 +1,6 @@
 use super::assert_flavored_output;
 
-/// [FLAVOR-DART-CLASS-STATIC-SCOPE]
+/// [FLAVOR-DART-CLASS-STATIC-SCOPE] [FLAVOR-DART-RECORDS]
 #[test]
 fn dart_class_static_fields_follow_lexical_scope() {
     assert_flavored_output(
@@ -19,14 +19,27 @@ class Counter {
   int withArgument(int seed) => seed + value;
 }
 
+typedef Named = ({String path, bool caseSensitive});
+typedef Mixed = (int, {String label});
+
+Named named(String path) => (caseSensitive: path.length > 2, path: path);
+
 void main() {
   final counter = Counter(3);
   print(seed);
   print(Counter.values);
   print(counter.fromClass());
   print(counter.withArgument(15));
+  final Map<String, Named> paths = <String, Named>{};
+  paths['home'] = named('/home');
+  paths['root'] = (path: '/', caseSensitive: false);
+  final Named home = paths['home']!;
+  final Named root = paths['root']!;
+  print('${home.path} ${home.caseSensitive} ${root.path} ${root.caseSensitive}');
+  final Mixed mixed = (label: 'seven', 7);
+  print(mixed.label);
 }",
-        "99\n[7, 11]\n7\n18\n",
+        "99\n[7, 11]\n7\n18\n/home true / false\nseven\n",
     );
 }
 

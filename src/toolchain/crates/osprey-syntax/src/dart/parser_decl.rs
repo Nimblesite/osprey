@@ -143,13 +143,63 @@ impl Parser {
         let name = self.expect_ident("typedef name");
         let type_params = self.parse_type_params();
         self.expect(&TokenKind::Eq, "`=`");
-        let target = self.parse_type();
+        let record = self.try_parse_record_fields();
+        let target = if record.is_some() {
+            DartType::Named {
+                name: "Record".to_owned(),
+                args: Vec::new(),
+                pos,
+            }
+        } else {
+            self.parse_type()
+        };
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Typedef {
             name,
             type_params,
             target,
+            record,
             pos,
+        }
+    }
+
+    /// `(A, B b, {C c})` followed by `;`: a record type's fields in order,
+    /// positional ones named by slot; else `None` with the parser rewound.
+    fn try_parse_record_fields(&mut self) -> Option<Vec<(String, DartType)>> {
+        if self.peek() != &TokenKind::LParen {
+            return None;
+        }
+        let (saved, saved_errs) = (self.idx, self.errors.len());
+        self.bump();
+        let mut fields = Vec::new();
+        self.parse_record_field_group(&TokenKind::RParen, &mut fields);
+        self.expect(&TokenKind::RParen, "`)`");
+        if self.peek() == &TokenKind::Semi && self.errors.len() == saved_errs {
+            return Some(fields);
+        }
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        None
+    }
+
+    fn parse_record_field_group(&mut self, close: &TokenKind, fields: &mut Vec<(String, DartType)>) {
+        while self.peek() != close && self.peek() != &TokenKind::Eof {
+            if self.eat(&TokenKind::LBrace) {
+                self.parse_record_field_group(&TokenKind::RBrace, fields);
+                self.expect(&TokenKind::RBrace, "`}`");
+            } else {
+                let _ = self.eat(&TokenKind::Required);
+                let ty = self.parse_type();
+                let name = if self.at_identifier() {
+                    self.expect_ident("record field name")
+                } else {
+                    osprey_ast::positional_field_name(fields.len())
+                };
+                fields.push((name, ty));
+            }
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
         }
     }
 

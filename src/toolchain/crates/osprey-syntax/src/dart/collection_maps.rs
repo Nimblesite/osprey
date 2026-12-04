@@ -87,6 +87,7 @@ pub(super) fn literal_children(expr: &DartExpr) -> Vec<&DartExpr> {
             .flat_map(|(key, value)| [key, value])
             .collect(),
         DartExpr::MapEntry { key, value } => vec![key, value],
+        DartExpr::NamedRecord(fields) => fields.iter().map(|(_, value)| value).collect(),
         DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
             items.iter().collect()
         }

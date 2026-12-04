@@ -354,6 +354,7 @@ impl Lowerer<'_> {
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
+            DartExpr::NamedRecord(fields) => self.lower_named_record(fields),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
             DartExpr::CollectionIf { pos, .. }
             | DartExpr::CollectionFor { pos, .. }

@@ -643,13 +643,14 @@ impl Parser {
         self.errors.truncate(saved_errs);
         self.expect(&TokenKind::LParen, "`(`");
         let mut items = Vec::new();
-        let mut named = false;
+        let mut names = Vec::new();
         let mut comma = false;
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                names.push(Some(self.expect_ident("record field name")));
                 self.bump();
-                self.bump();
-                named = true;
+            } else {
+                names.push(None);
             }
             items.push(self.parse_expr());
             comma = self.eat(&TokenKind::Comma);
@@ -658,11 +659,10 @@ impl Parser {
             }
         }
         self.expect(&TokenKind::RParen, "`)`");
+        if names.iter().any(Option::is_some) {
+            return DartExpr::NamedRecord(record_field_names(names).into_iter().zip(items).collect());
+        }
         match items.len() {
-            _ if named => DartExpr::Unlowered {
-                construct: "records with named fields",
-                pos,
-            },
             1 if !comma => items.pop().unwrap_or(DartExpr::Null),
             _ => DartExpr::Record(items),
         }
@@ -798,4 +798,19 @@ fn starts_operand(kind: &TokenKind) -> bool {
             | TokenKind::Symbol(_)
             | TokenKind::Bang
     )
+}
+
+/// Each record literal field's name: its label, or its positional slot
+/// counted among the unlabelled fields ([FLAVOR-DART-RECORDS]).
+fn record_field_names(names: Vec<Option<String>>) -> Vec<String> {
+    let mut slot = 0;
+    names
+        .into_iter()
+        .map(|name| {
+            name.unwrap_or_else(|| {
+                slot += 1;
+                osprey_ast::positional_field_name(slot - 1)
+            })
+        })
+        .collect()
 }

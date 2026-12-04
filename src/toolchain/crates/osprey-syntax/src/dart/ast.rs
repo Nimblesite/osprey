@@ -38,6 +38,9 @@ pub(super) enum DartDecl {
         name: String,
         type_params: Vec<String>,
         target: DartType,
+        /// A record type target's fields, positional ones named by slot
+        /// ([FLAVOR-DART-RECORDS]).
+        record: Option<Vec<(String, DartType)>>,
         pos: Position,
     },
     Enum {
@@ -402,6 +405,9 @@ pub(super) enum DartExpr {
     Ident(String),
     List(Vec<DartExpr>, Position, Option<DartType>),
     Record(Vec<DartExpr>),
+    /// `(a: 1, b: 2)`: a record with labelled fields, positional ones named
+    /// by slot ([FLAVOR-DART-RECORDS]).
+    NamedRecord(Vec<(String, DartExpr)>),
     Spread {
         value: Box<DartExpr>,
         null_aware: bool,

@@ -153,8 +153,10 @@ impl<'a> Lowerer<'a> {
                     name,
                     type_params,
                     target,
+                    record,
                     pos,
                 } => {
+                    let target = record.as_deref().ok_or(target);
                     statements.push(self.lower_typedef(name, type_params, target, *pos));
                 }
                 DartDecl::Enum {
@@ -469,18 +471,40 @@ impl<'a> Lowerer<'a> {
         &self,
         name: &str,
         type_params: &[String],
-        target: &DartType,
+        target: Result<&[(String, DartType)], &DartType>,
         pos: Position,
     ) -> Stmt {
+        let (variants, alias) = match target {
+            Ok(fields) => (vec![self.record_variant(name, fields, pos)], None),
+            Err(target) => (Vec::new(), Some(self.lower_type(target))),
+        };
         Stmt::Type {
             name: name.to_owned(),
             type_params: lower_type_params(type_params),
-            variants: Vec::new(),
-            alias: Some(self.lower_type(target)),
+            variants,
+            alias,
             validation_func: None,
             opaque: false,
             doc: None,
             position: Some(pos),
+        }
+    }
+
+    /// A record typedef's one variant ([FLAVOR-DART-RECORDS]).
+    fn record_variant(&self, name: &str, fields: &[(String, DartType)], pos: Position) -> TypeVariant {
+        let fields: Vec<super::ast::DartField> = fields
+            .iter()
+            .map(|(field, ty)| super::ast::DartField {
+                is_static: false,
+                name: field.clone(),
+                ty: Some(ty.clone()),
+                init: None,
+                pos,
+            })
+            .collect();
+        TypeVariant {
+            name: name.to_owned(),
+            fields: self.instance_type_fields(&fields, &[]),
         }
     }
 
