@@ -44,13 +44,12 @@ pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
         return vec![root];
     }
     let mut roots = Vec::new();
-    match repository(file) {
-        Some(top) => manifests_within(&top, &mut roots),
-        None => {
-            let folders = file.parent().into_iter().flat_map(Path::ancestors);
-            for folder in folders.take(NEIGHBOUR_DEPTH) {
-                roots.extend(manifests_under(folder));
-            }
+    if let Some(top) = repository(file) {
+        manifests_within(&top, &mut roots);
+    } else {
+        let folders = file.parent().into_iter().flat_map(Path::ancestors);
+        for folder in folders.take(NEIGHBOUR_DEPTH) {
+            roots.extend(manifests_under(folder));
         }
     }
     roots.retain(|root| includes(root, file) == Some(true));
