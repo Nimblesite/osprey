@@ -8,15 +8,9 @@ mod bounded;
 mod bounded_program;
 #[path = "common/repo_root.rs"]
 mod repo_root;
-#[cfg(unix)]
-#[path = "../../testkit.rs"]
-mod testkit;
 
 #[cfg(unix)]
 #[path = "fiber_suite/fiber_gc_memory.rs"]
 mod fiber_gc_memory;
-#[cfg(unix)]
-#[path = "fiber_suite/fiber_lifetime.rs"]
-mod fiber_lifetime;
 #[path = "fiber_suite/fiber_result_arc.rs"]
 mod fiber_result_arc;
