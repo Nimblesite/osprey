@@ -84,6 +84,33 @@ extension and bundled binary MUST be version-matched.
 
 The existing Osprey sidebar's Program and Processes headers expose a **Manage Packages** toolbar action, with an accessible name and package icon, invoking `osprey.packages.open`. The action remains available without a running debug session or profiler. It opens the existing package workspace rather than a second implementation. Multi-root workspaces require explicit project selection; cancellation performs no operation. The Command Palette and manifest context menu remain additional entry points.
 
+## Package registry selection `[EDITOR-PACKAGE-REGISTRY]`
+
+**Status:** the official default is the fix for a bug in the shipped extension, which defaults to `http://127.0.0.1:8787`. Override levels and stacked registries are specified, not built ([plan](../../plans/package-registry-selection.md)).
+
+Every editor surface that reaches a registry (Manage Packages, the module explorer's package action, add, update, audit and fetch) asks one resolver which registry to use. It never decides for itself.
+
+- **`[EDITOR-PACKAGE-REGISTRY-DEFAULT]` The official registry by default.** With no override, the editor uses `https://packages-api.ospreylang.dev`, the same origin as `osprey-pkg`'s default, so the editor and the CLI resolve the same packages. An empty value counts as no override. The default is never a loopback origin. The editor offers to start the bundled local registry ([PACKAGE-LOCAL-REGISTRY]) only when the resolved registry is a loopback origin the user configured themselves and it does not answer.
+- **`[EDITOR-PACKAGE-REGISTRY-OVERRIDE]` Overrides at VS Code's levels.** `osprey.packages.registry` is a resource-scoped setting, so VS Code's own precedence applies: workspace folder over workspace over user over the default. One project in a multi-root window can use a private or local registry while the others keep the official one. Every value goes through the validator the package commands use: HTTPS only, except HTTP on loopback; no credentials, query or fragment. An invalid value is reported with the setting's level and stops the operation. It never falls back to another registry. The Manage Packages header shows the registry in use and the level that chose it.
+- **`[EDITOR-PACKAGE-REGISTRY-STACK]` Stacked registries.** `osprey.packages.registries` is an ordered list of `{ origin, scopes }` entries, resolved at the same levels, closest level first. The official registry is the last entry unless a level sets `osprey.packages.official` to `false`. The stack is a routing table, not a search path:
+  - Each package scope (`@org`) resolves from exactly one registry: the first entry that lists the scope, else the entry with `scopes: ["*"]`, else the official registry.
+  - A package is never looked for in a second registry after the first one misses. A miss is an error that names the registry. This closes dependency confusion: a public package cannot shadow a private scope, and a private registry cannot shadow a public one.
+  - Two entries at the same level that claim the same scope are an error, reported against both entries.
+  - The lock file records the registry origin each package was resolved from. A later resolution that would route the package to a different origin fails until the user re-locks, and the failure names both origins.
+  - Publishing never goes through the stack. `publish` asks for one explicit origin, defaulting to the registry the package's scope routes to.
+- **`[EDITOR-PACKAGE-REGISTRY-CLI]` One answer for editor and CLI.** The editor passes the resolved origin of each scope to `osprey-pkg` explicitly (`--registry`). The CLI is never left to guess a different one. The CLI reads the same stack from the project's `osprey.toml` `[registries]` table, so CI resolves exactly what the editor showed. That table belongs to the package manager's own specification in [osprey-packages](https://github.com/Nimblesite/osprey-packages).
+
+Acceptance: real editor E2E tests show the following.
+- An untouched and a cleared setting open the package manager against the official registry, with no local-registry prompt.
+- Each override level wins over the one below it.
+- A per-folder override changes only that project.
+- An invalid value at each level is refused, naming the level.
+- A stack routes each scope to its registry.
+- A miss never falls through to another registry.
+- A duplicate scope is reported.
+- A lock-file origin change is refused.
+- The loopback prompt appears only for a loopback origin the user configured.
+
 ## Module explorer `[EDITOR-MODULE-EXPLORER]`
 
 **Status: partially implemented.** Membership, sources, direct dependencies, navigation and failure states are live; the remainder of this contract is tracked in the [module explorer plan](../../plans/debugger-profiler-and-module-explorer.md). Provide a Module Explorer in the existing Osprey sidebar, analogous in purpose to Basilisk's module browser and SharpLsp's Solution Explorer.
