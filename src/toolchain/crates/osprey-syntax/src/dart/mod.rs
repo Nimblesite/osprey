@@ -43,6 +43,7 @@ mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
 mod plain_methods;
+mod member_slots;
 mod reachability;
 mod receiver_witness;
 mod runtime_tag;

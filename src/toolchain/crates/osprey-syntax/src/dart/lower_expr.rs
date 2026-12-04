@@ -645,6 +645,9 @@ impl Lowerer<'_> {
                 return self.lower_static_member_reference(name, field);
             }
         }
+        if let Some(expr) = self.lower_member_slot_read(target, field) {
+            return expr;
+        }
         if self.project.is_some_and(|p| p.getters.contains(field)) {
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),

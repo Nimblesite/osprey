@@ -147,7 +147,12 @@ const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
 const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
     export effect DartThrow {\n        control raise: fn(any) -> Unit\n    }\n    \
     export fn raise<T>(value: any) -> T !DartThrow = {\n        \
-    perform DartThrow.raise(value)\n        raise(value)\n    }\n}\n";
+    perform DartThrow.raise(value)\n        raise(value)\n    }\n    \
+    export fn unfilled<T>() -> T !DartThrow = raise(\"Dart flavor: an unfilled member slot was read\")\n}\n";
+
+/// The function a read of a member slot its static type guarantees is
+/// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
+pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];
 
 /// The name Dart's own `main` takes when the generated `main` wraps it.
 const DART_MAIN: &str = "__dartMain";

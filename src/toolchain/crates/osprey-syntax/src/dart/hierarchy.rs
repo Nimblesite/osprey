@@ -79,6 +79,8 @@ pub(super) struct ProjectIndex {
     /// Each vtable subclass's own fields its methods assign, kept in a cell
     /// store ([FLAVOR-DART-CELLS]).
     pub(super) cells: BTreeMap<String, BTreeSet<String>>,
+    /// Each vtable family's subclass-field slots, by root ([FLAVOR-DART-MEMBER-SLOTS]).
+    pub(super) member_slots: BTreeMap<String, Vec<super::member_slots::MemberSlot>>,
     /// Every extension member in the project ([FLAVOR-DART-EXTENSIONS]).
     pub(super) extensions: Vec<super::extensions::ExtensionMember>,
     /// Plain record classes carrying a runtime type tag
@@ -126,6 +128,7 @@ impl ProjectIndex {
         let stores = index.cells.keys().map(|name| super::cells::cells_class_name(name));
         index.mutable_classes.extend(stores);
         index.mark_generic_members();
+        index.collect_member_slots();
         index.collect_ctors();
         index.collect_receiver_witnesses();
         index.collect_runtime_tags(files);
@@ -643,7 +646,7 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
             }
             if let Some(def) = &p.default {
                 defaults.push((p.name.clone(), def.clone()));
-            } else if p.is_named && param_nullable_any(class, all_fields, p) {
+            } else if (p.is_named || p.is_optional) && param_nullable_any(class, all_fields, p) {
                 defaults.push((p.name.clone(), DartExpr::Null));
             }
         }

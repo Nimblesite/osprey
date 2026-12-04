@@ -101,6 +101,9 @@ impl Lowerer<'_> {
         if vbase.nominal_runtime_type {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
+        if let Some(index) = self.project {
+            fields.extend(index.family_slots(&class.name).iter().map(super::member_slots::MemberSlot::type_field));
+        }
         for method in &vbase.methods {
             fields.push(TypeField {
                 name: method.name.clone(),
@@ -187,6 +190,7 @@ impl Lowerer<'_> {
                 .collect();
             out.push(vtable_ctor_fn(
                 class,
+                index.slot_assignments(&class.name, root),
                 root_type,
                 &receiver,
                 &fields,
@@ -380,6 +384,7 @@ fn method_fn_type_string(method: &DartFn) -> String {
 
 fn vtable_ctor_fn(
     class: &DartClass,
+    slots: Vec<FieldAssignment>,
     root: TypeExpr,
     receiver: &TypeExpr,
     fields: &[DartField],
@@ -403,6 +408,7 @@ fn vtable_ctor_fn(
             &class.name,
         ));
     }
+    ctor_fields.extend(slots);
     for method in methods {
         ctor_fields.push(FieldAssignment {
             name: method.name.clone(),

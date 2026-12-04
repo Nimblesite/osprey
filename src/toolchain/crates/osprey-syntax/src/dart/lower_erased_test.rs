@@ -16,6 +16,10 @@ const PROMOTED: &str = "__dart#promoted";
 enum Promotion {
     Scalar(ErasedTest),
     Tagged(super::runtime_tag::TaggedRecovery),
+    /// A vtable family value narrowed to one of its members: the value is
+    /// already the family record, so only its static type changes
+    /// ([FLAVOR-DART-MEMBER-SLOTS]).
+    Family,
 }
 
 /// A scalar test on an erased value.
@@ -128,6 +132,11 @@ impl Lowerer<'_> {
         }
         let promoted = self.with_promoted(name, ty, |this| lower_branch(this, guarded));
         let otherwise = lower_branch(self, unguarded);
+        if matches!(promotion, Promotion::Family) {
+            let test = self.lower_expr(cond);
+            let (then, other) = if *negated { (otherwise, promoted) } else { (promoted, otherwise) };
+            return Some(crate::desugar::bool_match(test, then, other));
+        }
         let shadow = Stmt::Let {
             name: name.clone(),
             mutable: false,
@@ -145,6 +154,7 @@ impl Lowerer<'_> {
         Some(match promotion {
             Promotion::Scalar(test) => scalar_match(value, test, PROMOTED, promoted, otherwise),
             Promotion::Tagged(recovery) => recovery.build(value, PROMOTED, promoted, otherwise),
+            Promotion::Family => return None,
         })
     }
 
@@ -152,7 +162,10 @@ impl Lowerer<'_> {
         if let Some(test) = self.erased_scalar_test(expr, ty) {
             return Some(Promotion::Scalar(test));
         }
-        self.tagged_recovery(expr, ty).map(Promotion::Tagged)
+        if let Some(recovery) = self.tagged_recovery(expr, ty) {
+            return Some(Promotion::Tagged(recovery));
+        }
+        self.narrows_within_family(expr, ty).then_some(Promotion::Family)
     }
 
     /// Run `lower` with the local `name` typed as `ty`.
