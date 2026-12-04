@@ -86,8 +86,7 @@ pub(crate) fn run_command(mut command: Command, stem: &str, budget: Budget) -> i
         if let Some(status) = child.try_wait()? {
             break (status, None);
         }
-        let sample_due =
-            last_rss_sample.is_none_or(|prev| prev.elapsed() >= RSS_SAMPLE_INTERVAL);
+        let sample_due = last_rss_sample.is_none_or(|prev| prev.elapsed() >= RSS_SAMPLE_INTERVAL);
         if sample_due {
             last_rss = group_rss_mb(child.id())?;
             peak_mb = peak_mb.max(last_rss);

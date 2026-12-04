@@ -61,6 +61,29 @@ struct OverlapGate {
     next_done: u8,
 }
 
+fn wait_for_overlap(lock: &Mutex<OverlapGate>, cvar: &Condvar) {
+    let mut state = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.arrived += 1;
+    cvar.notify_all();
+    drop(cvar.wait_timeout_while(state, Duration::from_secs(10), |g| g.arrived < 2));
+}
+
+fn wait_for_turn(lock: &Mutex<OverlapGate>, cvar: &Condvar, index: u8) {
+    let (mut state, _) = cvar
+        .wait_timeout_while(
+            lock.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Duration::from_secs(10),
+            |g| g.next_done != index,
+        )
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.next_done = state.next_done.saturating_sub(1);
+    drop(state);
+    cvar.notify_all();
+}
+
 /// Records the visit, rendezvous with a second in-flight worker via a condvar
 /// so peak overlap is observed without sleeps, then releases the first wave in
 /// reverse submission order so completion order deterministically inverts input.
@@ -72,25 +95,9 @@ fn overlap_job(
     gate: &(Mutex<OverlapGate>, Condvar),
 ) -> Vec<String> {
     record_job(index, visited, active, peak);
-    let (lock, cvar) = gate;
-    {
-        let mut state = lock
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        state.arrived += 1;
-        cvar.notify_all();
-        let (mut state, _) = cvar
-            .wait_timeout_while(state, Duration::from_secs(10), |g| g.arrived < 2)
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if usize::from(index) < MATRIX_WORKERS {
-            let (mut done_state, _) = cvar
-                .wait_timeout_while(state, Duration::from_secs(10), |g| g.next_done != index)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            done_state.next_done = done_state.next_done.saturating_sub(1);
-            cvar.notify_all();
-            state = done_state;
-        }
-        drop(state);
+    wait_for_overlap(&gate.0, &gate.1);
+    if usize::from(index) < MATRIX_WORKERS {
+        wait_for_turn(&gate.0, &gate.1, index);
     }
     let _ = active.fetch_sub(1, Ordering::Relaxed);
     vec![format!("problem-{index}")]
