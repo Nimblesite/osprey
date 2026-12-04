@@ -1177,6 +1177,12 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+      # signal_flow, uitest and vscode build on @osprey/native, laid from its
+      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1204,6 +1210,12 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
+      # signal_flow, uitest and vscode build on @osprey/native, laid from its
+      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - *setup-osprey-no-rebuild
       - *download-osprey-build
       - *restore-osprey-permissions

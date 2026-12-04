@@ -25,7 +25,10 @@ run_corpus_doctests() {
   for file in "${FILES[@]}"; do
     grep -Eq "$DOCTEST_FENCE" "$file" && targets+=("$file")
   done
+  # A package laid from a split repository is that repository's to test; here
+  # it is only a dependency of the packages this one tracks [REPO-SPLIT].
   for package in "$ROOT"/src/osprey/packages/*/osprey.toml(N:h); do
+    git -C "$ROOT" ls-files --error-unmatch "$package/osprey.toml" >/dev/null 2>&1 || continue
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
   targets=(${(f)"$(doctest_shard "${targets[@]}")"}) || return 1
