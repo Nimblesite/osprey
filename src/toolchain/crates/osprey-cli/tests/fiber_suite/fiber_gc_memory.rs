@@ -1,11 +1,8 @@
 //! Garbage must be reclaimed however a program uses threads: a runaway here costs
 //! the whole machine, so every run is killed at its memory budget. [MEM-BACKENDS]
-#![cfg(unix)]
 
-#[path = "common/bounded.rs"]
-mod bounded;
-#[path = "common/bounded_program.rs"]
-mod bounded_program;
+use super::bounded;
+use super::bounded_program;
 
 use std::io;
 use std::os::unix::process::CommandExt;

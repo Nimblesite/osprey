@@ -1,12 +1,9 @@
 //! When a fiber's memory is given back, in every memory backend and on wasm32,
 //! measured on the compiled program alone. [CONCURRENCY-FIBER-LIFETIME]
 //! [CONCURRENCY-WASM]
-#![cfg(unix)]
 
-#[path = "common/bounded.rs"]
-mod bounded;
-#[path = "../../testkit.rs"]
-mod testkit;
+use super::bounded;
+use super::testkit;
 
 use std::io;
 use std::process::Command;

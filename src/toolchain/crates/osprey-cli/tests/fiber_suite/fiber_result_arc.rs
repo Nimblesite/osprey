@@ -7,8 +7,7 @@
 //! assertion over output can see it, and a golden cannot either. Only the
 //! count of objects still alive when the process ends can.
 
-#[path = "common/repo_root.rs"]
-mod repo_root;
+use super::repo_root;
 use repo_root::repo_root;
 
 use std::io::{self, Read, Write};

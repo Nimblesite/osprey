@@ -4,8 +4,7 @@
 //! prints what it prints under the collector and leaves nothing allocated; a
 //! refused one names the value that needs a second owner and where.
 
-#[path = "common/repo_root.rs"]
-mod repo_root;
+use super::repo_root;
 use repo_root::repo_root;
 
 use std::path::{Path, PathBuf};

@@ -7,8 +7,7 @@
     reason = "test assertions: a failed scratch write is a test failure, not a production panic"
 )]
 
-#[path = "../../testkit.rs"]
-mod testkit;
+use super::testkit;
 
 use std::path::PathBuf;
 use std::process::Command;

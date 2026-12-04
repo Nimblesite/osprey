@@ -2,15 +2,14 @@
 //! The shared executor requires successful exit, exact output and one clean
 //! ARC sentinel. Implements [GC-ARC-PERCEUS].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 #[test]
 fn a_captured_record_is_released_each_iteration_and_never_freed_by_an_inlined_body() {
     effect_execution::assert_flavored_output(
         "closure_captures_record",
         "py",
-        include_str!("../../../../osprey/tests/regressions/python/closure_captures_record.py"),
+        include_str!("../../../../../osprey/tests/regressions/python/closure_captures_record.py"),
         "13\na 1 1 1 2\nb 3 3 3 6\ne 2 2 2 4\n",
     );
 }
@@ -22,9 +21,9 @@ fn an_escaped_brace_in_an_f_string_stays_one_brace_per_escape() {
     effect_execution::assert_flavored_output(
         "fstring_brace_escapes",
         "py",
-        include_str!("../../../../osprey/tests/regressions/python/fstring_brace_escapes.py"),
+        include_str!("../../../../../osprey/tests/regressions/python/fstring_brace_escapes.py"),
         include_str!(
-            "../../../../osprey/tests/regressions/python/fstring_brace_escapes.expectedoutput"
+            "../../../../../osprey/tests/regressions/python/fstring_brace_escapes.expectedoutput"
         ),
     );
 }
@@ -36,9 +35,9 @@ fn the_python_mega_showcase_prints_the_default_golden() {
     effect_execution::assert_flavored_output(
         "osprey_mega_showcase",
         "py",
-        include_str!("../../../../osprey/tests/regressions/basics/osprey_mega_showcase.test.py"),
+        include_str!("../../../../../osprey/tests/regressions/basics/osprey_mega_showcase.test.py"),
         include_str!(
-            "../../../../osprey/tests/regressions/basics/osprey_mega_showcase.test.osp.expectedoutput"
+            "../../../../../osprey/tests/regressions/basics/osprey_mega_showcase.test.osp.expectedoutput"
         ),
     );
 }
@@ -49,7 +48,7 @@ fn the_python_install_sample_prints_the_default_golden() {
     effect_execution::assert_flavored_output(
         "install",
         "py",
-        include_str!("../../../../osprey/tests/effects/install/install.test.py"),
-        include_str!("../../../../osprey/tests/effects/install/install.test.osp.expectedoutput"),
+        include_str!("../../../../../osprey/tests/effects/install/install.test.py"),
+        include_str!("../../../../../osprey/tests/effects/install/install.test.osp.expectedoutput"),
     );
 }

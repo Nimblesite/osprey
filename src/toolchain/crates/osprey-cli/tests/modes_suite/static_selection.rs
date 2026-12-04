@@ -1,7 +1,6 @@
 //! Explicit static selection preserves ordinary value-operation contracts.
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 use effect_execution::assert_flavored_output;
 use osprey_ast::{walk_program, AstVisitor, Expr, Program};

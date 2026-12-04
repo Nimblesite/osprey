@@ -1,9 +1,7 @@
 //! Execute the Python package against the compiler built by Cargo.
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
-#[path = "../../testkit.rs"]
-mod testkit;
+use super::effect_execution;
+use super::testkit;
 
 const COMPREHENSION_SCOPE: &str = r#"# osprey: flavor=python
 def main():

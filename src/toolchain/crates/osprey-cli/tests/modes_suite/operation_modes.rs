@@ -1,8 +1,7 @@
 //! Declared operation modes determine continuation behavior in both flavors.
 //! Implements [EFFECTS-HANDLER-ARMS] and [EFFECTS-RESUME].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 use effect_execution::assert_flavored_output;
 

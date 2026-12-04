@@ -10,13 +10,12 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-const KERNELS: &str = include_str!("../../osprey-math/tests/fixtures/Kernels.lean");
-const GENERATED: &str = include_str!("../../osprey-math/tests/fixtures/Kernels.ospml");
+const KERNELS: &str = include_str!("../../../osprey-math/tests/fixtures/Kernels.lean");
+const GENERATED: &str = include_str!("../../../osprey-math/tests/fixtures/Kernels.ospml");
 const MAIN: &str = "namespace synth\n\nmain () =\n    print \"${Kernels::wrap 2.75} ${Kernels::blep (0.01, 0.02)} ${Kernels::sine 0.25} ${Kernels::inside (0.1, 0.5, true)} ${Kernels::pick 3.0}\"\n";
 const MANIFEST: &str = "[project]\nname = \"synth\"\nsource_roots = [\"src\"]\ndefault_namespace = \"synth\"\nentry = \"src/main.ospml\"\n";
 
-#[path = "../../testkit.rs"]
-mod testkit;
+use super::testkit;
 
 /// A project directory of its own, removed when the test ends.
 struct Scratch(PathBuf);
