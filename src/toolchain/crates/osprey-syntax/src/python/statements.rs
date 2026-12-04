@@ -171,7 +171,7 @@ impl Lowerer<'_> {
         if !self.file_scope() {
             return Err(Self::error(
                 node,
-                "nested `def` has no Osprey lowering; bind a lambda to a name instead",
+                "A `def` cannot be declared inside another function. Bind a lambda to a name instead.",
             ));
         }
         let _ = self.declaration_name(node)?;
@@ -273,7 +273,7 @@ impl Lowerer<'_> {
         {
             return Err(Self::error(
                 node,
-                "async `for` has no Osprey lowering; use fibers or forEach",
+                "Osprey does not support `async for`. Use fibers or `forEach`.",
             ));
         }
         if node.child_by_field_name("alternative").is_some() {

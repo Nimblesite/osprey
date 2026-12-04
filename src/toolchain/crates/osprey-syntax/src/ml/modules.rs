@@ -25,7 +25,7 @@ fn validate_items(items: &[MlItem], module_ascribed: Option<bool>, errors: &mut 
             MlItem::Opaque { pos, .. } => push_error(
                 errors,
                 *pos,
-                "an opaque representation requires exactly one 'export opaque type' declaration",
+                "An opaque representation needs exactly one `export opaque type` declaration. Keep only one.",
             ),
             MlItem::ValueSignature(sig) => {
                 validate_signature_follower(items, index, &sig.name, false, sig.position, errors);
@@ -45,7 +45,7 @@ fn validate_export(
 ) {
     validate_export_context(module_ascribed, pos, errors);
     if matches!(exported, MlItem::Binding { mutable: true, .. }) {
-        push_error(errors, pos, "mutable cells cannot be exported");
+        push_error(errors, pos, "A mutable cell cannot be exported. Export a function that reads or changes it instead.");
     }
     if let MlItem::ValueSignature(sig) = exported {
         validate_signature_follower(items, index, &sig.name, true, pos, errors);
@@ -70,12 +70,12 @@ fn validate_export_context(
         None => push_error(
             errors,
             pos,
-            "namespace declarations are public by default; 'export' is valid only inside an un-ascribed module",
+            "Namespace declarations are already public, so `export` is not needed here. Remove it.",
         ),
         Some(true) => push_error(
             errors,
             pos,
-            "an ascribed module exports exactly its signature; remove redundant 'export'",
+            "A module with a signature exports exactly that signature, so `export` is not needed here. Remove it.",
         ),
         Some(false) => {}
     }

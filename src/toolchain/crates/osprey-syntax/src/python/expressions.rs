@@ -47,7 +47,7 @@ impl Lowerer<'_> {
             "identifier" if self.unbound_local(self.text(node)) => Err(Self::error(
                 node,
                 format!(
-                    "`{}` is assigned in this function, so Python reads it here before it has a value (UnboundLocalError); give the new value its own name",
+                    "`{}` is read here before this function assigns it, which Python rejects (UnboundLocalError). Give the new value its own name.",
                     self.text(node)
                 ),
             )),
@@ -82,12 +82,7 @@ impl Lowerer<'_> {
             .replace('_', "")
             .parse::<i64>()
             .map(Expr::Integer)
-            .map_err(|error| {
-                Self::error(
-                    node,
-                    format!("integer literal is outside the signed 64-bit range: {error}"),
-                )
-            })
+            .map_err(|_| Self::error(node, crate::int_out_of_range(self.text(node))))
     }
 
     fn float(&self, node: Node<'_>) -> Result<Expr> {
@@ -231,7 +226,7 @@ impl Lowerer<'_> {
         if !arguments.is_empty() {
             return Err(Self::error(
                 node,
-                "record construction requires named fields",
+                "Building a record needs named fields. Pass each field as `name=value`.",
             ));
         }
         Ok(())

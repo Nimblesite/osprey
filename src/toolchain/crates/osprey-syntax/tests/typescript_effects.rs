@@ -87,25 +87,25 @@ fn typescript_effects_reject_malformed_forms_at_their_positions() {
     for (source, needle, line, column) in [
         (
             "interface Log extends Effect {\n  level: int;\n}\n",
-            "an effect operation is a method signature",
+            "An effect operation must be a method signature",
             2,
             2,
         ),
         (
             "interface Log extends Effect {\n  write(message): void;\n}\n",
-            "a signature parameter needs a type",
+            "This signature parameter has no type. Add one",
             2,
             8,
         ),
         (
             "interface Log extends Effect, Other {\n  write(m: string): void;\n}\n",
-            "an effect extends `Effect` or `StaticEffect` alone",
+            "An effect interface must extend only `Effect` or `StaticEffect`.",
             1,
             0,
         ),
         (
             "const x = perform<Log>().write;\n",
-            "`perform<E>()` must be called as an operation",
+            "`perform<E>()` must call one of the effect's operations.",
             1,
             10,
         ),
@@ -117,13 +117,13 @@ fn typescript_effects_reject_malformed_forms_at_their_positions() {
         ),
         (
             "const h = handler<Log>(arms);\n",
-            "a handler takes an object literal of arms",
+            "A handler needs an object literal of arms",
             1,
             23,
         ),
         (
             "const h = handler<Log>({ write: 1 });\n",
-            "a handler arm is an arrow function",
+            "A handler arm must be an arrow function",
             1,
             25,
         ),
@@ -135,7 +135,7 @@ fn typescript_effects_reject_malformed_forms_at_their_positions() {
         ),
         (
             "const h = handler<Log>({ write: (m: string) => m });\n",
-            "a handler arm's parameters take their types from the operation",
+            "A handler arm's parameters take their types from the operation",
             1,
             32,
         ),
@@ -168,19 +168,19 @@ fn typescript_effects_reject_malformed_forms_at_their_positions() {
         // otherwise read as 123 where JavaScript reads 83.
         (
             "const n = 0123;\n",
-            "legacy octal or leading-zero number",
+            "which TypeScript reads as legacy octal",
             1,
             10,
         ),
         (
             "const n = 089;\n",
-            "legacy octal or leading-zero number",
+            "which TypeScript reads as legacy octal",
             1,
             10,
         ),
         (
             "const n = -0777;\n",
-            "legacy octal or leading-zero number",
+            "which TypeScript reads as legacy octal",
             1,
             11,
         ),
@@ -219,7 +219,7 @@ fn typescript_nesting_past_the_limit_is_a_diagnostic() {
             parsed
                 .errors
                 .iter()
-                .any(|error| error.message.contains("syntax nesting limit exceeded")),
+                .any(|error| error.message.contains("This code is nested too deeply for Osprey to read. Split it into smaller functions.")),
             "{}…: {:?}",
             source.get(..40.min(source.len())).expect("char boundary"),
             parsed.errors.first()

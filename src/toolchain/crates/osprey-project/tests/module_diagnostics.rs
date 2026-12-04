@@ -71,7 +71,7 @@ fn exported_mutable_cell_is_rejected_on_both_surfaces() {
         Flavor::Ml,
         "namespace app\n\nmodule M\n    export mut counter = 0\n",
     );
-    assert!(contains(&ml, "mutable cells cannot be exported"), "{ml:?}");
+    assert!(contains(&ml, "A mutable cell cannot be exported"), "{ml:?}");
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn a_signature_empty_row_rejects_an_effectful_implementation_in_both_flavors() {
         assert!(
             errors.iter().any(|error| error
                 .message
-                .contains("performs effects outside its declared row: app::E.ping")),
+                .contains("The function `app::M::f` performs `app::E.ping`, which its declared effects do not include.")),
             "{flavor:?}: {errors:?}"
         );
     }
@@ -366,7 +366,7 @@ fn ml_ascription_refuses_a_redundant_export_marker() {
     assert!(
         contains(
             &messages,
-            "an ascribed module exports exactly its signature"
+            "A module with a signature exports exactly that signature, so `export` is not needed here. Remove it."
         ),
         "{messages:?}"
     );

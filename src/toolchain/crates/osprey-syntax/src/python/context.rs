@@ -305,7 +305,7 @@ impl<'s> Lowerer<'s> {
         if let Some(python) = python_lowering_target(name) {
             return Err(Self::error(
                 node,
-                format!("binding `{name}` shadows the builtin that `{python}` lowers onto"),
+                format!("The binding `{name}` hides the builtin that `{python}` becomes in Osprey. Rename it."),
             ));
         }
         Ok(())
@@ -320,7 +320,7 @@ impl<'s> Lowerer<'s> {
         if scope.bindings.insert(name.clone(), mutable).is_some() {
             return Err(Self::error(
                 node,
-                format!("binding `{name}` cannot be reassigned: it is immutable or declared Final"),
+                format!("`{name}` is immutable or declared `Final`, so it cannot be reassigned. Bind a new name instead."),
             ));
         }
         Ok(())
@@ -390,7 +390,7 @@ impl<'s> Lowerer<'s> {
         {
             return Err(Self::error(
                 node,
-                "async functions do not have an Osprey lowering; use fibers",
+                "Osprey does not support `async` functions. Use fibers instead.",
             ));
         }
         Ok(())

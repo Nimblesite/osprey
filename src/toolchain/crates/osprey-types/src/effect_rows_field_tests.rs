@@ -510,9 +510,9 @@ fn ml_pattern_bound_fields_trust_their_row_and_reject_open_rows() {
         osprey_syntax::Flavor::Ml,
     );
     assert!(
-        open.errors
-            .iter()
-            .any(|error| error.message.contains("a field's effect row is closed")),
+        open.errors.iter().any(|error| error
+            .message
+            .contains("A field's effect row is closed, so it cannot name a row variable.")),
         "{:?}",
         open.errors
     );

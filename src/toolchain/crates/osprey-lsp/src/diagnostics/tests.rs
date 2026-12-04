@@ -256,9 +256,9 @@ fn python_recovery_uses_the_negotiated_encoding() {
     let source = "# osprey: flavor=python\r\ndef café():\r\n    return f\"😀é{}\"\r\n";
     for (encoding, column) in [(U16, 17), (PositionEncoding::Utf8, 20)] {
         let diagnostics = compute(source, "file:///ranges.py", encoding);
-        let missing = diagnostics
-            .iter()
-            .find(|d| d.message == "missing Python identifier");
+        let missing = diagnostics.iter().find(|d| {
+            d.message == "A name is missing here. Add it, or check the code just before it."
+        });
         assert_eq!(
             missing.map(|d| (d.range.0, d.range.1)),
             Some((2, column)),

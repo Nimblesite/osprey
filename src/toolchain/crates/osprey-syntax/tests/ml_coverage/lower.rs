@@ -318,7 +318,7 @@ fn stray_operator_as_an_operand_falls_through_to_an_error() {
     // The right of `+` starts with `*`, which is an operator but neither `-` nor
     // `!`: the unary prefix branch is skipped and the atom parser reports the
     // unexpected operator token.
-    assert_ml_error("r = 1 + * 2\n", &["in expression"]);
+    assert_ml_error("r = 1 + * 2\n", &["in this expression"]);
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn block_with_a_skipped_line_keeps_parsing() {
     // block returns None for that line (the block_line None path) yet recovery
     // lets the surrounding parse continue and report the error.
     let src = "f x =\n    do thing\n    x\n";
-    assert_ml_error(src, &["not yet supported"]);
+    assert_ml_error(src, &["is reserved for future ML-flavor syntax"]);
 }
 
 #[test]

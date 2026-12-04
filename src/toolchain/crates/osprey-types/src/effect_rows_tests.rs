@@ -241,7 +241,7 @@ fn explicit_row_tails_require_lowercase_names_in_both_flavors() {
     parse_rejects_with(
         Flavor::Ml,
         ml,
-        "effect row variable must start with a lowercase letter",
+        "An effect row variable must start with a lowercase letter. Rename it.",
     );
     accepts(Flavor::Default, default.replace("Tail]", "tail]"));
     accepts(Flavor::Ml, ml.replace("Tail]", "tail]"));

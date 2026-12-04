@@ -38,11 +38,14 @@ impl Directives {
         position: Position,
     ) -> Result<(), SyntaxError> {
         let Some((key, value)) = directive.split_once('=') else {
-            return Err(error(position, "expected `osprey: key=value`"));
+            return Err(error(position, "This `osprey:` directive has no `=`. Write it as `osprey: key=value`, for example `osprey: flavor=python`."));
         };
         let (key, value) = (key.trim(), value.trim());
         if self.seen.insert(key.into(), position).is_some() {
-            return Err(error(position, format!("duplicate {key} directive")));
+            return Err(error(
+                position,
+                format!("The `{key}` directive is written more than once. Keep only one."),
+            ));
         }
         let slot = match key {
             "flavor" => {
@@ -53,7 +56,7 @@ impl Directives {
             }
             "namespace" if identifier(value) => &mut self.namespace,
             "module" if value.split('.').all(identifier) => &mut self.module,
-            _ => return Err(error(position, "unknown or malformed Osprey directive")),
+            _ => return Err(error(position, "This `osprey:` directive is unknown or malformed. Use `flavor=`, `namespace=` or `module=` with a valid value.")),
         };
         *slot = Some((value.into(), position));
         Ok(())
@@ -64,7 +67,7 @@ impl Directives {
         if self.module.is_some() && self.namespace.is_none() {
             return Err(error(
                 position,
-                "a module directive requires a namespace directive",
+                "This `module` directive has no `namespace` directive. Add `osprey: namespace=` above it.",
             ));
         }
         Ok(())

@@ -67,7 +67,7 @@ impl Lowerer<'_> {
         if raw.starts_with('0') && raw.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
             return Err(self.error(
                 literal.span,
-                "legacy octal or leading-zero number: TypeScript 7 rejects it; write `0o17` or `17`",
+                "This number starts with `0`, which TypeScript reads as legacy octal. Write `0o17` for octal or `17` for decimal.",
             ));
         }
         if raw.contains(['.', 'e', 'E']) && !raw.starts_with("0x") && !raw.starts_with("0X") {
@@ -79,12 +79,9 @@ impl Lowerer<'_> {
             Some("0b" | "0B") => i64::from_str_radix(raw.get(2..).unwrap_or_default(), 2),
             _ => raw.parse::<i64>(),
         };
-        parsed.map(Expr::Integer).map_err(|error| {
-            self.error(
-                literal.span,
-                format!("integer literal is outside the signed 64-bit range: {error}"),
-            )
-        })
+        parsed
+            .map(Expr::Integer)
+            .map_err(|_| self.error(literal.span, crate::int_out_of_range(&raw)))
     }
 
     pub(super) fn string(&self, literal: &StringLiteral<'_>) -> Result<String> {
@@ -451,7 +448,7 @@ fn rejected(node: &Expression<'_>) -> &'static str {
         Expression::SequenceExpression(_) => "comma operator",
         Expression::TSAsExpression(_) | Expression::TSTypeAssertion(_) => "type assertion",
         Expression::TSNonNullExpression(_) => "non-null assertion",
-        Expression::FunctionExpression(_) => "`function` expression; write an arrow function",
+        Expression::FunctionExpression(_) => "`function` expressions (use an arrow function)",
         Expression::ClassExpression(_) => "`class`",
         Expression::RegExpLiteral(_) => "regular-expression literal",
         Expression::TaggedTemplateExpression(_) => "tagged template",

@@ -171,7 +171,7 @@ fn rejects_out_of_range_integer_literals_without_substituting_zero() {
     assert!(too_large
         .errors
         .iter()
-        .any(|e| e.message.contains("outside the signed 64-bit range")));
+        .any(|e| e.message.contains("does not fit in a 64-bit `int`")));
 
     let minimum = parse_program("let n = -9223372036854775808\n");
     assert!(minimum.errors.is_empty(), "errors: {:?}", minimum.errors);

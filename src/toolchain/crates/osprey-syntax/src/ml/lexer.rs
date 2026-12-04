@@ -252,7 +252,10 @@ impl Scanner {
                     let _ = self.bump();
                 }
                 (None, _) => {
-                    self.error(start, "unterminated `(* … *)` block comment");
+                    self.error(
+                        start,
+                        "This `(* … *)` comment is never closed. Add `*)` where it ends.",
+                    );
                     return;
                 }
             }
@@ -338,7 +341,7 @@ impl Scanner {
                     if text == crate::I64_MIN_MAGNITUDE {
                         return TokKind::IntMinMagnitude;
                     }
-                    self.error(pos, format!("invalid integer literal '{text}'"));
+                    self.error(pos, crate::int_out_of_range(&text));
                     TokKind::Int(0)
                 },
                 TokKind::Int,
@@ -359,7 +362,7 @@ impl Scanner {
         loop {
             match self.peek(0) {
                 None => {
-                    self.error(pos, "unterminated string literal");
+                    self.error(pos, "This string is never closed. Add the closing `\"`.");
                     break;
                 }
                 Some('"') if interp_depth == 0 => {
@@ -393,7 +396,7 @@ impl Scanner {
         loop {
             match self.peek(0) {
                 None | Some('\n') => {
-                    self.error(pos, "unterminated string literal");
+                    self.error(pos, "This string is never closed. Add the closing `\"`.");
                     break;
                 }
                 Some('"') => {

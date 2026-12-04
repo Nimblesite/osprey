@@ -413,24 +413,24 @@ fn rejected_surfaces_report_their_diagnostic() {
             "type Bad = Good | oops\n",
             "must start with an uppercase letter",
         ),
-        ("type Bad = Rect(w : float\n", "expected ')'"),
+        ("type Bad = Rect(w : float\n", "A `)` is missing. Add it, or check the code just before it."),
         // An irrefutable arm consumes every value, so accepting a later clause
         // would silently make source order change program meaning.
         (
             "choose 0 = 0\nchoose n = n\nchoose _ = 2\n",
-            "unreachable clause",
+            "This clause can never run",
         ),
-        ("choose n = n\nchoose other = other\n", "unreachable clause"),
+        ("choose n = n\nchoose other = other\n", "This clause can never run"),
         ("f 0 y = y\nf x 0 = x\n", "selects on columns 0 and 1"),
         // An or-pattern needs an alternative after every `|` ([PATTERN-OR-SYNTAX]).
         (
             "type Colour = Red | Green\nname c = match c\n    Red | => \"warm\"\n",
-            "unexpected token FatArrow in pattern",
+            "in this pattern. Remove it, or check the code just before it.",
         ),
         // `Ctor(field = p)` names each slot it matches ([PATTERN-NESTED]).
         (
             "type Pair = Both(left : int, right : int)\nfst p = match p\n    Both(left = a, b) => a\n",
-            "a labelled constructor pattern writes `field = pattern`",
+            "A labelled constructor pattern must write each field as `field = pattern`",
         ),
     ] {
         assert_rejected(src, expected);

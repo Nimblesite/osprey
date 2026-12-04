@@ -42,7 +42,7 @@ impl Lowerer<'_> {
             }
             callee if self.ambient(callee, "perform") => Err(self.error(
                 call.span,
-                "`perform<E>()` must be called as an operation: `perform<E>().op(…)`",
+                "`perform<E>()` must call one of the effect's operations. Write it as `perform<E>().op(…)`.",
             )),
             callee if self.ambient(callee, "resume") => self.resume(call).map(Some),
             callee if self.ambient(callee, "handler") => {
@@ -198,7 +198,7 @@ impl Lowerer<'_> {
         {
             return Err(self.error(
                 arrow.params.span,
-                "a handler arm's parameters take their types from the operation",
+                "A handler arm's parameters take their types from the operation. Remove the type annotations from this arm.",
             ));
         }
         self.arm_scoped(|lowerer| {

@@ -479,7 +479,7 @@ print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Erro
         (
             "duplicate_field",
             "class Item:\n    value: int\ndef read(item):\n    match item:\n        case Item(value=left, value=right):\n            return left + right\nprint(read(Item(value=1)))\n",
-            "duplicate pattern field `value`",
+            "The pattern names the field `value` more than once. Keep only one.",
         ),
         (
             "result_field",

@@ -55,7 +55,14 @@ pub(crate) fn unreadable_near(snippet: &str) -> String {
     format!("Osprey cannot read the code near `{snippet}`. Check for a missing or extra bracket, comma, operator or keyword.")
 }
 
-/// The diagnostic for a float literal no 64-bit float can hold, in every flavor.
+/// An integer literal no 64-bit `int` can hold, in every flavor.
+pub(crate) fn int_out_of_range(literal: &str) -> String {
+    format!(
+        "The integer literal `{literal}` does not fit in a 64-bit `int`. Use a value in its range."
+    )
+}
+
+/// A float literal no 64-bit float can hold, in every flavor.
 pub(crate) fn float_out_of_range(literal: &str) -> String {
     format!("The float literal `{literal}` is too large for a 64-bit float. Use a smaller value.")
 }
@@ -123,7 +130,9 @@ pub(crate) const MAX_SYNTAX_DEPTH: usize = 512;
 
 pub(crate) fn nesting_error(position: Position) -> SyntaxError {
     SyntaxError {
-        message: "syntax nesting limit exceeded".to_owned(),
+        message:
+            "This code is nested too deeply for Osprey to read. Split it into smaller functions."
+                .to_owned(),
         position,
     }
 }

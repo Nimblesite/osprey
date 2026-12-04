@@ -14,7 +14,7 @@ use support::{config, contains, error_messages};
 const INSIDE: &str = "only accessible inside";
 
 /// The diagnostic that a record needs named fields instead of positional ones.
-const NAMED: &str = "record construction requires named fields";
+const NAMED: &str = "Building a record needs named fields";
 
 /// Every message `osprey_types` reports for `program`.
 fn type_messages(program: &osprey_ast::Program) -> Vec<String> {

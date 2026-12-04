@@ -143,7 +143,7 @@ fn deep_expressions_report_positioned_errors_without_aborting() {
     for (name, source) in cases {
         let path = scratch.write(name, &format!("// source starts below\n{source}\n"));
         let (code, stdout, stderr) = finished(osprey().arg("--check").arg(&path));
-        if code != Some(1) || !stderr.contains(":2:") || !stderr.contains("nesting limit") {
+        if code != Some(1) || !stderr.contains(":2:") || !stderr.contains("nested too deeply") {
             failures.push(format!("{name}: {code:?}\n{stdout}\n{stderr}"));
         }
     }
@@ -184,7 +184,7 @@ fn check_boundary_on_small_stack(
             "{shape}/{depth}: {stdout} {stderr}"
         );
         assert_eq!(
-            stderr.contains("nesting limit"),
+            stderr.contains("nested too deeply"),
             refused,
             "{shape}/{depth}: {stderr}"
         );

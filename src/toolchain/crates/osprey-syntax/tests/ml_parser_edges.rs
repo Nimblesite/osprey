@@ -73,9 +73,12 @@ fn extern_declarations_report_their_missing_delimiters() {
     );
     rejects(
         "extern puts (s string) -> int\n",
-        &["expected ':' in extern parameter"],
+        &["A `:` is missing in this extern parameter."],
     );
-    rejects("extern puts (s : string -> int\n", &["expected ')'"]);
+    rejects(
+        "extern puts (s : string -> int\n",
+        &["A `)` is missing. Add it, or check the code just before it."],
+    );
 }
 
 #[test]
@@ -96,11 +99,11 @@ fn effect_operations_report_their_missing_delimiters() {
     }
     rejects(
         "effect Log\n    write string => Unit\n",
-        &["expected ':' in effect operation"],
+        &["A `:` is missing in this effect operation."],
     );
     rejects(
         "effect Log\n    write : string Unit\n",
-        &["expected '=>' in effect operation"],
+        &["A `=>` is missing in this effect operation."],
     );
 }
 
@@ -132,7 +135,7 @@ fn a_bracketed_effect_row_needs_its_closing_bracket() {
     assert_eq!(ml_ok("run : Unit -> int ![State, Log]\nrun = 1\n").len(), 1);
     rejects(
         "run : Unit -> int ![State, Log\nrun = 1\n",
-        &["expected ']' to close effect row"],
+        &["A `]` is missing to close the effect row. Add it, or check the code just before it."],
     );
 }
 
@@ -144,7 +147,7 @@ fn a_type_block_recovers_line_by_line() {
     // one has to be on a later line.
     rejects(
         "type Point =\n    x : int\n    y int\n",
-        &["expected ':' in type field"],
+        &["A `:` is missing in this type field. Add it, or check the code just before it."],
     );
     // A variant line that is not an identifier at all still terminates.
     let recovered = ml_errors("type Choice =\n    1\n    Real\n");
@@ -174,7 +177,10 @@ fn list_literals_span_empty_populated_and_trailing_comma() {
         value("xs = [1, 2,]\n"),
         Expr::List(vec![Expr::Integer(1), Expr::Integer(2)], at)
     );
-    rejects("xs = [1, 2\n", &["expected ']'"]);
+    rejects(
+        "xs = [1, 2\n",
+        &["A `]` is missing. Add it, or check the code just before it."],
+    );
 }
 
 /// `[=>]` is the empty map; `[k => v]` the populated one ([FLAVOR-ML-MAP]).
@@ -207,7 +213,10 @@ fn a_glued_bracket_indexes_its_receiver() {
         matches!(value("first = [10, 20][0]\n"), Expr::Index { .. }),
         "a glued bracket must index"
     );
-    rejects("first = [10, 20][0\n", &["expected ']'"]);
+    rejects(
+        "first = [10, 20][0\n",
+        &["A `]` is missing. Add it, or check the code just before it."],
+    );
 }
 
 #[test]
@@ -226,7 +235,10 @@ fn qualified_names_keep_their_written_path() {
         matches!(value("x = Ledger::open\n"), Expr::Path(path) if path.segments.len() == 2),
         "a qualified reference keeps both segments"
     );
-    rejects("x = Ledger::\n", &["expected path segment after '::'"]);
+    rejects(
+        "x = Ledger::\n",
+        &["A name is missing after `::`. Add it, or check the code just before it."],
+    );
 }
 
 /// Trailing commas are tolerated in an argument list, matching the literal
@@ -234,7 +246,10 @@ fn qualified_names_keep_their_written_path() {
 #[test]
 fn a_call_tolerates_a_trailing_comma_and_reports_a_missing_paren() {
     assert!(matches!(value("x = max(1, 2,)\n"), Expr::Call { .. }));
-    rejects("x = max(1, 2\n", &["expected ')'"]);
+    rejects(
+        "x = max(1, 2\n",
+        &["A `)` is missing. Add it, or check the code just before it."],
+    );
 }
 
 // ─── patterns ───────────────────────────────────────────────────────────────
@@ -263,7 +278,7 @@ fn match_covers_every_literal_pattern_spelling() {
 fn a_match_arm_needs_its_fat_arrow() {
     rejects(
         "describe v = match v\n    0 \"zero\"\n",
-        &["expected '=>' in match arm"],
+        &["A `=>` is missing in this match arm. Add it, or check the code just before it."],
     );
 }
 
@@ -285,7 +300,7 @@ fn nested_constructor_patterns_parse_in_every_slot() {
     ));
     rejects(
         "type E = Over(by : int, at : int)\nsay r = match r\n    Over(by = 1, at) => 1\n    _ => 0\n",
-        &["a labelled constructor pattern writes `field = pattern`"],
+        &["A labelled constructor pattern must write each field as `field = pattern`"],
     );
 }
 
@@ -297,7 +312,10 @@ fn a_lambda_head_takes_plain_parameters_only() {
         "f = \\0 => 1\n",
         &["a lambda head takes plain parameters; use 'match' to select on a pattern"],
     );
-    rejects("f = \\x x + 1\n", &["expected '=>' in lambda"]);
+    rejects(
+        "f = \\x x + 1\n",
+        &["A `=>` is missing in this lambda. Add it, or check the code just before it."],
+    );
 }
 
 // ─── containers and the Result default ──────────────────────────────────────
@@ -412,7 +430,7 @@ fn resume_spans_its_unit_and_valued_forms() {
         );
     }
     assert!(
-        ml_errors(&handler("resume")).contains("use `resume ()` to invoke with Unit"),
+        ml_errors(&handler("resume")).contains("Call it, as in `resume ()`"),
         "a bare `resume` is an owned continuation, which does not exist"
     );
 }
@@ -449,14 +467,20 @@ fn anonymous_records_lower_to_objects_in_ml() -> Result<(), String> {
 /// [FLAVOR-ML-RECORD-ANON] A valid opener does not forgive malformed fields or closure.
 #[test]
 fn anonymous_records_reject_malformed_fields_and_delimiters() {
-    rejects("broken = { x: 1 }", &["expected '='"]);
-    rejects("broken = { x = 1", &["expected '}'"]);
-    rejects("broken = { 42, x = 2 }", &["expected an identifier"]);
+    rejects(
+        "broken = { x: 1 }",
+        &["A `=` is missing. Add it, or check the code just before it."],
+    );
+    rejects("broken = { x = 1", &["A `}` is missing"]);
+    rejects(
+        "broken = { 42, x = 2 }",
+        &["A name is missing here. Add it, or check the code just before it."],
+    );
     rejects(
         "broken = { x = }",
-        &["unexpected token RBrace in expression"],
+        &["in this expression. Remove it, or check the code just before it."],
     );
-    rejects("broken = { x = 1 y = 2 }", &["expected '}'"]);
+    rejects("broken = { x = 1 y = 2 }", &["A `}` is missing"]);
 }
 
 /// [FLAVOR-ML-MATCH] A constructor declared in another namespace or module is

@@ -270,10 +270,7 @@ impl Parser<'_> {
             // Reachable only where no unary minus precedes it, which is the
             // one position `i64::MIN`'s magnitude is not a literal.
             TokKind::IntMinMagnitude => {
-                self.error(format!(
-                    "invalid integer literal '{}'",
-                    crate::I64_MIN_MAGNITUDE
-                ));
+                self.error(crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
                 self.advance();
                 MlExpr::Int(0)
             }
@@ -339,7 +336,9 @@ impl Parser<'_> {
             if let Some(segment) = self.ident() {
                 segments.push(segment);
             } else {
-                self.error("expected path segment after '::'");
+                self.error(
+                    "A name is missing after `::`. Add it, or check the code just before it.",
+                );
                 break;
             }
         }

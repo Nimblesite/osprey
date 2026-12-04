@@ -89,7 +89,7 @@ impl Parser<'_> {
     /// inside parens, so the fields are a simple comma list; it lowers to the
     /// same [`MlExpr::Record`] the layout form produces.
     pub(in crate::ml) fn inline_record(&mut self, name: String, type_args: Vec<MlType>) -> MlExpr {
-        let fields = self.delimited_record_fields(&TokKind::RParen, "')'");
+        let fields = self.delimited_record_fields(&TokKind::RParen, ")");
         MlExpr::Record {
             name,
             type_args,
@@ -99,7 +99,7 @@ impl Parser<'_> {
 
     /// Empty braces retain the shared empty-map meaning. [TYPE-RECORD-ANON]
     pub(in crate::ml) fn anonymous_record(&mut self) -> MlExpr {
-        let fields = self.delimited_record_fields(&TokKind::RBrace, "'}'");
+        let fields = self.delimited_record_fields(&TokKind::RBrace, "}");
         if fields.is_empty() {
             MlExpr::Map(Vec::new())
         } else {
@@ -125,7 +125,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(close) {
-            self.error(format!("expected {label}"));
+            self.error(crate::missing(label, ""));
         }
         fields
     }

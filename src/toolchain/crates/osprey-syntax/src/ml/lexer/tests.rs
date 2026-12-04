@@ -70,7 +70,7 @@ fn lexes_curried_application_and_operators() {
 #[test]
 fn reports_unterminated_string() {
     let (_, errors) = lex("x = \"oops\n");
-    assert!(errors.iter().any(|e| e.message.contains("unterminated")));
+    assert!(errors.iter().any(|e| e.message.contains("is never closed")));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn reports_unterminated_block_comment() {
     let (_, errors) = lex("x = (* never closed\n");
     assert!(errors
         .iter()
-        .any(|e| e.message.contains("unterminated `(* … *)` block comment")));
+        .any(|e| e.message.contains("This `(* … *)` comment is never closed")));
 }
 
 #[test]

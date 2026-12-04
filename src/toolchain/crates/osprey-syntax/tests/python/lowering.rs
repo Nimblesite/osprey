@@ -126,7 +126,7 @@ fn python_rejects_bindings_that_shadow_builtin_renames() {
     // shadows either target would silently redirect the lowering, so it is
     // rejected with a diagnostic naming both names.
     rejects_containing(
-        "shadows the builtin",
+        "hides the builtin",
         &[
             "length = 5\nn = len(xs)\n",
             "def length(xs):\n    return 1\n",
@@ -181,7 +181,7 @@ fn python_update_accepts_an_expression_record_argument() {
 #[test]
 fn python_rejects_nested_function_definitions() {
     rejects_containing(
-        "nested `def`",
+        "A `def` cannot be declared inside another function",
         &[
             "def outer():\n    def inner():\n        return 1\n    return inner()\n",
             "def outer():\n    f = lambda: 1\n    def inner():\n        return 2\n    return f()\n",
@@ -196,7 +196,7 @@ fn python_rejects_nested_function_definitions() {
 #[test]
 fn python_rejects_reading_a_local_before_its_assignment() {
     rejects_containing(
-        "`balance` is assigned in this function, so Python reads it here before it has a value (UnboundLocalError)",
+        "`balance` is read here before this function assigns it, which Python rejects (UnboundLocalError).",
         &[
             "balance = 0\n@handler(Ledger)\nclass books:\n    def post(amount):\n        balance = balance + amount\n        return balance\n",
             "balance = 0\ndef deposit(amount):\n    balance = balance + amount\n    return balance\n",
@@ -397,38 +397,38 @@ fn recovery_locations_survive_unicode_and_crlf() -> Result<(), String> {
         (
             "def café(x):\r\n    return f\"😀é{}\"\r\n",
             (2, 20),
-            "missing Python identifier",
+            "A name is missing here. Add it, or check the code just before it.",
         ),
-        ("def f(:\n    return 1\n", (1, 6), "missing Python )"),
+        ("def f(:\n    return 1\n", (1, 6), "A `)` is missing here. Add it, or check the code just before it."),
         (
             "x = \"😀é\"; y = (1 + )\r\n",
             (1, 21),
-            "invalid Python syntax near `+`",
+            "Osprey cannot read the code near `+`. Check for a missing or extra bracket, comma, operator or keyword.",
         ),
         (
             "x = \"😀é\"; y = [1 2]\r\n",
             (1, 21),
-            "invalid Python syntax near `2`",
+            "Osprey cannot read the code near `2`. Check for a missing or extra bracket, comma, operator or keyword.",
         ),
         (
             "# café 😀\r\nif True:\r\n    x = 1\r\n  y = 2\r\n",
             (4, 2),
-            "this line's indentation does not match its enclosing block",
+            "This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to.",
         ),
         (
             "x = \"😀é\"\r\ndef f():\r\n \treturn 1\r\n",
             (3, 1),
-            "tabs are not allowed in Python-flavor indentation",
+            "This line is indented with a tab. Indent it with spaces.",
         ),
         (
             "x = \"😀é\"; y =",
             (1, 0),
-            "invalid Python syntax near `x = \"😀é\"; y =`",
+            "Osprey cannot read the code near `x = \"😀é\"; y =`. Check for a missing or extra bracket, comma, operator or keyword.",
         ),
         (
             "def café(x: int = 1):\r\n    return x\r\n",
             (1, 10),
-            "Python `x: int = 1` has no supported Osprey lowering",
+            "Osprey's Python flavor does not support `x: int = 1`. Rewrite this code without it.",
         ),
     ] {
         let errors = parse(source).errors;
@@ -449,7 +449,8 @@ fn recovery_locations_survive_unicode_and_crlf() -> Result<(), String> {
                 ),
                 "{error:?}"
             );
-            if let Some(quoted) = error.message.split('`').nth(1) {
+            // A quoted snippet is source text; a missing token is, by definition, absent.
+            if let Some(quoted) = error.message.split("near `").nth(1).and_then(|rest| rest.split('`').next()) {
                 assert!(source.contains(quoted), "{error:?}");
             }
         }

@@ -166,7 +166,7 @@ impl Lowerer<'_> {
             }
             (REQUIRES, _) => Err(self.error(
                 reference.span,
-                "`Requires` takes a result type and a tuple of effects: `Requires<T, [Log]>`",
+                "`Requires` takes a result type and a tuple of effects. Write it as `Requires<T, [Log]>`.",
             )),
             _ => Ok((result, None)),
         }
@@ -277,7 +277,7 @@ impl Lowerer<'_> {
             .ok_or_else(|| {
                 self.error(
                     literal.span,
-                    "a union member needs a `kind` property with a string-literal type",
+                    "This union member has no `kind` property with a string-literal type. Add one, as in `kind: \"circle\"`.",
                 )
             })?;
         let fields = literal

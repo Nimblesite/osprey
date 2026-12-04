@@ -7,7 +7,7 @@ fn parsed(src: &str, flavor: Flavor) -> osprey_ast::Program {
     let parsed = parse_program_with_flavor(src, flavor);
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     parsed.program

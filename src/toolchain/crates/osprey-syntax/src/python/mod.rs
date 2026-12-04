@@ -48,7 +48,7 @@ pub fn parse_python_tree(source: &str) -> Result<Tree, SyntaxError> {
     parser
         .set_language(&tree_sitter_python::LANGUAGE.into())
         .map_err(|error| SyntaxError {
-            message: format!("cannot initialize Python grammar: {error}"),
+            message: format!("Osprey could not load its Python grammar ({error}). Reinstall Osprey, and report it as a compiler bug."),
             position: Position { line: 1, column: 0 },
         })?;
     parser.parse(source, None).ok_or_else(|| SyntaxError {
@@ -87,7 +87,7 @@ fn indentation(source: &str, root: Node<'_>, lowerer: &mut Lowerer<'_>) {
         for (column, ch) in text.char_indices().take_while(|(_, ch)| ch.is_whitespace()) {
             if ch == '\t' && !inside_string(root, offset + column) {
                 lowerer.errors.push(SyntaxError {
-                    message: "tabs are not allowed in Python-flavor indentation".into(),
+                    message: "This line is indented with a tab. Indent it with spaces.".into(),
                     position: crate::default::position_from_point(tree_sitter::Point {
                         row,
                         column,
@@ -121,7 +121,7 @@ fn alignment(source: &str, node: Node<'_>, lowerer: &mut Lowerer<'_>) {
         if Some(line.start_position().column) != expected {
             lowerer.errors.push(Lowerer::error(
                 *line,
-                "this line's indentation does not match its enclosing block",
+                "This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to.",
             ));
         }
     }

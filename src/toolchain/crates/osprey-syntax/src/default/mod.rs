@@ -45,7 +45,7 @@ pub(crate) fn parse(source: &str) -> Parsed {
                 doc: None,
             },
             errors: vec![SyntaxError {
-                message: "failed to initialize Osprey grammar".to_owned(),
+                message: "Osprey could not load its own grammar. Reinstall Osprey, and report it as a compiler bug.".to_owned(),
                 position: Position { line: 1, column: 0 },
             }],
             flavor: Flavor::Default,
@@ -118,7 +118,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
             || (text == crate::I64_MIN_MAGNITUDE && is_negative_numeric(node, src));
         if !valid {
             out.push(SyntaxError {
-                message: format!("integer literal `{text}` is outside the signed 64-bit range"),
+                message: crate::int_out_of_range(text),
                 position: position_from_point(node.start_position()),
             });
         }

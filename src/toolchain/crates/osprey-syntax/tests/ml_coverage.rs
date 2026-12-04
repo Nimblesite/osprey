@@ -147,7 +147,10 @@ fn float_literal_lexes_and_lowers() {
 #[test]
 fn integer_overflow_is_a_lex_error() {
     // A literal too large for i64 fails to parse — the invalid-integer branch.
-    assert_ml_error("x = 99999999999999999999999999\n", &["invalid integer"]);
+    assert_ml_error(
+        "x = 99999999999999999999999999\n",
+        &["does not fit in a 64-bit `int`"],
+    );
 }
 
 #[test]
@@ -173,7 +176,7 @@ fn string_escapes_are_carried_through_lexing() {
 
 #[test]
 fn unterminated_string_reports_an_error() {
-    assert_ml_error("s = \"oops\n", &["unterminated"]);
+    assert_ml_error("s = \"oops\n", &["is never closed"]);
 }
 
 #[test]
@@ -181,7 +184,10 @@ fn unexpected_character_reports_an_error() {
     // `@`/`#`/`;` are not Osprey operators — the single-char operator table
     // returns None and the scanner reports an unexpected-character error.
     for src in ["x = @\n", "x = #\n", "y = ;\n"] {
-        assert_ml_error(src, &["unexpected character"]);
+        assert_ml_error(
+            src,
+            &["is not valid Osprey here. Remove it, or check the code around it."],
+        );
     }
 }
 
@@ -207,7 +213,7 @@ fn inconsistent_indentation_reports_an_error() {
     // The third line dedents to column 2, which matches no enclosing level
     // (levels are 0 and 4) — the offside rule reports it.
     let src = "f =\n    a\n  b\n";
-    assert_ml_error(src, &["inconsistent indentation"]);
+    assert_ml_error(src, &["This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to."]);
 }
 
 // --- parser.rs ---------------------------------------------------------------
@@ -236,7 +242,10 @@ fn type_application_in_signature_flows_to_parameter_types() {
 #[test]
 fn unexpected_token_in_type_reports_an_error() {
     // `x : =` puts an `=` where a type atom is expected.
-    assert_ml_error("x : =\nx = 1\n", &["in type"]);
+    assert_ml_error(
+        "x : =\nx = 1\n",
+        &["Osprey did not expect `=` in this type."],
+    );
 }
 
 #[test]
@@ -247,7 +256,7 @@ fn tuple_domain_on_a_curried_binding_is_rejected() {
     // The lowering now reports the mismatch instead of dropping the type.
     assert_ml_error(
         "f : (int, int) -> int\nf x = 1\n",
-        &["parenthesised signature domain"],
+        &["takes its parameters together in parentheses, but the binding takes them one by one"],
     );
 }
 
@@ -257,7 +266,7 @@ fn flat_tuple_domain_with_wrong_arity_is_rejected() {
     // binding's — a mismatch used to drop the whole domain silently.
     assert_ml_error(
         "f : (int, string, bool) -> string\nf (a, b) = \"x\"\n",
-        &["declares 3 parameters but the binding takes 2"],
+        &["The signature of `f` declares 3 parameters, but the binding takes 2. Make the two agree."],
     );
 }
 
@@ -291,7 +300,7 @@ fn signature_shorter_than_the_binding_is_rejected() {
     // absorb the RETURN type as its second parameter's annotation.
     assert_ml_error(
         "g : int -> string\ng (a, b) = \"x\"\n",
-        &["provides 1 parameter types but the binding takes 2"],
+        &["The signature of `g` gives 1 parameter types, but the binding takes 2. Make the two agree."],
     );
 }
 
@@ -328,7 +337,10 @@ fn float_argument_and_atom_parse() {
 
 #[test]
 fn unclosed_paren_reports_an_error() {
-    assert_ml_error("r = (1 + 2\n", &["')'"]);
+    assert_ml_error(
+        "r = (1 + 2\n",
+        &["A `)` is missing. Add it, or check the code just before it."],
+    );
 }
 
 #[test]
@@ -365,7 +377,7 @@ fn match_over_literal_and_binding_and_wildcard_patterns() {
 fn unexpected_token_in_pattern_reports_an_error() {
     // A `=>` where a pattern atom is expected (empty arm head).
     let src = "r =\n    match x\n        => 1\n";
-    assert_ml_error(src, &["in pattern"]);
+    assert_ml_error(src, &["Osprey did not expect `=>` in this pattern."]);
 }
 
 #[test]
@@ -380,7 +392,10 @@ fn binding_missing_equals_reports_an_error() {
     // A lambda body that drops the `=` of an inner binding: force expect_eq's
     // error path with a record field that has no `=`.
     let src = "p =\n    Point\n        x 1\n";
-    assert_ml_error(src, &["'='"]);
+    assert_ml_error(
+        src,
+        &["A `=` is missing. Add it, or check the code just before it."],
+    );
 }
 
 #[test]
@@ -398,7 +413,7 @@ fn reserved_words_each_report_not_yet_supported() {
     // Callable `handler` values are supported; standalone `do` is reserved.
     for word in ["do"] {
         for source in [format!("{word} Foo\n"), format!("value = {word} Foo\n")] {
-            assert_ml_error(&source, &["not yet supported"]);
+            assert_ml_error(&source, &["is reserved for future ML-flavor syntax"]);
         }
     }
 }

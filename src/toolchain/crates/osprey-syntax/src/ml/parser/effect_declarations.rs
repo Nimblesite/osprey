@@ -188,7 +188,7 @@ impl Parser<'_> {
             .as_ref()
             .is_some_and(|name| !name.chars().next().is_some_and(char::is_lowercase))
         {
-            self.error("effect row variable must start with a lowercase letter");
+            self.error("An effect row variable must start with a lowercase letter. Rename it.");
         }
         (effects, tail, true)
     }

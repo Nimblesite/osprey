@@ -32,7 +32,7 @@ impl Lowerer<'_> {
             [Some(stage)] => Ok(Some(*stage)),
             many if many.iter().any(Option::is_some) => Err(self.error(
                 node.span,
-                "an effect extends `Effect` or `StaticEffect` alone",
+                "An effect interface must extend only `Effect` or `StaticEffect`. Remove the other base types.",
             )),
             _ => self.unsupported(
                 node.extends.first().map_or(node.span, GetSpan::span),

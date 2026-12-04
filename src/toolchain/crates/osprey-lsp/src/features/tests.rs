@@ -489,7 +489,7 @@ fn hover_on_pattern_binders_and_lambda_parameters_shows_their_inferred_types() {
     // so neither reached the binding table and hovering one returned nothing —
     // in the pattern that binds it and in the body that reads it alike.
     // Implements [LSP-HOVER-BINDERS].
-    let ml = "segment row = match row\n    [x, y, ctrlAX, ..._rest] => x + y + ctrlAX\n    [x, ...tail] => x\n    _ => 0.0\n\nlet s = segment [1.0, 2.0, 3.0]\n";
+    let ml = "segment row = match row\n    [x, y, ctrlAX, ..._rest] => x + y + ctrlAX\n    [x, ...tail] => x\n    _ => 0.0\n\ns = segment [1.0, 2.0, 3.0]\n";
     for (line, needle, expected) in [
         (1, "x, y", "x : float"),
         (1, "y, ctrlAX", "y : float"),

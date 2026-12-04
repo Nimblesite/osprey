@@ -41,7 +41,7 @@ impl Lowerer<'_> {
                     _ => {
                         return Err(self.error(
                             call.span,
-                            format!("`{name}` takes the arguments of its fiber expression"),
+                            format!("`{name}` was given the wrong arguments. Pass the arguments its fiber expression takes."),
                         ));
                     }
                 }

@@ -54,9 +54,9 @@ fn variance_markers_on_type_declarations() {
     }
     // A variance marker must be followed by a parameter name — `out`/`in`
     // are reserved inside type-parameter position in BOTH flavors.
-    assert_ml_error("type Odd out =\n    supply : int\n", &["after 'out'"]);
+    assert_ml_error("type Odd out =\n    supply : int\n", &["after `out`"]);
     // `in` must be followed by a parameter name.
-    assert_ml_error("type Bad in =\n    x : int\n", &["after 'in'"]);
+    assert_ml_error("type Bad in =\n    x : int\n", &["after `in`"]);
 }
 
 #[test]

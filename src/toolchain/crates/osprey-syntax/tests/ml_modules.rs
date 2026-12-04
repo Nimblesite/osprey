@@ -158,7 +158,7 @@ fn redundancy_and_mutable_exports_are_rejected() {
         ),
         (
             "module Tax : Api\n    export x = 1\n",
-            &["exactly its signature"],
+            &["exports exactly that signature"],
         ),
         (
             "state Store\n    export mut count = 0\n",
@@ -399,15 +399,15 @@ fn malformed_module_heads_and_signature_items_recover_with_specific_errors() {
         ),
         (
             "signature Api\n    value int\n",
-            &["expected ':' in signature value"],
+            &["A `:` is missing in this signature value. Add it, or check the code just before it."],
         ),
         (
             "signature Api\n    module Child ChildApi\n",
-            &["expected ':' in nested module signature item"],
+            &["A `:` is missing in this nested module signature item."],
         ),
         (
             "signature Api\n    import billing\n",
-            &["unexpected token", "signature"],
+            &["did not expect", "in this signature"],
         ),
     ]);
 }
@@ -417,14 +417,20 @@ fn malformed_import_projections_recover_with_specific_errors() {
     assert_errors(&[
         (
             "import billing as b\n    item\n",
-            &["aliased whole import cannot also select members"],
+            &["An import with `as` cannot also list members"],
         ),
         (
             "import billing\n    *\n    item\n",
-            &["wildcard import '*' must be the only selected member"],
+            &["A `*` import must be the only member listed"],
         ),
-        ("import billing\n    42\n", &["expected an identifier"]),
-        ("import billing::\n", &["expected path segment after '::'"]),
+        (
+            "import billing\n    42\n",
+            &["A name is missing here. Add it, or check the code just before it."],
+        ),
+        (
+            "import billing::\n",
+            &["A name is missing after `::`. Add it, or check the code just before it."],
+        ),
     ]);
 }
 
@@ -445,12 +451,12 @@ fn invalid_export_opaque_and_namespace_forms_are_diagnosed() {
         ),
         (
             "module M\n    opaque type Id = int\n",
-            &["requires exactly one 'export opaque type'"],
+            &["needs exactly one `export opaque type`"],
         ),
         (
             "export x = 1\n",
-            &["namespace declarations are public by default"],
+            &["Namespace declarations are already public"],
         ),
-        ("namespace 42\n", &["expected namespace name"]),
+        ("namespace 42\n", &["A namespace name is missing here"]),
     ]);
 }

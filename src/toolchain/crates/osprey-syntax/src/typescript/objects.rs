@@ -66,7 +66,7 @@ impl Lowerer<'_> {
             }
             other => Err(self.error(
                 other.span(),
-                "a spread must come first and name the record binding it updates",
+                "A spread must come first and name the record it updates. Write it as `{ ...record, field: value }`.",
             )),
         }
     }

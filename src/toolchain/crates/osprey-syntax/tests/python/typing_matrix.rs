@@ -38,34 +38,34 @@ fn unsupported_surface_anchors() {
     ] {
         one_diagnostic(
             source,
-            &format!("Python `{rejected}` has no supported Osprey lowering"),
+            &format!("Osprey's Python flavor does not support `{rejected}`. Rewrite this code without it."),
             at,
         );
     }
     for (source, message, at) in [
         (
             "x = (i for i in range(3))\n",
-            "generator expressions have no Osprey lowering; write toList(map(...)) or fold",
+            "Osprey does not support generator expressions. Write `toList(map(...))` or a fold.",
             (1, 4),
         ),
         (
             "class C:\n    def __init__(self):\n        pass\n",
-            "a declaration signature must have exactly an `...` body",
+            "A declaration signature must have `...` as its whole body. Replace the body with `...`.",
             (3, 8),
         ),
         (
             "def f(x):\n    return x\n    print(x)\n",
-            "return must terminate every branch of a tail suite",
+            "Every path through this function must end at a `return`, with nothing after it. Move or remove this code.",
             (2, 4),
         ),
         (
             "def f(x):\n    if x:\n        return 1\n",
-            "return must terminate every branch of a tail suite",
+            "Every path through this function must end at a `return`, with nothing after it. Move or remove this code.",
             (2, 4),
         ),
         (
             "async def f():\n    return 1\n",
-            "async functions do not have an Osprey lowering; use fibers",
+            "Osprey does not support `async` functions. Use fibers instead.",
             (1, 0),
         ),
         (
@@ -80,12 +80,12 @@ fn unsupported_surface_anchors() {
         ),
         (
             "from typing import Final\nx: Final[int] = 1\nx = 2\n",
-            "binding `x` cannot be reassigned: it is immutable or declared Final",
+            "`x` is immutable or declared `Final`, so it cannot be reassigned. Bind a new name instead.",
             (3, 0),
         ),
         (
             "from typing import Tuple\n",
-            "typing form `Tuple` has no Osprey representation",
+            "Osprey does not support the typing form `Tuple`. Use a type Osprey supports.",
             (1, 19),
         ),
     ] {

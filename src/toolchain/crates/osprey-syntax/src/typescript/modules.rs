@@ -76,7 +76,7 @@ impl Lowerer<'_> {
                 }
                 None => self.errors.push(self.error(
                     span,
-                    format!("export `{local}` is not a function declared in this file"),
+                    format!("`{local}` is exported but is not a function declared in this file. Export a function declared here."),
                 )),
             }
         }
@@ -266,7 +266,7 @@ impl Lowerer<'_> {
             self.namespace.clone().ok_or_else(|| {
                 self.error(
                     span,
-                    "a relative import needs a `// osprey: namespace=` directive",
+                    "A relative import needs a `// osprey: namespace=` directive in the imported file. Add one there.",
                 )
             })?
         } else {
@@ -275,7 +275,7 @@ impl Lowerer<'_> {
         if !identifier(&namespace) || !identifier(&module_name(stem)) {
             return Err(self.error(
                 span,
-                "an import source must name an Osprey namespace or module",
+                "This import does not name an Osprey namespace or module. Import from one.",
             ));
         }
         let target = ImportTarget {

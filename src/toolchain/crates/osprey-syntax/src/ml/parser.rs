@@ -246,7 +246,7 @@ impl Parser<'_> {
             self.advance();
             Some(name)
         } else {
-            self.error("expected an identifier");
+            self.error(crate::missing_node("identifier"));
             None
         }
     }
@@ -260,7 +260,9 @@ impl Parser<'_> {
             if let Some(segment) = self.ident() {
                 segments.push(segment);
             } else {
-                self.error("expected path segment after '::'");
+                self.error(
+                    "A name is missing after `::`. Add it, or check the code just before it.",
+                );
                 break;
             }
         }

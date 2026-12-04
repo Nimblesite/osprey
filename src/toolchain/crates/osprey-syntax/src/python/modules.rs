@@ -42,7 +42,7 @@ impl Lowerer<'_> {
             && let Some((name, position)) = self.exports.first_key_value()
         {
             return Err(crate::SyntaxError {
-                message: format!("export `{name}` requires a module directive"),
+                message: format!("`{name}` is exported, but this file has no module directive. Add `# osprey: module=` at the top."),
                 position: *position,
             });
         }
@@ -57,7 +57,7 @@ impl Lowerer<'_> {
         for (name, position) in &self.exports {
             if !names.contains(name.as_str()) {
                 return Err(crate::SyntaxError {
-                    message: format!("export `{name}` is not a declaration in this file"),
+                    message: format!("`{name}` is exported but is not declared in this file. Export a declaration from this file."),
                     position: *position,
                 });
             }
@@ -141,7 +141,7 @@ impl Lowerer<'_> {
         if alias.is_none() && !target.path.is_empty() {
             return Err(Self::error(
                 item,
-                "a dotted module import requires an explicit `as` alias",
+                "A dotted module import needs an `as` alias. Add one, as in `import a.b as b`.",
             ));
         }
         let binding = alias.unwrap_or(name);

@@ -10,7 +10,7 @@ fn unit_builtins_discard_native_status_values() {
     );
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let ir = crate::compile_program(&parsed.program).expect("terminal codegen");
@@ -39,7 +39,7 @@ fn a_fallible_builtin_carries_the_runtime_failure_reason() {
     );
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let ir = crate::compile_program(&parsed.program).expect("file builtin codegen");
@@ -76,7 +76,7 @@ fn load_tensor_reads_a_host_list_without_the_gpu_surface() {
     );
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let ir = crate::compile_program(&parsed.program).expect("loadTensor codegen");
@@ -106,7 +106,7 @@ fn websocket_builtins_lower_to_the_c_runtime_abi() {
     );
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let ir = crate::compile_program(&parsed.program).expect("WebSocket codegen");

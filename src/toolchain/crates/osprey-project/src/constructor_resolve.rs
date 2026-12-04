@@ -45,11 +45,7 @@ impl Resolver<'_> {
         if arguments.is_empty() {
             return true;
         }
-        self.error(
-            context.source,
-            None,
-            "record construction requires named fields",
-        );
+        self.error(context.source, None, "Building a record needs named fields");
         false
     }
 

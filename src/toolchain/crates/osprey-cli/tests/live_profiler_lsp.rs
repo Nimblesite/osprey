@@ -394,7 +394,7 @@ fn refused_for_nesting(diagnostics: &[Value]) -> bool {
         && only
             .get("message")
             .and_then(Value::as_str)
-            .is_some_and(|text| text.contains("nesting limit"))
+            .is_some_and(|text| text.contains("nested too deeply"))
 }
 
 /// [FAILURE-EXPLICIT]: the deepest source the syntax guard accepts fits the

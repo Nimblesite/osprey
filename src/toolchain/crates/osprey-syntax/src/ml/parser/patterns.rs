@@ -118,7 +118,7 @@ impl Parser<'_> {
             // `{ .. }` would match every row and `{}` names nothing; a
             // structural pattern is closed-by-default over NAMED fields
             // ([PATTERN-STRUCTURAL]).
-            self.error("a structural pattern names at least one field");
+            self.error("This structural pattern names no fields. Name at least one.");
         }
         if !self.eat(&TokKind::RBrace) {
             self.error(crate::missing("}", ""));
@@ -284,7 +284,9 @@ impl Parser<'_> {
         while let TokKind::Ident(field) = self.peek().clone() {
             self.advance();
             if !self.eat(&TokKind::Eq) {
-                self.error("a labelled constructor pattern writes `field = pattern`");
+                self.error(
+                    "A labelled constructor pattern must write each field as `field = pattern`.",
+                );
             }
             slots.push((field, self.pattern()));
             if !self.eat(&TokKind::Comma) {

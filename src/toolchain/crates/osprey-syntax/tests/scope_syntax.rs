@@ -57,7 +57,8 @@ fn an_ml_finally_clause_takes_no_parameter() {
 #[test]
 fn an_ml_mask_needs_an_indented_body() {
     let source = "effect Log\n    info : string => Unit\nanswer = mask Log\n";
-    assert!(rejection(source, Flavor::Ml).contains("expected an indented body after `mask Effect`"));
+    assert!(rejection(source, Flavor::Ml)
+        .contains("This `mask` has no body. Indent the code it masks on the lines after it."));
 }
 
 #[test]
@@ -110,7 +111,7 @@ fn python_comprehension_targets_obey_reserved_binding_checks() {
     for name in ["length", "intDiv"] {
         let source = format!("ys = [{name} for {name} in items]\n");
         assert!(
-            rejection(&source, Flavor::Python).contains("shadows the builtin"),
+            rejection(&source, Flavor::Python).contains("hides the builtin"),
             "accepted {name}"
         );
     }

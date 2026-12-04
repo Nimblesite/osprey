@@ -137,8 +137,8 @@ fn verdict_states_complete(states: &[String]) -> Result<()> {
     if missing.is_empty() {
         return Ok(());
     }
-    Err(CodegenError::unsupported(format!(
-        "`type {VERDICT_TY}` must declare Pass, Fail and Skip; it is missing {}",
+    Err(CodegenError::invalid(format!(
+        "`type {VERDICT_TY}` must declare Pass, Fail and Skip, but it is missing {}",
         missing.join(", ")
     )))
 }
@@ -442,20 +442,17 @@ mod tests {
         // Every state absent: all three are named, in contract order.
         assert_eq!(
             rejection(&[]),
-            "codegen: unsupported construct: `type Verdict` must declare Pass, Fail and Skip; \
-             it is missing Pass, Fail, Skip"
+            "This program cannot be compiled: `type Verdict` must declare Pass, Fail and Skip, but it is missing Pass, Fail, Skip. Fix that code, and report it as a compiler bug if the checker accepted it."
         );
         // Two absent: only those two.
         assert_eq!(
             rejection(&["Pass"]),
-            "codegen: unsupported construct: `type Verdict` must declare Pass, Fail and Skip; \
-             it is missing Fail, Skip"
+            "This program cannot be compiled: `type Verdict` must declare Pass, Fail and Skip, but it is missing Fail, Skip. Fix that code, and report it as a compiler bug if the checker accepted it."
         );
         // An unrelated extra state does not satisfy a missing one.
         assert_eq!(
             rejection(&["Pass", "Fail", "Todo"]),
-            "codegen: unsupported construct: `type Verdict` must declare Pass, Fail and Skip; \
-             it is missing Skip"
+            "This program cannot be compiled: `type Verdict` must declare Pass, Fail and Skip, but it is missing Skip. Fix that code, and report it as a compiler bug if the checker accepted it."
         );
     }
 

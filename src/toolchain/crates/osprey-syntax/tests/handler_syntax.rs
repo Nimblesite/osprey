@@ -107,7 +107,7 @@ fn a_handler_that_names_no_body_and_handles_nothing_is_rejected() {
             parsed
                 .errors
                 .iter()
-                .any(|error| error.message.contains("nothing to handle")),
+                .any(|error| error.message.contains("This `handle` has no code after it to handle. Put the statements it handles after it.")),
             "{flavor} accepted a handler with nothing to handle: {:?}",
             parsed.errors
         );
@@ -142,7 +142,7 @@ perform Log.info(\"top\")\n"
             .collect();
         assert_eq!(
             messages,
-            ["`handle` must be a block statement; use `handler` to construct a callable handler"],
+            ["This `handle` is not inside a block, so there is no code for it to handle. Put it in a block before the code it handles, or use `handler` to build a handler value."],
             "{flavor} did not reject the file-scope handler by name"
         );
     }
