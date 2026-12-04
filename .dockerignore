@@ -6,7 +6,8 @@
 **/coverage
 **/dist
 **/out
-**/target
+# Cargo writes to the root target/; crates/osprey-cli/src/target/ is source.
+/target
 
 src/toolchain/compiler/bin
 src/toolchain/compiler/lib/*.a
