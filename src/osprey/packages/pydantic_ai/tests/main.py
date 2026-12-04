@@ -1375,7 +1375,7 @@ def export_cases():
     ]
 
 
-def strict_text(schema_text) -> bool:
+def strict_text(schema_text):
     """Whether the transformer finds a string schema strict-compatible: `minLength` and an unknown format rule it out, `date-time` does not."""
     return JsonSchema.transform(decode(schema_text)).is_strict_compatible
 
