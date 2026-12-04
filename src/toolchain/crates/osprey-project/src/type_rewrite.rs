@@ -389,6 +389,8 @@ fn split_angle_args(chars: &[char], open_idx: usize) -> Option<(Vec<String>, usi
     while let Some(&ch) = chars.get(idx) {
         match ch {
             '<' => depth += 1,
+            // The `>` of a function type's `->` closes nothing.
+            '>' if idx > 0 && chars.get(idx - 1) == Some(&'-') => {}
             '>' => {
                 depth = depth.saturating_sub(1);
                 if depth == 0 && paren_depth == 0 {
@@ -411,6 +413,9 @@ fn split_angle_args(chars: &[char], open_idx: usize) -> Option<(Vec<String>, usi
 
 fn parse_type_expr_text(text: &str) -> TypeExpr {
     let trimmed = text.trim();
+    if let Some(function) = parse_function_type_text(trimmed) {
+        return function;
+    }
     if let Some(open) = trimmed.find('<') {
         let chars: Vec<char> = trimmed.chars().collect();
         if let Some(open_char) = chars.iter().position(|&c| c == '<') {
@@ -424,4 +429,43 @@ fn parse_type_expr_text(text: &str) -> TypeExpr {
         }
     }
     TypeExpr::named(trimmed)
+}
+
+/// `fn(P, …) -> R` as a function type, so its parameter and result types
+/// are rewritten too. A trailing effect row is left to the plain-name path.
+fn parse_function_type_text(text: &str) -> Option<TypeExpr> {
+    let chars: Vec<char> = text.strip_prefix("fn(")?.chars().collect();
+    let (mut depth, mut start, mut params) = (0_usize, 0, Vec::new());
+    let mut close = None;
+    for (idx, &ch) in chars.iter().enumerate() {
+        match ch {
+            '(' | '<' => depth += 1,
+            '>' if idx > 0 && chars.get(idx - 1) == Some(&'-') => {}
+            ')' if depth == 0 => {
+                close = Some(idx);
+                break;
+            }
+            ')' | '>' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                params.push(chars.get(start..idx)?.iter().collect::<String>());
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let last: String = chars.get(start..close)?.iter().collect();
+    if !last.trim().is_empty() {
+        params.push(last);
+    }
+    let rest: String = chars.get(close + 1..)?.iter().collect();
+    let result = rest.trim().strip_prefix("->")?.trim();
+    if result.contains('!') {
+        return None;
+    }
+    let mut ty = TypeExpr::named("fn");
+    ty.is_function = true;
+    ty.parameter_types = params.iter().map(|param| parse_type_expr_text(param)).collect();
+    ty.return_type = Some(Box::new(parse_type_expr_text(result)));
+    Some(ty)
 }

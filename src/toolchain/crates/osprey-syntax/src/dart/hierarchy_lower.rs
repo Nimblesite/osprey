@@ -102,7 +102,7 @@ impl Lowerer<'_> {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
         if let Some(index) = self.project {
-            fields.extend(index.family_slots(&class.name).iter().map(super::member_slots::MemberSlot::type_field));
+            fields.extend(index.family_slots(&class.name).iter().map(|slot| slot.type_field(index)));
         }
         for method in &vbase.methods {
             fields.push(TypeField {
@@ -366,7 +366,7 @@ fn fields_to_type_fields(fields: &[DartField]) -> Vec<TypeField> {
         .collect()
 }
 
-fn method_fn_type_string(method: &DartFn) -> String {
+pub(super) fn method_fn_type_string(method: &DartFn) -> String {
     let params: Vec<String> = method
         .params
         .iter()
@@ -494,7 +494,7 @@ fn stateless_ctor_fn(
     )
 }
 
-fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
+pub(super) fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
     let parameters: Vec<Parameter> = method
         .params
         .iter()

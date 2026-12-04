@@ -7,9 +7,11 @@
 //! slot `__dart#C#f` for each such field `f` of each non-generic member `C`.
 //! A constructor fills the slots of every class it is a subtype of and
 //! leaves the rest null. `x.f` on a receiver statically typed as a `C` reads
-//! the slot, which the static type guarantees is filled.
+//! the slot, which the static type guarantees is filled. A method or getter
+//! a member declares beyond the root gets a slot holding its closure the
+//! same way, which `x.m(…)` and `x.g` call.
 
-use super::ast::{DartExpr, DartField, DartType};
+use super::ast::{DartArg, DartExpr, DartField, DartFn, DartType};
 use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
@@ -19,38 +21,90 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The binder a filled slot's value is matched into.
 const SLOT_VALUE: &str = "__dart#slotValue";
 
-/// One subclass field the family record carries.
+/// One subclass member the family record carries.
 #[derive(Debug, Clone)]
 pub(super) struct MemberSlot {
-    /// The class declaring the field.
+    /// The class declaring the member.
     pub(super) owner: String,
-    pub(super) field: DartField,
+    member: SlotMember,
+}
+
+#[derive(Debug, Clone)]
+enum SlotMember {
+    Field(DartField),
+    /// A method or getter, held as a closure over the receiver.
+    Method(DartFn),
 }
 
 impl MemberSlot {
     pub(super) fn name(&self) -> String {
-        slot_name(&self.owner, &self.field.name)
+        slot_name(&self.owner, self.member_name())
+    }
+
+    fn member_name(&self) -> &str {
+        match &self.member {
+            SlotMember::Field(field) => &field.name,
+            SlotMember::Method(method) => &method.name,
+        }
     }
 
     /// Whether the field is itself nullable: its slot then holds the field's
     /// own value, and null in the members that do not have the field.
     fn holds_nullable(&self) -> bool {
-        matches!(self.field.ty, Some(DartType::Nullable(_)))
+        matches!(&self.member, SlotMember::Field(field) if matches!(field.ty, Some(DartType::Nullable(_))))
     }
 
-    /// The slot's record field: the field's type, made nullable.
-    pub(super) fn type_field(&self) -> TypeField {
-        let ty = self.field.ty.clone().unwrap_or_else(|| named("Object"));
-        let ty = if self.holds_nullable() {
-            ty
-        } else {
-            DartType::Nullable(Box::new(ty))
+    /// The slot's record field: the member's type, made nullable, with
+    /// every family member it names written as its family root, which the
+    /// member's own name aliases.
+    pub(super) fn type_field(&self, index: &ProjectIndex) -> TypeField {
+        let ty = match &self.member {
+            SlotMember::Method(method) => {
+                let mut method = method.clone();
+                for param in &mut method.params {
+                    param.ty = param.ty.as_ref().map(|ty| index.as_family_root(ty));
+                }
+                method.return_type = method.return_type.as_ref().map(|ty| index.as_family_root(ty));
+                format!("Result<{}, Unit>", super::hierarchy_lower::method_fn_type_string(&method))
+            }
+            SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index),
+            SlotMember::Field(_) => format!("Result<{}, Unit>", self.field_type_string(index)),
         };
         TypeField {
             name: self.name(),
-            ty: super::lower::dart_type_string(&ty),
+            ty,
             constraint: None,
             effects: None,
+        }
+    }
+}
+
+impl MemberSlot {
+    fn field_type_string(&self, index: &ProjectIndex) -> String {
+        let SlotMember::Field(field) = &self.member else {
+            return "Unit".to_owned();
+        };
+        let ty = field.ty.clone().unwrap_or_else(|| named("Object"));
+        super::lower::dart_type_string(&index.as_family_root(&ty))
+    }
+
+    /// The slot's value in a constructed `class` that has the member.
+    fn filled_value(&self, class: &str) -> Expr {
+        match &self.member {
+            SlotMember::Method(method) => super::imperative::returned(
+                super::hierarchy_lower::method_closure_expr(class, method),
+            ),
+            SlotMember::Field(field) => {
+                let own = Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__self".to_owned())),
+                    field: field.name.clone(),
+                };
+                if self.holds_nullable() {
+                    own
+                } else {
+                    super::imperative::returned(own)
+                }
+            }
         }
     }
 }
@@ -85,18 +139,56 @@ impl ProjectIndex {
             if !class.type_params.is_empty() {
                 continue;
             }
-            let own = class.fields.iter().filter(|field| {
+            let fields = class.fields.iter().filter(|field| {
                 !field.is_static
                     && field.ty.is_some()
                     && !assigned.contains(&field.name)
                     && !base.fields.iter().any(|shared| shared.name == field.name)
             });
-            slots.entry(root).or_default().extend(own.map(|field| MemberSlot {
+            let methods = class.methods.iter().filter(|method| {
+                !method.is_static
+                    && !method.is_setter
+                    && method.type_params.is_empty()
+                    && method.body.is_some()
+                    && !method.name.starts_with("operator")
+                    && !base.methods.iter().any(|shared| shared.name == method.name)
+                    && !self.inherits_method(name, &method.name)
+            });
+            let entry = slots.entry(root).or_default();
+            entry.extend(fields.map(|field| MemberSlot {
                 owner: name.clone(),
-                field: field.clone(),
+                member: SlotMember::Field(field.clone()),
+            }));
+            entry.extend(methods.map(|method| MemberSlot {
+                owner: name.clone(),
+                member: SlotMember::Method(method.clone()),
             }));
         }
         self.member_slots = slots;
+    }
+
+    /// `ty` with each non-generic vtable family member it names written as
+    /// the family's root.
+    fn as_family_root(&self, ty: &DartType) -> DartType {
+        match ty {
+            DartType::Named { name, args, pos } => {
+                let root = self
+                    .vtable_root_of(name)
+                    .filter(|_| args.is_empty())
+                    .filter(|_| self.classes.get(name).is_some_and(|(_, c)| c.type_params.is_empty()));
+                DartType::Named {
+                    name: root.unwrap_or_else(|| name.clone()),
+                    args: args.iter().map(|arg| self.as_family_root(arg)).collect(),
+                    pos: *pos,
+                }
+            }
+            DartType::Function { params, ret, pos } => DartType::Function {
+                params: params.iter().map(|param| self.as_family_root(param)).collect(),
+                ret: Box::new(self.as_family_root(ret)),
+                pos: *pos,
+            },
+            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.as_family_root(inner))),
+        }
     }
 
     /// The slots of `root`'s family.
@@ -104,14 +196,23 @@ impl ProjectIndex {
         self.member_slots.get(root).map_or(&[], Vec::as_slice)
     }
 
-    /// The slot a receiver statically typed `class` reads `field` from.
-    fn member_slot(&self, class: &str, field: &str) -> Option<&MemberSlot> {
+    /// The slot a receiver statically typed `class` reads `member` from.
+    fn member_slot(&self, class: &str, member: &str) -> Option<&MemberSlot> {
         let root = self.vtable_family(class)?;
         let (_, declared) = self.classes.get(class)?;
         let instance = declared_instance(declared);
         self.family_slots(&root).iter().find(|slot| {
-            slot.field.name == field && self.instantiated_supertype(&instance, &slot.owner).is_some()
+            slot.member_name() == member
+                && self.instantiated_supertype(&instance, &slot.owner).is_some()
         })
+    }
+
+    /// Whether a superclass of `class` already declares `method`, so the
+    /// slot of the class that first declares it serves it.
+    fn inherits_method(&self, class: &str, method: &str) -> bool {
+        self.instantiated_ancestors(class)
+            .into_iter()
+            .any(|(ancestor, _)| ancestor.name != class && ancestor.methods.iter().any(|m| m.name == method))
     }
 
     /// The slot assignments a constructed `class` fills: its own fields and
@@ -127,14 +228,8 @@ impl ProjectIndex {
                 let filled = instance
                     .as_ref()
                     .is_some_and(|instance| self.instantiated_supertype(instance, &slot.owner).is_some());
-                let own = Expr::FieldAccess {
-                    target: Box::new(Expr::Identifier("__self".to_owned())),
-                    field: slot.field.name.clone(),
-                };
-                let value = if filled && slot.holds_nullable() {
-                    own
-                } else if filled {
-                    super::imperative::returned(own)
+                let value = if filled {
+                    slot.filled_value(class)
                 } else {
                     super::nullable::null_expr()
                 };
@@ -158,16 +253,51 @@ impl Lowerer<'_> {
             return None;
         };
         let slot = self.project?.member_slot(&name, field)?;
-        let (slot, nullable) = (slot.name(), slot.holds_nullable());
+        let (getter, nullable) = (matches!(slot.member, SlotMember::Method(_)), slot.holds_nullable());
         let read = Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
-            field: slot,
+            field: slot.name(),
         };
         if nullable {
             return Some(read);
         }
         self.raises_null_check = true;
-        Some(filled(read))
+        Some(filled(read, getter.then(Vec::new)))
+    }
+
+    /// `target.method(args)` through its slot, when `target` is a family
+    /// value statically typed as a class that declares or inherits `method`.
+    pub(super) fn lower_member_slot_call(
+        &mut self,
+        target: &DartExpr,
+        method: &str,
+        args: &[DartArg],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        if matches!(target, DartExpr::Ident(name) if name == "this") {
+            return None;
+        }
+        let DartType::Named { name, .. } = self.expression_type_hint(target)? else {
+            return None;
+        };
+        let slot = self.project?.member_slot(&name, method)?;
+        let SlotMember::Method(declared) = &slot.member else {
+            return None;
+        };
+        if declared.is_getter {
+            return None;
+        }
+        let slot = slot.name();
+        let (arguments, named) = self.lower_method_call_args(target, method, args, pos);
+        if !named.is_empty() {
+            return None;
+        }
+        self.raises_null_check = true;
+        let read = Expr::FieldAccess {
+            target: Box::new(self.lower_expr(target)),
+            field: slot,
+        };
+        Some(filled(read, Some(arguments)))
     }
 
     /// Whether `x is ty` narrows a family value `x` to a member of its
@@ -186,8 +316,18 @@ impl Lowerer<'_> {
     }
 }
 
-/// The value of a slot the receiver's static type guarantees is filled.
-fn filled(read: Expr) -> Expr {
+/// The value of a slot the receiver's static type guarantees is filled, or
+/// the result of calling it with `call` when it holds a method.
+fn filled(read: Expr, call: Option<Vec<Expr>>) -> Expr {
+    let value = Expr::Identifier(SLOT_VALUE.to_owned());
+    let body = match call {
+        Some(arguments) => Expr::Call {
+            function: Box::new(value),
+            arguments,
+            named_arguments: Vec::new(),
+        },
+        None => value,
+    };
     Expr::Match {
         value: Box::new(read),
         arms: vec![
@@ -197,7 +337,7 @@ fn filled(read: Expr) -> Expr {
                     fields: vec!["value".to_owned()],
                     sub_patterns: vec![Pattern::Binding(SLOT_VALUE.to_owned())],
                 },
-                body: Expr::Identifier(SLOT_VALUE.to_owned()),
+                body,
             },
             MatchArm {
                 pattern: Pattern::Wildcard,

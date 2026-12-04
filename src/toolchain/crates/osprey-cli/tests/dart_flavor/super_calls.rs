@@ -100,6 +100,8 @@ class Pushed extends Page {
   const Pushed(super.path, this.extra, [this.note]);
   final int extra;
   final String? note;
+  int get doubled => extra * 2;
+  String tagged(Pushed other, [String sep = '+']) => '$path$sep${other.path}';
   @override
   String build(int depth) => 'pushed<${super.build(depth + extra)}>';
 }
@@ -111,7 +113,7 @@ String inspect(Route route) {
   if (route is! Pushed) {
     return 'plain ${route.path}';
   }
-  return 'pushed +${route.extra} ${route.note ?? 'no note'}';
+  return 'pushed +${route.extra} ${route.note ?? 'no note'} ${route.doubled} ${route.tagged(Pushed('/z', 0))} ${route.tagged(route, '=')}';
 }
 
 class Box {
@@ -147,14 +149,15 @@ void main() {
 /// subclass's assigned fields are shared by every closure of its record, and
 /// a same-file abstract base dispatches its subclasses' overrides too.
 /// [FLAVOR-DART-MEMBER-SLOTS]: a subclass field is read through a receiver
-/// declared, narrowed by `is` or cast by `as` to that subclass.
+/// declared, narrowed by `is` or cast by `as` to that subclass, and so are
+/// its own methods and getters.
 #[test]
 fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
 ) -> Result<(), Box<dyn std::error::Error>> {
     for (memory, run) in run_project("osprey_dart_super", FILES)? {
         assert_run(
             &run,
-            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\npage1 /a:page0 | shell2 /b:shell1 | pushed<page3> /d:pushed<page2>\nplain /a, shell of 1, pushed +2 no note; pushed +3 hi; 3 2\n",
+            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\npage1 /a:page0 | shell2 /b:shell1 | pushed<page3> /d:pushed<page2>\nplain /a, shell of 1, pushed +2 no note 4 /d+/z /d=/d; pushed +3 hi 6 /e+/z /e=/e; 3 2\n",
             memory,
             memory,
         );

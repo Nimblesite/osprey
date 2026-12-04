@@ -770,6 +770,9 @@ impl Lowerer<'_> {
                     };
                 }
             }
+            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
+                return expr;
+            }
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
