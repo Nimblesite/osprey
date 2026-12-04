@@ -9,7 +9,7 @@ Osprey is a statically typed functional language built around algebraic effects.
 - Immutable bindings and explicit mutable bindings.
 - Expression-oriented branching through `match`, ternaries, and the Default
   flavor's `if`/`else` expression.
-- Checked operation requirements and explicit value/control operation modes. The [effects contract](0017-AlgebraicEffects.md) defines scoped rows and continuation semantics; [plan 0016](../../plans/0016-algebraic-effects-and-handlers.md) distinguishes current support from unfinished requirements.
+- Checked operation requirements and explicit value/control operation modes. The [effects contract](0017-AlgebraicEffects.md) defines scoped rows and continuation semantics; [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) distinguishes current support from unfinished requirements.
 - `Result<T, E>` values for structured failures.
 
 ## Failure safety — [FAILURE-EXPLICIT]

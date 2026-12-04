@@ -37,7 +37,7 @@ qwen: _runtime
 	$(MAKE) -C $(ROOT) _qwen-lanes LANES=real
 
 ## qwen-headless: The Qwen model suite on the Metal device, equal to the golden byte for byte, with at
-##                least one Metal dispatch completed (plan 0049 Phase 3).
+##                least one Metal dispatch completed (the local coding model plan Phase 3).
 qwen-headless: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) -C $(ROOT) _qwen-suite MEMORY=arc QWEN_GPU=metal

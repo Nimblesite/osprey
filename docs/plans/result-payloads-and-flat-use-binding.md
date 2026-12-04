@@ -1,4 +1,4 @@
-# Plan 0060 — Result and error handling
+# Result error payloads and flat `use` binding
 
 `Result<T, E>` carries an exact error payload at type `E` end to end ([ERR-RESULT], [ERR-PAYLOAD], [ERR-RESULT-FORMAT]) and fallible steps read top to bottom through flat `use` binding ([BLOCK-USE], [BLOCK-USE-RESULT]); both ship, and the prelude's `andThen` is the only one. What remains is the rewrite of the last callback pyramids, the nesting lint as an error, and the whole-repository gate. The or-pattern and `min`/`max` gaps are in [their plan](or-patterns-and-min-max.md).
 

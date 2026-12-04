@@ -17,7 +17,7 @@ shrink — currently 213 on wasm32 and 285 natively (`src/toolchain/crates/run_t
 override). The floor ratchets up as goldens are added and is never
 lowered to turn a red build green.
 
-The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [plan 0016](../../plans/0016-algebraic-effects-and-handlers.md). The compiler rejects unavailable capabilities before emission or linking.
+The wasm runtime includes strings, persistent collections, JSON, file operations, random/input, test and coverage hooks, the effect-handler stack, profiler stubs, and the browser host bridge. It includes fibers and channels, which run on the one WASI thread in spawn order ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)). It excludes sockets, HTTP/WebSocket, process APIs, terminal APIs, and general FFI. Effect semantics and capability requirements are defined in [Algebraic Effects](../language/0017-AlgebraicEffects.md); shipped backend support is tracked in [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md). The compiler rejects unavailable capabilities before emission or linking.
 
 ## Target Triple [WASM-TARGET-TRIPLE]
 
@@ -69,7 +69,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([plan 0055](../../plans/0055-targets.md#direct-wasm-target-wasm-target-direct)). The choice is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -150,7 +150,7 @@ wasm32 fully supports multi-shot (`many`) continuations ([MULTI-WASM-MANY](../la
 - `src/toolchain/crates/osprey-cli/tests/staged_multiplicity.rs` builds a `many` program for wasm32 and fails if the capability check rejects it.
 - The emitted LLVM for a `many` region contains no coroutine or thread runtime call.
 
-[Plan 0016](../../plans/0016-algebraic-effects-and-handlers.md) records the remaining continuation work. A `once` continuation outside every `many` region still waits for the target's one-shot stack primitive and is rejected by name until then.
+[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation outside every `many` region still waits for the target's one-shot stack primitive and is rejected by name until then.
 
 ## Memory Backend [WASM-TARGET-MEMORY]
 

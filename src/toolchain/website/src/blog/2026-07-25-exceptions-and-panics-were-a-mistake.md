@@ -174,7 +174,7 @@ If you search for an **algebraic effects programming language**, these are the m
 - **OCaml 5 effect handlers** provide the runtime control feature, but the [OCaml manual](https://ocaml.org/manual/effects.html) says the compiler does not guarantee that every effect has a handler.
 - **Unison abilities** are Unison's name for effects, and [required abilities](https://www.unison-lang.org/docs/language-reference/abilities-and-ability-handlers/) appear directly in function types.
 
-Osprey combines `Result<T, E>` for ordinary failures with named effects for decisions that belong outside the function. Both work in its brace and ML syntax. The current checker follows operation requirements through the closed program and rejects unhandled requests. General independently quantified effect rows in function types remain unfinished; [plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) records that boundary.
+Osprey combines `Result<T, E>` for ordinary failures with named effects for decisions that belong outside the function. Both work in its brace and ML syntax. The current checker follows operation requirements through the closed program and rejects unhandled requests. General independently quantified effect rows in function types remain unfinished; [the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) records that boundary.
 
 ### Algebraic effect example: recover by substituting a value
 
@@ -290,7 +290,7 @@ Important limits include:
 - The compiler automatically extracts the success value from a `Result` in six convenience cases. If the value is actually an `Error`, the current code can discard that error and produce a zero or default value. Osprey therefore does **not** yet force explicit handling of every `Result` on every path. This is a safety gap to fix, not intended language behaviour.
 
 > **Edit (6 November 2026):** We closed this gap. The compiler no longer unwraps a `Result` implicitly anywhere, and a discarded `Result` is a compile error, so every `Error` must be matched or given a `?:` fallback.
-Operation arity, whole `Result` transport, managed handler answers and curried ML calls have current regression coverage. See [plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) for delivery evidence and remaining ownership work, and the [effects guide](/docs/effects/) for the replacement handler syntax.
+Operation arity, whole `Result` transport, managed handler answers and curried ML calls have current regression coverage. See [the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) for delivery evidence and remaining ownership work, and the [effects guide](/docs/effects/) for the replacement handler syntax.
 
 ## Stop hiding the second return channel
 

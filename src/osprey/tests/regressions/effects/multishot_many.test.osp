@@ -1,4 +1,4 @@
-/// Multi-shot (`many`) continuations — plan 0016 phase 3 acceptance.
+/// Multi-shot (`many`) continuations — the effects plan phase 3 acceptance.
 /// One `many` continuation is resumed any number of times; every resume runs
 /// an independent branch that re-enters exactly at the choice point, so work
 /// before the capture never re-runs and each branch's own state is its own.

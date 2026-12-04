@@ -1292,7 +1292,7 @@ fn chain(n) = andThen(step(1, n), fn(a) => andThen(step(2, a), fn(b) => andThen(
 // warning (at the `}`): 8 brackets close here at once, so this code nests 8 levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names.
 ```
 
-Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested data is reported the same way (`[[[[[[[[1]]]]]]]]`); name its inner values. Brackets in strings and comments are text and are not counted. Closers split over two lines are two runs, so layout that puts each closer on its own line is not reported. The Python and TypeScript flavors keep their own bracket conventions and are not checked. The compiler's warning listing and the language server both report it (`osprey-syntax/src/closing_runs.rs`, `osprey-types/src/source_warnings.rs`). Plan 0060 makes it an error once the tree has no runs left.
+Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested data is reported the same way (`[[[[[[[[1]]]]]]]]`); name its inner values. Brackets in strings and comments are text and are not counted. Closers split over two lines are two runs, so layout that puts each closer on its own line is not reported. The Python and TypeScript flavors keep their own bracket conventions and are not checked. The compiler's warning listing and the language server both report it (`osprey-syntax/src/closing_runs.rs`, `osprey-types/src/source_warnings.rs`). The Result plan makes it an error once the tree has no runs left.
 
 ## Unused symbols `[TYPE-WARNINGS-UNUSED]`
 

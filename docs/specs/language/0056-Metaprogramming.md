@@ -1,6 +1,6 @@
 # Compile-time metaprogramming [META]
 
-**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [plan 0062](../../plans/0062-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are the [research basis](../../research/metaprogramming/README.md).
+**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are the [research basis](../../research/metaprogramming/README.md).
 
 ## Aim `[META-AIM]`
 
@@ -35,7 +35,7 @@ Each rule names its source and the rule that implements it.
 
 ## Phases `[META-PHASE]`
 
-- An import states its level. A plain import is level 0. A level-1 import makes a module's exports available to compile-time code only. The provisional spelling is `import static`, sharing the word the effect system already uses for compile-time handlers ([STAGE](0017-AlgebraicEffects.md#stage--stage-axis)); the grammar is settled per flavor in [plan 0062](../../plans/0062-metaprogramming.md#surface-syntax).
+- An import states its level. A plain import is level 0. A level-1 import makes a module's exports available to compile-time code only. The provisional spelling is `import static`, sharing the word the effect system already uses for compile-time handlers ([STAGE](0017-AlgebraicEffects.md#stage--stage-axis)); the grammar is settled per flavor in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - A binding is usable only at the level it was defined, except by the two crossings of [META-STAGE-LEVEL].
 - Each compilation instantiates level-1 modules afresh. No level-1 value survives into the program, into another compilation or into another module's compilation except through an expansion.
 - A module compiled for level 1 is the same source compiled the ordinary way. There is no second language for macros: every flavor writes them, and every Osprey rule applies to them, including [FAILURE-EXPLICIT](0013-ErrorHandling.md).
@@ -72,7 +72,7 @@ An effect whose interpretation is chosen at compile time obeys two rules. It cos
 - `[META-EFFECTS-LOCAL-DOUBLE]` A substitute is an ordinary handler. A static substitute covers every operation it replaces ([STAGE-STATIC-TOTAL](0017-AlgebraicEffects.md#static-handlers--stage-handle-static)) and may record calls in captured cells ([EFFECTS-HANDLER-VALUE-STATE](0017-AlgebraicEffects.md#callable-handler-values-effects-handler-value)). An operation the substitute does not cover keeps its outer interpretation.
 - `[META-EFFECTS-LOCAL-KERNEL]` A substitution installs a handler and rewrites no code, so [META-KERNEL-ADDITIVE] holds.
 
-The spelling below is provisional; the [algebraic-effects plan](../../plans/0016-algebraic-effects-and-handlers.md#surface-syntax) fixes it per flavor.
+The spelling below is provisional; the [algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#surface-syntax) fixes it per flavor.
 
 ```osprey
 fn quote(symbol) = perform Prices.latest(symbol)
@@ -148,7 +148,7 @@ A template is a level-1 function that takes types and compile-time values and re
 
 A syntax macro maps the syntax of its invocation to syntax.
 
-- `[META-SYNTAX-SHAPES]` Four invocation shapes exist in every flavor, each parsed by the flavor's fixed grammar: an **expression** invocation with arguments, a **declaration attribute**, a **block** invocation whose body is ordinary flavor syntax, and a **delimited literal** whose body is a token tree. The spelling of each shape is fixed per flavor by [plan 0062](../../plans/0062-metaprogramming.md#surface-syntax).
+- `[META-SYNTAX-SHAPES]` Four invocation shapes exist in every flavor, each parsed by the flavor's fixed grammar: an **expression** invocation with arguments, a **declaration attribute**, a **block** invocation whose body is ordinary flavor syntax, and a **delimited literal** whose body is a token tree. The spelling of each shape is fixed per flavor by [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - `[META-SYNTAX-TREE]` A token tree is a sequence of tokens in which brackets balance and, in layout flavors, indentation groups. The grammar reads it without interpreting it; the macro receives it with spans [Flatt et al. 2023].
 - `[META-SYNTAX-CLASS]` A macro declares the shape of its input as patterns over **syntax classes**: expression, pattern, type, identifier, literal, or a class the package defines. Input that does not match is reported at the term that failed, with the class's description, before any expansion [Culpepper and Felleisen 2010].
 - `[META-SYNTAX-LITERAL]` A delimited literal's macro parses the body itself and declares the type of the result before expansion, so an embedded language has a type the checker can use without running the macro [Omar and Aldrich 2018]. It reports spans inside the literal and may offer editor services for it ([LSP-MACRO-DSL](../tooling/MacroTooling.md#embedded-languages-lsp-macro-dsl)).
@@ -224,7 +224,7 @@ A program with no invocation and no level-1 import produces the same output and 
 - A hygiene suite uses names chosen to collide (`other`, `result`, `self`, `it`, the macro's own temporaries) at every invocation shape [Adams 2015].
 - Determinism: every expansion in CI runs twice and on two hosts; a difference fails the build ([EXPAND-VERIFY](../compiler/ExpansionEngine.md#verification-expand-verify)).
 - [META-EVAL-AGREE] is a differential test: every pure function in the corpus that can be called with literal arguments is evaluated at both levels.
-- What can be proved is proved with the proof kernel: the obligations are listed in [plan 0062](../../plans/0062-metaprogramming.md#proof-obligations).
+- What can be proved is proved with the proof kernel: the obligations are listed in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#proof-obligations).
 
 ## References
 

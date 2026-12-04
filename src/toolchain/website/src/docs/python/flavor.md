@@ -97,13 +97,13 @@ The Python flavor borrows Python's syntax, not its runtime. Code that depends on
 - `while`, `break`, `continue`, `try`/`except`, `raise`, `async`/`await` and `yield` are rejected. Use `fold`, recursion, `Result` and fibers instead.
 - Classes are records, effects or handlers. There is no inheritance, `__init__`, `self` or method dispatch.
 
-`for` loops and list comprehensions are implemented over the existing iterator operations; `for` takes an iterator, not an arbitrary Python iterable. `@union` declares sum types, and keyword patterns may bind a different name (`case Circle(radius=r)`). Frontend and tooling coverage is still incomplete: VS Code still opens `.py` files as ordinary Python. [Plan 0031](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0031-python.md) tracks the remaining requirements.
+`for` loops and list comprehensions are implemented over the existing iterator operations; `for` takes an iterator, not an arbitrary Python iterable. `@union` declares sum types, and keyword patterns may bind a different name (`case Circle(radius=r)`). Frontend and tooling coverage is still incomplete: VS Code still opens `.py` files as ordinary Python. [The Python plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/python-flavor-interop-and-flavor-conversion.md) tracks the remaining requirements.
 
 To run real CPython code, or call Osprey from a Python application, see [Python interop](/docs/python/interop/).
 
 ## Converting between flavors (coming)
 
-A flavor converter is planned ([plan 0031](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0031-python.md)). It will turn a file or a whole package from Python flavor into Default or ML, or the other way, from VS Code or the command line. Every flavor parses to the same AST, so the converter prints that AST in the target flavor and writes nothing unless the result parses back to the same program. Until it ships, moving a file between flavors is a manual rewrite.
+A flavor converter is planned ([the Python plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/python-flavor-interop-and-flavor-conversion.md)). It will turn a file or a whole package from Python flavor into Default or ML, or the other way, from VS Code or the command line. Every flavor parses to the same AST, so the converter prints that AST in the target flavor and writes nothing unless the result parses back to the same program. Until it ships, moving a file between flavors is a manual rewrite.
 
 ## Select the flavor
 
@@ -324,11 +324,11 @@ The `# osprey: namespace=` and `# osprey: module=` comments place the file in a 
 
 ## Local LLMs in Python flavor
 
-Python flavor is what Osprey's language-model work is written in. The goal is a local model server you can use instead of Ollama, written in Osprey and running on Osprey's own GPU kernels. [Plan 0049](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0049-local-coding-model.md) tracks it.
+Python flavor is what Osprey's language-model work is written in. The goal is a local model server you can use instead of Ollama, written in Osprey and running on Osprey's own GPU kernels. [The local coding model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/local-coding-model-and-agent.md) tracks it.
 
 - **The generation layer:** [`@osprey/transformers`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/transformers) ports Hugging Face's model-independent generation code (logits processors and warpers, sampling, stopping criteria and `generate`) and is checked against Transformers and PyTorch.
 - **The Qwen3.8-27B model:** [`qwen/model`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/qwen/model) translates Transformers' `qwen3_5` model (attention, DeltaNet, RoPE, the cache, the tool-call parser) to Osprey GPU code. So far it has only run a tiny 4-layer fixture, compared layer by layer against PyTorch. It does not run the real weights yet.
-- **Real weights:** [`qwen/run`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/qwen/run) runs the real Qwen3.8-27B `UD-Q4_K_XL` GGUF on Metal through the package model — `Qwen3_5Gguf` maps the file, the tokenizer comes from the file's own tables — and continues "The capital of France is" with " Paris.\nThe capital of Germany is Berlin.\n…". One run measured 10.0 tokens/s, against 8.0 for Ollama on the same file. Both runs were on a loaded machine, so treat the figures as preliminary; plan 0049 will re-measure them on a quiet one.
+- **Real weights:** [`qwen/run`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/qwen/run) runs the real Qwen3.8-27B `UD-Q4_K_XL` GGUF on Metal through the package model — `Qwen3_5Gguf` maps the file, the tokenizer comes from the file's own tables — and continues "The capital of France is" with " Paris.\nThe capital of Germany is Berlin.\n…". One run measured 10.0 tokens/s, against 8.0 for Ollama on the same file. Both runs were on a loaded machine, so treat the figures as preliminary; the local coding model plan will re-measure them on a quiet one.
 - **The Ollama-compatible server:** [`qwen/server`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/qwen/server) speaks Ollama's API (`/api/chat`, `/api/generate`, `/api/tags` and more) and OpenAI's (`/v1/chat/completions`, `/v1/models`), with streaming and tool calls. Tools that talk to Ollama can point at it. Today it answers from a small built-in table model; it will serve real Qwen output once the package model runs the real weights.
 
 GPT-2 came first and is still a working example: the [Python-flavor GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) loads published Hugging Face weights, and its output matches the Default-flavor generator byte for byte on host lists, Metal and OpenCL. From the repository root, after building Osprey:

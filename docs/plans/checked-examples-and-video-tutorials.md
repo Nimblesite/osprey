@@ -1,4 +1,4 @@
-# Plan 0058: Checked examples and video tutorials
+# Checked documentation examples and video tutorials
 
 > 🟥🟥 **TOP PRIORITY: about 1,000 `unexampled-export` errors are on main, and CI is green. CI is broken until both items below are done** [DOC-EXPORT-EXAMPLE-REQUIRED] [LINT-LEVELS]
 >

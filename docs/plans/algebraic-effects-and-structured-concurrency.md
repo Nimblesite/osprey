@@ -1,4 +1,4 @@
-# Plan 0016 — Algebraic effects and handlers
+# Algebraic effects, reusable continuations and structured concurrency
 
 Finish algebraic effects: scoped row polymorphism; owned, reusable continuations with a runnable `control abort`; structured concurrency over them (scopes, cancellation, finalizers, deadlines, turns, `reentrant`, `atomic`); and the debugger and editor views of them. Local and implicit effects follow once stabilization mode is lifted.
 

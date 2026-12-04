@@ -58,7 +58,7 @@ The following qualifications describe the current implementation. A future desig
 | Optimization and GPU | Tail-call optimization is not implemented. Supported GPU kernels can execute on Metal or OpenCL. Check kernel and device support before choosing this path; a GPU API call alone does not prove acceleration. |
 | Foreign resources | C integration crosses Osprey's memory-safety boundary. Files, response handles, sockets, and other external resources still need their explicit cleanup APIs. |
 
-The narrow authorities are the [effects delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md), [fiber contract](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0011-LightweightFibersAndConcurrency.md), [memory contract](https://github.com/Nimblesite/osprey/blob/main/docs/specs/compiler/0018-MemoryManagement.md), and the target specifications linked in Chapter 12. Package, structured-concurrency, and GPU delivery status lives in plans 0020, 0026, and 0023 respectively.
+The narrow authorities are the [effects delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md), [fiber contract](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0011-LightweightFibersAndConcurrency.md), [memory contract](https://github.com/Nimblesite/osprey/blob/main/docs/specs/compiler/0018-MemoryManagement.md), and the target specifications linked in Chapter 12. Package, structured-concurrency, and GPU delivery status lives in plans 0020, 0026, and 0023 respectively.
 
 ## Appendix E — Flight Log source map
 

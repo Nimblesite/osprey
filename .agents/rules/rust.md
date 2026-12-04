@@ -15,4 +15,4 @@ paths:
 - Every `pub` item stays reachable or becomes `pub(crate)` so `dead_code` sees it ([LINTS-DEADCODE-REACH])
 - **Silent failures:** in the Rust/C compiler and runtime → commented panic as quarantine, never surfacing in Osprey. Add a failing test; report it
 - Language change → same pipeline, plus a regression in `src/osprey/tests/regressions/` and a rejection in `src/osprey/examples/failscompilation/`
-- **Memory:** pluggable; GC and ARC implemented. Compile-time ownership ([plan 0045](../../docs/plans/0045-compile-time-ownership.md)) will replace `none` — not in active work. ❌ build, test or bench `none`; remove it from tests/benches as you touch them
+- **Memory:** pluggable; GC and ARC implemented. Compile-time ownership ([the memory safety plan](../../docs/plans/memory-safety-and-compile-time-ownership.md)) will replace `none` — not in active work. ❌ build, test or bench `none`; remove it from tests/benches as you touch them

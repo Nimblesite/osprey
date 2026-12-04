@@ -1,8 +1,8 @@
-# Plan 0062 — Compile-time metaprogramming
+# Compile-time metaprogramming: macros and templates
 
 **Status: not started.** Stabilization mode bans new features; no implementation step below begins until the user lifts stabilization for this plan.
 
-Contracts: [spec 0056](../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../specs/compiler/ExpansionEngine.md) and [macro tooling](../specs/tooling/MacroTooling.md); the reading behind them is the [research basis](../research/metaprogramming/README.md). Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](0016-algebraic-effects-and-handlers.md#local-and-implicit-effects), not here.
+Contracts: [spec 0056](../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../specs/compiler/ExpansionEngine.md) and [macro tooling](../specs/tooling/MacroTooling.md); the reading behind them is the [research basis](../research/metaprogramming/README.md). Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Each is settled by a short, measured spike before the stage that depends on it, 
 ## Surface syntax
 
 - [ ] Fix the spelling of the four invocation shapes, the level-1 import, `static`, quote and splice in each flavor (Default, ML, Python, TypeScript), reusing `static` from the effect system; each flavor's choice parses with its fixed tree-sitter grammar and no expander [META-KERNEL-PARSE](../specs/language/0056-Metaprogramming.md#kernel-meta-kernel). Check: grammar tests for every shape in every flavor, a token-tree test with unbalanced and layout-sensitive bodies, and `failscompilation/` programs for each malformed shape.
-- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [plan 0055](0055-targets.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../specs/language/0056-Metaprogramming.md#targets-meta-target).
+- [ ] Fix the spelling of an output hook site and of `unsafe` with the shapes above, so the grammar has room for them; hooks themselves are built by [the targets plan](compile-targets-and-code-generation.md#unsafe-mode-and-output-hooks-target-hook-plan), not here [META-TARGET-HOOK](../specs/language/0056-Metaprogramming.md#targets-meta-target).
 - [ ] One definition of "known at compile time" cited by both [META-STAGE-LEVEL] and `[STAGE]`, replacing any second wording.
 
 ## Stage A — Kernel and compile-time evaluation

@@ -6,7 +6,7 @@ beside the [GPT-2 example](../../gpt2/) and builds on
 (logits processors, sampling and stopping criteria) is model-independent. The
 [server](../server/) serves it, [`run`](../run/) and [`speed`](../speed/) are the one-file
 real-weights program and its kernel benchmarks, and [`eval`](../eval/) is the Phase 0
-baseline, all for [plan 0049](../../../../../docs/plans/0049-local-coding-model.md).
+baseline, all for [the local coding model plan](../../../../../docs/plans/local-coding-model-and-agent.md).
 
 ## Origin, license and thanks
 
@@ -43,7 +43,7 @@ and `OSPREY_GPU=metal` for the device); it is not in the CI package matrix yet.
 ## The tiny `Qwen3_5TextConfig` fixture
 
 `tests/expected.py`'s `MODEL_*` constants are the `qwen3_5` text model's reference
-activations for Phase 3 of [plan 0049](../../../../../docs/plans/0049-local-coding-model.md),
+activations for Phase 3 of [the local coding model plan](../../../../../docs/plans/local-coding-model-and-agent.md),
 written by `oracle/qwen3_5.cpython` (run with
 `python -I src/osprey/packages/testing/oracle/oracle.cpython qwen3_5` in the torch oracle
 environment). Transformers

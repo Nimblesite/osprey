@@ -1,6 +1,6 @@
 # Backend toolkits after LLVM: an opinion [BACKEND-TOOLKIT]
 
-This is a decision document, not a survey. It builds nothing ([stabilization mode](../../../AGENTS.md)). It feeds the backend split in [plan 0055](../../plans/0055-targets.md) and the [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md).
+This is a decision document, not a survey. It builds nothing ([stabilization mode](../../../AGENTS.md)). It feeds the backend split in [the targets plan](../../plans/compile-targets-and-code-generation.md) and the [WebAssembly target](../../specs/compiler/0022-WebAssemblyTarget.md).
 
 Every quotation was copied from the linked page on 2026-12-04. Statements without a quotation are this document's own judgment and are worded as such.
 
@@ -23,7 +23,7 @@ Cranelift still ships in this design, but as a part of Wasmtime that Osprey neve
 - The C runtime is about 47,500 lines. Any backend must link to it or call into it.
 - The wasm32 target reuses the same IR and needs clang, `wasm-ld` and wasi-libc ([WASM-TARGET](../../specs/compiler/0022-WebAssemblyTarget.md)).
 - The playground is a hosted server that runs clang in a container for every request ([webcompiler](../../../src/toolchain/webcompiler/README.md)). That is a standing cloud bill and an attack surface.
-- Multi-shot continuations are already backend-independent: "The captured remainder is an ordinary heap value (continuation-passing frames or closures) that any backend can call again" ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/0016-algebraic-effects-and-handlers.md)).
+- Multi-shot continuations are already backend-independent: "The captured remainder is an ordinary heap value (continuation-passing frames or closures) that any backend can call again" ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)).
 
 ## Scorecard [BACKEND-TOOLKIT-SCORE]
 
@@ -208,7 +208,7 @@ Checked on 2026-12-04 against the linked pages.
 
 ## Costs of the verdict [BACKEND-TOOLKIT-COST]
 
-1. **A second emitter.** The typed program must lower to a target-neutral IR first; plan 0055 already requires that split. Without it, a wasm emitter duplicates 35,000 lines.
+1. **A second emitter.** The typed program must lower to a target-neutral IR first; the targets plan already requires that split. Without it, a wasm emitter duplicates 35,000 lines.
 2. **Linking to the runtime without `wasm-ld`.** The output must be one command module that any WASI host runs, so importing the runtime at instantiation is ruled out and the compiler joins the two itself ([WASM-TARGET-DIRECT-JOIN](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)).
 3. **Structured control flow.** Wasm has no arbitrary jumps. Lowering from Osprey's typed tree should keep control flow structured; that is an expectation to test, not a measured fact.
 4. **Engine size.** Wasmtime with Cranelift adds megabytes to `osprey`. It is still far smaller than a clang install, and Wasmi is the fallback if size wins.
@@ -217,7 +217,7 @@ Checked on 2026-12-04 against the linked pages.
 
 ## Decisions for the plan [BACKEND-TOOLKIT-NEXT]
 
-The decisions are specified in [Targets](../../specs/compiler/Targets.md) and [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct), and tracked in [plan 0055](../../plans/0055-targets.md#direct-wasm-target-wasm-target-direct). This document only records why.
+The decisions are specified in [Targets](../../specs/compiler/Targets.md) and [the direct emitter](../../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct), and tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct). This document only records why.
 
 - **Two wasm targets, side by side.** `wasm32` keeps compiling through LLVM; `wasm32-direct` is added and neither replaces the other.
 - **The small native backend is deferred.** No QBE or Cranelift IR backend is planned. The built-in engine already turns the emitted wasm into machine code. The question reopens only if a measured need appears.

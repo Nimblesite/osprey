@@ -296,7 +296,7 @@ $(C_BUILD_TARGETS): _build_c_suite_%: $(GPU_DEVICE_NATIVE)
 _test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
 
 # The suites that drive sockets, threads and fibers also run under
-# AddressSanitizer, beside their coverage build (plan 0045). Linux reports leaks
+# AddressSanitizer, beside their coverage build (the memory safety plan). Linux reports leaks
 # too; macOS has no leak detector. _FORTIFY_SOURCE is dropped because ASan
 # defines it. Its strstr interceptor is off because it rescans the whole
 # haystack per call, which makes the linear-scan tests quadratic. Its fake stack
@@ -334,7 +334,7 @@ _test_gpu_device: $(GPU_DEVICE_NATIVE)
 # defect, skipped by the expectation suite. clean.osp cannot finish inside the pinned
 # 64-byte/30-second settings on either backend (~49s of solver work on idle
 # Apple silicon; strictly worse under GC) — GitHub issue #306, the symbolic
-# bug hunting items of plan 0045. Verify a fix
+# bug hunting items of the memory safety plan. Verify a fix
 # with `make _test_hunt_clean`; it stays red until the fix lands.
 # The KLEE engine gates are ignored Rust tests in osprey-cli
 # (tests/hunt_engine.rs, tests/hunt_gc_roots.rs), run here by hand only.

@@ -1,6 +1,6 @@
 namespace proof
 
-// The exact Lean declaration trees `NumericCanonical` pins ([PROOF-KERNEL], plan 0041).
+// The exact Lean declaration trees `NumericCanonical` pins ([PROOF-KERNEL], the proof plan).
 // `args` are an export file and the names to print; each named single declaration of the
 // export is printed as the `Decl(...)` source the guard compares against. Binders print as
 // "x": the guard compares terms structurally, names aside.

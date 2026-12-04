@@ -1,4 +1,4 @@
-# Plan 0055 — Compile targets and code generation
+# Compile targets and code generation
 
 Contract: the [target model](../specs/compiler/Targets.md) ([TARGET]), [WASM-TARGET-CAPABILITIES], [IOS-TARGET-CAPABILITIES], [IOS-HOST-ABI], [SYMEX-CORPUS], [spec 0034 GPU computation](../specs/runtime/0034-GPUComputation.md), [spec 0037 arithmetic effects](../specs/language/0037-ArithmeticEffects.md), [performance gate](../specs/ecosystem/PerformanceGate.md), [GC heap layout](../specs/compiler/0018-MemoryManagement.md#tracing-heap-layout-mem-backends-gc-heap), [embedded targets](../specs/compiler/EmbeddedTargets.md) and the [graphics contract](../../src/osprey/examples/graphics/README.md).
 
@@ -47,7 +47,7 @@ Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direc
 
 **Status: not started, and not the current focus.** The contract is [TARGET-UNSAFE] and [TARGET-HOOK]. The unit, boundary and origin steps above are the only work done for hooks now.
 
-- [ ] Fix the spelling of a hook site and of `unsafe` in each flavor, with the other shapes of [plan 0062](0062-metaprogramming.md#surface-syntax) [TARGET-HOOK-SITE].
+- [ ] Fix the spelling of a hook site and of `unsafe` in each flavor, with the other shapes of [the metaprogramming plan](compile-time-metaprogramming.md#surface-syntax) [TARGET-HOOK-SITE].
 - [ ] `--unsafe`, the safe-build warning and the unsafe-build notice [TARGET-UNSAFE]. Check: `--unsafe --sandbox` is refused; no environment variable, manifest key or profile turns the mode on.
 - [ ] Apply hooks in the LLVM emitter, then in the wasm emitter, with the emitter's verifier run on each [TARGET-HOOK-CHECK].
 - [ ] Evidence, cache keys and proof coverage report every applied hook; a hooked function is never reported as verified [TARGET-HOOK-RECORD].
@@ -65,7 +65,7 @@ Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direc
 
 ## Mobile C ABI targets reject (`MOBILE_UNPORTABLE.txt`) [IOS-TARGET-CAPABILITIES] [IOS-HOST-ABI]
 
-- [ ] Support resumable continuations on the mobile targets, where a suspended continuation cannot cross or outlive a synchronous host call (shared with [plan 0016](0016-algebraic-effects-and-handlers.md)). Check: the 37 `a continuation for` rows match the native goldens on `ios-sim`, `macos`, `android-arm64` and `android-x64` and are deleted.
+- [ ] Support resumable continuations on the mobile targets, where a suspended continuation cannot cross or outlive a synchronous host call (shared with [the effects plan](algebraic-effects-and-structured-concurrency.md)). Check: the 37 `a continuation for` rows match the native goldens on `ios-sim`, `macos`, `android-arm64` and `android-x64` and are deleted.
 - [ ] Give the HTTP builtins a mobile implementation through the host (shared with [plan 0037](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/0037-osprey-native.md)). Check: the 14 `HTTP builtin` rows match the native goldens on all four targets and are deleted.
 - [ ] Give the WebSocket builtins the same treatment. Check: the two `WebSocket builtin` rows match the native goldens and are deleted.
 - [ ] Decide per target whether process spawning exists (no iOS implementation today, and the one manifest cannot express a per-target answer). Check: the four `process spawning builtin` rows are implemented and deleted, or the manifest is split and each target's rows are justified.
@@ -75,7 +75,7 @@ Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direc
 
 Tracking issue: #30.
 
-- [ ] Implement one-shot continuations on wasm32 when the stack-switching proposal lands ([plan 0016](0016-algebraic-effects-and-handlers.md)). Check: the 37 `a continuation for` rows match the native goldens and are deleted; a `many` program never appears in the manifest ([EFFECTS-INV-MULTISHOT-WASM], [CI-MULTISHOT-WASM]).
+- [ ] Implement one-shot continuations on wasm32 when the stack-switching proposal lands ([the effects plan](algebraic-effects-and-structured-concurrency.md)). Check: the 37 `a continuation for` rows match the native goldens and are deleted; a `many` program never appears in the manifest ([EFFECTS-INV-MULTISHOT-WASM], [CI-MULTISHOT-WASM]).
 - [ ] Give wasm32 the HTTP builtins, which need sockets today. Check: the 14 `HTTP builtin` rows match the native goldens and are deleted.
 - [ ] Give wasm32 the `listDir` directory builtin. Check: the two `directory access builtin` rows are deleted.
 - [ ] Resolve the foreign C imports `sqlite3_open`, `fiber_set_deterministic_mode`, `osprey_net_local_address` and `websocket_stop_server` on wasm32, keeping the two documented browser host imports. Check: each is compiled to wasm or supplied by the host and its seven rows are deleted.
@@ -92,7 +92,7 @@ Not accepted yet: feasibility work only. Both need a new emitter and a non-C run
 - [ ] Each is a new emitter on the [target model](#target-model-and-emitters-target-plan); the backend split is tracked there, not here.
 - [ ] JavaScript MVP: ES modules and a runtime for values, ADTs, closures, `Result`, lists, maps and effect context. Check: the portable corpus matches its goldens.
 - [ ] .NET MVP: the same surface with `Task`-backed fibers and channels. Check: the portable corpus matches its goldens.
-- [ ] Shared resumable lowering: mark the functions that cross suspension points (`perform`, `resume`, `yield`, `await`, `send`, `recv`, `select`) and lower them to compiler-emitted state machines or CPS; mapping `resume` onto promises, `Task` or plain calls is the one too-lossy approach. Check: control-operation programs give the native answers on both targets, and `many` continuations run as the ordinary heap closures the compiler already writes ([EFFECTS-INV-MULTISHOT-PORTABLE], [plan 0016](0016-algebraic-effects-and-handlers.md)).
+- [ ] Shared resumable lowering: mark the functions that cross suspension points (`perform`, `resume`, `yield`, `await`, `send`, `recv`, `select`) and lower them to compiler-emitted state machines or CPS; mapping `resume` onto promises, `Task` or plain calls is the one too-lossy approach. Check: control-operation programs give the native answers on both targets, and `many` continuations run as the ordinary heap closures the compiler already writes ([EFFECTS-INV-MULTISHOT-PORTABLE], [the effects plan](algebraic-effects-and-structured-concurrency.md)).
 
 Background: [OCaml effects](https://ocaml.org/manual/5.5/effects.html), [Koka](https://koka-lang.github.io/koka/doc/index.html), [JS execution model](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model), [Node AsyncLocalStorage](https://nodejs.org/api/async_context.html#class-asynclocalstorage), [TC39 Async Context](https://github.com/tc39/proposal-async-context), [.NET AsyncLocal](https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0), [.NET Channels](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels), [ECMA-335](https://ecma-international.org/publications-and-standards/standards/ecma-335/).
 
@@ -135,7 +135,7 @@ Device coverage gates:
 
 - [ ] Preserve recovering `Arith` policies in selected-device regions [ARITH-DEVICE-RECOVERY]: under a wrapping handler forced Metal returns a handled `Error` instead of an abort, but the host recovers and the device does not, so `mlkernels` and `Qwen3_5Device.wrapping` fail on Metal. Check: the no-trap contract and the fault tests in `src/toolchain/compiler/runtime/gpu_device_tests.c` hold on the device.
 - [ ] Transcendental determinism [FLOAT-IEEE-RESULTS]: one shared host/device `exp`/`ln`/`tanh` (`gpu32_exp`/`gpu32_tanh` in `gpu_device_lib.metal` already agree bit for bit with the host), verified exact across vendors before it is claimed; `gpu_shader_tests.c` proves there is no universal correct rounding.
-- [ ] Kernel-to-kernel fusion and capability negotiation beyond the two adapters ([GPU-BACKEND-HOST], [GPU-BACKEND-PORTABILITY]; the [LLM-SPEED] lever, with [plan 0049](0049-local-coding-model.md)): the package model's token still spends about 2,000 small generated kernels per pass. Check: an `OSPREY_GPU_TIMING=2` profile shows fewer dispatches and less device time per token than the recorded 2,230-dispatch profile, with the numbers under `src/toolchain/benchmarks/`.
+- [ ] Kernel-to-kernel fusion and capability negotiation beyond the two adapters ([GPU-BACKEND-HOST], [GPU-BACKEND-PORTABILITY]; the [LLM-SPEED] lever, with [the local coding model plan](local-coding-model-and-agent.md)): the package model's token still spends about 2,000 small generated kernels per pass. Check: an `OSPREY_GPU_TIMING=2` profile shows fewer dispatches and less device time per token than the recorded 2,230-dispatch profile, with the numbers under `src/toolchain/benchmarks/`.
 - [ ] Device-index arithmetic without workarounds: let a kernel take a run-time non-zero divisor without a fault word (`may_fault` in `gpu_runtime.c`), prove host and device agree, then delete `Div`, `quot` and `rem` from `src/osprey/examples/llms/qwen/model/src/device.py`.
 - [ ] Make the selected device visible: `OSPREY_GPU` unset means the host oracle, so `osprey test` should name the adapter in its summary, with a test for host and Metal.
 - [ ] Add a required forced-Metal lane for `src/osprey/packages/transformers/tests` beside the core GPU corpus in `.github/workflows/ci.yml`.
@@ -148,7 +148,7 @@ Device coverage gates:
 Effect-selected execution:
 
 - [ ] Lexical adapter selection [GPU-DEVICE]: a handler-scoped selector replaces the `OSPREY_GPU` environment bootstrap; unknown selections keep failing in `src/toolchain/compiler/runtime/gpu_selection_tests.c::invalid_case`.
-- [ ] Platform kernel sets as static handlers ([LLM-KERNELS-STATIC], [plan 0049](0049-local-coding-model.md)): one effect over the products and attention with reference, mac (MLX through mlx-c) and cuda (cuBLASLt and cuDNN on Windows) handlers chosen at compile time, plus a CI job that compiles the cuda build on a hosted Windows runner without a GPU.
+- [ ] Platform kernel sets as static handlers ([LLM-KERNELS-STATIC], [the local coding model plan](local-coding-model-and-agent.md)): one effect over the products and attention with reference, mac (MLX through mlx-c) and cuda (cuBLASLt and cuDNN on Windows) handlers chosen at compile time, plus a CI job that compiles the cuda build on a hosted Windows runner without a GPU.
 - [ ] Design review against Xie et al. (ICFP 2024) on handler commutation before any device interpretation reorders operations.
 
 Backend coverage and graphics convergence:

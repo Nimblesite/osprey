@@ -1,5 +1,5 @@
 """Tiny GGUF files of the `qwen3_5` fixture, for the package's GGUF loader
-([LLM-MODEL-ORACLE], [LLM-WEIGHTS-QUANT], docs/plans/0049-local-coding-model.md Phase 3).
+([LLM-MODEL-ORACLE], [LLM-WEIGHTS-QUANT], docs/plans/local-coding-model-and-agent.md Phase 3).
 
 The seeded checkpoint `qwen3_5.cpython` builds is written to
 src/osprey/examples/llms/qwen/model/tests/fixtures/ by gguf 0.19.0's `GGUFWriter`, with the

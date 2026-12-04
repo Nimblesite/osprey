@@ -13,7 +13,7 @@ Lean supplies reference statements, proof certificates and executed checks while
 
 An oracle can contain implementation defects. Known unsound certificates must be rejected even if an affected Lean release accepts them. A corrected checker, changed axiom policy or forked theory needs its own identity and fresh validation of dependent proofs; previous Checked badges cannot simply carry over. This does not assert that Lean's underlying mathematical theory is inconsistent.
 
-The [current evidence guide](/docs/mathlib-port/) distinguishes delivered results from remaining work. The [completion milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0041-dependent-types-and-mathlib.md#completion-milestones-proof-completion) specify the source frontend, automation, full library and independent-operation gates.
+The [current evidence guide](/docs/mathlib-port/) distinguishes delivered results from remaining work. The [completion milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md#completion-milestones-proof-completion) specify the source frontend, automation, full library and independent-operation gates.
 
 ## Choose your starting point
 

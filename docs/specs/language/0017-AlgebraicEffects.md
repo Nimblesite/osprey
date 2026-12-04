@@ -3,7 +3,7 @@
 Effects let application code ask for work without fixing its implementation. A handler decides how that work happens. Use them to manage logging, storage, configuration, retries and other interactions at a clear application boundary. The compiler tracks the required operations and rejects an application that has not provided them.
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
-to [plan 0016](../../plans/0016-algebraic-effects-and-handlers.md); the
+to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
 [runnable guide](../../../src/osprey/examples/handlers/README.md) identifies what the current
 prototype can execute.
 
@@ -97,7 +97,7 @@ not permission to merge distinct instantiations.
 
 ### Implicit effects `[EFFECTS-IMPLICIT]`
 
-**Specified, not implemented** ([algebraic-effects plan](../../plans/0016-algebraic-effects-and-handlers.md#implicit-effects-effects-implicit)).
+**Specified, not implemented** ([algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#implicit-effects-effects-implicit)).
 
 An effect may be used without a declaration. Its interface is implied by the code that performs and handles it.
 
@@ -288,7 +288,7 @@ let loud = Control { label: "go", press: fn(text) => perform Alarm.ring() } // r
 
 ## Host operations `[EFFECTS-HOST]`
 
-**Specified, not implemented** ([algebraic-effects plan](../../plans/0016-algebraic-effects-and-handlers.md#host-operations-as-effects-effects-host)).
+**Specified, not implemented** ([algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#host-operations-as-effects-effects-host)).
 
 - `[EFFECTS-HOST-OPS]` Each host operation the compiler provides (console output, files, clock, network, process) is an operation of a declared builtin effect, such as `print` as `Stdout.write`. Calling the builtin performs the operation; no `perform` is written.
 - `[EFFECTS-HOST-DEFAULT]` The program entry installs each builtin effect's default interpretation, the runtime call the builtin makes today. A handler for that effect inside the program takes precedence by the innermost rule. A build in which no such handler exists compiles each host operation to the same direct call as before ([META-EFFECTS-PERF-HOST](0056-Metaprogramming.md#performance-meta-effects-perf)).
@@ -476,7 +476,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 `[MULTI-WASM-MANY]` wasm32 fully supports multi-shot continuations. This is an invariant of the language, with no exception:
 
 - A program whose `many` regions compile and run on a native target MUST compile and run on wasm32, and MUST print the same bytes.
-- The compiler MUST NOT reject a `many` operation, its handler, or any effect a `many` region captures on wasm32 for want of a continuation capability. A `many` continuation is an ordinary heap closure that the compiler writes, so it needs no stack switching, no threads and no platform primitive ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/0016-algebraic-effects-and-handlers.md)).
+- The compiler MUST NOT reject a `many` operation, its handler, or any effect a `many` region captures on wasm32 for want of a continuation capability. A `many` continuation is an ordinary heap closure that the compiler writes, so it needs no stack switching, no threads and no platform primitive ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)).
 - An effect whose handler sits between a `many` request and the handler that answers it is captured with it and runs the same way, so a `once` or non-resuming `control` operation inside a `many` region is supported on wasm32 too.
 - A `many` program MUST NOT be skipped, downgraded to `once`, or given a separate expected output on wasm32. The test corpus runs every `many` program under GC, ARC and wasm32 against one golden, and that run is a required CI check ([CI-MULTISHOT-WASM](../compiler/0022-WebAssemblyTarget.md#effect-support-wasm-target-effects)).
 

@@ -106,7 +106,7 @@ them independently from the same corpus, and renders the prompt through
 `tests/chat_template.jinja` so every byte the suite asserts is the template's —
 never a string the server was handed.
 
-A `/api/chat` turn runs its text through plan 0049 Phase 6's streaming tool
+A `/api/chat` turn runs its text through the local coding model plan Phase 6's streaming tool
 parser (`qwen.ToolParser` in `../model`): free text becomes
 `content`, reasoning becomes `thinking`, and a call becomes `tool_calls` with
 its arguments coerced by the advertised tool's JSON Schema. A call whose

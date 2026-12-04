@@ -4,7 +4,7 @@
 # *.test.ospml suites. These inspect internal values rather than stdout goldens.
 # Some loopback integration twins intentionally use the same fixed port so their
 # Default and ML sources lower to identical IR; one worker prevents port races.
-# _test_proof_kernel: the proof kernel of plan 0041 (src/osprey/examples/proof/kernel)
+# _test_proof_kernel: the proof kernel of the proof plan (src/osprey/examples/proof/kernel)
 # checks `id_imp` and rejects the controls with the kernel's own reason,
 # byte-exact against its golden, and its assertion suite (adversarial
 # structural-equality and universe cases, every single-edit corruption of the

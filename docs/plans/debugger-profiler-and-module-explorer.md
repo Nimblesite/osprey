@@ -1,4 +1,4 @@
-# Plan 0012 - Developer Tools (Debugger, Profiler, Module Explorer)
+# Debugger, profiler, module explorer and GitHub Action
 
 Goal: a paused Osprey program can be inspected honestly (variables, types, heap, fibers, effects), recorded and replayed, and debugged under optimization; the same delivery finishes the module explorer and the Osprey GitHub Action, and keeps `osprey lsp` memory bounded across lspkit upgrades.
 

@@ -778,7 +778,7 @@ jobs:
       - name: Qwen tiny checkpoint and oracle (ARC)
         run: make _qwen-suite MEMORY=arc QWEN_GPU=host
 
-  # [PROOF-KERNEL] [PROOF-SPEED] The M0 proof kernel of plan 0041 and the Lean
+  # [PROOF-KERNEL] [PROOF-SPEED] The M0 proof kernel of the proof plan and the Lean
   # head-to-head speed gate of spec 0049. `make _test_proof_kernel` holds
   # src/osprey/examples/proof/kernel to its byte-exact golden under GC, ARC and wasm32 —
   # hence the same staging test-wasm does: wasm-ld + a WASI sysroot, and the

@@ -1,4 +1,4 @@
-# Plan 0045 — Memory safety
+# Memory safety: compile-time ownership, runtime hardening and symbolic bug hunting
 
 BE EXTREMELY CAREFUL NOT TO VIOLATE YOUR USER AGREEMENT
 LOOK UP WHAT IS OR ISN'T ALLOWED
@@ -41,7 +41,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../specs/compiler/0018-MemoryManagement.md#com
 
 ## Proof of emitted code
 
-- [ ] General lowering proof ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]): extend the Lean ledger model and compiled-code certificates to every supported lowering, proving one owner per allocation and a live lender for every borrow on every control-flow edge, including borrow liveness, allocator correctness, child ownership and collection semantics. Complete the [IR to Lean](0041-dependent-types-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) route in plan 0041: prove every emitted function answers, differentially check the model against the real binary, wire the check into CI and make Osprey-kernel replay practical; `run_follows_ledger` remains the baseline, not the completion claim.
+- [ ] General lowering proof ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]): extend the Lean ledger model and compiled-code certificates to every supported lowering, proving one owner per allocation and a live lender for every borrow on every control-flow edge, including borrow liveness, allocator correctness, child ownership and collection semantics. Complete the [IR to Lean](proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) route in the proof plan: prove every emitted function answers, differentially check the model against the real binary, wire the check into CI and make Osprey-kernel replay practical; `run_follows_ledger` remains the baseline, not the completion claim.
 - [ ] Independently replay both full heap equalities for `foeName` and `relabel` (`src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean`); relate emitted control-flow edges and lifetimes to ledger transitions instead of assuming transitive lenders and last-read borrow ends.
 - [ ] Audit the [compiler proof inventory](../specs/compiler/0018-MemoryManagement.md#proofs-of-compiled-ownership-code-mem-ownership-static-verification-compiler) against current source, including each mutation control and all three proof-kernel backends; close the remaining MLIR managed-list WASI replay and run the full ownership proof matrix.
 
@@ -54,7 +54,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../specs/compiler/0018-MemoryManagement.md#com
 
 ## Symbolic bug hunting
 
-`osprey hunt` ships with the mock C library, `_runtime_klee`, native replay and the corpus scripts. The KLEE engine targets (`_test_hunt`, `_test_hunt_crashes`, `_test_hunt_clean`) run by hand only while #306 and #307 are open, and hosted CI runs `_test_hunt_mock` (`scripts/make/tests.mk`). The programs `src/osprey/tests/HUNT_UNPORTABLE.txt` skips belong to [plan 0055](0055-targets.md).
+`osprey hunt` ships with the mock C library, `_runtime_klee`, native replay and the corpus scripts. The KLEE engine targets (`_test_hunt`, `_test_hunt_crashes`, `_test_hunt_clean`) run by hand only while #306 and #307 are open, and hosted CI runs `_test_hunt_mock` (`scripts/make/tests.mk`). The programs `src/osprey/tests/HUNT_UNPORTABLE.txt` skips belong to [the targets plan](compile-targets-and-code-generation.md).
 
 - [ ] Fix complete exploration of `src/osprey/tests/hunt/clean.osp` (#306): the digit and length queries over an unconstrained symbolic integer need about 49 s of solver work against the 30 s budget on gc and arc. Keep the 64-byte/30-second settings and do not retry the dead ends already measured and reverted at `f6085332` (details in `src/osprey/tests/hunt/known-bugs/README.md`); `--max-solver-time=30s` with the forked solver is mandatory [SYMEX-CLI]. Check: `make _test_hunt_clean` exits 0 on both backends.
 - [ ] Remove `clean` from `KNOWN_BUGS` in `src/toolchain/crates/osprey-cli/tests/hunt_engine.rs`. Check: `make _test_hunt` runs `clean.osp` without skipping and passes [SYMEX-CLI].

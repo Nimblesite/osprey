@@ -40,7 +40,7 @@ The examples are `src/osprey/examples/disciplines/dependent_roundtrip` (an acces
 
 **What this does not do yet.** The theorems sit beside the code; nothing checks that the code is the thing the theorem is about, and the examples say so in their documentation. The `dependent` surface has no inductive types, no numbers and no tactics. The length-indexed vector in the films illustrates the idea; it is not an Osprey API.
 
-**What this sets up.** A theory is a package with its own identity, replaceable and forkable ([TYPES-DISCIPLINE-EVOLUTION](0050-TypeDisciplines.md#theory-identity-and-correction-types-discipline-evolution)). Every discipline shares one audited kernel ([PROOF-KERNEL](0055-ProofKernelAndLeanBridge.md)). Because every erased module must pass HM, a faulty checker can accept a false theorem but cannot hand the backend an ill-typed program. The next steps are the `lean4` source discipline, inductive types in the `dependent` surface, and checked links from a theorem to the code it describes ([plan 0041](../../plans/0041-dependent-types-and-mathlib.md)).
+**What this sets up.** A theory is a package with its own identity, replaceable and forkable ([TYPES-DISCIPLINE-EVOLUTION](0050-TypeDisciplines.md#theory-identity-and-correction-types-discipline-evolution)). Every discipline shares one audited kernel ([PROOF-KERNEL](0055-ProofKernelAndLeanBridge.md)). Because every erased module must pass HM, a faulty checker can accept a false theorem but cannot hand the backend an ill-typed program. The next steps are the `lean4` source discipline, inductive types in the `dependent` surface, and checked links from a theorem to the code it describes ([the proof plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md)).
 
 ## Rules
 

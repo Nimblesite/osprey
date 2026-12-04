@@ -288,9 +288,9 @@ const APPS = [
     authors: "contributors of Qwen3.8-27B",
     license: "Apache-2.0",
     licenseUrl: "https://huggingface.co/Qwen/Qwen3.8-27B",
-    ospreyUrl: `${REPO}/blob/main/docs/plans/0049-local-coding-model.md`,
+    ospreyUrl: `${REPO}/blob/main/docs/plans/local-coding-model-and-agent.md`,
     relationship: "port (planned)",
-    basis: "docs/plans/0049-local-coding-model.md",
+    basis: "docs/plans/local-coding-model-and-agent.md",
   },
 ];
 

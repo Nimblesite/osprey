@@ -1,6 +1,6 @@
 # Targets [TARGET]
 
-Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [plan 0055](../../plans/0055-targets.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
 
 A **target** decides where a program runs, what file is produced and which output language the compiler writes. This is the one contract every target meets. Each target's own rules stay in its own document ([WebAssembly](0022-WebAssemblyTarget.md), [iOS](iOSCodegen.md), [Android](AndroidCodegen.md), [embedded](EmbeddedTargets.md), [KLEE](KleeCodegen.md)).
 
@@ -53,7 +53,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 - A capability is a named facility a program may need: fibers, sockets, files, processes, terminal, foreign calls, one-shot continuations, GPU kernels.
 - The checker collects the capabilities a program needs. A target that lacks one rejects the program before lowering, with an error that names the feature and the target. This is the existing rule ([WASM-TARGET-CAPABILITIES](0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)), read from the target's row, not from a match on its name.
-- Multi-shot continuations are not a capability. Every target has them ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/0016-algebraic-effects-and-handlers.md)). A `once` or `abort` control operation outside every `many` region needs the one-shot capability, on every target alike.
+- Multi-shot continuations are not a capability. Every target has them ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)). A `once` or `abort` control operation outside every `many` region needs the one-shot capability, on every target alike.
 
 ## Lowered program [TARGET-LOWERED]
 
@@ -115,7 +115,7 @@ Not started. The rules are fixed now so the lowered program and every emitter le
 
 An output hook replaces the output of one unit with output the programmer wrote.
 
-- `[TARGET-HOOK-SITE]` A hook is attached to one function, or to one expression or block: a single line of Osprey can be directed. It uses the declaration attribute and block shapes the grammar already has ([META-SYNTAX-SHAPES](../language/0056-Metaprogramming.md#syntax-macros-meta-syntax)). The one new construct is the word `unsafe`, required at the site so a reader sees it. The spelling is fixed per flavor in [plan 0062](../../plans/0062-metaprogramming.md#surface-syntax).
+- `[TARGET-HOOK-SITE]` A hook is attached to one function, or to one expression or block: a single line of Osprey can be directed. It uses the declaration attribute and block shapes the grammar already has ([META-SYNTAX-SHAPES](../language/0056-Metaprogramming.md#syntax-macros-meta-syntax)). The one new construct is the word `unsafe`, required at the site so a reader sees it. The spelling is fixed per flavor in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - `[TARGET-HOOK-OUTLINE]` A hook on an expression means the same as moving that expression into a function whose parameters are its free variables, in order of first use, and hooking that function.
 - `[TARGET-HOOK-BODY]` The Osprey body stays and is the meaning of the code. Callers are checked against its signature and effect row. A safe build compiles the body. Compile-time evaluation always runs the body, never the hook.
 - `[TARGET-HOOK-EMITTER]` A hook names one emitter. A target with another emitter compiles the body. A site may carry at most one hook per emitter.

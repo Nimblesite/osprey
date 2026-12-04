@@ -205,4 +205,4 @@ At runtime, the compiler gives each effect operation a dense number, so finding 
 - Effect rows are not yet part of function types. The `!e` annotation is a closed-program prototype.
 - Multi-shot continuations have shipped since this post: `control many` runs on native and WebAssembly with identical output. Named handler instances, masking and finalizers followed.
 
-[Plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) tracks the evidence and the remaining work. To try handlers, start with the [effects guide](/docs/effects/) or the [playground](/playground/).
+[The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) tracks the evidence and the remaining work. To try handlers, start with the [effects guide](/docs/effects/) or the [playground](/playground/).

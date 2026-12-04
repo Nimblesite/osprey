@@ -1,6 +1,6 @@
 # Expansion engine [EXPAND]
 
-**Status:** **specified, not implemented.** Delivery is [plan 0062](../../plans/0062-metaprogramming.md). The language contract this engine serves is [spec 0056](../language/0056-Metaprogramming.md); editor behaviour is [macro tooling](../tooling/MacroTooling.md).
+**Status:** **specified, not implemented.** Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md). The language contract this engine serves is [spec 0056](../language/0056-Metaprogramming.md); editor behaviour is [macro tooling](../tooling/MacroTooling.md).
 
 ## Aim `[EXPAND-AIM]`
 

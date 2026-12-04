@@ -1,6 +1,6 @@
 namespace proof
 
-// The dependency-order ledger of plan 0041 milestone 5 ([PROOF-COMPLETION-MATHLIB]).
+// The dependency-order ledger of the proof plan milestone 5 ([PROOF-COMPLETION-MATHLIB]).
 // `args` are the incremental export directory, the number of module files to check
 // and the fixed denominator. File `<i>.ndjson` holds only what files 0..i-1 did not
 // declare, so each file is checked against the environment the earlier ones built.

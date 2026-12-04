@@ -384,7 +384,7 @@ A control operation also declares how many times its handler may call `resume`; 
 |---|---|---|
 | `control acquire` (same as `control once acquire`) | At most once | Works on native targets |
 | `control many pick` | Any number of times | Works on every target, WebAssembly included |
-| `control abort quit` | Never | Planned ([plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md)); rejected today |
+| `control abort quit` | Never | Planned ([the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md)); rejected today |
 
 A `once` handler may resume zero times, as `busy` does. It may also retry, say a payment, as long as each path through it resumes at most once. In Python flavor, mark the operation `@control`, then `@once`, `@many` or `@replayable`.
 
