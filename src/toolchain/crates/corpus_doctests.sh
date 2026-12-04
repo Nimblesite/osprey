@@ -28,7 +28,7 @@ run_corpus_doctests() {
   # A package laid from a split repository is that repository's to test; here
   # it is only a dependency of the packages this one tracks [REPO-SPLIT].
   for package in "$ROOT"/src/osprey/packages/*/osprey.toml(N:h); do
-    git -C "$ROOT" ls-files --error-unmatch "$package/osprey.toml" >/dev/null 2>&1 || continue
+    git -C "$ROOT" check-ignore -q "$package" 2>/dev/null && continue
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
   for (( index = 1; index <= ${#targets}; index++ )); do
