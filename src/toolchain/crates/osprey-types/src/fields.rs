@@ -46,7 +46,7 @@ fn parse_obligation(name: &str) -> Option<(bool, &str, &str)> {
 
 /// Whether field resolution can ever solve the obligation `name`: a method,
 /// index or field relation. Every other obligation is an operator's.
-fn resolvable(name: &str) -> bool {
+pub(crate) fn resolvable(name: &str) -> bool {
     name.starts_with(crate::methods::OBLIGATION)
         || name == INDEX_OBLIGATION
         || name.starts_with(FIELD_OBLIGATION)
@@ -54,9 +54,28 @@ fn resolvable(name: &str) -> bool {
 }
 
 impl Checker {
+    pub(crate) fn reset_field_index(&mut self) {
+        self.field_uses_scanned = 0;
+        self.pending_fields.clear();
+    }
+
     pub(crate) fn take_builtin_uses(&mut self) -> Vec<(String, Type)> {
         self.field_uses_prefix = None;
+        self.reset_field_index();
         std::mem::take(&mut self.builtin_uses)
+    }
+
+    fn index_pending_fields(&mut self) {
+        if self.field_uses_scanned > self.builtin_uses.len() {
+            self.reset_field_index();
+        }
+        let start = self.field_uses_scanned;
+        for (offset, (name, _)) in self.builtin_uses.iter().skip(start).enumerate() {
+            if resolvable(name) {
+                self.pending_fields.push(start + offset);
+            }
+        }
+        self.field_uses_scanned = self.builtin_uses.len();
     }
 
     /// Resolve instantiated relations until no type or pending work changes.
@@ -66,6 +85,11 @@ impl Checker {
             let before = self.ctx.bound_count();
             let checked = self.checked_field_prefix(before);
             if checked == self.builtin_uses.len() {
+                return;
+            }
+            self.index_pending_fields();
+            if self.pending_fields.is_empty() {
+                self.field_uses_prefix = Some((before, self.builtin_uses.len()));
                 return;
             }
             let progressed = self.resolve_field_suffix(checked);
@@ -82,31 +106,51 @@ impl Checker {
             .map_or(0, |(_, count)| count)
     }
 
-    /// Try every relation after the checked prefix. The operator obligations
-    /// before the first relation stay where they are, unvisited: nothing here
-    /// can solve them, and a large program holds far more of them.
+    /// Try every indexed relation at or after `checked` without reallocating or
+    /// re-scanning the operator obligations around them ([ANALYZER-PERF-INFER]).
     fn resolve_field_suffix(&mut self, checked: usize) -> bool {
         self.field_uses_prefix = None;
-        let start = self
-            .builtin_uses
+        let candidates: Vec<usize> = self
+            .pending_fields
             .iter()
-            .skip(checked)
-            .position(|(name, _)| resolvable(name))
-            .map_or(self.builtin_uses.len(), |at| checked + at);
-        let uses = if start == 0 {
-            std::mem::take(&mut self.builtin_uses)
-        } else {
-            self.builtin_uses.split_off(start)
-        };
-        let mut progressed = false;
-        for (name, ty) in uses {
-            let solved = resolvable(&name) && self.resolve_relation(&name, &ty);
-            progressed |= solved;
-            if !solved {
-                self.builtin_uses.push((name, ty));
+            .copied()
+            .filter(|index| *index >= checked)
+            .collect();
+        let mut solved = Vec::new();
+        for index in candidates {
+            let Some((name, ty)) = self.builtin_uses.get(index).cloned() else {
+                continue;
+            };
+            if self.resolve_relation(&name, &ty) {
+                solved.push(index);
             }
         }
-        progressed
+        if solved.is_empty() {
+            return false;
+        }
+        self.remove_solved_uses(&solved);
+        true
+    }
+
+    fn remove_solved_uses(&mut self, solved: &[usize]) {
+        let mut cursor = 0;
+        let mut old_index = 0;
+        let mut new_index = 0;
+        self.pending_fields.clear();
+        self.builtin_uses.retain(|(name, _)| {
+            let drop_here = solved.get(cursor) == Some(&old_index);
+            old_index += 1;
+            if drop_here {
+                cursor += 1;
+                return false;
+            }
+            if resolvable(name) {
+                self.pending_fields.push(new_index);
+            }
+            new_index += 1;
+            true
+        });
+        self.field_uses_scanned = self.builtin_uses.len();
     }
 
     /// Solve one method, index or field relation once its receiver is known.

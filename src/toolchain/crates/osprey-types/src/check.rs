@@ -218,8 +218,15 @@ pub(crate) struct Checker {
     /// same body is checked at its final type.
     /// Reordering or removing entries clears `field_uses_prefix`.
     pub(crate) builtin_uses: Vec<(String, Type)>,
+    /// Already-ground non-resolvable obligations retired out of `builtin_uses`
+    /// so generalization and field resolution never re-scan them ([ANALYZER-PERF-INFER]).
+    pub(crate) ground_uses: Vec<(String, Type)>,
     /// Bound slot count and number of pending uses already checked for fields.
     pub(crate) field_uses_prefix: Option<(usize, usize)>,
+    /// Leading `builtin_uses` count already indexed into `pending_fields`.
+    pub(crate) field_uses_scanned: usize,
+    /// Indices into `builtin_uses` of currently unresolved field/method/index relations.
+    pub(crate) pending_fields: Vec<usize>,
     /// Declared types whose fields only their own module may read; keyed by
     /// linkage name, so [`osprey_ast::symbol::encloses`] decides membership.
     /// Implements [MODULES-OPAQUE-TYPES].
