@@ -209,6 +209,20 @@ test('failed coverage producers stop report retrieval and comparison', () => {
   assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
 })
 
+// [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.
+test('the app smoke canaries run two named journeys per app, each required to run one passing test', () => {
+  const recipe = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  for (const [app, suite] of [['casting', 'src/osprey/examples/casting/test'], ['perception', 'src/studio/test'], ['packages', 'src/manager/cli/tests']]) {
+    const body = recipe.slice(recipe.indexOf(`\n${app}: _runtime\n`))
+    const call = body.slice(0, body.indexOf('\n\n'))
+    assert.match(call, /bash scripts\/ci\/app-smoke\.sh \$\(BIN\) /, app)
+    assert.ok(call.includes(suite), app)
+    assert.equal([...call.matchAll(/"[^"]+"/g)].filter(([name]) => !name.startsWith('"$(')).length, 2, `${app} runs two journeys`)
+  }
+  const smoke = readFileSync('scripts/ci/app-smoke.sh', 'utf8')
+  assert.match(smoke, /grep -q '\^# tests=1 passed=1 failed=0'/)
+})
+
 test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPLIT]', () => {
   const ui = ciJob('test-ui-suites')
   assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
@@ -222,7 +236,7 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   assert.ok(!existsSync('.github/workflows/winui.yml'), 'the WinUI workflow runs in Osprey Native')
   assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
   for (const name of readdirSync('.github/workflows')) {
-    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml|workflows\/winui\.yml/, name)
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|hosts\/gpui|examples\/gpui|gpui-host|gpui\.yml|workflows\/winui\.yml/, name)
   }
   // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
@@ -231,8 +245,8 @@ test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPL
   }
 })
 
-test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {
-  // [REPO-SPLIT-CANARY] The main branches of Nimblesite/osprey-packages and Nimblesite/perception.
+test('local CI and hosted CI run the app smoke canaries once on each platform with their built compiler', () => {
+  // [REPO-SPLIT-CANARY] Osprey Native's, Perception's and the package manager's main branches.
   assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
   const laid = testRecipe.indexOf('$(MAKE) downstream')
   assert.ok(laid >= 0, 'make test lays the split repositories')
@@ -247,15 +261,15 @@ test('local CI and hosted CI run both split repositories\' canaries once with th
   assert.ok(setup >= 0 && packages > setup && perception > packages && run > perception, hosted)
   assert.doesNotMatch(hosted, /ssh-key|DEPLOY_KEY/, 'the split repositories are read keyless, as public repositories')
   assert.match(job('ci', '.github/workflows/ci.yml'), /^      - test-canary$/m)
-  // Each repository's own `make canary`, never a copy of its recipe, with the prebuilt compiler.
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)',
-    '$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1'])
+  // Each app's smoke target, never a repository's full `make canary`, with the prebuilt compiler.
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
-  // Every platform runs them: Linux here, macOS in the Apple gate, Windows in ci-windows.
-  assert.match(ciText, /- part: Perception\n +minutes: \d+\n +run: \|\n(?: +.*\n)*? +make _canaries OSPREY_PREBUILT=1\n/)
+  // Linux here, macOS in the Apple gate and Windows in ci-windows.
+  assert.match(ciJob('test-apple'), /- part: Canaries\n {12}minutes: 15\n {12}run: make _canaries$/m)
+  assert.match(ciJob('test-apple'), /if: \$\{\{ matrix\.part == 'Canaries' \}\}\n +uses: \.\/\.github\/actions\/downstream\n +with:\n +name: perception/)
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
-  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: Both canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
+  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: App smoke canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
   // They read each repository's main, never a pinned commit.
   const action = readFileSync('.github/actions/downstream/action.yml', 'utf8')
   assert.match(action, /repository: Nimblesite\/\$\{\{ inputs\.name \}\}\n +ref: main\n/)

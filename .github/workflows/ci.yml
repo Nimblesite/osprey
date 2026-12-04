@@ -133,7 +133,6 @@ jobs:
             src/toolchain/vscode-extension/package-lock.json
             src/toolchain/webcompiler/package-lock.json
             src/toolchain/website/package-lock.json
-            src/osprey/examples/talon/playwright-e2e-tests/package-lock.json
             src/toolchain/hosts/web/package-lock.json
 
       # Rust toolchain + clang/LLVM + lldb-dap + the C runtime archives + the
@@ -468,12 +467,12 @@ jobs:
 
   # [PKG-COVERAGE-GATE] Each package has its own source threshold. Keep this
   # collection independent of the Rust workspace's existing time budget.
-  # The split repositories' canaries [REPO-SPLIT-CANARY]: the main branches of
-  # Nimblesite/osprey-packages and Nimblesite/perception, laid over this checkout, each running its
-  # own `make canary` with this build's compiler. A change here that turns one red is fixed on that
-  # repository's main first.
+  # The split repositories' app smoke canaries [REPO-SPLIT-CANARY]: two journeys each of Osprey Native's
+  # casting player, Perception Studio and the package manager's CLI, laid from each repository's main,
+  # with this build's compiler; their full suites run in their own CI. A change here that turns one red
+  # is fixed on that repository's main first.
   test-canary:
-    name: "Tests: package manager and Perception canaries"
+    name: "Tests: app smoke canaries"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -502,7 +501,7 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: perception
-      - name: Both canaries
+      - name: App smoke canaries
         run: make _canaries
       # Every project built on @osprey/signal_flow, Perception Studio and its test project included, so a
       # package change that breaks Perception fails here. Studio's sources also take json, native and
@@ -566,7 +565,7 @@ jobs:
         run: make _test_python_app_ports
 
   # [UI-MACHINE-TEST] The UI-machine suites and the apps that live here, host-free: the same suites as
-  # `make _ui-test`, then Storage. Osprey Native's own suites and its GPUI apps run in its repository.
+  # `make _ui-test`. Osprey Native's own suites and GPUI run in its repository.
   test-ui-suites:
     name: "Tests: UI suites"
     needs: [changes, build]
@@ -1274,7 +1273,7 @@ jobs:
   # The showcases that exercise the compiler as a PRODUCT rather than a
   # library: the `osprey test` subcommand over the bank's native suites, a real
   # Chromium against the compiled binary serving its HTTP API, the profiler,
-  # the containerised web compiler and the shared mobile domain. Osprey Native's
+  # the containerised web compiler and the shared mobile build tools. Osprey Native's
   # Android host runs in its own CI [REPO-SPLIT].
   test-integration:
     name: "Tests: integration (bank, profiler, web compiler)"
@@ -1328,19 +1327,13 @@ jobs:
       # The HTML documentation export is a shipped artifact with navigation,
       # search, themes and a mobile layout. Its unit tests assert what the
       # exporter writes; only a browser asserts what a reader gets — and every
-      # defect this step has caught passed those unit tests first. It reuses the
-      # Chromium and node_modules the bank e2e step above already installed.
+      # defect this step has caught passed those unit tests first. Chromium comes
+      # from the website's Playwright install.
       - name: Documentation HTML browser acceptance
-        run: node scripts/ci/verify-docs-html.mjs target/release/osprey
-
-      - name: Upload bank e2e results on failure
-        uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: bank-e2e-results
-          path: src/osprey/examples/talon/playwright-e2e-tests/test-results/
-          if-no-files-found: ignore
-          retention-days: 7
+        run: |
+          make src/toolchain/website/node_modules/.package-lock.json
+          (cd src/toolchain/website && npx playwright install --with-deps chromium)
+          node scripts/ci/verify-docs-html.mjs target/release/osprey
 
       - name: Test Web Compiler
         run: |
@@ -1439,11 +1432,9 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
-          - part: Perception
+          - part: Canaries
             minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              make _canaries OSPREY_PREBUILT=1
+            run: make _canaries
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
@@ -1474,32 +1465,13 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
 
-      # Perception's renderer bounds every host command with `timeout` (its README prerequisites);
-      # macOS ships none, so only coreutils' gtimeout goes on the path under that name.
-      - name: timeout for Perception's canary
-        if: ${{ matrix.part == 'Perception' }}
-        run: |
-          command -v gtimeout >/dev/null || brew install coreutils
-          mkdir -p "$RUNNER_TEMP/bin"
-          ln -sf "$(command -v gtimeout)" "$RUNNER_TEMP/bin/timeout"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      # The canary's GPUI smoke links the GPUI host, which cache-main.yml builds and caches on main; built cold it
-      # outran the part (PR #439), so it restores that cache read-only.
-      - name: Restore GPUI host
-        if: ${{ matrix.part == 'Perception' }}
-        uses: actions/cache/restore@v6
-        with:
-          path: src/toolchain/hosts/gpui/target
-          key: ${{ runner.os }}-gpui-host-${{ hashFiles('src/toolchain/hosts/gpui/Cargo.lock', 'src/toolchain/hosts/gpui/rust-toolchain*') }}
-          restore-keys: ${{ runner.os }}-gpui-host-
-
-      - name: Lay the package manager and Perception for their canary
-        if: ${{ matrix.part == 'Perception' }}
+      - name: Lay the package manager (Nimblesite/osprey-packages)
+        if: ${{ matrix.part == 'Canaries' }}
         uses: ./.github/actions/downstream
         with:
           name: osprey-packages
-      - if: ${{ matrix.part == 'Perception' }}
+      - name: Lay Perception (Nimblesite/perception)
+        if: ${{ matrix.part == 'Canaries' }}
         uses: ./.github/actions/downstream
         with:
           name: perception

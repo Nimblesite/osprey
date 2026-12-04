@@ -35,16 +35,14 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 downstream:
 	bash scripts/ci/downstream.sh
 
-## canaries: Each split repository's `make canary` against this compiler: the package manager's
-##         fixtures, client and consumer flow; Perception's synth journeys and song renderer.
+## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
+##           casting player, Perception Studio and the package manager's CLI. Expect two
+##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
 canaries: build downstream
 	$(MAKE) _canaries
 
-# Windows has no released toolchain packages to lay (see scripts/ci/downstream.sh), and its canary
-# needs none: TOOLCHAIN= drops that prerequisite there.
 _canaries:
-	$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)
-	$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1
+	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit

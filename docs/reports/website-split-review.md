@@ -38,7 +38,7 @@ The pointer page (`osprey-native.md:11`) already claims "Its guides, the first-a
 | `src/docs/tutorials/ui-testing-by-label.md:1-34` | `@osprey/native` accessibility tree + `@osprey/uitest` watch page | **delete** — the Native site has `/docs/testing-and-accessibility/` and plays this film on its home page |
 | `src/docs/tutorials/swift-interop.md:1-61` | Swift interop watch page for Osprey Storage | **delete** / shrink. Its only language content is "exports become a C header" which is already in `/spec/0038-iostarget/` |
 
-Decided: the Osprey Native apps (`examples/casting`, `agent`, `tally`, `storage`, `mobile` and Talon's `app`) moved to Osprey Native, which lays them back here for the canaries. Talon's server stays as the compiler's test fixture, and `examples/ios` and `examples/macos` stay because they demonstrate the compiler's own `--target=ios` and `--target=macos`.
+Decided: the Osprey Native apps (`examples/casting`, `agent`, `tally`, `storage`, `mobile` and Talon's `app`) moved to Osprey Native, which lays them back here for the canaries. Talon's server stays as the compiler's test fixture, and `examples/ios` and the `examples/graphics` Mac hosts stay because they demonstrate the compiler's own `--target=ios` and `--target=macos`. The Mac storage browser (`examples/macos`) was deleted: it rendered through Issue Inbox's Swift renderer, which Osprey Native no longer has.
 
 ### The Osprey Agent watch page — delete
 

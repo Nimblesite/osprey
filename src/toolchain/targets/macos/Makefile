@@ -8,20 +8,9 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank examples graphics qwen-server qwen-server-quick qwen-client signal-flow storage tally
+.PHONY: examples graphics qwen-server qwen-server-quick qwen-client signal-flow
 
-## bank: Open Talon Bank, the same Osprey Native app as the web, Android and iPhone, in a SwiftUI window.
-##       Start its API first (`make -C src/toolchain/targets/web bank`).
-bank:
-	OSPREY_SWIFT_APP=$(BANK_APP) bash src/toolchain/hosts/swift/view.sh
-
-## tally: Open Tally, the counter whose whole interface crosses the bridge as shared memory, in a
-##        SwiftUI window. Its look is decided in Osprey; the host holds no style. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _tally-swift
-
-## examples: Build the Mac runtime, the compiler and every macOS example: the storage app and the
-##           three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
+## examples: Build the Mac runtime, the compiler and the three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
 ##           Mac with Xcode. [IOS-TARGET-MACOS]
 examples: _macos-examples
 
@@ -55,11 +44,5 @@ qwen-client:
 signal-flow: _runtime_macos
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/packages/signal_flow/app/run.sh
-
-## storage: Rebuild the compiler, the Mac runtime and the Osprey Storage app,
-##          then open it: where your disk space goes, folder by folder.
-storage: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh
 
 endif

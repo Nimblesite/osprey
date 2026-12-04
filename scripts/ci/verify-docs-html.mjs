@@ -26,7 +26,7 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..',
 // an ES import resolves from THIS file's directory rather than the caller's. Ask
 // each subproject that already installs it, and say which ones were tried when
 // none has it: a gate that cannot run must fail, never quietly report success.
-const PLAYWRIGHT_HOSTS = ['src/osprey/examples/talon/playwright-e2e-tests', 'src/toolchain/website'];
+const PLAYWRIGHT_HOSTS = ['src/toolchain/website'];
 const loadChromium = () => {
   for (const host of PLAYWRIGHT_HOSTS) {
     const anchor = path.join(REPO, host, 'package.json');
