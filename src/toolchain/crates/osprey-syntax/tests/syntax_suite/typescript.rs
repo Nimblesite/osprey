@@ -3,7 +3,7 @@
 //! [FLAVOR-TS-FUNCTIONS], [FLAVOR-TS-TYPES], [FLAVOR-TS-UNIONS],
 //! [FLAVOR-TS-EXPRESSIONS], [FLAVOR-TS-INTEROP], [FLAVOR-TS-ENTRY] and
 //! [FLAVOR-TS-RECEIVER].
-mod typescript_common;
+use super::typescript_common;
 
 use osprey_syntax::{parse_program_with_flavor, resolve_flavor, Flavor, Parsed};
 use typescript_common::rejected_at;

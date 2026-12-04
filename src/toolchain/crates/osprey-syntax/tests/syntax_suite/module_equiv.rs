@@ -1,6 +1,6 @@
 //! Cross-flavor canonical-AST contracts for [MODULES-FLAVOR-PROJECTION].
 
-mod common;
+use super::common;
 
 use common::canonical;
 use osprey_syntax::Flavor;

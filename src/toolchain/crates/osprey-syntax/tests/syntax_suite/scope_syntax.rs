@@ -2,7 +2,7 @@
 //! Implements [EFFECTS-FINALIZATION], [EFFECTS-MASK], [EFFECTS-INSTANCE] and
 //! [FLAVOR-ML-EFFECT-SCOPE].
 
-mod common;
+use super::common;
 
 use common::canonical;
 use osprey_syntax::{parse_program_with_flavor, Flavor};

@@ -1,7 +1,7 @@
 //! TypeScript effect declarations, performs and handlers lower to the shared
 //! effects core. Implements [FLAVOR-TS-EFFECTS].
-mod common;
-mod typescript_common;
+use super::common;
+use super::typescript_common;
 
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 use typescript_common::rejected_at;

@@ -3,7 +3,7 @@
 //! spellings lower to the canonical AST the `in` form already produced, so the
 //! checker, the discharge pass and codegen see nothing new.
 
-mod common;
+use super::common;
 
 use common::canonical;
 use osprey_syntax::{parse_program_with_flavor, Flavor};
