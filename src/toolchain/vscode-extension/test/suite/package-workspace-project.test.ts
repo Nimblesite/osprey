@@ -23,7 +23,7 @@ async function observeWorkspace(command: string | (() => Promise<void>), folder:
   const panel = await waitFor(() => panels.lastCall?.returnValue as WebviewPanel | undefined, Boolean, 8000, "sidebar command creates a panel");
   assert.ok(panel, "activated command creates a real webview panel");
   const messages = sinon.spy(panel.webview, "postMessage");
-  await waitFor(() => renderedHtml(messages), (html) => html.includes("Installed counts unavailable") && html.includes("No lockfile is available."),
+  await waitFor(() => renderedHtml(messages), (html) => html.includes("No packages yet") && html.includes("This project has no lockfile, so nothing is installed.") && !html.includes("Installed ("),
     8000, "actual WASM reports missing lock without inventing installed counts");
   assert.ok(renderedHtml(messages).includes(folder.path.split("/").pop() ?? ""), "render identifies selected project");
   return panel;
@@ -42,6 +42,9 @@ async function withCatalog(run: (registry: RealRegistry) => Promise<void>, packa
     await registry.dispose();
   }
 }
+
+/** How many package rows the list shows; a picker's own options are not rows. */
+const rowCount = (frame: Frame): Promise<number> => frame.locator('[role="option"]').count();
 
 /** How many catalog reads the real server answered. */
 const catalogReads = (registry: RealRegistry): number => registry.log().split("path=/v1/packages ").length - 1;
@@ -149,10 +152,11 @@ async function searchCatalog(frame: Frame): Promise<void> {
   const search = frame.getByPlaceholder("Search @organization/package");
   await search.fill("not-a-real-package");
   await frame.getByText("No registry packages", { exact: true }).waitFor();
-  assert.strictEqual(await frame.getByRole("option").count(), 0, "search removes unrelated rows");
+  assert.strictEqual(await rowCount(frame), 0, "search removes unrelated rows");
   await search.fill("greeting");
   await frame.getByRole("option").filter({ hasText: "@demo/greeting" }).click();
-  await frame.getByText("Audit status unverified:", { exact: false }).waitFor();
+  await frame.locator(".osp-context-body").getByText("Audit unverified", { exact: true }).waitFor();
+  assert.strictEqual(await frame.getByRole("combobox", { name: "Version", exact: true }).inputValue(), "1", "the newest epoch is chosen");
 }
 
 async function cancelUnverifiedAdd(frame: Frame, folder: Uri): Promise<void> {
@@ -191,8 +195,7 @@ async function installFromBrowser(frame: Frame): Promise<void> {
   await frame.getByRole("option").filter({ hasText: "@demo/greeting" }).click();
   await press(frame, "Add to project");
   await press(frame, "Confirm add @demo/greeting");
-  await frame.getByText("2 installed · 1 direct · 0 missing · 0 findings", { exact: true }).waitFor();
-  await press(frame, "Installed", "tab");
+  await press(frame, "Installed (2)", "tab");
   await frame.getByRole("option").filter({ hasText: "@demo/greeting" }).click();
   await frame.getByText("Dependencies", { exact: true }).waitFor();
 }
@@ -224,8 +227,37 @@ async function removeFromBrowser(frame: Frame, folder: Uri): Promise<void> {
   await frame.locator(".osp-context-body").click({ button: "right" });
   await frame.getByRole("menu").getByRole("button", { name: "Remove dependency", exact: true }).click();
   await press(frame, "Confirm remove @demo/greeting");
-  await frame.getByText("0 installed · 0 direct · 0 missing · 0 findings", { exact: true }).waitFor();
+  await frame.getByRole("tab", { name: "Installed (0)", exact: true }).waitFor();
   assert.ok(!fs.readFileSync(path.join(folder.fsPath, "osprey.toml"), "utf8").includes("@demo/greeting"));
+}
+
+// Picks the older epoch of a package with two in the Version picker, adds it, and removes it again.
+async function addOlderEpoch(frame: Frame, folder: Uri): Promise<void> {
+  const manifest = path.join(folder.fsPath, "osprey.toml");
+  await press(frame, "Browse registry", "tab");
+  await frame.getByRole("option").filter({ hasText: "@demo/lineage" }).click();
+  const version = frame.getByRole("combobox", { name: "Version", exact: true });
+  const epochs = ["Epoch 1 · newest e1.r1", "Epoch 2 · newest e2.r1"];
+  // The detail re-renders as the catalog settles, so the options are read until they stop changing.
+  assert.deepStrictEqual(await pollUntilResult(() => version.locator("option").allTextContents(), (shown) => shown.join("|") === epochs.join("|")), epochs);
+  assert.strictEqual(await version.inputValue(), "2", "the newest epoch is chosen first");
+  await version.selectOption("1");
+  await pollUntilResult(() => version.inputValue(), (value) => value === "1");
+  await press(frame, "Add to project");
+  await frame.getByRole("alert").filter({ hasText: "epoch 1" }).waitFor();
+  await press(frame, "Confirm add @demo/lineage");
+  await press(frame, "Installed (1)", "tab");
+  assert.match(fs.readFileSync(manifest, "utf8"), /"@demo\/lineage" = \{ epoch = 1, min_release = 1/, "the manifest holds the chosen epoch");
+  await frame.getByRole("option").filter({ hasText: "@demo/lineage" }).click();
+  await frame.locator(".osp-context-body").getByText("e1.r1", { exact: true }).first().waitFor();
+  await removeLineage(frame, manifest);
+}
+
+async function removeLineage(frame: Frame, manifest: string): Promise<void> {
+  await press(frame, "Remove dependency");
+  await press(frame, "Confirm remove @demo/lineage");
+  await frame.getByRole("tab", { name: "Installed (0)", exact: true }).waitFor();
+  assert.ok(!fs.readFileSync(manifest, "utf8").includes("@demo/lineage"), "Remove takes the chosen epoch out again");
 }
 
 suite("package workspace browser installation", () => {
@@ -233,11 +265,11 @@ suite("package workspace browser installation", () => {
   // Real installs download, verify and unpack two releases through osprey-pkg; a hosted runner takes several seconds.
   test("real Add verifies two packages and Remove resolves their dependency graph", async function () {
     this.timeout(60_000);
-    const packages: DemoPackage[] = [{ key: "@demo/maths" }, { key: "@demo/greeting", dependency: "@demo/maths" }];
+    const packages: DemoPackage[] = [{ key: "@demo/maths" }, { key: "@demo/greeting", dependency: "@demo/maths" }, { key: "@demo/lineage" }, { key: "@demo/lineage", breaking: true }];
     await withPackageBrowser(async (frame, folder, registry) => {
       assert.ok(folder.fsPath.includes(" "), "real package operations run from a workspace path containing spaces");
       await installFromBrowser(frame);
-      for (const pkg of packages) {
+      for (const pkg of packages.filter((one) => one.key !== "@demo/lineage")) {
         const stored = path.join(folder.fsPath, ".osprey/packages", pkg.key, (await registry.digest(pkg.key)).slice(7));
         for (const file of demoFiles(pkg)) assert.strictEqual(fs.readFileSync(path.join(stored, file.path), "utf8"), file.text, `${pkg.key} ${file.path}`);
       }
@@ -245,6 +277,7 @@ suite("package workspace browser installation", () => {
       await inspectDependencyGraph(frame);
       await tamperInstalledSource(frame, folder, "@demo/greeting", await registry.digest("@demo/greeting"));
       await removeFromBrowser(frame, folder);
+      await addOlderEpoch(frame, folder);
     }, packages);
   });
 });
@@ -254,7 +287,7 @@ async function verifyRegistryRecovery(frame: Frame, registry: RealRegistry): Pro
   await registry.stop();
   await press(frame, "Refresh");
   await frame.getByText("Package data unavailable", { exact: true }).waitFor();
-  assert.strictEqual(await frame.getByRole("option").count(), 0, "failure hides package rows");
+  assert.strictEqual(await rowCount(frame), 0, "failure hides package rows");
   assert.strictEqual(await frame.getByRole("button", { name: "Add to project", exact: true }).count(), 0);
   await registry.republish([{ key: "@demo/greeting-recovered" }]);
   await press(frame, "Refresh");
@@ -296,12 +329,12 @@ async function verifyOrgScopedRows(frame: Frame): Promise<void> {
   for (const key of ["@my-org/helpers", "@other-org/helpers"]) {
     const row = frame.getByRole("option").filter({ hasText: key });
     await row.waitFor();
-    assert.strictEqual(await row.getByText("No findings recorded; audit status unverified", { exact: true }).count(), 1,
+    assert.strictEqual(await row.getByText("Audit unverified", { exact: true }).count(), 1,
       `${key} carries its own security warning`);
     await row.click();
     await frame.locator(".osp-context-body").getByText(key, { exact: true }).waitFor();
   }
-  assert.strictEqual(await frame.getByRole("option").count(), 2, "orgs may reuse leaf names");
+  assert.strictEqual(await rowCount(frame), 2, "orgs may reuse leaf names");
 }
 
 async function verifyUnscopedRefusal(frame: Frame, invalidate: () => void): Promise<void> {
@@ -309,7 +342,7 @@ async function verifyUnscopedRefusal(frame: Frame, invalidate: () => void): Prom
   invalidate();
   await press(frame, "Refresh");
   await frame.getByText("HelperFunctions is not a canonical package key", { exact: true }).waitFor();
-  assert.strictEqual(await frame.getByRole("option").count(), 0, "unscoped identities are never install choices");
+  assert.strictEqual(await rowCount(frame), 0, "unscoped identities are never install choices");
   assert.strictEqual(await frame.getByRole("button", { name: "Add to project", exact: true }).count(), 0);
 }
 
@@ -327,7 +360,7 @@ suite("package workspace browser safety", () => {
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await frame.getByText("No registry packages", { exact: true }).waitFor();
-      assert.strictEqual(await frame.getByRole("option").count(), 0);
+      assert.strictEqual(await rowCount(frame), 0);
     });
   });
   test("duplicate leaf names remain distinct and warned under different orgs", async () => {
@@ -351,7 +384,7 @@ suite("package workspace browser safety", () => {
       await frame.getByRole("tab", { name: "Browse registry" }).click();
       await frame.getByRole("option").filter({ hasText: "@demo/greeting" }).waitFor();
       assert.strictEqual(await frame.getByRole("option").filter({ hasText: "HelperFunctions" }).count(), 0);
-      assert.strictEqual(await frame.getByRole("option").count(), 1);
+      assert.strictEqual(await rowCount(frame), 1);
     });
   });
   test("a real catalog error hides rows and a successful refresh recovers", async () => {

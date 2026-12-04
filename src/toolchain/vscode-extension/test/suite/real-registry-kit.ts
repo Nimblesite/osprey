@@ -15,10 +15,11 @@ const bundle = path.resolve(__dirname, "..", "..", "..", "bin", shipwrightPlatfo
 const tool = (name: string): string => path.join(bundle, process.platform === "win32" ? `${name}.exe` : name);
 const license = fs.readFileSync(path.resolve(__dirname, "../../../../../../LICENSE"), "utf8");
 
-/** One project to publish: `@scope/name`, and the package it depends on. */
+/** One project to publish: `@scope/name`, the package it depends on, and whether it starts a new epoch. */
 export interface DemoPackage {
   readonly key: string;
   readonly dependency?: string;
+  readonly breaking?: boolean;
 }
 
 /** The exact files a demo package's project holds, which an install must reproduce byte for byte. */
@@ -29,7 +30,7 @@ export function demoFiles(pkg: DemoPackage): { path: string; text: string }[] {
   return [
     { path: "LICENSE", text: license },
     { path: "osprey.toml", text: manifest },
-    { path: "src/main.osp", text: `namespace demo_${name.replace(/-/g, "_")};\nmodule Api { export fn value() = 42 }\n` },
+    { path: "src/main.osp", text: `namespace demo_${name.replace(/-/g, "_")};\nmodule Api { export fn value() = ${pkg.breaking ? 43 : 42} }\n` },
   ];
 }
 
@@ -42,7 +43,7 @@ export function publish(root: string, packages: readonly DemoPackage[]): void {
         fs.mkdirSync(path.dirname(path.join(project, file.path)), { recursive: true });
         fs.writeFileSync(path.join(project, file.path), file.text);
       }
-      const report = execFileSync(tool("osprey-pkg"), [], { input: `publish --folder ${root} --project ${project}\n`, encoding: "utf8", timeout: 30_000 });
+      const report = execFileSync(tool("osprey-pkg"), [], { input: `publish --folder ${root}${pkg.breaking ? " --breaking" : ""} --project ${project}\n`, encoding: "utf8", timeout: 30_000 });
       assert.ok(report.split(/\r?\n/).includes("status: 0"), `osprey-pkg publishes ${pkg.key}: ${report}`);
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
