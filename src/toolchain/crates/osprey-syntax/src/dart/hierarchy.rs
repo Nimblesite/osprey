@@ -25,6 +25,9 @@ pub(super) struct VtableBase {
     pub(super) fields: Vec<DartField>,
     pub(super) methods: Vec<DartFn>,
     pub(super) nominal_runtime_type: bool,
+    /// A concrete member declares type parameters, so its tag names the
+    /// class without the arguments `runtimeType` must show.
+    pub(super) generic_members: bool,
 }
 
 /// Signature metadata for a static method or named/factory constructor.
@@ -119,7 +122,7 @@ impl ProjectIndex {
         index.cells = super::cells::collect_cells(&index);
         let stores = index.cells.keys().map(|name| super::cells::cells_class_name(name));
         index.mutable_classes.extend(stores);
-        index.exclude_open_runtime_types();
+        index.mark_generic_members();
         index.collect_ctors();
         index.collect_receiver_witnesses();
         index.collect_runtime_tags(files);
@@ -418,13 +421,14 @@ impl ProjectIndex {
                         fields,
                         methods,
                         nominal_runtime_type: true,
+                        generic_members: false,
                     },
                 );
             }
         }
     }
 
-    fn exclude_open_runtime_types(&mut self) {
+    fn mark_generic_members(&mut self) {
         let generic_roots: Vec<_> = self
             .classes
             .values()
@@ -435,7 +439,7 @@ impl ProjectIndex {
             .collect();
         for root in generic_roots {
             if let Some(base) = self.vtable_bases.get_mut(&root) {
-                base.nominal_runtime_type = false;
+                base.generic_members = true;
             }
         }
     }

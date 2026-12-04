@@ -300,6 +300,29 @@ pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr 
     }
 }
 
+impl Lowerer<'_> {
+    /// `e.runtimeType`: the tag, when it names the whole runtime type.
+    pub(super) fn lower_runtime_type(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let generic = self.expression_type_hint(target).is_none_or(|ty| {
+            let DartType::Named { name, .. } = ty.non_nullable() else {
+                return true;
+            };
+            self.project.is_none_or(|index| {
+                index
+                    .vtable_family(name)
+                    .and_then(|root| index.vtable_bases.get(&root))
+                    .is_some_and(|base| base.generic_members)
+            })
+        });
+        if generic {
+            let construct = "`runtimeType` of a value whose class may be generic \
+                (needs [FLAVOR-DART-RUNTIME-TYPE])";
+            return self.unlowered(construct, pos);
+        }
+        runtime_type_of(self.lower_expr(target))
+    }
+}
+
 /// The binder a cast's value is checked at its target type in.
 const CAST_BINDER: &str = "__dart#cast";
 

@@ -97,6 +97,7 @@ fn expr_uses_this(expr: &DartExpr) -> bool {
             expr_uses_this(callee) || args.iter().any(|a| expr_uses_this(&a.value))
         }
         DartExpr::Field { target, .. }
+        | DartExpr::RuntimeType { target, .. }
         | DartExpr::Unary {
             operand: target, ..
         }

@@ -296,6 +296,7 @@ fn scan_expr(
             scan_fn_body(body, owner, mutable_classes, list_fields, assign_fields);
         }
         DartExpr::Field { target, .. }
+        | DartExpr::RuntimeType { target, .. }
         | DartExpr::Unary {
             operand: target, ..
         }

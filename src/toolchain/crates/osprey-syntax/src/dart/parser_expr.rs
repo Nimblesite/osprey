@@ -327,9 +327,16 @@ impl Parser {
                     continue;
                 }
                 let field = self.expect_ident("member name");
-                expr = DartExpr::Field {
-                    target: Box::new(expr),
-                    field,
+                expr = if field == "runtimeType" {
+                    DartExpr::RuntimeType {
+                        target: Box::new(expr),
+                        pos,
+                    }
+                } else {
+                    DartExpr::Field {
+                        target: Box::new(expr),
+                        field,
+                    }
                 };
                 continue;
             }

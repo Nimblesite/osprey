@@ -380,6 +380,7 @@ impl Lowerer<'_> {
                 else_expr,
             } => self.lower_ternary(cond, then_expr, else_expr),
             DartExpr::Field { target, field } => self.lower_field(target, field),
+            DartExpr::RuntimeType { target, pos } => self.lower_runtime_type(target, *pos),
             DartExpr::Cast { expr, ty, pos } => self.lower_cast(expr, ty, *pos),
             DartExpr::Is {
                 expr,
@@ -646,9 +647,6 @@ impl Lowerer<'_> {
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             };
-        }
-        if field == "runtimeType" {
-            return super::lower_runtime_type::runtime_type_of(self.lower_expr(target));
         }
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),

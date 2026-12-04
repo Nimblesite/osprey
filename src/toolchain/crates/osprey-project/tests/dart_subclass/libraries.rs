@@ -297,9 +297,7 @@ void main() {
 /// [FLAVOR-DART-GENERIC-VTABLES]
 #[test]
 fn dart_generic_concrete_subclass_retains_constructor_and_receiver_types() -> Result<(), String> {
-    load_and_check(
-        "dart_generic_subclass",
-        &[
+    let files = [
             (
                 "osprey.toml",
                 r#"[project]
@@ -398,11 +396,32 @@ void main() {
   print('${factoryDecimal.acceptsDouble()} ${factoryDecimal.rejectsText()} ${factoryDecimal.acceptsNumber()}');
   print('${factoryText.acceptsDouble()} ${factoryText.rejectsText()} ${factoryText.acceptsNumber()}');
   print('${factoryDecimal.describe()}:${factoryText.describe()}');
+  print('${decimal is Decimal} ${word is Decimal} ${word is! TextReader} ${number is Wrapped<int>}');
 }
 ",
             ),
-        ],
-    )
+        ];
+    load_and_check("dart_generic_subclass", &files)?;
+    generic_runtime_type_is_refused(files)
+}
+
+/// A family with a generic concrete class keeps its tag for `is`, but
+/// `runtimeType` would drop the type arguments ([FLAVOR-DART-RUNTIME-TYPE]).
+fn generic_runtime_type_is_refused<const N: usize>(mut files: [(&str, &str); N]) -> Result<(), String> {
+    let Some(main) = files.iter_mut().find(|(path, _)| *path == "lib/main.dart") else {
+        return Err("missing test main".to_owned());
+    };
+    *main = (
+        "lib/main.dart",
+        "import 'reader.dart';\nimport 'wrapped.dart';\nvoid main() {\n  final Reader<double> decimal = Decimal(raw: 2.5);\n  print(decimal.runtimeType);\n}",
+    );
+    let failure = load_and_check("dart_generic_runtime_type", &files)
+        .err()
+        .ok_or("expected `runtimeType` of a generic family to be refused")?;
+    if !failure.contains("line: Some(5)") || !failure.contains("`runtimeType` of a value whose class may be generic") {
+        return Err(failure);
+    }
+    Ok(())
 }
 
 /// [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]

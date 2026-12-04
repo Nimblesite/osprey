@@ -194,9 +194,10 @@ impl Lowerer<'_> {
         {
             return None;
         }
+        let method = self.receiver_member(left, method);
         Some(Expr::MethodCall {
             target: Box::new(self.lower_expr(left)),
-            method: method.to_owned(),
+            method,
             arguments: vec![self.lower_expr(right)],
             named_arguments: Vec::new(),
         })

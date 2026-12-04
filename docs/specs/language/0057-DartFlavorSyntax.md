@@ -147,7 +147,7 @@ Dart exceptions are an algebraic effect. A program has exactly one throw effect,
 
 ### Nominal runtime identity — [FLAVOR-DART-RUNTIME-TYPE]
 
-The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
+The Dart frontend records the concrete class name in every vtable family. `runtimeType` reads that name when the value's static type is known and no concrete class of its family declares type parameters; otherwise the name would drop type arguments Dart shows, so the frontend rejects `runtimeType` there. `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
 
 ### Runtime tags on plain classes — [FLAVOR-DART-RUNTIME-TAG]
 

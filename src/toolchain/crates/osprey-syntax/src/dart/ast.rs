@@ -451,6 +451,12 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         field: String,
     },
+    /// `e.runtimeType`, positioned for its diagnostic
+    /// ([FLAVOR-DART-RUNTIME-TYPE]).
+    RuntimeType {
+        target: Box<DartExpr>,
+        pos: Position,
+    },
     /// `e as T`.
     Cast {
         expr: Box<DartExpr>,
