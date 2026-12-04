@@ -72,7 +72,7 @@ impl Lowerer<'_> {
     /// result's `Control`, `Abort`, `Once`, `Many` and `Replayable` wrappers
     /// are the operation's mode, multiplicity and replay marker.
     fn effect_operation(&self, method: &TSMethodSignature<'_>) -> Result<EffectOperation> {
-        if method.optional || method.computed || method.type_parameters.is_some() {
+        if method.optional || method.key.is_computed() || method.type_parameters.is_some() {
             return self.unsupported(method.span, "optional, computed or generic operation");
         }
         let parameters = method

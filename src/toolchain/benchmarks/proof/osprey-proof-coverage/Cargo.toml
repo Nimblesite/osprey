@@ -14,5 +14,9 @@ serde.workspace = true
 serde_json.workspace = true
 # Already in the lockfile; `full` parses whole Rust files, `span-locations`
 # gives each function's line range.
-syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"] }
 proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
+
+# proc-macro2 is listed only to switch on `span-locations` for syn's spans.
+[package.metadata.cargo-machete]
+ignored = ["proc-macro2"]

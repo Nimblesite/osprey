@@ -5,9 +5,12 @@ use super::types::{variant_name, KIND};
 use osprey_ast::{Expr, FieldAssignment};
 use oxc_ast::ast::{
     CallExpression, Expression, NewExpression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind, PropertyKind,
+    ObjectPropertyKind,
 };
 use oxc_span::GetSpan;
+
+/// The construct an object literal may not contain. [FLAVOR-TS-UNIONS]
+const UNSUPPORTED_PROPERTY: &str = "method, accessor or computed property";
 
 /// The fields a `Result` constructor intrinsic fills. [FLAVOR-TS-UNIONS]
 const RESULT_CONSTRUCTORS: [(&str, &str); 2] = [("Success", "value"), ("Error", "message")];
@@ -27,6 +30,9 @@ impl Lowerer<'_> {
             match property {
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     base = Some(self.update_base(&spread.argument, index)?);
+                }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    return self.unsupported(method.span, UNSUPPORTED_PROPERTY);
                 }
                 ObjectPropertyKind::ObjectProperty(property) => {
                     let name = self.property_name(property)?;
@@ -72,8 +78,8 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn property_name(&self, property: &ObjectProperty<'_>) -> Result<String> {
-        if property.method || property.computed || property.kind != PropertyKind::Init {
-            return self.unsupported(property.span, "method, accessor or computed property");
+        if property.key.is_computed() {
+            return self.unsupported(property.span, UNSUPPORTED_PROPERTY);
         }
         self.key(&property.key)
     }

@@ -317,7 +317,7 @@ impl Lowerer<'_> {
     fn field(&self, signature: &TSSignature<'_>) -> Result<TypeField> {
         let (name, (ty, effects)) = match signature {
             TSSignature::TSPropertySignature(property) => {
-                if property.optional || property.computed {
+                if property.optional || property.key.is_computed() {
                     return self.unsupported(property.span, "optional or computed property");
                 }
                 let annotation = property.type_annotation.as_deref().ok_or_else(|| {
@@ -333,7 +333,7 @@ impl Lowerer<'_> {
                 (self.key(&property.key)?, ty)
             }
             TSSignature::TSMethodSignature(method) => {
-                if method.optional || method.computed || method.type_parameters.is_some() {
+                if method.optional || method.key.is_computed() || method.type_parameters.is_some() {
                     return self.unsupported(method.span, "optional, computed or generic method");
                 }
                 let result = method.return_type.as_deref().map(|ty| &ty.type_annotation);
