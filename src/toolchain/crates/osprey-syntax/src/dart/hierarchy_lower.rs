@@ -154,10 +154,17 @@ impl Lowerer<'_> {
             return Vec::new();
         };
         let root_type = dart_lower_type(&instance);
+        let cells = super::cells::Cells::of(index, class, &fields);
+        let record_fields = cells.as_ref().map_or(&fields, |cells| &cells.record_fields);
         let mut out = vec![
             type_alias_stmt(&class.name, root_type.clone(), &type_params, class.pos),
-            fields_record_stmt(&receiver.name, &fields, &type_params, class.pos),
+            fields_record_stmt(&receiver.name, record_fields, &type_params, class.pos),
         ];
+        if let Some(cells) = &cells {
+            out.extend(self.lower_mutable_class(&cells.class));
+        }
+        let previous_owner =
+            std::mem::replace(&mut self.current_mutable, cells.as_ref().map(super::cells::Cells::owner));
         let previous = self.vtable_receiver_type.replace(class_type);
         let scope = self.type_scope.len();
         self.type_scope.extend(
@@ -170,6 +177,7 @@ impl Lowerer<'_> {
         self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, &mut out);
         self.type_scope.truncate(scope);
         self.vtable_receiver_type = previous;
+        self.current_mutable = previous_owner;
         if let Some(vbase) = index.vtable_bases.get(root) {
             let signatures: Vec<_> = vbase
                 .methods
@@ -182,6 +190,7 @@ impl Lowerer<'_> {
                 root_type,
                 &receiver,
                 &fields,
+                cells.as_ref(),
                 vbase,
                 &signatures,
             ));
@@ -374,6 +383,7 @@ fn vtable_ctor_fn(
     root: TypeExpr,
     receiver: &TypeExpr,
     fields: &[DartField],
+    cells: Option<&super::cells::Cells>,
     vbase: &VtableBase,
     methods: &[DartFn],
 ) -> Stmt {
@@ -399,9 +409,16 @@ fn vtable_ctor_fn(
             value: method_closure_expr(&class.name, method),
         });
     }
+    let mut record: Vec<FieldAssignment> = cells
+        .map_or(fields, |cells| cells.record_fields.as_slice())
+        .iter()
+        .filter(|f| f.name != super::cells::CELLS_FIELD)
+        .map(field_from_param)
+        .collect();
+    record.extend(cells.map(super::cells::Cells::handle_assignment));
     let body = build_self_then_return(
         receiver,
-        fields,
+        record,
         Expr::TypeConstructor {
             name: root.name.clone(),
             type_args: root.generic_params.clone(),
@@ -459,7 +476,8 @@ fn stateless_ctor_fn(
         type_args: Vec::new(),
         fields: assigns,
     };
-    let body = build_self_then_return(receiver, fields, value, class.pos);
+    let record = fields.iter().map(field_from_param).collect();
+    let body = build_self_then_return(receiver, record, value, class.pos);
     ctor_fn_stmt(
         &class.name,
         fields,
@@ -496,19 +514,20 @@ fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
     }
 }
 
+/// A record field set from the constructor parameter of the same name.
+fn field_from_param(field: &DartField) -> FieldAssignment {
+    FieldAssignment {
+        name: field.name.clone(),
+        value: Expr::Identifier(field.name.clone()),
+    }
+}
+
 fn build_self_then_return(
     receiver: &TypeExpr,
-    fields: &[DartField],
+    assigns: Vec<FieldAssignment>,
     result: Expr,
     pos: Position,
 ) -> Expr {
-    let assigns: Vec<FieldAssignment> = fields
-        .iter()
-        .map(|f| FieldAssignment {
-            name: f.name.clone(),
-            value: Expr::Identifier(f.name.clone()),
-        })
-        .collect();
     let self_let = Stmt::Let {
         name: "__self".to_owned(),
         mutable: false,

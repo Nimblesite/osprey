@@ -73,6 +73,9 @@ pub(super) struct ProjectIndex {
     /// Class names two libraries each declare: `classes` holds only one of
     /// them, so neither is resolved through it.
     pub(super) shared_class_names: BTreeSet<String>,
+    /// Each vtable subclass's own fields its methods assign, kept in a cell
+    /// store ([FLAVOR-DART-CELLS]).
+    pub(super) cells: BTreeMap<String, BTreeSet<String>>,
     /// Every extension member in the project ([FLAVOR-DART-EXTENSIONS]).
     pub(super) extensions: Vec<super::extensions::ExtensionMember>,
 }
@@ -110,6 +113,9 @@ impl ProjectIndex {
             &index.classes,
             &index.vtable_bases,
         );
+        index.cells = super::cells::collect_cells(&index);
+        let stores = index.cells.keys().map(|name| super::cells::cells_class_name(name));
+        index.mutable_classes.extend(stores);
         index.exclude_open_runtime_types();
         index.collect_ctors();
         index.collect_receiver_witnesses();

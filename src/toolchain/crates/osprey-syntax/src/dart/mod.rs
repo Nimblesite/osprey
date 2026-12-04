@@ -5,6 +5,7 @@ use osprey_ast::Program;
 mod ast;
 mod assign_hoist;
 mod barrels;
+mod cells;
 mod collection_lists;
 mod collection_maps;
 mod dart_arith;

@@ -63,7 +63,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) cascade_receiver: Option<String>,
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
-    pub(super) current_mutable_class: Option<String>,
+    pub(super) current_mutable: Option<super::mutable_store::MutableOwner>,
     pub(super) mutable_imports: BTreeSet<(String, String)>,
     pub(super) synth_seq: u32,
     /// Functions a body's loops lowered to, emitted after the file's
@@ -106,7 +106,7 @@ impl<'a> Lowerer<'a> {
             cascade_receiver: None,
             bindings: BTreeMap::new(),
             state_effect: None,
-            current_mutable_class: None,
+            current_mutable: None,
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
             hoisted: Vec::new(),

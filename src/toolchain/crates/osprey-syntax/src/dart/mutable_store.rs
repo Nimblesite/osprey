@@ -126,6 +126,17 @@ fn inherits_only_methods(
             .is_some_and(|(_, base)| super::inherit_concrete::is_inheritable(base))
 }
 
+/// Whether `class`'s methods assign its own field `field`.
+pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
+    let only: BTreeSet<&str> = [field].into_iter().collect();
+    let mut marked = BTreeSet::new();
+    let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
+    for body in class.methods.iter().filter_map(|m| m.body.as_ref()) {
+        scan_fn_body(body, Some((&class.name, &only)), &mut marked, &mut lists, &mut assigns);
+    }
+    !marked.is_empty()
+}
+
 fn is_list_field(field: &DartField) -> bool {
     if let Some(DartType::Named { name, .. }) = &field.ty {
         return name == "List";
@@ -408,7 +419,38 @@ fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> E
     }
 }
 
+/// The mutable store a class's own fields live in while its members lower.
+#[derive(Clone)]
+pub(super) struct MutableOwner {
+    /// The store class whose accessors read and write the fields.
+    pub(super) class: String,
+    /// For a vtable subclass ([FLAVOR-DART-CELLS]): the receiver field that
+    /// holds the store's handle, and the fields the store holds. `None` when
+    /// the receiver is itself the handle and holds every field.
+    pub(super) cells: Option<(String, BTreeSet<String>)>,
+}
+
 impl Lowerer<'_> {
+    /// The handle and store class of own field `field` when it lives in a
+    /// mutable store; `explicit` for `this.field`, which no local shadows.
+    pub(super) fn own_mutable_field(&self, field: &str, explicit: bool) -> Option<(Expr, String)> {
+        let owner = self.current_mutable.as_ref()?;
+        if !self.current_fields.contains(field) || (!explicit && self.bindings.contains_key(field)) {
+            return None;
+        }
+        let this = Expr::Identifier("this".to_owned());
+        match &owner.cells {
+            None => Some((this, owner.class.clone())),
+            Some((via, held)) => held.contains(field).then(|| {
+                let handle = Expr::FieldAccess {
+                    target: Box::new(this),
+                    field: via.clone(),
+                };
+                (handle, owner.class.clone())
+            }),
+        }
+    }
+
     pub(super) fn is_mutable_class(&self, name: &str) -> bool {
         self.project
             .is_some_and(|p| p.mutable_classes.contains(name))
@@ -493,7 +535,10 @@ impl Lowerer<'_> {
             instance_fields.iter().map(|f| f.name.clone()).collect(),
         );
         let prev_types = self.install_field_types(&class.fields);
-        let prev_mutable = self.current_mutable_class.replace(class.name.clone());
+        let prev_mutable = self.current_mutable.replace(MutableOwner {
+            class: class.name.clone(),
+            cells: None,
+        });
         for method in &class.methods {
             if !method.is_static {
                 if let Some(stmt) = self.lower_instance_method(class, method) {
@@ -501,7 +546,7 @@ impl Lowerer<'_> {
                 }
             }
         }
-        self.current_mutable_class = prev_mutable;
+        self.current_mutable = prev_mutable;
         self.current_fields = prev_fields;
         self.field_types = prev_types;
         out
@@ -1056,11 +1101,9 @@ impl Lowerer<'_> {
             _ => return None,
         };
         let (owner_expr, field_name, owner_class) = match target {
-            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
-                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
-                    return None;
-                }
-                (Expr::Identifier("this".to_owned()), field.as_str(), None)
+            DartExpr::Ident(field) => {
+                let (owner, _) = self.own_mutable_field(field, false)?;
+                (owner, field.as_str(), None)
             }
             DartExpr::Field {
                 target: recv,
@@ -1101,23 +1144,17 @@ impl Lowerer<'_> {
         target: &DartExpr,
     ) -> Option<(Expr, String, String)> {
         match target {
-            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
-                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
-                    return None;
-                }
-                let class = self.current_mutable_class.clone()?;
-                Some((Expr::Identifier("this".to_owned()), field.clone(), class))
+            DartExpr::Ident(field) => {
+                let (owner, class) = self.own_mutable_field(field, false)?;
+                Some((owner, field.clone(), class))
             }
             DartExpr::Field {
                 target: recv,
                 field,
             } => {
-                if matches!(recv.as_ref(), DartExpr::Ident(id) if id == "this")
-                    && self.current_mutable_class.is_some()
-                    && self.current_fields.contains(field)
-                {
-                    let class = self.current_mutable_class.clone()?;
-                    return Some((Expr::Identifier("this".to_owned()), field.clone(), class));
+                if matches!(recv.as_ref(), DartExpr::Ident(id) if id == "this") {
+                    let (owner, class) = self.own_mutable_field(field, true)?;
+                    return Some((owner, field.clone(), class));
                 }
                 let DartType::Named { name, args, .. } = self.expression_type_hint(recv)? else {
                     return None;
@@ -1236,9 +1273,6 @@ pub(super) fn install_store_handlers(
             .iter()
             .filter_map(|(ns, runner)| {
                 let ns = ns.as_ref()?;
-                if entry_lib.is_some_and(|l| l.namespace() == *ns) {
-                    return None;
-                }
                 Some(Stmt::Import(ImportDecl {
                     target: ImportTarget {
                         namespace: NamespaceName::Identifier(ns.clone()),

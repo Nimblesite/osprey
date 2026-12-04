@@ -1003,10 +1003,10 @@ impl Lowerer<'_> {
         } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.current_fields.contains(name) {
-            if let Some(class) = &self.current_mutable_class {
+            if let Some((owner, class)) = self.own_mutable_field(name, false) {
                 Expr::MethodCall {
-                    target: Box::new(Expr::Identifier("this".to_owned())),
-                    method: super::mutable_store::accessor(class, super::mutable_store::GET, name),
+                    target: Box::new(owner),
+                    method: super::mutable_store::accessor(&class, super::mutable_store::GET, name),
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
                 }

@@ -61,7 +61,33 @@ import 'base.dart';
 import 'mid.dart';
 import 'leaf.dart';
 
+class Tally extends Base {
+  int n = 0;
+  int calls = 0;
+  final int step;
+  Tally(this.step);
+  @override
+  int count() {
+    calls = calls + 1;
+    this.n += step;
+    return n;
+  }
+  @override
+  String describe() => 'tally $calls';
+}
+
+class Box {
+  int v = 0;
+  void set(int next) {
+    v = next;
+  }
+}
+
 void main() {
+  final Base tally = Tally(5);
+  final box = Box();
+  box.set(4);
+  print('${tally.count()} ${tally.twice()} ${tally.count()} ${tally.describe()} ${box.v}');
   final Base leaf = Leaf();
   final Base mid = Mid();
   print('${leaf.count()} ${leaf.twice()} ${leaf.thrice()} ${mid.twice()} ${leaf.describe()} ${mid.describe()}');
@@ -75,14 +101,15 @@ void main() {
     ),
 ];
 
-/// [FLAVOR-DART-SUBCLASS] [FLAVOR-DART-ARITH]
+/// [FLAVOR-DART-SUBCLASS] [FLAVOR-DART-ARITH] [FLAVOR-DART-CELLS]: a vtable
+/// subclass's assigned fields are shared by every closure of its record.
 #[test]
 fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
 ) -> Result<(), Box<dyn std::error::Error>> {
     for (memory, run) in run_project("osprey_dart_super", FILES)? {
         assert_run(
             &run,
-            "11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\n",
+            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\n",
             memory,
             memory,
         );
