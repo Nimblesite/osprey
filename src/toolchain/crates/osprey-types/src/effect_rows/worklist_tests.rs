@@ -519,7 +519,10 @@ fn the_actual_file_alias_invalidates_all_of_its_readers() {
 fn the_alias_oracle_retains_the_actual_rejection_diagnostics() {
     crate::effect_rows_tests::assert_rejected_with(
         ALIAS_PROGRAM,
-        &["outside its declared row", "Alarm.ring"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Alarm.ring",
+        ],
     );
 }
 

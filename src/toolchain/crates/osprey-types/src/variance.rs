@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn fn_type_params_reject_variance_markers() {
         let errs = reject_fn_variance("map", &[tp("T", Variance::Covariant)]);
-        rejected(&errs, "only valid on type");
+        rejected(&errs, "Variance markers belong only on type and effect declarations, not on the function `map`.");
         assert_eq!(
             reject_fn_variance("map", &[tp("T", Variance::Invariant)]),
             Vec::<TypeError>::new()

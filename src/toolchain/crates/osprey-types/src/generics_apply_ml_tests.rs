@@ -101,16 +101,16 @@ print "${n} ${s}""#));
     /// Written arguments do not excuse a wrong value argument: applying `Unit`
     /// where `int` was pinned still fails. Curry-by-default reports it as the
     /// missing argument, which is what the written `<int>` failed to supply.
-    ml_writing_type_arguments_does_not_excuse_the_value_argument: rejects_with(Ml, pinned_identity("<int> ()"), "This call passes 0 argument(s), but the function takes 1. Pass exactly 1.");
+    ml_writing_type_arguments_does_not_excuse_the_value_argument: rejects_with(Ml, pinned_identity("<int> ()"), "This call passes 0 arguments, but the function takes 1. Pass exactly 1.");
 
     /// A pipe target has no juxtaposed argument, so it is not an application site.
-    ml_type_arguments_in_a_pipe_target_are_rejected: parse_rejects_with(Ml, ml_binding(ML_IDENTITY, "pinned", r"5 |> identity<int>"), "a pipe target cannot take type arguments");
+    ml_type_arguments_in_a_pipe_target_are_rejected: parse_rejects_with(Ml, ml_binding(ML_IDENTITY, "pinned", r"5 |> identity<int>"), "A pipe target cannot take type arguments. Apply them where the function is called, as in `f<T> x`.");
 
     /// An undeclared type name is not a type argument.
     ml_an_undeclared_type_argument_is_rejected: rejects_with(Ml, pinned_identity("<Nope> 5"), "unknown type `Nope`");
 
     /// An empty argument list is not a type list in ML either.
-    ml_an_empty_type_argument_list_is_rejected: parse_rejects_with(Ml, pinned_identity("<> 5"), "unexpected token Op(\">\") in type");
+    ml_an_empty_type_argument_list_is_rejected: parse_rejects_with(Ml, pinned_identity("<> 5"), "Osprey did not expect `>` in this type. Remove it, or check the code just before it.");
 
     /// Type application inside a lambda body and a match arm.
     ml_type_application_works_inside_lambdas_and_match_arms: accepts(Ml, identity_program(r#"wrap = \n => identity<int> n

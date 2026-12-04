@@ -65,7 +65,7 @@ print("${{nested.value.value}}")"#
 // ---------------------------------------------------------------------------
 
 spec_cases! {
-    /// "`Box<int, string> { v: 1 }` is rejected with `takes 1 type argument(s), got 2`."
+    /// "`Box<int, string> { v: 1 }` is rejected with `takes 1 type argument, but 2 were given`."
     too_many_construction_type_arguments_are_rejected: rejects_with(Default, format!(
             r#"{BOX}let b = Box<int, string> {{ value: 1 }}
 print("${{b.value}}")"#
@@ -120,18 +120,18 @@ print("${pick(10, "twenty")}")"#,
 // arbitrary-rank types", JFP 2007, section 4.6: annotated variables are skolems).
 spec_cases! {
     a_body_returning_the_other_binder_is_rejected: rejects_with(Default, r#"fn pick<A, B>(a: A, b: B) -> B = a
-print("${pick(1, 2)}")"#, "less general than its declared type");
+print("${pick(1, 2)}")"#, "` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific.");
 
     a_body_fixing_a_binder_to_int_is_rejected: rejects_with(Default, r#"fn bump<T>(x: T) -> T = x + 1
-print("${bump(1)}")"#, "less general than its declared type");
+print("${bump(1)}")"#, "` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific.");
 
     two_binders_merged_by_the_body_are_rejected: rejects_with(Default, r#"fn both<A, B>(a: A, b: B) -> List<A> = [a, b]
-print("${length(both(1, 2))}")"#, "less general than its declared type");
+print("${length(both(1, 2))}")"#, "` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific.");
 
     ml_a_body_returning_the_other_binder_is_rejected: rejects_with(Ml, "pick<A, B> : (A, B) -> B
 pick (a, _b) = a
 print \"${pick (1, 2)}\"
-", "less general than its declared type");
+", "` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific.");
 
     a_body_that_keeps_every_binder_general_is_accepted: accepts(Default, r#"fn pick<A, B>(a: A, b: B) -> B = b
 fn twice<T>(f: (T) -> T, x: T) -> T = f(f(x))
@@ -223,7 +223,7 @@ print("${dup(1, 2)}")"#, "duplicate type parameter `T`");
 
     /// An empty binder list is not a binder list.
     an_empty_binder_list_is_rejected: parse_rejects_with(Default, r#"fn none<>(x) = x
-print("${none(1)}")"#, "missing identifier");
+print("${none(1)}")"#, "A name is missing here. Add it, or check the code just before it.");
 
     /// A binder may appear in the return position only — the shape call-site type
     /// application exists to serve ([TYPE-GENERICS-APPLY]).
@@ -283,7 +283,7 @@ spec_cases! {
     ml_function_binders_live_on_the_signature: accepts(Ml, "pick<T> : (T, T) -> T\npick (first, second) = first\nkept = pick (10, 20)\nprint \"${kept}\"\n");
 
     /// "A binding without a signature cannot declare function type parameters."
-    ml_a_binding_cannot_declare_type_parameters_without_a_signature: parse_rejects_with(Ml, "pick<T> (first, second) = first\nkept = pick (10, 20)\nprint \"${kept}\"\n", "a binding cannot declare type parameters without a signature");
+    ml_a_binding_cannot_declare_type_parameters_without_a_signature: parse_rejects_with(Ml, "pick<T> (first, second) = first\nkept = pick (10, 20)\nprint \"${kept}\"\n", "This binding declares type parameters but has no signature. Declare them in a signature above it, as in `name<T> : type`.");
 
     /// The ML twin of the one-binder-relates-two-parameters rule.
     ml_one_binder_relates_two_parameters: rejects_with(Ml, "pick<T> : (T, T) -> T\npick (first, second) = first\nkept = pick (10, \"twenty\")\nprint \"${kept}\"\n", "do not match");

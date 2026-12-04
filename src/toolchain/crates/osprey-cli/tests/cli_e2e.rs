@@ -424,7 +424,7 @@ fn deps_refuses_a_file_that_did_not_parse() {
     );
     assert!(
         out.stderr.contains("Osprey cannot read the code"),
-        "the refusal must name the Osprey cannot read the code; stderr={}",
+        "the refusal must name the syntax error; stderr={}",
         out.stderr
     );
     assert!(

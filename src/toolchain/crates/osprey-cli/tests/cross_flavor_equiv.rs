@@ -249,7 +249,7 @@ fn canonical(src: &str, flavor: Flavor) -> String {
     let parsed = parse_program_with_flavor(src, flavor);
     assert!(
         parsed.errors.is_empty(),
-        "unexpected {flavor} Osprey cannot read the codes: {:?}",
+        "unexpected {flavor} syntax errors: {:?}",
         parsed.errors
     );
     osprey_ast::canonical::without_positions(&parsed.program)

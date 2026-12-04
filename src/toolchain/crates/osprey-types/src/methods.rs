@@ -400,7 +400,7 @@ fn invoke(g) = g.hof(|n| => 3)
                 format!(
                     "type Action = Action {{ m: () -> int }}\nfn field() = 11\nfn m<T>(x: T) = 22\n{invocation}\n"
                 ),
-                "function `m` takes 0 type argument(s), got 1",
+                "The function `m` takes 0 type arguments, but 1 was given. Pass exactly 0.",
             );
         }
     }
@@ -410,7 +410,7 @@ fn invoke(g) = g.hof(|n| => 3)
         for (application, message) in [
             (
                 "m<int, string>",
-                "function `m` takes 1 type argument(s), got 2",
+                "The function `m` takes 1 type argument, but 2 were given. Pass exactly 1.",
             ),
             ("m<string>", "do not match"),
         ] {
@@ -432,10 +432,13 @@ fn invoke(g) = g.hof(|n| => 3)
                 "List<T<int>>",
                 "type parameter `T` cannot take type arguments",
             ),
-            ("int<string>", "type `int` takes 0 type argument(s), got 1"),
+            (
+                "int<string>",
+                "The type `int` takes 0 type arguments, but 1 was given. Pass exactly 0.",
+            ),
             (
                 "List<int, string>",
-                "type `List` takes 1 type argument(s), got 2",
+                "The type `List` takes 1 type argument, but 2 were given. Pass exactly 1.",
             ),
             ("(Unknown) -> int", "unknown type `Unknown`"),
             ("(int) -> Unknown", "unknown type `Unknown`"),

@@ -22,7 +22,7 @@ fn replay_state_follows_both_local_callable_forms_to_the_captured_cell() {
         rejects_with(
             Flavor::Default,
             source,
-            "handler arm `Choice.pick` captures mutable binding `log`",
+            "The handler arm for `Choice.pick` uses the mutable variable `log`, but a `many` arm cannot keep state between resumptions. Combine the results through the value `resume` returns.",
         );
     }
 }
@@ -41,8 +41,8 @@ fn checks_arithmetic_and_let() {
 
 #[test]
 fn interpolation_rejects_unprintable_aggregates() {
-    let direct = "cannot convert value for interpolation: List<(int) -> int>";
-    let carried = format!("{direct}; `render` needs a printable argument");
+    let direct = "`List<(int) -> int>` values cannot be put inside a string. Interpolate a field that can be, such as a number, string or bool.";
+    let carried = format!("{direct} (`render` needs a printable argument.)");
     for (flavor, source, message) in [
         (
             Flavor::Default,
@@ -181,7 +181,7 @@ fn non_adjacent_ml_functions_with_one_name_are_duplicates() {
     let parsed = parse_program_with_flavor("f 0 = 1\ng x = x\nf n = n\n", Flavor::Ml);
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let errors = check_program(&parsed.program);
@@ -275,7 +275,7 @@ fn assignment_to_immutable_binding_is_an_error() {
     let errs = bad("fn main() -> Unit = {\n  let x = 42\n  x = 100\n}\n");
     assert!(errs
         .iter()
-        .any(|e| e.message.contains("immutable variable `x`")));
+        .any(|e| e.message.contains("`x` is immutable, so it cannot be assigned. Declare it as mutable (`mut`), or bind a new name instead.")));
 }
 
 #[test]
@@ -317,7 +317,7 @@ fn ml_mutable_assignment_requires_an_effect_handler_arm() {
     let parsed = parse_program_with_flavor("mut cell = 0\ncell := 1\n", Flavor::Ml);
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     let errors = check_program(&parsed.program);

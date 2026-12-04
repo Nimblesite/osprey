@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(
             messages,
             [
-                "cannot compare `List<Selection>` with `structuralEquals`: list element is a function, whose equality is not decided"
+                "`List<Selection>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead."
             ]
         );
     }

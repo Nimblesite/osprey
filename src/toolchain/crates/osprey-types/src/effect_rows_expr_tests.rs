@@ -141,7 +141,7 @@ fn a_namespaced_declaration_is_indexed_and_checked_against_its_declared_row() {
         &format!(
             "{BELLS}effect Clock {{ now: fn() -> int }}\nfn peal() -> int !Clock = perform Alarm.ring()\n"
         ),
-        &["outside its declared row", "Alarm.ring"],
+        &["which its declared effects do not include. Add them to its declared effects", "Alarm.ring"],
     );
     assert_accepted(&format!(
         "{BELLS}fn peal() -> int !Alarm = perform Alarm.ring()\n"
@@ -200,7 +200,7 @@ fn an_indexed_element_of_an_unprovable_list_still_fails_closed() {
                  Error(_) => 0\n\
              }}\n"
         ),
-        &["effect provenance cannot be proven"],
+        &["whose effects cannot be tracked"],
     );
 }
 
@@ -232,7 +232,7 @@ fn assert_synthetic_mentions(extra: Vec<Stmt>, fragment: &str) {
     let parsed = parse_program_with_flavor(SYNTHETIC_BASE, Flavor::Default);
     assert!(
         parsed.errors.is_empty(),
-        "test fixture has Osprey cannot read the codes: {:?}",
+        "test fixture has syntax errors: {:?}",
         parsed.errors
     );
     let mut statements = parsed.program.statements;
@@ -389,7 +389,10 @@ fn a_qualified_path_resolves_to_the_declaration_it_names() {
              fn apply(callback) = callback()\n\
              fn drive() -> int !Clock = apply(bells::ring)\n"
         ),
-        &["outside its declared row", "Alarm.ring"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Alarm.ring",
+        ],
     );
 }
 
@@ -415,7 +418,7 @@ fn invoking_what_an_idle_channel_yields_fails_closed() {
         &format!(
             "{ALARM}let idle = Channel()\nlet received = recv(idle)\nlet answer = received()\n"
         ),
-        &["effect provenance cannot be proven"],
+        &["whose effects cannot be tracked"],
     );
 }
 

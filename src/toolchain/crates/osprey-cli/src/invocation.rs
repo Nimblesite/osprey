@@ -1,14 +1,15 @@
 //! Invocation support for the compiler driver.
 
 use crate::sandbox::Policy;
+use crate::target::Target;
 use osprey_syntax::Flavor;
 
-pub(crate) const USAGE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
+const USAGE_TEMPLATE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
 --symbols | --signature | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--profile] [--flavor default|ml|python|typescript] \
-[--memory=gc|arc|ownership] [--target=native|wasm32|ios|ios-sim|macos|android-arm64|android-x64|linux-x64|linux-arm64|windows-x64|python] [--entry-only] [-o <out>] \
+[--memory=gc|arc|ownership] {target} [--entry-only] [-o <out>] \
 [--sandbox | --no-http | --no-websocket | --no-fs | --no-ffi] [-- <program args>]\n\
        osprey build [project] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--memory=gc|arc|ownership] \
-[--target=native|wasm32|ios|ios-sim|macos|android-arm64|android-x64|linux-x64|linux-arm64|windows-x64|python] [-o <out>]\n\
+{target} [-o <out>]\n\
        osprey test [path] [--filter <name>] [--quiet] [--coverage] \
 [--coverage-json <path>] [--memory=gc|arc|ownership]\n\
        osprey fmt [--check | --stdout] [--flavor default|ml|python|typescript] <path...>\n\
@@ -21,6 +22,16 @@ pub(crate) const USAGE: &str = "usage: osprey <file-or-project> [--check | --ast
        osprey lsp\n\
 Debug options: [--debug-info=dwarf|none] [--debug-opt=none] [--debug-memory=off] \
 [--debug-out <path>] [--debug-preserve-ir] [--debug-preserve-symbols]";
+
+/// The usage text. Its `--target` choice is the target table's names [TARGET-MODEL-TABLE].
+pub(crate) struct Usage;
+pub(crate) const USAGE: Usage = Usage;
+
+impl std::fmt::Display for Usage {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&USAGE_TEMPLATE.replace("{target}", &crate::target::usage_flag()))
+    }
+}
 
 /// Internal child-process switch used by the parallel test runner.
 pub(crate) const TEST_COVERAGE_BUILD_ENV: &str = "OSPREY_TEST_COVERAGE_BUILD";
@@ -93,7 +104,7 @@ pub(crate) struct Cli {
     pub(super) memory: String,
     /// Host executable, WebAssembly, or iPhone C ABI archive.
     /// [WASM-TARGET] [IOS-TARGET]
-    pub(super) target: String,
+    pub(super) target: &'static Target,
     /// Mobile archive exposes only `osprey_main` to its host.
     pub(super) exports: MobileExports,
     /// Explicit output artifact path (`-o`); defaults to the source stem.
@@ -124,7 +135,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {
     let mut cli = default_invocation(project_build);
     let (path, mode_chosen, memory_given) = parse_options(&mut cli, args, project_build)?;
     cli.path = invocation_path(path, project_build)?;
-    cli.exports = mobile_exports(cli.exports.entry_only(), &cli.target)?;
+    cli.exports = mobile_exports(cli.exports.entry_only(), cli.target)?;
     apply_default_memory(&mut cli, memory_given)?;
     apply_profile_rules(&mut cli, mode_chosen)?;
     crate::debug_options::validate(&cli)?;
@@ -141,7 +152,7 @@ fn apply_default_memory(cli: &mut Cli, memory_given: bool) -> Result<(), String>
     let configured = configured_memory(&cli.path)?;
     if !memory_given {
         cli.memory =
-            configured.unwrap_or_else(|| if cli.target == "native" { "gc" } else { "arc" }.into());
+            configured.unwrap_or_else(|| cli.target.default_memory().into());
     }
     Ok(())
 }
@@ -190,7 +201,7 @@ fn default_invocation(project_build: bool) -> Cli {
         warnings: Warnings::Report,
         policy: Policy::allow_all(),
         memory: "gc".into(),
-        target: "native".into(),
+        target: crate::target::default(),
         exports: MobileExports::All,
         output: None,
         debug: false,
@@ -205,7 +216,7 @@ fn invocation_path(path: Option<String>, project_build: bool) -> Result<String, 
     match path {
         Some(path) => Ok(path),
         None if project_build => Ok(".".into()),
-        None => Err(USAGE.into()),
+        None => Err(USAGE.to_string()),
     }
 }
 
@@ -314,11 +325,11 @@ fn parse_named_value(cli: &mut Cli, flag: &str, memory_given: &mut bool) -> Resu
     Ok(())
 }
 
-pub(super) fn mobile_exports(entry_only: bool, target: &str) -> Result<MobileExports, String> {
+pub(super) fn mobile_exports(entry_only: bool, target: &Target) -> Result<MobileExports, String> {
     if !entry_only {
         return Ok(MobileExports::All);
     }
-    if crate::toolchain::host_archive_target(target) {
+    if target.is_host_archive() {
         return Ok(MobileExports::EntryOnly);
     }
     Err("--entry-only requires a mobile C ABI target".to_string())
@@ -349,16 +360,10 @@ optimized code; debugging needs -O0)\n{USAGE}"
     Ok(())
 }
 
-/// Validate the executable, WebAssembly, Apple and Android archive targets.
-/// [WASM-TARGET] [IOS-TARGET-TRIPLE]
-pub(super) fn parse_target(value: &str) -> Result<String, String> {
-    match value {
-        "native" | "wasm32" | "python" => Ok(value.to_string()),
-        host if crate::toolchain::host_archive_target(host) => Ok(host.to_string()),
-        other => Err(format!(
-            "unknown target '{other}' (available: native, wasm32, ios, ios-sim, macos, android-arm64, android-x64, linux-x64, linux-arm64, windows-x64, python)\n{USAGE}"
-        )),
-    }
+/// The row `--target=<value>` selects [TARGET-MODEL-NAMES].
+pub(super) fn parse_target(value: &str) -> Result<&'static Target, String> {
+    crate::target::find(value)
+        .ok_or_else(|| format!("{}\n{USAGE}", crate::target::unknown(value)))
 }
 
 /// Validate the memory backend [MEM-BACKENDS] [MEM-OWNERSHIP-STATIC].

@@ -163,7 +163,7 @@ fn comparing_functions_is_rejected_so_no_comparison_observes_a_wrapper() {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("equality is decided only for")),
+                .any(|error| error.message.contains("values cannot be compared with")),
             "{source}\n{errors:?}"
         );
     }

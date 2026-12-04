@@ -49,7 +49,9 @@ fn assert_print_outside_its_row(source: &str, flavor: Flavor) {
     let errors = typecheck(flavor, source);
     assert!(
         errors.iter().any(|error| {
-            error.message.contains("outside its declared row") && error.message.contains("print")
+            error.message.contains(
+                "calls `print`, which its declared effects do not include. Remove its effect annotation",
+            )
         }),
         "{flavor:?}: {errors:?}"
     );
@@ -128,7 +130,7 @@ fn explicitly_empty_rows_reject_effects_but_omitted_rows_still_infer_them() {
         assert!(
             errors.iter().any(|error| error
                 .message
-                .contains("performs effects outside its declared row: E.ping")),
+                .contains("The function `f` performs `E.ping`, which its declared effects do not include.")),
             "{flavor:?}: {errors:?}"
         );
 
@@ -261,7 +263,7 @@ fn open_tail_does_not_hide_a_direct_operation_outside_its_fixed_labels() {
     ] {
         accepts(flavor, accepted);
 
-        rejects_with(flavor, rejected, "outside its declared row: Log.write");
+        rejects_with(flavor, rejected, "The function `wrong` performs `Log.write`, which its declared effects do not include. Add them to its declared effects, or handle them inside `wrong`.");
     }
 }
 
@@ -492,7 +494,7 @@ fn a_curried_declared_row_bounds_the_full_application() {
         rejects_with(
             Flavor::Ml,
             format!("{effects}pair : {signature} ! E\n{binding}\n"),
-            format!("function `pair` performs effects outside its declared row: {undeclared}"),
+            format!("The function `pair` performs `{undeclared}`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`."),
         );
     }
     accepts(
@@ -502,7 +504,7 @@ fn a_curried_declared_row_bounds_the_full_application() {
     rejects_with(
         Flavor::Default,
         "effect F { go: fn(int) -> int }\nfn pair(a) ![] = fn(b) => perform F.go(satAdd(a, b))\n",
-        "function `pair` performs effects outside its declared row: F.go",
+        "The function `pair` performs `F.go`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`.",
     );
 }
 

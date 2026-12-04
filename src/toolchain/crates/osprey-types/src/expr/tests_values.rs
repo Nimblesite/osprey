@@ -80,11 +80,11 @@ fn pipe_and_update_ast_nodes() {
     // Only the deliberate pipe arity mismatch and the update are expected.
     let errs = check_program(&prog);
     assert!(
-        errs.iter().all(
-            |e| e.message.contains("argument(s), but the function takes")
-                || e.message
-                    .contains("`int` is not a record, so it has no field `x`")
-        ),
+        errs.iter().all(|e| e
+            .message
+            .contains("This call passes 2 arguments, but the function takes 1. Pass exactly 1.")
+            || e.message
+                .contains("`int` is not a record, so it has no field `x`")),
         "unexpected errors: {errs:?}"
     );
     assert!(
@@ -135,7 +135,7 @@ fn record_update_is_checked_in_every_direction() {
     );
     bad_with(
         &format!("{DECLS}fn f(x: any) = x {{ v: 1 }}\n"),
-        "cannot update field `v` on an erased `any`",
+        "Osprey cannot update field `v` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.",
     );
 }
 
@@ -284,7 +284,7 @@ fn natural_arithmetic_infers_plain_numbers() {
     );
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     // [ARITH-EFFECT] No arithmetic type contains a `Result`.

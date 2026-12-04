@@ -183,7 +183,7 @@ fn exported_callbacks_with_unresolved_effects_are_rejected() {
             .iter()
             .any(|e| e.message.contains("library export `invoke`")
                 && e.message
-                    .contains("callback whose effects cannot be discharged")),
+                    .contains("a callback is called whose effects depend on its caller")),
         "{errors:?}"
     );
 }

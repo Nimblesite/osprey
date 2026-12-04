@@ -49,9 +49,9 @@ fn absolute_float_values_are_total_and_integer_values_still_require_policy() {
         accepts(flavor, total);
         let errors = typecheck(flavor, fallible);
         assert!(
-            errors
-                .iter()
-                .any(|error| error.message.contains("file-scope initializer")),
+            errors.iter().any(|error| error
+                .message
+                .contains("This file-level value uses arithmetic that can fail")),
             "{errors:?}"
         );
         assert!(

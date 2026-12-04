@@ -169,13 +169,13 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             if function.declared_effects.is_empty() && !row.runtime_builtins.is_empty() {
                 errors.push(
                     TypeError::new(format!(
-                        "function `{}` uses runtime builtins outside its declared row: {}",
+                        "The function `{0}` calls `{1}`, which its declared effects do not include. Remove its effect annotation so Osprey infers the effects, or move the call out of `{0}`.",
                         function.qualified,
                         row.runtime_builtins
                             .iter()
                             .cloned()
                             .collect::<Vec<_>>()
-                            .join(", ")
+                            .join("`, `")
                     ))
                     .with_pos(function.position),
                 );

@@ -117,7 +117,7 @@ fn a_discarded_result_statement_is_rejected() {
            risky(1)\n\
            0\n\
          }\n",
-        "cannot be discarded",
+        "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.",
     );
     ok("fn risky(n: int) = checkedAdd(n, 1)\n\
         fn go() -> int = {\n\
@@ -279,7 +279,7 @@ const DISCARDS_NOTHING: &[(&str, &str)] = &[
 fn discard_errors(src: &str) -> Vec<TypeError> {
     check(src)
         .into_iter()
-        .filter(|e| e.message.contains("cannot be discarded"))
+        .filter(|e| e.message.contains("is thrown away") || e.message.contains("throws it away"))
         .collect()
 }
 

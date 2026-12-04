@@ -12,7 +12,7 @@ fn program(src: &str) -> Program {
     let parsed = parse_program(src);
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     parsed.program
@@ -22,7 +22,7 @@ fn ml_program(src: &str) -> Program {
     let parsed = parse_program_with_flavor(src, Flavor::Ml);
     assert!(
         parsed.errors.is_empty(),
-        "Osprey cannot read the codes: {:?}",
+        "syntax errors: {:?}",
         parsed.errors
     );
     parsed.program

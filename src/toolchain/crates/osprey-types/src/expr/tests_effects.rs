@@ -162,7 +162,7 @@ fn handling_an_undeclared_effect_names_it_and_keeps_checking_the_arms() {
                           }\n\
                           1\n\
                       }\n",
-        "unknown effect `Nowhere`",
+        "The effect `Nowhere` is not declared here. Check its spelling, or declare or import it.",
     );
 }
 
@@ -170,7 +170,7 @@ fn handling_an_undeclared_effect_names_it_and_keeps_checking_the_arms() {
 fn perform_of_an_undeclared_effect_names_the_effect_it_could_not_find() {
     bad_with(
         "fn ring() -> int = perform Nowhere.chime()\n",
-        "unknown effect `Nowhere`",
+        "The effect `Nowhere` is not declared here. Check its spelling, or declare or import it.",
     );
 }
 
@@ -184,7 +184,7 @@ fn a_generic_constructor_checks_its_type_argument_arity() {
     bad_with(
         "type Box<T> = { v: T }\n\
                     let wrong = Box<int, string> { v: 1 }\n",
-        "takes 1 type argument(s), got 2",
+        "The constructor `Box` takes 1 type argument, but 2 were given. Pass exactly 1.",
     );
 }
 
@@ -417,9 +417,9 @@ fn performed_effect_operation_must_be_declared() {
 #[test]
 fn performed_effect_must_be_declared() {
     let errors = bad("fn run() -> Unit !Missing = perform Missing.log(\"hi\")\n");
-    assert!(errors
-        .iter()
-        .any(|e| e.message.contains("unknown effect `Missing`")));
+    assert!(errors.iter().any(|e| e.message.contains(
+        "The effect `Missing` is not declared here. Check its spelling, or declare or import it."
+    )));
 }
 
 #[test]

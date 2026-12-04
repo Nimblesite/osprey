@@ -301,7 +301,7 @@ fn escaped_closures_capture_values_but_never_active_handler_bindings() {
         ),
         &[
             "Nothing handles `Factory.make` at program entry. Put the code that performs it inside a handler for `Factory` with an arm for `make`.",
-            "program entry invokes a dynamic callable whose effect provenance cannot be proven; preserve the callable through a statically tracked value path",
+            "At program entry, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow.",
         ],
     );
 }

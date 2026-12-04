@@ -478,7 +478,10 @@ fn nested_callbacks_preserve_effectful_leaf_requirements() {
         let declaration = "effect Alarm { ring: fn()->int }\n";
         crate::effect_rows_tests::assert_rejected_with(
             &format!("{declaration}fn main() ![] = {body}\n"),
-            &["outside its declared row", "Alarm.ring"],
+            &[
+                "which its declared effects do not include. Add them to its declared effects",
+                "Alarm.ring",
+            ],
         );
         crate::effect_rows_tests::assert_accepted(&format!(
             "{declaration}fn main() ![] = {{\nlet h=handler Alarm {{ring=>7}}\nh(fn()=>{body})\n}}\n"

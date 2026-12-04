@@ -25,7 +25,7 @@ fn an_unhandled_entry_effect_names_its_statement_in_every_flavor() {
     let misplaced = [
         (Flavor::Default, "fn add(a, b) = a + b\nlet one = 1\nprint(\"${add(one, 2)}\")\n", 3),
         (Flavor::Default, "fn add(a, b) = a + b\nfn main() = {\n    let one = 1\n    print(\"${add(one, 2)}\")\n}\n", 4),
-        (Flavor::Ml, "add a b = a + b\nlet one = 1\nprint \"${add one 2}\"\n", 3),
+        (Flavor::Ml, "add a b = a + b\none = 1\nprint \"${add one 2}\"\n", 3),
         (Flavor::Python, "# osprey: flavor=python\ndef add(a, b):\n    return a + b\none = 1\nprint(f\"{add(one, 2)}\")\n", 5),
         (Flavor::TypeScript, "// osprey: flavor=typescript\nfunction add(a, b) {\n  return a + b;\n}\nconst one = 1;\nprint(`${add(one, 2)}`);\n", 6),
     ]

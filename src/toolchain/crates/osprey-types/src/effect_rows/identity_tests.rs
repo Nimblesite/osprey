@@ -67,7 +67,7 @@ fn an_opaque_anonymous_field_cannot_borrow_an_unrelated_types_row() {
         );
         crate::effect_rows_tests::assert_rejected_with(
             &source,
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -142,7 +142,7 @@ fn curried_declared_rows_cover_conditional_returned_functions() {
         crate::testutil::rejects_with(
             flavor,
             source,
-            "function `pair` performs effects outside its declared row: F.go",
+            "The function `pair` performs `F.go`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`.",
         );
     }
 }
@@ -359,7 +359,7 @@ fn assert_unknown_callable(source: &str) {
     assert!(
         diagnostics(source).iter().any(|error| error
             .message
-            .contains("dynamic callable whose effect provenance cannot be proven")),
+            .contains("a function value is called whose effects cannot be tracked")),
         "{source}"
     );
 }
@@ -393,7 +393,7 @@ fn generic_record_updates_enforce_each_instantiated_field_row() {
         crate::effect_rows_tests::assert_rejected_with(
             &format!("{prefix}{calls}"),
             &[
-                "field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring",
+                "The field `press` of `Control` allows only the effects ![], but the stored function performs Alarm.ring",
             ],
         );
     }
@@ -413,7 +413,7 @@ fn a_pure_field_contract_is_checked_without_effect_declarations() {
     crate::effect_rows_tests::assert_rejected_with(
         "type Control={press:fn()->string ![]}\nextern fn callback()->fn()->string\nlet control=Control {press:callback()}",
         &[
-            "field `press` of `Control` declares effect row ![], but the stored function calls a function whose effects cannot be proven",
+            "The field `press` of `Control` allows only the effects ![], but the stored function calls a function whose effects cannot be proven",
         ],
     );
 }

@@ -63,7 +63,10 @@ fn declared_generic_effect_contract_must_match_the_required_instantiation() {
         "effect Stash<T> { put: fn(T) -> Unit }\n\
          fn bad() -> Unit !Stash<string> = perform Stash.put(42)\n\
          let answer = 0\n",
-        &["outside its declared row", "Stash<int>.put"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Stash<int>.put",
+        ],
     );
 }
 
@@ -170,7 +173,10 @@ fn declared_row_cannot_hide_another_inferred_effect() {
         "effect Alarm { ring: fn() -> Unit }\n\
          effect Audit { record: fn() -> Unit }\n\
          fn bad() -> Unit !Alarm = perform Audit.record()\n",
-        &["outside its declared row", "Audit.record"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Audit.record",
+        ],
     );
 }
 
@@ -178,7 +184,7 @@ fn declared_row_cannot_hide_another_inferred_effect() {
 fn unknown_declared_effect_is_rejected() {
     assert_rejected_with(
         "fn bad() -> Unit !Imaginary = {}\n",
-        &["declares unknown effects", "Imaginary"],
+        &["which are not declared effects", "Imaginary"],
     );
 }
 
@@ -253,7 +259,7 @@ fn effectful_closure_deep_in_a_recursive_union_fails_closed() {
             ),
             PRINT_MAIN,
         ),
-        &["provenance cannot be proven"],
+        &["cannot be tracked"],
     );
 }
 

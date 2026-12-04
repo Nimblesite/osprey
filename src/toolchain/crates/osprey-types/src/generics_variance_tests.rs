@@ -186,8 +186,8 @@ print("${keep(out)} ${inn}")"#);
     /// Variance is declaration-site on TYPES and EFFECTS only — never on a
     /// function binder ([TYPE-GENERICS-FN]).
     a_variance_marker_on_a_function_binder_is_rejected:
-        rejects_with(Flavor::Default, fn_binder("out"), "variance annotations are only valid on type and effect declarations"),
-        rejects_with(Flavor::Default, fn_binder("in"), "variance annotations are only valid on type and effect declarations");
+        rejects_with(Flavor::Default, fn_binder("out"), "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`."),
+        rejects_with(Flavor::Default, fn_binder("in"), "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`.");
 }
 
 // [FLAVOR-ML-GENERICS] — the same rules through the ML spellings
@@ -205,5 +205,5 @@ plain_cases! {
         rejects_with(Flavor::Ml, ml_decl("Bad", "in", "held", "T"), position_message("T", "in", "output", "held", "Bad"));
 
     /// ML function binders reject variance exactly as Default's do.
-    ml_a_variance_marker_on_a_function_binder_is_rejected: rejects_with(Flavor::Ml, "pick<out T> : (T, T) -> T\npick (first, second) = first\nkept = pick (1, 2)\nprint \"${kept}\"\n", "variance annotations are only valid on type and effect declarations");
+    ml_a_variance_marker_on_a_function_binder_is_rejected: rejects_with(Flavor::Ml, "pick<out T> : (T, T) -> T\npick (first, second) = first\nkept = pick (1, 2)\nprint \"${kept}\"\n", "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`.");
 }

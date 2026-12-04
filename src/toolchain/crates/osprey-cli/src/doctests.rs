@@ -115,7 +115,7 @@ fn run_example(
         .ok_or("documentation source is missing")?;
     let parsed = osprey_syntax::parse_program_with_flavor(&example.code, source.flavor);
     if crate::report_syntax_errors(name, &parsed.errors) {
-        return Err("documentation example contains Osprey cannot read the codes".into());
+        return Err("documentation example contains syntax errors".into());
     }
     let warnings = if cli.warnings == crate::invocation::Warnings::Skip {
         Vec::new()

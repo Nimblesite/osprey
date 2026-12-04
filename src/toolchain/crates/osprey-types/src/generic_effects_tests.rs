@@ -243,7 +243,7 @@ fn main() -> Unit = {
         store()
     }
     print("${done}")
-}"#, "outside its declared row");
+}"#, "which its declared effects do not include. Add them to its declared effects");
 
     /// "A bare generic entry leaves its arguments to inference."
     a_bare_generic_row_entry_leaves_its_arguments_to_inference: accepts(Default, r#"effect Stash<T> {

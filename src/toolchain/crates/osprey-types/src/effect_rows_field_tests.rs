@@ -107,7 +107,7 @@ fn joining_an_empty_variant_with_an_opaque_variant_is_not_proven_empty() {
         fn choose(flag) = {choice}\n\
         print(runGate(choose(false)))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -125,7 +125,7 @@ fn an_unmodelled_field_cannot_prove_a_joined_callback_absent() {
         type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
         fn choose(flag) = {choice}\nprint(runGate(choose(false)))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -140,7 +140,7 @@ fn an_opaque_record_join_cannot_retain_a_nested_absence_fact() {
         fn choose(flag) = match flag {{ true => Pair {{ gate: {known} }} false => makeBox() }}\n\
         print(runGate(choose(false).gate))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -200,7 +200,7 @@ fn an_unmodelled_list_element_cannot_prove_all_callbacks_absent() {
         type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
         let answers = mapList([Open, makeBox().gate], fn(gate) => runGate(gate))\n"
         ),
-        &["dynamic callable whose effect provenance cannot be proven"],
+        &["a function value is called whose effects cannot be tracked"],
     );
 }
 
@@ -216,7 +216,7 @@ fn unmodelled_map_and_handler_values_do_not_prove_callbacks_absent() {
             type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
             {source}print(runGate(gate))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -234,7 +234,7 @@ fn opaque_collection_concatenation_keeps_callback_provenance_unknown() {
         extern fn foreignGates() -> List<Gate<int>>\n\
         let answers = mapList({collection}, fn(gate) => runGate(gate))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -268,7 +268,7 @@ fn handler_assignments_do_not_keep_stale_callback_absence() {
         if rejected {
             assert_rejected_with(
                 &source,
-                &["dynamic callable whose effect provenance cannot be proven"],
+                &["a function value is called whose effects cannot be tracked"],
             );
         } else {
             assert_accepted(&source);
@@ -297,7 +297,7 @@ fn appending_an_unmodelled_element_keeps_its_callback_unknown() {
             type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
             let answers = mapList({operation}([Open], makeBox().gate), fn(gate) => runGate(gate))\n"
             ),
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -311,7 +311,7 @@ fn joining_function_returns_does_not_drop_an_opaque_callback_value() {
         fn choose(flag) = match flag {{ true => fn() => Open false => fn() => makeBox().gate }}\n\
         print(runGate(choose(false)()))\n"
         ),
-        &["dynamic callable whose effect provenance cannot be proven"],
+        &["a function value is called whose effects cannot be tracked"],
     );
 }
 
@@ -325,7 +325,7 @@ fn opaque_perform_arguments_do_not_inherit_an_empty_callback_fact() {
         let answer = {{ handle Relay {{ gate value => runGate(value) }}\n\
             let _ = perform Relay.gate(Open)\nperform Relay.gate(makeBox().gate) }}\n"
         ),
-        &["dynamic callable whose effect provenance cannot be proven"],
+        &["a function value is called whose effects cannot be tracked"],
     );
 }
 
@@ -344,7 +344,7 @@ fn live_and_opaque_callback_variants_keep_their_effect_requirements() {
             "{EMPTY_GATE}\
         extern fn foreignGate() -> Gate<int>\nprint(runGate(foreignGate()))\n"
         ),
-        &["dynamic callable whose effect provenance cannot be proven"],
+        &["a function value is called whose effects cannot be tracked"],
     );
 }
 
@@ -401,7 +401,7 @@ fn a_construction_storing_a_function_outside_the_row_is_rejected() {
              print(toString(control.press(\"x\")))\n\
          }\n",
         &[
-            "field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring",
+            "The field `press` of `Control` allows only the effects ![], but the stored function performs Alarm.ring",
         ],
     );
     assert_rejected_with(
@@ -419,7 +419,7 @@ fn updates_cannot_store_a_function_outside_the_fields_written_row() {
          type Control = { press: fn(string) -> int ![] }\n\
          let control = Control { press: fn(text) => 1 }\n\
          let changed = control { press: fn(text) => perform Alarm.ring() }\n",
-        &["field `press` of `Control` declares effect row ![]"],
+        &["The field `press` of `Control` allows only the effects ![]"],
     );
     // An update is held to the same row a construction is: the row admits a
     // stored function that stays within it, and a field declaring no row is
@@ -436,7 +436,7 @@ fn updates_cannot_store_a_function_outside_the_fields_written_row() {
         "effect Alarm { ring: fn() -> int }\n\
          type Control = { press: fn(string) -> int ![] }\n\
          fn change(control: Control) = control { press: fn(text) => perform Alarm.ring() }\n",
-        &["field `press` of `Control` declares effect row ![]"],
+        &["The field `press` of `Control` allows only the effects ![]"],
     );
     // A record that merely shares the field name owns no row, so its update is
     // judged by the stored function itself rather than by `Control`'s row.
@@ -483,18 +483,18 @@ fn a_row_needs_a_function_field_and_declared_effects() {
         "effect Alarm { ring: fn() -> int }\n\
          type Count = { total: int ![Alarm] }\n\
          let count = Count { total: 1 }\n",
-        &["field `total` of `Count`: an effect row needs a function type"],
+        &["The field `total` of `Count` has an effect row but no function type"],
     );
     assert_rejected_with(
         "type Control = { press: fn(string) -> int ![Nope] }\n\
          let control = Control { press: fn(t) => 1 }\n",
-        &["names an undeclared effect or a generic one without its type arguments"],
+        &["lists an undeclared effect, or a generic effect without its type arguments"],
     );
     assert_rejected_with(
         "effect Stash<T> { take: fn() -> T }\n\
          type Control = { press: fn(string) -> int ![Stash] }\n\
          let control = Control { press: fn(t) => 1 }\n",
-        &["a generic one without its type arguments"],
+        &["or a generic effect without its type arguments"],
     );
 }
 

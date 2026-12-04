@@ -19,9 +19,15 @@ fn testing_builtins_typecheck_and_reject_bad_arity() {
           expectAll([true, 2 < 3, 4 == 4])\n\
           checkAll(\"batch\", [true, 5 != 6])\n\
         })\n");
-    bad_with("expect(1)\n", "argument(s), but the function takes");
+    bad_with(
+        "expect(1)\n",
+        "This call passes 1 argument, but the function takes 2. Pass exactly 2.",
+    );
     bad_with("expectTrue(1)\n", "do not match");
-    bad_with("checkFalse(true)\n", "argument(s), but the function takes");
+    bad_with(
+        "checkFalse(true)\n",
+        "This call passes 1 argument, but the function takes 2. Pass exactly 2.",
+    );
     bad_with("expectAll([true, 1])\n", "do not match");
     ok("checkAll(\"batch\", [true])\n");
     // A non-string test name must not typecheck.
@@ -54,7 +60,7 @@ fn receiver_directed_size_builtins_reject_unsupported_types() {
         "type R = { value: int }\nlet n = length(R { value: 1 })\n",
         "let n = isEmpty(fn(x) => x)\n",
     ] {
-        bad_with(source, "supports only string, List<T>, or Map<string, V>");
+        bad_with(source, "works only on `string`, `List` and `Map` values");
     }
 }
 
@@ -87,7 +93,10 @@ fn string_conversion_builtins_reject_runtime_handles() {
         "extern fn bad() -> Result<Map<string, int>, string>\nlet s = toString(bad())\n",
         "extern fn bad() -> Result<int, List<Ptr>>\nlet s = print(bad())\n",
     ] {
-        bad_with(source, "cannot convert value");
+        bad_with(
+            source,
+            "a field that can be, such as a number, string or bool.",
+        );
     }
 }
 

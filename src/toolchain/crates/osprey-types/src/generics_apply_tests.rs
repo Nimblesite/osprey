@@ -188,13 +188,13 @@ print("${apply(|n| => n, 5)}")"#, fn_arity_message("f", 0, 1));
 
     /// Value arity is still checked when type arguments are written: the two
     /// argument lists are independent contracts.
-    writing_type_arguments_does_not_excuse_a_missing_value_argument: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>()}}")"#), "This call passes 0 argument(s), but the function takes 1. Pass exactly 1.");
+    writing_type_arguments_does_not_excuse_a_missing_value_argument: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<int>()}}")"#), "This call passes 0 arguments, but the function takes 1. Pass exactly 1.");
 
     /// "Variance markers are not permitted, exactly as on the binder itself."
-    a_covariance_marker_at_a_call_site_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<out int>(5)}}")"#), "variance annotations are only valid on type and effect declarations; remove the marker from `int` at the call to `identity`");
+    a_covariance_marker_at_a_call_site_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<out int>(5)}}")"#), "Variance markers belong only on type and effect declarations, not on the call to `identity`. Remove the marker from `int`.");
 
     /// The contravariant half of the same rule.
-    a_contravariance_marker_at_a_call_site_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<in int>(5)}}")"#), "variance annotations are only valid on type and effect declarations; remove the marker from `int` at the call to `identity`");
+    a_contravariance_marker_at_a_call_site_is_rejected: parse_rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<in int>(5)}}")"#), "Variance markers belong only on type and effect declarations, not on the call to `identity`. Remove the marker from `int`.");
 
     /// A type argument names a TYPE. An undeclared name is not one.
     an_undeclared_type_argument_is_rejected: rejects_with(Default, format!(r#"{IDENTITY}print("${{identity<Nope>(5)}}")"#), "unknown type `Nope`");

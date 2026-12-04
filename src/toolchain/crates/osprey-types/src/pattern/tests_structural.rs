@@ -112,7 +112,7 @@ fn structural_fields_of_an_erased_scrutinee_are_erased_themselves() {
            { n } => n + 1\n\
            _ => 0\n\
          }\n",
-        "cannot apply `+` to an erased `any`",
+        "Osprey cannot apply `+` to an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.",
     );
 }
 
@@ -193,16 +193,16 @@ fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
     // annotation-pattern spelling compiled before this rule and read a
     // heap address exactly as finding B did ([TYPE-ANY]).
     for (arm, kind) in [
-        ("0 => 1", "a literal pattern"),
-        ("s: string => 2", "a type-annotated binding"),
-        ("[a, b] => 3", "a list pattern"),
+        ("0 => 1", "A literal pattern"),
+        ("s: string => 2", "A type-annotated binding"),
+        ("[a, b] => 3", "A list pattern"),
     ] {
         let errs = check(&format!(
             "fn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
         ));
         assert!(
-            errs.iter()
-                .any(|e| e.message.contains(kind) && e.message.contains("cannot read")),
+            errs.iter().any(|e| e.message.starts_with(kind)
+                && e.message.contains("cannot match an `any` value")),
             "expected `{kind}` rejection for `{arm}`: {errs:?}"
         );
     }
@@ -212,6 +212,6 @@ fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
            Red => 1\n\
            _ => 0\n\
          }\n",
-        "a variant pattern cannot read an erased `any`",
+        "A variant pattern cannot match an `any` value",
     );
 }
