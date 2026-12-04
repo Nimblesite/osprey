@@ -1021,6 +1021,8 @@ impl Lowerer<'_> {
             }
         } else if let Some(read) = self.plain_getter_read(name) {
             read
+        } else if let Some(read) = self.enum_getter_read(name) {
+            read
         } else if let Some(class) = self.class_scope.filter(|class| {
             class
                 .fields

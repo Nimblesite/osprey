@@ -1,6 +1,7 @@
 //! Class-like declarations: classes with their modifiers, mixins, extensions,
 //! enhanced enums, typedefs and `part` directives.
 use super::ast::{DartClass, DartDecl, DartType};
+use super::enum_fields::EnumConstant;
 use super::parser::Parser;
 use super::token::TokenKind;
 
@@ -245,21 +246,21 @@ impl Parser {
         enhanced |= !self.parse_type_clause(&TokenKind::With).is_empty();
         enhanced |= !self.parse_type_clause(&TokenKind::Implements).is_empty();
         self.expect(&TokenKind::LBrace, "`{`");
-        let mut variants = Vec::new();
+        let mut constants = Vec::new();
         while !matches!(
             self.peek(),
             TokenKind::Semi | TokenKind::RBrace | TokenKind::Eof
         ) {
-            let (variant, has_args) = self.parse_enum_variant();
-            enhanced |= has_args;
-            if !variant.is_empty() {
-                variants.push(variant);
+            let (constant, other) = self.parse_enum_variant();
+            enhanced |= other;
+            if !constant.name.is_empty() {
+                constants.push(constant);
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
-        let methods = self.parse_enum_members(&name, &mut enhanced);
+        let methods = self.parse_enum_members(&name, &constants, pos, &mut enhanced);
         if enhanced {
             return DartDecl::Unlowered {
                 construct: "enum fields, constructors, mixins, interfaces or static members",
@@ -268,7 +269,7 @@ impl Parser {
         }
         DartDecl::Enum {
             name,
-            variants,
+            variants: constants.into_iter().map(|constant| constant.name).collect(),
             methods,
             pos,
             start,
@@ -278,38 +279,48 @@ impl Parser {
     fn parse_enum_members(
         &mut self,
         name: &str,
+        constants: &[EnumConstant],
+        pos: osprey_ast::Position,
         unsupported: &mut bool,
     ) -> Vec<super::ast::DartFn> {
+        let has_args = constants.iter().any(|constant| !constant.args.is_empty());
         if !self.eat(&TokenKind::Semi) {
             self.expect(&TokenKind::RBrace, "`}`");
+            *unsupported |= has_args;
             return Vec::new();
         }
-        let members = self.parse_members(name);
-        *unsupported |= !members.fields.is_empty()
-            || !members.constructors.is_empty()
+        let mut members = self.parse_members(name);
+        let getters = if members.constructors.is_empty() && members.fields.is_empty() {
+            (!has_args).then(Vec::new)
+        } else {
+            super::enum_fields::field_getters(name, constants, &members, pos)
+        };
+        *unsupported |= getters.is_none()
             || members
                 .methods
                 .iter()
                 .any(|method| method.is_static || method.is_setter);
+        members.methods.extend(getters.unwrap_or_default());
         members.methods
     }
 
-    /// One enum constant: its name, and whether it takes type or constructor
-    /// arguments.
-    fn parse_enum_variant(&mut self) -> (String, bool) {
+    /// One enum constant with its constructor arguments, and whether it
+    /// takes type arguments or names a constructor.
+    fn parse_enum_variant(&mut self) -> (EnumConstant, bool) {
         self.skip_annotations();
         let has_type_args = !self.parse_type_params().is_empty();
         let mut name = self.expect_ident("enum value");
         let named = self
             .eat(&TokenKind::Dot)
             .then(|| self.expect_ident("constructor name"));
-        let args = self.peek() == &TokenKind::LParen;
-        if args {
-            let _ = self.parse_call_args();
-        }
+        let args = if self.peek() == &TokenKind::LParen {
+            self.parse_call_args()
+        } else {
+            Vec::new()
+        };
         if let Some(ref named) = named {
             name = format!("{name}.{named}");
         }
-        (name, has_type_args || named.is_some() || args)
+        (EnumConstant { name, args }, has_type_args || named.is_some())
     }
 }

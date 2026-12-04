@@ -112,7 +112,11 @@ An unqualified name in a class can refer to a static field of its declaring clas
 
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 
-An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.
+An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields and constructors lower only in the form [FLAVOR-DART-ENUM-FIELDS] describes; static members, setters, mixins, and interface clauses still produce diagnostics.
+
+### Enum fields — [FLAVOR-DART-ENUM-FIELDS]
+
+An enum may declare final instance fields without initializers and one unnamed, generative constructor without a body or initializer list whose positional parameters are exactly those fields as `this.field`. Every case then passes the field values positionally, as in `leaf('└─', 1)`. The parser desugars each field into a getter, `T get field => switch (this) { E.a => …, E.b => … }`, so the enum keeps its payload-free Osprey sum type and a field read matches on the case. Inside the enum's own members a bare field name reads that getter. Named or optional constructor parameters, factory or named constructors, and field initializers remain open.
 
 ### Direct named constructors — [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS]
 

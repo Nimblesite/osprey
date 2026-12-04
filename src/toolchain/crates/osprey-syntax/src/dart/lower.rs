@@ -51,7 +51,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
-    pub(super) enum_scope: Option<(&'a str, &'a [String])>,
+    pub(super) enum_scope: Option<(&'a str, &'a [String], &'a [DartFn])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) local_top_getters: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,

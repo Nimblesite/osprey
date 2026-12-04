@@ -340,7 +340,7 @@ void main() {
     );
 }
 
-/// [FLAVOR-DART-ENUM-SHORTHAND]
+/// [FLAVOR-DART-ENUM-SHORTHAND] [FLAVOR-DART-ENUM-FIELDS]
 #[test]
 fn dart_dot_enum_patterns_follow_the_typed_scrutinee() {
     assert_flavored_output(
@@ -349,6 +349,18 @@ fn dart_dot_enum_patterns_follow_the_typed_scrutinee() {
         r"
 enum Direction { forward, reverse, stopped }
 enum Other { forward, reverse }
+enum Decoration {
+  branch('├─', 2),
+  leaf('└─', 1),
+  none('  ', 0);
+
+  const Decoration(this.glyph, this.weight);
+
+  final String glyph;
+  final int weight;
+
+  String twice() => glyph + glyph;
+}
 
 class Motor {
   final Direction _direction;
@@ -375,9 +387,11 @@ void main() {
     .forward => 'selected-forward',
     _ => 'selected-other',
   });
+  final Decoration leaf = Decoration.leaf;
+  print('[${Decoration.branch.glyph}] [${leaf.glyph}] ${leaf.twice()} ${Decoration.none.weight + leaf.weight}');
 }
 ",
-        "moving\nstill\nother-forward\nselected-forward\n",
+        "moving\nstill\nother-forward\nselected-forward\n[├─] [└─] └─└─ 1\n",
     );
 }
 

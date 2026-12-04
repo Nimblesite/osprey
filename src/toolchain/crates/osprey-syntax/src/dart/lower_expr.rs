@@ -627,7 +627,7 @@ impl Lowerer<'_> {
         )
     }
 
-    fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+    pub(super) fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
         if let Some(expr) = self.lower_stdlib_field(target, field) {
             return expr;
         }

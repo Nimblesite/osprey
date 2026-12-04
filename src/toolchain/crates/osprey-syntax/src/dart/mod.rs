@@ -14,6 +14,7 @@ mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
+mod enum_fields;
 mod extensions;
 mod field_rows;
 mod index_writes;
