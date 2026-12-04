@@ -799,9 +799,9 @@
         },
         "osprey.packages.registry": {
           "type": "string",
-          "default": "http://127.0.0.1:8787",
+          "default": "https://packages-api.ospreylang.dev",
           "scope": "resource",
-          "description": "Package registry API origin. HTTPS is required except for loopback development."
+          "description": "Package registry API origin. Defaults to the official Osprey registry. Set it per user, workspace or folder to use another; HTTP is allowed only on loopback, such as the local registry at http://127.0.0.1:8787."
         },
         "osprey.packages.localRegistry.serverPath": {
           "type": "string",

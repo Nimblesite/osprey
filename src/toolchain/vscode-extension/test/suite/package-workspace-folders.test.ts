@@ -8,6 +8,7 @@ import * as path from "path";
 import * as sinon from "sinon";
 import { commands, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
+import { registryFor } from "../../client/src/local-registry";
 import { activateWithServer } from "./profiler-kit";
 import { withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
@@ -129,9 +130,16 @@ suite("package registry setting", () => {
         assertOpened(await openWithRegistry(origin, folder), origin);
       }
     });
-    const cleared = await openWithRegistry("", folder);
-    assert.deepStrictEqual([cleared.panel, cleared.errors], [undefined, []], "a cleared setting is the default registry, not an error");
-    assert.match(cleared.prompts.join("\n"), /registry at http:\/\/127\.0\.0\.1:8787 is not running/, "the default registry is offered to start");
+    assertOpened(await openWithRegistry("", folder), "a cleared setting (the official registry)");
+  });
+
+  test("the default registry is the official hosted one, never a local server", async () => {
+    const official = "https://packages-api.ospreylang.dev";
+    const setting = workspace.getConfiguration("osprey").inspect<string>("packages.registry");
+    assert.strictEqual(setting?.defaultValue, official, "an untouched setting points at the official registry");
+    await withRegistrySetting("", async () => {
+      assert.strictEqual(registryFor(workspace.workspaceFolders?.[0]?.uri), official, "a cleared setting points at the official registry");
+    });
   });
 
   test("a single-project window opens its only project without asking", async () => {
