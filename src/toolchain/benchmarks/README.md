@@ -59,7 +59,7 @@ All WebAssembly columns run under Wasmtime with an explicit 4 MiB call-stack bud
 > last use, with no reference counts and no collector; a case it cannot prove is refused, so the column stays empty there. `BENCH_FILTER` selects cases, not backends.
 >
 > <!-- binarytrees-results:start -->
-> Current measured peaks: `--memory=arc` **3.08 MB** and `--memory=gc` **15.5 MB**.
+> Current measured peaks: `--memory=arc` **3.16 MB** and `--memory=gc` **18.7 MB**.
 > <!-- binarytrees-results:end -->
 
 Results are written to `src/toolchain/benchmarks/results/`. The measured outputs below are
