@@ -93,7 +93,7 @@ fn recursive_dynamic_calls_refuse_unproven_callback_provenance() {
     for memory in ["gc", "arc"] {
         assert_refusal(
             effect_execution::execute("recursive_dynamic_callback", "osp", source, memory),
-            "program entry invokes a dynamic callable whose effect provenance cannot be proven; preserve the callable through a statically tracked value path",
+            "At program entry, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow.",
         );
     }
 }

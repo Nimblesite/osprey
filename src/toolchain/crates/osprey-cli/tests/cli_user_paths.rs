@@ -574,11 +574,11 @@ fn a_build_runs_the_redundant_annotation_analyser_only_when_asked() {
         "fn greet(unused) -> string = \"hi\"\nprint(greet(1))\n",
     );
     let unused = "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.";
-    let redundant = "redundant return type annotation on `greet`";
+    let redundant = "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.";
     let no_flags: &[&str] = &[];
     let plain_advice: &[&str] = &[unused, "1 warning (unused-parameter)"];
     for (flags, exit, present, absent) in [
-        (no_flags, 0, plain_advice, Some("redundant")),
+        (no_flags, 0, plain_advice, Some("is not needed")),
         (
             &["--analyse"],
             0,
