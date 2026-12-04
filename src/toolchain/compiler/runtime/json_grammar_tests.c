@@ -69,8 +69,8 @@ void t_string_grammar_rejects_everything_outside_it(void) {
       "{\"k\":\"\\ud800\\ud7ff\"}",       // ... and just below it
       "{\"k\":\"\\udbff\\ue000\"}",       // high half, then just past the low
       "{\"k\":\"\\ud800\\udbff\\udc00\"}", // a valid pair does not rescue it
-      // Twenty further closed-grammar negatives [BUILTIN-JSON-STRING].
-      "\"\\b0\"", "\"\\u000g\"", "\"\\u00000\"", "\"\\u 000\"",
+      // Further closed-grammar negatives [BUILTIN-JSON-STRING].
+      "\"\\u000g\"", "\"\\u00000\"", "\"\\u 000\"",
       "\"\\ud7ff\\udc00\"", "\"\\ue000\\udc00\"", "\"\\ud800\\u0000\"", "\"\\ud800\\\\udc00\"",
       "\"\x01\"", "\"\x1f\"", "\"\xc0\x80\"", "\"\xe0\x9f\xbf\"",
       "\"\xf0\x8f\xbf\xbf\"", "\"\xed\xaf\xbf\"", "\"\xf4\x90\x80\x80\"", "\"\xf7\xbf\xbf\xbf\"",
@@ -118,6 +118,7 @@ void t_string_grammar_rejects_everything_outside_it(void) {
   // byte, in a KEY as well as a value.
   expect_string("{\"a\\\"b\\\\c\\/d\\bE\\fF\\nG\\rH\\tI\":1}",
                 "a\"b\\c/d\bE\fF\nG\rH\tI", "1");
+  expect_string("\"\\b0\"", "", "\b0");
 
   // The LITERAL path holds the same line as the escape path. JSON text is
   // UTF-8, so a raw byte sequence that is not valid UTF-8 is not a character
