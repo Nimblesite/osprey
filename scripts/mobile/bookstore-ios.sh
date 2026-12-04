@@ -30,15 +30,8 @@ json.dump(config, open('.dart_tool/package_config.json', 'w'), indent=1)
 flutter = [f"{pk}/flutter/src/{f}.dart" for f in
            ['foundation', 'painting', 'widgets', 'rendering', 'material', 'services', 'gestures']]
 sources = flutter + sorted(glob.glob('lib/**/*.dart', recursive=True)) + ['host.dart']
-# Scope: go_router reaches collection only through its equality classes and
-# four Iterable extension members, so the barrel's other libraries stay on
-# disk, verbatim, but out of the build.
-collection_used = {'collection.dart', 'src/equality.dart', 'src/comparators.dart', 'src/utils.dart',
-                   'src/iterable_extensions.dart', 'src/algorithms.dart', 'src/functions.dart'}
 for p in pkgs:
     found = sorted(glob.glob(f'{pk}/{p}/lib/**/*.dart', recursive=True))
-    if p == 'collection':
-        found = [f for f in found if f.split('/lib/', 1)[1] in collection_used]
     sources += found
 host = '../../scripts/mobile/flutter_host/main.ospml'
 roots = [host, '.', 'lib', f'{pk}/flutter/src', '../../../osprey-native/src/osprey/packages/native/src',
