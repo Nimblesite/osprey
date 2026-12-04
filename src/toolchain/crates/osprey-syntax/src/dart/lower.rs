@@ -301,7 +301,9 @@ impl<'a> Lowerer<'a> {
             if let DartDecl::Class(class) = decl {
                 if (class.is_sealed || class.is_abstract)
                     && class.name != "StatelessWidget"
-                    && !self.project.is_some_and(|index| index.vtable_bases.contains_key(&class.name))
+                    && !self
+                        .project
+                        .is_some_and(|index| index.vtable_bases.contains_key(&class.name))
                 {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
@@ -494,7 +496,12 @@ impl<'a> Lowerer<'a> {
     }
 
     /// A record typedef's one variant ([FLAVOR-DART-RECORDS]).
-    fn record_variant(&self, name: &str, fields: &[(String, DartType)], pos: Position) -> TypeVariant {
+    fn record_variant(
+        &self,
+        name: &str,
+        fields: &[(String, DartType)],
+        pos: Position,
+    ) -> TypeVariant {
         let fields: Vec<super::ast::DartField> = fields
             .iter()
             .map(|(field, ty)| super::ast::DartField {

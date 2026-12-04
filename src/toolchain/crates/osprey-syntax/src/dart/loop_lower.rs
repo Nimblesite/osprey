@@ -87,7 +87,12 @@ impl Lowerer<'_> {
         };
         let mut body = vec![local(&each.variable.name, element_ty, element, site(2))];
         if let Some(index) = &each.index {
-            body.push(local(&index.name, index.ty.clone(), ident(EACH_INDEX), site(7)));
+            body.push(local(
+                &index.name,
+                index.ty.clone(),
+                ident(EACH_INDEX),
+                site(7),
+            ));
         }
         body.extend(each.body.iter().cloned());
         let walk = DartLoop {
@@ -355,4 +360,3 @@ fn fill_recursion(expr: &mut Expr, name: &str, params: &[String]) {
     }
     osprey_ast::mutate::children_mut(expr, &mut |child| fill_recursion(child, name, params));
 }
-

@@ -125,7 +125,10 @@ impl ProjectIndex {
             &index.vtable_bases,
         );
         index.cells = super::cells::collect_cells(&index);
-        let stores = index.cells.keys().map(|name| super::cells::cells_class_name(name));
+        let stores = index
+            .cells
+            .keys()
+            .map(|name| super::cells::cells_class_name(name));
         index.mutable_classes.extend(stores);
         index.mark_generic_members();
         index.collect_member_slots();
@@ -148,7 +151,10 @@ impl ProjectIndex {
                 {
                     if type_params.is_empty() {
                         let names = fields.iter().map(|(field, _)| field.clone()).collect();
-                        self.record_typedefs.entry(names).or_default().push(name.clone());
+                        self.record_typedefs
+                            .entry(names)
+                            .or_default()
+                            .push(name.clone());
                     }
                 }
             }

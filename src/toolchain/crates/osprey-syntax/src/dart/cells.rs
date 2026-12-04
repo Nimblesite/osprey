@@ -51,8 +51,7 @@ fn base_field_names(index: &ProjectIndex, class: &str) -> BTreeSet<String> {
     index
         .vtable_root_of(class)
         .and_then(|root| index.vtable_bases.get(&root))
-        .map(|base| base.fields.iter().map(|f| f.name.clone()).collect())
-        .unwrap_or_default()
+        .map_or_else(BTreeSet::new, |base| base.fields.iter().map(|f| f.name.clone()).collect())
 }
 
 /// A class's cell store: its name, the fields it holds, and the record

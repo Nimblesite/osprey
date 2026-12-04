@@ -102,9 +102,9 @@ impl Resolver<'_> {
                 let token: String = chars.get(start..idx).unwrap_or_default().iter().collect();
                 if chars.get(idx) == Some(&'<') {
                     if let Some((args, next_idx)) = split_angle_args(&chars, idx) {
-                        output.push_str(&self.rewrite_generic_type_token(
-                            &token, &args, context, locals,
-                        ));
+                        output.push_str(
+                            &self.rewrite_generic_type_token(&token, &args, context, locals),
+                        );
                         idx = next_idx;
                         continue;
                     }
@@ -465,7 +465,10 @@ fn parse_function_type_text(text: &str) -> Option<TypeExpr> {
     }
     let mut ty = TypeExpr::named("fn");
     ty.is_function = true;
-    ty.parameter_types = params.iter().map(|param| parse_type_expr_text(param)).collect();
+    ty.parameter_types = params
+        .iter()
+        .map(|param| parse_type_expr_text(param))
+        .collect();
     ty.return_type = Some(Box::new(parse_type_expr_text(result)));
     Some(ty)
 }

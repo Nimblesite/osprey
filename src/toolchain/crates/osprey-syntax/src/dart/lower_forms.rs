@@ -462,16 +462,20 @@ impl Lowerer<'_> {
 
     /// Whether `ty` is a map or list a local or field index write updates,
     /// and its element type.
-    pub(super) fn index_kind(&self, ty: &DartType) -> Option<(LocalIndexKind, Option<osprey_ast::TypeExpr>)> {
+    pub(super) fn index_kind(
+        &self,
+        ty: &DartType,
+    ) -> Option<(LocalIndexKind, Option<osprey_ast::TypeExpr>)> {
         let DartType::Named { name, args, .. } = ty else {
             return None;
         };
         match name.as_str() {
             "Map" => Some((LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))),
             "List" | "Float64List" | "Float32List" | "Int32List" | "Uint32List" | "Uint8List"
-            | "Uint16List" | "Int64List" => {
-                Some((LocalIndexKind::List, args.first().map(|t| self.lower_type(t))))
-            }
+            | "Uint16List" | "Int64List" => Some((
+                LocalIndexKind::List,
+                args.first().map(|t| self.lower_type(t)),
+            )),
             _ => None,
         }
     }

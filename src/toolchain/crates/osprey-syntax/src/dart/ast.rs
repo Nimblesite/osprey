@@ -276,7 +276,7 @@ pub(super) struct DartForIn {
     pub(super) iterable: DartExpr,
     /// `for (final (i, x) in xs.indexed)`: the index binder; `iterable` is
     /// then `xs` and `variable` is `x` ([FLAVOR-DART-FOR-INDEXED]).
-    pub(super) index: Option<DartParam>,
+    pub(super) index: Option<Box<DartParam>>,
     pub(super) body: Vec<DartStmt>,
     pub(super) pos: Position,
 }
@@ -290,7 +290,10 @@ impl DartStmt {
                 then_branch,
                 else_branch,
                 ..
-            } => then_branch.iter().chain(else_branch.iter().flatten()).collect(),
+            } => then_branch
+                .iter()
+                .chain(else_branch.iter().flatten())
+                .collect(),
             DartStmt::Block(stmts, _) => stmts.iter().collect(),
             DartStmt::ForIn(each) => each.body.iter().collect(),
             DartStmt::Loop(lp) => lp.init.iter().chain(&lp.body).collect(),

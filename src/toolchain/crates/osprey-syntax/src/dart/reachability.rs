@@ -35,7 +35,10 @@ pub(super) fn prune(files: &mut [SyntaxFile], libraries: &[Option<DartLibrary<'_
 }
 
 /// Every package another package imports through a `package:` URI.
-fn imported_packages(files: &[SyntaxFile], libraries: &[Option<DartLibrary<'_>>]) -> BTreeSet<String> {
+fn imported_packages(
+    files: &[SyntaxFile],
+    libraries: &[Option<DartLibrary<'_>>],
+) -> BTreeSet<String> {
     let mut imported = BTreeSet::new();
     for (file, library) in files.iter().zip(libraries) {
         let Some((file, _)) = file else { continue };
@@ -44,7 +47,10 @@ fn imported_packages(files: &[SyntaxFile], libraries: &[Option<DartLibrary<'_>>]
             let (DartDecl::Import { uri, .. } | DartDecl::Export { uri, .. }) = decl else {
                 continue;
             };
-            let Some(package) = uri.strip_prefix("package:").and_then(|rest| rest.split('/').next()) else {
+            let Some(package) = uri
+                .strip_prefix("package:")
+                .and_then(|rest| rest.split('/').next())
+            else {
                 continue;
             };
             if own != Some(package) {
@@ -58,8 +64,10 @@ fn imported_packages(files: &[SyntaxFile], libraries: &[Option<DartLibrary<'_>>]
 /// The names of every prunable declaration that is reached.
 fn live_names(files: &[SyntaxFile], rooted: &[bool]) -> BTreeSet<String> {
     // Functions lowering calls without the source naming them.
-    let mut referenced: BTreeSet<String> =
-        SYNTHESIZED_CALLS.iter().map(|name| (*name).to_owned()).collect();
+    let mut referenced: BTreeSet<String> = SYNTHESIZED_CALLS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
     let mut pending: Vec<(Vec<String>, &DartDecl)> = Vec::new();
     for (file, rooted) in files.iter().zip(rooted) {
         let Some((file, _)) = file else { continue };

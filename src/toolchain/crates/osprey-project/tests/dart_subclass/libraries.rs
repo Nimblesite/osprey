@@ -21,20 +21,35 @@ allow_wildcard_imports = true
 
 #[test]
 fn dart_export_filters_compose_through_library_cycles() -> Result<(), String> {
-    load_and_check("dart_export_filters", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_export_filters",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "combinators"
 source_roots = ["lib"]
 entry = "lib/main.dart"
 dart_sources = ["lib/api.dart", "lib/nested.dart", "lib/leaf.dart"]
 [modules]
 allow_wildcard_imports = true
-"#),
-        ("lib/main.dart", "import 'api.dart';\nvoid main() { print(value()); }"),
-        ("lib/api.dart", "export 'nested.dart' show value, other hide other;"),
-        ("lib/nested.dart", "export 'leaf.dart';\nexport 'api.dart';"),
-        ("lib/leaf.dart", "String value() => 'visible';\nString other() => 'hidden';"),
-    ])
+"#,
+            ),
+            (
+                "lib/main.dart",
+                "import 'api.dart';\nvoid main() { print(value()); }",
+            ),
+            (
+                "lib/api.dart",
+                "export 'nested.dart' show value, other hide other;",
+            ),
+            ("lib/nested.dart", "export 'leaf.dart';\nexport 'api.dart';"),
+            (
+                "lib/leaf.dart",
+                "String value() => 'visible';\nString other() => 'hidden';",
+            ),
+        ],
+    )
 }
 
 #[test]
@@ -119,12 +134,13 @@ fn reached_dependency_code_still_fails<const N: usize>(
     let failure = load_and_check("dart_package_config_reached", &files)
         .err()
         .ok_or("expected the reached dependency function to fail")?;
-    if !failure.contains("leaf.dart\"), line: Some(2)") || !failure.contains("FLAVOR-DART-RUNTIME-TYPE") {
+    if !failure.contains("leaf.dart\"), line: Some(2)")
+        || !failure.contains("FLAVOR-DART-RUNTIME-TYPE")
+    {
         return Err(failure);
     }
     Ok(())
 }
-
 
 #[test]
 fn dart_redirecting_factory_forwards_to_a_cross_library_subclass() -> Result<(), String> {
@@ -323,9 +339,9 @@ void main() {
 #[test]
 fn dart_generic_concrete_subclass_retains_constructor_and_receiver_types() -> Result<(), String> {
     let files = [
-            (
-                "osprey.toml",
-                r#"[project]
+        (
+            "osprey.toml",
+            r#"[project]
 name = "generic_subclass"
 source_roots = ["lib"]
 entry = "lib/main.dart"
@@ -333,10 +349,10 @@ dart_sources = ["lib/reader.dart", "lib/wrapped.dart"]
 [modules]
 allow_wildcard_imports = true
 "#,
-            ),
-            (
-                "lib/reader.dart",
-                r"
+        ),
+        (
+            "lib/reader.dart",
+            r"
 import 'wrapped.dart';
 
 abstract class Reader<T> {
@@ -350,10 +366,10 @@ abstract class Reader<T> {
   bool acceptsNumber() => this is Reader<num>;
 }
 ",
-            ),
-            (
-                "lib/wrapped.dart",
-                r"
+        ),
+        (
+            "lib/wrapped.dart",
+            r"
 import 'reader.dart';
 
 class Wrapped<U> extends Reader<U> {
@@ -382,10 +398,10 @@ class Reified<U> extends Reader<U> {
   String describe() => label;
 }
 ",
-            ),
-            (
-                "lib/main.dart",
-                r"
+        ),
+        (
+            "lib/main.dart",
+            r"
 import 'reader.dart';
 import 'wrapped.dart';
 
@@ -424,15 +440,17 @@ void main() {
   print('${decimal is Decimal} ${word is Decimal} ${word is! TextReader} ${number is Wrapped<int>}');
 }
 ",
-            ),
-        ];
+        ),
+    ];
     load_and_check("dart_generic_subclass", &files)?;
     generic_runtime_type_is_refused(files)
 }
 
 /// A family with a generic concrete class keeps its tag for `is`, but
 /// `runtimeType` would drop the type arguments ([FLAVOR-DART-RUNTIME-TYPE]).
-fn generic_runtime_type_is_refused<const N: usize>(mut files: [(&str, &str); N]) -> Result<(), String> {
+fn generic_runtime_type_is_refused<const N: usize>(
+    mut files: [(&str, &str); N],
+) -> Result<(), String> {
     let Some(main) = files.iter_mut().find(|(path, _)| *path == "lib/main.dart") else {
         return Err("missing test main".to_owned());
     };
@@ -443,7 +461,9 @@ fn generic_runtime_type_is_refused<const N: usize>(mut files: [(&str, &str); N])
     let failure = load_and_check("dart_generic_runtime_type", &files)
         .err()
         .ok_or("expected `runtimeType` of a generic family to be refused")?;
-    if !failure.contains("line: Some(5)") || !failure.contains("`runtimeType` of a value whose class may be generic") {
+    if !failure.contains("line: Some(5)")
+        || !failure.contains("`runtimeType` of a value whose class may be generic")
+    {
         return Err(failure);
     }
     Ok(())

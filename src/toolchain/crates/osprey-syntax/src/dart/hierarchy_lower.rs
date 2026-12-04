@@ -102,7 +102,12 @@ impl Lowerer<'_> {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
         if let Some(index) = self.project {
-            fields.extend(index.family_slots(&class.name).iter().map(|slot| slot.type_field(index)));
+            fields.extend(
+                index
+                    .family_slots(&class.name)
+                    .iter()
+                    .map(|slot| slot.type_field(index)),
+            );
         }
         for method in &vbase.methods {
             fields.push(TypeField {
@@ -166,8 +171,10 @@ impl Lowerer<'_> {
         if let Some(cells) = &cells {
             out.extend(self.lower_mutable_class(&cells.class));
         }
-        let previous_owner =
-            std::mem::replace(&mut self.current_mutable, cells.as_ref().map(super::cells::Cells::owner));
+        let previous_owner = std::mem::replace(
+            &mut self.current_mutable,
+            cells.as_ref().map(super::cells::Cells::owner),
+        );
         let previous = self.vtable_receiver_type.replace(class_type);
         let scope = self.type_scope.len();
         self.type_scope.extend(
@@ -188,10 +195,13 @@ impl Lowerer<'_> {
                 .cloned()
                 .map(|method| super::generic_hierarchy::specialize_method(method, base, &instance))
                 .collect();
+            let family = FamilyRecord {
+                root: root_type,
+                slots: index.slot_assignments(&class.name, root),
+            };
             out.push(vtable_ctor_fn(
                 class,
-                index.slot_assignments(&class.name, root),
-                root_type,
+                family,
                 &receiver,
                 &fields,
                 cells.as_ref(),
@@ -382,10 +392,16 @@ pub(super) fn method_fn_type_string(method: &DartFn) -> String {
     format!("fn({}) -> {ret}", params.join(", "))
 }
 
+/// The family record a vtable constructor builds, and the member slot values
+/// it fills ([FLAVOR-DART-MEMBER-SLOTS]).
+struct FamilyRecord {
+    root: TypeExpr,
+    slots: Vec<FieldAssignment>,
+}
+
 fn vtable_ctor_fn(
     class: &DartClass,
-    slots: Vec<FieldAssignment>,
-    root: TypeExpr,
+    FamilyRecord { root, slots }: FamilyRecord,
     receiver: &TypeExpr,
     fields: &[DartField],
     cells: Option<&super::cells::Cells>,

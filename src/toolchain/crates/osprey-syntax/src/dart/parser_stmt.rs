@@ -62,7 +62,7 @@ impl Parser {
                 DartStmt::ForIn(DartForIn {
                     variable,
                     iterable,
-                    index: Some(index),
+                    index: Some(Box::new(index)),
                     body,
                     pos,
                 })
@@ -412,7 +412,12 @@ impl Parser {
 /// A chain `a = b = v;` whose inner target reads back without side effects
 /// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
 /// assignments reach the code after it, as Dart's do.
-pub(super) fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: Position) -> DartStmt {
+pub(super) fn assignment_stmt(
+    target: DartExpr,
+    op: Option<String>,
+    value: DartExpr,
+    pos: Position,
+) -> DartStmt {
     if let DartExpr::Assign {
         target: inner,
         op: None,
@@ -465,7 +470,9 @@ fn record_binders(pattern: &super::ast::DartPattern) -> Option<[DartParam; 2]> {
         DartPattern::Binding(name) | DartPattern::Literal(DartExpr::Ident(name)) => {
             Some(plain_param(name.clone(), None))
         }
-        DartPattern::TypedBinding { name, ty, .. } => Some(plain_param(name.clone(), Some(ty.clone()))),
+        DartPattern::TypedBinding { name, ty, .. } => {
+            Some(plain_param(name.clone(), Some(ty.clone())))
+        }
         _ => None,
     };
     match slots.as_slice() {

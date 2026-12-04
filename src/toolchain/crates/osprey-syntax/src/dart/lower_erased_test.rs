@@ -81,7 +81,13 @@ impl Lowerer<'_> {
         lower_branch: impl FnMut(&mut Self, &[DartStmt]) -> Expr,
     ) -> Option<Expr> {
         let branches = [then_branch, else_branch];
-        self.lower_promoting(cond, branches, pos, super::imperative::assigns, lower_branch)
+        self.lower_promoting(
+            cond,
+            branches,
+            pos,
+            super::imperative::assigns,
+            lower_branch,
+        )
     }
 
     /// `x is T ? a : b` / `x is! T ? a : b` over a local `x`, promoting `x`
@@ -134,7 +140,11 @@ impl Lowerer<'_> {
         let otherwise = lower_branch(self, unguarded);
         if matches!(promotion, Promotion::Family) {
             let test = self.lower_expr(cond);
-            let (then, other) = if *negated { (otherwise, promoted) } else { (promoted, otherwise) };
+            let (then, other) = if *negated {
+                (otherwise, promoted)
+            } else {
+                (promoted, otherwise)
+            };
             return Some(crate::desugar::bool_match(test, then, other));
         }
         let shadow = Stmt::Let {
@@ -165,7 +175,8 @@ impl Lowerer<'_> {
         if let Some(recovery) = self.tagged_recovery(expr, ty) {
             return Some(Promotion::Tagged(recovery));
         }
-        self.narrows_within_family(expr, ty).then_some(Promotion::Family)
+        self.narrows_within_family(expr, ty)
+            .then_some(Promotion::Family)
     }
 
     /// Run `lower` with the local `name` typed as `ty`.

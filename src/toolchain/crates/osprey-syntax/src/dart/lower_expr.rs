@@ -502,7 +502,11 @@ impl Lowerer<'_> {
         let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
         self.lifts_nullable |= lift_then || lift_else;
         let lifted = |this: &mut Self, expr: &DartExpr| {
-            let lift = if std::ptr::eq(expr, then_expr) { lift_then } else { lift_else };
+            let lift = if std::ptr::eq(expr, then_expr) {
+                lift_then
+            } else {
+                lift_else
+            };
             let lowered = this.lower_expr(expr);
             if lift {
                 nullable::lift(lowered)
@@ -851,7 +855,9 @@ impl Lowerer<'_> {
                             if let Some(slot) = pos_args.get_mut(pos_i) {
                                 let raw = std::mem::replace(slot, unit_expr());
                                 *slot = Expr::Call {
-                                    function: Box::new(Expr::Identifier(MATCHER_WRAPPER.to_owned())),
+                                    function: Box::new(Expr::Identifier(
+                                        MATCHER_WRAPPER.to_owned(),
+                                    )),
                                     arguments: vec![raw],
                                     named_arguments: Vec::new(),
                                 };

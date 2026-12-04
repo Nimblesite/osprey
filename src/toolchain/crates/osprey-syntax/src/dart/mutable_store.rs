@@ -132,7 +132,13 @@ pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
     let mut marked = BTreeSet::new();
     let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
     for body in class.methods.iter().filter_map(|m| m.body.as_ref()) {
-        scan_fn_body(body, Some((&class.name, &only)), &mut marked, &mut lists, &mut assigns);
+        scan_fn_body(
+            body,
+            Some((&class.name, &only)),
+            &mut marked,
+            &mut lists,
+            &mut assigns,
+        );
     }
     !marked.is_empty()
 }
@@ -436,7 +442,8 @@ impl Lowerer<'_> {
     /// mutable store; `explicit` for `this.field`, which no local shadows.
     pub(super) fn own_mutable_field(&self, field: &str, explicit: bool) -> Option<(Expr, String)> {
         let owner = self.current_mutable.as_ref()?;
-        if !self.current_fields.contains(field) || (!explicit && self.bindings.contains_key(field)) {
+        if !self.current_fields.contains(field) || (!explicit && self.bindings.contains_key(field))
+        {
             return None;
         }
         let this = Expr::Identifier("this".to_owned());
@@ -1097,7 +1104,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
     ) -> Option<Expr> {
         let prefix = match method {
-            "add" if args.len() == 1 && args[0].name.is_none() => "dartAdd_",
+            "add" if matches!(args, [only] if only.name.is_none()) => "dartAdd_",
             "clear" if args.is_empty() => "dartClear_",
             _ => return None,
         };

@@ -183,7 +183,11 @@ impl Parser {
         None
     }
 
-    fn parse_record_field_group(&mut self, close: &TokenKind, fields: &mut Vec<(String, DartType)>) {
+    fn parse_record_field_group(
+        &mut self,
+        close: &TokenKind,
+        fields: &mut Vec<(String, DartType)>,
+    ) {
         while self.peek() != close && self.peek() != &TokenKind::Eof {
             if self.eat(&TokenKind::LBrace) {
                 self.parse_record_field_group(&TokenKind::RBrace, fields);
@@ -269,7 +273,10 @@ impl Parser {
         }
         DartDecl::Enum {
             name,
-            variants: constants.into_iter().map(|constant| constant.name).collect(),
+            variants: constants
+                .into_iter()
+                .map(|constant| constant.name)
+                .collect(),
             methods,
             pos,
             start,
@@ -321,6 +328,9 @@ impl Parser {
         if let Some(ref named) = named {
             name = format!("{name}.{named}");
         }
-        (EnumConstant { name, args }, has_type_args || named.is_some())
+        (
+            EnumConstant { name, args },
+            has_type_args || named.is_some(),
+        )
     }
 }

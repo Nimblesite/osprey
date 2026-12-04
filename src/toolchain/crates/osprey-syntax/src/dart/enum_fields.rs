@@ -35,23 +35,36 @@ pub(super) fn field_getters(
         && ctor.body.is_none();
     let fields_by_param = ctor.params.iter().map(|param| {
         let formal = param.formal == ParamFormal::This && !param.is_named && !param.is_optional;
-        let field = members.fields.iter().position(|field| field.name == param.name);
+        let field = members
+            .fields
+            .iter()
+            .position(|field| field.name == param.name);
         field.filter(|_| formal)
     });
     let order: Vec<usize> = fields_by_param.collect::<Option<_>>()?;
     let complete = plain
         && order.len() == members.fields.len()
-        && members.fields.iter().all(|f| !f.is_static && f.init.is_none())
-        && constants.iter().all(|c| {
-            c.args.len() == order.len() && c.args.iter().all(|arg| arg.name.is_none())
-        });
+        && members
+            .fields
+            .iter()
+            .all(|f| !f.is_static && f.init.is_none())
+        && constants
+            .iter()
+            .all(|c| c.args.len() == order.len() && c.args.iter().all(|arg| arg.name.is_none()));
     complete.then(|| {
         order
             .iter()
             .enumerate()
             .filter_map(|(slot, &field)| {
                 let field = members.fields.get(field)?;
-                Some(getter(enum_name, constants, slot, &field.name, field.ty.clone(), pos))
+                Some(getter(
+                    enum_name,
+                    constants,
+                    slot,
+                    &field.name,
+                    field.ty.clone(),
+                    pos,
+                ))
             })
             .collect()
     })

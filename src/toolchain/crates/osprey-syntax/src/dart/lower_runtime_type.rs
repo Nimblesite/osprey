@@ -253,7 +253,6 @@ fn named(ty: &DartType, expected: &str) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == expected && args.is_empty())
 }
 
-
 pub(super) fn runtime_type_field() -> TypeField {
     TypeField {
         name: TYPE_NAME.to_owned(),

@@ -64,8 +64,14 @@ impl MemberSlot {
                 for param in &mut method.params {
                     param.ty = param.ty.as_ref().map(|ty| index.as_family_root(ty));
                 }
-                method.return_type = method.return_type.as_ref().map(|ty| index.as_family_root(ty));
-                format!("Result<{}, Unit>", super::hierarchy_lower::method_fn_type_string(&method))
+                method.return_type = method
+                    .return_type
+                    .as_ref()
+                    .map(|ty| index.as_family_root(ty));
+                format!(
+                    "Result<{}, Unit>",
+                    super::hierarchy_lower::method_fn_type_string(&method)
+                )
             }
             SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index),
             SlotMember::Field(_) => format!("Result<{}, Unit>", self.field_type_string(index)),
@@ -175,7 +181,11 @@ impl ProjectIndex {
                 let root = self
                     .vtable_root_of(name)
                     .filter(|_| args.is_empty())
-                    .filter(|_| self.classes.get(name).is_some_and(|(_, c)| c.type_params.is_empty()));
+                    .filter(|_| {
+                        self.classes
+                            .get(name)
+                            .is_some_and(|(_, c)| c.type_params.is_empty())
+                    });
                 DartType::Named {
                     name: root.unwrap_or_else(|| name.clone()),
                     args: args.iter().map(|arg| self.as_family_root(arg)).collect(),
@@ -183,7 +193,10 @@ impl ProjectIndex {
                 }
             }
             DartType::Function { params, ret, pos } => DartType::Function {
-                params: params.iter().map(|param| self.as_family_root(param)).collect(),
+                params: params
+                    .iter()
+                    .map(|param| self.as_family_root(param))
+                    .collect(),
                 ret: Box::new(self.as_family_root(ret)),
                 pos: *pos,
             },
@@ -203,7 +216,9 @@ impl ProjectIndex {
         let instance = declared_instance(declared);
         self.family_slots(&root).iter().find(|slot| {
             slot.member_name() == member
-                && self.instantiated_supertype(&instance, &slot.owner).is_some()
+                && self
+                    .instantiated_supertype(&instance, &slot.owner)
+                    .is_some()
         })
     }
 
@@ -212,7 +227,9 @@ impl ProjectIndex {
     fn inherits_method(&self, class: &str, method: &str) -> bool {
         self.instantiated_ancestors(class)
             .into_iter()
-            .any(|(ancestor, _)| ancestor.name != class && ancestor.methods.iter().any(|m| m.name == method))
+            .any(|(ancestor, _)| {
+                ancestor.name != class && ancestor.methods.iter().any(|m| m.name == method)
+            })
     }
 
     /// The slot assignments a constructed `class` fills: its own fields and
@@ -225,9 +242,9 @@ impl ProjectIndex {
         self.family_slots(root)
             .iter()
             .map(|slot| {
-                let filled = instance
-                    .as_ref()
-                    .is_some_and(|instance| self.instantiated_supertype(instance, &slot.owner).is_some());
+                let filled = instance.as_ref().is_some_and(|instance| {
+                    self.instantiated_supertype(instance, &slot.owner).is_some()
+                });
                 let value = if filled {
                     slot.filled_value(class)
                 } else {
@@ -245,7 +262,11 @@ impl ProjectIndex {
 impl Lowerer<'_> {
     /// `target.field` read from its slot, when `target` is a family value
     /// statically typed as a class that declares or inherits `field`.
-    pub(super) fn lower_member_slot_read(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
+    pub(super) fn lower_member_slot_read(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+    ) -> Option<Expr> {
         if matches!(target, DartExpr::Ident(name) if name == "this") {
             return None;
         }
@@ -253,7 +274,10 @@ impl Lowerer<'_> {
             return None;
         };
         let slot = self.project?.member_slot(&name, field)?;
-        let (getter, nullable) = (matches!(slot.member, SlotMember::Method(_)), slot.holds_nullable());
+        let (getter, nullable) = (
+            matches!(slot.member, SlotMember::Method(_)),
+            slot.holds_nullable(),
+        );
         let read = Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
             field: slot.name(),

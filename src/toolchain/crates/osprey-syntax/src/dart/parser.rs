@@ -689,7 +689,9 @@ impl Parser {
         }
         let expr = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");
-        super::assign_hoist::hoist_leading_assign(expr, pos, |expr| DartStmt::Return(Some(expr), pos))
+        super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
+            DartStmt::Return(Some(expr), pos)
+        })
     }
 
     fn parse_if_stmt(&mut self) -> DartStmt {
@@ -706,7 +708,14 @@ impl Parser {
             None
         };
         if let Some((pattern, guard)) = if_case {
-            return super::parser_pattern::if_case_switch(cond, pattern, guard, then_branch, else_branch, pos);
+            return super::parser_pattern::if_case_switch(
+                cond,
+                pattern,
+                guard,
+                then_branch,
+                else_branch,
+                pos,
+            );
         }
         DartStmt::If {
             cond,
@@ -983,4 +992,3 @@ fn nullable_if(nullable: bool, ty: DartType) -> DartType {
 pub(super) fn unlowered_body(construct: &'static str, pos: Position) -> DartFnBody {
     DartFnBody::Block(vec![DartStmt::Unlowered { construct, pos }], pos)
 }
-

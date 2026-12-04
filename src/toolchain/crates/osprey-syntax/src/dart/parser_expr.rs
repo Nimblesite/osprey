@@ -660,7 +660,9 @@ impl Parser {
         }
         self.expect(&TokenKind::RParen, "`)`");
         if names.iter().any(Option::is_some) {
-            return DartExpr::NamedRecord(record_field_names(names).into_iter().zip(items).collect());
+            return DartExpr::NamedRecord(
+                record_field_names(names).into_iter().zip(items).collect(),
+            );
         }
         match items.len() {
             1 if !comma => items.pop().unwrap_or(DartExpr::Null),

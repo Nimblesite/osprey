@@ -72,7 +72,9 @@ impl ProjectIndex {
             && !self.classes.values().any(|(_, class)| {
                 !class.is_abstract
                     && !class.is_mixin
-                    && self.instantiated_supertype(&declared_instance(class), name).is_some()
+                    && self
+                        .instantiated_supertype(&declared_instance(class), name)
+                        .is_some()
             })
     }
 
@@ -249,7 +251,9 @@ impl TaggedRecovery {
                     name: name.clone(),
                     value: Expr::Identifier(slot(index)),
                 })
-                .chain([super::lower_runtime_type::runtime_type_assignment(&self.class)])
+                .chain([super::lower_runtime_type::runtime_type_assignment(
+                    &self.class,
+                )])
                 .collect(),
         });
         for (index, (_, scalar)) in self.fields.iter().enumerate().rev() {

@@ -31,9 +31,13 @@ impl Lowerer<'_> {
             })
             .collect();
         let names = fields.iter().map(|(name, _)| name.clone()).collect();
-        match self.project.and_then(|index| index.record_typedefs.get(&names)) {
-            Some(typedefs) if typedefs.len() == 1 => Expr::TypeConstructor {
-                name: typedefs[0].clone(),
+        match self
+            .project
+            .and_then(|index| index.record_typedefs.get(&names))
+            .map(Vec::as_slice)
+        {
+            Some([typedef]) => Expr::TypeConstructor {
+                name: typedef.clone(),
                 type_args: Vec::new(),
                 fields: lowered,
             },
