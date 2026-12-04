@@ -201,10 +201,22 @@ fn entry_only_requires_a_mobile_archive() -> Result<(), String> {
 
 #[test]
 fn parse_target_accepts_known_and_rejects_unknown() {
-    assert_eq!(parse_target("native").map(|target| target.name.as_str()), Ok("native"));
-    assert_eq!(parse_target("wasm32").map(|target| target.name.as_str()), Ok("wasm32"));
-    assert_eq!(parse_target("ios").map(|target| target.name.as_str()), Ok("ios"));
-    assert_eq!(parse_target("ios-sim").map(|target| target.name.as_str()), Ok("ios-sim"));
+    assert_eq!(
+        parse_target("native").map(|target| target.name.as_str()),
+        Ok("native")
+    );
+    assert_eq!(
+        parse_target("wasm32").map(|target| target.name.as_str()),
+        Ok("wasm32")
+    );
+    assert_eq!(
+        parse_target("ios").map(|target| target.name.as_str()),
+        Ok("ios")
+    );
+    assert_eq!(
+        parse_target("ios-sim").map(|target| target.name.as_str()),
+        Ok("ios-sim")
+    );
     assert!(parse_target("x86").is_err());
 }
 

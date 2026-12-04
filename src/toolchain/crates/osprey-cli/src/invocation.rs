@@ -151,8 +151,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {
 fn apply_default_memory(cli: &mut Cli, memory_given: bool) -> Result<(), String> {
     let configured = configured_memory(&cli.path)?;
     if !memory_given {
-        cli.memory =
-            configured.unwrap_or_else(|| cli.target.default_memory().into());
+        cli.memory = configured.unwrap_or_else(|| cli.target.default_memory().into());
     }
     Ok(())
 }
@@ -362,8 +361,7 @@ optimized code; debugging needs -O0)\n{USAGE}"
 
 /// The row `--target=<value>` selects [TARGET-MODEL-NAMES].
 pub(super) fn parse_target(value: &str) -> Result<&'static Target, String> {
-    crate::target::find(value)
-        .ok_or_else(|| format!("{}\n{USAGE}", crate::target::unknown(value)))
+    crate::target::find(value).ok_or_else(|| format!("{}\n{USAGE}", crate::target::unknown(value)))
 }
 
 /// Validate the memory backend [MEM-BACKENDS] [MEM-OWNERSHIP-STATIC].

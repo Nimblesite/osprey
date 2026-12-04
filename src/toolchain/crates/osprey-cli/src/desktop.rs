@@ -46,13 +46,7 @@ pub(crate) fn source(
     target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, String), String> {
-    ios_abi::source(
-        program,
-        path,
-        target,
-        target.zero_extends_bool(),
-        scope,
-    )
+    ios_abi::source(program, path, target, target.zero_extends_bool(), scope)
 }
 
 /// Compiles position-independent code and bundles it with the native runtime into one archive,
@@ -137,8 +131,8 @@ fn build_dll(
     target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
-    let (ir, abi) = ios_abi::source_with_abi(program, path, target, true, scope)
-        .map_err(|e| fail(&e))?;
+    let (ir, abi) =
+        ios_abi::source_with_abi(program, path, target, true, scope).map_err(|e| fail(&e))?;
     let (ir, slotted) = ios_abi::windows_dll::adapt(&ir, &abi, true).map_err(|e| fail(&e))?;
     let header = ios_abi::windows_dll::header(&abi.exports, &slotted, path, target);
     let (http, runtime, scratch) = build_environment(cli, target, &ir, path)?;

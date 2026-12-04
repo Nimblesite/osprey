@@ -53,11 +53,7 @@ fn rejects_unsupported_build_options_before_toolchain_work() {
             let args =
                 ["app.osp", &format!("--target={}", target.name), option].map(str::to_string);
             let cli = crate::parse_args(&args).expect("valid arguments");
-            assert!(
-                validate(&cli, target).is_err(),
-                "{option} {}",
-                target.name
-            );
+            assert!(validate(&cli, target).is_err(), "{option} {}", target.name);
         }
     }
     for target in targets() {

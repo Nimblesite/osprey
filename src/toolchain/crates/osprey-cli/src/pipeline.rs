@@ -253,9 +253,7 @@ pub(super) fn run_check(cli: &Cli, input: &CompilationInput) -> ExitCode {
     let verdict = gated(cli, input).and_then(|()| {
         // Library checks already lower their ABI in target_error. Native and
         // WASI need lowering here to check the ownership ledger before linking.
-        if cli.memory == crate::invocation::OWNERSHIP
-            && !cli.target.is_library()
-        {
+        if cli.memory == crate::invocation::OWNERSHIP && !cli.target.is_library() {
             return target_ir(cli, input).map(drop).map_err(|error| {
                 eprintln!("{}: {error}", input.display_path());
                 ExitCode::FAILURE

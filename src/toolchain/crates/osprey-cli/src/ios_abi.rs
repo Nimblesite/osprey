@@ -473,8 +473,7 @@ fn checked_abi<E: std::fmt::Display>(
     compile: impl FnOnce(&Program) -> Result<String, E>,
 ) -> Result<(String, HostAbi), String> {
     crate::target_capabilities::validate(program, target)?;
-    let abi_error =
-        |error: String| format!("{path}: target `{}` C ABI: {error}", target.name);
+    let abi_error = |error: String| format!("{path}: target `{}` C ABI: {error}", target.name);
     let checked = osprey_codegen::retained_check(program)
         .map_err(|errors| abi_error(selection::joined(&errors)))?;
     let types = checked.types().clone();

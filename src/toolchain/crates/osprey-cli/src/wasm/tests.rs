@@ -307,7 +307,13 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let out = std::env::temp_dir().join("osprey_full_driver_unit.wasm");
     let built = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
-    let _ran = run(crate::target::row("wasm32"), "unit.osp", &program, "arc", &[]);
+    let _ran = run(
+        crate::target::row("wasm32"),
+        "unit.osp",
+        &program,
+        "arc",
+        &[],
+    );
 
     if let Some(a) = &archive {
         drop(std::fs::remove_file(a));
@@ -358,7 +364,13 @@ fn build_and_run_end_to_end_when_toolchain_present() {
 fn build_browser_globals_fixture() {
     let program = osprey_syntax::parse_program(GLOBAL_WEB_SOURCE).program;
     let out = std::env::temp_dir().join(format!("osprey_web_globals_{}.wasm", std::process::id()));
-    build(crate::target::row("wasm32"), "web-globals.osp", &program, &out).expect("browser globals build");
+    build(
+        crate::target::row("wasm32"),
+        "web-globals.osp",
+        &program,
+        &out,
+    )
+    .expect("browser globals build");
     let script = "import {readFileSync} from 'node:fs';\n\
             import {runModule} from './src/osprey/examples/wasm/wasi-shim.mjs';\n\
             const e = await runModule(readFileSync(process.argv[1]), s => process.stdout.write(s));\n\

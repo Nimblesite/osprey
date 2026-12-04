@@ -7,10 +7,7 @@ fn target_slices_match_ndk_and_bool_abi() -> Result<(), String> {
     let parsed = osprey_syntax::parse_program(
         "extern fn host_flag(value: bool) -> bool\nfn flag(value: bool) = host_flag(value)\n",
     );
-    for (name, prefix) in [
-        ("android-arm64", "i1"),
-        ("android-x64", "zeroext i1"),
-    ] {
+    for (name, prefix) in [("android-arm64", "i1"), ("android-x64", "zeroext i1")] {
         let target = row(name);
         let (ir, header) = source(
             &parsed.program,
@@ -31,7 +28,10 @@ fn target_slices_match_ndk_and_bool_abi() -> Result<(), String> {
         assert!(compile_args(target, Path::new("a.ll"), Path::new("a.o"))
             .contains(&"-fPIC".to_string()));
     }
-    assert_ne!(row("android-arm64").runtime_archive("arc"), row("android-x64").runtime_archive("arc"));
+    assert_ne!(
+        row("android-arm64").runtime_archive("arc"),
+        row("android-x64").runtime_archive("arc")
+    );
     Ok(())
 }
 

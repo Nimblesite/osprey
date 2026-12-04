@@ -1,9 +1,9 @@
 //! Reject target facilities before code generation or toolchain discovery.
 //! Implements [IOS-TARGET-CAPABILITIES], [ANDROID-TARGET-CAPABILITIES] and [WASM-TARGET-CAPABILITIES].
+use crate::target::{capability, Target};
 use osprey_ast::{
     stmt_meta, walk_program, AstVisitor, Expr, OperationTable, Position, Program, Stmt,
 };
-use crate::target::{capability, Target};
 use std::collections::BTreeSet;
 
 const FIBER_FNS: &[&str] = &[
@@ -30,7 +30,10 @@ const WEB_IMPORTS: &[&str] = &["osprey_web_render", "osprey_web_command"];
 const WASI_LIBC_IMPORTS: &[&str] = &["perror", "abort"];
 
 pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String> {
-    if capability::ALL.iter().all(|capability| target.has(capability)) {
+    if capability::ALL
+        .iter()
+        .all(|capability| target.has(capability))
+    {
         return Ok(());
     }
     let mut visitor = Capabilities {

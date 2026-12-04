@@ -138,9 +138,18 @@ fn assembled_native_app_type_checks() {
 fn source_output_defaults_match_the_existing_cli() {
     let program = osprey_syntax::parse_program("let answer = 42\n").program;
     let input = CompilationInput::script("nested/main.osp", String::new(), program);
-    assert_eq!(input.output_path(None, crate::target::row("native")), PathBuf::from("main"));
-    assert_eq!(input.output_path(None, crate::target::row("ios")), PathBuf::from("main.a"));
-    assert_eq!(input.output_path(None, crate::target::row("ios-sim")), PathBuf::from("main.a"));
+    assert_eq!(
+        input.output_path(None, crate::target::row("native")),
+        PathBuf::from("main")
+    );
+    assert_eq!(
+        input.output_path(None, crate::target::row("ios")),
+        PathBuf::from("main.a")
+    );
+    assert_eq!(
+        input.output_path(None, crate::target::row("ios-sim")),
+        PathBuf::from("main.a")
+    );
     assert_eq!(
         input.output_path(None, crate::target::row("wasm32")),
         PathBuf::from("main.wasm")
