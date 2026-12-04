@@ -68,15 +68,15 @@ function check(failGraph, expected, total) {
   for (const file of fs.readdirSync(logs).filter(file => file.endsWith('.log'))) {
     assert(!/^define /m.test(fs.readFileSync(path.join(logs, file), 'utf8')), 'successful LLVM output accumulated in ' + file);
   }
-  assert.match(stdout, /loose\/bad\.osp:1:[0-9]+: type mismatch:/, 'the failure report includes compiler diagnostics');
-  assert.match(stdout, /loose\/warned\.osp[\s\S]*warning: 2 `print` calls in a row/, 'a warning fails the gate');
+  assert.match(stdout, /loose\/bad\.osp:1:[0-9]+: The types `string` and `int` do not match\. Change one side so both have the same type\./, 'the failure report includes the compiler diagnostic and its suggested fix');
+  assert.match(stdout, /FAIL loose\/warned\.osp\n\s+loose\/warned\.osp\n\s+1:0  warning: 2 `print` calls run in a row\. Join them into one `print` that uses string interpolation\./, 'a warning fails the gate');
   if (!failGraph) assert(!/FAIL info$/m.test(stdout), 'an info finding passes the gate');
   if (!failGraph) {
     assert.match(stdout, /FAIL pkg\n[\s\S]*?error: The exported function `Api::answer` has no example./, 'a deny lint fails --llvm');
     assert.match(stdout, /FAIL pkg-default\n[\s\S]*?warning: The exported function `Api::answer` has no example./, 'the default warn fails the gate too');
   }
   for (const name of ['first', 'second']) {
-    assert(stdout.includes(`private function \`Survey::${name}\` is never used; delete it`), stdout);
+    assert(stdout.includes(`The private function \`Survey::${name}\` is never used. Delete it.`), stdout);
   }
   assert(!fs.existsSync(path.join(root, 'target/release/osprey')), 'all jobs must use the supplied compiler');
 }
