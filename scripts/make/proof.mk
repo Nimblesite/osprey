@@ -61,7 +61,7 @@ _test_disciplines_passthrough:
 	@sed 's|"../passthrough"|"../../../src/osprey/examples/disciplines/passthrough"|' src/osprey/examples/disciplines/roundtrip/osprey.toml > target/disciplines/roundtrip-broken/osprey.toml
 	@if ./$(BIN) target/disciplines/roundtrip-broken --check > target/disciplines/broken.txt 2>&1; then \
 	  echo "FAIL: the module with a planted type error was accepted"; cat target/disciplines/broken.txt; exit 1; fi
-	@grep -q 'passthrough/check: type mismatch' target/disciplines/broken.txt
+	@grep -qF 'count.ospml:20:25: passthrough/check: The types `string` and `int` do not match. Change one side so both have the same type.' target/disciplines/broken.txt
 	@cat target/disciplines/broken.txt
 	@$(RM) src/osprey/examples/disciplines/roundtrip/.osprey src/osprey/examples/disciplines/passthrough/.osprey
 
