@@ -81,7 +81,7 @@ jobs:
       website: ${{ steps.decide.outputs.website || steps.first.outputs.website }}
       previous_tag: ${{ steps.prev.outputs.previous_tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0            # full history + tags for the tag-to-tag diff
           persist-credentials: false

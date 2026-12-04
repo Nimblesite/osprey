@@ -815,8 +815,8 @@ jobs:
           - part: emitted IR (ownership, ARC codegen, bounds, fiber)
             gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean _test_gate_bounds-phi-ir-lean _test_gate_fiber-ir-lean
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -842,7 +842,7 @@ jobs:
           echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
           wasm-ld --version
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: osprey-build
       - name: Restore artifact permissions
@@ -866,7 +866,7 @@ jobs:
       # when a later step fails, so one cold build is never paid twice.
       - name: Restore the Lean proof tools
         id: proof-tools
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
@@ -876,7 +876,7 @@ jobs:
 
       - name: Save the Lean proof tools
         if: ${{ always() && steps.proof-tools.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: ${{ steps.proof-tools.outputs.cache-primary-key }}
@@ -934,7 +934,7 @@ jobs:
       # coverage job checks its counts against.
       - name: Upload the Lean each emitted-IR gate translated
         if: ${{ matrix.gates }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: proof-emitted-${{ strategy.job-index }}
           path: target/proof/*/emitted/
@@ -950,7 +950,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
@@ -962,13 +962,13 @@ jobs:
           sudo apt-get install -y mlir-21-tools llvm-21
           echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: proof-emitted-*
           path: target/proof

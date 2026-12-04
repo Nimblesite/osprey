@@ -28,7 +28,7 @@ jobs:
         # The image builds the compiler, whose workspace resolves through the
 
       - name: Setup Fly.io CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master, node24 runtime
 
       - name: Deploy to Fly.io
         id: deploy
