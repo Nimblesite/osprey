@@ -97,7 +97,7 @@ fn mixed_and_control_effects_cannot_be_selected_statically() {
         assert!(
             result.as_ref().is_err_and(|errors| errors
                 .iter()
-                .any(|error| error.message.contains("all value operations"))),
+                .any(|error| error.message.contains("a value operation, or handle it at run time"))),
             "{result:?}"
         );
     }

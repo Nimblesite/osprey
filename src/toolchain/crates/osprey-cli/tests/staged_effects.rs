@@ -464,11 +464,11 @@ fn a_static_region_is_rejected_with_a_diagnostic_naming_its_cause() {
         ),
         (
             "\nstatic effect Tensor {\n    stride: fn() -> int\n    rank: fn() -> int\n}\nfn main() = {\n    handle static Tensor {\n        stride => 3\n    }\n    print(\"${perform Tensor.stride()}\")\n}\n",
-            "static handler for `Tensor` does not cover operation `Tensor.rank`",
+            "This static handler for `Tensor` has no arm for `Tensor.rank`. Add an arm for it.",
         ),
         (
             "\nfn main() = {\n    handle static Missing {\n        get => 1\n    }\n    print(\"unreachable\")\n}\n",
-            "handle static names unknown effect `Missing`",
+            "This `handle static` names `Missing`, which is not a declared effect.",
         ),
     ] {
         assert_names(source, expected);
@@ -498,7 +498,7 @@ fn a_static_arith_region_is_refused_without_calling_arith_unknown() {
     ] {
         let errors = diagnostics(source, flavor);
         let refusal = format!(
-            "`{region} Arith` is not available: `Arith` has runtime policies only; install one with `handle Arith`"
+            "`{region} Arith` is not available, because `Arith` is handled only at run time. Use `handle Arith` instead."
         );
         assert!(errors.contains(&refusal), "{flavor:?}: {errors}");
         assert!(!errors.contains("unknown effect"), "{flavor:?}: {errors}");

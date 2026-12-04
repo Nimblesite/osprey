@@ -361,7 +361,7 @@ fn a_static_arm_handing_a_helper_a_dynamic_callback_names_its_effect() {
     assert_rejected(
         DYNAMIC_CALLBACK,
         Flavor::Default,
-        &["static handler arm `Measure.named` requires runtime effects: Log.write;"],
+        &["The static handler arm for `Measure.named` performs Log.write, which can only run at run time."],
         "expected the arm to name Log.write",
     );
 }

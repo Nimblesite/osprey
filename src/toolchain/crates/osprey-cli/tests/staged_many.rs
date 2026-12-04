@@ -338,7 +338,7 @@ fn every_cross_target_accepts_every_many_region() {
             let (ok, err) = compile_for_target(source, target);
             assert!(
                 ok || (err.contains("at library export")
-                    && err.contains("add a matching `handle`")),
+                    && err.contains("Put the code that performs it inside a handler")),
                 "{target} library build of `{name}` may refuse only an effectful export, got: {err}"
             );
         }

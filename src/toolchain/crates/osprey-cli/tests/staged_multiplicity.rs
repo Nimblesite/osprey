@@ -204,7 +204,7 @@ fn main() = {
     print("best=${best}")
 }
 "#,
-        &["Email.send", "replayable"],
+        &["Email.send", "which must not run twice"],
         "expected the replayability rejection naming the offending effect",
     ),
     // a many arm that mutates a captured cell INDIRECTLY, through a lambda
@@ -240,7 +240,7 @@ fn main() = {
     print("log=[${log}]")
 }
 "#,
-        &["Choice.pick", "captures mutable binding `log`"],
+        &["Choice.pick", "uses the mutable variable `log`"],
         "expected the indirect mutation through a called lambda to be rejected",
     ),
     // the control: the same mutation written directly in the many arm.
@@ -269,7 +269,7 @@ fn main() = {
     print("log=[${log}]")
 }
 "#,
-        &["Choice.pick", "captures mutable binding `log`"],
+        &["Choice.pick", "uses the mutable variable `log`"],
         "expected the direct mutation in the arm to keep its rejection",
     ),
 ];
