@@ -42,6 +42,7 @@ mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
 mod plain_methods;
+mod reachability;
 mod receiver_witness;
 mod runtime_tag;
 mod record_patterns;
@@ -84,6 +85,8 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
     }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
+    let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    reachability::prune(&mut parsed_files, &all_libraries);
     inherit_concrete::copy_inherited_methods(&mut parsed_files);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()

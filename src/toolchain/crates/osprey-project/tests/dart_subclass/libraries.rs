@@ -56,9 +56,7 @@ allow_wildcard_imports = true
 
 #[test]
 fn dart_package_config_maps_cross_package_exports_and_relative_imports() -> Result<(), String> {
-    load_and_check(
-        "dart_package_config",
-        &[
+    let files = [
             (
                 "osprey.toml",
                 r#"[project]
@@ -95,11 +93,38 @@ allow_wildcard_imports = true
             ),
             (
                 "vendor/core lib/sources/src/leaf.dart",
-                "String value() => 'pinned source';",
+                "String value() => 'pinned source';\nbool unused(Object o) => o is Function;\nextension Lazy on List<int> {\n  Iterable<int> get doubled sync* {\n    for (final n in this) {\n      yield n * 2;\n    }\n  }\n}",
             ),
-        ],
-    )
+        ];
+    load_and_check("dart_package_config", &files)?;
+    reached_dependency_code_still_fails(files)
 }
+
+/// Dependency tree-shaking ([FLAVOR-DART-REACHABILITY]): the unsupported
+/// `unused` passes above only because nothing reaches it; once the program
+/// calls it, its diagnostic fails the program.
+fn reached_dependency_code_still_fails<const N: usize>(
+    mut files: [(&str, &str); N],
+) -> Result<(), String> {
+    let Some(start) = files
+        .iter_mut()
+        .find(|(path, _)| *path == "vendor/core lib/sources/start.dart")
+    else {
+        return Err("missing test start".to_owned());
+    };
+    *start = (
+        "vendor/core lib/sources/start.dart",
+        "import 'src/leaf.dart';\nString exposed() => unused(1) ? value() : value();",
+    );
+    let failure = load_and_check("dart_package_config_reached", &files)
+        .err()
+        .ok_or("expected the reached dependency function to fail")?;
+    if !failure.contains("leaf.dart\"), line: Some(2)") || !failure.contains("FLAVOR-DART-RUNTIME-TYPE") {
+        return Err(failure);
+    }
+    Ok(())
+}
+
 
 #[test]
 fn dart_redirecting_factory_forwards_to_a_cross_library_subclass() -> Result<(), String> {

@@ -4,6 +4,10 @@ use super::lower::{enum_variant_name, Lowerer};
 use super::nullable;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
 
+/// The matcher `expect` wraps a non-`Matcher` expected value in; lowering
+/// calls it though the source never names it.
+pub(super) const MATCHER_WRAPPER: &str = "equals";
+
 impl Lowerer<'_> {
     pub(super) fn lower_block(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
         self.lower_stmts_tail(stmts, pos)
@@ -840,7 +844,7 @@ impl Lowerer<'_> {
                             if let Some(slot) = pos_args.get_mut(pos_i) {
                                 let raw = std::mem::replace(slot, unit_expr());
                                 *slot = Expr::Call {
-                                    function: Box::new(Expr::Identifier("equals".to_owned())),
+                                    function: Box::new(Expr::Identifier(MATCHER_WRAPPER.to_owned())),
                                     arguments: vec![raw],
                                     named_arguments: Vec::new(),
                                 };
