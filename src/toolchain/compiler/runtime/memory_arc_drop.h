@@ -140,12 +140,7 @@ static inline void arc_drop_masked_direct(char *body, uint32_t size,
   }
 }
 
-static void arc_drop_masked(char *body, uint32_t size, uint64_t mask,
-                            int direct) {
-  if (direct) {
-    arc_drop_masked_direct(body, size, mask);
-    return;
-  }
+static void arc_drop_masked(char *body, uint32_t size, uint64_t mask) {
   const size_t stride = sizeof(void *);
   while (mask != 0) {
     unsigned i = (unsigned)__builtin_ctzll(mask);
@@ -202,7 +197,7 @@ static inline void arc_drop_body(void *body) {
   if (__builtin_expect(kind == OSP_MEM_MASK_DIRECT, 1)) {
     arc_drop_masked_direct((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta));
   } else if (kind == OSP_MEM_MASK) {
-    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta), 0);
+    arc_drop_masked((char *)body, h->size, OSP_ARC_MASK_BITS(h->meta));
   } else if (kind == OSP_MEM_LIST_HDR_PTR ||
              kind == OSP_MEM_LIST_HDR_SCALAR ||
              kind == OSP_MEM_LIST_HDR_EXTERN) {

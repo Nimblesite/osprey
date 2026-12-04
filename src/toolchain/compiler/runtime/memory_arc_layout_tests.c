@@ -433,7 +433,8 @@ void t_mask_direct(void) {
   // An immortal child (rc < 0 — an interned nullary singleton) survives a
   // direct drop untouched.
   void *imm = mk(W, OSP_MEM_RAW); osp_mem_immortal(imm);
-  void *p = mk(W, ((int64_t)(uint64_t)OSP_MEM_WORD(0) << 8) | OSP_MEM_MASK_DIRECT);
+  // The second mask slot is outside the one-word body and must never be read.
+  void *p = mk(W, direct);
   put(p, 0, imm);
   osp_release(p); CHECK(rc_of(imm) == -1);
 }

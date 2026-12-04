@@ -259,13 +259,30 @@ static void t_heap_ceiling(void) {
   g_heap_limit = unlimited;
 }
 
+static void t_untracked_reclaim(void) {
+  int track = g_arc_track;
+  size_t live = g_live;
+  g_arc_track = 0;
+  void *small = mk(48, OSP_MEM_RAW);
+  void *large = mk(REFUSED_BYTES, OSP_MEM_RAW);
+  size_t present = g_present;
+  osp_release(small);
+  CHECK(g_present == present);
+  osp_release(large);
+  CHECK(g_present == present - 1);
+  void *reused = mk(48, OSP_MEM_RAW);
+  CHECK(reused == small && g_live == live);
+  osp_release(reused);
+  g_arc_track = track;
+}
+
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
   t_wrapped_cluster();
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
-  t_scribble_bypasses_pool();
+  t_scribble_bypasses_pool(); t_untracked_reclaim();
   t_parked_and_rc_saturation();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
