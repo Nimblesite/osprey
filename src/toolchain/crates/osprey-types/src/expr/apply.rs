@@ -56,10 +56,13 @@ impl Checker {
                 ret
             }
             other => {
-                self.errors.push(TypeError::new(format!(
-                    "`{other}`{} Call a function, or drop the call's arguments.",
-                    crate::error::NOT_CALLABLE
-                )));
+                self.errors.push(
+                    TypeError::new(format!(
+                        "`{other}`{} Call a function, or drop the call's arguments.",
+                        crate::error::NOT_CALLABLE
+                    ))
+                    .with_pos(self.expr_position),
+                );
                 self.ctx.fresh()
             }
         }

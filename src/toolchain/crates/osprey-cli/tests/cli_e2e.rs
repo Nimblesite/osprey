@@ -20,6 +20,9 @@ use std::process::{Command, Stdio};
 #[path = "cases/doctest_harness.rs"]
 mod doctest_harness;
 
+#[path = "cases/diagnostic_messages.rs"]
+mod diagnostic_messages;
+
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 
