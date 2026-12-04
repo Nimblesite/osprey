@@ -6,11 +6,11 @@
 //! read `x.g` and `==` reach the function of the class that declares `m` in
 //! `x`'s declared class chain; inside the class, `m(…)`, `this.m(…)` and a
 //! bare getter `g` reach its own member through the shared self dispatch.
-use super::ast::{DartClass, DartExpr, DartType};
+use super::ast::{DartClass, DartExpr, DartFn, DartType};
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::super_calls::SelfDispatch;
-use osprey_ast::Expr;
+use osprey_ast::{Expr, Stmt};
 
 /// The function a plain class's instance member lowers to.
 pub(super) fn member_fn_name(class: &str, member: &str) -> String {
@@ -18,9 +18,9 @@ pub(super) fn member_fn_name(class: &str, member: &str) -> String {
 }
 
 impl ProjectIndex {
-    /// Whether `class` lowers as a plain record whose instance members are
-    /// `Class_member` functions: not a `State` or widget, not part of a vtable
-    /// family, a mutable store, a sealed hierarchy or a static namespace.
+    /// Whether `class`'s instance members are `Class_member` functions: a
+    /// plain record or a mutable store, not a `State` or widget, not part of a
+    /// vtable family, a sealed hierarchy or a static namespace.
     pub(super) fn scopes_members(&self, class: &str) -> bool {
         let Some((_, declared)) = self.classes.get(class) else {
             return false;
@@ -28,7 +28,6 @@ impl ProjectIndex {
         is_plain(declared)
             && !self.shared_class_names.contains(class)
             && self.vtable_family(class).is_none()
-            && !self.mutable_classes.contains(class)
             && !self.sealed_parents.contains_key(class)
             && !self.sealed_parents.values().any(|parent| parent == class)
     }
@@ -121,6 +120,25 @@ impl Lowerer<'_> {
         let value = lower(self);
         self.self_dispatch = previous;
         value
+    }
+
+    /// Lower one instance method of `class`, named `Class_member` when the
+    /// class scopes its members, with its own members dispatched directly.
+    pub(super) fn lower_instance_method(
+        &mut self,
+        class: &DartClass,
+        method: &DartFn,
+    ) -> Option<Stmt> {
+        let mut stmt =
+            self.with_plain_dispatch(class, |this| this.lower_function(method, Some(&class.name)))?;
+        if let Stmt::Function { name, .. } = &mut stmt {
+            if let Some(scoped) = super::operators::scoped_index_operator(&class.name, name)
+                .or_else(|| self.plain_member_name(&class.name, name))
+            {
+                *name = scoped;
+            }
+        }
+        Some(stmt)
     }
 
     /// The function an instance member `name` of plain class `class` lowers to.

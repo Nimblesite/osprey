@@ -47,7 +47,10 @@ pub(super) fn state_base(class: &DartClass) -> Option<StateBase> {
 /// fields from arguments is an ordinary object instead, lowered like any
 /// other subclass ([FLAVOR-DART-STATE]).
 fn takes_arguments(class: &DartClass) -> bool {
-    class.constructors.iter().any(|ctor| !ctor.params.is_empty())
+    class
+        .constructors
+        .iter()
+        .any(|ctor| !ctor.params.is_empty())
 }
 
 fn method_uses_this(method: &super::ast::DartFn) -> bool {
