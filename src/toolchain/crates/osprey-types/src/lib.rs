@@ -96,6 +96,7 @@ mod redundant;
 #[cfg(test)]
 mod redundant_contract_tests;
 mod redundant_sites;
+mod redundant_slice;
 mod site_applications;
 pub use site_applications::SiteApplications;
 mod consecutive_print;

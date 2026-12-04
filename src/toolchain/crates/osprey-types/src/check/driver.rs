@@ -394,7 +394,9 @@ mod tests {
                 "type R = { value: int }\nfn target(record: R) = record.value",
                 1,
             ),
-            ("fn target(value: int) = 0", 2),
+            // The body is checked once, for the baseline: a proof erasing
+            // `target`'s annotation infers only `target` (#467).
+            ("fn target(value: int) = 0", 1),
         ] {
             let source = program(&format!("{target}\nfn late_trial_body() = 0\n"));
             assert_eq!(check_program(&source), []);

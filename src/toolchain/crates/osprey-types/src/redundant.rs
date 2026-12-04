@@ -199,11 +199,32 @@ fn annotation(site: &Site) -> RedundantAnnotation {
 /// type variables.
 ///
 /// One checked solve both validates the candidate and publishes its types.
-fn preserves(program: &Program, baseline: &Snapshot, members: &[usize]) -> bool {
+fn preserves(proofs: &Proofs<'_>, baseline: &Snapshot, members: &[usize]) -> bool {
     let erasing: HashSet<usize> = members.iter().copied().collect();
-    let candidate = erase(program, &mut |slot| !erasing.contains(&slot));
-    published(&candidate).is_some_and(|candidate| {
-        baseline.methods == candidate.methods && same_types(&baseline.types, &candidate.types)
+    let candidate = erase(proofs.program(), &mut |slot| !erasing.contains(&slot));
+    let same = |base: &Snapshot, candidate: &Program| {
+        published(candidate).is_some_and(|candidate| {
+            base.methods == candidate.methods && same_types(&base.types, &candidate.types)
+        })
+    };
+    match proofs.sliced(members, &candidate) {
+        Some((base, part)) => base
+            .get()
+            .and_then(Option::as_ref)
+            .is_some_and(|base| same(base, &part)),
+        None => same(baseline, &candidate),
+    }
+}
+
+/// Whether every type `part` publishes is the one `whole` publishes under the
+/// same label, up to one renaming of inference variables: the cut program
+/// infers its declarations exactly as the whole program does.
+fn agrees(part: &Published, whole: &Published) -> bool {
+    let mut renaming = Renaming::default();
+    part.iter().all(|(label, ty)| {
+        whole
+            .get(label)
+            .is_some_and(|other| equivalent(ty, other, &mut renaming))
     })
 }
 

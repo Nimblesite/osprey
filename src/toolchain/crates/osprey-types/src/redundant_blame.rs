@@ -16,7 +16,7 @@ use osprey_ast::{Position, Program, Stmt};
 
 use super::proofs::{member_key, ErasureMemo};
 use super::search::MAX_PROOF_WORKERS;
-use super::{equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
+use super::{agrees, equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
 use crate::redundant_sites::{erase, Site};
 
 /// Sites with no recorded position share one group, judged in source order.
@@ -240,7 +240,14 @@ impl Trials<'_> {
         let erasing: BTreeSet<usize> = members.iter().copied().collect();
         let candidate = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
         let probe = self.signature_probe(chosen, added);
-        let trial = tried(&candidate, probe).map_err(|errors| Blame {
+        // A cut trial is judged against the whole baseline on the labels it
+        // publishes; the final oracle certifies whatever the search selects.
+        let cut = self
+            .proofs
+            .cut_of(members, &candidate)
+            .map(|slice| slice.part);
+        let judged = cut.as_ref().unwrap_or(&candidate);
+        let trial = tried(judged, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),
             functions: BTreeSet::new(),
         })?;
@@ -254,12 +261,22 @@ impl Trials<'_> {
             });
         };
         let (base, other) = (&self.baseline.snapshot, &trial.snapshot);
-        let same = base.methods == other.methods && same_types(&base.types, &other.types);
         let open = self.baseline.open_handlers || trial.open_handlers;
+        let same = if cut.is_some() {
+            agrees(&other.types, &base.types)
+        } else {
+            base.methods == other.methods && same_types(&base.types, &other.types)
+        };
         if same || (open && self.proofs.keeps(self.written, chosen)) {
             return Ok(());
         }
-        Err(blame_labels(&base.types, &other.types))
+        let published: Published = base
+            .types
+            .iter()
+            .filter(|(label, _)| cut.is_none() || other.types.contains_key(*label))
+            .map(|(label, ty)| (label.clone(), ty.clone()))
+            .collect();
+        Err(blame_labels(&published, &other.types))
     }
 
     fn signature_probe(
