@@ -683,7 +683,7 @@ impl Parser {
         }
         let expr = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");
-        DartStmt::Return(Some(expr), pos)
+        super::assign_hoist::hoist_leading_assign(expr, pos, |expr| DartStmt::Return(Some(expr), pos))
     }
 
     fn parse_if_stmt(&mut self) -> DartStmt {

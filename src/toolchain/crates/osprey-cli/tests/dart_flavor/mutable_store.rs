@@ -235,6 +235,23 @@ class Tally extends ChangeNotifier {
   int doubled() => count * 2;
 }
 
+class Cache {
+  List<int>? items;
+  int last = 0;
+
+  int size() {
+    return (items ??= [1, 2, 3]).length;
+  }
+
+  int store(int next) {
+    return last = next;
+  }
+}
+
+int lookup(Map<String, int> memo, String key) {
+  return (memo[key] ??= key.length) as int;
+}
+
 class Info {
   final int n;
   const Info({this.n = 0});
@@ -285,13 +302,18 @@ void main() {
   }
   a.sync(q);
   print('$p $q ${a.shown} ${a.count}');
+  final cache = Cache();
+  print('${cache.size()} ${cache.store(7)} ${cache.last}');
+  cache.items = [4];
+  var memo = <String, int>{'a': 9};
+  print('${cache.size()} ${lookup(memo, 'a')} ${lookup(memo, 'abc')}');
 }
 "#,
     )?;
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
     for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n", memory, memory);
+        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n", memory, memory);
     }
     Ok(())
 }

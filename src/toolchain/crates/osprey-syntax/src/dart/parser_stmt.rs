@@ -339,7 +339,9 @@ impl Parser {
             DartExpr::Assign {
                 target, op, value, ..
             } => assignment_stmt(*target, op, *value, pos),
-            expr => DartStmt::Expr(expr, pos),
+            expr => super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
+                DartStmt::Expr(expr, pos)
+            }),
         };
         self.expect(&TokenKind::Semi, "`;`");
         stmt
@@ -404,7 +406,7 @@ impl Parser {
 /// A chain `a = b = v;` whose inner target reads back without side effects
 /// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
 /// assignments reach the code after it, as Dart's do.
-fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: Position) -> DartStmt {
+pub(super) fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: Position) -> DartStmt {
     if let DartExpr::Assign {
         target: inner,
         op: None,
@@ -413,7 +415,7 @@ fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: P
         ..
     } = &value
     {
-        if op.is_none() && reads_back(inner) {
+        if op.is_none() && super::assign_hoist::reads_back(inner) {
             let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
             let second = assignment_stmt(target, None, *inner.clone(), pos);
             return DartStmt::Block(vec![first, second], pos);
@@ -435,11 +437,3 @@ fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: P
     }
 }
 
-/// Whether reading `target` again yields what was just stored in it.
-fn reads_back(target: &DartExpr) -> bool {
-    match target {
-        DartExpr::Ident(_) => true,
-        DartExpr::Field { target, .. } => matches!(target.as_ref(), DartExpr::Ident(_)),
-        _ => false,
-    }
-}

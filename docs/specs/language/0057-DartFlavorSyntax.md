@@ -92,7 +92,7 @@ A local initializer such as `final value = receiver()..property = rhs();` evalua
 
 ### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
 
-The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. Other chains, and an assignment used as a value anywhere else, remain unsupported.
+The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. An assignment a statement evaluates first, such as the receiver of `(cache ??= make()).length` or the whole value of `return last = next;`, is hoisted into a statement before the rest, which reads the target back (`target!` after `??=`, which Dart types as non-null). Its target must read back without side effects: a variable, a field of one, or an index of one by a variable. Other assignments used as values remain unsupported.
 
 ### Indexed cascade reads — [FLAVOR-DART-INDEX-CASCADE]
 
