@@ -10,7 +10,8 @@ include Makefile
 
 .PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage
 
-## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE). A
+## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE); the main goal
+##                 is EMITTED IR. Runs every IR-to-Lean proof gate first, then the measure. A
 ##                 function counts only when a CI proof gate translates its compiled code to
 ##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
 ##                 workspace crate, the C runtime and each gate-proved program to
@@ -19,6 +20,7 @@ include Makefile
 ##                 --coverage) and a `TOTAL` row; fails unless each figure equals its floor in
 ##                 src/toolchain/benchmarks/proof/proof-coverage-floor.json (it only ratchets up).
 proof-coverage: build
+	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked

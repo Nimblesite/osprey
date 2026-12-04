@@ -226,6 +226,15 @@ pub fn table(total: &Total) -> String {
         .chain(kinds)
         .chain(std::iter::once(footer))
         .collect();
+    lines.extend(total.kinds.iter().filter(|k| k.kind == Kind::Ir).map(|k| {
+        format!(
+            "\nEMITTED IR PROVED (the main goal): {}% ({}/{} instructions, {} functions)",
+            percent(k.basis_points),
+            k.verified_lines,
+            k.total_lines,
+            total.ir_proved.len()
+        )
+    }));
     lines.push(String::new());
     lines.join("\n")
 }

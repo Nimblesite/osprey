@@ -6,6 +6,8 @@
 
 Report how much of the repository's code Osprey's proof kernel verifies, for each unit and in total, so CI can fail when the share falls. The number must never claim a proof that does not exist. When a rule is unclear, the tool counts the code as unverified.
 
+**EMITTED IR is the main goal ([PROOF-COVERAGE-IR]).** The emitted IR is the code the compiler produces and the code the proofs are about, so its figure is the headline. Every run ends with `EMITTED IR PROVED (the main goal): X% (verified/total instructions, N functions)`. It started at 1.52%, and it never drops. The source figures (`rust`, `c`) and the overall total are reported beside it, never instead of it.
+
 ## What counts as verified [PROOF-COVERAGE-GATES]
 
 A function counts as verified only when all of the following are true:
@@ -64,13 +66,32 @@ Each command prints a JSON report: `unit`, `kind`, `total_lines`, `verified_line
 
 Formal verification coverage only goes up from PR to PR. Two CI checks enforce this:
 
-The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds one floor per scope: `all` (everything) and `ir` (emitted IR). It may also name `rust` or `c`.
+The floor file `src/toolchain/benchmarks/proof/proof-coverage-floor.json` holds:
+- one floor per scope: `all` (everything) and `ir` (emitted IR). It may also name `rust` or `c`.
+- `ir_proved`: every proved emitted-IR function, as a sorted list of `<unit> :: <symbol>`. This guards each proof on its own, so a lost proof fails even when other changes keep the percentage steady.
+
+A floor file without `ir` or `ir_proved` is refused, because emitted IR is the main goal.
 
 - **The proof job** runs `proof-coverage-sum --ratchet src/toolchain/benchmarks/proof/proof-coverage-floor.json`. It holds each named scope to exactly its floor.
   - Below the floor fails: `proof coverage (scope) X% is below the floor of Y%`. The PR must prove more code; it must not lower the floor.
   - Above the floor also fails: `proof coverage (scope) rose to X%`. The PR must set that scope to `X` in the floor file, so the gain becomes the new floor.
   - A floor for a kind of unit that nothing measured is an error, not a pass.
-- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`.
+  - A proved function missing from the run fails: `EMITTED IR PROOF LOST: <unit> :: <symbol>`. A proved function missing from `ir_proved` also fails until the PR adds it.
+- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. It fails any floor lower than the one on `main`, and any `ir_proved` entry on `main` that the PR removes.
+
+## Accuracy: the measure agrees with the proof runs [PROOF-COVERAGE-CROSSCHECK]
+
+The proof job measures coverage only after every proof gate has run. `proof-coverage repo` then checks the measure against those runs and fails on any disagreement. There is no flag to turn the check off. The check reads each gate's own translated Lean module, `<out>/emitted/<Namespace>.lean`:
+- `` /-- `@symbol` -/ `` marks each function the run translated.
+- `def «name» : Nat := index` gives each function's names.
+
+For every gate, the functions the reports count as proved by it must equal exactly the functions its run translated and its theorems name. Each of these fails:
+- **Overcount:** a function counted as proved that the run did not translate.
+- **Undercount:** a function the run proved that the measure did not count.
+- **Empty run:** a gate whose run proved nothing.
+- **Missing output:** a gate whose run output is missing (`run the proof gates first`).
+
+`proof-coverage crosscheck <report-dir>` repeats the check for saved reports.
 
 A PR that adds code without proofs lowers the share, so it fails until it adds proofs.
 
@@ -80,7 +101,7 @@ A PR that adds code without proofs lowers the share, so it fails until it adds p
 
 Emitted code is what the proofs are about, so every emitter ([TARGET-EMIT](../compiler/Targets.md#emitter-contract-target-emit)) has its own figure and its own floor. The calculation and the threshold are part of the target tooling, not a script beside it.
 
-- **The table drives it.** `proof-coverage repo` takes the emitters from the target table ([TARGET-MODEL-TABLE](../compiler/Targets.md#target-description-target-model)) and measures each gate program once per emitter. No emitter is named in the tool or the Makefile.
+- **The table drives it.** `proof-coverage repo` takes the emitters from the target table ([TARGET-MODEL-TABLE](../compiler/Targets.md#target-description-target-model)) and measures each gate program once per emitter. No emitter is named in the tool or the Makefile. An emitter that a package ships is measured in that package's repository by the same tool, not here ([TARGET-EXTERNAL-PROOF](../compiler/Targets.md#targets-outside-this-repository-target-external)).
 - **One translator per emitter.** Each emitter has one translator to Lean in the IR-to-Lean package. It is the authority on the size of each function and on what it translated, and it prints the row of [PROOF-COVERAGE-IR] with one more field: the emitter. The LLVM route is today's, through MLIR. The WebAssembly route reads the module the direct emitter wrote.
 - **`[PROOF-COVERAGE-EMITTER-COMPLETE]` Nothing emitted is left out.** Every unit in the emitter's map ([TARGET-EMIT-MAP](../compiler/Targets.md#emitter-contract-target-emit)) must appear in the translator's rows. A unit the translator did not report is an error, so the denominator is all the code that was emitted.
 - **A proof counts for one emitter.** A theorem verifies the output it is about. A proof about a function's LLVM IR does not verify that function's WebAssembly.

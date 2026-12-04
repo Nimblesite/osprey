@@ -35,9 +35,21 @@ test('[PROOF-COVERAGE-RATCHET] no proof coverage floor drops below main', () => 
   assert.deepEqual(proofFloorLowered(floor(0.33, 1.52), floor(0, 0)),
     [`${PROOF_FLOOR}: all: 0.33 -> 0`, `${PROOF_FLOOR}: ir: 1.52 -> 0`], 'every lowered floor is named')
   assert.deepEqual(proofFloorLowered(null, floor(0.33, 1.52)), [], 'a floor main does not have yet starts the ratchet')
+  const proved = (all, ir, list) => JSON.stringify({ all, ir, ir_proved: list })
+  const both = ['p (--memory=arc) :: safeAdd', 'p (--memory=arc) :: safeSub']
+  assert.deepEqual(proofFloorLowered(proved(0.33, 1.52, both), proved(0.33, 1.52, both)), [])
+  assert.deepEqual(proofFloorLowered(proved(0.33, 1.52, both), proved(0.4, 2, [...both, 'p (--memory=arc) :: safeMul'])), [],
+    'a new proof is the ratchet working')
+  assert.deepEqual(proofFloorLowered(proved(0.33, 1.52, both), proved(0.5, 3, ['p (--memory=arc) :: safeAdd'])),
+    [`${PROOF_FLOOR}: ir_proved lost p (--memory=arc) :: safeSub`], 'a dropped proof fails even when every percentage rises')
+  assert.deepEqual(proofFloorLowered(proved(0.33, 1.52, both), proved(0.33, 1.52, undefined)),
+    both.map((p) => `${PROOF_FLOOR}: ir_proved lost ${p}`), 'deleting the list loses every proof')
   assert.throws(() => proofFloorLowered(floor(0.33, 1.52), 'not json'), SyntaxError)
   const committed = JSON.parse(readFileSync(PROOF_FLOOR, 'utf8'))
-  assert.deepEqual(Object.keys(committed).sort(), ['all', 'ir'], 'the committed floor holds the total and the emitted-IR figure')
-  assert.ok(Object.values(committed).every((n) => typeof n === 'number' && n > 0 && n <= 100), 'each floor is a real percentage')
+  assert.deepEqual(Object.keys(committed).sort(), ['all', 'ir', 'ir_proved'], 'the committed floor holds the total, the emitted-IR figure and its proofs')
+  assert.ok([committed.all, committed.ir].every((n) => typeof n === 'number' && n > 0 && n <= 100), 'each floor is a real percentage')
+  assert.ok(committed.ir >= 1.52, 'emitted IR started at 1.52% and never drops')
+  assert.ok(committed.ir_proved.length >= 11, 'every proved emitted-IR function is listed')
+  assert.deepEqual([...committed.ir_proved].sort(), committed.ir_proved, 'ir_proved is sorted')
   assert.deepEqual(proofFloorLowered(JSON.stringify(committed), JSON.stringify(committed)), [])
 })

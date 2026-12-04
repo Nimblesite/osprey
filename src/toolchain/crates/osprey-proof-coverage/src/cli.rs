@@ -14,10 +14,13 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] c <library-dir>
        proof-coverage [--repo DIR] ir <rows.txt> --program <file.osp> --memory <backend>
        proof-coverage [--repo DIR] repo --osprey <osprey> --ir-lean <ir_lean> --mlir-bin <dir> --out <dir>
+       proof-coverage [--repo DIR] crosscheck <report-dir>
 Prints one unit's proof coverage as JSON. `ir` reads the rows `ir_lean --coverage`
 printed for a program's emitted IR. `repo` writes a report for every workspace
 crate, the C runtime and every program a proof gate proves, running the
-program through osprey --llvm, mlir-translate, mlir-opt and ir_lean itself.";
+program through osprey --llvm, mlir-translate, mlir-opt and ir_lean itself,
+then fails unless every proved function agrees with the gates' own runs, which
+`crosscheck` checks again for saved reports.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
@@ -62,6 +65,14 @@ pub fn measure(args: &[String]) -> Result<String, String> {
                 mlir_bin: PathBuf::from(flag(flags, "--mlir-bin")?),
             };
             whole_repo(&repo, &tools, &PathBuf::from(flag(flags, "--out")?))
+        }
+        [command, dir] if command == "crosscheck" => {
+            let reports = sum::load(&[PathBuf::from(dir)])?;
+            crate::crosscheck::check(&repo, &gates::load(&repo)?, &reports)?;
+            Ok(format!(
+                "proof coverage agrees with every proof gate's run ({} reports)\n",
+                reports.len()
+            ))
         }
         _ => Err(MEASURE_USAGE.to_owned()),
     }

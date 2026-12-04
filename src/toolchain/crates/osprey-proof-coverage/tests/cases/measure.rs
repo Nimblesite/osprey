@@ -6,12 +6,14 @@ use super::common::{field, fixture, function, functions, json, run, MEASURE};
 const PROOF_MK: &str = "_test_fixture:\n\tbash scripts/proof/rt-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/prog-gate.sh \"$(abspath $(BIN))\"\n\tbash scripts/proof/model-gate.sh\n";
 
 const RT_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
+out="$root/target/proof/rt-gate"
 runtime="$root/lib/rt"
 "$cc" -S -emit-llvm -O2 -fno-inline -I "$runtime" "$runtime/core.c" -o "$out/runtime.ll"
 "$mlir_bin/llvm-extract" -S --func=add_one --func=via_helper --func=in_header --func=unnamed "$out/runtime.ll" \
   | sed -E 's/x//' > "$out/emitted.ll"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedCore --allow-declared > "$dir/EmittedCore.lean"
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/CoreProofs.olean" CoreProofs.lean; }
+translate "$out/emitted.ll" "$out/emitted"
 "#;
 
 const UNRUN_GATE: &str = r#"runtime="$root/lib/rt"
@@ -22,9 +24,11 @@ prove_module() { lean -o "$1/LonelyProofs.olean" LonelyProofs.lean; }
 "#;
 
 const PROG_GATE: &str = r#"program="$root/progs/demo.osp"
+out="$root/target/proof/prog-gate"
 "$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
   "$out/ir_lean" "$dir/emitted.mlir" EmittedDemo 'grow$mono' pick > "$dir/EmittedDemo.lean"
 prove_module() { LEAN_PATH="$1:$lean_path" lean -o "$1/$2.olean" "$2.lean"; }
+translate "$out/emitted.ll" "$out/emitted"
 prove_module "$out/emitted" DemoProofs
 "#;
 
@@ -92,7 +96,7 @@ const OTHER_H: &str = "static inline int in_header(void) {\n  return 9;\n}\n";
 const EXTRA_C: &str = "int add_one(int n) { return n; }\n";
 const CORE_TESTS_C: &str = "int add_one_test(void) { return 1; }\n";
 
-fn c_repo() -> std::path::PathBuf {
+pub(crate) fn c_repo() -> std::path::PathBuf {
     fixture(&[
         ("scripts/make/proof.mk", PROOF_MK),
         ("scripts/proof/rt-gate.sh", RT_GATE),
@@ -238,7 +242,7 @@ fn c_library_errors_are_reported_not_hidden() {
 }
 
 /// What `ir_lean --coverage` prints: instructions, translated, symbol, signature name.
-const DEMO_ROWS: &str = "IR-LEAN-COVERAGE\t2\t1\tgrow$mono0\tgrow(ptr,i64)
+pub(crate) const DEMO_ROWS: &str = "IR-LEAN-COVERAGE\t2\t1\tgrow$mono0\tgrow(ptr,i64)
 IR-LEAN-COVERAGE\t1\t1\tgrow$mono1\tgrow(ptr,ptr)
 IR-LEAN-COVERAGE\t4\t0\tgrow$mono5\t
 IR-LEAN-COVERAGE\t2\t1\tpick$mono7\tpick(i64,other)

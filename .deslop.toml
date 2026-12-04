@@ -5,7 +5,7 @@
 # 2026-11-27: Deslop 0.41.0 measured 23,847 duplicate lines across 608,016 lines at bfc5d0277.
 # 2026-11-27: Deslop 0.41.0 measured 23,838 duplicate lines across 608,023 lines after the wasm contract assertions became loops.
 [threshold]
-max_duplication_percent = 3.920578
+max_duplication_percent = 3.51
 
 # Generated files carry no banner Deslop recognises, so they are named here and
 # never analysed: tree-sitter's parser, grammar JSON, node types and the runtime

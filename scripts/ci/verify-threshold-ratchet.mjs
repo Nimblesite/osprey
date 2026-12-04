@@ -15,9 +15,18 @@ export const THRESHOLDS = 'src/osprey/tests/coverage-thresholds.json'
 // its floor.
 export const PROOF_FLOOR = 'src/toolchain/benchmarks/proof/proof-coverage-floor.json'
 
-/** Each proof coverage floor lower than main's; a file main lacks starts the ratchet. */
-export const proofFloorLowered = (baseline, current) =>
-  baseline === null ? [] : lowered(JSON.parse(baseline), JSON.parse(current)).map((drop) => `${PROOF_FLOOR}: ${drop}`)
+/** Each proof coverage floor lower than main's, and each proved emitted-IR
+ * function main lists that this branch no longer does; a file main lacks
+ * starts the ratchet. */
+export const proofFloorLowered = (baseline, current) => {
+  if (baseline === null) return []
+  const before = JSON.parse(baseline)
+  const now = JSON.parse(current)
+  const kept = new Set(Array.isArray(now.ir_proved) ? now.ir_proved : [])
+  const lost = (Array.isArray(before.ir_proved) ? before.ir_proved : []).filter((proof) => !kept.has(proof))
+  return [...lowered(before, now).map((drop) => `${PROOF_FLOOR}: ${drop}`),
+    ...lost.map((proof) => `${PROOF_FLOOR}: ir_proved lost ${proof}`)]
+}
 
 /** `path` at `ref`, or null when it does not exist there yet. */
 const atRef = (ref, path) => {

@@ -3,6 +3,8 @@
 
 #[path = "cases/common.rs"]
 mod common;
+#[path = "cases/crosscheck.rs"]
+mod crosscheck;
 #[path = "cases/measure.rs"]
 mod measure;
 #[path = "cases/repo.rs"]
