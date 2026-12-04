@@ -48,7 +48,7 @@ def show(parts):
 
 
 def main():
-    print(toString(len(toList(map(range(13), lambda _i: f(Rec(xs=[1, 2, 3])))))))
-    print(show([Part(content="a")]))
-    print(show([Part(content="b"), Part(content="c"), Part(content="d")]))
-    return print(show([Part(content="e"), Part(content="f")]))
+    count = toString(len(toList(map(range(13), lambda _i: f(Rec(xs=[1, 2, 3]))))))
+    one = show([Part(content="a")])
+    three = show([Part(content="b"), Part(content="c"), Part(content="d")])
+    return print(f"{count}\n{one}\n{three}\n{show([Part(content="e"), Part(content="f")])}")
