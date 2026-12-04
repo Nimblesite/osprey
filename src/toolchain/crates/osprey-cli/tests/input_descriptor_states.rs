@@ -48,17 +48,17 @@ const RUN_BUDGET: Duration = Duration::from_secs(30);
 const COMPILE_BUDGET: Duration = Duration::from_mins(3);
 
 /// How often a poll loop re-checks a child that has not moved yet.
-const POLL_INTERVAL: Duration = Duration::from_millis(50);
+const POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 /// How long a writer stays silent before speaking. This has to exceed any grace
 /// a future revision might reintroduce — the one this file buried was one
 /// second — while still keeping the suite quick.
-const SILENT_GAP: Duration = Duration::from_secs(3);
+const SILENT_GAP: Duration = Duration::from_millis(1200);
 
 /// How long a parked child is watched before concluding it is genuinely waiting
 /// rather than merely slow. The readiness marker has already been seen by then,
 /// so the program is known to be inside the read.
-const PARKED_OBSERVATION: Duration = Duration::from_secs(3);
+const PARKED_OBSERVATION: Duration = Duration::from_millis(1200);
 
 /// Printed before the read. `osp_input` flushes stdout on its way into the
 /// descriptor, so this line surfacing is the signal that the program is parked

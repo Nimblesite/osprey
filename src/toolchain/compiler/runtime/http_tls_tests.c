@@ -66,8 +66,9 @@ typedef struct {
   bool abrupt; // close without the close_notify, as a cut connection does
   bool hold_open; // keep the session open after replying, until the client leaves
   unsigned drip_us; // send the reply's TLS records a byte at a time, this far apart
-  unsigned handshake_delay_us; // wait this long after accepting, before the handshake
+  bool hold_handshake; // wait for release_handshake after accepting, before the handshake
   atomic_bool accepted; // set once the client's connection is accepted
+  atomic_bool release_handshake; // set once the test has closed the client
   char request[MAX_HTTP_BUFFER];
 } TlsOrigin;
 
@@ -97,7 +98,9 @@ static void *tls_origin_thread(void *arg) {
   }
   (void)osp_socket_configure_no_sigpipe(fd); // the client may leave mid-reply
   atomic_store(&origin->accepted, true);
-  usleep(origin->handshake_delay_us);
+  while (origin->hold_handshake && !atomic_load(&origin->release_handshake)) {
+    usleep(1000);
+  }
   SSL *ssl = SSL_new(origin->ctx);
   if (ssl) {
     SSL_set_fd(ssl, fd);
@@ -270,13 +273,16 @@ static void tls_expect_close_mid_request(EVP_PKEY *ca_key, X509 *ca) {
   TlsLeaf pair = tls_leaf_issue(ca_key, ca, "loopback", "IP:127.0.0.1");
   TlsOrigin origin;
   tls_origin_start(&origin, pair.cert, pair.key, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
-  origin.handshake_delay_us = 300000; // read only once the client below connects
+  origin.hold_handshake = true; // read only once the client below connects
   InFlightGet get = {tls_client("127.0.0.1"), 0};
   pthread_t requester;
   assert(pthread_create(&requester, NULL, tls_in_flight_get, &get) == 0);
-  while (!atomic_load(&origin.accepted)) {
+  int accepted_waits = 0;
+  while (!atomic_load(&origin.accepted) && accepted_waits < 5000) {
     usleep(1000);
+    accepted_waits++;
   }
+  assert(atomic_load(&origin.accepted) && "TLS origin must accept the client");
   assert(http_close_client(get.client) == 0);
   for (int i = 0; i < 64; i++) { // reuse the freed blocks, as other threads would
     char *churn = malloc(16);
@@ -285,6 +291,7 @@ static void tls_expect_close_mid_request(EVP_PKEY *ca_key, X509 *ca) {
     churn[15] = '\0';
     free(churn);
   }
+  atomic_store(&origin.release_handshake, true);
   assert(pthread_join(requester, NULL) == 0);
   tls_origin_stop(&origin);
   assert(get.handle >= 1);

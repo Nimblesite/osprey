@@ -44,7 +44,7 @@ fn osprey(args: &[&str], stdin: &[u8], deadline: Duration) -> Checked<(i32, Stri
             child.kill()?;
             return Err(format!("osprey {args:?} outlived {deadline:?}").into());
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(5));
     }
     let output = child.wait_with_output()?;
     let code = output.status.code().ok_or("osprey died on a signal")?;

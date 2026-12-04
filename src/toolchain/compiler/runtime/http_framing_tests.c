@@ -147,7 +147,7 @@ static void ignore_signal(int signo) {
 }
 
 static void *interrupt_soon(void *target) {
-  usleep(50000);
+  usleep(10000);
   assert(pthread_kill(*(pthread_t *)target, SIGUSR1) == 0);
   return NULL;
 }
@@ -159,7 +159,7 @@ static int64_t exchange_interrupted(void) {
   assert(pthread_create(&interrupter, NULL, interrupt_soon, &self) == 0);
   ScriptedOrigin origin;
   origin_start(&origin, "HTTP/1.1 200 OK\r\n\r\nok");
-  origin.reply_delay_us = 200000; // read only once the request arrives
+  origin.reply_delay_us = 40000; // read only once the request arrives
   int64_t handle = http_get_response(shared_origin_client, (char *)(uintptr_t) "/f",
                                      (char *)(uintptr_t) "");
   origin_stop(&origin);
