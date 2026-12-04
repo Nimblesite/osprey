@@ -624,7 +624,9 @@ fn global(line: &str, name: String) -> Parsed<Global> {
         Some(value(&mut cursor, &ty)?)
     };
     let align = match (cursor.eat(','), cursor.eat_word("align"), cursor.bump()) {
-        (true, true, Some(Token::Number(text))) => text.parse().unwrap_or(1),
+        (true, true, Some(Token::Number(text))) => text
+            .parse()
+            .map_err(|e| format!("global alignment `{text}` is not a number: {e}"))?,
         _ => 1,
     };
     Ok(Global {

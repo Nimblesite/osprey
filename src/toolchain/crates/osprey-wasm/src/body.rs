@@ -109,7 +109,7 @@ impl<'a, 'c> Body<'a, 'c> {
             let _ = self.blocks.insert(block.label.as_str(), number);
             for instr in &block.instrs {
                 self.declare(instr)?;
-                varargs = varargs.max(self.varargs_size(instr));
+                varargs = varargs.max(self.varargs_size(instr)?);
             }
         }
         self.varargs_at = round_up(self.frame, 8);
@@ -117,13 +117,18 @@ impl<'a, 'c> Body<'a, 'c> {
         Ok(())
     }
 
-    fn varargs_size(&self, instr: &Instr) -> u32 {
+    fn varargs_size(&self, instr: &Instr) -> Result<u32, String> {
         let Instr::Call { call, .. } = instr else {
-            return 0;
+            return Ok(0);
         };
         let fixed = self.fixed_count(call).unwrap_or(call.args.len());
         // Every variadic argument is promoted to at most eight bytes.
-        u32::try_from(call.args.len().saturating_sub(fixed) * 8).unwrap_or(0)
+        u32::try_from(call.args.len().saturating_sub(fixed) * 8).map_err(|e| {
+            format!(
+                "{} variadic arguments overflow the frame: {e}",
+                call.args.len()
+            )
+        })
     }
 
     /// The number of fixed parameters when the callee is variadic.
@@ -271,7 +276,10 @@ impl<'a, 'c> Body<'a, 'c> {
             Val::Cast(inner) => self.address(inner)?,
             Val::Gep(expr) => self.gep(expr)?,
             Val::Zero => self.ins(Ins::I32Const(0)),
-            Val::Int(number) => self.ins(Ins::I32Const(i32::try_from(*number).unwrap_or(0))),
+            Val::Int(number) => self
+                .ins(Ins::I32Const(i32::try_from(*number).map_err(|e| {
+                    format!("address {number} does not fit wasm32: {e}")
+                })?)),
             other => return Err(format!("`{other:?}` is not an address")),
         }
         Ok(())
@@ -321,7 +329,14 @@ impl<'a, 'c> Body<'a, 'c> {
             };
             let scale = i64::try_from(scale).map_err(|e| e.to_string())?;
             match index.val {
-                Val::Int(number) => constant += i64::try_from(number).unwrap_or(0) * scale,
+                Val::Int(number) => {
+                    let index = i64::try_from(number)
+                        .map_err(|e| format!("element index {number} does not fit wasm32: {e}"))?;
+                    constant = index
+                        .checked_mul(scale)
+                        .and_then(|offset| constant.checked_add(offset))
+                        .ok_or_else(|| format!("element offset {index} x {scale} overflows"))?;
+                }
                 _ => self.scaled(index, scale)?,
             }
         }

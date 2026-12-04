@@ -56,6 +56,11 @@ fn unknown_forms_and_missing_symbols_are_named() {
             "define i32 @main() {\nentry:\n  ret i32 0\n".to_string(),
             "does not close",
         ),
+        // A constant offset past i64 is an error, never a wrapped or zero address.
+        (
+            main_returning("  %p = getelementptr i32, ptr null, i64 4611686018427387904\n  %v = load i32, ptr %p\n  ret i32 %v"),
+            "overflows",
+        ),
         (main_returning("  ret i32 0"), ""),
     ];
     for (ir, named) in cases {
