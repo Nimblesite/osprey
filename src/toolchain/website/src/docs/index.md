@@ -34,6 +34,7 @@ One language, four syntaxes: **Default** (braces), **ML** (indentation), **Pytho
 
 ## Test, profile, ship
 
+- **[Testing](/docs/testing/)**: run your real code against fake services; filter, coverage and VS Code.
 - **[Profiling](/docs/profiling/)**: find hot functions and lines in VS Code; check for leaks.
 - **[Hunt for bugs](/docs/hunt/)**: find inputs that crash your program.
 - **[Document your modules](/docs/documentation/)**: API references and tested examples from doc comments.

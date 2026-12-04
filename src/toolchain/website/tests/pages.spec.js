@@ -475,6 +475,43 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   }
 });
 
+// The Testing guide quotes the example project and prints exactly what running it prints, passing
+// and broken; the broken copy flips one comparison so the spy test must catch the charge.
+test("Testing guide shows the example suite's real passing, failing, filtered and coverage output", async ({ page }) => {
+  const { spawnSync } = require("node:child_process");
+  const osprey = path.resolve(__dirname, "../../../../target/release/osprey");
+  const example = path.resolve(__dirname, "../../../osprey/examples/testing");
+  const run = (dir, ...args) => spawnSync(osprey, ["test", dir, ...args], { encoding: "utf8" });
+  const tap = (out) => out.split("\n").filter((line) => /^(ok|not ok|1\.\.|# (tests|suites|expect))/.test(line)).join("\n");
+  await page.goto("/docs/testing/");
+  const blocks = (await page.locator(".prose pre code").allTextContents()).map((block) => block.trim());
+  const passing = run(path.join(example, "tests"));
+  expect(passing.status).toBe(0);
+  expect(blocks).toContain(tap(passing.stdout));
+  const broken = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "osprey-testing-"));
+  fs.cpSync(example, broken, { recursive: true });
+  const source = path.join(broken, "src/checkout.osp");
+  fs.writeFileSync(source, fs.readFileSync(source, "utf8").replace("cents <= 0", "cents < 0"));
+  const failing = run(path.join(broken, "tests"));
+  fs.rmSync(broken, { recursive: true, force: true });
+  expect(failing.status).toBe(1);
+  expect(blocks).toContain(tap(failing.stdout));
+  const filtered = run(path.join(example, "tests"), "--filter", "a declined card says why");
+  expect(tap(filtered.stdout)).toBe("ok 1 - a declined card says why\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n# suites: 1 passed, 0 failed");
+  const coverage = run(path.join(example, "tests"), "--coverage").stdout;
+  for (const row of ["100.0% (5/5 lines)", "84.6% (11/13 lines)", "# coverage total: 88.9% (16/18 lines)"]) {
+    expect(coverage, row).toContain(row);
+    await expect(page.locator(".prose")).toContainText(row);
+  }
+  for (const file of ["src/checkout.osp", "tests/checkout.test.osp"]) {
+    expect(blocks.some((block) => block === fs.readFileSync(path.join(example, file), "utf8").trim()), file).toBe(true);
+  }
+  for (const name of ["expect", "check", "expectTrue", "expectAll", "expectError"]) await expect(page.locator(".prose table")).toContainText(name);
+  for (const href of ["/docs/effects/", "/docs/hunt/", "/docs/proofs/formal-verification/", "/spec/0027-testingframework/"]) {
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
+});
+
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {
   const results = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
   const ratios = Object.values(results.cases).filter((c) => c.codon?.status === "ok" && c["osprey-arc"]?.status === "ok")

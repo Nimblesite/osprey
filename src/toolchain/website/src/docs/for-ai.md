@@ -16,7 +16,7 @@ tags: [ai-agents, reference]
 3. **Omit inferable type annotations.** Types are inferred (Hindley-Milner). A redundant annotation is a warning. Annotate only empty literals with no context, `extern` declarations and effect operation signatures.
 4. **Model failure as `Result`.** There are no exceptions, no `null` and no panics. Return `Success`/`Error` and `match` on it; every `match` must cover every case.
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
-6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler. The compiler rejects any operation no handler answers.
+6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler ([testing](/docs/testing/)). The compiler rejects any operation no handler answers.
 7. **Give integer arithmetic a policy.** Runtime integer `+`, `-`, `*`, `//` and `%` perform the `Arith` effect. Install a handler ([arithmetic policy](#arithmetic-policy)) or call `checkedAdd`/`checkedSub`/`checkedMul`.
 8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`.
 9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/interop/), never imported directly.
@@ -148,7 +148,7 @@ TypeScript flavor does not yet support classes, exceptions or `async`/`await`. B
 | UI apps | [Osprey Native](https://ospreynative.dev/) |
 | Music and audio | [Perception](https://perceptionsynth.studio/) |
 | Proofs | [Formal verification](/docs/proofs/formal-verification/) |
-| Crash search, API docs, profiling | [Hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
+| Tests, crash search, API docs, profiling | [Testing](/docs/testing/), [hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
 | Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples), tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
 | The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) |
 

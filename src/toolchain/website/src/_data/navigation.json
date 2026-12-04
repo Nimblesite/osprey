@@ -114,6 +114,10 @@
       "title": "Test and ship",
       "items": [
         {
+          "text": "Testing",
+          "url": "/docs/testing/"
+        },
+        {
           "text": "Hunt for bugs",
           "url": "/docs/hunt/"
         },
