@@ -17,7 +17,7 @@ Start with algebraic effects: declare an operation, request it with `perform`, a
 
 ## Syntax flavors
 
-A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentation and curried calls, and Python flavor uses familiar Python-style syntax. All three share the compiler, types and effects.
+A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentation and curried calls, Python flavor uses Python syntax and TypeScript flavor uses TypeScript syntax. All four share the compiler, types and effects.
 
 | Selector | Effect |
 | --- | --- |
@@ -28,6 +28,8 @@ A syntax flavor is a way to write Osprey: Default uses braces, ML uses indentati
 | `.py` extension passed directly to the compiler | Python flavor; examples start with `# osprey: flavor=python` |
 | `# osprey: flavor=python` marker | Python flavor |
 | `--flavor python` CLI flag | Python flavor |
+| `// osprey: flavor=typescript` marker, or a `.ts` file listed in `typescript_sources` | TypeScript flavor |
+| `--flavor typescript` CLI flag | TypeScript flavor |
 
 Precedence: **flag > marker > extension > Default**. Without a flag, a marker that conflicts with the extension is an error. Choose one syntax flavor per file and import across flavors in a project. Projects select Python-flavor files explicitly through `python_sources` or a `.py` entry in `osprey.toml`; other `.py` files are ignored. See the [Python-flavor project example](../../toolchain/website/src/docs/flavors.md). Osprey Native's [Issue Inbox](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) combines a Default C ABI entry file with shared ML modules.
 
