@@ -12,6 +12,7 @@ mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
+mod field_rows;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;

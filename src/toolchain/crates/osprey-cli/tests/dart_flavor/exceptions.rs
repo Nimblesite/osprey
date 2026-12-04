@@ -5,7 +5,9 @@ use super::effect_execution::assert_flavored_output;
 /// the rest of the body, `finally` runs on return, on `break` and
 /// `continue`, and while a throw passes through, and locals assigned in the
 /// body or a clause reach the code after the `try`. Expected output is
-/// stock `dart run`'s.
+/// stock `dart run`'s. A generic class's function field whose parameter is
+/// the class's type parameter stores a function that calls that parameter
+/// ([FLAVOR-DART-FIELD-ROWS]), as flutter_test's `throwsA` matchers do.
 #[test]
 fn dart_try_catch_finally_and_rethrow_match_dart() {
     let source = r"
@@ -103,7 +105,25 @@ void quiet() {
   }
 }
 
+class Probe<T> {
+  final String name;
+  final bool Function(T) matches;
+  const Probe(this.name, this.matches);
+}
+
+Probe<int Function()> throwing() => Probe<int Function()>('throws', (fn) {
+  var threw = false;
+  try {
+    final _ = fn();
+  } catch (_) {
+    threw = true;
+  }
+  return threw;
+});
+
 void main() {
+  final probe = throwing();
+  print('${probe.name} ${probe.matches(() => risky(7))} ${probe.matches(() => risky(1))}');
   print(bare(4));
   quiet();
   print(direct(1));
@@ -121,6 +141,6 @@ void main() {
         "dart_exceptions",
         "dart",
         source,
-        "caught bare 4\n-4\nquiet quiet\nfine 1\ncaught direct 2\nfinally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
+        "throws true false\ncaught bare 4\n-4\nquiet quiet\nfine 1\ncaught direct 2\nfinally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
     );
 }

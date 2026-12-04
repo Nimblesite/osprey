@@ -8,7 +8,7 @@ use crate::file_header::{identifier, Directives};
 use crate::SyntaxError;
 use osprey_ast::{
     DocComment, DocScope, Expr, ImportDecl, ImportMember, ImportSelection, ImportTarget,
-    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeField, TypeParam,
+    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeParam,
     TypeVariant, Variance,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -538,24 +538,7 @@ impl<'a> Lowerer<'a> {
             return self.lower_static_class(class);
         }
         let mut out = Vec::new();
-        let fields: Vec<TypeField> = class
-            .fields
-            .iter()
-            .filter(|f| !f.is_static)
-            .map(|f| TypeField {
-                name: f.name.clone(),
-                ty: f
-                    .ty
-                    .as_ref()
-                    .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
-                constraint: None,
-                effects: f
-                    .ty
-                    .as_ref()
-                    .is_some_and(|t| matches!(t, DartType::Function { .. }))
-                    .then(Vec::new),
-            })
-            .collect();
+        let fields = self.instance_type_fields(&class.fields, &class.type_params);
         if !fields.is_empty() || !class.is_abstract {
             out.push(Stmt::Type {
                 name: class.name.clone(),
@@ -585,24 +568,7 @@ impl<'a> Lowerer<'a> {
         let mut extra = Vec::new();
         for &sub_idx in sub_indices {
             if let Some(DartDecl::Class(sub)) = file.decls.get(sub_idx) {
-                let fields: Vec<TypeField> = sub
-                    .fields
-                    .iter()
-                    .filter(|f| !f.is_static)
-                    .map(|f| TypeField {
-                        name: f.name.clone(),
-                        ty: f
-                            .ty
-                            .as_ref()
-                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
-                        constraint: None,
-                        effects: f
-                            .ty
-                            .as_ref()
-                            .is_some_and(|t| matches!(t, DartType::Function { .. }))
-                            .then(Vec::new),
-                    })
-                    .collect();
+                let fields = self.instance_type_fields(&sub.fields, &base.type_params);
                 variants.push(TypeVariant {
                     name: sub.name.clone(),
                     fields: fields.clone(),
