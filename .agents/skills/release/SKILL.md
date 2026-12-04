@@ -25,7 +25,8 @@ Update the body if the PR exists. ❌ closing keywords (`fixes #n`): issues clos
 
 ### 3. Watch CI, fix root causes
 
-- **You are release captain.** On Too Many Cooks, `lock` `branch:<name>` and message every active agent: "Release in progress on <branch>. I hold the push lock. No pushes without my go." Each must acknowledge. If one pushes or stays silent, revert its push and tell the user.
+- **You are release captain.** On Too Many Cooks, `lock` `branch:<name>` and message every active agent: "Release in progress on <branch>. I hold the push lock. No pushes without my go." Each must acknowledge. If one pushes, revert its push.
+- 🛑 **The captain has full authority and never waits.** Give every agent one deadline (10 minutes) to commit its own paths or say exactly when it will. Past the deadline, a silent or stalling agent is out: kill its processes (never VS Code), then take over its uncommitted work. Commit what passes its checks with explicit paths; save the rest as a patch under `target/parked/` and restore those files. A dirty tree, a silent agent or another agent's gate run is never a reason to stop. Tell the user afterwards.
 - **Enlist them:** one failing job or fix per agent, file-locked, reported on TMC. They commit locally and send you the SHA; you review, batch and push, once per CI run.
 - Watch with `gh pr checks <pr> --watch`. On failure: `gh run view <id> --log-failed`, then fix the **root cause** via `fix-bug`. ❌ reruns, skipped or weakened tests, raised thresholds, lint `allow`s, `continue-on-error`.
 - 🛑 **Never ignore a flake.** It's a bug: remove the nondeterminism before merging. ❌ "unrelated flake".
