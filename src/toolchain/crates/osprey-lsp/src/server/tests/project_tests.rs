@@ -309,7 +309,9 @@ async fn manifest_changes_refresh_unchanged_buffer_diagnostics() {
 // does not list it. References from the shared file must still reach every
 // project that includes it; they used to come back from the open buffer alone.
 // The projects spell the file `app/../lib/shared.osp`, the editor
-// `lib/shared.osp`: one file, so its declarations must not clash.
+// `lib/shared.osp`: one file, so its declarations must not clash. Projects
+// deeper than the children of the file's ancestors include it too, as in
+// osprey-native, where the file was checked alone with false "unknown" errors.
 #[tokio::test]
 async fn references_from_a_shared_source_root_reach_every_project_that_includes_it(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -317,15 +319,22 @@ async fn references_from_a_shared_source_root_reach_every_project_that_includes_
     let shared_source = "fn shared(x) = x\n";
     let shared = fixture.root.join("lib/shared.osp");
     std::fs::create_dir_all(fixture.root.join("lib"))?;
+    std::fs::create_dir_all(fixture.root.join(".git"))?;
     std::fs::write(&shared, shared_source)?;
     let mut mains = Vec::new();
-    for name in ["app", "tool"] {
+    let projects = [
+        ("app", "../lib"),
+        ("tool", "../lib"),
+        ("examples/deep/agent", "../../../lib"),
+    ];
+    for (name, lib) in projects {
         let dir = fixture.root.join(name);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(
             dir.join("osprey.toml"),
             format!(
-                "[project]\nsource_roots = [\"../lib\", \".\"]\ndefault_namespace = \"{name}\"\nentry = \"main.osp\"\n"
+                "[project]\nsource_roots = [\"{lib}\", \".\"]\ndefault_namespace = \"{}\"\nentry = \"main.osp\"\n",
+                name.replace('/', "_")
             ),
         )?;
         let main = dir.join("main.osp");

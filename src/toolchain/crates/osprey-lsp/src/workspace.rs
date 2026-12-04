@@ -22,15 +22,20 @@ pub struct Sibling {
 
 pub(crate) use osprey_project::project_root;
 
-/// How many ancestors of a file are searched for neighbouring projects.
+/// How many ancestors are searched for neighbouring projects outside a repository.
 const NEIGHBOUR_DEPTH: usize = 4;
 
+/// Directories that never hold a project's manifest: build output, installed
+/// packages and hidden tool folders.
+const UNSEARCHED: [&str; 2] = ["target", "node_modules"];
+
 /// The roots of every project `file` belongs to, nearest first: the enclosing
-/// manifest's when its source roots list the file, else the neighbouring
-/// projects whose source roots reach it (`source_roots = ["../lib", "."]`),
-/// which live in the child directories of the file's ancestors. A shared
-/// source root has no manifest of its own, so a feature answering from the
-/// enclosing manifest alone saw an empty project. Implements [LSP-WORKSPACE].
+/// manifest's when its source roots list the file, else every project in the
+/// enclosing repository whose source roots reach it (`source_roots =
+/// ["../../hosts/kit/app", "."]`). A shared source root has no manifest of its
+/// own, so a feature answering from the enclosing manifest alone saw an empty
+/// project, and a search of nearby folders only missed the deeper projects
+/// that include it. Implements [LSP-WORKSPACE].
 #[must_use]
 pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
     // A manifest that cannot be read still owns the file: its errors are the
@@ -38,17 +43,64 @@ pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
     if let Some(root) = project_root(file).filter(|root| includes(root, file) != Some(false)) {
         return vec![root];
     }
-    let mut roots: Vec<PathBuf> = file
-        .parent()
-        .into_iter()
-        .flat_map(Path::ancestors)
-        .take(NEIGHBOUR_DEPTH)
-        .flat_map(manifests_under)
-        .filter(|root| includes(root, file) == Some(true))
-        .collect();
-    roots.sort();
+    let mut roots = Vec::new();
+    match repository(file) {
+        Some(top) => manifests_within(&top, &mut roots),
+        None => {
+            let folders = file.parent().into_iter().flat_map(Path::ancestors);
+            for folder in folders.take(NEIGHBOUR_DEPTH) {
+                roots.extend(manifests_under(folder));
+            }
+        }
+    }
+    roots.retain(|root| includes(root, file) == Some(true));
+    roots.sort_by_key(|root| (std::cmp::Reverse(shared_depth(root, file)), root.clone()));
     roots.dedup();
     roots
+}
+
+/// The enclosing repository's root, whose projects are the file's candidates.
+fn repository(file: &Path) -> Option<PathBuf> {
+    file.parent()
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .find(|folder| folder.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+/// The child directories of `directory` holding a manifest.
+fn manifests_under(directory: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|child| child.join("osprey.toml").is_file())
+        .collect()
+}
+
+/// How many leading path components `root` shares with `file`: the nearest
+/// project shares the most.
+fn shared_depth(root: &Path, file: &Path) -> usize {
+    root.components()
+        .zip(file.components())
+        .take_while(|(left, right)| left == right)
+        .count()
+}
+
+/// Every folder under `directory` (itself included) holding a manifest.
+fn manifests_within(directory: &Path, found: &mut Vec<PathBuf>) {
+    if directory.join("osprey.toml").is_file() {
+        found.push(directory.to_path_buf());
+    }
+    for child in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let name = child.file_name();
+        let name = name.to_string_lossy();
+        let searched = !name.starts_with('.') && !UNSEARCHED.contains(&name.as_ref());
+        if searched && child.file_type().is_ok_and(|kind| kind.is_dir()) {
+            manifests_within(&child.path(), found);
+        }
+    }
 }
 
 /// Whether the project at `root` lists `file` among its sources; `None` when
@@ -76,17 +128,6 @@ pub(crate) fn lexical(path: &Path) -> PathBuf {
         }
     }
     normal
-}
-
-/// The child directories of `directory` holding a manifest.
-fn manifests_under(directory: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(directory)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|child| child.join("osprey.toml").is_file())
-        .collect()
 }
 
 /// Whether two paths name the same file, resolving `..` and symlinks when the
