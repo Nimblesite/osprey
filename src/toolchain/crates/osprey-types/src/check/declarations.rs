@@ -112,7 +112,7 @@ impl Checker {
             let ty = type_name_to_type(&field.ty, &HashMap::new());
             if let Some(bare) = bare_handle(&ty) {
                 let message = format!(
-                    "field `{}` of `{owner}` is a bare `{bare}`, which names no element type: write it, as in `{bare}<int>`, or make `{owner}` generic",
+                    "The field `{}` of `{owner}` is a `{bare}` with no element type. Write the element type, as in `{bare}<int>`, or make `{owner}` generic.",
                     field.name
                 );
                 self.record_err(TypeError::new(message), position);
@@ -130,7 +130,7 @@ impl Checker {
     ) {
         if name == osprey_ast::ARITH_EFFECT {
             self.record_err(
-                TypeError::new("cannot redeclare compiler built-in effect `Arith`"),
+                TypeError::new("`Arith` is a built-in effect and cannot be declared again. Remove this declaration, or give your effect another name."),
                 position,
             );
             return;
@@ -232,12 +232,12 @@ impl Checker {
         let info = self.effects.get(&row.name)?.clone();
         if !row.type_args.is_empty() && row.type_args.len() != info.type_params.len() {
             self.errors.push(
-                TypeError::new(format!(
-                    "effect `{}` takes {} type argument(s), got {}",
-                    row.name,
+                TypeError::type_arguments(
+                    "effect",
+                    &row.name,
                     info.type_params.len(),
-                    row.type_args.len()
-                ))
+                    row.type_args.len(),
+                )
                 .with_pos(position),
             );
         }

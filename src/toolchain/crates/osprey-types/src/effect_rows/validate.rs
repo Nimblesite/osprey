@@ -20,7 +20,7 @@ pub(super) fn validate_arithmetic_initializers(
                 .iter()
                 .any(|request| request.effect == osprey_ast::ARITH_EFFECT)
             {
-                errors.push(TypeError::new("fallible arithmetic in a file-scope initializer; move it into a handled region").with_pos(*position));
+                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Compute it inside a function or block that runs under an `Arith` handler.").with_pos(*position));
             }
         }
         drop(analyzer.statements(std::slice::from_ref(statement), &[], &mut env));
@@ -56,14 +56,14 @@ pub(super) fn entry_errors(
     if !entry.parameter_uses.is_empty() {
         errors.push(
             TypeError::new(format!(
-            "{context} invokes an effect-polymorphic callback whose effects cannot be discharged"
+            "At {context}, a callback is called whose effects depend on its caller, so nothing can handle them. Call a specific function there instead."
         ))
             .with_pos(locate(POLYMORPHIC)),
         );
     }
     if show_dynamic && entry.unresolved_dynamic_call {
         errors.push(TypeError::new(format!(
-            "{context} invokes a dynamic callable whose effect provenance cannot be proven; preserve the callable through a statically tracked value path"
+            "At {context}, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow."
         ))
         .with_pos(locate(DYNAMIC)));
     }

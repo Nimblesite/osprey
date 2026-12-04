@@ -218,7 +218,10 @@ impl Scanner {
                     let _ = self.bump();
                 }
                 (None, _) => {
-                    self.error(start, "unterminated `(** … *)` doc comment");
+                    self.error(
+                        start,
+                        "This `(** … *)` doc comment is never closed. Add `*)` where it ends.",
+                    );
                     break;
                 }
             }
@@ -320,10 +323,7 @@ impl Scanner {
             match text.parse::<f64>() {
                 Ok(number) if number.is_finite() => TokKind::Float(number),
                 _ => {
-                    self.error(
-                        pos,
-                        format!("float literal `{text}` is outside the finite 64-bit range"),
-                    );
+                    self.error(pos, crate::float_out_of_range(&text));
                     TokKind::Float(0.0)
                 }
             }
@@ -444,7 +444,7 @@ impl Scanner {
         let kind = single_char_operator(c);
         let _ = self.bump();
         if kind.is_none() {
-            self.error(pos, format!("unexpected character '{c}'"));
+            self.error(pos, format!("The character `{c}` is not valid Osprey here. Remove it, or check the code around it."));
         }
         kind
     }

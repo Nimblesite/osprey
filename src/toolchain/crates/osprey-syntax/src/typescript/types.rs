@@ -129,10 +129,15 @@ impl Lowerer<'_> {
             .iter()
             .map(|parameter| {
                 self.annotation(parameter.type_annotation.as_deref())?
-                    .ok_or_else(|| self.error(parameter.span, "a signature parameter needs a type"))
+                    .ok_or_else(|| {
+                        self.error(
+                            parameter.span,
+                            "This signature parameter has no type. Add one, as in `x: number`.",
+                        )
+                    })
             })
             .collect::<Result<_>>()?;
-        let result = result.ok_or_else(|| self.error(span, "a signature needs a result type"))?;
+        let result = result.ok_or_else(|| self.error(span, "This signature has no result type. Add one after the parameters, as in `(): number`."))?;
         let (result, effects) = self.requires(result)?;
         ty.return_type = Some(Box::new(self.type_expr(result)?));
         Ok((ty, effects))
@@ -315,10 +320,12 @@ impl Lowerer<'_> {
                 if property.optional || property.computed {
                     return self.unsupported(property.span, "optional or computed property");
                 }
-                let annotation = property
-                    .type_annotation
-                    .as_deref()
-                    .ok_or_else(|| self.error(property.span, "a field needs a type"))?;
+                let annotation = property.type_annotation.as_deref().ok_or_else(|| {
+                    self.error(
+                        property.span,
+                        "This field has no type. Add one, as in `name: string`.",
+                    )
+                })?;
                 let ty = match &annotation.type_annotation {
                     TSType::TSFunctionType(function) => self.function_field(function)?,
                     other => (self.type_expr(other)?, None),

@@ -134,7 +134,7 @@ impl Lowerer<'_> {
         let field = Self::first(node)?;
         let binder = node
             .child(node.child_count().saturating_sub(1))
-            .ok_or_else(|| Self::error(node, "missing pattern binder"))?;
+            .ok_or_else(|| Self::error(node, crate::missing_node("identifier")))?;
         let pattern = if self.text(binder) == "_" {
             Pattern::Wildcard
         } else if matches!(binder.kind(), "identifier" | "dotted_name") {

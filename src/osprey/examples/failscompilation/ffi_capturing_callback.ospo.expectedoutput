@@ -1,1 +1,1 @@
-codegen: unsupported construct: a capturing lambda as an FFI callback (captures cannot cross the C boundary; use a named function)
+Osprey cannot compile this code yet: a capturing lambda as an FFI callback (captures cannot cross the C boundary; use a named function). Rewrite it in a form the compiler supports, and report it as a compiler gap.

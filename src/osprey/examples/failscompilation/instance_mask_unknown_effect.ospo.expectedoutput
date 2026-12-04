@@ -1,2 +1,2 @@
-3:14: unknown effect `Missing`
-4:18: unknown effect `Ghost`
+3:14: The effect `Missing` is not declared here. Check its spelling, or declare or import it.
+4:18: The effect `Ghost` is not declared here. Check its spelling, or declare or import it.

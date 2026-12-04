@@ -27,21 +27,20 @@ pub(crate) fn check(program: &Program, instances: &Instances) -> CheckedEffects 
     proof
 }
 
-/// Report the operation names `offenders` that a function's row does not admit.
+/// Report the operation names `offenders` that a function's row does not
+/// admit; `wording` turns the function and the backticked list into the message.
 fn report_row_error(
     errors: &mut Vec<TypeError>,
     function: &Function<'_>,
     offenders: &BTreeSet<String>,
-    wording: &str,
+    wording: fn(&str, &str) -> String,
 ) {
-    errors.push(
-        TypeError::new(format!(
-            "function `{}` {wording}: {}",
-            function.qualified,
-            offenders.iter().cloned().collect::<Vec<_>>().join(", ")
-        ))
-        .with_pos(function.position),
-    );
+    let listed = offenders
+        .iter()
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    errors.push(TypeError::new(wording(&function.qualified, &listed)).with_pos(function.position));
 }
 
 #[expect(
@@ -87,7 +86,9 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             .map(|effect| effect.name.clone())
             .collect();
         if !unknown.is_empty() {
-            report_row_error(&mut errors, function, &unknown, "declares unknown effects");
+            report_row_error(&mut errors, function, &unknown, |name, listed| {
+                format!("The function `{name}` declares {listed}, which are not declared effects. Check their spelling, or declare or import them.")
+            });
         }
     }
     let mut rows = vec![Summary::default(); index.functions.len()];
@@ -157,12 +158,9 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
                 .map(requirement_name)
                 .collect();
             if !undeclared.is_empty() {
-                report_row_error(
-                    &mut errors,
-                    function,
-                    &undeclared,
-                    "performs effects outside its declared row",
-                );
+                report_row_error(&mut errors, function, &undeclared, |name, listed| {
+                    format!("The function `{name}` performs {listed}, which its declared effects do not include. Add them to its declared effects, or handle them inside `{name}`.")
+                });
             }
             // Host operations are tracked separately from user-declared
             // effects. An explicitly empty row cannot turn `print` (or an

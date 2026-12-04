@@ -178,7 +178,7 @@ impl Index<'_> {
                 errors.push(declaration_error(
                     constructor,
                     field,
-                    "an effect row needs a function type",
+                    "has an effect row but no function type. Give it a function type, or remove the effect row.",
                     position,
                 ));
             } else if row
@@ -188,7 +188,7 @@ impl Index<'_> {
                 errors.push(declaration_error(
                     constructor,
                     field,
-                    "its effect row names an undeclared effect or a generic one without its type arguments",
+                    "lists an undeclared effect, or a generic effect without its type arguments. Check the effect's name, or add its type arguments.",
                     position,
                 ));
             }
@@ -247,7 +247,7 @@ fn declaration_error(
     position: Option<osprey_ast::Position>,
 ) -> TypeError {
     TypeError::new(format!(
-        "field `{}` of `{constructor}`: {reason}",
+        "The field `{}` of `{constructor}` {reason}",
         field.name
     ))
     .with_pos(position)
@@ -442,7 +442,7 @@ impl Analyzer<'_> {
         };
         Some(
             TypeError::new(format!(
-                "field `{}` of `{}` declares effect row {}, but {reason}",
+                "The field `{}` of `{}` allows only the effects {}, but {reason}. Store a function that stays within them, or add the effect to the field's type.",
                 field.name,
                 constructor.name,
                 spelled(row)

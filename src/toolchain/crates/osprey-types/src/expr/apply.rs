@@ -37,12 +37,9 @@ impl Checker {
         match self.ctx.expose(ft) {
             Type::Fun { params, ret } => {
                 if params.len() != args.len() {
-                    self.errors.push(TypeError::new(format!(
-                        "This call passes {} argument(s), but the function takes {}. Pass exactly {}.",
-                        args.len(),
-                        params.len(),
-                        params.len()
-                    )));
+                    self.errors.push(
+                        TypeError::arity(params.len(), args.len()).with_pos(self.expr_position),
+                    );
                     return *ret;
                 }
                 for (p, a) in params.iter().zip(&args) {

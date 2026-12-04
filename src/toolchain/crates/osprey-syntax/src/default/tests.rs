@@ -155,10 +155,9 @@ fn reports_missing_node_error() {
     // identifier; collect_errors reports it via the is_missing format branch.
     let parsed = parse_program("fn f() = match v { 1 => }\n");
     assert!(
-        parsed
-            .errors
-            .iter()
-            .any(|e| e.message.starts_with("missing")),
+        parsed.errors.iter().any(|e| e
+            .message
+            .ends_with(" is missing here. Add it, or check the code just before it.")),
         "expected a missing-node error, got {:?}",
         parsed.errors
     );

@@ -214,7 +214,7 @@ const FORWARDED_DYNAMIC_KERNEL_ML: &str = include_str!(
 );
 
 const KERNEL_REJECTION: &str =
-    "kernel body is not stage-legal; it requires dynamic effects: Log.write";
+    "This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.";
 
 #[test]
 fn both_interpretations_are_discharged_before_the_program_runs() {

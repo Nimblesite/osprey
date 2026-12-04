@@ -1,1 +1,1 @@
-4:0: `use` must be a block statement: it passes the rest of its block to the call as a callback
+4:0: This `use` is not inside a block, so there is no rest of the block to pass to its call. Put it in a block before the steps it runs.

@@ -1,1 +1,1 @@
-3:0: type parameter `T` is declared `out T` but appears in input position in operation `send` of `Bad`
+3:0: The type parameter `T` is declared `out T`, but it is used in input position in operation `send` of `Bad`. Change the marker to match how `T` is used, or remove it.

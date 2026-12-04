@@ -42,7 +42,7 @@ impl Parser<'_> {
 
     fn close_bracket(&mut self) {
         if !self.eat(&TokKind::RBracket) {
-            self.error("expected ']'");
+            self.error(crate::missing("]", ""));
         }
     }
 
@@ -50,7 +50,7 @@ impl Parser<'_> {
     pub(in crate::ml) fn map_entry(&mut self) -> (MlExpr, MlExpr) {
         let key = self.expr(0);
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in map entry");
+            self.error(crate::missing("=>", " in this map entry"));
         }
         let value = self.expr(0);
         (key, value)
@@ -61,7 +61,7 @@ impl Parser<'_> {
         self.advance(); // `(`
         let inner = self.expr(0);
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         MlExpr::Paren(Box::new(inner))
     }

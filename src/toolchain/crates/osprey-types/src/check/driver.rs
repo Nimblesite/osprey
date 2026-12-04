@@ -465,9 +465,9 @@ mod tests {
             "{errors:?}"
         );
         assert!(
-            errors.iter().any(|error| error
-                .message
-                .contains("Nothing handles `")),
+            errors
+                .iter()
+                .any(|error| error.message.contains("Nothing handles `")),
             "{errors:?}"
         );
     }

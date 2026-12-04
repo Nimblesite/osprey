@@ -271,7 +271,7 @@ impl Parser<'_> {
         if self.eat(&TokKind::Eq) {
             true
         } else {
-            self.error("expected '='");
+            self.error(crate::missing("=", ""));
             false
         }
     }

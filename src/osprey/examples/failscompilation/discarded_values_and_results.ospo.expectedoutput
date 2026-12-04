@@ -1,3 +1,3 @@
-12:0: a `int` value cannot be discarded; bind it with `let _ =` if that is deliberate, or remove the statement
-13:0: an unhandled `Result` cannot be discarded; use `match` or `?:`
-14:0: an unhandled `Result` cannot be discarded; use `match` or `?:`
+12:0: This statement computes a value of type `int` and throws it away. Use the value, or remove the statement. Only if it must run for its side effects, write `let _ =` before it.
+13:0: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.
+14:0: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.

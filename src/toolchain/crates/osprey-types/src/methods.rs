@@ -236,10 +236,7 @@ impl Checker {
         let result = if let Some(selected) = selected {
             if let Some(count) = explicit {
                 self.errors.push(
-                    TypeError::new(format!(
-                        "function `{field}` takes 0 type argument(s), got {count}"
-                    ))
-                    .with_pos(position),
+                    TypeError::type_arguments("function", field, 0, count).with_pos(position),
                 );
             }
             self.apply_named_fn(None, &selected, arguments)
@@ -276,11 +273,8 @@ impl Checker {
             }
         } else {
             self.errors.push(
-                TypeError::new(format!(
-                    "function `{method}` takes {} type argument(s), got {count}",
-                    binders.len()
-                ))
-                .with_pos(position),
+                TypeError::type_arguments("function", method, binders.len(), count)
+                    .with_pos(position),
             );
         }
     }

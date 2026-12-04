@@ -169,7 +169,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         args
     }
@@ -200,7 +200,7 @@ impl Parser<'_> {
         self.advance(); // `[`
         let index = self.expr(0);
         if !self.eat(&TokKind::RBracket) {
-            self.error("expected ']'");
+            self.error(crate::missing("]", ""));
         }
         MlExpr::Index {
             target: Box::new(target),
@@ -234,7 +234,7 @@ impl Parser<'_> {
     /// [TYPE-GENERICS-APPLY], [FLAVOR-ML-GENERICS].
     fn reject_pipe_target_type_args(&mut self) {
         if self.past_angle_run().is_some() {
-            self.error("a pipe target cannot take type arguments: apply them where the function is called, `f<T> x`");
+            self.error("A pipe target cannot take type arguments. Apply them where the function is called, as in `f<T> x`.");
             drop(self.ty_generic_args(String::new()));
         }
     }
@@ -318,12 +318,12 @@ impl Parser<'_> {
                 self.ident_atom(name)
             }
             TokKind::Reserved(word) => {
-                self.error(format!("ML construct '{word}' is not yet supported"));
+                self.error(crate::ml::token::reserved(&word));
                 self.advance();
                 MlExpr::Bool(false)
             }
             other => {
-                self.error(format!("unexpected token {other:?} in expression"));
+                self.error(format!("Osprey did not expect {} in this expression. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
                 self.advance();
                 MlExpr::Bool(false)
             }

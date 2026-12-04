@@ -1,1 +1,1 @@
-9:13: function `identity` takes 1 type argument(s), got 2
+9:13: The function `identity` takes 1 type argument(s), but 2 were given. Pass exactly 1.

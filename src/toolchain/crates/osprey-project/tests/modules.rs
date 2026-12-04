@@ -66,9 +66,9 @@ fn imported_static_effects_are_validated_after_cross_flavor_assembly() {
                 assert!(errors.is_empty(), "{errors:?}");
             } else {
                 assert!(
-                    errors
-                        .iter()
-                        .any(|error| error.message.contains("The types `int` and `string` do not match")),
+                    errors.iter().any(|error| error
+                        .message
+                        .contains("The types `int` and `string` do not match")),
                     "{errors:?}"
                 );
             }

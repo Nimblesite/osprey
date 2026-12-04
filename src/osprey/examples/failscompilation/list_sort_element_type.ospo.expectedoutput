@@ -1,1 +1,1 @@
-5:3: `listSort` supports only List<int> or List<string>; got List<float>
+5:3: `listSort` works only on `List<int>` and `List<string>`, but this one is `List<float>`. Sort by an `int` or `string` key instead.

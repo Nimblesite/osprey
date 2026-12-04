@@ -58,11 +58,11 @@ impl Parser<'_> {
         // precede it, and hover and diagnostics resolve by the name's column.
         let pos = markers.pos;
         if !self.eat(&TokKind::Colon) {
-            self.error("expected ':' in effect operation");
+            self.error(crate::missing(":", " in this effect operation"));
         }
         let payload = self.ty();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in effect operation");
+            self.error(crate::missing("=>", " in this effect operation"));
         }
         let result = self.ty();
         Some(MlEffectOp {
@@ -172,7 +172,7 @@ impl Parser<'_> {
             None
         };
         if bracketed && !self.eat(&TokKind::RBracket) {
-            self.error("expected ']' to close effect row");
+            self.error(crate::missing("]", " to close the effect row"));
         }
         let implicit_tail = !bracketed
             && effects.first().is_some_and(|effect| {

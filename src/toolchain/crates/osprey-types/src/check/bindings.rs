@@ -28,7 +28,7 @@ impl Checker {
             self.unify_or_err(
                 &annotated,
                 &value_ty,
-                &format!("let `{}`", annotation_name(name)),
+                &format!("In the binding `{}`", annotation_name(name)),
                 pos,
             );
             annotated
@@ -122,7 +122,7 @@ impl Checker {
     }
 
     /// Unify `expected` against `actual`, recording a positioned error prefixed
-    /// with `label` (e.g. `` "let `x`" ``) when they don't match.
+    /// with `label` (e.g. `` "In the binding `x`" ``) when they don't match.
     pub(super) fn unify_or_err(
         &mut self,
         expected: &Type,
@@ -131,7 +131,7 @@ impl Checker {
         pos: Option<Position>,
     ) {
         if let Err(e) = unify_assignable(&mut self.ctx, expected, actual) {
-            self.record_err(TypeError::new(format!("{label}: {}", e.message)), pos);
+            self.record_err(TypeError::new(in_context(label, &e.message)), pos);
         }
     }
 
@@ -147,7 +147,7 @@ impl Checker {
             Some(scheme) => {
                 if !env.is_mutable(name) {
                     self.record_err(
-                        TypeError::new(format!("cannot assign to immutable variable `{name}`")),
+                        TypeError::new(format!("`{name}` is immutable, so it cannot be assigned. Declare it as mutable (`mut`), or bind a new name instead.")),
                         pos,
                     );
                 } else if self.resume_ctx.is_empty() && !self.source_contracts_validated {
@@ -167,7 +167,7 @@ impl Checker {
                 self.unify_or_err(
                     &existing,
                     &value_ty,
-                    &format!("assignment to `{name}`"),
+                    &format!("In the assignment to `{name}`"),
                     pos,
                 );
             }
@@ -195,4 +195,18 @@ pub(super) fn returned_handler_branch(value: &Expr) -> bool {
         } => returned_handler_branch(value),
         _ => false,
     }
+}
+
+/// `message` as a clause of `context` ("In the body of `f`"): its opening
+/// capital lowered so the two read as one sentence.
+fn in_context(context: &str, message: &str) -> String {
+    let mut chars = message.chars();
+    let lowered = match chars.next() {
+        Some(first) if chars.next().is_some_and(char::is_lowercase) => first
+            .to_lowercase()
+            .chain(message.chars().skip(1))
+            .collect(),
+        _ => message.to_owned(),
+    };
+    format!("{context}, {lowered}")
 }

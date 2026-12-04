@@ -1,4 +1,4 @@
-5:0: cannot compare `any` with `structuralEquals`: the operand is `any`, whose equality is not decided
-6:0: cannot compare `List<any>` with `structuralEquals`: list element is `any`, whose equality is not decided
-7:0: cannot compare `Result<int, t16>` with `structuralEquals`: the operand is a `Result`, whose equality is not decided
-8:0: cannot compare `{ load: Result<int, t23> }` with `structuralEquals`: field `load` is a `Result`, whose equality is not decided
+5:0: `any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.
+6:0: `List<any>` cannot be compared with `structuralEquals`, because a list element is `any`, which has no equality. Compare the fields that do have equality instead.
+7:0: `Result<int, t16>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.
+8:0: `{ load: Result<int, t23> }` cannot be compared with `structuralEquals`, because the field `load` is a `Result`, which has no equality. Compare the fields that do have equality instead.

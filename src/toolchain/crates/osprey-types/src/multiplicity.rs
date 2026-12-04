@@ -116,7 +116,7 @@ pub(crate) fn arm_errors(
 /// [MULTI-HANDLE-ONCE].
 fn once_message(effect: &str, operation: &str) -> String {
     format!(
-        "handler arm `{effect}.{operation}` may resume more than once; `{effect}.{operation}` is declared `once`"
+        "The handler arm for `{effect}.{operation}` may resume more than once, but `{effect}.{operation}` is declared `once`. Make the arm resume at most once on each path."
     )
 }
 
@@ -125,7 +125,7 @@ fn once_message(effect: &str, operation: &str) -> String {
 /// [MULTI-HANDLE-ABORT].
 fn abort_message(effect: &str, operation: &str) -> String {
     format!(
-        "handler arm `{effect}.{operation}` resumes; `{effect}.{operation}` is declared `abort`"
+        "The handler arm for `{effect}.{operation}` calls `resume`, but `{effect}.{operation}` is declared `abort`, so there is nothing to resume. Return the answer from the arm instead."
     )
 }
 
@@ -148,7 +148,7 @@ fn many_message(
 
 /// The shared opening of the two rules that read the handled expression.
 fn handled_opening(effect: &str, operation: &str) -> String {
-    format!("handler for `{effect}.{operation}` may resume more than once, but the handled")
+    format!("The handler for `{effect}.{operation}` may resume more than once, but the handled")
 }
 
 /// Every operation in the coarse replay row owes the same replay promise,
@@ -171,9 +171,8 @@ pub(crate) fn non_replayable_entry(
         .find(|(row_effect, row_op)| !replayable(axis, row_effect, row_op))
         .map(|(offender_effect, offender_op)| {
             format!(
-                "{opening} expression requires non-replayable effect \
-`{offender_effect}.{offender_op}`; the whole handled expression's row is read, so move the \
-non-replayable work outside the region"
+                "{opening} code performs `{offender_effect}.{offender_op}`, which must not run twice. \
+Move that work outside the handled code."
             )
         })
 }
@@ -197,8 +196,8 @@ fn captured_state(axis: &OperationAxis, effect: &str, arm: &HandlerArm) -> Optio
         .and_then(|cells| cells.first())
         .map(|captured| {
             format!(
-                "handler arm `{effect}.{operation}` captures mutable binding `{captured}`; a `many` arm \
-cannot own state — combine resumptions through the value `resume` returns"
+                "The handler arm for `{effect}.{operation}` uses the mutable variable `{captured}`, but a \
+`many` arm cannot keep state between resumptions. Combine the results through the value `resume` returns."
             )
         })
 }
@@ -210,8 +209,8 @@ fn fiber_boundary(effect: &str, operation: &str, fibered: Option<&str>) -> Optio
     let opening = handled_opening(effect, operation);
     fibered.map(|fiber_operation| {
         format!(
-            "{opening} expression performs `{effect}.{fiber_operation}` inside a fiber; a second \
-resumption of a continuation spanning a spawned fiber has no serialization order"
+            "{opening} code performs `{effect}.{fiber_operation}` inside a fiber, where a second \
+resumption has no defined order. Perform it outside the fiber, or resume only once."
         )
     })
 }

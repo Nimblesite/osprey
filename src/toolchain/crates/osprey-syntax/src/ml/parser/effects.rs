@@ -40,7 +40,10 @@ impl Parser<'_> {
     pub(in crate::ml) fn perform_expr(&mut self) -> MlExpr {
         let (pos, effect) = self.effect_head();
         if !self.eat(&TokKind::Dot) {
-            self.error("expected '.' between effect and operation in perform");
+            self.error(crate::missing(
+                ".",
+                " between the effect and the operation in this `perform`",
+            ));
         }
         let operation = self.operation_ident().unwrap_or_default();
         // `op ()` is a zero-argument performance, not application to unit.
@@ -218,7 +221,7 @@ impl Parser<'_> {
         let operation = self.operation_ident().unwrap_or_default();
         let params = self.binder_run();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in handle arm");
+            self.error(crate::missing("=>", " in this handle arm"));
         }
         let body = self.body_after_eq();
         MlHandleArm {
@@ -310,7 +313,7 @@ impl Parser<'_> {
         let pos = self.pos();
         let (binding, operation) = self.select_head();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in select arm");
+            self.error(crate::missing("=>", " in this select arm"));
         }
         MlSelectArm {
             binding,

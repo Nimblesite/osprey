@@ -53,7 +53,7 @@ impl Checker {
         let scope = target.instance.or_else(|| self.scoped_instance(effect));
         let Some((eff_args, ops)) = scope else {
             self.errors
-                .push(TypeError::new(format!("unknown effect `{effect}`")));
+                .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")));
             return self.ctx.fresh();
         };
         let Some(op) = ops.get(operation).cloned() else {
@@ -126,7 +126,7 @@ impl Checker {
             (args, ops, true)
         } else {
             self.errors
-                .push(TypeError::new(format!("unknown effect `{effect}`")));
+                .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")));
             (Vec::new(), HashMap::new(), false)
         };
         let answer = self.ctx.fresh();

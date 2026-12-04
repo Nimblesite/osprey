@@ -66,6 +66,26 @@ impl TypeError {
         TypeError::new(format!("The types `{a}` and `{b}` do not match. {remedy}"))
     }
 
+    /// A generic `kind` (function, type, constructor, effect) written with the
+    /// wrong number of type arguments.
+    #[must_use]
+    pub(crate) fn type_arguments(kind: &str, name: &str, expected: usize, got: usize) -> TypeError {
+        let given = if got == 1 { "was" } else { "were" };
+        TypeError::new(format!(
+            "The {kind} `{name}` takes {}, but {got} {given} given. Pass exactly {expected}.",
+            counted(expected, "type argument")
+        ))
+    }
+
+    /// Build an error for a call whose argument count differs from the function's.
+    #[must_use]
+    pub(crate) fn arity(expected: usize, got: usize) -> TypeError {
+        TypeError::new(format!(
+            "This call passes {}, but the function takes {expected}. Pass exactly {expected}.",
+            counted(got, "argument")
+        ))
+    }
+
     /// Build an error for a type that recursively contains itself (occurs check).
     #[must_use]
     pub(crate) fn recursive(a: &Type, b: &Type) -> TypeError {
@@ -95,6 +115,15 @@ fn readable(message: impl Into<String>) -> String {
     match osprey_ast::symbol::demangle_message(&message.into()) {
         std::borrow::Cow::Borrowed(text) => text.to_owned(),
         std::borrow::Cow::Owned(text) => text,
+    }
+}
+
+/// `count` followed by `noun`, pluralised in plain English: "1 argument", "2 arguments".
+fn counted(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
     }
 }
 

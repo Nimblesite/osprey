@@ -127,10 +127,7 @@ impl<'s> Lowerer<'s> {
 
     /// Reject a named TypeScript construct at its own position.
     pub(super) fn unsupported<T>(&self, span: Span, construct: &str) -> Result<T> {
-        Err(self.error(
-            span,
-            format!("TypeScript {construct} has no Osprey lowering"),
-        ))
+        Err(self.error(span, crate::unsupported("TypeScript", construct)))
     }
 
     pub(super) fn scoped<T>(

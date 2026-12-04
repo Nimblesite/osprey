@@ -1,1 +1,1 @@
-15:0: function `f`: a parenthesised signature domain declares flat parameters; write `f (…) = …` to match
+15:0: The signature of `f` takes its parameters together in parentheses, but the binding takes them one by one. Write `f (…) = …` to match.

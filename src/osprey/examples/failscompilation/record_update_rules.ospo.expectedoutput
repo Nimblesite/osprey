@@ -1,4 +1,4 @@
-cannot update field `v` on an erased `any`: match its structure instead
+Osprey cannot update field `v` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
 The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
 22:0: The types `string` and `int` do not match. Change one side so both have the same type.
 The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.

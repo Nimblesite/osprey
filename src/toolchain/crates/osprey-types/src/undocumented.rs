@@ -10,6 +10,8 @@
 //! effect operation) must also show an example. Types, modules and signatures
 //! are covered by the examples of the members that use them.
 
+use std::fmt::Write as _;
+
 use osprey_ast::{DocComment, ModuleItem, Position, Program, Stmt, Visibility};
 use osprey_syntax::Flavor;
 
@@ -30,11 +32,15 @@ pub fn documentation_warnings(program: &Program, flavor: Flavor) -> Vec<TypeWarn
     statements(&program.statements, &mut warnings);
     let comment = doc_comment(flavor);
     for warning in &mut warnings {
-        warning.message.push_str(&if warning.rule == UNEXAMPLED_EXPORT {
-            format!(" Add a `# Examples` section to its {comment} with an ```osprey block that uses it and an ```output block showing what it prints.")
+        if warning.rule == UNEXAMPLED_EXPORT {
+            write!(warning.message, " Add a `# Examples` section to its {comment} with an ```osprey block that uses it and an ```output block showing what it prints.").unwrap_or_default();
         } else {
-            format!(" Give it a {comment} that says what it is for.")
-        });
+            write!(
+                warning.message,
+                " Give it a {comment} that says what it is for."
+            )
+            .unwrap_or_default();
+        }
     }
     warnings
 }

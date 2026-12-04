@@ -171,7 +171,7 @@ fn signature_item(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
             "write 'type T' for an abstract ML signature type; 'opaque' is redundant",
         ),
         other => {
-            parser.error(format!("unexpected token {other:?} in signature"));
+            parser.error(format!("Osprey did not expect {} in this signature. Remove it, or check the code just before it.", crate::ml::token::described(other)));
             None
         }
     }
@@ -190,7 +190,7 @@ fn signature_value(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
     let name = parser.ident()?;
     let type_params = parser.signature_type_params();
     if !parser.eat(&TokKind::Colon) {
-        parser.error("expected ':' in signature value");
+        parser.error(crate::missing(":", " in this signature value"));
     }
     let ty = parser.ty();
     let (effects, effect_tail, effect_row_present) = parser.effect_row();
@@ -236,7 +236,7 @@ fn signature_module(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
     parser.advance();
     let name = parser.ident()?;
     if !parser.eat(&TokKind::Colon) {
-        parser.error("expected ':' in nested module signature item");
+        parser.error(crate::missing(":", " in this nested module signature item"));
     }
     let signature = symbol_path(parser)?;
     Some(MlSignatureItem::Module {

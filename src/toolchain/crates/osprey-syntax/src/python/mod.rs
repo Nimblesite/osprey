@@ -165,9 +165,9 @@ fn syntax_errors(node: Node<'_>, lowerer: &mut Lowerer<'_>) {
         lowerer.errors.push(Lowerer::error(
             node,
             if node.is_missing() {
-                format!("missing Python {}", node.kind())
+                crate::missing_node(node.kind())
             } else {
-                format!("invalid Python syntax near `{}`", lowerer.text(node))
+                crate::unreadable_near(lowerer.text(node))
             },
         ));
         return;

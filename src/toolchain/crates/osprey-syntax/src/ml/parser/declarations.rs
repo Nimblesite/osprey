@@ -177,7 +177,7 @@ impl Parser<'_> {
     /// type may close with the effect row a call through the field performs
     /// (`edit : (string) -> A ![]`) ([EFFECTS-FIELD-ROWS]).
     pub(in crate::ml) fn type_field(&mut self) -> Option<MlTypeField> {
-        let (name, ty) = self.name_and_type("expected ':' in type field")?;
+        let (name, ty) = self.name_and_type(&crate::missing(":", " in this type field"))?;
         let (effects, tail, present) = self.effect_row();
         if tail.is_some() {
             self.error("a field's effect row is closed; it cannot name a row variable");
@@ -248,7 +248,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         fields
     }
@@ -297,9 +297,9 @@ impl Parser<'_> {
     /// One `( name : type )` parameter of an `extern` declaration.
     pub(in crate::ml) fn extern_param(&mut self) -> Option<MlExternParam> {
         self.advance(); // `(`
-        let (name, ty) = self.name_and_type("expected ':' in extern parameter")?;
+        let (name, ty) = self.name_and_type(&crate::missing(":", " in this extern parameter"))?;
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         Some(MlExternParam { name, ty })
     }

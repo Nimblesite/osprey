@@ -107,7 +107,7 @@ impl<'s> Lowerer<'s> {
 
     pub(super) fn field<'t>(node: Node<'t>, name: &str) -> Result<Node<'t>> {
         node.child_by_field_name(name)
-            .ok_or_else(|| Self::error(node, format!("missing Python {name}")))
+            .ok_or_else(|| Self::error(node, crate::missing_node(name)))
     }
 
     pub(super) fn single<'t>(&self, node: Node<'t>) -> Result<Node<'t>> {
@@ -121,10 +121,7 @@ impl<'s> Lowerer<'s> {
     pub(super) fn unsupported<T>(&self, node: Node<'_>) -> Result<T> {
         Err(Self::error(
             node,
-            format!(
-                "Python `{}` has no supported Osprey lowering",
-                self.text(node)
-            ),
+            crate::unsupported("Python", &format!("`{}`", self.text(node))),
         ))
     }
 

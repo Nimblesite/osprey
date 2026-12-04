@@ -63,7 +63,7 @@ impl Parser<'_> {
             TokKind::KwOpaque => self.opaque_decl(),
             TokKind::Reserved(word) => {
                 let word = word.clone();
-                self.error(format!("ML construct '{word}' is not yet supported"));
+                self.error(crate::ml::token::reserved(&word));
                 None
             }
             // `static effect E` — `static` is CONTEXTUAL, marking a stage only
@@ -203,7 +203,7 @@ impl Parser<'_> {
     /// Report a binder written on a binding without a signature, then parse
     /// the binding as if the binder were absent so later lines still check.
     fn unsigned_generic_binding(&mut self) -> Option<MlItem> {
-        self.error("a binding cannot declare type parameters without a signature: declare them on `name<T> : type` above it");
+        self.error("This binding declares type parameters but has no signature. Declare them in a signature above it, as in `name<T> : type`.");
         let pos = self.pos();
         let name = self.ident()?;
         drop(self.signature_type_params());

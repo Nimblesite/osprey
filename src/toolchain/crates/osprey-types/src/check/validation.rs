@@ -138,12 +138,12 @@ pub(super) fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
         // which is the one thing the type exists to make visible, and `_` cannot
         // consent to that on the caller's behalf.
         Type::Con { name, .. } if name == names::RESULT => {
-            Some("an unhandled `Result` cannot be discarded; use `match` or `?:`".to_string())
+            Some("This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.".to_string())
         }
         _ if explicit => None,
         other => Some(format!(
-            "a `{other}` value cannot be discarded; bind it with `let _ =` \
-             if that is deliberate, or remove the statement"
+            "This statement computes a value of type `{other}` and throws it away. Use the value, or \
+             remove the statement. Only if it must run for its side effects, write `let _ =` before it."
         )),
     }
 }
@@ -156,9 +156,9 @@ fn required_by(message: String, key: &str, callee: Option<&str>) -> String {
     let constraint = crate::builtin_constraints::constraint_of(key);
     match (callee, constraint) {
         (Some(callee), Some((constraint, _))) => {
-            format!("{message}; `{callee}` needs a {constraint} argument")
+            format!("{message} (`{callee}` needs a {constraint} argument.)")
         }
-        (Some(callee), None) => format!("{message}; required by `{callee}`"),
+        (Some(callee), None) => format!("{message} (Required by `{callee}`.)"),
         (None, _) => message,
     }
 }

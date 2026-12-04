@@ -125,8 +125,8 @@ pub(crate) fn reject_fn_variance(name: &str, params: &[TypeParam]) -> Vec<TypeEr
         .filter(|tp| tp.variance != Variance::Invariant)
         .map(|tp| {
             TypeError::new(format!(
-                "variance annotations are only valid on type and effect declarations; \
-                 remove the marker from `{}` on function `{name}`",
+                "Variance markers belong only on type and effect declarations, not on the function `{name}`. \
+                 Remove the marker from `{}`.",
                 tp.name
             ))
         })
@@ -165,8 +165,8 @@ fn walk(
                     "in"
                 };
                 errors.push(TypeError::new(format!(
-                    "type parameter `{name}` is declared `{marker} {name}` but appears \
-                         in {} position in {label}",
+                    "The type parameter `{name}` is declared `{marker} {name}`, but it is used \
+                         in {} position in {label}. Change the marker to match how `{name}` is used, or remove it.",
                     describe(polarity)
                 )));
             }

@@ -1,1 +1,1 @@
-23:3: Nothing handles `Stash<{ value: int }>.put` at program entry. Put the code that performs it inside a handler for `Stash<{ value: int }>` with an arm for `put`.
+24:4: Nothing handles `Stash<{ value: int }>.put` at program entry. Put the code that performs it inside a handler for `Stash<{ value: int }>` with an arm for `put`.

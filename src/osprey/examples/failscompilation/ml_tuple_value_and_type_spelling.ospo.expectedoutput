@@ -1,4 +1,4 @@
-10:9: expected ')'
-10:9: unexpected token Comma in expression
-10:14: unexpected token RParen in expression
-13:0: function `takesTuple`: a parenthesised signature domain declares flat parameters; write `takesTuple (…) = …` to match
+10:9: A `)` is missing. Add it, or check the code just before it.
+10:9: Osprey did not expect `,` in this expression. Remove it, or check the code just before it.
+10:14: Osprey did not expect `)` in this expression. Remove it, or check the code just before it.
+13:0: The signature of `takesTuple` takes its parameters together in parentheses, but the binding takes them one by one. Write `takesTuple (…) = …` to match.

@@ -36,7 +36,7 @@ impl Parser<'_> {
         let pos = self.pos();
         let pattern = self.pattern();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in match arm");
+            self.error(crate::missing("=>", " in this match arm"));
         }
         let body = self.body_after_eq();
         MlArm { pattern, body, pos }
@@ -70,7 +70,7 @@ impl Parser<'_> {
             elements.push(self.pattern());
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         match elements.pop() {
             Some(only) if elements.is_empty() => only,
@@ -121,7 +121,7 @@ impl Parser<'_> {
             self.error("a structural pattern names at least one field");
         }
         if !self.eat(&TokKind::RBrace) {
-            self.error("expected '}'");
+            self.error(crate::missing("}", ""));
         }
         MlPattern::Structural { fields, open }
     }
@@ -179,7 +179,7 @@ impl Parser<'_> {
             TokKind::LParen => self.group_pattern(),
             TokKind::LBrace => self.structural_pattern(),
             other => {
-                self.error(format!("unexpected token {other:?} in pattern"));
+                self.error(format!("Osprey did not expect {} in this pattern. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
                 MlPattern::Wildcard
             }
         }
@@ -206,7 +206,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RBracket) {
-            self.error("expected ']'");
+            self.error(crate::missing("]", ""));
         }
         MlPattern::List { elements, rest }
     }
@@ -292,7 +292,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         slots
     }

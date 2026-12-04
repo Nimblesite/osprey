@@ -97,12 +97,8 @@ impl Checker {
             }
         } else {
             self.errors.push(
-                TypeError::new(format!(
-                    "function `{name}` takes {} type argument(s), got {}",
-                    params.len(),
-                    type_args.len()
-                ))
-                .with_pos(position),
+                TypeError::type_arguments("function", &name, params.len(), type_args.len())
+                    .with_pos(position),
             );
         }
         (Some(name), ty)
@@ -213,11 +209,8 @@ impl Checker {
                     });
                 if let Some(expected) = arity.filter(|expected| *expected != args.len()) {
                     self.errors.push(
-                        TypeError::new(format!(
-                            "type `{name}` takes {expected} type argument(s), got {}",
-                            args.len()
-                        ))
-                        .with_pos(position),
+                        TypeError::type_arguments("type", name, expected, args.len())
+                            .with_pos(position),
                     );
                 }
                 for arg in args {
@@ -359,11 +352,7 @@ impl Checker {
     ) -> Type {
         if let Some((args, position)) = parts.application {
             self.errors.push(
-                TypeError::new(format!(
-                    "function `{field}` takes 0 type argument(s), got {}",
-                    args.len()
-                ))
-                .with_pos(position),
+                TypeError::type_arguments("function", field, 0, args.len()).with_pos(position),
             );
         }
         let ft = self.infer_record_field_type(receiver, field);

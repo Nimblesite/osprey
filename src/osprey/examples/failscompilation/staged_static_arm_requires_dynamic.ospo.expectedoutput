@@ -1,1 +1,1 @@
-16:8: static handler arm `Tile.size` requires runtime effects: Log.write; arm operations must be statically discharged
+16:8: The static handler arm for `Tile.size` performs Log.write, which can only run at run time. Remove that work from the arm, or handle `Tile` at run time.

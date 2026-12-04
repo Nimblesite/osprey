@@ -1,3 +1,3 @@
-7:9: missing identifier
+7:9: A name is missing here. Add it, or check the code just before it.
 13:0: Osprey cannot read the code near `fn lead(c) = match c {`. Check for a missing or extra bracket, comma, operator or keyword.
 14:4: Osprey cannot read the code near `|`. Check for a missing or extra bracket, comma, operator or keyword.

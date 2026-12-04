@@ -186,7 +186,10 @@ impl Lowerer<'_> {
         match statement {
             Statement::ReturnStatement(returned) => {
                 if let Some(next) = rest.first() {
-                    return Err(self.error(next.span(), "this statement follows a `return`"));
+                    return Err(self.error(
+                        next.span(),
+                        "This statement comes after a `return`, so it never runs. Remove it.",
+                    ));
                 }
                 let expected = self.expected_return();
                 let value = match &returned.argument {

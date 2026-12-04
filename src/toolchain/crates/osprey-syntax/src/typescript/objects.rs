@@ -150,7 +150,7 @@ impl Lowerer<'_> {
         let mut arguments = self.arguments(&call.arguments)?;
         match (arguments.pop(), arguments.is_empty()) {
             (Some(argument), true) => Ok(argument),
-            _ => Err(self.error(call.span, "this call takes exactly one argument")),
+            _ => Err(self.error(call.span, "This call needs exactly one argument. Pass one.")),
         }
     }
 }

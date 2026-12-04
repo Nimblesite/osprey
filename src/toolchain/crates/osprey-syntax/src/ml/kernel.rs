@@ -58,7 +58,7 @@ impl Parser<'_> {
         let grouped = self.kernel_arms();
         self.skip_separators();
         if !self.eat(&TokKind::KwIn) {
-            self.error("expected 'in' after kernel arms");
+            self.error(crate::missing("in", " after the kernel arms"));
         }
         nest(grouped, self.body_after_eq(), pos)
     }

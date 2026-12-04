@@ -57,7 +57,7 @@ impl Checker {
         let erased = self.ctx.expose(ty).is_named(names::ANY);
         if erased {
             self.errors.push(TypeError::new(format!(
-                "cannot {what} an erased `any`: match its structure instead"
+                "Osprey cannot {what} an `any` value, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
             )));
         }
         erased

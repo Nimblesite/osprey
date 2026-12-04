@@ -1,1 +1,1 @@
-codegen: unsupported construct: a gpuFold accumulator must be a scalar (int, float, or bool)
+Osprey cannot compile this code yet: a gpuFold accumulator must be a scalar (int, float, or bool). Rewrite it in a form the compiler supports, and report it as a compiler gap.

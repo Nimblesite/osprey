@@ -92,7 +92,7 @@ impl Lowering {
             let required = self.arm_requirements(&arm.body);
             if !required.is_empty() {
                 self.errors.push(StageError::new(
-                    format!("static handler arm `{effect}.{}` requires runtime effects: {}; arm operations must be statically discharged", arm.operation, required.join(", ")),
+                    format!("The static handler arm for `{effect}.{}` performs {}, which can only run at run time. Remove that work from the arm, or handle `{effect}` at run time.", arm.operation, required.join(", ")),
                     arm.position,
                 ));
             }

@@ -127,7 +127,7 @@ fn emit_layout(
         }
     } else {
         errors.push(SyntaxError {
-            message: "inconsistent indentation does not match any enclosing block".to_owned(),
+            message: "This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to.".to_owned(),
             position: pos,
         });
         stack.push(col);

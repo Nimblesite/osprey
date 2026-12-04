@@ -88,8 +88,8 @@ impl Checker {
             let found = self.ctx.prune(&ty);
             self.errors.push(
                 TypeError::new(format!(
-                    "a handler's `finally` clause must be `Unit`, found `{found}`: \
-cleanup runs after the answer is decided and cannot replace it"
+                    "This handler's `finally` clause returns `{found}`, but it must return `Unit`, \
+because cleanup runs after the answer is decided. Remove the value it returns."
                 ))
                 .with_pos(position),
             );
@@ -116,7 +116,7 @@ impl Checker {
     pub(crate) fn infer_instance(&mut self, effect: &str, position: Option<Position>) -> Type {
         let Some((args, _)) = self.effect_instance_ops(effect) else {
             self.errors
-                .push(TypeError::new(format!("unknown effect `{effect}`")).with_pos(position));
+                .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")).with_pos(position));
             return self.ctx.fresh();
         };
         let base = osprey_ast::effect_name::base(effect);
@@ -196,7 +196,7 @@ names an effect or a value created by `instance`"
                 }
                 None => self
                     .errors
-                    .push(TypeError::new(format!("unknown effect `{effect}`")).with_pos(position)),
+                    .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")).with_pos(position)),
             }
         }
         self.infer_expr(body, env)

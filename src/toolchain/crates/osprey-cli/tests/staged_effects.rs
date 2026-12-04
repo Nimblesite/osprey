@@ -309,7 +309,7 @@ fn main() = {
     let outside = program
         .replace("@inside@", "")
         .replace("@outside@", handler);
-    let residual = "kernel body is not stage-legal; it requires dynamic effects: Tile.size";
+    let residual = "This `kernel` body performs Tile.size, which can only happen at run time, not inside a kernel. Move that work outside the kernel.";
     assert_names(&outside, residual);
 }
 
@@ -362,7 +362,10 @@ fn main() = {
     assert_rejected(
         source,
         Flavor::Default,
-        &["not stage-legal", "Log.write"],
+        &[
+            "can only happen at run time, not inside a kernel",
+            "Log.write",
+        ],
         "expected the stage-legality diagnostic naming the dynamic effect",
     );
 }

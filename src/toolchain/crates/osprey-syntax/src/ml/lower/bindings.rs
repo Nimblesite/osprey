@@ -139,12 +139,12 @@ pub(in crate::ml) fn signature_mismatch(
     if let Some(MlType::Tuple(parts)) = spine.first() {
         if !uncurried {
             return Some(format!(
-                "function `{name}`: a parenthesised signature domain declares flat parameters; write `{name} (…) = …` to match"
+                "The signature of `{name}` takes its parameters together in parentheses, but the binding takes them one by one. Write `{name} (…) = …` to match."
             ));
         }
         if parts.len() != params.len() {
             return Some(format!(
-                "function `{name}` signature declares {} parameters but the binding takes {}",
+                "The signature of `{name}` declares {} parameters, but the binding takes {}. Make the two agree.",
                 parts.len(),
                 params.len()
             ));
@@ -155,14 +155,14 @@ pub(in crate::ml) fn signature_mismatch(
     let spine = expand_tuple_head(spine, params.len());
     if spine.len() <= params.len() {
         return Some(format!(
-            "function `{name}` signature provides {} parameter types but the binding takes {}",
+            "The signature of `{name}` gives {} parameter types, but the binding takes {}. Make the two agree.",
             spine.len().saturating_sub(1),
             params.len()
         ));
     }
     if flat_binding_on_curried_spine {
         return Some(format!(
-            "function `{name}`: a curried signature declares curried parameters; write `{name} a b … = …` or a parenthesised domain to match"
+            "The signature of `{name}` takes its parameters one by one, but the binding takes them together. Write `{name} a b … = …`, or put the signature's parameters in parentheses."
         ));
     }
     spine

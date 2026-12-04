@@ -90,7 +90,7 @@ fn logging_program(kernel: &str, steps: &[(&str, &str)], tail: &str) -> String {
 }
 
 const DYNAMIC_KERNEL_ERROR: &str =
-    "kernel body is not stage-legal; it requires dynamic effects: Log.write";
+    "This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.";
 
 /// A GPU combinator under test: the source list each buffer is uploaded from
 /// (bound as `b0`, `b1`, …) and the per-flavor call consuming those buffers.
@@ -284,7 +284,11 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
         ),
     ] {
         let source = scalar_kernel_program(flavor, sources, call);
-        rejects_with(flavor, &source, "at program entry. Put the code that performs");
+        rejects_with(
+            flavor,
+            &source,
+            "at program entry. Put the code that performs",
+        );
         rejects_with(flavor, &source, operation);
     }
 }

@@ -61,9 +61,9 @@ fn module_function_aliases_preserve_call_time_effect_requirements() {
     );
     let errors = osprey_types::check_program(&program);
     assert!(
-        errors.iter().any(|error| error
-            .message
-            .contains("Nothing handles `")),
+        errors
+            .iter()
+            .any(|error| error.message.contains("Nothing handles `")),
         "{errors:?}"
     );
 }

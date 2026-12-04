@@ -68,7 +68,10 @@ impl Lowerer<'_> {
     /// Record `name` as exported at `at`, refusing a second declaration.
     fn record_export(&mut self, name: &str, at: Node<'_>) -> Result<()> {
         if self.exports.insert(name.to_owned(), position(at)).is_some() {
-            return Err(Self::error(at, format!("duplicate export `{name}`")));
+            return Err(Self::error(
+                at,
+                format!("`{name}` is exported twice. Remove one of the exports."),
+            ));
         }
         Ok(())
     }

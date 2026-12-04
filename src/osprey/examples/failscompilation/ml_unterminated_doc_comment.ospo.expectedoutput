@@ -1,1 +1,1 @@
-9:0: unterminated `(** … *)` doc comment
+9:0: This `(** … *)` doc comment is never closed. Add `*)` where it ends.

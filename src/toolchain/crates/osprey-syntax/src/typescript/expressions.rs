@@ -92,15 +92,19 @@ impl Lowerer<'_> {
             .value
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| self.error(literal.span, "a string literal must be valid Unicode"))
+            .ok_or_else(|| self.error(literal.span, "This string literal is not valid Unicode. Remove or replace the invalid characters."))
     }
 
     fn template(&mut self, template: &TemplateLiteral<'_>) -> Result<Expr> {
         let mut parts = Vec::new();
         let mut expressions = template.expressions.iter();
         for quasi in &template.quasis {
-            let text = cooked(quasi)
-                .ok_or_else(|| self.error(quasi.span, "invalid template literal escape"))?;
+            let text = cooked(quasi).ok_or_else(|| {
+                self.error(
+                    quasi.span,
+                    "This template literal has an invalid escape. Fix or remove the `\\` sequence.",
+                )
+            })?;
             if !text.is_empty() {
                 parts.push(InterpolatedPart::Text(text.to_owned()));
             }
