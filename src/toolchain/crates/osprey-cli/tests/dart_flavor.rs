@@ -143,7 +143,8 @@ void main() {
 
 /// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
 /// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
-/// both GC and ARC.
+/// both GC and ARC. Index writes into map and list fields update the state
+/// ([FLAVOR-DART-MUTABLE-INDEX]).
 #[test]
 fn state_and_set_state_run_under_gc_and_arc() {
     assert_flavored_output(
@@ -158,10 +159,14 @@ class Counter {
 class _CounterState extends State<Counter> {
   int _counter = 0;
   bool _dark = false;
+  Map<String, int> _seen = <String, int>{};
+  List<int> _marks = [0, 0];
 
   void _increment() {
     setState(() {
       _counter = satAdd(_counter, 1);
+      _seen['inc'] = _counter;
+      _marks[0] += 1;
     });
   }
 
@@ -169,11 +174,13 @@ class _CounterState extends State<Counter> {
     setState(() {
       _counter = satAdd(_counter, 5);
       _dark = !_dark;
+      this._seen['five'] ??= _counter;
+      _seen['five'] ??= 99;
     });
   }
 
   String describe() {
-    return '${widget.title}:$_counter:$_dark';
+    return '${widget.title}:$_counter:$_dark:${_seen['inc'] ?? 0}:${_seen['five'] ?? 0}:${_marks[0]}';
   }
 }
 
@@ -197,7 +204,7 @@ void main() {
   print(out);
 }
 ",
-        "false|Demo:0:false|true|Demo:1:false|Demo:7:true\n",
+        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\n",
     );
 }
 

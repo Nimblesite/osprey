@@ -252,6 +252,27 @@ int lookup(Map<String, int> memo, String key) {
   return (memo[key] ??= key.length) as int;
 }
 
+class Registry {
+  final Map<String, int> paths = <String, int>{};
+  final List<int> marks = [0, 0];
+  int hits = 0;
+
+  void add(List<String> names) {
+    for (final name in names) {
+      paths[name] = name.length;
+    }
+  }
+
+  void bump() {
+    try {
+      hits = hits + 1;
+      marks[1] += 5;
+    } finally {
+      this.paths['z'] = hits;
+    }
+  }
+}
+
 class Info {
   final int n;
   const Info({this.n = 0});
@@ -307,13 +328,18 @@ void main() {
   cache.items = [4];
   var memo = <String, int>{'a': 9};
   print('${cache.size()} ${lookup(memo, 'a')} ${lookup(memo, 'abc')}');
+  final registry = Registry();
+  registry.add(['ab', 'cde']);
+  registry.bump();
+  registry.bump();
+  print('${registry.paths['ab']!} ${registry.paths['cde']!} ${registry.paths['z']!} ${registry.hits} ${registry.marks[1]}');
 }
 "#,
     )?;
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
     for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n", memory, memory);
+        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n2 3 2 2 10\n", memory, memory);
     }
     Ok(())
 }

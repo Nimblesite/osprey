@@ -21,7 +21,14 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_index_operator(target, index, None) {
             return call;
         }
-        let item_type = self.list_element_type(target).map(|ty| self.lower_type(ty));
+        let item_type = self
+            .list_element_type(target)
+            .cloned()
+            .or_else(|| {
+                let owner = self.expression_type_hint(target)?;
+                super::stdlib_methods::list_element_of(&owner).cloned()
+            })
+            .map(|ty| self.lower_type(&ty));
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
         if let Some(ty) = item_type {
@@ -258,6 +265,17 @@ impl Lowerer<'_> {
         if self.lower_local_index_assign(target, op, value, pos, out_stmts) {
             return None;
         }
+        if let Some(write) = self
+            .lower_mutable_index_assign(target, op, value, pos)
+            .or_else(|| self.lower_state_index_assign(target, op, value, pos))
+        {
+            out_stmts.push(Stmt::Expr {
+                value: write,
+                doc: None,
+                position: Some(pos),
+            });
+            return None;
+        }
         let _ = (self.lower_expr(target), self.lower_expr(value));
         let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
         self.unlowered_stmt(&construct, pos)
@@ -424,47 +442,10 @@ impl Lowerer<'_> {
         let Some(bound_ty) = self.bindings.get(name).cloned() else {
             return false;
         };
-        let (kind, elem_ty) = match bound_ty.as_ref() {
-            Some(DartType::Named {
-                name: ty_name,
-                args,
-                ..
-            }) if ty_name == "Map" => {
-                (LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))
-            }
-            Some(DartType::Named {
-                name: ty_name,
-                args,
-                ..
-            }) if matches!(
-                ty_name.as_str(),
-                "List"
-                    | "Float64List"
-                    | "Float32List"
-                    | "Int32List"
-                    | "Uint32List"
-                    | "Uint8List"
-                    | "Uint16List"
-                    | "Int64List"
-            ) =>
-            {
-                (
-                    LocalIndexKind::List,
-                    args.first().map(|t| self.lower_type(t)),
-                )
-            }
-            _ => return false,
+        let Some((kind, elem_ty)) = bound_ty.as_ref().and_then(|ty| self.index_kind(ty)) else {
+            return false;
         };
-        let key_expr = self.lower_expr(index);
-        let val_expr = self.lower_expr(value);
-        let updated = match kind {
-            LocalIndexKind::Map => {
-                self.build_map_index_update(name, key_expr, op, val_expr, elem_ty, pos)
-            }
-            LocalIndexKind::List => {
-                self.build_list_index_update(name, key_expr, op, val_expr, elem_ty, pos)
-            }
-        };
+        let updated = self.indexed_update(kind, name, index, op, value, elem_ty, pos);
         out_stmts.push(Stmt::Let {
             name: name.clone(),
             mutable: false,
@@ -474,6 +455,46 @@ impl Lowerer<'_> {
             position: Some(pos),
         });
         true
+    }
+
+    /// Whether `ty` is a map or list a local or field index write updates,
+    /// and its element type.
+    pub(super) fn index_kind(&self, ty: &DartType) -> Option<(LocalIndexKind, Option<osprey_ast::TypeExpr>)> {
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
+        };
+        match name.as_str() {
+            "Map" => Some((LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))),
+            "List" | "Float64List" | "Float32List" | "Int32List" | "Uint32List" | "Uint8List"
+            | "Uint16List" | "Int64List" => {
+                Some((LocalIndexKind::List, args.first().map(|t| self.lower_type(t))))
+            }
+            _ => None,
+        }
+    }
+
+    /// The collection bound to `name` with `[index] op= value` applied.
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn indexed_update(
+        &mut self,
+        kind: LocalIndexKind,
+        name: &str,
+        index: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        elem_ty: Option<osprey_ast::TypeExpr>,
+        pos: Position,
+    ) -> Expr {
+        let key_expr = self.lower_expr(index);
+        let val_expr = self.lower_expr(value);
+        match kind {
+            LocalIndexKind::Map => {
+                self.build_map_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
+            LocalIndexKind::List => {
+                self.build_list_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
+        }
     }
 
     fn build_map_index_update(
@@ -850,7 +871,7 @@ fn inner_block_escapes(
 }
 
 #[derive(Clone, Copy)]
-enum LocalIndexKind {
+pub(super) enum LocalIndexKind {
     List,
     Map,
 }

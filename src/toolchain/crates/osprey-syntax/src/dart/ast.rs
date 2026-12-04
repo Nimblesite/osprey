@@ -262,6 +262,31 @@ pub(super) struct DartForIn {
     pub(super) pos: Position,
 }
 
+impl DartStmt {
+    /// The statements nested directly in this one: branches, loop and `try`
+    /// bodies, `catch` and `finally` clauses, and `switch` cases.
+    pub(super) fn nested_statements(&self) -> Vec<&DartStmt> {
+        match self {
+            DartStmt::If {
+                then_branch,
+                else_branch,
+                ..
+            } => then_branch.iter().chain(else_branch.iter().flatten()).collect(),
+            DartStmt::Block(stmts, _) => stmts.iter().collect(),
+            DartStmt::ForIn(each) => each.body.iter().collect(),
+            DartStmt::Loop(lp) => lp.init.iter().chain(&lp.body).collect(),
+            DartStmt::Try(t) => t
+                .body
+                .iter()
+                .chain(t.catches.iter().flat_map(|c| &c.body))
+                .chain(t.finally.iter().flatten())
+                .collect(),
+            DartStmt::Switch { cases, .. } => cases.iter().flat_map(|c| &c.body).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// `while (condition) body`, `do body while (condition);` or
 /// `for (init; condition; updates) body`.
 #[derive(Debug, Clone)]

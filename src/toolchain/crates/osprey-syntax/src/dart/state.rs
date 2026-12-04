@@ -128,7 +128,7 @@ fn fields_type_name(class_name: &str) -> String {
     format!("{class_name}_Fields")
 }
 
-fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Position) -> Expr {
+pub(super) fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Position) -> Expr {
     Expr::Perform {
         effect: effect.to_owned(),
         operation: operation.to_owned(),
@@ -164,7 +164,7 @@ fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> E
 }
 
 impl Lowerer<'_> {
-    fn next_perform_pos(&mut self, base: Position) -> Position {
+    pub(super) fn next_perform_pos(&mut self, base: Position) -> Position {
         self.synth_seq = self.synth_seq.saturating_add(1);
         Position {
             line: base.line.max(1),
@@ -248,6 +248,7 @@ impl Lowerer<'_> {
         }
         let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
         let prev_effect = self.state_effect.replace(eff_name);
+        let prev_types = self.install_field_types(&class.fields);
         // The fields live in the effect handler, so no `==` dispatch reaches
         // an equality override ([FLAVOR-DART-EQUALITY]).
         for method in class
@@ -290,6 +291,7 @@ impl Lowerer<'_> {
         }
         self.state_effect = prev_effect;
         self.current_fields = prev_fields;
+        self.field_types = prev_types;
         out
     }
 

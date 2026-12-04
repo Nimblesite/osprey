@@ -15,6 +15,7 @@ mod hierarchy_lower;
 mod imperative;
 mod extensions;
 mod field_rows;
+mod index_writes;
 mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;

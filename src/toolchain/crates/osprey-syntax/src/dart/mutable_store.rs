@@ -176,6 +176,11 @@ fn scan_stmt(
             scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
         }
         DartStmt::MemberAssign { target, value, .. } => {
+            if let (Some((cls, fields)), Some(field)) = (owner, indexed_own_field(target)) {
+                if fields.contains(field) {
+                    let _ = mutable_classes.insert(cls.to_owned());
+                }
+            }
             if let DartExpr::Field {
                 target: recv,
                 field,
@@ -197,40 +202,34 @@ fn scan_stmt(
         DartStmt::Return(Some(expr), _) | DartStmt::Expr(expr, _) => {
             scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
         }
-        DartStmt::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            scan_expr(cond, owner, mutable_classes, list_fields, assign_fields);
-            for s in then_branch {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-            }
-            if let Some(else_stmts) = else_branch {
-                for s in else_stmts {
-                    scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-                }
-            }
-        }
-        DartStmt::Block(stmts, _) => {
-            for s in stmts {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-            }
-        }
-        DartStmt::ForIn(loop_stmt) => {
-            scan_expr(
-                &loop_stmt.iterable,
-                owner,
-                mutable_classes,
-                list_fields,
-                assign_fields,
-            );
-            for s in &loop_stmt.body {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+        DartStmt::If { cond: expr, .. }
+        | DartStmt::ForIn(super::ast::DartForIn { iterable: expr, .. })
+        | DartStmt::Switch {
+            scrutinee: expr, ..
+        } => scan_expr(expr, owner, mutable_classes, list_fields, assign_fields),
+        DartStmt::Loop(lp) => {
+            for expr in lp.condition.iter().chain(&lp.updates) {
+                scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
             }
         }
         _ => {}
+    }
+    for nested in stmt.nested_statements() {
+        scan_stmt(nested, owner, mutable_classes, list_fields, assign_fields);
+    }
+}
+
+/// The field `field[k] = v` or `this.field[k] = v` writes into.
+fn indexed_own_field(target: &DartExpr) -> Option<&str> {
+    let DartExpr::Index { target, .. } = target else {
+        return None;
+    };
+    match target.as_ref() {
+        DartExpr::Ident(field) => Some(field),
+        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => {
+            Some(field)
+        }
+        _ => None,
     }
 }
 
@@ -341,7 +340,7 @@ fn scan_expr(
 /// The getter accessor kind.
 pub(super) const GET: &str = "dartGet";
 /// The setter accessor kind.
-const SET: &str = "dartSet";
+pub(super) const SET: &str = "dartSet";
 
 /// The accessor `kind` of mutable class `class`'s `field`: per class, so two
 /// mutable classes may declare a field of the same name.
@@ -1030,7 +1029,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn record_mutable_import(&mut self, class_name: &str, member: &str) {
+    pub(super) fn record_mutable_import(&mut self, class_name: &str, member: &str) {
         let Some(ns) = self
             .project
             .and_then(|p| p.class_namespaces.get(class_name))
@@ -1097,7 +1096,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn resolve_mutable_field_target(
+    pub(super) fn resolve_mutable_field_target(
         &mut self,
         target: &DartExpr,
     ) -> Option<(Expr, String, String)> {
