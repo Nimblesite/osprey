@@ -24,6 +24,7 @@
 //! host ABI below.
 
 use crate::toolchain::{fail, run_tool, tool};
+use crate::target::Target;
 use crate::{find_runtime_lib, scratch_stem};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -39,7 +40,6 @@ const RUNTIME_LIB_ARC: &str = "libosprey_runtime_wasm_arc.a";
 /// frees each value at its one release and counts nothing [MEM-OWNERSHIP-STATIC].
 const RUNTIME_LIB_OWNERSHIP: &str = "libosprey_runtime_wasm_ownership.a";
 /// The managed backend a wasm32 build links when the user left `--memory` off.
-const DEFAULT_MEMORY: &str = "arc";
 /// Source-level browser event entry point. When present it is rooted and
 /// exported from the otherwise command-oriented WASI module. [WASM-WEB-ABI]
 const WEB_DISPATCH: &str = "osprey_web_dispatch";
@@ -72,12 +72,18 @@ const TOOLCHAIN_HINT: &str = "is the wasm toolchain installed?";
 
 /// Lower `program` to the `.wasm` at `out` with the target's default backend.
 /// [WASM-TARGET]
-pub(crate) fn build(path: &str, program: &osprey_ast::Program, out: &Path) -> Result<(), ExitCode> {
+pub(crate) fn build(
+    target: &Target,
+    path: &str,
+    program: &osprey_ast::Program,
+    out: &Path,
+) -> Result<(), ExitCode> {
     build_with_memory(
+        target,
         path,
         program,
         out,
-        DEFAULT_MEMORY,
+        target.default_memory(),
         &crate::ios_abi::ExportScope::EntryOnly,
     )
 }
@@ -89,16 +95,17 @@ pub(crate) fn build(path: &str, program: &osprey_ast::Program, out: &Path) -> Re
 /// Returns the CLI failure code if codegen fails, the toolchain (sysroot /
 /// runtime archive / `wasm-ld`) is missing, or clang/`wasm-ld` exits non-zero.
 pub(crate) fn build_with_memory(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     out: &Path,
     memory: &str,
     scope: &crate::ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
-    crate::target_capabilities::validate(program, "wasm32")
+    crate::target_capabilities::validate(program, target)
         .map_err(|error| fail(&format!("{path}: {error}")))?;
     let web_dispatch = web_dispatch_export(program);
-    let shared = shared_boundary(path, program, scope).map_err(|e| fail(&e))?;
+    let shared = shared_boundary(target, path, program, scope).map_err(|e| fail(&e))?;
     let (ir, exports) = match shared {
         Some(ir) => (ir, boundary_exports()),
         None => match program_ir(program) {
@@ -130,6 +137,7 @@ pub(crate) fn build_with_memory(
 /// The shared boundary's IR, when the entry file defines `argument`, `open` and `event`
 /// ([NATIVE-SHM-WASM]): their C wrappers, and a WASI entry that runs the top level once.
 fn shared_boundary(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     scope: &crate::ios_abi::ExportScope,
@@ -137,7 +145,7 @@ fn shared_boundary(
     if matches!(scope, crate::ios_abi::ExportScope::EntryOnly) || !names_boundary(program) {
         return Ok(None);
     }
-    let (ir, abi) = crate::ios_abi::wasm_source(program, path, scope)?;
+    let (ir, abi) = crate::ios_abi::wasm_source(program, path, target, scope)?;
     let published = |name: &str| abi.exports.iter().any(|export| export.c_name == name);
     Ok(BOUNDARY.iter().all(|name| published(name)).then(|| {
         format!(
@@ -187,6 +195,7 @@ pub(crate) fn program_ir(program: &osprey_ast::Program) -> osprey_codegen::Resul
 
 /// `--run` for wasm: build to a temp `.wasm`, then execute it under a WASI host.
 pub(crate) fn run(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     memory: &str,
@@ -194,6 +203,7 @@ pub(crate) fn run(
 ) -> ExitCode {
     let wasm = std::env::temp_dir().join(format!("{}.wasm", scratch_stem(path)));
     if let Err(code) = build_with_memory(
+        target,
         path,
         program,
         &wasm,

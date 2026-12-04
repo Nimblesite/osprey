@@ -4,66 +4,19 @@
 //! with the same export selection and generated header as the Apple and Android slices; the Mac
 //! slice is the `macos` target. [GPUI-HOST-TARGETS]
 
+use crate::target::Target;
 use crate::toolchain::{fail, publish, run_tool, write, Scratch};
 use crate::{find_runtime_lib, ios_abi, Cli};
 use osprey_ast::Program;
 use std::path::Path;
 use std::process::ExitCode;
 
-/// A desktop operating system and architecture, named as `--target` spells it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Target {
-    LinuxX64,
-    LinuxArm64,
-    WindowsX64,
-}
-
-impl Target {
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "linux-x64" => Some(Self::LinuxX64),
-            "linux-arm64" => Some(Self::LinuxArm64),
-            "windows-x64" => Some(Self::WindowsX64),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::LinuxX64 => "linux-x64",
-            Self::LinuxArm64 => "linux-arm64",
-            Self::WindowsX64 => "windows-x64",
-        }
-    }
-
-    /// The operating system and architecture as Rust's `std::env::consts` spell them.
-    fn host(self) -> (&'static str, &'static str) {
-        match self {
-            Self::LinuxX64 => ("linux", "x86_64"),
-            Self::LinuxArm64 => ("linux", "aarch64"),
-            Self::WindowsX64 => ("windows", "x86_64"),
-        }
-    }
-
-    fn platform(self) -> &'static str {
-        match self {
-            Self::LinuxX64 | Self::LinuxArm64 => "Linux",
-            Self::WindowsX64 => "Windows",
-        }
-    }
-
-    /// x86-64 requires a C `bool` zero-extended by the caller; `AArch64` leaves it to the callee.
-    fn zero_extends_bool(self) -> bool {
-        matches!(self, Self::LinuxX64 | Self::WindowsX64)
-    }
-}
-
 /// Native-only options fail before any work, and a slice is built only on its own system, whose
 /// native runtime it bundles.
-pub(crate) fn validate(cli: &Cli, target: Target) -> Result<(), ExitCode> {
+pub(crate) fn validate(cli: &Cli, target: &Target) -> Result<(), ExitCode> {
     crate::reject_cross_target_options(
         cli,
-        target.platform(),
+        &target.platform.name,
         Some("a desktop host such as src/toolchain/hosts/gpui"),
     )?;
     if cli.mode == "--check" {
@@ -73,15 +26,15 @@ pub(crate) fn validate(cli: &Cli, target: Target) -> Result<(), ExitCode> {
 }
 
 /// Whether `target` can be built on the system `os`/`arch`.
-pub(crate) fn on_host(target: Target, os: &str, arch: &str) -> Result<(), String> {
-    if target.host() == (os, arch) {
+pub(crate) fn on_host(target: &Target, os: &str, arch: &str) -> Result<(), String> {
+    if (target.platform.os.as_str(), target.platform.arch.as_str()) == (os, arch) {
         Ok(())
     } else {
         Err(format!(
             "--target={} builds on {} {}, and this is {os} {arch}; build it there, where its native runtime is",
-            target.name(),
-            target.platform(),
-            target.host().1
+            target.name,
+            target.platform.name,
+            target.platform.arch
         ))
     }
 }
@@ -90,13 +43,13 @@ pub(crate) fn on_host(target: Target, os: &str, arch: &str) -> Result<(), String
 pub(crate) fn source(
     program: &Program,
     path: &str,
-    target: Target,
+    target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, String), String> {
     ios_abi::source(
         program,
         path,
-        target.name(),
+        target,
         target.zero_extends_bool(),
         scope,
     )
@@ -109,14 +62,14 @@ pub(crate) fn build(
     path: &str,
     program: &Program,
     out: &Path,
-    target: Target,
+    target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
     validate(cli, target)?;
-    if target == Target::WindowsX64 && is_dll(out) {
-        return build_dll(cli, path, program, out, scope);
+    if target.platform.os == "windows" && is_dll(out) {
+        return build_dll(cli, path, program, out, target, scope);
     }
-    crate::toolchain::validate_archive_output(out, target.platform()).map_err(|e| fail(&e))?;
+    crate::toolchain::validate_archive_output(out, &target.platform.name).map_err(|e| fail(&e))?;
     let (ir, header) = source(program, path, target, scope).map_err(|e| fail(&e))?;
     let (_, runtime, scratch) = build_environment(cli, target, &ir, path)?;
     let ll = scratch.path.join("app.ll");
@@ -138,7 +91,7 @@ pub(crate) fn build(
 }
 
 /// The native runtime this system's slice bundles, for the chosen memory backend.
-fn runtime_archive(cli: &Cli, target: Target, http: bool) -> Result<String, ExitCode> {
+fn runtime_archive(cli: &Cli, target: &Target, http: bool) -> Result<String, ExitCode> {
     let base = if http {
         "libhttp_runtime.a"
     } else {
@@ -148,7 +101,7 @@ fn runtime_archive(cli: &Cli, target: Target, http: bool) -> Result<String, Exit
     let runtime = find_runtime_lib(&runtime_name).ok_or_else(|| {
         fail(&format!(
             "{runtime_name} not found; run `make` to build the {} runtime",
-            target.platform()
+            target.platform.name
         ))
     })?;
     crate::linking::fresh_runtime(&runtime).map_err(|e| fail(&e))
@@ -158,13 +111,13 @@ fn runtime_archive(cli: &Cli, target: Target, http: bool) -> Result<String, Exit
 /// HTTP, the runtime archive to bundle, and the scratch directory to build in.
 fn build_environment(
     cli: &Cli,
-    target: Target,
+    target: &Target,
     ir: &str,
     path: &str,
 ) -> Result<(bool, String, Scratch), ExitCode> {
     let http = crate::linking::uses_http(ir);
     let runtime = runtime_archive(cli, target, http)?;
-    Ok((http, runtime, Scratch::new(path, target.name())?))
+    Ok((http, runtime, Scratch::new(path, &target.name)?))
 }
 
 /// Whether `out` names a Windows DLL rather than an archive. [WINUI-HOST-DLL]
@@ -181,13 +134,13 @@ fn build_dll(
     path: &str,
     program: &Program,
     out: &Path,
+    target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
-    let target = Target::WindowsX64;
-    let (ir, abi) = ios_abi::source_with_abi(program, path, target.name(), true, scope)
+    let (ir, abi) = ios_abi::source_with_abi(program, path, target, true, scope)
         .map_err(|e| fail(&e))?;
     let (ir, slotted) = ios_abi::windows_dll::adapt(&ir, &abi, true).map_err(|e| fail(&e))?;
-    let header = ios_abi::windows_dll::header(&abi.exports, &slotted, path, target.name());
+    let header = ios_abi::windows_dll::header(&abi.exports, &slotted, path, target);
     let (http, runtime, scratch) = build_environment(cli, target, &ir, path)?;
     let ll = scratch.path.join("app.ll");
     let dll = scratch.path.join("app.dll");
@@ -254,7 +207,8 @@ pub(crate) fn object_argv(flags: &[String], ll: &Path, obj: &Path) -> Vec<String
 
 #[cfg(test)]
 mod tests {
-    use super::{dll_args, is_dll, on_host, Target};
+    use super::{dll_args, is_dll, on_host};
+    use crate::target::row;
     use std::path::Path;
 
     /// A `.dll` output, in any case, selects the Windows DLL; anything else is an archive.
@@ -302,33 +256,14 @@ mod tests {
         assert!(!args.contains(&"-lssl".to_owned()));
     }
 
-    /// Every desktop target spelling round-trips, and other targets are not desktop slices.
-    #[test]
-    fn desktop_targets_parse_by_name() {
-        for name in ["linux-x64", "linux-arm64", "windows-x64"] {
-            assert_eq!(Target::parse(name).map(Target::name), Some(name));
-        }
-        for other in ["macos", "native", "android-x64", "linux", "windows"] {
-            assert_eq!(Target::parse(other), None, "{other}");
-        }
-    }
-
     /// A slice builds only on its own system, and the refusal names where to build it.
     #[test]
     fn a_slice_builds_only_on_its_own_system() {
-        assert!(on_host(Target::LinuxX64, "linux", "x86_64").is_ok());
-        assert!(on_host(Target::LinuxArm64, "linux", "aarch64").is_ok());
-        assert!(on_host(Target::WindowsX64, "windows", "x86_64").is_ok());
-        let refused = on_host(Target::WindowsX64, "macos", "aarch64").unwrap_err();
+        assert!(on_host(row("linux-x64"), "linux", "x86_64").is_ok());
+        assert!(on_host(row("linux-arm64"), "linux", "aarch64").is_ok());
+        assert!(on_host(row("windows-x64"), "windows", "x86_64").is_ok());
+        let refused = on_host(row("windows-x64"), "macos", "aarch64").unwrap_err();
         assert!(refused.contains("builds on Windows x86_64"), "{refused}");
-        assert!(on_host(Target::LinuxX64, "linux", "aarch64").is_err());
-    }
-
-    /// x86-64 hosts need the caller to zero-extend a C bool; `AArch64` does not.
-    #[test]
-    fn bool_extension_follows_the_architecture() {
-        assert!(Target::LinuxX64.zero_extends_bool());
-        assert!(Target::WindowsX64.zero_extends_bool());
-        assert!(!Target::LinuxArm64.zero_extends_bool());
+        assert!(on_host(row("linux-x64"), "linux", "aarch64").is_err());
     }
 }

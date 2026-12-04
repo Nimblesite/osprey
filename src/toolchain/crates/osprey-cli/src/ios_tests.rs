@@ -6,9 +6,9 @@ use crate::target::row;
 
 #[test]
 fn slices_choose_distinct_sdk_triple_and_runtime() {
-    assert_eq!(sdk(row("ios")), "iphoneos");
-    assert_eq!(sdk(row("ios-sim")), "iphonesimulator");
-    assert_eq!(sdk(row("macos")), "macosx");
+    assert_eq!(sdk_name(row("ios")), "iphoneos");
+    assert_eq!(sdk_name(row("ios-sim")), "iphonesimulator");
+    assert_eq!(sdk_name(row("macos")), "macosx");
     assert_eq!(row("macos").platform.triple, "arm64-apple-macos12.0");
     for target in targets() {
         let args = compile_args(
@@ -49,34 +49,34 @@ fn archive_contains_program_and_matching_runtime_without_an_executable_entry() {
 #[test]
 fn rejects_unsupported_build_options_before_toolchain_work() {
     for option in ["--memory=gc", "--debug", "--profile", "--run"] {
-        for target in TARGETS {
+        for target in targets() {
             let args =
-                ["app.osp", &format!("--target={}", target.name()), option].map(str::to_string);
+                ["app.osp", &format!("--target={}", target.name), option].map(str::to_string);
             let cli = crate::parse_args(&args).expect("valid arguments");
             assert!(
                 validate(&cli, target).is_err(),
                 "{option} {}",
-                target.name()
+                target.name
             );
         }
     }
-    for target in TARGETS {
+    for target in targets() {
         let args = [
             "app.osp",
-            &format!("--target={}", target.name()),
+            &format!("--target={}", target.name),
             "--compile",
             "--memory=arc",
         ]
         .map(str::to_string);
         let cli = crate::parse_args(&args).expect("valid arguments");
-        assert!(validate(&cli, target).is_ok(), "{}", target.name());
+        assert!(validate(&cli, target).is_ok(), "{}", target.name);
     }
 }
 
 #[test]
 fn scratch_paths_are_unique_and_cleaned_on_failure() {
-    let first = Scratch::new("app.osp", sdk(row("ios"))).expect("temp directory");
-    let second = Scratch::new("app.osp", sdk(row("ios"))).expect("temp directory");
+    let first = Scratch::new("app.osp", sdk_name(row("ios"))).expect("temp directory");
+    let second = Scratch::new("app.osp", sdk_name(row("ios"))).expect("temp directory");
     let path = first.path.clone();
     assert_ne!(path, second.path);
     assert!(path.is_dir());
@@ -86,7 +86,7 @@ fn scratch_paths_are_unique_and_cleaned_on_failure() {
 
 #[test]
 fn publishes_archive_and_header_in_new_output_directory() {
-    let scratch = Scratch::new("publish.osp", sdk(row("ios"))).expect("scratch");
+    let scratch = Scratch::new("publish.osp", sdk_name(row("ios"))).expect("scratch");
     let archive = scratch.path.join("source.a");
     write(&archive, "archive").expect("fixture");
     let out = scratch.path.join("new/app.a");
@@ -132,7 +132,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
     // DEVICE archive, which cannot link into a simulator host — the generated
     // artifact told the reader to undo the choice they had just made.
     let parsed = osprey_syntax::parse_program("fn greet(name: string) = \"hi ${name}\"\n");
-    for (target, name) in TARGETS.map(|target| (target, target.name())) {
+    for (target, name) in targets().map(|target| (target, target.name.as_str())) {
         let (_, header) = source(
             &parsed.program,
             "app.osp",
@@ -150,7 +150,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
     // The same slice name must appear in a rejection, so a diagnostic never
     // sends the reader to the other slice.
     let rejected = osprey_syntax::parse_program("extern fn host(values: List<int>) -> int\n");
-    for (target, name) in TARGETS.map(|target| (target, target.name())) {
+    for (target, name) in targets().map(|target| (target, target.name.as_str())) {
         let error = source(
             &rejected.program,
             "app.osp",
@@ -168,7 +168,7 @@ fn each_slice_names_itself_in_its_header_and_diagnostics() {
 #[test]
 fn a_missing_runtime_names_the_make_goal_that_builds_it() {
     assert_eq!(
-        TARGETS.map(|target| target.missing_runtime("arc")),
+        targets().map(|target| missing_runtime(target, "arc")),
         [
             "libosprey_runtime_ios_arc.a not found — run `make -C src/toolchain/targets/ios examples` to build the iOS runtime",
             "libosprey_runtime_ios_sim_arc.a not found — run `make -C src/toolchain/targets/ios examples` to build the iOS runtime",

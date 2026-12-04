@@ -275,7 +275,7 @@ fn build_fails_cleanly_when_the_sysroot_override_is_bogus() {
     let _env = Var::set("OSPREY_WASI_SYSROOT", "/no/such/wasi/sysroot/xyz");
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let out = std::env::temp_dir().join("osprey_build_err_unit.wasm");
-    let res = build("unit.osp", &program, &out);
+    let res = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
     assert!(res.is_err(), "a bogus sysroot override must fail the build");
 }
 
@@ -306,8 +306,8 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
 
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let out = std::env::temp_dir().join("osprey_full_driver_unit.wasm");
-    let built = build("unit.osp", &program, &out);
-    let _ran = run("unit.osp", &program, DEFAULT_MEMORY, &[]);
+    let built = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
+    let _ran = run(crate::target::row("wasm32"), "unit.osp", &program, "arc", &[]);
 
     if let Some(a) = &archive {
         drop(std::fs::remove_file(a));
@@ -346,7 +346,7 @@ fn build_and_run_end_to_end_when_toolchain_present() {
                    }\n";
     let program = osprey_syntax::parse_program(src).program;
     let out = std::env::temp_dir().join(format!("osprey_wasm_e2e_{}.wasm", std::process::id()));
-    build("e2e.osp", &program, &out).expect("wasm build");
+    build(crate::target::row("wasm32"), "e2e.osp", &program, &out).expect("wasm build");
     let bytes = std::fs::read(&out).expect("read wasm");
     assert!(bytes.starts_with(b"\0asm"), "wasm magic header");
     assert_wasm_stdout("wasm-smoke.mjs", &out, "product=42, overflow=true");
@@ -358,7 +358,7 @@ fn build_and_run_end_to_end_when_toolchain_present() {
 fn build_browser_globals_fixture() {
     let program = osprey_syntax::parse_program(GLOBAL_WEB_SOURCE).program;
     let out = std::env::temp_dir().join(format!("osprey_web_globals_{}.wasm", std::process::id()));
-    build("web-globals.osp", &program, &out).expect("browser globals build");
+    build(crate::target::row("wasm32"), "web-globals.osp", &program, &out).expect("browser globals build");
     let script = "import {readFileSync} from 'node:fs';\n\
             import {runModule} from './src/osprey/examples/wasm/wasi-shim.mjs';\n\
             const e = await runModule(readFileSync(process.argv[1]), s => process.stdout.write(s));\n\
@@ -409,7 +409,7 @@ fn build_web_abi_fixture() {
     assert_ne!(actual, WEB_DISPATCH);
     let web_out =
         std::env::temp_dir().join(format!("osprey_wasm_web_e2e_{}.wasm", std::process::id()));
-    build("web-e2e.osp", &web, &web_out).expect("web ABI wasm build");
+    build(crate::target::row("wasm32"), "web-e2e.osp", &web, &web_out).expect("web ABI wasm build");
     let web_bytes = std::fs::read(&web_out).expect("read web wasm");
     assert_web_abi_names(&web_bytes);
 }

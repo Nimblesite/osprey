@@ -163,7 +163,7 @@ fn entry_only_unit_imports_keep_the_host_adapter() -> Result<(), String> {
     let (ir, _) = super::source(
         &parsed.program,
         "entry.osp",
-        "macos",
+        crate::target::row("macos"),
         true,
         &ExportScope::EntryOnly,
     )?;

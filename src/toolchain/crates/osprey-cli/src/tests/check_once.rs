@@ -32,7 +32,7 @@ fn script(source: &str) -> CompilationInput {
 fn target_cli(mode: &str, target: &str) -> Cli {
     Cli {
         memory: "arc".to_string(),
-        target: target.to_string(),
+        target: target::row(target),
         warnings: Warnings::Skip,
         ..cli("p.osp", mode, Policy::allow_all())
     }

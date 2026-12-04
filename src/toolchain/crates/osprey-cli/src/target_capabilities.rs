@@ -3,6 +3,7 @@
 use osprey_ast::{
     stmt_meta, walk_program, AstVisitor, Expr, OperationTable, Position, Program, Stmt,
 };
+use crate::target::{capability, Target};
 use std::collections::BTreeSet;
 
 const FIBER_FNS: &[&str] = &[
@@ -28,8 +29,8 @@ const TERMINAL_FNS: &[&str] = &[
 const WEB_IMPORTS: &[&str] = &["osprey_web_render", "osprey_web_command"];
 const WASI_LIBC_IMPORTS: &[&str] = &["perror", "abort"];
 
-pub(crate) fn validate(program: &Program, target: &str) -> Result<(), String> {
-    if !matches!(target, "wasm32" | "python") && !crate::toolchain::host_archive_target(target) {
+pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String> {
+    if capability::ALL.iter().all(|capability| target.has(capability)) {
         return Ok(());
     }
     let mut visitor = Capabilities {
@@ -42,7 +43,7 @@ pub(crate) fn validate(program: &Program, target: &str) -> Result<(), String> {
     };
     walk_program(program, &mut visitor);
     visitor.error.map_or(Ok(()), Err)?;
-    if target == "wasm32" {
+    if target.is_wasm_module() {
         validate_wasm_abi(program)?;
     }
     Ok(())
@@ -51,19 +52,20 @@ pub(crate) fn validate(program: &Program, target: &str) -> Result<(), String> {
 /// An app-library target cannot honour a link directive: the archive holds no
 /// library and the host application links every import. Refuse it before any
 /// toolchain work rather than defer its discovery to the host's linker.
-pub(crate) fn validate_links(source: &str, target: &str) -> Result<(), String> {
-    if !crate::toolchain::host_archive_target(target) {
+pub(crate) fn validate_links(source: &str, target: &Target) -> Result<(), String> {
+    if target.has(capability::LINK_DIRECTIVES) {
         return Ok(());
     }
     crate::linking::unscoped_link_directive(source).map_or(Ok(()), |feature| {
         Err(format!(
-            "target `{target}` does not support {feature}; use a supported target or link the library in the host application"
+            "target `{}` does not support {feature}; use a supported target or link the library in the host application",
+            target.name
         ))
     })
 }
 
 struct Capabilities<'a> {
-    target: &'a str,
+    target: &'a Target,
     position: Option<Position>,
     error: Option<String>,
     required: BTreeSet<String>,
@@ -83,7 +85,7 @@ impl Capabilities<'_> {
         });
         self.error = Some(format!(
             "target `{}` does not support {feature}{location}; use a supported target or implement the platform operation in the host application",
-            self.target
+            self.target.name
         ));
     }
 
@@ -97,26 +99,36 @@ impl Capabilities<'_> {
     }
 }
 
-fn builtin_feature(target: &str, name: &str) -> Option<&'static str> {
-    if target == "python" && FIBER_FNS.contains(&name) {
-        return Some("fiber concurrency");
-    }
+/// The feature a builtin needs when the target's row lacks it [TARGET-CAPS].
+fn builtin_feature(target: &Target, name: &str) -> Option<&'static str> {
     // The Cast transport links into every native archive, desktop and mobile; only targets with no
     // C runtime underneath refuse it [FFI-TLS-CLIENT].
-    if crate::sandbox::NETWORK_FNS.contains(&name) || crate::sandbox::MEDIA_FNS.contains(&name) {
-        return matches!(target, "wasm32" | "python")
-            .then_some("TLS, file serving and media render");
-    }
-    let groups = [
-        (crate::sandbox::HTTP_FNS, "HTTP"),
-        (crate::sandbox::WEBSOCKET_FNS, "WebSocket"),
-        (crate::sandbox::PROCESS_FNS, "process spawning"),
+    let network = [crate::sandbox::NETWORK_FNS, crate::sandbox::MEDIA_FNS].concat();
+    let groups: [(&[&str], &str, &str); 7] = [
+        (FIBER_FNS, capability::FIBERS, "fiber concurrency"),
+        (
+            &network,
+            capability::TLS_AND_MEDIA,
+            "TLS, file serving and media render",
+        ),
+        (crate::sandbox::HTTP_FNS, capability::HTTP, "HTTP"),
+        (
+            crate::sandbox::WEBSOCKET_FNS,
+            capability::WEBSOCKET,
+            "WebSocket",
+        ),
+        (
+            crate::sandbox::PROCESS_FNS,
+            capability::PROCESSES,
+            "process spawning",
+        ),
+        (TERMINAL_FNS, capability::TERMINAL, "terminal control"),
+        (DIRECTORY_FNS, capability::DIRECTORIES, "directory access"),
     ];
     groups
         .iter()
-        .find(|(names, _)| names.contains(&name))
-        .map(|(_, label)| *label)
-        .or_else(|| (target == "wasm32").then(|| wasm_builtin(name)).flatten())
+        .find(|(names, _, _)| names.contains(&name))
+        .and_then(|(_, needed, label)| (!target.has(needed)).then_some(*label))
 }
 
 /// Lexical free-variable analysis distinguishes platform builtins from local
@@ -357,8 +369,8 @@ fn browser_boundary(statement: &Stmt) -> Option<(&str, Option<Position>)> {
 /// unrelated reasons, and a diagnostic that cites the other one sends the
 /// reader to a roadmap that will never move their build.
 /// [WASM-TARGET-CAPABILITIES] [IOS-TARGET-CAPABILITIES]
-fn continuation_limit(target: &str) -> &'static str {
-    if target == "wasm32" {
+fn continuation_limit(target: &Target) -> &'static str {
+    if target.is_wasm_module() {
         "wasm32 acquires one-shot continuations when the stack-switching proposal lands"
     } else {
         "a suspended continuation cannot cross or outlive a synchronous host call"
@@ -369,23 +381,11 @@ fn continuation_limit(target: &str) -> &'static str {
 /// [BUILTIN-FILE-LISTDIR].
 const DIRECTORY_FNS: &[&str] = &["listDir", "kindOf", "makeDir"];
 
-/// wasm32 runs fibers on its one thread, in spawn order ([CONCURRENCY-WASM]),
-/// so only these facilities are missing there.
-fn wasm_builtin(name: &str) -> Option<&'static str> {
-    if TERMINAL_FNS.contains(&name) {
-        Some("terminal control")
-    } else if DIRECTORY_FNS.contains(&name) {
-        Some("directory access")
-    } else {
-        None
-    }
-}
-
 impl AstVisitor for Capabilities<'_> {
     fn statement(&mut self, statement: &Stmt) {
         self.position = stmt_meta::statement_position(statement);
         if let Stmt::Extern { name, .. } = statement
-            && self.target == "wasm32"
+            && !self.target.has(capability::FOREIGN_CALLS)
             && !WEB_IMPORTS.contains(&name.as_str())
             && !WASI_LIBC_IMPORTS.contains(&name.as_str())
             && !crate::wasm::HOST_IMPORTS.contains(&name.as_str())
@@ -402,6 +402,7 @@ impl AstVisitor for Capabilities<'_> {
                 let base = osprey_ast::effect_name::base(effect);
                 for arm in arms {
                     let suspends = self.operations.mode_of(base, &arm.operation).is_control()
+                        && !self.target.has(capability::ONE_SHOT_CONTINUATIONS)
                         && !self.captured.contains(base);
                     if !suspends {
                         continue;
@@ -423,7 +424,7 @@ impl AstVisitor for Capabilities<'_> {
             | Expr::Send { .. }
             | Expr::Recv(_)
             | Expr::Select { .. }
-                if self.target == "python" =>
+                if !self.target.has(capability::FIBERS) =>
             {
                 self.reject("fiber concurrency");
             }

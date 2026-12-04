@@ -2,6 +2,7 @@
 
 use crate::ios_abi::{self, CType, HostAbi, Import};
 use crate::project::CompilationInput;
+use crate::target::Target;
 use crate::toolchain::{fail, publish, write, Scratch};
 use crate::Cli;
 use osprey_ast::Program;
@@ -39,10 +40,11 @@ pub(crate) fn validate(cli: &Cli) -> Result<(), ExitCode> {
 pub(crate) fn source(
     program: &Program,
     path: &str,
+    target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, HostAbi), String> {
     let extend_bool = !cfg!(all(target_os = "linux", target_arch = "aarch64"));
-    let (ir, abi) = ios_abi::source_with_abi(program, path, "python", extend_bool, scope)?;
+    let (ir, abi) = ios_abi::source_with_abi(program, path, target, extend_bool, scope)?;
     validate_boundary(&abi, &ir)?;
     Ok((ir, abi))
 }
@@ -116,17 +118,18 @@ pub(crate) fn build(cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(
     let (ir, abi) = source(
         input.backend_program(),
         input.debug_path(),
+        cli.target,
         &input.export_scope(false),
     )
     .map_err(|e| fail(&e))?;
-    let scratch = Scratch::new(input.debug_path(), "python")?;
+    let scratch = Scratch::new(input.debug_path(), &cli.target.name)?;
     let (ll, bridge) = write_sources(&scratch, &ir, &abi)?;
     let library = scratch.path.join("library.so");
     link(&ll, &bridge, &library, &ir, input.source(), &cli.memory)?;
     publish(
         &library,
         out,
-        &ios_abi::header_for_target(&abi, input.display_path(), "python"),
+        &ios_abi::header_for_target(&abi, input.display_path(), cli.target),
     )
 }
 

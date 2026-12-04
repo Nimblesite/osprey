@@ -141,12 +141,12 @@ fn parse_args_handles_target_and_output() {
         "out/f.wasm",
     ]))
     .expect("ok");
-    assert_eq!(cli.target, "wasm32");
+    assert_eq!(cli.target.name, "wasm32");
     assert!(cli.debug);
     assert_eq!(cli.output.as_deref(), Some("out/f.wasm"));
     // default target is native, no output.
     let cli = parse_args(&args(&["f.osp"])).expect("ok");
-    assert_eq!(cli.target, "native");
+    assert_eq!(cli.target.name, "native");
     assert!(!cli.debug);
     assert!(cli.output.is_none());
     // -o with no following value, and an unknown target, are errors.
@@ -201,24 +201,11 @@ fn entry_only_requires_a_mobile_archive() -> Result<(), String> {
 
 #[test]
 fn parse_target_accepts_known_and_rejects_unknown() {
-    assert_eq!(parse_target("native").as_deref(), Ok("native"));
-    assert_eq!(parse_target("wasm32").as_deref(), Ok("wasm32"));
-    assert_eq!(parse_target("ios").as_deref(), Ok("ios"));
-    assert_eq!(parse_target("ios-sim").as_deref(), Ok("ios-sim"));
+    assert_eq!(parse_target("native").map(|target| target.name.as_str()), Ok("native"));
+    assert_eq!(parse_target("wasm32").map(|target| target.name.as_str()), Ok("wasm32"));
+    assert_eq!(parse_target("ios").map(|target| target.name.as_str()), Ok("ios"));
+    assert_eq!(parse_target("ios-sim").map(|target| target.name.as_str()), Ok("ios-sim"));
     assert!(parse_target("x86").is_err());
-}
-
-#[test]
-fn output_path_defaults_by_target_and_honours_dash_o() {
-    assert_eq!(output_path("a/b.osp", None, "native"), PathBuf::from("b"));
-    assert_eq!(
-        output_path("a/b.osp", None, "wasm32"),
-        PathBuf::from("b.wasm")
-    );
-    assert_eq!(
-        output_path("a/b.osp", Some("custom.wasm"), "wasm32"),
-        PathBuf::from("custom.wasm")
-    );
 }
 
 #[test]

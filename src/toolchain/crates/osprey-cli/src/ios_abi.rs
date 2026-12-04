@@ -5,6 +5,7 @@
 //! returns. Generic and aggregate function signatures stay internal; extern
 //! signatures must be scalar. Every export must discharge its own effects.
 
+use crate::target::Target;
 use osprey_ast::{Program, Stmt};
 use osprey_types::numeric::Numeric;
 use osprey_types::{names, ProgramTypes, Type};
@@ -411,7 +412,7 @@ fn c_identifier(name: &str) -> bool {
 pub(crate) fn source(
     program: &Program,
     path: &str,
-    target: &str,
+    target: &Target,
     extend_bool: bool,
     scope: &ExportScope,
 ) -> Result<(String, String), String> {
@@ -423,7 +424,7 @@ pub(crate) fn source(
 pub(crate) fn source_with_abi(
     program: &Program,
     path: &str,
-    target: &str,
+    target: &Target,
     extend_bool: bool,
     scope: &ExportScope,
 ) -> Result<(String, HostAbi), String> {
@@ -449,12 +450,13 @@ pub(crate) fn source_with_abi(
 pub(crate) fn wasm_source(
     program: &Program,
     path: &str,
+    target: &Target,
     scope: &ExportScope,
 ) -> Result<(String, HostAbi), String> {
     let (ir, abi) = checked_abi(
         program,
         path,
-        "wasm32",
+        target,
         scope,
         osprey_codegen::compile_wasm_library,
     )?;
@@ -466,12 +468,13 @@ pub(crate) fn wasm_source(
 fn checked_abi<E: std::fmt::Display>(
     program: &Program,
     path: &str,
-    target: &str,
+    target: &Target,
     scope: &ExportScope,
     compile: impl FnOnce(&Program) -> Result<String, E>,
 ) -> Result<(String, HostAbi), String> {
     crate::target_capabilities::validate(program, target)?;
-    let abi_error = |error: String| format!("{path}: target `{target}` C ABI: {error}");
+    let abi_error =
+        |error: String| format!("{path}: target `{}` C ABI: {error}", target.name);
     let checked = osprey_codegen::retained_check(program)
         .map_err(|errors| abi_error(selection::joined(&errors)))?;
     let types = checked.types().clone();

@@ -13,7 +13,7 @@ const TOOLCHAIN_HINT: &str = "install Xcode and select it with xcode-select";
 
 /// The Xcode SDK of an Apple row. The SDK, LLVM triple and runtime archive
 /// describe the same platform because one row states all three.
-fn sdk(target: &Target) -> &str {
+fn sdk_name(target: &Target) -> &str {
     match &target.platform.sdk {
         Sdk::Xcode { name } => name,
         Sdk::Host | Sdk::Ndk | Sdk::Wasi => "",
@@ -53,7 +53,7 @@ pub(crate) fn source(
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, String), String> {
     // Apple ARM64 zero-extends a C bool in both slices.
-    ios_abi::source(program, path, &target.name, true, scope)
+    ios_abi::source(program, path, target, true, scope)
 }
 
 /// Compile an ARM64 static archive, bundling the matching C runtime, plus its
@@ -73,7 +73,7 @@ pub(crate) fn build(
     let runtime = find_runtime_lib(&target.runtime_archive(memory))
         .ok_or_else(|| fail(&missing_runtime(target, memory)))?;
     let runtime = crate::linking::fresh_runtime(&runtime).map_err(|e| fail(&e))?;
-    let scratch = Scratch::new(path, sdk(target))?;
+    let scratch = Scratch::new(path, sdk_name(target))?;
     write(&scratch.path.join("app.ll"), &ir)?;
     let obj = scratch.path.join("app.o");
     xcrun(
@@ -92,7 +92,7 @@ fn validate_output(out: &Path, target: &Target) -> Result<(), String> {
 fn sdk_path(target: &Target) -> Result<PathBuf, ExitCode> {
     let runner = tool("OSPREY_XCRUN", "xcrun");
     let output = Command::new(&runner)
-        .args(["--sdk", sdk(target), "--show-sdk-path"])
+        .args(["--sdk", sdk_name(target), "--show-sdk-path"])
         .output()
         .map_err(|e| {
             fail(&format!(
@@ -103,7 +103,7 @@ fn sdk_path(target: &Target) -> Result<PathBuf, ExitCode> {
     if !output.status.success() || !path.is_dir() {
         return Err(fail(&format!(
             "{} SDK unavailable: {} — {TOOLCHAIN_HINT}",
-            sdk(target),
+            sdk_name(target),
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
@@ -111,7 +111,7 @@ fn sdk_path(target: &Target) -> Result<PathBuf, ExitCode> {
 }
 
 fn xcrun(target: &Target, args: &[String]) -> Result<(), ExitCode> {
-    let mut invocation = vec!["--sdk".to_string(), sdk(target).to_string()];
+    let mut invocation = vec!["--sdk".to_string(), sdk_name(target).to_string()];
     invocation.extend_from_slice(args);
     run_tool(&tool("OSPREY_XCRUN", "xcrun"), &invocation, TOOLCHAIN_HINT)
 }

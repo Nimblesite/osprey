@@ -91,7 +91,7 @@ fn thunks_rename_the_entry_and_forward_with_the_c_bool_convention() {
 fn header_declares_entry_exports_and_imports_in_c() {
     // [IOS-HOST-ABI]
     let (abi, _) = abi_of(SOURCE);
-    let h = header_for_target(&abi, "demo.osp", "ios");
+    let h = header_for_target(&abi, "demo.osp", crate::target::row("ios"));
     for line in [
         "#pragma once",
         "int32_t osprey_main(void);",
@@ -213,7 +213,7 @@ fn opaque_handles_cross_both_directions_as_void_pointers() {
         "extern fn host_open(name: string) -> Ptr\nextern fn host_size(window: Ptr) -> int\n\
         fn open(name) = host_open(name)\nfn size(window) = host_size(window)\n";
     let (abi, ir) = abi_of(source);
-    let header = header_for_target(&abi, "handles.osp", "macos");
+    let header = header_for_target(&abi, "handles.osp", crate::target::row("macos"));
     for declaration in [
         "void *osprey_open(const char *name);",
         "int64_t osprey_size(void *window);",
@@ -268,7 +268,7 @@ fn header_parameter_names_do_not_collide_with_c_keywords_or_macros() {
         )],
         imports: vec![],
     };
-    let h = header_for_target(&abi, "demo.osp", "ios");
+    let h = header_for_target(&abi, "demo.osp", crate::target::row("ios"));
     shows(
         &h,
         &["void osprey_run(bool osprey_arg0, int64_t osprey_arg1);"],
@@ -390,7 +390,7 @@ fn headers_compile(abi: &HostAbi) -> Result<(), Box<dyn std::error::Error>> {
                 "-fsyntax-only",
                 "-",
             ],
-            &header_for_target(abi, "demo.osp", "ios"),
+            &header_for_target(abi, "demo.osp", crate::target::row("ios")),
         )?;
     }
     Ok(())

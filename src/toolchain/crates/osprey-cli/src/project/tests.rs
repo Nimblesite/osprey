@@ -138,15 +138,15 @@ fn assembled_native_app_type_checks() {
 fn source_output_defaults_match_the_existing_cli() {
     let program = osprey_syntax::parse_program("let answer = 42\n").program;
     let input = CompilationInput::script("nested/main.osp", String::new(), program);
-    assert_eq!(input.output_path(None, "native"), PathBuf::from("main"));
-    assert_eq!(input.output_path(None, "ios"), PathBuf::from("main.a"));
-    assert_eq!(input.output_path(None, "ios-sim"), PathBuf::from("main.a"));
+    assert_eq!(input.output_path(None, crate::target::row("native")), PathBuf::from("main"));
+    assert_eq!(input.output_path(None, crate::target::row("ios")), PathBuf::from("main.a"));
+    assert_eq!(input.output_path(None, crate::target::row("ios-sim")), PathBuf::from("main.a"));
     assert_eq!(
-        input.output_path(None, "wasm32"),
+        input.output_path(None, crate::target::row("wasm32")),
         PathBuf::from("main.wasm")
     );
     assert_eq!(
-        input.output_path(Some("custom/out"), "native"),
+        input.output_path(Some("custom/out"), crate::target::row("native")),
         PathBuf::from("custom/out")
     );
 }
@@ -190,7 +190,7 @@ fn aggregate_sources_keeps_link_directives_from_every_file() {
         "first.osp:2:3: bad"
     );
     assert_eq!(
-        input.output_path(None, "wasm32"),
+        input.output_path(None, crate::target::row("wasm32")),
         PathBuf::from("out/demo.wasm")
     );
 }
@@ -398,7 +398,7 @@ fn a_library_exports_only_the_functions_its_entry_source_declares() {
     let built = crate::ios::source(
         input.backend_program(),
         "main.ospml",
-        crate::ios::Target::Mac,
+        crate::target::row("macos"),
         &scope,
     );
     std::fs::remove_dir_all(&root).expect("cleanup");

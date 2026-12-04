@@ -441,7 +441,7 @@ fn wasm_target_rejects_debug_then_dispatches_to_the_backend() {
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let input = CompilationInput::script("p.osp", String::new(), program);
     let mut c = cli("p.osp", "--compile", Policy::allow_all());
-    c.target = "wasm32".to_string();
+    c.target = target::row("wasm32");
     // --debug + --target=wasm32 is rejected before any toolchain work.
     c.debug = true;
     assert_ne!(compile_program_to_disk(&c, &input), ExitCode::SUCCESS);
@@ -470,7 +470,7 @@ fn library_targets_refuse_to_run_without_their_host() {
     ] {
         for mode in ["--run", "--compile"] {
             let mut c = cli("p.osp", mode, Policy::allow_all());
-            c.target = target.to_string();
+            c.target = target::row(target);
             assert_eq!(
                 run_program(&c, &input),
                 ExitCode::FAILURE,

@@ -115,11 +115,13 @@ typescript-conformance:
 typescript-lint: build
 	cd scripts/typescript && npm ci --no-audit --no-fund && node lint.mjs
 
-## ast-model: Regenerate the Rust AST model (src/toolchain/crates/osprey-ast/src/model.rs) from
-##   src/toolchain/schemas/ast.td with the built compiler. Expect no output; `make _check_programs`
-##   fails when the committed model differs from the generated one. [TARGET-STAGES-MODELS]
-ast-model:
-	$(BIN) scripts/make/ast-model.py --run --quiet --no-warnings > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
+## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
+##   AST (src/toolchain/schemas/ast.td) and the target row (src/toolchain/schemas/target.td). Expect
+##   no output; `make _check_programs` fails when a committed model differs from the generated one.
+##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
+models:
+	$(RUST_MODEL) src/toolchain/schemas/ast.td > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
+	$(RUST_MODEL) src/toolchain/schemas/target.td > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)

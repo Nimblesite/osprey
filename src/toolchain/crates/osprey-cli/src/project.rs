@@ -1,5 +1,6 @@
 //! CLI-facing project input and source-location handling.
 
+use crate::target::Target;
 use osprey_ast::{Position, Program};
 use osprey_project::{AssembledProject, ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
@@ -358,7 +359,7 @@ impl CompilationInput {
 
     /// Honor `-o`; otherwise put project artifacts beside the manifest and
     /// retain the historical current-directory source stem for scripts.
-    pub(crate) fn output_path(&self, explicit: Option<&str>, target: &str) -> PathBuf {
+    pub(crate) fn output_path(&self, explicit: Option<&str>, target: &Target) -> PathBuf {
         if let Some(path) = explicit {
             return PathBuf::from(path);
         }
@@ -517,7 +518,7 @@ fn restore_mangled_values(
     }
 }
 
-fn artifact(base: &Path, target: &str, keep_parent: bool) -> PathBuf {
+fn artifact(base: &Path, target: &Target, keep_parent: bool) -> PathBuf {
     let output = if keep_parent {
         base.to_path_buf()
     } else {
@@ -527,13 +528,7 @@ fn artifact(base: &Path, target: &str, keep_parent: bool) -> PathBuf {
                 .unwrap_or("osprey_out"),
         )
     };
-    let extension = match target {
-        "python" if cfg!(target_os = "macos") => ".dylib",
-        "python" => ".so",
-        "wasm32" => ".wasm",
-        host if crate::toolchain::host_archive_target(host) => ".a",
-        _ => "",
-    };
+    let extension = target.extension();
     let mut artifact = output.into_os_string();
     artifact.push(extension);
     PathBuf::from(artifact)

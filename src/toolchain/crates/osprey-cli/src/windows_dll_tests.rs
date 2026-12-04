@@ -60,7 +60,7 @@ fn the_bridge_reaches_the_host_through_one_exported_table() {
     }
     assert!(table.starts_with("@osprey_native_bridge = dllexport constant [12 x ptr] [ptr @osp_native_open, ptr @osp_native_frame_commit, "));
     assert!(table.ends_with("ptr @osp_native_usage]"));
-    let text = header(&abi.exports, &slotted, "app.osp", "windows-x64");
+    let text = header(&abi.exports, &slotted, "app.osp", crate::target::row("windows-x64"));
     assert!(
         text.contains("extern const void *const osprey_native_bridge[12];"),
         "{text}"
@@ -172,7 +172,7 @@ fn only_the_boundary_is_dllexported() {
 #[test]
 fn every_function_the_header_declares_is_exported() {
     let (dll, slotted, abi) = adapted(SOURCE);
-    let header = header(&abi.exports, &slotted, "app.osp", "windows-x64");
+    let header = header(&abi.exports, &slotted, "app.osp", crate::target::row("windows-x64"));
     let declared: Vec<&str> = header
         .lines()
         .filter(|line| !line.starts_with("//") && line.ends_with(");"))
@@ -217,7 +217,7 @@ fn a_binder_name_already_defined_is_refused() {
 #[test]
 fn the_header_declares_a_binder_per_slot() {
     let (_, slotted, abi) = adapted(SOURCE);
-    let header = header(&abi.exports, &slotted, "app.osp", "windows-x64");
+    let header = header(&abi.exports, &slotted, "app.osp", crate::target::row("windows-x64"));
     for wanted in [
         "int32_t osprey_main(void);",
         "void osprey_import_host_slice(const char * (*fn)(const char *));",

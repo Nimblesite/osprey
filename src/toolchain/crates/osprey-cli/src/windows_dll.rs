@@ -12,6 +12,7 @@ use super::{
     c_header, defines, llvm_params, rename_symbol, CType, Export, HostAbi, Import, ENTRY,
     HOST_ABI_VERSION, RELEASE_STRING,
 };
+use crate::target::Target;
 use std::fmt::Write as _;
 
 /// What `osprey_main` returns while an import slot is still empty.
@@ -197,7 +198,12 @@ fn check(index: usize, import: &Import) -> String {
 }
 
 /// The C header for the DLL: the entry and exports as for an archive, then one binder per slot.
-pub(crate) fn header(exports: &[Export], slotted: &[Import], source: &str, target: &str) -> String {
+pub(crate) fn header(
+    exports: &[Export],
+    slotted: &[Import],
+    source: &str,
+    target: &Target,
+) -> String {
     let abi = HostAbi {
         exports: exports.to_vec(),
         imports: Vec::new(),
