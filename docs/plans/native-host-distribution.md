@@ -20,5 +20,5 @@ Settled 2026-12-04 by osprey, osprey-native, Perception and osprey-packages (all
 
 1. **User (package admin, passkey):** create each `@osprey/<name>` and bind it to Nimblesite/osprey, branch `main`, subdirectory `src/osprey/packages/<name>` (`POST P/repository-bindings`).
 2. **User:** sign a workflow grant per package naming `.github/workflows/publish-packages.yml` and `refs/heads/main` [PACKAGE-HOSTED-PUBLISH-CI-GRANT].
-3. **Ospreylang:** `publish-packages.yml` runs on push to main (never on pull requests), with `id-token: write`. It runs one `Nimblesite/osprey-packages/.github/actions/release` step per package, with `project: src/osprey/packages/<name>` and `osprey-pkg-version: v0.2.0` or later.
+3. **Ospreylang:** `publish-packages.yml` runs on push to main (never on pull requests), with `id-token: write`. It runs one `Nimblesite/osprey-packages/.github/actions/release` step per package, with `project: src/osprey/packages/<name>` and `osprey-pkg-version: v0.2.1` or later.
 4. **Reviewers:** two of three approve each `@osprey` release; the scanner then publishes it.

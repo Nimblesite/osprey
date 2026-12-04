@@ -69,4 +69,4 @@ jobs:
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
-          osprey-pkg-version: v0.2.0
+          osprey-pkg-version: v0.2.1
