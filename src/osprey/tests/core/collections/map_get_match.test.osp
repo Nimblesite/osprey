@@ -7,6 +7,13 @@
 /// A record value, so a hit must hand back the whole record ([BUILTIN-MAP-GET]).
 type Entry = { title: string, score: int, active: bool }
 
+/// Two records sharing the field `level`, so a read of it must know which record it reads.
+type Slot = { value: int, level: int, reason: int }
+type Depth = { level: int, provider: bool }
+
+/// A record whose map field names no value type: the record a hit hands back is known only from the arm that reads it.
+type Track = { slots: Map }
+
 /// The exact text a missing key answers with.
 let missingMessage = "mapGet: key not found"
 
@@ -276,6 +283,27 @@ fn emptyAndNestedCase() = {
     ])
 }
 
+/// The slot at `v` rebuilt from its fields, or a blank slot at level -1 on a miss.
+fn slotAt(t, v) = match mapGet(t.slots, "${v}") {
+    Success { slot } => Slot { value: 0, level: slot.level, reason: slot.reason }
+    Error => Slot { value: 0, level: -1, reason: -1 }
+}
+
+/// untypedMapRecordsCase reads a field two records declare off records stored in an untyped `Map` field: the read resolves to the stored record, never quarantined or read through the other record's layout.
+fn untypedMapRecordsCase() = {
+    let depth = Depth { level: 3, provider: true }
+    let track = Track { slots: mapSet(mapSet(Map(), "1", Slot { value: 1, level: 7, reason: 2 }), "-4", Slot { value: -1, level: 0, reason: -5 }) }
+    let levels = mapList([1, -4, 2, 0], fn(v) => slotAt(track, v).level)
+    let reasons = mapList([1, -4, 2], fn(v) => slotAt(track, v).reason)
+    let direct = mapList([1, -4, 9], fn(v) => slotAt(track, v).value + slotAt(track, v).level)
+
+    // Each hit hands back its own slot's level and reason; a miss answers the blank slot.
+    checkAll("records in an untyped map read their own shared-name fields", [
+        structuralEquals(levels, [7, 0, -1, -1]) && structuralEquals(reasons, [2, -5, -1]),
+        structuralEquals(direct, [7, 0, -1]) && depth.level == 3 && depth.provider
+    ])
+}
+
 // Register every scenario, in TAP order, under the exact-arithmetic policy the
 // testing prelude supplies beside every program that names it.
 exactTests([
@@ -285,5 +313,6 @@ exactTests([
     { name: "values bound from mapGet outlive further lookups", work: boundValuesCase },
     { name: "mapGet match arm shapes agree and the message is the spec's string", work: bothArmShapesCase },
     { name: "mapGet match reads every map producer's generation", work: derivedMapsCase },
-    { name: "mapGet match misses on an empty map and looks through nested maps", work: emptyAndNestedCase }
+    { name: "mapGet match misses on an empty map and looks through nested maps", work: emptyAndNestedCase },
+    { name: "mapGet match reads shared-name fields of records in an untyped map", work: untypedMapRecordsCase }
 ])

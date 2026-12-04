@@ -208,11 +208,12 @@ pub(super) fn gen_list_get_match(
     if !builtin || !fusible(arms) {
         return Ok(None);
     }
+    let payload = success_type(cg, value);
     within(cg, callee, &applications, &mut |cg| {
         if builtin_name == "mapGet" {
-            fused_map_get(cg, arguments, arms)
+            fused_map_get(cg, arguments, arms, payload.as_ref())
         } else {
-            fused_list_get(cg, arguments, arms)
+            fused_list_get(cg, arguments, arms, payload.as_ref())
         }
     })
     .map(Some)
@@ -234,7 +235,34 @@ fn within(
     }
 }
 
-fn fused_list_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Result<Value> {
+/// The Success payload type the checker gave the fused call. `gen_expr` puts
+/// it on the Result an unfused call builds, so a fused hit is bound with it
+/// too: a field two records declare, read off an element of an untyped
+/// collection, then names its record instead of being quarantined.
+fn success_type(cg: &Codegen, call: &Expr) -> Option<osprey_types::Type> {
+    match crate::expr::static_type(cg, call)? {
+        osprey_types::Type::Con { name, args } if name == osprey_types::names::RESULT => {
+            args.into_iter().next()
+        }
+        _ => None,
+    }
+    .filter(|ty| !osprey_types::has_type_var(ty))
+}
+
+/// `element` typed as the checker typed the fused call's payload, when it did.
+fn typed_element(mut element: Value, payload: Option<&osprey_types::Type>) -> Value {
+    if let Some(ty) = payload {
+        element.inferred_type = Some(ty.clone());
+    }
+    element
+}
+
+fn fused_list_get(
+    cg: &mut Codegen,
+    arguments: &[Expr],
+    arms: &[MatchArm],
+    payload: Option<&osprey_types::Type>,
+) -> Result<Value> {
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
     let operands = [list.operand.as_str(), index.operand.as_str()];
     let in_bounds = cg.call("i32", "osprey_list_in_bounds", "i8*, i64", &operands);
@@ -242,7 +270,7 @@ fn fused_list_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Re
     let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
     cg.start_block(&sl);
     let raw = cg.call("i64", "osprey_list_get", "i8*, i64", &operands);
-    let element = crate::collections::elem_value(cg, &list, &raw);
+    let element = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
     emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
     cg.start_block(&el);
     let error = result_arm(arms, "Error");
@@ -258,7 +286,12 @@ fn fused_list_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Re
     finish_phi(cg, &phi_in, &end, mark)
 }
 
-fn fused_map_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Result<Value> {
+fn fused_map_get(
+    cg: &mut Codegen,
+    arguments: &[Expr],
+    arms: &[MatchArm],
+    payload: Option<&osprey_types::Type>,
+) -> Result<Value> {
     let (map, key) = crate::collections::list_get_operands(cg, arguments)?;
     let slot = cg.hoist_slot("i64");
     let operands = [map.operand.as_str(), key.operand.as_str(), slot.as_str()];
@@ -267,7 +300,7 @@ fn fused_map_get(cg: &mut Codegen, arguments: &[Expr], arms: &[MatchArm]) -> Res
     let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
     cg.start_block(&sl);
     let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
-    let element = crate::collections::map_elem_value(cg, &map, &raw);
+    let element = typed_element(crate::collections::map_elem_value(cg, &map, &raw), payload);
     emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
     cg.start_block(&el);
     let error = result_arm(arms, "Error");

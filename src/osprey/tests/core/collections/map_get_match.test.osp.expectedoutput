@@ -5,5 +5,6 @@ ok 4 - values bound from mapGet outlive further lookups
 ok 5 - mapGet match arm shapes agree and the message is the spec's string
 ok 6 - mapGet match reads every map producer's generation
 ok 7 - mapGet match misses on an empty map and looks through nested maps
-1..7
-# tests=7 passed=7 failed=0 skipped=0
+ok 8 - mapGet match reads shared-name fields of records in an untyped map
+1..8
+# tests=8 passed=8 failed=0 skipped=0
