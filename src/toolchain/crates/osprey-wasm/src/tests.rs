@@ -241,7 +241,10 @@ fn unsupported_lowering_and_shapes_are_refused_without_a_module() {
         "`main` takes a Struct([Int(32)]), which has no wasm form",
     );
     refuses("define i32 @main() {\n}\n", "in `main`: no such block");
-    refuses("@g = global i256 0\ndefine i32 @main() {\nentry:\n  ret i32 0\n}\n", "global `@g`: the integer 0 has 32 bytes, more than 16");
+    refuses(
+        "@g = global i256 0\ndefine i32 @main() {\nentry:\n  ret i32 0\n}\n",
+        "global `@g`: the integer 0 has 32 bytes, more than 16",
+    );
     refuses("define i32 @main(i1 %c) {\nentry:\n  br i1 %c, label %a, label %b\na:\n  br label %b\nb:\n  br label %a\n}\n", "`main` has a loop with two entries, which has no structured form");
     refuses("define i32 @main(i32 %a, i32 %b) {\nentry:\n  switch i32 %a, label %third [i32 1, label %left i32 2, label %right]\nleft:\n  br label %merge\nright:\n  br label %merge\nthird:\n  br label %merge\nmerge:\n  %v = phi i32 [%a, %left], [%b, %right]\n  ret i32 %v\n}\n", "in `main`: phi `%v` has no value from `third`");
 }
@@ -270,32 +273,71 @@ fn folding_inlining_and_more_tail_shapes_preserve_valid_modules() {
     for ir in tails {
         compiles(ir);
     }
-    refuses("define i32 @main() {\nentry:\n  %r = call i32 @main()\n  br label %nowhere\n}\n", "no block `nowhere`");
+    refuses(
+        "define i32 @main() {\nentry:\n  %r = call i32 @main()\n  br label %nowhere\n}\n",
+        "no block `nowhere`",
+    );
     compiles("source_filename = \"direct\"\ndefine i32 @main() {\n\n  ; an empty line and comment are ignored\n  ret i32 0\n  %ignored = add i32 1, 2\n}\n");
     compiles("define i32 @main(i32 %a, i32 %b, i1 %c) {\nentry:\n  br label %loop\nloop:\n  %v = phi i32 [%a, %entry], [%v, %loop], [%b, %other]\n  br i1 %c, label %loop, label %other\nother:\n  br i1 %c, label %loop, label %done\ndone:\n  ret i32 %v\n}\n");
-    refuses("define i32 @main() {\nentry:\n  br i1 true, label %missing, label %other\n}\n", "no block `missing`");
+    refuses(
+        "define i32 @main() {\nentry:\n  br i1 true, label %missing, label %other\n}\n",
+        "no block `missing`",
+    );
 }
 
 #[test]
 fn malformed_strings_and_more_parser_edges_name_their_input() {
     refuses("@g = global [2 x i8] c\"a\\XY\"\n", "line 1: the string escape `\\XY` is not two hex digits: invalid digit found in string: `@g = global [2 x i8] c\"a\\XY\"`");
-    refuses("@g = global [2 x i8] c\"ab\n", "line 1: the string `c\"ab` has no closing quote: `@g = global [2 x i8] c\"ab`");
+    refuses(
+        "@g = global [2 x i8] c\"ab\n",
+        "line 1: the string `c\"ab` has no closing quote: `@g = global [2 x i8] c\"ab`",
+    );
     let cases = [
-        ("%x = add i32 1 2", "line 3: expected `,` at Some(Number(\"2\")): `%x = add i32 1 2`"),
-        ("%x = alloca nope", "line 3: unknown type `nope`: `%x = alloca nope`"),
-        ("%x = alloca", "line 3: expected a type, found None: `%x = alloca`"),
-        ("%x = alloca [2 x i32", "line 3: expected `]` at None: `%x = alloca [2 x i32`"),
-        ("ret double 1.2.3", "line 3: `1.2.3`: invalid float literal: `ret double 1.2.3`"),
-        ("ret i32 add", "line 3: unknown constant `add`: `ret i32 add`"),
-        ("br i1 true, %yes, label %no", "line 3: expected `label`, found Some(Local(\"yes\")): `br i1 true, %yes, label %no`"),
-        ("%x = frobnicate i32 0", "line 3: unknown instruction `frobnicate`: `%x = frobnicate i32 0`"),
+        (
+            "%x = add i32 1 2",
+            "line 3: expected `,` at Some(Number(\"2\")): `%x = add i32 1 2`",
+        ),
+        (
+            "%x = alloca nope",
+            "line 3: unknown type `nope`: `%x = alloca nope`",
+        ),
+        (
+            "%x = alloca",
+            "line 3: expected a type, found None: `%x = alloca`",
+        ),
+        (
+            "%x = alloca [2 x i32",
+            "line 3: expected `]` at None: `%x = alloca [2 x i32`",
+        ),
+        (
+            "ret double 1.2.3",
+            "line 3: `1.2.3`: invalid float literal: `ret double 1.2.3`",
+        ),
+        (
+            "ret i32 add",
+            "line 3: unknown constant `add`: `ret i32 add`",
+        ),
+        (
+            "br i1 true, %yes, label %no",
+            "line 3: expected `label`, found Some(Local(\"yes\")): `br i1 true, %yes, label %no`",
+        ),
+        (
+            "%x = frobnicate i32 0",
+            "line 3: unknown instruction `frobnicate`: `%x = frobnicate i32 0`",
+        ),
     ];
     for (body, expected) in cases {
         refuses(&main_returning(body), expected);
     }
     refuses("define i32 @main(i32 %a) {\nentry:\n  %r = call i32 @llvm.sadd(i32 %a, i32 %a)\n  ret i32 0\n}\n", "in `main`: `llvm.sadd` is not an arithmetic intrinsic");
-    refuses("define i32 @main(i32 (\n", "line 1: expected a type, found Some(Punct('(')): `define i32 @main(i32 (`");
-    refuses("define i32 @main() {\nentry:\n  %x = add i128 1, 2\n  ret i32 0\n}\n", "`main`: a value of type Int(128) has no wasm form");
+    refuses(
+        "define i32 @main(i32 (\n",
+        "line 1: expected a type, found Some(Punct('(')): `define i32 @main(i32 (`",
+    );
+    refuses(
+        "define i32 @main() {\nentry:\n  %x = add i128 1, 2\n  ret i32 0\n}\n",
+        "`main`: a value of type Int(128) has no wasm form",
+    );
 }
 
 #[test]
@@ -309,19 +351,33 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let _ = imports.import("host", "global", wasm_encoder::EntityType::Global(global));
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&imports);
-    let error = compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-function import");
-    assert_eq!(error, "the runtime module is not readable: it imports something that is not a function");
-    let error = compile(&main_returning("  ret i32 0"), &wasm_encoder::Module::new().finish())
-        .expect_err("missing table");
-    assert_eq!(error, "the runtime module is not readable: it has no function table");
+    let error =
+        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-function import");
+    assert_eq!(
+        error,
+        "the runtime module is not readable: it imports something that is not a function"
+    );
+    let error = compile(
+        &main_returning("  ret i32 0"),
+        &wasm_encoder::Module::new().finish(),
+    )
+    .expect_err("missing table");
+    assert_eq!(
+        error,
+        "the runtime module is not readable: it has no function table"
+    );
 
     let mut globals = wasm_encoder::GlobalSection::new();
     let _ = globals.global(global, &wasm_encoder::ConstExpr::i64_const(0));
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&globals);
     let _ = module.section(&wasm_encoder::DataCountSection { count: 0 });
-    let error = compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-i32 global");
-    assert_eq!(error, "the runtime module is not readable: it has no function table");
+    let error =
+        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-i32 global");
+    assert_eq!(
+        error,
+        "the runtime module is not readable: it has no function table"
+    );
 
     let table = wasm_encoder::TableType {
         element_type: wasm_encoder::RefType::FUNCREF,
@@ -341,16 +397,24 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&tables);
     let _ = module.section(&elements);
-    let error = compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("expression elements");
-    assert_eq!(error, "the runtime module is not readable: an element segment holds expressions");
+    let error =
+        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("expression elements");
+    assert_eq!(
+        error,
+        "the runtime module is not readable: an element segment holds expressions"
+    );
 
     let mut exports = wasm_encoder::ExportSection::new();
     let _ = exports.export("_start", wasm_encoder::ExportKind::Func, 99);
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&tables);
     let _ = module.section(&exports);
-    let error = compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("out-of-range export");
-    assert_eq!(error, "the runtime module has no function `malloc`, so the program cannot call it");
+    let error =
+        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("out-of-range export");
+    assert_eq!(
+        error,
+        "the runtime module has no function `malloc`, so the program cannot call it"
+    );
 
     let mut runtime = runtime();
     let name = b"osprey_direct_entry";
@@ -362,6 +426,10 @@ fn malformed_runtime_sections_are_errors_not_panics() {
         panic!("the export name is inside the runtime");
     };
     *byte = b'X';
-    let error = compile(&main_returning("  ret i32 0"), &runtime).expect_err("missing entry pointer");
-    assert_eq!(error, "cannot join the runtime module: it has no `osprey_direct_entry`");
+    let error =
+        compile(&main_returning("  ret i32 0"), &runtime).expect_err("missing entry pointer");
+    assert_eq!(
+        error,
+        "cannot join the runtime module: it has no `osprey_direct_entry`"
+    );
 }
