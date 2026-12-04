@@ -120,6 +120,18 @@ test.describe("desktop interactions", () => {
     await page.goto("/wasm/");
     // The Osprey module ran, sql.js loaded, and the DB is seeded.
     await expect(page.locator("#banner.ok")).toContainText("Database ready", { timeout: scaledTimeout(20_000) });
+    // The banner reports the totals the Osprey module computed, and SQLite recomputed every one.
+    for (const phrase of ["8 orders", "42 units", "revenue 483", "FLAGSHIP", "4 premium", "SQLite recomputed all four and agrees"]) {
+      await expect(page.locator("#banner")).toContainText(phrase);
+    }
+    await expect(page.locator("h1")).toHaveText("Osprey in your browser");
+    // The presets are the analytics queries the Osprey module emitted, in its order.
+    await expect(page.locator("#presets .preset")).toHaveText(["Revenue by region", "Top products by revenue", "Order grade mix", "Biggest orders"]);
+    await expect(page.locator("#sql")).toHaveValue(/^SELECT region, SUM\(qty \* price\) AS revenue/);
+    await page.locator("#presets .preset", { hasText: "Order grade mix" }).click();
+    await expect(page.locator("#sql-result table.data th")).toHaveText(["grade", "orders", "revenue"]);
+    await expect(page.locator("#sql-result table.data tbody tr")).toHaveCount(3);
+    await expect(page.locator("#sql-result")).toContainText("Premium");
 
     // The "Write a query" tab is active by default: the query auto-ran, rendered
     // a result table, and the SQL editor overlay is highlighted.

@@ -14,14 +14,17 @@ const OSP_SRC = "/wasm/studio.osp";
 const SQLJS = "/assets/vendor/sqlite/";
 const PRISM = "/assets/vendor/prism/";
 
-const PRESETS = [
-  { label: "revenue by region", sql: "SELECT region, SUM(qty * price) AS revenue, SUM(qty) AS units\nFROM sales GROUP BY region ORDER BY revenue DESC;" },
-  { label: "top products", sql: "SELECT product, SUM(qty) AS units, SUM(qty * price) AS revenue\nFROM sales GROUP BY product ORDER BY revenue DESC;" },
-  { label: "biggest orders", sql: "SELECT id, product, region, qty, price, qty * price AS revenue\nFROM sales ORDER BY revenue DESC LIMIT 5;" },
-  { label: "all rows", sql: "SELECT * FROM sales ORDER BY id;" },
-];
+// Everything the page shows comes from the Osprey module's own output: the
+// schema, the seed rows, the analytics queries and the metrics it computed.
+const state = { SQL: null, db: null, ddl: "", seed: "", queries: [], metrics: {} };
 
-const state = { SQL: null, db: null, ddl: "", seed: "" };
+// The SQL that recomputes each Osprey metric from the seeded table.
+const CHECKS = {
+  total_revenue: "SELECT SUM(qty * price) FROM sales",
+  total_units: "SELECT SUM(qty) FROM sales",
+  order_count: "SELECT COUNT(*) FROM sales",
+  premium_orders: "SELECT SUM(price >= 15) FROM sales",
+};
 
 // Runtime libraries ship with the site so startup needs no third-party host.
 function loadScript(src) {
@@ -71,6 +74,21 @@ async function runOsprey() {
   };
   state.ddl = grab("::DDL");
   state.seed = grab("::SEED");
+  const lines = text.split("\n");
+  state.queries = lines.flatMap((line, i) => {
+    if (!line.startsWith("::QUERY|")) return [];
+    const end = lines.findIndex((next, j) => j > i && next.startsWith("::"));
+    return [{ label: line.split("|")[2], sql: lines.slice(i + 1, end).join("\n").trim() }];
+  });
+  state.metrics = Object.fromEntries(lines.filter((l) => l.startsWith("::METRIC|")).map((l) => l.split("|").slice(1)));
+}
+
+// Recompute each numeric metric in SQLite and report whether both engines agree.
+function crossCheck() {
+  return Object.entries(CHECKS).map(([name, sql]) => {
+    const value = String(state.db.exec(sql)[0].values[0][0]);
+    return { name, osprey: state.metrics[name], sqlite: value, agree: state.metrics[name] === value };
+  });
 }
 
 function seedDb() {
@@ -92,12 +110,12 @@ function tableHTML(result) {
 }
 
 function renderPresets() {
-  $("presets").innerHTML = PRESETS.map((p, i) => `<button class="preset" data-i="${i}">${esc(p.label)}</button>`).join("");
+  $("presets").innerHTML = state.queries.map((p, i) => `<button class="preset" data-i="${i}">${esc(p.label)}</button>`).join("");
   $("presets")
     .querySelectorAll(".preset")
     .forEach((b) =>
       b.addEventListener("click", () => {
-        $("sql").value = PRESETS[Number(b.dataset.i)].sql;
+        $("sql").value = state.queries[Number(b.dataset.i)].sql;
         syncEditor();
         runQuery();
       })
@@ -174,13 +192,17 @@ async function boot() {
     .catch(() => ($("src-code").textContent = "// could not load source"));
 
   renderPresets();
+  $("sql").value = state.queries[0]?.sql ?? "SELECT * FROM sales;";
   syncEditor();
 
   setBanner("", `<span class="spin"></span> Loading SQLite (sql.js)…`);
   try {
     state.SQL = await initSqlite();
     seedDb();
-    setBanner("ok", `Database ready — Osprey seeded ${state.seed.split("\n").length} rows. Add data or write a query.`);
+    const checks = crossCheck();
+    const agreed = checks.every((c) => c.agree);
+    const m = state.metrics;
+    setBanner(agreed ? "ok" : "warn", `Database ready. Osprey computed ${m.order_count} orders, ${m.total_units} units, revenue ${m.total_revenue} (${esc(m.revenue_tier ?? "")}), ${m.premium_orders} premium. ${agreed ? "SQLite recomputed all four and agrees." : `SQLite disagrees: ${checks.filter((c) => !c.agree).map((c) => `${c.name} ${c.osprey} vs ${c.sqlite}`).join(", ")}.`}`);
     runQuery();
   } catch (err) {
     setBanner("warn", `SQLite could not load: <code>${esc(err.message || err)}</code>.`);

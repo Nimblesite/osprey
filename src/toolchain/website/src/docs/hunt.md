@@ -10,7 +10,7 @@ tags: [testing, hunt, symbolic-execution, fuzzing, klee]
 
 `osprey hunt` finds inputs that crash your program. It runs [KLEE symbolic execution](https://klee-se.org/), which solves for an input that reaches each path within a time budget, then replays each crash in a normal native run to confirm it. A fuzzer tries concrete inputs instead; hunt works alongside tests and fuzzing, not in place of them.
 
-Inspect each finding's verdict: a **reproduced crash** failed in a native replay; an **unmodelled operation** records an engine limitation. An empty report is not a correctness proof.
+Each finding has a verdict. A **reproduced crash** also crashed when run as a normal program. An **unmodelled operation** is something KLEE cannot simulate, so that path was not checked. A report with no findings is not proof that the program is correct.
 
 {{ capture("/assets/images/guides/hunt-crash.png", "Verified finding first: a deliberately planted C abort is reproduced with input 9; this fixture demonstrates detection.", "Verified finding first: a deliberately planted C abort is reproduced with input 9; this fixture demonstrates detection.", 1440, 1000) }}
 
@@ -128,6 +128,6 @@ A reproduced finding is an error, an unreplayed or KLEE-only finding is a warnin
 
 KLEE runs natively on macOS and Linux x86_64. Linux arm64 and Windows are not supported by the current workflow. If the engine or runtime bitcode is missing, Hunt exits with a setup error. `OSPREY_KLEE` selects the engine binary and `OSPREY_KLEE_RUNTIME` selects the runtime bitcode.
 
-Hunt starts at the program entry point; typed function harnesses and automatic regression-test generation are planned. Fibers and resumable control effects use threads that this symbolic model cannot follow. A dynamic `control` handler can stop exploration at the region entry (`__osprey_coro_new`), before the input-processing code runs. Use static handlers in a hunt driver where applicable; an unmodelled region has not been checked. Native replay has a 30-second timeout and skips runs that do not exit. Floating-point execution is concretized by KLEE, so numerical code still needs explicit edge cases and oracle comparisons.
+Hunt starts at the program's entry point. Hunting one function directly, and turning findings into regression tests automatically, are planned. KLEE cannot follow fibers or resumable (`control`) effects, which run on threads: a dynamic `control` handler can stop exploration before your input-handling code runs, so prefer static handlers in a hunt driver. Code KLEE could not explore has not been checked. Native replay stops after 30 seconds. KLEE replaces floating-point values with concrete ones, so numerical code still needs its own edge-case tests.
 
 See the [symbolic execution contract](/spec/symbolicexecution/) for runtime models, replay details and delivery status.
