@@ -265,12 +265,17 @@ impl Trials<'_> {
         added: Option<usize>,
     ) -> Result<(), Blame> {
         let erasing: BTreeSet<usize> = members.iter().copied().collect();
-        let candidate = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
         let probe = self.signature_probe(chosen, added);
-        // A cut trial is judged against the whole baseline on the labels it
-        // publishes; the final oracle certifies whatever the search selects.
-        let cut = self.proofs.cut_part(members, &candidate);
-        let judged = cut.as_ref().unwrap_or(&candidate);
+        // Cut BEFORE erasing so dropped declarations are never cloned or walked;
+        // the final oracle certifies whatever the search selects ([ANALYZER-PERF-SCC]).
+        let cut = self.proofs.cut_and_erase(members, &erasing);
+        let fallback;
+        let judged = if let Some(part) = cut.as_ref() {
+            part
+        } else {
+            fallback = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
+            &fallback
+        };
         let trial = tried(judged, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),
             functions: BTreeSet::new(),

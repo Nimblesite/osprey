@@ -129,14 +129,16 @@ impl<'a> Proofs<'a> {
         })
     }
 
-    /// Only the cut candidate program, without cloning `self.program` when the
-    /// caller already compares against the whole baseline ([ANALYZER-PERF-SCC]).
-    pub(super) fn cut_part(&self, members: &[usize], candidate: &Program) -> Option<Program> {
-        let kept = self
-            .slicer
+    /// Cut `self.program` to only the declarations needed for `members` and
+    /// erase `erasing` on those kept declarations alone ([ANALYZER-PERF-SCC]).
+    pub(super) fn cut_and_erase(
+        &self,
+        members: &[usize],
+        erasing: &std::collections::BTreeSet<usize>,
+    ) -> Option<Program> {
+        self.slicer
             .get_or_init(|| Slicer::of(self.program))
-            .keeps(members)?;
-        Some(cut(candidate, &kept))
+            .cut_and_erase(self.program, members, erasing)
     }
 
     /// The part of the program, and of `candidate`, that a proof erasing
