@@ -10,6 +10,18 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
   - the CLI and the editor report the same warnings, so an editor-only warning is a bug;
   - every existing warning is fixed in the same change, never suppressed by `[lints]` or `allow`.
 
+## ⚡ Analyzer performance [ANALYZER-PERF] (#467, #384)
+
+`--check --warnings-as-errors` is the critical path of multi-project CI (Perception's 15 projects / ~27k statements take 14 min 28 s on 4 cores; `studio/test`'s 4,521 statements take 173 s for `--check --no-warnings` and 370–531 s with `--warnings-as-errors`, #467). `--check --warnings-as-errors` must cost a small constant over `--check`, and `--check` itself must scale near-linearly with statement count; `osprey lsp` must keep bounded RSS and idle at 0% CPU (#384).
+
+- [ ] **[ANALYZER-PERF-BASELINE]** Reuse the already-computed `CheckedProgram` snapshot in `osprey-cli/src/warnings.rs::analysed` and `osprey-types/src/redundant.rs` (`Proofs`): stop recomputing the whole-program baseline solve when `gate()` / `check_and_publish()` just solved it.
+- [ ] **[ANALYZER-PERF-SCC]** Scope redundant-annotation trials (`redundant.rs`, `redundant_blame.rs`, `redundant_slice.rs`) to the minimal strongly-connected binding group (SCC) and its direct callers/dependents instead of cloning and re-inferring the entire program per proof.
+- [ ] **[ANALYZER-PERF-ROOTS]** Skip redundant-annotation proofs for sites outside the target project's own source roots (or gate cross-root checks behind an explicit flag) so shared roots like `src/synth/src` are not re-proved 15 times across dependent projects (#467).
+- [ ] **[ANALYZER-PERF-CACHE]** Cache per-file / per-SCC analysis and redundant-annotation proofs keyed by `(source content hash, dependency signature, compiler version)` on disk (`target/osprey-cache` or project cache) and in `osprey-lsp/src/project_cache.rs`, so shared source roots and unchanged modules are proved once across CLI invocations and editor edits.
+- [ ] **[ANALYZER-PERF-INFER]** Profile and eliminate super-linear hotspots in `osprey-types` base inference (`Checker::infer_expr`, `resolve_field_uses`, `positional_arg_types`, `infer_record_field_type`, `generalize_with_obligations`, environment/substitution cloning) driving the 173 s `--check --no-warnings` baseline on 4,521 statements.
+- [ ] **[ANALYZER-PERF-LSP]** Bound `osprey lsp` memory and CPU (#384): exclude `target/`, `build/`, `node_modules/` from workspace discovery/watchers, cancel superseded analysis runs on edit, and bound `project_cache` retention so RSS stays flat and idle CPU stays near 0%.
+- [ ] **[ANALYZER-PERF-GATE]** Add deterministic cost-count and scaling regression tests (`osprey-types/src/redundant_cost_tests.rs` + a synthetic multi-thousand-statement multi-project fixture) pinning: zero duplicate baseline solves, bounded trial/AST-node work per suspect, shared-root cache reuse across projects, and a small constant ratio between `--check --warnings-as-errors` and `--check --no-warnings`.
+
 ## Push protocol
 
 - **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `PUSH-<branch>` pushes; every other agent commits locally and messages the holder which commits to include.
