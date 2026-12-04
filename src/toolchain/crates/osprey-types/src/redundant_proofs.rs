@@ -88,6 +88,15 @@ impl<'a> Proofs<'a> {
         }
     }
 
+    pub(super) fn with_baseline(program: &'a Program, baseline: Snapshot) -> Self {
+        let cell = OnceLock::new();
+        drop(cell.set(Some(baseline)));
+        Self {
+            baseline: cell,
+            ..Self::deferred(program)
+        }
+    }
+
     /// An empty trial result needs no effect proof. Every warning still compares
     /// the exact published baseline and candidate, including effect refinement.
     pub(super) fn baseline(&self) -> Option<&Snapshot> {

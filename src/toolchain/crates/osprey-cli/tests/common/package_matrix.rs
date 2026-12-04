@@ -1,8 +1,8 @@
 //! Bounded execution for the complete package/backend regression matrix.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 pub(crate) const MATRIX_WORKERS: usize = 4;
 
@@ -56,21 +56,42 @@ fn run_worker<J: Copy + Sync, F: Fn(J) -> Vec<String>>(
     }
 }
 
-/// Records the visit, waits for a second in-flight probe job so peak overlap
-/// is only observed when workers genuinely run concurrently, then lingers
-/// longest as the earliest job so completion order inverts submission order.
+struct OverlapGate {
+    arrived: usize,
+    next_done: u8,
+}
+
+/// Records the visit, rendezvous with a second in-flight worker via a condvar
+/// so peak overlap is observed without sleeps, then releases the first wave in
+/// reverse submission order so completion order deterministically inverts input.
 fn overlap_job(
     index: u8,
     visited: &Mutex<Vec<u8>>,
     active: &AtomicUsize,
     peak: &AtomicUsize,
+    gate: &(Mutex<OverlapGate>, Condvar),
 ) -> Vec<String> {
     record_job(index, visited, active, peak);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while active.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
+    let (lock, cvar) = gate;
+    {
+        let mut state = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.arrived += 1;
+        cvar.notify_all();
+        let (mut state, _) = cvar
+            .wait_timeout_while(state, Duration::from_secs(10), |g| g.arrived < 2)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if usize::from(index) < MATRIX_WORKERS {
+            let (mut done_state, _) = cvar
+                .wait_timeout_while(state, Duration::from_secs(10), |g| g.next_done != index)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            done_state.next_done = done_state.next_done.saturating_sub(1);
+            cvar.notify_all();
+            state = done_state;
+        }
+        drop(state);
     }
-    std::thread::sleep(Duration::from_millis(u64::from(8 - index) * 5));
     let _ = active.fetch_sub(1, Ordering::Relaxed);
     vec![format!("problem-{index}")]
 }
@@ -92,8 +113,15 @@ fn observations(jobs: &[u8]) -> (Vec<u8>, usize, Vec<String>) {
         AtomicUsize::new(0),
         AtomicUsize::new(0),
     );
+    let gate = (
+        Mutex::new(OverlapGate {
+            arrived: 0,
+            next_done: u8::try_from(MATRIX_WORKERS.saturating_sub(1)).unwrap_or(0),
+        }),
+        Condvar::new(),
+    );
     let problems = schedule(jobs, MATRIX_WORKERS, |index| {
-        overlap_job(index, &visited, &active, &peak)
+        overlap_job(index, &visited, &active, &peak, &gate)
     });
     let mut ran = visited
         .into_inner()

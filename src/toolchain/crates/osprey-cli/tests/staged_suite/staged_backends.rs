@@ -10,12 +10,9 @@
 //! not instantiated for, and a kernel reaching a dynamic effect through a
 //! forwarded callback.
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
-#[path = "common/residue.rs"]
-mod residue;
-#[path = "common/staging.rs"]
-mod staging;
+use super::effect_execution;
+use super::residue;
+use super::staging;
 
 use effect_execution::assert_flavored_output;
 use osprey_syntax::Flavor;
@@ -206,11 +203,11 @@ print("${done}")
 /// is judged where it lands: one that performs a dynamic effect is rejected by
 /// the row it would need, exactly as an inline kernel is ([GPU-KERNEL-PURE]).
 const FORWARDED_DYNAMIC_KERNEL: &str = include_str!(
-    "../../../../osprey/examples/failscompilation/staged_forwarded_kernel_dynamic.ospo"
+    "../../../../../osprey/examples/failscompilation/staged_forwarded_kernel_dynamic.ospo"
 );
 
 const FORWARDED_DYNAMIC_KERNEL_ML: &str = include_str!(
-    "../../../../osprey/examples/failscompilation/ml_staged_forwarded_kernel_dynamic.ospo"
+    "../../../../../osprey/examples/failscompilation/ml_staged_forwarded_kernel_dynamic.ospo"
 );
 
 const KERNEL_REJECTION: &str =

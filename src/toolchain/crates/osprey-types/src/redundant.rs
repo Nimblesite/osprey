@@ -152,6 +152,15 @@ pub fn redundant_annotation_sites_for(
     include: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
 ) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_with_types(program, include, contract, None)
+}
+
+pub(crate) fn redundant_annotation_sites_with_types(
+    program: &Program,
+    include: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
     let written: Vec<Site> = sites(program)
         .into_iter()
         .filter(|site| !site.slot.signs(contract))
@@ -159,7 +168,10 @@ pub fn redundant_annotation_sites_for(
     if !written.iter().any(|site| include(site.position)) {
         return Vec::new();
     }
-    let proofs = Proofs::deferred(program);
+    let proofs = match baseline_types {
+        Some(types) => Proofs::with_baseline(program, snapshot_ref(types)),
+        None => Proofs::deferred(program),
+    };
     let removable = blame::directed(&proofs, &written).unwrap_or_else(|| {
         if proofs.baseline().is_none() {
             return Vec::new();
@@ -257,6 +269,10 @@ fn tried(
 }
 
 fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
+    snapshot_ref(&types)
+}
+
+pub(crate) fn snapshot_ref(types: &crate::info::ProgramTypes) -> Snapshot {
     let functions = types.functions.iter().map(|(name, (params, ret))| {
         let signature = Type::Fun {
             params: params.clone(),
@@ -309,7 +325,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
     }
     Snapshot {
         types: published,
-        methods: std::sync::Arc::unwrap_or_clone(types.methods),
+        methods: types.methods.as_ref().clone(),
     }
 }
 

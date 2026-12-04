@@ -10,12 +10,9 @@
 //! The declaration rules of the multiplicity axis live in
 //! `staged_multiplicity.rs`; the two share `common::staging`.
 
-#[path = "common/many_permutations.rs"]
-mod many_permutations;
-#[path = "common/many_programs.rs"]
-mod many_programs;
-#[path = "common/staging.rs"]
-mod staging;
+use super::many_permutations;
+use super::many_programs;
+use super::staging;
 
 use many_permutations::MANY_PERMUTATIONS;
 use many_programs::MANY_RUNS;

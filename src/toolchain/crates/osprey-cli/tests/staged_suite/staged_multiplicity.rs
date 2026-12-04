@@ -12,8 +12,7 @@
 //! The stage axis lives in `staged_effects.rs`; the two share
 //! `common::staging` because they are two axes of one declaration.
 
-#[path = "common/staging.rs"]
-mod staging;
+use super::staging;
 
 use osprey_syntax::Flavor;
 use staging::{assert_rejected, compile_for_target, compile_staged};

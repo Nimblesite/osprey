@@ -4,8 +4,7 @@
 //! The original failures are fixed; the exact transcripts remain regression gates.
 //! See `src/osprey/tests/modules/README.md` for current coverage.
 
-#[path = "common/repo_root.rs"]
-mod repo_root;
+use super::repo_root;
 use repo_root::repo_root;
 
 use std::process::Command;

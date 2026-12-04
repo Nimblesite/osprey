@@ -2,12 +2,9 @@
 //! baton with its host. The collector keeps tracing across that handoff, so a
 //! handled program can't grow without bound, and values only the runtime or a
 //! parked stack can see survive every collection.
-#![cfg(unix)]
 
-#[path = "common/bounded.rs"]
-mod bounded;
-#[path = "common/bounded_program.rs"]
-mod bounded_program;
+use super::bounded;
+use super::bounded_program;
 
 use std::io;
 

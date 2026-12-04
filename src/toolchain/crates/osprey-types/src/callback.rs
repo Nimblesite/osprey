@@ -41,12 +41,23 @@ struct Candidates {
 /// ambiguous names and generic applications are left alone.
 #[must_use]
 pub fn redundant_callbacks(program: &Program) -> Vec<TypeWarning> {
+    redundant_callbacks_with_types(program, None)
+}
+
+pub(crate) fn redundant_callbacks_with_types(
+    program: &Program,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<TypeWarning> {
     let sites = candidates(program);
     if sites.is_empty() {
         return Vec::new();
     }
-    let Some(baseline) = published(program) else {
-        return Vec::new();
+    let baseline = match baseline_types {
+        Some(types) => crate::redundant::snapshot_ref(types),
+        None => match published(program) {
+            Some(snapshot) => snapshot,
+            None => return Vec::new(),
+        },
     };
     let mut removed = Vec::new();
     sites

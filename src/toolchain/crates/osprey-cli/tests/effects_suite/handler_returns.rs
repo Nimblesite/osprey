@@ -1,8 +1,7 @@
 //! Normal completion, control answers, and resumption have distinct paths.
 //! Implements [EFFECTS-HANDLER-ARMS] and [EFFECTS-RESUME].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 use effect_execution::assert_flavored_output;
 
@@ -16,14 +15,14 @@ fn return_clauses_transform_completion_and_resume_but_not_control_answers() {
     assert_flavored_output(
         "handler_returns",
         "osp",
-        include_str!("../../../../osprey/examples/handlers/returns.osp"),
-        include_str!("../../../../osprey/examples/handlers/returns.expectedoutput"),
+        include_str!("../../../../../osprey/examples/handlers/returns.osp"),
+        include_str!("../../../../../osprey/examples/handlers/returns.expectedoutput"),
     );
     assert_flavored_output(
         "handler_returns",
         "ospml",
-        include_str!("../../../../osprey/examples/handlers/returns.ospml"),
-        include_str!("../../../../osprey/examples/handlers/returns.expectedoutput"),
+        include_str!("../../../../../osprey/examples/handlers/returns.ospml"),
+        include_str!("../../../../../osprey/examples/handlers/returns.expectedoutput"),
     );
 }
 

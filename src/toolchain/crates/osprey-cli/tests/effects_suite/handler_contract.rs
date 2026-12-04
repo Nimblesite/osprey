@@ -1,8 +1,7 @@
 //! The replacement handler grammar and declaration-bound continuation scope.
 //! Implements [EFFECTS-HANDLE-REST], [EFFECTS-HANDLER-VALUE], [EFFECTS-RESUME].
 
-#[path = "common/parse_clean.rs"]
-mod parse_clean;
+use super::parse_clean;
 
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 use parse_clean::parse_clean;

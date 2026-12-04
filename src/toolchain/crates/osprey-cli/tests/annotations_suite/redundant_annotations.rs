@@ -13,12 +13,9 @@
 //! infers `int`, which is a different program. Effectful returns are excluded
 //! for the same reason: the row is not always recoverable from the body alone.
 
-mod common;
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
-#[path = "common/annotation_oracle.rs"]
-mod annotation_oracle;
+use super::annotation_oracle;
 
 use annotation_oracle::{compiles, corpus_offenders, outline, redundant_in};
 use std::path::Path;

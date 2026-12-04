@@ -10,12 +10,9 @@
 //! type-checks, lowers to self-contained IR and reports byte-identical symbols.
 //! The line is blanked rather than removed, so no symbol below it moves.
 
-#[path = "common/annotation_oracle.rs"]
-mod annotation_oracle;
-mod common;
+use super::annotation_oracle;
 
-#[path = "common/outlined.rs"]
-mod outlined;
+use super::outlined;
 
 use annotation_oracle::{compiles, corpus_offenders, redundant_in};
 use outlined::outlined;

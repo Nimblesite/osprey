@@ -1,8 +1,7 @@
 //! Static discharge preserves lexical bindings and call evaluation order.
 //! Implements [STAGE-LOWER] and [STAGE-LOWER-ORDER].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 use effect_execution::assert_flavored_output;
 
@@ -17,7 +16,7 @@ fn assert_cases(cases: &[(&str, &str, &str)]) {
 const LEXICAL_CASES: &[(&str, &str, &str)] = &[
     (
         "lexical",
-        include_str!("../../../../osprey/examples/handlers/staging-scope.osp"),
+        include_str!("../../../../../osprey/examples/handlers/staging-scope.osp"),
         "static=1 dynamic=1\n",
     ),
     (
@@ -405,32 +404,32 @@ fn reactive_programs_match_flavors_and_release_all_arc_values() {
     assert_flavored_output(
         "reactive_views",
         "py",
-        include_str!("../../../../osprey/tests/effects/staged/reactive_signals.test.py"),
+        include_str!("../../../../../osprey/tests/effects/staged/reactive_signals.test.py"),
         include_str!(
-            "../../../../osprey/tests/effects/staged/reactive_signals.test.osp.expectedoutput"
+            "../../../../../osprey/tests/effects/staged/reactive_signals.test.osp.expectedoutput"
         ),
     );
     for (name, sources, expected) in [
         (
             "reactive_views",
             [
-                include_str!("../../../../osprey/tests/effects/staged/reactive_signals.test.osp"),
-                include_str!("../../../../osprey/tests/effects/staged/reactive_signals.test.ospml"),
+                include_str!("../../../../../osprey/tests/effects/staged/reactive_signals.test.osp"),
+                include_str!("../../../../../osprey/tests/effects/staged/reactive_signals.test.ospml"),
             ],
             include_str!(
-                "../../../../osprey/tests/effects/staged/reactive_signals.test.osp.expectedoutput"
+                "../../../../../osprey/tests/effects/staged/reactive_signals.test.osp.expectedoutput"
             ),
         ),
         (
             "reactive_fibers",
             [
-                include_str!("../../../../osprey/tests/regressions/effects/staged_shared.test.osp"),
+                include_str!("../../../../../osprey/tests/regressions/effects/staged_shared.test.osp"),
                 include_str!(
-                    "../../../../osprey/tests/regressions/effects/staged_shared.test.ospml"
+                    "../../../../../osprey/tests/regressions/effects/staged_shared.test.ospml"
                 ),
             ],
             include_str!(
-                "../../../../osprey/tests/regressions/effects/staged_shared.test.osp.expectedoutput"
+                "../../../../../osprey/tests/regressions/effects/staged_shared.test.osp.expectedoutput"
             ),
         ),
     ] {

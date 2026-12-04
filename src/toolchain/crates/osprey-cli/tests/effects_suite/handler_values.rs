@@ -1,8 +1,7 @@
 //! Run reusable handler values through the real compiler and native runtimes.
 //! Implements [EFFECTS-HANDLER-VALUE].
 
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
+use super::effect_execution;
 
 use effect_execution::assert_flavored_output;
 
@@ -50,17 +49,17 @@ main () =
 
 #[test]
 fn returned_handlers_keep_their_captures_and_callable_argument_types() {
-    let expected = include_str!("../../../../osprey/examples/handlers/handlers.expectedoutput");
+    let expected = include_str!("../../../../../osprey/examples/handlers/handlers.expectedoutput");
     assert_flavored_output(
         "factory",
         "osp",
-        include_str!("../../../../osprey/examples/handlers/handlers.osp"),
+        include_str!("../../../../../osprey/examples/handlers/handlers.osp"),
         expected,
     );
     assert_flavored_output(
         "factory",
         "ospml",
-        include_str!("../../../../osprey/examples/handlers/handlers.ospml"),
+        include_str!("../../../../../osprey/examples/handlers/handlers.ospml"),
         expected,
     );
 }
@@ -83,17 +82,18 @@ fn open_row_callback_effects_reach_the_selected_handler_in_both_flavors() {
 
 #[test]
 fn the_same_open_row_helper_runs_under_static_and_dynamic_handlers() {
-    let expected = include_str!("../../../../osprey/examples/handlers/staged-rows.expectedoutput");
+    let expected =
+        include_str!("../../../../../osprey/examples/handlers/staged-rows.expectedoutput");
     assert_flavored_output(
         "staged_rows",
         "osp",
-        include_str!("../../../../osprey/examples/handlers/staged-rows.osp"),
+        include_str!("../../../../../osprey/examples/handlers/staged-rows.osp"),
         expected,
     );
     assert_flavored_output(
         "staged_rows",
         "ospml",
-        include_str!("../../../../osprey/examples/handlers/staged-rows.ospml"),
+        include_str!("../../../../../osprey/examples/handlers/staged-rows.ospml"),
         expected,
     );
 }

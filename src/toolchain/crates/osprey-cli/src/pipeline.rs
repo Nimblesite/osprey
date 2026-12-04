@@ -163,9 +163,13 @@ pub(crate) fn report_type_errors(
     warnings: Warnings,
     memory: &str,
 ) -> usize {
-    let errors = osprey_types::check_program(input.program());
-    let count = report_errors(&errors, input);
-    count + report_warnings(input, warnings, memory, None)
+    match osprey_types::check_and_publish(input.program(), &[]) {
+        Ok(checked) => report_warnings(input, warnings, memory, Some(&checked)),
+        Err(errors) => {
+            let count = report_errors(&errors, input);
+            count + report_warnings(input, warnings, memory, None)
+        }
+    }
 }
 
 /// Gate a compiling mode exactly like [`report_type_errors`], retaining the

@@ -8,12 +8,9 @@
 //! proves these assertions can fail — without it, a compiler that stopped
 //! emitting handlers entirely would still pass.
 
-#[path = "common/parse_clean.rs"]
-mod parse_clean;
-#[path = "common/residue.rs"]
-mod residue;
-#[path = "common/staging.rs"]
-mod staging;
+use super::parse_clean;
+use super::residue;
+use super::staging;
 
 use std::collections::BTreeMap;
 

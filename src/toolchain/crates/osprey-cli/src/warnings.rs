@@ -36,13 +36,23 @@ pub(crate) fn collect(
 /// The redundant-annotation analyser's findings, holding the signatures
 /// `contract` names fixed. Its own pass, never part of a plain build: it
 /// re-infers the whole program once per proof ([TYPE-ANNOTATION-REDUNDANT]).
-fn analysed(program: &osprey_ast::Program, contract: &dyn Fn(&str) -> bool) -> Vec<TypeWarning> {
-    let mut warnings: Vec<TypeWarning> =
-        osprey_types::redundant_annotation_sites_for(program, |_| true, contract)
-            .into_iter()
-            .map(|site| site.warning)
-            .collect();
-    warnings.extend(osprey_types::redundant_callbacks(program));
+fn analysed(
+    program: &osprey_ast::Program,
+    contract: &dyn Fn(&str) -> bool,
+    checked: Option<&osprey_types::CheckedProgram>,
+) -> Vec<TypeWarning> {
+    let mut warnings: Vec<TypeWarning> = checked
+        .map_or_else(
+            || osprey_types::redundant_annotation_sites_for(program, |_| true, contract),
+            |solved| solved.redundant_annotation_sites(|_| true, contract),
+        )
+        .into_iter()
+        .map(|site| site.warning)
+        .collect();
+    warnings.extend(checked.map_or_else(
+        || osprey_types::redundant_callbacks(program),
+        osprey_types::CheckedProgram::redundant_callbacks,
+    ));
     warnings
 }
 
@@ -55,7 +65,7 @@ fn of(
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let mut warnings = if analyse {
-        analysed(program, contract)
+        analysed(program, contract, checked)
     } else {
         Vec::new()
     };

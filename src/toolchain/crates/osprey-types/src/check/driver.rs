@@ -31,6 +31,7 @@ pub struct CheckedProgram {
     source_debug: String,
     lowered: Program,
     types: crate::info::ProgramTypes,
+    source_types: Option<crate::info::ProgramTypes>,
     library_exports: LibraryExports,
 }
 
@@ -39,6 +40,7 @@ impl CheckedProgram {
         source: &Program,
         lowered: Program,
         types: crate::info::ProgramTypes,
+        source_types: Option<crate::info::ProgramTypes>,
         library_exports: LibraryExports,
     ) -> Self {
         Self {
@@ -46,6 +48,7 @@ impl CheckedProgram {
             source_debug: osprey_ast::with_stack(|| format!("{source:?}")),
             lowered,
             types,
+            source_types,
             library_exports,
         }
     }
@@ -56,17 +59,42 @@ impl CheckedProgram {
         &self.types
     }
 
-    /// Read the source's unused symbols after its effects have been proved.
-    /// The source may differ from the lowered program, so infer the source's
-    /// method targets without repeating its effect proof when they are settled.
+    /// Read the source's unused symbols after its effects have been proved,
+    /// reusing the source solve directly when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]
     pub fn unused_symbols(&self) -> Vec<crate::UnusedSymbol> {
+        if let Some(types) = self.source_types.as_ref() {
+            return crate::unused::unused_symbols_with_types(&self.source, types);
+        }
         match infer_annotation_trial(&self.source, None) {
             Ok(Some((types, false))) => {
                 crate::unused::unused_symbols_with_types(&self.source, &types)
             }
             _ => crate::unused_symbols(&self.source),
         }
+    }
+
+    /// Redundant annotations for the checked source program, reusing its
+    /// baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
+    #[must_use]
+    pub fn redundant_annotation_sites(
+        &self,
+        include: impl Fn(Option<osprey_ast::Position>) -> bool,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Vec<crate::RedundantAnnotation> {
+        crate::redundant::redundant_annotation_sites_with_types(
+            &self.source,
+            include,
+            contract,
+            self.source_types.as_ref(),
+        )
+    }
+
+    /// Redundant forwarding callbacks for the checked source program, reusing
+    /// its baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
+    #[must_use]
+    pub fn redundant_callbacks(&self) -> Vec<crate::TypeWarning> {
+        crate::callback::redundant_callbacks_with_types(&self.source, self.source_types.as_ref())
     }
 
     /// What each function needs discharged were a host to call it directly.
@@ -117,7 +145,12 @@ pub fn check_and_publish(
     program: &Program,
     exports: &[&str],
 ) -> Result<CheckedProgram, Vec<TypeError>> {
-    let (lowered, proof) = crate::staging::lower_proved(program)?;
+    let crate::staging::LoweredProgram {
+        lowered,
+        proof,
+        source_types,
+        unchanged_source,
+    } = crate::staging::lower_proved(program)?;
     let source_validated = crate::staging::has_staging(program);
     let mut checker = match proof {
         Some(proof) => elaborated(&lowered, proof, exports, source_validated),
@@ -126,10 +159,12 @@ pub fn check_and_publish(
     if checker.errors.is_empty() {
         let library_exports = std::mem::take(&mut checker.library_exports);
         let types = publish_program(&lowered, checker, true);
+        let source_types = source_types.or_else(|| unchanged_source.then(|| types.clone()));
         Ok(CheckedProgram::new(
             program,
             lowered,
             types,
+            source_types,
             library_exports,
         ))
     } else {
