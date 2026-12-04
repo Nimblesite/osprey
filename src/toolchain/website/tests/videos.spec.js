@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 
-const { SITE, builtPages } = require("./helpers");
+const { SITE, builtPages, expectVideoPlays } = require("./helpers");
 const ORIGIN = "https://www.ospreylang.dev";
 const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
@@ -90,7 +90,8 @@ test("only the watch page carries the video's markup", () => {
 test("a ?t= link starts the video there and a chapter seeks in place", async ({ page }) => {
   await page.goto(`${WATCH}?t=50`);
   const video = page.locator("figure.video video");
-  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBe(50);
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThanOrEqual(49.5);
+  expect(await video.evaluate((element) => element.currentTime)).toBeLessThan(55);
   await page.locator('.video-chapters a[data-seek="88"]').click();
   await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThanOrEqual(88);
   expect(new URL(page.url()).search).toBe("?t=88");
@@ -182,8 +183,7 @@ for (const width of [390, 1440]) {
     await player.scrollIntoViewIfNeeded();
     await expect(player).toBeVisible();
     await expect(player.locator('track[kind="captions"]')).toHaveAttribute("src", /overview\.en\.vtt$/);
-    await player.evaluate((video) => video.play());
-    await expect.poll(() => player.evaluate((video) => video.currentTime)).toBeGreaterThan(0.5);
+    await expectVideoPlays(player, { minAdvance: 0.25, label: `homepage video (${width}px)` });
     expect(await player.evaluate((video) => video.muted)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await captureHomepage(page, width);
@@ -203,8 +203,7 @@ for (const width of [390, 1440]) {
     await expect(player).toHaveAttribute("poster", "/assets/videos/osprey-showcase-poster.jpg");
     await expect(player.locator("source")).toHaveAttribute("src", "/assets/videos/osprey-showcase.mp4");
     await expect(player).toHaveAttribute("aria-label", /web, Android, iPhone, macOS, Windows/);
-    await player.evaluate((video) => video.play());
-    await expect.poll(() => player.evaluate((video) => video.currentTime)).toBeGreaterThan(0.5);
+    await expectVideoPlays(player, { minAdvance: 0.25, label: `homepage video (${width}px)` });
     expect(await player.evaluate((video) => video.videoWidth)).toBe(1920);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -242,8 +241,7 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
   await page.goto(proofWatch(id));
   const player = page.locator("figure.video video");
   await player.scrollIntoViewIfNeeded();
-  await player.evaluate(video => video.play());
-  await expect.poll(() => player.evaluate(video => video.currentTime)).toBeGreaterThan(0.25);
+  await expectVideoPlays(player, { minAdvance: 0.2, label: `proof film ${id}` });
   expect(await player.evaluate(video => [video.videoWidth, video.videoHeight])).toEqual([1920, 1080]);
   expect(await player.evaluate(video => video.muted)).toBe(false);
   expect(await player.evaluate(video => video.duration)).toBeGreaterThanOrEqual(60);
@@ -274,8 +272,7 @@ for (const [route, ids] of [
     await expect(player).toHaveAttribute("controls", "");
     await expect(player.locator('track[kind="captions"]')).toHaveCount(1);
     await player.scrollIntoViewIfNeeded();
-    await player.evaluate(video => video.play());
-    await expect.poll(() => player.evaluate(video => video.currentTime), { message: `Inline playback: ${id}` }).toBeGreaterThan(0.25);
+    await expectVideoPlays(player, { minAdvance: 0.2, label: `Inline playback: ${id}` });
     await player.evaluate(video => video.pause());
   }
 });

@@ -1,5 +1,5 @@
 const { test, expect } = require("@playwright/test");
-const { paintedColours, openInstallation } = require("./helpers");
+const { paintedColours, openInstallation, scaledTimeout } = require("./helpers");
 
 const hero = require("../src/_data/heroExample.json");
 
@@ -119,7 +119,7 @@ test.describe("desktop interactions", () => {
 
     await page.goto("/wasm/");
     // The Osprey module ran, sql.js loaded, and the DB is seeded.
-    await expect(page.locator("#banner.ok")).toContainText("Database ready", { timeout: 20_000 });
+    await expect(page.locator("#banner.ok")).toContainText("Database ready", { timeout: scaledTimeout(20_000) });
 
     // The "Write a query" tab is active by default: the query auto-ran, rendered
     // a result table, and the SQL editor overlay is highlighted.
@@ -150,7 +150,7 @@ test.describe("desktop interactions", () => {
     // Wait for Monaco to seed the editor with the Default-flavor sample.
     const editorValue = () =>
       page.evaluate(() => window.monaco?.editor?.getModels?.()[0]?.getValue() ?? "");
-    await expect.poll(editorValue, { timeout: 20_000 }).toContain("fn install(manifest, lock)");
+    await expect.poll(editorValue, { timeout: scaledTimeout(20_000) }).toContain("fn install(manifest, lock)");
     // Both samples render highlighted, not as one plain colour.
     const editorColours = () => paintedColours(page.locator('.monaco-editor .view-line span[class*="mtk"]'));
 
@@ -194,7 +194,7 @@ test.describe("desktop interactions", () => {
     await page.goto("/playground/");
     const editorValue = () =>
       page.evaluate(() => window.monaco?.editor?.getModels?.()[0]?.getValue() ?? "");
-    await expect.poll(editorValue, { timeout: 20_000 }).toContain("fn install(manifest, lock)");
+    await expect.poll(editorValue, { timeout: scaledTimeout(20_000) }).toContain("fn install(manifest, lock)");
 
     // Select ML, then Run.
     await page.locator("#flavor-ospml").click();

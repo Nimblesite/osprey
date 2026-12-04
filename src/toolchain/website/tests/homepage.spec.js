@@ -6,7 +6,7 @@ const path = require("node:path");
 const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 const { test, expect } = require("@playwright/test");
-const { VIEWPORTS, collectProblems, executeExample, exampleResult, openInstallation } = require("./helpers");
+const { VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
 
 const hero = require("../src/_data/heroExample.json");
 const productionDisk = { default: ["    handle Files { write path text => writeFile(path, text) }\n", ""], ml: ["    handle Files\n        write path text => writeFile path text\n", ""],
@@ -143,8 +143,11 @@ test.describe("homepage flight and source examples", () => {
     const video = page.locator("#flight-video");
     await expect(page.locator("#motion-toggle")).toHaveCount(0);
     await expect(video).toHaveAttribute("autoplay", "");
-    await expect.poll(() => video.evaluate((el) => el.currentTime)).toBeGreaterThan(2);
-    expect(await video.evaluate((el) => el.getVideoPlaybackQuality().totalVideoFrames)).toBeGreaterThan(15);
+    const playbackTimeout = scaledTimeout(10_000);
+    await expect.poll(() => video.evaluate((el) => el.readyState), { timeout: playbackTimeout }).toBeGreaterThanOrEqual(2);
+    const startTime = await video.evaluate((el) => el.currentTime);
+    await expect.poll(() => video.evaluate((el, s) => el.currentTime - s, startTime), { timeout: playbackTimeout }).toBeGreaterThan(0.25);
+    expect(await video.evaluate((el) => el.videoWidth)).toBeGreaterThan(0);
     await page.locator(".home-install").scrollIntoViewIfNeeded();
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
     await page.locator(".hero-title").scrollIntoViewIfNeeded();

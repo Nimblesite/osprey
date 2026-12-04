@@ -83,7 +83,7 @@ const DARK_BACKGROUNDS = ["rgb(12, 19, 37)", "rgb(7, 13, 31)", "rgb(25, 31, 50)"
 
 for (const pg of PAGES) {
   test.describe(`page: ${pg.name}`, () => {
-    test(`loads cleanly with no errors (${pg.path})`, async ({ page }) => {
+    test(`loads cleanly with dark theme, chrome, logo and highlighted code (${pg.path})`, async ({ page }) => {
       const problems = collectProblems(page, pg.name);
       const resp = await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       expect(resp.status(), "HTTP status").toBeLessThan(400);
@@ -96,13 +96,9 @@ for (const pg of PAGES) {
       expect(problems.pageErrors, "uncaught page errors").toEqual([]);
       expect(problems.consoleErrors, "console errors").toEqual([]);
       expect(problems.failedRequests, "failed requests").toEqual([]);
-    });
 
-    test(`has dark theme + header + footer (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       expect(DARK_BACKGROUNDS, `body background was ${bg}`).toContain(bg);
-
       await expect(page.locator(".site-header")).toBeVisible();
       // The theme toggle must stay hidden — the design is dark-only.
       await expect(page.locator(".theme-toggle")).toBeHidden();
@@ -110,10 +106,7 @@ for (const pg of PAGES) {
       if (pg.kind !== "app" && !pg.fullscreen) {
         await expect(page.locator(".site-footer")).toBeVisible();
       }
-    });
 
-    test(`logo image resolves (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       const bgImage = await page.evaluate(() =>
         getComputedStyle(document.querySelector(".logo"), "::before").backgroundImage
       );
@@ -121,10 +114,7 @@ for (const pg of PAGES) {
       expect(match, "logo ::before background-image url").toBeTruthy();
       const res = await page.request.get(match[1]);
       expect(res.status(), "logo request status").toBe(200);
-    });
 
-    test(`Osprey code paints its tokens (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       for (const block of await page.locator(OSPREY_BLOCKS).all()) {
         await expect(block.locator(".token").first()).toBeAttached();
         expect(await paintedColours(block.or(block.locator(".token"))), await block.textContent()).toBeGreaterThan(1);
