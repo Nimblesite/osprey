@@ -76,6 +76,33 @@ class Tally extends Base {
   String describe() => 'tally $calls';
 }
 
+abstract class Route {
+  const Route(this.path);
+  final String path;
+  String build(int depth);
+  String trail() => '$path:${build(0)}';
+}
+
+class Page extends Route {
+  const Page(super.path);
+  @override
+  String build(int depth) => 'page$depth';
+}
+
+class Shell extends Route {
+  const Shell(super.path, this.pages);
+  final List<Route> pages;
+  @override
+  String build(int depth) => 'shell${pages.length + depth}';
+}
+
+class Pushed extends Page {
+  const Pushed(super.path, this.extra);
+  final int extra;
+  @override
+  String build(int depth) => 'pushed<${super.build(depth + extra)}>';
+}
+
 class Box {
   int v = 0;
   void set(int next) {
@@ -96,20 +123,23 @@ void main() {
   print('${max + 1} ${max * 2} ${-max - 2}');
   final double nan = 0 / 0;
   print('${1 / 0 > 1e308} ${-1 / 0 < -1e308} ${nan == nan}');
+  final List<Route> routes = [Page('/a'), Shell('/b', [Page('/c')]), Pushed('/d', 2)];
+  print(routes.map((route) => '${route.build(1)} ${route.trail()}').join(' | '));
 }
 ",
     ),
 ];
 
 /// [FLAVOR-DART-SUBCLASS] [FLAVOR-DART-ARITH] [FLAVOR-DART-CELLS]: a vtable
-/// subclass's assigned fields are shared by every closure of its record.
+/// subclass's assigned fields are shared by every closure of its record, and
+/// a same-file abstract base dispatches its subclasses' overrides too.
 #[test]
 fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
 ) -> Result<(), Box<dyn std::error::Error>> {
     for (memory, run) in run_project("osprey_dart_super", FILES)? {
         assert_run(
             &run,
-            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\n",
+            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\npage1 /a:page0 | shell2 /b:shell1 | pushed<page3> /d:pushed<page2>\n",
             memory,
             memory,
         );

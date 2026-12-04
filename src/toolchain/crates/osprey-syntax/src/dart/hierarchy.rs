@@ -489,7 +489,7 @@ impl ProjectIndex {
         let mut root = None;
         while let Some(base_name) = cur {
             let (base_file, base) = self.classes.get(&base_name)?;
-            if (base.is_abstract || base.is_sealed) && *base_file != sub_file {
+            if (base.is_abstract && !base.is_sealed) || (base.is_sealed && *base_file != sub_file) {
                 root = Some(base.name.clone());
             }
             cur = superclass_name(base);

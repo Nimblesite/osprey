@@ -299,7 +299,10 @@ impl<'a> Lowerer<'a> {
                 }
             }
             if let DartDecl::Class(class) = decl {
-                if (class.is_sealed || class.is_abstract) && class.name != "StatelessWidget" {
+                if (class.is_sealed || class.is_abstract)
+                    && class.name != "StatelessWidget"
+                    && !self.project.is_some_and(|index| index.vtable_bases.contains_key(&class.name))
+                {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
                 if is_static_only_class(class) {
