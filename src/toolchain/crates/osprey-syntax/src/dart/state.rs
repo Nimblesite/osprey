@@ -34,9 +34,20 @@ pub(super) fn state_base(class: &DartClass) -> Option<StateBase> {
             });
             Some(widget.map_or(StateBase::Untyped, StateBase::Typed))
         }
-        DartType::Named { name, .. } if name == "ChangeNotifier" => Some(StateBase::Untyped),
+        DartType::Named { name, .. } if name == "ChangeNotifier" && !takes_arguments(class) => {
+            Some(StateBase::Untyped)
+        }
         _ => None,
     }
+}
+
+/// Whether a constructor of `class` takes parameters. A `State` is built by
+/// its widget and keeps every field in its effect handler, initialised from
+/// the field's own initializer; a `ChangeNotifier` whose constructor fills
+/// fields from arguments is an ordinary object instead, lowered like any
+/// other subclass ([FLAVOR-DART-STATE]).
+fn takes_arguments(class: &DartClass) -> bool {
+    class.constructors.iter().any(|ctor| !ctor.params.is_empty())
 }
 
 fn method_uses_this(method: &super::ast::DartFn) -> bool {
