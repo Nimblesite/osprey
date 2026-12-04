@@ -72,6 +72,7 @@ void main() {
 }
 
 /// [FLAVOR-DART-LOCAL-DECLARATORS]
+/// Also [FLAVOR-DART-INSTANTIATION]: `same<int>` passed and bound as a value.
 #[test]
 fn dart_local_declarators_share_types_and_evaluate_in_order() {
     assert_flavored_output(
@@ -82,7 +83,11 @@ int observe(String label, int value) {
   print(label);
   return value;
 }
+T same<T>(T value) => value;
+int twice(int Function(int) step, int value) => step(step(value));
 void main() {
+  final echo = same<String>;
+  print('${twice(same<int>, 4)} ${echo('kept')}');
   int first, second;
   first = 7;
   second = first;
@@ -93,7 +98,7 @@ void main() {
   String? absent, present = next;
   print('$first $second $a $b $c $d $e ${absent ?? "empty"} ${present ?? "missing"}');
 }"#,
-        "a\nb\nd\ne\n7 7 7 7 7 7 7 empty label\n",
+        "4 kept\na\nb\nd\ne\n7 7 7 7 7 7 7 empty label\n",
     );
 }
 

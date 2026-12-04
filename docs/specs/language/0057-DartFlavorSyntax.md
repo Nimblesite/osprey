@@ -130,6 +130,10 @@ A named factory can forward positional and named arguments to a supported constr
 
 `Class.new` produces a callable that constructs a value only when invoked. This lowering supports explicit unnamed constructors whose parameters are required positional field formals on a non-generic class without a superclass, as well as the field initializer constructors described in [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]. Other constructor signatures still produce diagnostics. [Dart constructor tear-offs](https://dart.dev/language/constructors#constructor-tear-offs)
 
+### Generic function instantiation — [FLAVOR-DART-INSTANTIATION]
+
+`f<T>` written as a value, without a call, instantiates a top-level generic function: `identity<E>` passed as an argument or bound to a local is the function `f` itself, and type inference supplies the type argument where the value is used, so the explicit arguments add no check. A generic type literal, such as `List<int>` or a class name with type arguments used as a value, still fails compilation as unsupported. [Dart generic function instantiation](https://dart.dev/language/generics#using-generic-methods)
+
 ### Constructor field initializers — [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
 
 An unnamed generative constructor on a concrete non-generic class can combine positional parameters and field formals with a list of field assignments. Direct calls accept optional positional parameters with scalar literal defaults or implicit null defaults for nullable parameters. Tear-offs require positional parameters without defaults. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)

@@ -40,7 +40,9 @@ fn take_leading(expr: DartExpr, hoisted: &mut Option<DartStmt>, pos: Position) -
                 Some("??") => DartExpr::NullCheck(target.clone(), pos),
                 _ => *target.clone(),
             };
-            *hoisted = Some(super::parser_stmt::assignment_stmt(*target, op, *value, pos));
+            *hoisted = Some(super::parser_stmt::assignment_stmt(
+                *target, op, *value, pos,
+            ));
             read
         }
         DartExpr::Field { target, field } => DartExpr::Field {
@@ -73,7 +75,9 @@ pub(super) fn reads_back(target: &DartExpr) -> bool {
     match target {
         DartExpr::Ident(_) => true,
         DartExpr::Field { target, .. } => matches!(target.as_ref(), DartExpr::Ident(_)),
-        DartExpr::Index { target, index, .. } => reads_back(target) && matches!(index.as_ref(), DartExpr::Ident(_)),
+        DartExpr::Index { target, index, .. } => {
+            reads_back(target) && matches!(index.as_ref(), DartExpr::Ident(_))
+        }
         _ => false,
     }
 }

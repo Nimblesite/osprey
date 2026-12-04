@@ -22,12 +22,22 @@ impl Lowerer<'_> {
         value: &DartExpr,
         pos: Position,
     ) -> Option<Expr> {
-        let DartExpr::Index { target: recv, index, .. } = target else {
+        let DartExpr::Index {
+            target: recv,
+            index,
+            ..
+        } = target
+        else {
             return None;
         };
         let (owner_expr, field, class) = self.resolve_mutable_field_target(recv)?;
         let (_, declared) = self.project?.classes.get(&class)?;
-        let ty = declared.fields.iter().find(|f| f.name == field)?.ty.clone()?;
+        let ty = declared
+            .fields
+            .iter()
+            .find(|f| f.name == field)?
+            .ty
+            .clone()?;
         let (kind, elem_ty) = self.index_kind(&ty)?;
         let (getter, setter) = (accessor(&class, GET, &field), accessor(&class, SET, &field));
         self.record_mutable_import(&class, &getter);
@@ -41,7 +51,10 @@ impl Lowerer<'_> {
         };
         let updated = self.indexed_update(kind, INDEX_COLLECTION, index, op, value, elem_ty, pos);
         Some(Expr::Block {
-            statements: vec![local(INDEX_OWNER, owner_expr, pos), local(INDEX_COLLECTION, read, pos)],
+            statements: vec![
+                local(INDEX_OWNER, owner_expr, pos),
+                local(INDEX_COLLECTION, read, pos),
+            ],
             value: Some(Box::new(Expr::MethodCall {
                 target: Box::new(owner),
                 method: setter,
@@ -60,12 +73,19 @@ impl Lowerer<'_> {
         value: &DartExpr,
         pos: Position,
     ) -> Option<Expr> {
-        let DartExpr::Index { target: recv, index, .. } = target else {
+        let DartExpr::Index {
+            target: recv,
+            index,
+            ..
+        } = target
+        else {
             return None;
         };
         let field = match recv.as_ref() {
             DartExpr::Ident(field) if !self.bindings.contains_key(field) => field,
-            DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => field,
+            DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => {
+                field
+            }
             _ => return None,
         };
         let effect = self.state_effect.clone()?;
@@ -90,8 +110,16 @@ impl Lowerer<'_> {
         };
         let write_pos = self.next_perform_pos(pos);
         Some(Expr::Block {
-            statements: vec![local(STATE, read, pos), local(INDEX_COLLECTION, current, pos)],
-            value: Some(Box::new(super::state::perform_op(&effect, "write", vec![next], write_pos))),
+            statements: vec![
+                local(STATE, read, pos),
+                local(INDEX_COLLECTION, current, pos),
+            ],
+            value: Some(Box::new(super::state::perform_op(
+                &effect,
+                "write",
+                vec![next],
+                write_pos,
+            ))),
             position: Some(pos),
         })
     }

@@ -397,6 +397,12 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         pos: Position,
     },
+    /// `f<T>` written as a value without a call: a generic function
+    /// instantiated, or a generic type literal ([FLAVOR-DART-INSTANTIATION]).
+    Instantiation {
+        target: Box<DartExpr>,
+        pos: Position,
+    },
     DotShorthand {
         member: String,
         pos: Position,

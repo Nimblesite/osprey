@@ -353,11 +353,12 @@ impl Parser {
             if self.peek() == &TokenKind::Lt {
                 if let Some(type_args) = self.try_parse_call_type_args() {
                     if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
-                        // `PopupMenuButton<String>` as a value.
-                        return DartExpr::Unlowered {
-                            construct: "generic type literals",
+                        // `identity<E>` or `PopupMenuButton<String>` as a value.
+                        expr = DartExpr::Instantiation {
+                            target: Box::new(expr),
                             pos,
                         };
+                        continue;
                     }
                     // `List<int>.generate(…)`: the class's type arguments
                     // apply to the named constructor call that follows.

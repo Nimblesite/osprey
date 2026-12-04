@@ -326,11 +326,24 @@ impl Lowerer<'_> {
         self.unlowered("assignment expressions", pos)
     }
 
+    /// `f<T>` as a value: a declared top-level generic function is the
+    /// function itself, whose type argument inference supplies at its use;
+    /// anything else is a type literal ([FLAVOR-DART-INSTANTIATION]).
+    fn lower_instantiation(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let function = matches!(target, DartExpr::Ident(name)
+            if self.project.is_some_and(|p| p.top_fn_params.contains_key(name)));
+        if function {
+            return self.lower_expr(target);
+        }
+        self.unlowered("generic type literals", pos)
+    }
+
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
                 self.lower_constructor_tear_off(target, *pos)
             }
+            DartExpr::Instantiation { target, pos } => self.lower_instantiation(target, *pos),
             DartExpr::DotShorthand { pos, .. } => {
                 self.unlowered("dot shorthand without a declared enum context", *pos)
             }

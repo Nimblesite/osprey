@@ -86,7 +86,12 @@ fn desugar(
                 function: format!("{name}_{}", method.name),
                 is_getter: method.is_getter,
             };
-            decls.push(DartDecl::Function(member_function(&entry.function, type_params, on, method)));
+            decls.push(DartDecl::Function(member_function(
+                &entry.function,
+                type_params,
+                on,
+                method,
+            )));
             entry
         })
         .collect();
@@ -99,7 +104,12 @@ fn is_supported(method: &DartFn) -> bool {
 }
 
 /// `method` as the top-level function `function(this: on, …)`.
-fn member_function(function: &str, type_params: &[String], on: &DartType, method: DartFn) -> DartFn {
+fn member_function(
+    function: &str,
+    type_params: &[String],
+    on: &DartType,
+    method: DartFn,
+) -> DartFn {
     let this = DartParam {
         name: "this".to_owned(),
         ty: Some(on.clone()),
@@ -111,7 +121,11 @@ fn member_function(function: &str, type_params: &[String], on: &DartType, method
     DartFn {
         is_getter: false,
         name: function.to_owned(),
-        type_params: type_params.iter().cloned().chain(method.type_params).collect(),
+        type_params: type_params
+            .iter()
+            .cloned()
+            .chain(method.type_params)
+            .collect(),
         params: std::iter::once(this).chain(method.params).collect(),
         ..method
     }
@@ -119,7 +133,10 @@ fn member_function(function: &str, type_params: &[String], on: &DartType, method
 
 impl ProjectIndex {
     /// Record every extension member; a getter read `x.g` becomes a call.
-    pub(super) fn collect_extensions(&mut self, files: &[(&super::ast::DartFile, &[super::token::Comment])]) {
+    pub(super) fn collect_extensions(
+        &mut self,
+        files: &[(&super::ast::DartFile, &[super::token::Comment])],
+    ) {
         for (file, _) in files {
             for decl in &file.decls {
                 if let DartDecl::Extension(members) = decl {
@@ -127,24 +144,39 @@ impl ProjectIndex {
                 }
             }
         }
-        let getters = self.extensions.iter().filter(|e| e.is_getter).map(|e| e.member.clone());
+        let getters = self
+            .extensions
+            .iter()
+            .filter(|e| e.is_getter)
+            .map(|e| e.member.clone());
         self.getters.extend(getters);
     }
 
     /// The function `x.member` reaches through an extension, for `x` of
     /// declared type `owner` (`None` when unknown).
     pub(super) fn extension_member(&self, owner: Option<&str>, member: &str) -> Option<String> {
-        let mut candidates = self.extensions.iter().filter(|entry| entry.member == member);
+        let mut candidates = self
+            .extensions
+            .iter()
+            .filter(|entry| entry.member == member);
         if let Some(owner) = owner {
             if self.member_declarer(owner, member).is_some() {
                 return None;
             }
-            return candidates.find(|entry| entry.on == owner).map(|entry| entry.function.clone());
+            return candidates
+                .find(|entry| entry.on == owner)
+                .map(|entry| entry.function.clone());
         }
         let only = candidates.next()?;
         let declared = self.classes.values().any(|(_, class)| {
-            class.methods.iter().any(|m| m.name == member && !m.is_static)
-                || class.fields.iter().any(|f| f.name == member && !f.is_static)
+            class
+                .methods
+                .iter()
+                .any(|m| m.name == member && !m.is_static)
+                || class
+                    .fields
+                    .iter()
+                    .any(|f| f.name == member && !f.is_static)
         });
         (candidates.next().is_none() && !declared).then(|| only.function.clone())
     }

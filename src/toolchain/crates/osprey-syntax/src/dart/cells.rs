@@ -51,7 +51,9 @@ fn base_field_names(index: &ProjectIndex, class: &str) -> BTreeSet<String> {
     index
         .vtable_root_of(class)
         .and_then(|root| index.vtable_bases.get(&root))
-        .map_or_else(BTreeSet::new, |base| base.fields.iter().map(|f| f.name.clone()).collect())
+        .map_or_else(BTreeSet::new, |base| {
+            base.fields.iter().map(|f| f.name.clone()).collect()
+        })
 }
 
 /// A class's cell store: its name, the fields it holds, and the record
@@ -63,7 +65,11 @@ pub(super) struct Cells {
 
 impl Cells {
     /// The cell store of `class`, whose family record would hold `fields`.
-    pub(super) fn of(index: &ProjectIndex, class: &DartClass, fields: &[DartField]) -> Option<Self> {
+    pub(super) fn of(
+        index: &ProjectIndex,
+        class: &DartClass,
+        fields: &[DartField],
+    ) -> Option<Self> {
         let held = index.cells.get(&class.name)?;
         let name = cells_class_name(&class.name);
         let (stored, mut kept): (Vec<_>, Vec<_>) =
