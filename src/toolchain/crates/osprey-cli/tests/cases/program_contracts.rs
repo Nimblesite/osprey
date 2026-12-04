@@ -75,7 +75,9 @@ fn a_written_type_argument_count_mismatch_is_rejected_by_the_cli() {
          print(\"${identity<int, string>(5)}\")\n",
         &["--check"],
     );
-    o.expect_rejected(&["function `identity` takes 1 type argument(s), got 2"]);
+    o.expect_rejected(&[
+        "The function `identity` takes 1 type argument, but 2 were given. Pass exactly 1.",
+    ]);
 }
 
 /// A written argument contradicting the value argument is a type error, not a
@@ -341,7 +343,7 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         drop(accepted(&clean, mode, &["--warnings-as-errors"]));
 
         let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
-        errors.expect_rejected(&["The types `string` and `int` do not match"]);
+        errors.expect_rejected(&["In the body of `f`, the types `string` and `int` do not match. Change one side so both have the same type."]);
     }
     let output = warned.with_extension("bin");
     let output = output.to_str().unwrap_or_default();

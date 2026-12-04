@@ -438,7 +438,11 @@ fn deps_refuses_a_file_that_did_not_parse() {
         "static effect Signal { read: fn() -> int }\nfn value() = perform Missing.read()\n",
         &["--deps"],
     );
-    invalid.expect_stderr(1, &["unknown effect `Missing`"], &[]);
+    invalid.expect_stderr(
+        1,
+        &["The effect `Missing` is not declared here. Check its spelling, or declare or import it."],
+        &[],
+    );
     assert!(
         invalid.stdout.trim().is_empty(),
         "stdout={}",

@@ -235,16 +235,20 @@ fn quiet_suppresses_the_ok_line() {
     assert!(o.stdout.trim().is_empty(), "{}", o.stdout);
 }
 
+const UNSUPPORTED_CALLBACK: &str = "Osprey cannot compile this code yet: a capturing lambda as an FFI callback (captures cannot cross the C boundary; use a named function).";
+
 #[test]
 fn llvm_reports_a_codegen_error() {
+    let checked = run_source("cgcheck", CODEGEN_REJECTED, &["--check"]);
+    assert_eq!(checked.code, Some(0), "stderr={}", checked.stderr);
     let o = run_source("cgllvm", CODEGEN_REJECTED, &["--llvm"]);
-    o.expect_rejected(&["codegen"]);
+    o.expect_rejected(&[UNSUPPORTED_CALLBACK]);
 }
 
 #[test]
 fn run_reports_a_codegen_error() {
     let o = run_source("cgrun", CODEGEN_REJECTED, &["--run"]);
-    o.expect_rejected(&["codegen"]);
+    o.expect_rejected(&[UNSUPPORTED_CALLBACK]);
 }
 
 #[test]

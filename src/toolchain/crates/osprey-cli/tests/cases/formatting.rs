@@ -125,7 +125,9 @@ fn ml_formatter_rejects_syntax_that_indenting_cannot_repair() {
     assert_ne!(rejected.code, Some(0));
     assert!(rejected.stdout.is_empty(), "{}", rejected.stdout);
     assert!(
-        rejected.stderr.contains("unexpected character '@'"),
+        rejected.stderr.contains(
+            "The character `@` is not valid Osprey here. Remove it, or check the code around it."
+        ),
         "{}",
         rejected.stderr
     );
