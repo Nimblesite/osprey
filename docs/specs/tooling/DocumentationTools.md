@@ -24,6 +24,10 @@ private module helpers. Application entry statements and `main` are not run
 automatically; an example may call a documented `main` explicitly.
 Bindings from one example never become visible to another.
 
+`OSPREY_TEST_JOBS` accepts a positive integer and limits the CLI's doctest
+workers. The corpus runs up to that many files or projects concurrently, each
+with one doctest worker.
+
 Every example is type-checked, including declarations it does not call. An
 example without an output fence is compile-only. A runnable example compiles
 through the ordinary native or `wasm32` backend, must exit successfully, and

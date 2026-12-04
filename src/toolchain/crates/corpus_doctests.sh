@@ -4,8 +4,8 @@
 # examples take its type-checking path and never enter the golden counter.
 # Corpus files run one by one; each package under src/osprey/packages/ with an
 # example runs as a project, so its examples see the package's own imports.
-# Targets run $JOBS at a time (each CLI names its scratch files by process id),
-# and their reports are read back in order, so the log matches a serial run.
+# Targets run $JOBS at a time with one example worker each. Their reports are
+# read back in order, so the log matches a serial run.
 
 zmodload zsh/parameter
 
@@ -41,7 +41,7 @@ run_corpus_doctests() {
 
 # Runs the examples of one file or package, keeping its report, errors and exit status.
 run_doctest_worker() {
-  "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
+  OSPREY_TEST_JOBS=1 "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
   print -r -- $? > "$2.rc"
 }
 

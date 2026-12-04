@@ -72,7 +72,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     run_suites(&files, &opts, jobs)
 }
 
-fn configured_jobs(suite_count: usize) -> Result<usize, String> {
+pub(crate) fn configured_jobs(item_count: usize) -> Result<usize, String> {
     let jobs = match std::env::var(TEST_JOBS_ENV) {
         Ok(value) => value
             .parse::<usize>()
@@ -86,7 +86,7 @@ fn configured_jobs(suite_count: usize) -> Result<usize, String> {
             return Err(format!("{TEST_JOBS_ENV} must be valid UTF-8"));
         }
     };
-    Ok(jobs.min(suite_count).max(1))
+    Ok(jobs.min(item_count))
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {

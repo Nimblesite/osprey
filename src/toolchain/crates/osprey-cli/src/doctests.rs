@@ -29,7 +29,7 @@ pub(crate) fn run(cli: &Cli) -> ExitCode {
     run_sources(cli, &sources)
 }
 
-/// Every declaration's examples, spread over one worker per core: each example
+/// Every declaration's examples, spread over the configured workers: each example
 /// builds its own scratch program and runs as its own process, so they share
 /// nothing but the read-only sources. [DOC-DOCTEST-HARNESS]
 fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
@@ -43,14 +43,17 @@ fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
                 .map(move |e| (index, e))
         })
         .collect();
+    let workers = match crate::test_cmd::configured_jobs(entries.len()) {
+        Ok(workers) => workers,
+        Err(message) => return crate::usage_error(&format!("osprey --doctests: {message}")),
+    };
     let (next, passed, failed) = (
         AtomicUsize::new(0),
         AtomicUsize::new(0),
         AtomicUsize::new(0),
     );
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
     std::thread::scope(|scope| {
-        for _ in 0..workers.min(entries.len()) {
+        for _ in 0..workers {
             drop(scope.spawn(|| {
                 while let Some((index, entry)) = entries.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let (ok, bad) = check_entry(cli, sources, *index, entry);

@@ -280,7 +280,12 @@ fn doctests_say_which_targets_can_run_an_example() {
         let reason = format!("runnable doctests require native or wasm32, found {target}");
         assert!(stderr.contains(&reason), "{target}: {stderr}");
     }
-    let (code, stdout, stderr) = finished(osprey().arg(&source).arg("--doctests"));
+    let (code, stdout, stderr) = finished(
+        osprey()
+            .arg(&source)
+            .arg("--doctests")
+            .env("OSPREY_TEST_JOBS", "1"),
+    );
     assert_eq!(code, Some(0), "{stderr}");
     assert_eq!(stdout, "doctests: 1 passed, 0 failed\n");
 }
@@ -289,6 +294,7 @@ fn doctests_say_which_targets_can_run_an_example() {
 fn the_test_job_count_must_be_a_positive_integer() {
     let scratch = Scratch::new("jobs");
     let suite = scratch.write("a.test.osp", "print(\"ran\")\n");
+    let source = scratch.write("source.osp", EXAMPLE_WITH_OUTPUT);
     for jobs in ["0", "-1", "abc", "", "1.5"] {
         assert_refused(
             osprey()
@@ -297,6 +303,14 @@ fn the_test_job_count_must_be_a_positive_integer() {
                 .env("OSPREY_TEST_JOBS", jobs),
             2,
             "osprey test: OSPREY_TEST_JOBS must be a positive integer",
+        );
+        assert_refused(
+            osprey()
+                .arg(&source)
+                .arg("--doctests")
+                .env("OSPREY_TEST_JOBS", jobs),
+            2,
+            "osprey --doctests: OSPREY_TEST_JOBS must be a positive integer",
         );
     }
 }
