@@ -250,7 +250,10 @@ fn judges() -> usize {
 pub(crate) fn published(program: &Program) -> Option<Snapshot> {
     #[cfg(test)]
     let _proof = cost_tests::record(program);
-    infer_annotation_candidate(program).ok().map(snapshot)
+    infer_annotation_candidate(program)
+        .ok()
+        .as_ref()
+        .map(snapshot_ref)
 }
 
 /// The solved types without the effect proof, or the errors that stopped them.
@@ -262,14 +265,10 @@ fn tried(
     let _proof = cost_tests::record(program);
     Ok(
         infer_annotation_trial(program, probe)?.map(|(types, open_handlers)| Tried {
-            snapshot: snapshot(types),
+            snapshot: snapshot_ref(&types),
             open_handlers,
         }),
     )
-}
-
-fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
-    snapshot_ref(&types)
 }
 
 pub(crate) fn snapshot_ref(types: &crate::info::ProgramTypes) -> Snapshot {

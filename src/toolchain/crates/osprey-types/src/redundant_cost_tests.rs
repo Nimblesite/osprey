@@ -476,3 +476,19 @@ fn proving_annotations_reinfers_their_binding_group_not_the_whole_program() -> R
     }
     Ok(())
 }
+
+#[test]
+fn checked_program_reuses_baseline_without_repeating_solve() -> Result<(), String> {
+    let source = format!("type {WORK_SENTINEL} = {{ value: int }}\nfn keep(x: int) = 0\n");
+    let program = program(&source);
+    let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
+    WORK.store(0, Ordering::Relaxed);
+    let with_checked = checked.redundant_annotation_sites(|_| true, &|_| false);
+    let work_checked = WORK.load(Ordering::Relaxed);
+    WORK.store(0, Ordering::Relaxed);
+    let fresh = all_site_removals(&program);
+    let work_fresh = WORK.load(Ordering::Relaxed);
+    assert_eq!(with_checked, fresh);
+    assert!(work_checked < work_fresh, "{work_checked} vs {work_fresh}");
+    Ok(())
+}

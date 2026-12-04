@@ -97,6 +97,14 @@ impl<'a> Proofs<'a> {
         }
     }
 
+    pub(super) fn precomputed_baseline(&self) -> Option<&Snapshot> {
+        #[cfg(test)]
+        if self.baseline_override.is_some() {
+            return self.baseline_override;
+        }
+        self.baseline.get().and_then(Option::as_ref)
+    }
+
     /// An empty trial result needs no effect proof. Every warning still compares
     /// the exact published baseline and candidate, including effect refinement.
     pub(super) fn baseline(&self) -> Option<&Snapshot> {

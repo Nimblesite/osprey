@@ -48,16 +48,40 @@ impl Leaf {
 struct Trials<'a> {
     proofs: &'a Proofs<'a>,
     written: &'a [Site],
-    baseline: Tried,
+    baseline: Baseline<'a>,
     leaves: Vec<Leaf>,
     owners: Vec<Vec<usize>>,
     verdicts: ErasureMemo<Result<(), Arc<Blame>>>,
 }
 
+enum Baseline<'a> {
+    Owned(Tried),
+    Borrowed(&'a super::Snapshot),
+}
+
+impl Baseline<'_> {
+    fn snapshot(&self) -> &super::Snapshot {
+        match self {
+            Self::Owned(tried) => &tried.snapshot,
+            Self::Borrowed(snapshot) => snapshot,
+        }
+    }
+
+    fn open_handlers(&self) -> bool {
+        match self {
+            Self::Owned(tried) => tried.open_handlers,
+            Self::Borrowed(_) => false,
+        }
+    }
+}
+
 /// Select the jointly removable set, or `None` when the failure-directed search
 /// cannot prove one and the source-order search has to decide.
 pub(super) fn directed(proofs: &Proofs<'_>, written: &[Site]) -> Option<Vec<usize>> {
-    let baseline = tried(proofs.program(), None).ok()??;
+    let baseline = match proofs.precomputed_baseline() {
+        Some(snapshot) => Baseline::Borrowed(snapshot),
+        None => Baseline::Owned(tried(proofs.program(), None).ok()??),
+    };
     let leaves = leaves(proofs.program());
     let owners = written.iter().map(|site| owners(&leaves, site)).collect();
     let trials = Trials {
@@ -260,8 +284,8 @@ impl Trials<'_> {
                     .collect(),
             });
         };
-        let (base, other) = (&self.baseline.snapshot, &trial.snapshot);
-        let open = self.baseline.open_handlers || trial.open_handlers;
+        let (base, other) = (self.baseline.snapshot(), &trial.snapshot);
+        let open = self.baseline.open_handlers() || trial.open_handlers;
         let same = if cut.is_some() {
             agrees(&other.types, &base.types)
         } else {
@@ -290,7 +314,7 @@ impl Trials<'_> {
             _ => return None,
         };
         let owner = self.written.get(index)?.slot.owner()?;
-        let expected = self.baseline.snapshot.types.get(&format!("fn {owner}"))?;
+        let expected = self.baseline.snapshot().types.get(&format!("fn {owner}"))?;
         (!crate::ty::has_type_var(expected)).then_some((owner, expected))
     }
 }
