@@ -6,12 +6,12 @@
 mod effect_execution;
 
 #[test]
-fn a_record_captured_per_loop_iteration_is_released_each_iteration() {
+fn a_captured_record_is_released_each_iteration_and_never_freed_by_an_inlined_body() {
     effect_execution::assert_flavored_output(
         "closure_captures_record",
         "py",
         include_str!("../../../../osprey/tests/regressions/python/closure_captures_record.py"),
-        "13\n",
+        "13\na 1 1 1 2\nb 3 3 3 6\ne 2 2 2 4\n",
     );
 }
 
