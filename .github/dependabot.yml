@@ -22,6 +22,8 @@ updates:
       - "/src/toolchain/webcompiler"
       - "/src/toolchain/website"
       - "/src/toolchain/tree-sitter-osprey"
+      - "/scripts/typescript"
+      - "/src/osprey/examples/cms/tests"
     target-branch: "dependabot-upgrades"
     schedule:
       interval: weekly
