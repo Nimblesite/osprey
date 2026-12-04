@@ -1,2 +1,2 @@
-This call passes 0 argument(s), but the function takes 2. Pass exactly 2.
+5:4: This call passes 0 arguments, but the function takes 2. Pass exactly 2.
 6:4: `Iterator<int>` values cannot be printed. Print a field that can be, such as a number, string or bool.

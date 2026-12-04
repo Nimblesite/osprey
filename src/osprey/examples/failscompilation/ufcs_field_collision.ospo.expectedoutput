@@ -1,1 +1,1 @@
-`string` is not a function, so it cannot be called. Call a function, or drop the call's arguments.
+12:2: `string` is not a function, so it cannot be called. Call a function, or drop the call's arguments.

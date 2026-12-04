@@ -1,1 +1,1 @@
-This call passes 2 argument(s), but the function takes 1. Pass exactly 1.
+6:4: This call passes 2 arguments, but the function takes 1. Pass exactly 1.

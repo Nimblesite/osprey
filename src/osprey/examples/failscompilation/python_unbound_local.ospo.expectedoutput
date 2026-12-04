@@ -1,1 +1,1 @@
-15:18: `balance` is assigned in this function, so Python reads it here before it has a value (UnboundLocalError); give the new value its own name
+15:18: `balance` is read here before this function assigns it, which Python rejects (UnboundLocalError). Give the new value its own name.
