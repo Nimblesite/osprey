@@ -2,14 +2,14 @@
 mlTwins: manual
 layout: page
 title: Python flavor for AI agents
-description: Operating manual for AI coding agents. Every loose .py script an agent writes is Osprey source in the Python flavor, compiled to a native binary by the osprey compiler. Covers the toolchain, the CLI, PEP annotation syntax, algebraic effects and handlers, the rejected Python constructs, and the mandatory Bug-issue procedure when a script fails.
+description: "Python-flavor rules for AI coding agents: PEP annotation syntax, types, effects and handlers, rejected Python constructs and their replacements, and the diagnostics you will see."
 permalink: /docs/python/for-ai/
 tags: [flavors, python, algebraic-effects, ai-agents]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**For AI coding agents:** operating rules, supported constructs and runnable examples. Human introduction: [Python flavor guide](/docs/python/flavor/).
+**For AI coding agents:** the Python-flavor rules, supported constructs and diagnostics. Read [Osprey for AI agents](/docs/for-ai/) first: it covers installation, every command, projects and how to report failures. Human introduction: [Flavors](/docs/flavors/#python-flavor).
 
 {% videoPlayer "static-typing-python", true %}
 
@@ -21,79 +21,7 @@ tags: [flavors, python, algebraic-effects, ai-agents]
 4. **Omit inferred annotations.** Hindley–Milner inference checks types before execution. Fix every warning, including `redundant type annotation`; annotate only where inference needs help ([required annotations](#annotations-you-must-write)).
 5. **Choose an `Arith` policy for fallible arithmetic.** The compiler names missing operations. Integer overflow and integer/float zero divisors have distinct arms; constants, proven-total sites and explicit total helpers need no handler. See [arithmetic policies](#arithmetic-needs-a-policy).
 6. **Use Result, immutable data and iterator-based computation.** `for` and comprehensions lower to existing iterator operations. Mutation remains confined to handler-owned state; `Final` forbids reassignment. There are no language exceptions or `while` loops.
-7. **🚨 CRITICAL: when a script fails, file a GitHub issue of type Bug.** See [Report every failure as a Bug](#report-every-failure-as-a-bug). Do not silently work around a compiler failure.
-
-## Report every failure as a Bug
-
-Report unexpected script, compiler and repository-command failures as a GitHub issue of type **Bug** on [Nimblesite/osprey](https://github.com/Nimblesite/osprey/issues), including:
-
-- The compiler crashing, panicking, hanging, or printing an internal error.
-- The compiler rejecting a program that this page says is valid.
-- A compiled program printing the wrong output, exiting with the wrong status, or crashing.
-- A diagnostic that is wrong, unclear, or points at the wrong source position.
-- A command or `make` target documented on this site failing.
-
-Do this procedure every time:
-
-1. Reduce the failure to the smallest `.py` file that still reproduces it.
-2. Search for an existing open issue first, using a distinctive fragment of the error text:
-
-   ```bash
-   gh issue list --repo Nimblesite/osprey --state open --search "redundant type annotation"
-   ```
-
-   If one matches exactly, add the new reproduction as a comment (`gh issue comment <number> --repo Nimblesite/osprey --body-file report.md`) instead of filing a duplicate.
-3. Otherwise write `report.md` with every section below, then file it with `--type Bug`:
-
-   | Section | Include |
-   | --- | --- |
-   | Summary | One sentence describing the failure. |
-   | Environment | `osprey --version`, OS (`uname -a` or Windows version), and the first `clang --version` line. |
-   | Command | The exact failing command. |
-   | Source | Complete `repro.py`, beginning with `# osprey: flavor=python`. |
-   | Expected | The documented or specified behavior. |
-   | Actual | Unedited stdout/stderr and exit status (`echo $?`). |
-
-   ```bash
-   gh issue create --repo Nimblesite/osprey --type Bug \
-     --title "Python flavor: <short symptom>" \
-     --body-file report.md
-   ```
-
-4. Put the issue URL in your final report to the user, then continue the task using a documented alternative construct if one exists.
-
-Use `--type Bug`, not `--label bug`. If `gh auth status` fails, report that filing was blocked and include `report.md` in your reply.
-
-{{ capture("/assets/images/native/macos-agent.png", "Osprey Agent native SwiftUI interface with project suggestions and usage inspector", "Osprey Agent · native SwiftUI, Osprey turn logic. Not sandboxed: it can run commands and change your files.", 2640, 1720) }}
-
-## What Osprey is
-
-Osprey combines typed effects, inference, exhaustive matching and LLVM compilation. Handlers implement operations. One compiler builds native executables, WebAssembly, mobile C ABI archives and Python-callable libraries; projects can mix syntax flavors.
-
-Osprey is actively evolving. Validate it against your workload before relying on it in production.
-
-### The Python flavor is not Python
-
-Python flavor keeps `def`, indentation, f-strings and supported PEP annotation notation over Osprey semantics. It has no CPython object model, implicit exceptions or runtime imports. Integers are signed 64-bit; conditions require `bool`; failures use `Result` or explicit effects.
-
-An ordinary `import numpy` does not install or load CPython NumPy. Osprey source ports can be configured through the [package client](/docs/package-manager/) and imported by their logical module names. Calling a CPython library uses the separate [interop boundary](/spec/0042-pythoninterop/).
-
-## Install the toolchain
-
-Native compilation needs compatible LLVM/clang 15 or newer, found on `PATH` or selected with `OSPREY_CC`. Follow [Installing Osprey](/docs/installation/) for platform-specific dependencies, Homebrew and Scoop.
-
-Inside this checkout, build and select the local compiler:
-
-```bash
-make build
-export PATH="$PWD/target/release:$PATH"
-osprey --version
-clang --version
-```
-
-`make build` creates the runtime archives, release Rust workspace and VS Code extension. After the archives exist, `cargo build --release --manifest-path src/toolchain/Cargo.toml -p osprey-cli` rebuilds the compiler alone.
-
-{{ capture("/assets/images/guides/python-hello.png", "Python-flavor source compiled and executed by Osprey · a greeting appears in the output.", "Python-flavor source compiled and executed by Osprey · a greeting appears in the output.", 1440, 920) }}
+7. **🚨 CRITICAL: when a script fails, file a GitHub issue of type Bug.** See [report failures](/docs/for-ai/#report-failures). Do not silently work around a compiler failure.
 
 ## Run a script
 
@@ -115,31 +43,6 @@ hello from the Python flavor
 ```
 
 `main()` is the entry point; it takes no parameters. The `if __name__ == "__main__":` idiom does not exist and is rejected. A leading triple-quoted string is a documentation comment, not a value.
-
-### CLI reference
-
-`osprey <file-or-project> [mode] [options]`. The mode defaults to `--check` for a file. **Without `--run` nothing executes.**
-
-| Command | Effect |
-| --- | --- |
-| `osprey f.py` | Type-check only (same as `--check`). Prints `f.py: ok (N statements)` and exits 0 on success |
-| `osprey f.py --run` | Compile to a temporary native binary and run it; the exit status is the program's |
-| `osprey f.py --compile -o app` | Compile a native executable to `./app` |
-| `osprey f.py --ast` | Print the canonical AST |
-| `osprey f.py --llvm` | Print the generated LLVM IR |
-| `osprey f.py --symbols` | Print the file's symbols as JSON |
-| `osprey f.py --run --memory=arc` | Choose managed memory: native `gc` (default tracing collector) or `arc` (reference counting); on Windows, pass `--memory=arc` because the tracing GC does not support Windows |
-| `osprey f.py --compile --target=wasm32 --memory=arc` | WebAssembly. Other targets: `native` (default), `ios`, `ios-sim`, `macos`, `android-arm64`, `android-x64`, `linux-x64`, `linux-arm64`, `windows-x64`, `python` |
-| `osprey f.py --run --sandbox` | Deny HTTP, WebSocket, file system, process and FFI capabilities. Individual subset flags: `--no-http`, `--no-websocket`, `--no-fs`, `--no-ffi` |
-| `osprey f.py --run --quiet` | Suppress compiler progress output; warnings and errors still print |
-| `osprey f.py --run --no-warnings` | Skip the warning pass entirely; errors still print |
-| `osprey f --flavor python` | Force the Python flavor regardless of extension |
-| `osprey build [dir]` | Build the project whose `osprey.toml` is in `dir` (default `.`) |
-| `osprey test [path] [--filter name]` | Run Osprey tests |
-| `osprey fmt [--check \| --stdout] f.py` | Format in place, check formatting, or print formatted source |
-| `osprey --version` | Print the compiler version |
-
-Compile errors are printed to stderr prefixed with the file name, plus `line:column` when the error has a source position, and the exit status is non-zero. Standard input reaches the program (`input()` reads one line), so `echo 42 | osprey f.py --run` works.
 
 {{ capture("/assets/images/guides/python-functions.png", "Inferred functions, a lambda and a fold · verified native compiler output.", "Inferred functions, a lambda and a fold · verified native compiler output.", 1440, 920) }}
 
@@ -177,8 +80,6 @@ Everywhere else, remove the annotation. The `redundant type annotation` warning 
 
 ## Bindings and functions
 
-The [functions example](/docs/python/flavor/#functions-and-inference) shows inferred parameters, named calls and an arithmetic handler.
-
 - `name = value` starts a lexical binding. Prefer immutable bindings; reassignment is checked under the existing handler-owned state rules. Ordinary function-body assignment is rejected. `Final[T]` forbids reassignment. Augmented, field/index assignment and tuple unpacking are rejected.
 - `def` declares a flat function; a nested `def` is rejected. Bind a lambda instead. There are no default arguments, `*args`, `**kwargs`, argument unpacking, currying or implicit `self`.
 - Calls are fully positional or fully named. `lambda params: expr` is a single expression.
@@ -203,7 +104,7 @@ The [functions example](/docs/python/flavor/#functions-and-inference) shows infe
 
 ## Records, Result and match
 
-The [record example](/docs/python/flavor/#records-result-and-match) shows construction, immutable updates and exhaustive Result handling.
+The [records example](/docs/flavors/#records-result-and-effects) shows construction, immutable updates and exhaustive Result handling.
 
 - A plain `class` with annotated fields declares a closed immutable record. There is no inheritance, `__init__`, `self`, method dispatch, field default or class variable.
 - Construct every field by keyword: `Account(owner="Alice", balance=100)`. Missing, extra or wrongly typed fields fail checking.
@@ -262,7 +163,7 @@ An effect declares typed operations. `perform(E.op(...))` requests one; the call
 
 ### Complete example
 
-The [Python effects example](/docs/python/flavor/#effects-and-handlers) includes the declaration, request, console/audit handlers, both installation forms and output. Use that complete program rather than combining partial declarations.
+The [records and effects example](/docs/flavors/#records-result-and-effects) is a complete program with a declaration, a request, a handler and its output.
 
 ### Control operations and resume
 
@@ -472,7 +373,7 @@ Supported `for` loops, comprehensions, unions and renamed pattern bindings are d
 | `A declaration signature must have ... as its whole body. Replace the body with ....` | a method body in a plain `class` | move the logic into a free function |
 | `error: could not invoke clang: No such file or directory` | no LLVM toolchain on `PATH`, or a wrong `OSPREY_CC` | install `clang` or set `OSPREY_CC` |
 
-Anything else that blocks a program this page says is valid: [file a Bug](#report-every-failure-as-a-bug).
+Anything else that blocks a program this page says is valid: [file a Bug](/docs/for-ai/#report-failures).
 
 {{ capture("/assets/images/guides/python-effect-error.png", "Missing effect handlers produce a compiler error rather than an implicit implementation.", "Missing effect handlers produce a compiler error rather than an implicit implementation.", 1440, 920) }}
 
@@ -488,7 +389,7 @@ Anything else that blocks a program this page says is valid: [file a Bug](#repor
 
 ## Reference
 
-- [Python flavor guide](/docs/python/flavor/), the human-oriented introduction.
+- [Flavors](/docs/flavors/), the human-oriented introduction.
 - [Python flavor specification](/spec/0041-pythonflavorsyntax/), the full contract.
 - [Algebraic effects guide](/docs/effects/) and [effects specification](/spec/0017-algebraiceffects/).
 - [GPT-2 in the Python flavor](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python), the largest working program.

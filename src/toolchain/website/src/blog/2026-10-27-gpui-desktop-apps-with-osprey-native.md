@@ -12,7 +12,7 @@ imageWebp: /assets/images/blog/osprey-native-gpui.webp
 imageAlt: "The Flock example in a GPUI window: a thousand pale blue birds wheeling away from a red hawk, a green dog with its herding ring, and a pen on the right"
 ---
 
-[GPUI](https://gpui.rs) is the UI framework [Zed](https://zed.dev) is built with. It is written in Rust, it draws everything with the GPU, and it is fast enough to hold a code editor at the display's refresh rate. Osprey can now use it. An Osprey application runs in a GPUI window through [Osprey Native](/docs/osprey-native/), the framework that already drives a SwiftUI app and the package manager inside VS Code.
+[GPUI](https://gpui.rs) is the UI framework [Zed](https://zed.dev) is built with. It is written in Rust, it draws everything with the GPU, and it is fast enough to hold a code editor at the display's refresh rate. Osprey can now use it. An Osprey application runs in a GPUI window through [Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native), the framework that already drives a SwiftUI app and the package manager inside VS Code.
 
 The application is all Osprey: its state, its rules, its screens, every number it draws. A small Rust crate, [`src/toolchain/hosts/gpui`](https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/gpui), opens the window and turns what Osprey returns into GPUI elements. It makes no decisions of its own.
 

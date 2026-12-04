@@ -1,69 +1,52 @@
 ---
 layout: page
 title: Osprey documentation
-description: "Install Osprey, follow a guide, or watch real apps built with it: Mac, Windows, iPhone and Android apps, web servers and AI models on the GPU."
+description: "Install Osprey, write it in the syntax you know, and build native apps for Mac, Windows, iPhone and Android, web servers, and AI models on the GPU."
 ---
 
-{% from "native-capture.njk" import capture %}
+Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
-Osprey is uncompromising: safe, elegant and fast, with no trade between them. It compiles to native code through LLVM, failures are `Result` values you must handle, and types are inferred. The film below profiles a running Osprey program in VS Code.
+## Start
 
-{% videoPlayer "profiler", true %}
+- **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** with no install.
+- **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
+- **[Tutorials](/docs/tutorials/)**: real programs, on video.
+- **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
 
-## Start here
+## Write it your way: flavors
 
-- **[Install Osprey](/docs/installation/)** — the compiler and LLVM/clang on macOS, Linux or Windows.
-- **[Try the Playground](/playground/)** — run programs in the browser, no install.
-- **[Build My First App](/docs/my-first-app/)** — a native CLI that reads, validates and updates a JSON file.
-- **[Algebraic effects](/docs/effects/)** — declare an operation, handle it, swap the handler in a test.
-- **[Run the same model on CPU or GPU](/docs/cpu-or-gpu/)** — GPT-2 runs on the CPU or the GPU by changing one handler.
-- **[Write Osprey in the Python flavor](/docs/python/flavor/)** — compile Python-style Osprey code, declare effects and call CPython through interop.
-- **[Call Python from Osprey, and Osprey from Python](/docs/python/interop/)** — the `Python` effect, `import osprey`, and test doubles for Python calls.
-- **[Python flavor for AI agents](/docs/python/for-ai/)** — commands, effect decorators and supported syntax, written for coding agents.
-- **[Write Osprey in the TypeScript flavor](/docs/typescript/flavor/)** — serve the Express README example natively, and see it measured against Express on Node.js.
-
-## Tutorials
-
-- **[Video tutorials](/docs/tutorials/)** — real apps on film, with the commands to run them.
-- **[Effects for I/O: a Chromecast sender you can test with no TV](/docs/tutorials/chromecast-from-mac/)** — one effect carries every byte; tests answer it with a fake TV.
-
-## Proofs and mathematics
-
-Osprey checks proofs with its own kernel, and [compares its answers with Lean](/docs/proofs/#lean-as-an-oracle) while the kernel matures.
-
-- **[Proof films](/docs/proofs/)** — twelve short films on six topics, one cut for programmers and one for mathematicians.
-- **[Proof Workbench](/docs/proof-workbench/)** — write an argument and watch its hypotheses and goals.
-- **[Mathlib port progress](/docs/mathlib-port/)** — which imports check today, and the commands to recheck them.
-
-{{ capture("/assets/images/guides/mathlib-check.png", "Osprey's kernel checking a Mathlib result in the Proof Workbench, with the outcome beside it", "Osprey's own kernel checks a real Mathlib result.", 1920, 1080) }}
+One language, four syntaxes: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**, with Dart on the way. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
 
 ## Build applications
 
-- **[WebAssembly studio](/wasm/)** — the Default and ML flavors side by side in the browser.
-- **[Examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/)** — native, HTTP, WebSocket, terminal, graphics and WebAssembly programs.
-- **[Document your modules](/docs/documentation/)** — HTML API references, Markdown guides and tested examples.
+**[See what runs on Osprey today →](/docs/apps/)**
 
-## Test and investigate
+- **[Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native)**: one app, drawn with SwiftUI, WinUI and Android's own widgets, or on a GPU canvas.
+- **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app. Public soon.
+- **[Perception](/docs/apps/#music-perception)**: a music studio where every sound is a patch you can open.
+- **[Web servers](/docs/apps/#web-servers)**, **[AI on the GPU](/docs/cpu-or-gpu/)** and **[WebAssembly](/docs/apps/#webassembly)**.
+- **[Packages](/docs/package-manager/)**: add dependencies, lock them, build offline.
 
-- **[Hunt for bugs](/docs/hunt/)** — find inputs that crash your program, then replay each one.
+## Core ideas
 
-## Built with Osprey
+- **[Algebraic effects](/docs/effects/)**: declare what code needs, and let the caller decide how it happens. Swap the handler in a test.
+- **[Same model on CPU or GPU](/docs/cpu-or-gpu/)**: GPT-2 moves to the GPU by changing one handler.
+- **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
-- **[Osprey Native](/docs/osprey-native/)** — one Osprey app, drawn with each platform's own controls.
-- **[Osprey Packages](/docs/package-manager/)** — the package registry and package manager.
-- **[Perception](/docs/perception/)** — a music studio written in Osprey.
+## Test, profile, ship
 
-## Language
+- **[Profiling](/docs/profiling/)**: find hot functions and lines in VS Code; check for leaks.
+- **[Hunt for bugs](/docs/hunt/)**: find inputs that crash your program.
+- **[Document your modules](/docs/documentation/)**: API references and tested examples from doc comments.
 
-- **[Language specification](/spec/)** — the language as designed.
-- **[GPU computation](/spec/0034-gpucomputation/)** — run kernels on the GPU (Metal or OpenCL) or the CPU.
-- **[Feature status](/status/)** — what works today, its limits, and what is planned.
+## Proofs
 
-Osprey has four **syntax flavors** with one compiler, type system and effect system: Default (`.osp`, braces), ML (`.ospml`, indentation), [Python](/docs/python/flavor/) (`.py` marked `# osprey: flavor=python`) and [TypeScript](/docs/typescript/flavor/) (`.ts` files a project lists). Python and TypeScript files compile as Osprey, not CPython or JavaScript.
+Osprey checks proofs with its own kernel and compares its answers with Lean.
+
+- **[Formal verification](/docs/proofs/formal-verification/)** · **[Proof films](/docs/proofs/)** · **[Proof Workbench](/docs/proof-workbench/)** · **[Mathlib port](/docs/mathlib-port/)**
 
 ## Reference
 
-- **[Functions](/docs/functions/)** — files, strings, collections, processes, networking, JSON and concurrency.
-- **[Types](/docs/types/)** — built-in value and runtime types.
-- **[Operators](/docs/operators/)** — arithmetic, comparison, and pipeline operators.
-- **[Keywords](/docs/keywords/)** — language syntax by keyword.
+**[Functions](/docs/functions/)** · **[Types](/docs/types/)** · **[Operators](/docs/operators/)** · **[Keywords](/docs/keywords/)** · **[Specification](/spec/)** · **[Feature status](/status/)** · **[Releases](/docs/releases/)**
+
+Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.

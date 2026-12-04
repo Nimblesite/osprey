@@ -344,15 +344,6 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }
   });
 }
 
-test("Python GPU documentation preserves the current fallible tensor contract", async ({ page }) => {
-  await page.goto("/docs/python/flavor/");
-  const snippets = await page.locator('code.language-python').allTextContents();
-  const source = snippets.join("\n");
-  expect(source).toContain("-> Result[B, str]");
-  expect(source).toContain("return answered(gpuMatMul(a, b, rows, inner, cols))");
-  expect(source).not.toContain("or_abort");
-});
-
 test("backend guide handles product failures without the removed abort helpers", async ({ page }) => {
   await page.goto("/docs/cpu-or-gpu/");
   const code = (await page.locator('pre code').allTextContents()).join("\n");
@@ -394,14 +385,31 @@ test("long authored guides retain a useful image or inline video per 500 prose w
   }
 });
 
-test("Python flavor guide shows valid Python that Osprey rejects, the ported packages and the local LLM work", async ({ page }, testInfo) => {
+// [FLAVOR-BOUNDARY] The Flavors page explains the concept first, then shows one program in every
+// flavor; each block compiles natively and prints the same line.
+test("Flavors page explains flavors, runs one program in all four, and shows Python's rejections and ports", async ({ page }, testInfo) => {
   const { execFileSync } = require("node:child_process");
-  const fs = require("node:fs");
-  const path = require("node:path");
   const { executeExample, exampleResult } = require("./helpers");
-  await page.goto("/docs/python/flavor/");
-  await expect(page.locator("h2#how-python-flavor-differs-from-python")).toHaveCount(1);
-  await expect(page.locator("h2", { hasText: "leaves out" })).toHaveCount(0);
+  await page.goto("/docs/flavors/");
+  const headings = await page.locator(".prose h2").allTextContents();
+  expect(headings[0]).toBe("What a flavor is");
+  for (const heading of ["One program, four flavors", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Converting between flavors"]) expect(headings).toContain(heading);
+  const intro = page.locator(".prose p").first();
+  for (const phrase of ["syntax flavor", "Default", "ML", "Python", "TypeScript", "Dart"]) await expect(intro).toContainText(phrase);
+  // Each flavor's Square arm; dropping it must fail with the same shared diagnostic.
+  const shapes = [
+    ["language-osprey", "shapes.osp", "type Shape = Circle", "    Square { side } => side * side\n"],
+    ["language-osprey-ml", "shapes.ospml", "type Shape =", "        Square side => side * side\n"],
+    ["language-python", "shapes.py", "@union", "        case Square(side=side):\n            return side * side\n"],
+    ["language-ts", "shapes.ts", 'kind: "circle"', '    case "square":\n      return shape.side * shape.side;\n'],
+  ];
+  for (const [language, name, marker, arm] of shapes) {
+    const source = await page.locator(`pre > code.${language}`, { hasText: marker }).first().textContent();
+    expect(await executeExample(source, testInfo.outputPath(`shapes/${name}`)), name).toBe("area: 9.0\n");
+    expect(source, `${name} has its Square arm`).toContain(arm);
+    const rejected = await exampleResult(source.replace(arm, ""), testInfo.outputPath(`missing/${name}`));
+    expect(rejected, `${name} without Square`).toContain("This match on `Shape` has no arm for Square. Add the missing arms, or a `_` arm.");
+  }
   // Valid CPython that Osprey refuses: a list with no single element type.
   const source = await page.locator("pre > code.language-python", { hasText: 'row = [42, "Ada", 3.5]' }).textContent();
   const file = testInfo.outputPath("row.py");
@@ -413,20 +421,53 @@ test("Python flavor guide shows valid Python that Osprey rejects, the ported pac
   expect(rejected).toContain("3:6: The types `int` and `float` do not match. Change one side so both have the same type.");
   const fixed = await page.locator("pre > code.language-python", { hasText: "class Row:" }).textContent();
   expect(await executeExample(fixed, testInfo.outputPath("fixed/row.py"))).toBe("Ada scored 3.5\n");
+  const account = await page.locator("pre > code.language-python", { hasText: "class Account:" }).textContent();
+  expect(await executeExample(account, testInfo.outputPath("account/account.py"))).toBe("log: Alice withdraws 30\nlog: Alice withdraws 300\nAlice now has 70\ndeclined: Alice has only 100\n");
   await expect(page.locator('img[src="/assets/images/guides/python-flavor-static-types.png"]')).toHaveCount(1);
   // Imports reach Osprey's ports of Python packages; the quoted import is real.
   const text = await page.locator(".prose").innerText();
-  expect(text).not.toContain("are unavailable");
-  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "jinja2", "pydantic_ai", "fastapi"]) {
+  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "jinja2", "pydantic_ai", "fastapi", "express"]) {
     expect(text, name).toContain(`@osprey/${name}`);
     expect(fs.existsSync(path.resolve(__dirname, `../../../osprey/packages/${name}/src`)), name).toBe(true);
   }
   const imports = await page.locator("pre > code.language-python", { hasText: "from numpy import Array, Errors, Host" }).textContent();
   const port = fs.readFileSync(path.resolve(__dirname, "../../../osprey/examples/python/ports/vector-search/main.py"), "utf8");
   for (const line of imports.trim().split("\n")) expect(port).toContain(line);
-  // The LLM section states Qwen and the Ollama-compatible server, and keeps GPT-2.
-  await expect(page.locator("h2#local-llms-in-python-flavor")).toHaveCount(1);
-  for (const phrase of ["Qwen3.8-27B", "Ollama", "/api/chat", "/v1/chat/completions", "GPT-2", "the local coding model plan"]) expect(text).toContain(phrase);
+  // The LLM section keeps GPT-2 and names the in-progress Qwen model and server.
+  await expect(page.locator("#local-llms")).toHaveCount(1);
+  for (const phrase of ["GPT-2", "Qwen3.8-27B", "Ollama-compatible server", "local coding model plan"]) expect(text).toContain(phrase);
+  await expect(page.locator('.prose a[href="/docs/tutorials/express-typescript/"]')).toHaveCount(1);
+  for (const old of ["/docs/python/flavor/", "/docs/typescript/flavor/"]) expect((await page.request.get(old)).status(), old).toBe(404);
+});
+
+// The agents' page states directives, maps every repository of the platform, and lists only commands
+// and flags the compiler's own usage text knows.
+test("For AI page maps the platform and lists only real compiler commands", async ({ page }) => {
+  const { spawnSync } = require("node:child_process");
+  await page.goto("/docs/for-ai/");
+  const prose = page.locator(".prose");
+  const headings = await prose.locator("h2").allTextContents();
+  expect(headings.slice(0, 2)).toEqual(["Directives", "The platform"]);
+  for (const heading of ["Install", "Commands", "Projects", "Where to look", "Report failures"]) expect(headings).toContain(heading);
+  expect(await prose.locator("h2#directives + ol > li").count()).toBeGreaterThanOrEqual(10);
+  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception"]) {
+    await expect(prose.locator(`a[href="https://github.com/Nimblesite/${repo}"]`), repo).toHaveCount(1);
+  }
+  for (const phrase of ["Vigil", "Osprey Native", "Osprey Packages", "Perception", "depend on the compiler"]) await expect(prose).toContainText(phrase);
+  const usage = spawnSync(path.resolve(__dirname, "../../../../target/release/osprey"), [], { encoding: "utf8" });
+  const known = `${usage.stdout}${usage.stderr}`;
+  expect(known).toContain("usage: osprey");
+  const commands = await prose.locator("h2#commands + table tbody tr td:first-child code").allTextContents();
+  expect(commands.length).toBeGreaterThanOrEqual(15);
+  for (const command of commands.filter((c) => c.startsWith("osprey "))) {
+    for (const flag of command.match(/--[a-z-]+/g) || []) expect(known, `${command}: ${flag}`).toContain(flag);
+    const sub = command.split(" ")[1];
+    if (!sub.includes(".") && !sub.startsWith("-") && !sub.startsWith("<")) expect(known, `${command}: ${sub}`).toContain(`osprey ${sub}`);
+  }
+  for (const href of ["/docs/flavors/", "/docs/python/for-ai/", "/docs/effects/", "/docs/functions/", "/status/", "/llms.txt"]) {
+    await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
 });
 
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {

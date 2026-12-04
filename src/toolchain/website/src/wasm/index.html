@@ -1,14 +1,17 @@
 ---
 layout: layouts/base.njk
-title: "Osprey in the Browser — WebAssembly SQL Demo"
-description: "An Osprey program compiled to wasm32-wasip1 seeds a real SQLite database in your browser. Add rows and write SQL against it — Osprey and SQL both syntax-highlighted."
+title: "Osprey WebAssembly demo"
+description: "An Osprey program compiled to WebAssembly runs in your browser. It builds a sales ledger with effects and union types, and a browser SQLite database loads the result for you to query."
 permalink: /wasm/
 date: "git Last Modified"
 ---
 
 <section class="wasm-studio">
-  <h1 class="sr-only">Osprey WebAssembly SQL Demo</h1>
   <div class="container">
+    <header class="wasm-intro">
+      <h1>Osprey in your browser</h1>
+      <p><code>studio.osp</code> was compiled with <code>osprey studio.osp --target=wasm32 --compile</code> and is running in this page. It builds a sales ledger: an effect handler records each sale, union types grade each price, and the program prints the table as SQL. SQLite, also running in the page, loads that SQL so you can query it. <a href="/docs/apps/#webassembly">Build for WebAssembly →</a></p>
+    </header>
     <div class="wasm-tabbar" role="tablist" aria-label="WebAssembly demo">
       <button class="wasm-tab is-active" id="tab-query" role="tab" aria-controls="panel-query" aria-selected="true">
         <span class="wasm-tab-k">Write a query</span>

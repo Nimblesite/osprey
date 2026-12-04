@@ -2,7 +2,7 @@
 // page's own headings, independent desktop scrolling and the mobile menu.
 const { test, expect } = require("@playwright/test");
 
-const DOC_SECTIONS = ["Start here", "Python", "TypeScript", "Tutorials", "Proofs", "Build applications", "Built with Osprey", "Language", "Reference"];
+const DOC_SECTIONS = ["Start", "Flavors", "Build applications", "Language", "Profiling", "Test and ship", "Proofs", "Reference"];
 
 test.describe("documentation sub-page navigation", () => {
   test("groups subpages and identifies the current desktop page", async ({ page }) => {
@@ -55,37 +55,61 @@ test.describe("documentation sub-page navigation", () => {
     await expect(page.locator("footer").getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("href", "/docs/contributing/");
   });
 
-  // Osprey Native, Osprey Packages and Perception live in their own repositories ([REPO-SPLIT]): each
-  // keeps one short page here that points to its own website and plays one or two of its films.
-  for (const [url, section, name, site, repo, gone, films] of [
-    ["/docs/osprey-native/", "Built with Osprey", "Osprey Native", "https://ospreynative.dev/", "https://github.com/Nimblesite/osprey-native", ["/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/"], ["agent-native", "chromecast-from-mac"]],
-    ["/docs/perception/", "Built with Osprey", "Perception", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", ["/docs/audio-synthesis/", "/docs/audio-synthesis/hardware/"], ["prism-daw", "light-orchestra"]],
-    ["/docs/package-manager/", "Built with Osprey", "Osprey Packages", "https://packages.ospreylang.dev/", "https://github.com/Nimblesite/osprey-packages", ["/docs/packages-in-vscode/"], ["package-manager"]],
-  ]) {
-    test(`${name} is one page that points to its own website and plays its own films`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(url);
-      const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: section });
-      await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
-      await expect(page.locator("h1")).toContainText(name);
-      await expect(page.locator(`.prose a[href="${site}"]`).first()).toBeVisible();
-      await expect(page.locator(`.prose a[href="${repo}"]`).first()).toBeVisible();
-      await expect(page.locator(".prose h2")).toHaveCount(0);
-      // Each product's films come from its own repository; this page embeds them without watch-page markup.
-      await expect(page.locator(".prose figure.video")).toHaveCount(films.length);
-      for (const film of films) {
-        const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
-        await expect(player).toBeVisible();
-        const src = await player.locator("source").first().getAttribute("src");
-        expect((await page.request.get(src)).status(), src).toBe(200);
-      }
-      await expect(page.locator('.prose img, script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
-      for (const old of gone) {
-        await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
-        expect((await page.request.get(old)).status(), old).toBe(404);
-      }
-    });
-  }
+  // Osprey Packages lives in its own repository ([REPO-SPLIT]): it keeps one short page here that
+  // points to its own website and plays its own film.
+  test("Osprey Packages is one page that points to its own website and plays its own film", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/docs/package-manager/");
+    const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Build applications" });
+    await expect(nav.getByRole("link", { name: "Packages", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("h1")).toContainText("Osprey Packages");
+    await expect(page.locator('.prose a[href="https://packages.ospreylang.dev/"]').first()).toBeVisible();
+    await expect(page.locator('.prose a[href="https://github.com/Nimblesite/osprey-packages"]').first()).toBeVisible();
+    await expect(page.locator(".prose h2")).toHaveCount(0);
+    await expect(page.locator(".prose figure.video")).toHaveCount(1);
+    const player = page.locator('.prose figure.video-embedded[data-video="package-manager"] video');
+    await expect(player).toBeVisible();
+    const src = await player.locator("source").first().getAttribute("src");
+    expect((await page.request.get(src)).status(), src).toBe(200);
+    await expect(page.locator('.prose img, script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
+    expect((await page.request.get("/docs/packages-in-vscode/")).status()).toBe(404);
+  });
+
+  // Osprey Native, Vigil and Perception share one applications page; the split products' own
+  // websites and repositories carry their guides ([REPO-SPLIT]).
+  test("the applications page shows every product with its film, website and source", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/docs/apps/");
+    const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Build applications" });
+    await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("h1")).toHaveText("Build applications with Osprey");
+    const headings = await page.locator(".prose h2").allTextContents();
+    for (const heading of ["Desktop and mobile apps: Osprey Native", "Vigil: security investigation for Mac and iPhone", "Music: Perception", "Web servers", "AI and machine learning", "WebAssembly", "Packages", "Ship it"]) {
+      expect(headings, heading).toContain(heading);
+    }
+    for (const href of ["https://ospreynative.dev/", "https://github.com/Nimblesite/osprey-native", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/cpu-or-gpu/", "/docs/profiling/", "/docs/hunt/", "/docs/documentation/"]) {
+      await expect(page.locator(`.prose a[href="${href}"]`).first(), href).toBeAttached();
+    }
+    await expect(page.locator(".prose")).toContainText("Vigil goes public soon");
+    const showcase = page.locator('.prose figure.video-embedded video source[src="/assets/videos/osprey-showcase.mp4"]');
+    await expect(showcase).toHaveCount(1);
+    expect((await page.request.get("/assets/videos/osprey-showcase.mp4")).status()).toBe(200);
+    for (const film of ["agent-native", "prism-daw", "light-orchestra"]) {
+      const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
+      await expect(player, film).toHaveCount(1);
+      const src = await player.locator("source").first().getAttribute("src");
+      expect((await page.request.get(src)).status(), src).toBe(200);
+    }
+    await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
+    for (const old of ["/docs/osprey-native/", "/docs/perception/", "/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/", "/docs/audio-synthesis/"]) {
+      await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
+      expect((await page.request.get(old)).status(), old).toBe(404);
+    }
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
+    }
+  });
 
   for (const height of [600, 900]) {
     test(`the one side panel stays in view and scrolls on its own at ${height}px`, async ({ page }) => {
@@ -120,9 +144,9 @@ test.describe("documentation sub-page navigation", () => {
     await navigation.locator(":scope > summary").click();
     await expect(navigation.locator(".docs-nav-section-title")).toHaveText(DOC_SECTIONS);
     await expect(navigation.getByRole("link", { name: "Document your modules", exact: true })).toBeVisible();
-    const firstApp = navigation.getByRole("link", { name: "My First App", exact: true });
+    const firstApp = navigation.getByRole("link", { name: "My first app", exact: true });
     await expect(firstApp).toBeHidden();
-    await navigation.locator("summary", { hasText: "Start here" }).click();
+    await navigation.locator("summary", { hasText: "Start" }).click();
     await expect(firstApp).toBeVisible();
     await firstApp.click();
     await expect(page).toHaveURL(/\/docs\/my-first-app\/$/);
@@ -137,8 +161,8 @@ test.describe("documentation sub-page navigation", () => {
     const functions = navigation.getByRole("link", { name: "Functions", exact: true });
     await expect(functions).toBeVisible();
     await expect(functions).toHaveAttribute("aria-current", "location");
-    await navigation.locator("summary", { hasText: "Built with Osprey" }).click();
-    await navigation.getByRole("link", { name: "Osprey Packages", exact: true }).click();
+    await navigation.locator("summary", { hasText: "Build applications" }).click();
+    await navigation.getByRole("link", { name: "Packages", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/package-manager\/$/);
     await context.close();
   });
@@ -146,10 +170,10 @@ test.describe("documentation sub-page navigation", () => {
   test("publishes the @osprey/json package API generated by the compiler", async ({ page }) => {
     await page.goto("/docs/package-manager/");
     const sidebar = page.locator(".docs-nav").first();
-    await sidebar.getByRole("link", { name: "@osprey/json API", exact: true }).click();
+    await sidebar.getByRole("link", { name: "@osprey/json", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/packages\/json\/$/);
     await expect(page.locator("h1")).toHaveText("@osprey/json API Reference");
-    await expect(sidebar.getByRole("link", { name: "@osprey/json API", exact: true })).toHaveAttribute("aria-current", /.+/);
+    await expect(sidebar.getByRole("link", { name: "@osprey/json", exact: true })).toHaveAttribute("aria-current", /.+/);
     await expect(page.locator(".prose h2")).toContainText(["ui", "ui::Doc"]);
     const parseRow = page.locator(".prose tr", { has: page.getByRole("link", { name: "parse", exact: true }) });
     await expect(parseRow).toContainText("Function");
@@ -233,18 +257,24 @@ for (const [width, height, panel] of [[1440, 900, ".docs-nav-desktop"], [390, 84
   });
 }
 
-test("the docs index sends each split product to its own page and website [REPO-SPLIT]", async ({ page }) => {
+test("the docs index sends each product to the applications page and each split site [REPO-SPLIT]", async ({ page }) => {
   await page.goto("/docs/");
-  const built = page.locator("article h2", { hasText: "Built with Osprey" });
+  const built = page.locator("article h2", { hasText: "Build applications" });
   await expect(built).toHaveCount(1);
-  const links = page.locator('xpath=//article//h2[normalize-space()="Built with Osprey"]/following-sibling::ul[1]/li/strong/a');
-  await expect(links).toHaveText(["Osprey Native", "Osprey Packages", "Perception"]);
-  for (const [name, path] of [["Osprey Native", "/docs/osprey-native/"], ["Osprey Packages", "/docs/package-manager/"], ["Perception", "/docs/perception/"]]) {
-    await expect(links.filter({ hasText: name })).toHaveAttribute("href", path);
+  const links = page.locator('xpath=//article//h2[normalize-space()="Build applications"]/following-sibling::ul[1]/li/strong/a');
+  await expect(links.first()).toHaveText("Osprey Native");
+  for (const [name, path] of [["Osprey Native", "/docs/apps/#desktop-and-mobile-apps-osprey-native"], ["Vigil", "/docs/apps/#vigil-security-investigation-for-mac-and-iphone"], ["Perception", "/docs/apps/#music-perception"], ["Packages", "/docs/package-manager/"], ["WebAssembly", "/docs/apps/#webassembly"]]) {
+    await expect(links.filter({ hasText: name }), name).toHaveAttribute("href", path);
+    const [route, hash] = path.split("#");
+    if (hash) {
+      await page.goto(route);
+      await expect(page.locator(`h2#${hash}`), path).toHaveCount(1);
+      await page.goto("/docs/");
+    }
   }
   await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
   const footer = page.locator("footer");
-  for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"]]) {
+  for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"], ["Applications", "/docs/apps/"]]) {
     await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", site);
   }
 });

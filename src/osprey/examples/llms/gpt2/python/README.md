@@ -56,7 +56,7 @@ cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli --test cross_f
 
 ## Port notes
 
-The independent reference uses Python. The Osprey compiler builds the marked `.py` modules in this directory. The port keeps the reference’s tensor order and uses the same checkpoint as the Default generator. [Python reference](../reference.py) · [Python flavor guide](https://www.ospreylang.dev/docs/python/flavor/)
+The independent reference uses Python. The Osprey compiler builds the marked `.py` modules in this directory. The port keeps the reference’s tensor order and uses the same checkpoint as the Default generator. [Python reference](../reference.py) · [Python flavor guide](https://www.ospreylang.dev/docs/flavors/#python-flavor)
 
 | Reference Python | Osprey Python flavor |
 | --- | --- |

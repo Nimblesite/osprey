@@ -13,7 +13,7 @@ const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/tutorials/profiler/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/typescript/flavor/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/profiling/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/ui-testing-by-label/", "/docs/tutorials/express-typescript/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -133,7 +133,7 @@ test("the tutorials section lists no introduction film", async ({ page }) => {
     expect(fs.existsSync(path.join(SITE, "docs/tutorials", id))).toBe(false);
   }
   // Osprey Native's film plays on its product page, embedded, with no watch page here ([REPO-SPLIT]).
-  expect(read("docs/osprey-native/index.html")).toContain('data-video="agent-native"');
+  expect(read("docs/apps/index.html")).toContain('data-video="agent-native"');
   expect(fs.existsSync(path.join(SITE, "docs/osprey-native/agent"))).toBe(false);
   // [DOC-TUTORIAL-VIDEO-FINISHED]: an unfinished feature's film stays on its own feature page.
   for (const page of ["docs/index.html", "docs/installation/index.html"]) {
@@ -150,7 +150,7 @@ test("no film is orphaned", () => {
   for (const id of ids) expect(html, `${id} plays nowhere`).toContain(`data-video="${id}"`);
   const files = fs.readdirSync(path.resolve(__dirname, "../src/assets/videos")).filter((file) => file.endsWith(".mp4"));
   for (const file of files) expect(html, `${file} plays nowhere`).toContain(`/assets/videos/${file}`);
-  for (const [film, page] of [["agent-native", "docs/osprey-native/index.html"], ["prism-daw", "docs/perception/index.html"], ["light-orchestra", "docs/perception/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
+  for (const [film, page] of [["agent-native", "docs/apps/index.html"], ["prism-daw", "docs/apps/index.html"], ["light-orchestra", "docs/apps/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
     expect(read(page), `${film} on ${page}`).toContain(`data-video="${film}"`);
   }
 });
@@ -338,29 +338,18 @@ test("video duration metadata matches the delivered media", async ({ page }) => 
   }
 });
 
-for (const width of [390, 1440]) test(`the Osprey Native page is a slim pointer to its own website at ${width}px`, async ({ page }) => {
-  await page.setViewportSize({ width, height: 900 });
-  await page.goto("/docs/osprey-native/");
-  const article = page.locator("article");
-  await expect(article.locator("h1")).toContainText("Osprey Native");
-  const site = article.locator('a[href="https://ospreynative.dev/"]');
-  await expect(site).toBeVisible();
-  await expect(site).toContainText("Osprey Native website");
-  await expect(article.locator('a[href^="https://github.com/Nimblesite/osprey-native"]')).toHaveCount(1);
-  // One Osprey Native film, from its repository, plays here; its watch page keeps the chapters.
-  await expect(article.locator('figure.video-embedded[data-video="agent-native"] video')).toHaveCount(1);
-  await expect(article.locator("img")).toHaveCount(0);
-  expect((await article.innerText()).length).toBeLessThan(1500);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
-test("the documentation home opens on every platform's path, not a single-platform film", async ({ page }) => {
+test("the documentation home plays no film and links every path to start", async ({ page }) => {
   await page.goto("/docs/");
   const article = page.locator("article");
   await expect(article.locator("h1")).toHaveText("Osprey documentation");
-  await expect(article.locator('[data-video="chromecast-from-mac"]')).toHaveCount(0);
-  await expect(article.locator("video")).toHaveCount(1);
-  await expect(article.locator('[data-video="profiler"] video')).toBeVisible();
-  await expect(article.getByRole("link", { name: "Effects for I/O: a Chromecast sender you can test with no TV" })).toHaveAttribute("href", "/docs/tutorials/chromecast-from-mac/");
-  await expect(article.getByRole("link", { name: "Install Osprey" })).toBeVisible();
+  await expect(article.locator("video, [data-video]")).toHaveCount(0);
+  for (const [name, href] of [["Install Osprey", "/docs/installation/"], ["try the Playground", "/playground/"], ["Build your first app", "/docs/my-first-app/"], ["Tutorials", "/docs/tutorials/"], ["For AI agents", "/docs/for-ai/"], ["Flavors →", "/docs/flavors/"], ["See what runs on Osprey today →", "/docs/apps/"], ["Profiling", "/docs/profiling/"]]) {
+    await expect(article.getByRole("link", { name, exact: true }), name).toHaveAttribute("href", href);
+  }
+  for (const phrase of ["safe, elegant and fast", "Default", "ML", "Python", "TypeScript", "Dart", "Osprey Native", "Vigil", "Perception"]) await expect(article).toContainText(phrase);
+  // The tutorials index lists the Chromecast tutorial the home page no longer repeats.
+  await page.goto("/docs/tutorials/");
+  await expect(page.locator('a.video-card[href="/docs/tutorials/chromecast-from-mac/"]')).toBeVisible();
+  await expect(page.locator('a.video-card[href="/docs/profiling/"][data-video="profiler"]')).toBeVisible();
+  await expect(page.getByRole("link", { name: "Build your first app" })).toHaveAttribute("href", "/docs/my-first-app/");
 });

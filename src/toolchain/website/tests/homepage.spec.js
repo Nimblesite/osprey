@@ -209,7 +209,7 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   const hero = page.locator(".hero-description");
   for (const phrase of ["apps", "backends", "ML and AI", "mathematics", "GPU"]) await expect(hero).toContainText(phrase);
   for (const gone of ["instead of panics", "native LLVM compilation"]) await expect(hero).not.toContainText(gone);
-  await expect(hero.locator('a[href="/docs/python/flavor/#local-llms-in-python-flavor"]')).toContainText("Transformers");
+  await expect(hero.locator('a[href="/docs/flavors/#local-llms"]')).toContainText("Transformers");
   await expect(page.locator(".target-links a")).toHaveText(["macOS", "Windows", "Linux", "WebAssembly", "iOS", "Android"]);
   for (const href of await page.locator(".target-links a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
     const [route, hash] = href.split("#");
@@ -274,7 +274,7 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
   }
   await native.getByRole("link", { name: "Explore Osprey Native" }).click();
-  await expect(page).toHaveURL(/\/docs\/osprey-native\/$/);
+  await expect(page).toHaveURL(/\/docs\/apps\/#desktop-and-mobile-apps-osprey-native$/);
   const messaging = fs.readFileSync(path.resolve(__dirname, "../../../../docs/messaging/osprey.md"), "utf8");
   expect(messaging).toContain("## Osprey Native");
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
@@ -289,7 +289,7 @@ test("the homepage's effects panel is short and the build panel covers LLMs, mat
   await expect(page.locator("#gpt2")).toHaveCount(0);
   const build = page.locator("section#build");
   await expect(build.locator("h2")).toContainText("LLMs");
-  for (const [name, href] of [["LLMs", "/docs/python/flavor/#local-llms-in-python-flavor"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/mathlib-port/"], ["Python", "/docs/python/interop/"]]) {
+  for (const [name, href] of [["LLMs", "/docs/flavors/#local-llms"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/mathlib-port/"], ["Python", "/docs/python/interop/"]]) {
     const item = build.locator("article", { has: page.locator("h3", { hasText: name }) });
     await expect(item, name).toHaveCount(1);
     await expect(item.locator(`a[href="${href}"]`), name).toHaveCount(1);
