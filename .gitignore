@@ -60,6 +60,9 @@
 /src/osprey/examples/gpui/
 /src/osc/
 /src/toolchain/hosts/kit/
+/src/osprey/examples/pocket_orchestra/
+/src/toolchain/targets/macos/tests/orchestra-ring.c
+/src/toolchain/targets/macos/tests/pocket-orchestra.mjs
 
 # Coverage and test reports
 coverage/
