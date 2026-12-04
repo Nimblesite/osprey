@@ -20,8 +20,5 @@ unsafe extern "C" {
 // function; it takes no arguments and returns a static language table.
 pub const LANGUAGE: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_osprey_ml) };
 
-/// Tree-sitter's native node inventory.
-pub const NODE_TYPES: &str = include_str!("../../src/node-types.json");
-
 #[cfg(test)]
 mod tests;
