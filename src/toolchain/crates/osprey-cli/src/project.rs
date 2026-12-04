@@ -335,6 +335,29 @@ impl CompilationInput {
         }
     }
 
+    /// Global line ranges of assembled sources that belong to ANOTHER project's
+    /// manifest (outside this project's root, with their own `osprey.toml`).
+    /// Those sites are proved when their own project is checked ([ANALYZER-PERF-ROOTS]).
+    pub(crate) fn foreign_project_ranges(&self) -> Vec<(u32, u32)> {
+        let (CompilationUnit::Project(project), OutputDefault::Project { root, .. }) =
+            (&self.unit, &self.output)
+        else {
+            return Vec::new();
+        };
+        let norm_root = normalize_path(root);
+        project
+            .sources
+            .iter()
+            .filter(|source| {
+                let path = normalize_path(&source.path);
+                !path.starts_with(&norm_root)
+                    && osprey_project::project_root(&path)
+                        .is_some_and(|owner| normalize_path(&owner) != norm_root)
+            })
+            .map(|source| (source.global_line_start, source.global_line_end))
+            .collect()
+    }
+
     /// The levels this input's project sets for every rule ([LINT-LEVELS]).
     pub(crate) fn lint_levels(&self) -> osprey_types::LintLevels {
         ProjectConfig::lint_levels(Path::new(&self.display_path))

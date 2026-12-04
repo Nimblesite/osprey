@@ -24,6 +24,12 @@ const BLAME_SENTINEL: &str = "annotation_blame_sentinel";
 static BLAME_CALLS: AtomicUsize = AtomicUsize::new(0);
 const WORK_SENTINEL: &str = "annotation_statement_work_sentinel";
 static WORK: AtomicUsize = AtomicUsize::new(0);
+pub(super) const MODULE_WORK_SENTINEL: &str = "annotation_module_work_sentinel";
+pub(super) static MODULE_FN_WORK: AtomicUsize = AtomicUsize::new(0);
+pub(super) const FOREIGN_WORK_SENTINEL: &str = "annotation_foreign_work_sentinel";
+pub(super) static FOREIGN_WORK: AtomicUsize = AtomicUsize::new(0);
+const BASELINE_WORK_SENTINEL: &str = "annotation_baseline_work_sentinel";
+static BASELINE_WORK: AtomicUsize = AtomicUsize::new(0);
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 type CostExample = (String, usize, Vec<usize>);
@@ -41,6 +47,15 @@ pub(super) fn record(program: &Program) -> ProofGuard {
     // A type declaration, which every cut keeps, so cut proofs count too.
     if contains_marker(program, WORK_SENTINEL) {
         let _previous = WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
+    }
+    if contains_marker(program, MODULE_WORK_SENTINEL) {
+        let _prev = MODULE_FN_WORK.fetch_add(count_functions(&program.statements), Ordering::Relaxed);
+    }
+    if contains_marker(program, FOREIGN_WORK_SENTINEL) {
+        let _prev = FOREIGN_WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
+    }
+    if contains_marker(program, BASELINE_WORK_SENTINEL) {
+        let _prev = BASELINE_WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
     }
     let tracked = contains_marker(program, PARALLEL_SENTINEL);
     if tracked {
@@ -77,6 +92,21 @@ impl Drop for ProofGuard {
 
 /// Sentinels are type declarations, which every cut proof keeps, so a proof
 /// over part of the program counts as well as one over all of it (#467).
+fn count_functions(statements: &[Stmt]) -> usize {
+    statements
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Function { .. } => 1,
+            Stmt::Namespace { body, .. } => count_functions(body),
+            Stmt::Module { body, .. } => body
+                .iter()
+                .map(|item| count_functions(std::slice::from_ref(item.declaration.as_ref())))
+                .sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
 fn contains_marker(program: &Program, marker: &str) -> bool {
     program
         .statements
@@ -479,15 +509,15 @@ fn proving_annotations_reinfers_their_binding_group_not_the_whole_program() -> R
 
 #[test]
 fn checked_program_reuses_baseline_without_repeating_solve() -> Result<(), String> {
-    let source = format!("type {WORK_SENTINEL} = {{ value: int }}\nfn keep(x: int) = 0\n");
+    let source = format!("type {BASELINE_WORK_SENTINEL} = {{ value: int }}\nfn keep(x: int) = 0\n");
     let program = program(&source);
     let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
-    WORK.store(0, Ordering::Relaxed);
+    BASELINE_WORK.store(0, Ordering::Relaxed);
     let with_checked = checked.redundant_annotation_sites(|_| true, &|_| false);
-    let work_checked = WORK.load(Ordering::Relaxed);
-    WORK.store(0, Ordering::Relaxed);
+    let work_checked = BASELINE_WORK.load(Ordering::Relaxed);
+    BASELINE_WORK.store(0, Ordering::Relaxed);
     let fresh = all_site_removals(&program);
-    let work_fresh = WORK.load(Ordering::Relaxed);
+    let work_fresh = BASELINE_WORK.load(Ordering::Relaxed);
     assert_eq!(with_checked, fresh);
     assert!(work_checked < work_fresh, "{work_checked} vs {work_fresh}");
     Ok(())

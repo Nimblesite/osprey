@@ -90,6 +90,22 @@ impl CheckedProgram {
         )
     }
 
+    /// Redundant annotations judged only for sites where `owned` holds, keeping
+    /// foreign-project sites intact and unproved ([ANALYZER-PERF-ROOTS]).
+    #[must_use]
+    pub fn redundant_annotation_sites_owned(
+        &self,
+        owned: impl Fn(Option<osprey_ast::Position>) -> bool,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Vec<crate::RedundantAnnotation> {
+        crate::redundant::redundant_annotation_sites_owned(
+            &self.source,
+            owned,
+            contract,
+            self.source_types.as_ref(),
+        )
+    }
+
     /// Redundant forwarding callbacks for the checked source program, reusing
     /// its baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]

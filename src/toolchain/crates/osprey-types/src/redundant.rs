@@ -20,6 +20,9 @@ mod blame;
 #[cfg(test)]
 #[path = "redundant_cost_tests.rs"]
 mod cost_tests;
+#[cfg(test)]
+#[path = "redundant_perf_tests.rs"]
+mod perf_tests;
 #[path = "redundant_proofs.rs"]
 mod proofs;
 use proofs::Proofs;
@@ -161,9 +164,28 @@ pub(crate) fn redundant_annotation_sites_with_types(
     contract: &dyn Fn(&str) -> bool,
     baseline_types: Option<&crate::info::ProgramTypes>,
 ) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_scoped(program, |_| true, include, contract, baseline_types)
+}
+
+pub(crate) fn redundant_annotation_sites_owned(
+    program: &Program,
+    owned: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_scoped(program, owned, |_| true, contract, baseline_types)
+}
+
+fn redundant_annotation_sites_scoped(
+    program: &Program,
+    judge: impl Fn(Option<Position>) -> bool,
+    include: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
     let written: Vec<Site> = sites(program)
         .into_iter()
-        .filter(|site| !site.slot.signs(contract))
+        .filter(|site| !site.slot.signs(contract) && judge(site.position))
         .collect();
     if !written.iter().any(|site| include(site.position)) {
         return Vec::new();

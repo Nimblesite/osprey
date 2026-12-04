@@ -27,7 +27,15 @@ pub(crate) fn collect(
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let contract = |symbol: &str| input.exported_member(symbol);
-    let mut warnings = of(input.program(), &contract, analyse, checked);
+    let foreign = input.foreign_project_ranges();
+    let owned = |position: Option<osprey_ast::Position>| {
+        position.is_none_or(|at| {
+            !foreign
+                .iter()
+                .any(|&(start, end)| at.line >= start && at.line <= end)
+        })
+    };
+    let mut warnings = of(input.program(), &contract, &owned, analyse, checked);
     warnings.extend(input.source_warnings());
     in_source_order(&mut warnings);
     warnings
@@ -39,12 +47,13 @@ pub(crate) fn collect(
 fn analysed(
     program: &osprey_ast::Program,
     contract: &dyn Fn(&str) -> bool,
+    owned: &dyn Fn(Option<osprey_ast::Position>) -> bool,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let mut warnings: Vec<TypeWarning> = checked
         .map_or_else(
-            || osprey_types::redundant_annotation_sites_for(program, |_| true, contract),
-            |solved| solved.redundant_annotation_sites(|_| true, contract),
+            || osprey_types::redundant_annotation_sites_for(program, owned, contract),
+            |solved| solved.redundant_annotation_sites_owned(owned, contract),
         )
         .into_iter()
         .map(|site| site.warning)
@@ -61,11 +70,12 @@ fn analysed(
 fn of(
     program: &osprey_ast::Program,
     contract: &dyn Fn(&str) -> bool,
+    owned: &dyn Fn(Option<osprey_ast::Position>) -> bool,
     analyse: bool,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let mut warnings = if analyse {
-        analysed(program, contract, checked)
+        analysed(program, contract, owned, checked)
     } else {
         Vec::new()
     };
@@ -393,7 +403,7 @@ mod tests {
         let parsed = osprey_syntax::parse_program(source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         assert_checks_clean(&parsed.program);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         let input = CompilationInput::script("mixed.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
             "\nmixed.osp\n  1:3  warning: The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.\n  2:1  warning: The type `int` on `spare` is not needed because Osprey already infers it. Remove it.\n  2:1  warning: The variable `spare` is never used. Remove it.\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
@@ -406,7 +416,7 @@ mod tests {
             "fn work() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => work())\n";
         let parsed = osprey_syntax::parse_program(source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         let input = CompilationInput::script("callback.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
@@ -471,7 +481,7 @@ mod tests {
             osprey_syntax::Flavor::Ml,
         );
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         assert_eq!(
             unused_warnings(&warnings),
             [("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")]
@@ -491,7 +501,7 @@ mod tests {
         let parsed = osprey_syntax::parse_program("fn broken(unused) = missing\n");
         assert_eq!(parsed.errors, Vec::<osprey_syntax::SyntaxError>::new());
         assert_eq!(
-            super::of(&parsed.program, &|_| false, true, None),
+            super::of(&parsed.program, &|_| false, &|_| true, true, None),
             Vec::<TypeWarning>::new()
         );
         assert_eq!(
@@ -545,7 +555,7 @@ mod tests {
             let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
             assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
             assert_checks_clean(&parsed.program);
-            let warnings = super::of(&parsed.program, &|_| false, true, None);
+            let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
             let input = CompilationInput::script("top-level", source.to_owned(), parsed.program);
             assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.\n\n1 warning (unused-pattern-binding)".to_owned()));
         }
