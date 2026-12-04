@@ -1,8 +1,0 @@
-[project]
-name = "signal_flow"
-source_roots = ["../../../../toolchain/hosts/kit/app", "main.ospml", "../src", "../../native/src", "../../graphics/src", "../../json/src"]
-default_namespace = "app"
-entry = "../../../../toolchain/hosts/kit/app/entry.ospml"
-
-[modules]
-allow_wildcard_imports = false
