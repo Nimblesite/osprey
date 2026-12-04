@@ -3,9 +3,6 @@
 //! test with a private `TMPDIR`, so its endpoint lives where only that test
 //! looks.
 
-#[path = "../../../testkit.rs"]
-mod testkit;
-
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, OnceLock};
@@ -97,10 +94,7 @@ pub(crate) struct Fixture {
 impl Fixture {
     /// The `flavor` twin, running.
     pub(crate) fn start(name: &str, flavor: Flavor) -> Self {
-        // A Unix socket path is at most 103 bytes on macOS, and a coverage
-        // build's target directory is already most of that; the system temp
-        // directory leaves room for `osprey-diagnostics-<uid>/<pid>.sock`.
-        let tmp = testkit::scratch_dir(name).expect("scratch directory");
+        let tmp = endpoint_root(name);
         let child = Command::new(fixture_exe(flavor))
             .env("TMPDIR", &tmp)
             .stdin(Stdio::null())
@@ -129,6 +123,26 @@ impl Drop for Fixture {
         self.kill();
         drop(std::fs::remove_dir_all(&self.tmp));
     }
+}
+
+/// A Unix socket path is at most 103 bytes on macOS. The system temp
+/// directory there is about 50 bytes, which with a test tag, two PIDs and
+/// `osprey-diagnostics-<uid>/<pid>.sock` overflows once PIDs reach five
+/// digits, and the runtime then has no endpoint to bind. `/tmp` plus a short
+/// per-process, per-tag name always leaves room.
+const SOCKET_PATH_MAX: usize = 103;
+
+fn endpoint_root(name: &str) -> PathBuf {
+    let tmp = PathBuf::from(format!("/tmp/olp-{}-{name}", std::process::id()));
+    drop(std::fs::remove_dir_all(&tmp));
+    std::fs::create_dir_all(&tmp).expect("scratch directory");
+    let longest = tmp.join(format!("osprey-diagnostics-{}/{}.sock", u32::MAX, u32::MAX));
+    assert!(
+        longest.as_os_str().len() <= SOCKET_PATH_MAX,
+        "{} leaves no room for a socket path",
+        tmp.display()
+    );
+    tmp
 }
 
 /// The private endpoint directory once the profiler recognises a ready process.
