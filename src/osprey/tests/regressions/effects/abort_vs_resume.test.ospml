@@ -91,9 +91,9 @@ print "mixed answer: ${stoppedAnswer}"
 effect Halt
     control halt : int => string
 
-// A computation abandoned while `toList(map(...))` fills its list releases
-// the elements built so far: the loop never seals the list, so the
-// abandonment does. [MULTI-COST-ABORT] [GC-ARC-PERCEUS]
+(** A computation abandoned while `toList(map(...))` fills its list releases
+    the elements built so far: the loop never seals the list, so the
+    abandonment does. [MULTI-COST-ABORT] [GC-ARC-PERCEUS] *)
 label i = match i == 2
     true => perform Halt.halt i
     false => "label ${i}"
