@@ -22,6 +22,7 @@ COPY scripts /workspace/scripts
 COPY src/toolchain/crates /workspace/src/toolchain/crates
 COPY src/toolchain/tree-sitter-osprey /workspace/src/toolchain/tree-sitter-osprey
 COPY src/toolchain/tree-sitter-osprey-ml /workspace/src/toolchain/tree-sitter-osprey-ml
+COPY src/toolchain/benchmarks/proof/osprey-proof-coverage /workspace/src/toolchain/benchmarks/proof/osprey-proof-coverage
 COPY src/toolchain/zed-extension /workspace/src/toolchain/zed-extension
 COPY src/toolchain/compiler/runtime /workspace/src/toolchain/compiler/runtime
 # The compiler embeds this shared grammar in generated HTML documentation.
