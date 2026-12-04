@@ -91,7 +91,9 @@ impl Slicer {
         let start = self.next_slot;
         self.next_slot += slots;
         if slots > 0 {
-            let _ = self.slot_ranges.insert(path.to_vec(), (start, self.next_slot));
+            let _ = self
+                .slot_ranges
+                .insert(path.to_vec(), (start, self.next_slot));
         }
         let Some(name) = droppable(statement) else {
             self.kept_reads.extend(reads);

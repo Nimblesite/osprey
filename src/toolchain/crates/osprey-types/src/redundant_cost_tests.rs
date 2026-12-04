@@ -49,7 +49,8 @@ pub(super) fn record(program: &Program) -> ProofGuard {
         let _previous = WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
     }
     if contains_marker(program, MODULE_WORK_SENTINEL) {
-        let _prev = MODULE_FN_WORK.fetch_add(count_functions(&program.statements), Ordering::Relaxed);
+        let _prev =
+            MODULE_FN_WORK.fetch_add(count_functions(&program.statements), Ordering::Relaxed);
     }
     if contains_marker(program, FOREIGN_WORK_SENTINEL) {
         let _prev = FOREIGN_WORK.fetch_add(program.statements.len(), Ordering::Relaxed);

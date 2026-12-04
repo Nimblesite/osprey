@@ -253,11 +253,7 @@ pub(crate) fn retained_headers(program: &Program) -> HashSet<(u32, u32)> {
     headers.0
 }
 
-fn walk_statement_filtered(
-    statement: &mut Stmt,
-    retained: &HashSet<(u32, u32)>,
-    visit: Visit<'_>,
-) {
+fn walk_statement_filtered(statement: &mut Stmt, retained: &HashSet<(u32, u32)>, visit: Visit<'_>) {
     walk_statement(statement, &mut |slot, position, annotation| {
         if !annotation.as_ref().is_some_and(|ty| {
             ty.is_from_contract()

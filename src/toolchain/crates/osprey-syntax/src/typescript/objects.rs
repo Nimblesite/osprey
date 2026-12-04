@@ -4,8 +4,7 @@ use super::context::{apply, Expected, Lowerer, Result};
 use super::types::{variant_name, KIND};
 use osprey_ast::{Expr, FieldAssignment};
 use oxc_ast::ast::{
-    CallExpression, Expression, NewExpression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind,
+    CallExpression, Expression, NewExpression, ObjectExpression, ObjectProperty, ObjectPropertyKind,
 };
 use oxc_span::GetSpan;
 
