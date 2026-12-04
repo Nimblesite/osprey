@@ -15,7 +15,7 @@ Current version: **{% if releases.latest %}{{ releases.latest.tag }}{% else %}de
 
 ## Algebraic effects
 
-Start with the [practical guide](/docs/effects/). The Default and ML flavors support:
+Start with the [practical guide](/docs/effects/). Every flavor supports:
 
 - Callable `handler` values, captured handler factories, composition and rest-of-block `handle`.
 - Typed value operations and explicit `control` operations; native control handlers can resume once or abandon the computation.
@@ -34,8 +34,8 @@ Every published version is listed on the [Releases](/docs/releases/) page.
 
 ## Implemented foundations
 
-- Default (`.osp`), ML (`.ospml`) and Python-flavor (`.py`, with the Osprey marker)
-  source parsing, all lowering to the same AST before semantic analysis
+- Four [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`)
+  and TypeScript (`.ts`), all parsed into the same syntax tree
 - Hindley–Milner type inference, algebraic data types and exhaustive pattern
   matching for supported patterns
 - User-defined generics, declaration-site variance, generic effects and explicit
@@ -46,7 +46,6 @@ Every published version is listed on the [Releases](/docs/releases/) page.
 - Native HTTP, WebSocket, file, process and C FFI runtime APIs
 - Tracing GC by default and ARC as the alternative managed native backend
 - Native and `wasm32-wasip1` compilation, iOS, macOS and Android C ABI targets, and [Python-hosted native libraries](/spec/0042-pythoninterop/) with scalar calls, exception results and opaque object handles
-- A shared modular mobile application with reactive native UI, SQLite cache, live GitHub requests, and local notes and priorities
 - Compiler-backed formatting, documentation generation, testing, profiling and
   language-server commands
 - Mixed-flavor projects with live cross-file editor analysis, project layout warnings, visible state boundaries and compiler-checked import repairs
@@ -69,6 +68,9 @@ are compiled and compared with checked-in expected output.
 | `ios`, `ios-sim` | ARM64 static archive and C header | Swift host, iOS 15 minimum; ARC by default; tracing GC and resumable effects are rejected |
 | `macos` | ARM64 static archive and C header | Swift host, macOS 12 minimum; ARC by default; same C ABI restrictions as the iOS archive |
 | `android-arm64`, `android-x64` | ARM64 or x86-64 static archive and C header | Android host and JNI, API 26 minimum; ARC by default; tracing GC and resumable effects are rejected |
+| `linux-x64`, `linux-arm64` | Static archive and C header for that Linux | Desktop hosts such as Osprey Native; native ARC runtime |
+| `windows-x64` | DLL and C header | WinUI host (MinGW clang, ARC runtime) |
+| `wasm32-direct` | WebAssembly module, the same as `wasm32` | Built without LLVM, clang, `wasm-ld` or a WASI sysroot |
 
 The compiler rejects unsupported target operations during `--check`, `--llvm`, and compilation. The iOS, macOS and Android archive targets reject `resume` and unavailable built-in process, HTTP, and WebSocket operations. Their hosts provide platform networking through the C boundary. The `macos` archive target is separate from an ordinary native macOS executable; its [Swift host contract](/spec/0038-iostarget/#mac-host-ios-macos-host) applies. WebAssembly also rejects fibers, terminal control, and arbitrary C imports; approved browser imports and supported host filesystem operations remain available.
 
@@ -94,7 +96,6 @@ The current development build rejects these older forms:
 - A project is assembled from source, so a signature item with no implementation is an error. A module constant of an opaque type reaches a client as a bare literal; export a function instead.
 - The strict static-memory mode described in the memory specification is not a current CLI option. Native builds default to `gc`; WebAssembly and hosted libraries default to `arc` and reject tracing GC. Managed archive availability depends on the target runtime build. The old `--memory=default` spelling is rejected.
 - Hosted archives preserve application globals across calls and expose `osprey_release_string` for owned string results, without a public library-wide teardown API.
-- The mobile sample reads one public GitHub issue page. Authentication, pagination, background refresh, and posting changes to GitHub are not implemented.
 - `float` GPU kernels run in software binary64 and `float32` kernels in the device's native binary32, with no kernel fusion, so small kernels are launch-bound: GPT-2 trains about three times faster on an M4 Max GPU than on its CPU and generates no faster. `gpuScan` and `gpuFilter` have no device form; a selected device stops the run on them. Recorded hardware acceptance covers Apple GPUs. iOS, Android and WebAssembly support the CPU buffer backend; an explicit device selection fails because these targets carry no GPU adapter.
 - C integrations are outside Osprey's memory-safety guarantee.
 - Symbolic bug hunting ships as [`osprey hunt`](/docs/hunt/) (symbolic execution by KLEE) with symbolic stdin and files and native replay; the typed function harness, `libkleeRuntest` replay, regression-test generation, Windows and the comparison benchmarks are not built. See the symbolic bug hunting section of [the memory safety plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting).

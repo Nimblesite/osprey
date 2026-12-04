@@ -11,11 +11,11 @@ Keep your Python libraries and habits, and add a compiled, statically typed lang
 
 There are three ways in:
 
-1. **Write Python that is Osprey.** Much ordinary Python compiles as the [Python flavor](/docs/flavors/#python-flavor), and [NumPy, SciPy, PyTorch, Transformers and more are already ported](/docs/flavors/#python-packages) to it.
+1. **Write Python-flavor Osprey.** Simple, typed Python often compiles unchanged as the [Python flavor](/docs/flavors/#python-flavor), and [NumPy, SciPy, PyTorch, Transformers and more are already ported](/docs/flavors/#python-packages) to it.
 2. **Call Python from Osprey.** A `Python` effect calls into CPython, so Osprey can use any Python library.
 3. **Call Osprey from Python.** Compile Osprey to a native library and `import osprey`, without writing C.
 
-## A lot of Python is already Osprey
+## Simple Python is often already Osprey
 
 With `# osprey: flavor=python` at the top, this file prints the same three lines under `python3` and `osprey --run`:
 
