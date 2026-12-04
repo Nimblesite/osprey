@@ -3,7 +3,7 @@
 
 use lspkit::vfs::PositionEncoding;
 use lspkit_server::Diagnostic;
-use osprey_ast::{Position, Program};
+use osprey_ast::Position;
 use osprey_syntax::{AnnotationEdit, AnnotationTarget};
 use osprey_types::{RedundantAnnotation, RedundantTarget};
 
@@ -51,46 +51,45 @@ impl Warnings {
         }
     }
 
-    pub(crate) fn of(program: &Program) -> Self {
-        Self::judged(program, &|_| false)
-    }
-
-    /// A project's warnings: an exported module member's signature is API and
-    /// is never reported redundant ([TYPE-ANNOTATION-REDUNDANT]).
-    pub(crate) fn of_project(project: &osprey_project::AssembledProject) -> Self {
-        Self::judged(&project.program, &|symbol| project.exported_member(symbol))
-    }
-
-    /// The cheap advice alone, as a plain CLI build reports it: the
-    /// redundancy proof re-infers the whole program once per trial, so the
-    /// repository sweep never pays it for a project nobody has open
-    /// ([LSP-MEMORY-RETENTION]).
-    pub(crate) fn unproved(project: &osprey_project::AssembledProject) -> Self {
+    /// Warnings proved directly from a `CheckedProgram`, reusing its baseline
+    /// solve without repeating whole-program inference ([ANALYZER-PERF-LSP]).
+    pub(crate) fn of_checked(
+        checked: &osprey_types::CheckedProgram,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Self {
         Self {
-            unused: osprey_types::unused_symbols(&project.program),
-            ..Self::none()
+            redundant: checked.redundant_annotation_sites(|_| true, contract),
+            unused: checked.unused_symbols(),
+            callbacks: checked.redundant_callbacks(),
         }
     }
 
-    fn judged(program: &Program, contract: &dyn Fn(&str) -> bool) -> Self {
+    /// The cheap advice alone, reusing `checked`'s source solve without
+    /// running the redundancy proof ([LSP-MEMORY-RETENTION]).
+    pub(crate) fn unproved_checked(checked: &osprey_types::CheckedProgram) -> Self {
         Self {
-            redundant: osprey_types::redundant_annotation_sites_for(program, |_| true, contract),
-            unused: osprey_types::unused_symbols(program),
-            callbacks: osprey_types::redundant_callbacks(program),
+            unused: checked.unused_symbols(),
+            ..Self::none()
         }
     }
 }
 
 impl Analysis {
-    pub(crate) fn add_warnings(
+    pub(crate) fn add_warnings_checked(
         &mut self,
         source: &str,
-        program: &Program,
+        checked: &osprey_types::CheckedProgram,
         flavor: osprey_syntax::Flavor,
         encoding: PositionEncoding,
         locate: &impl Fn(Position) -> Option<Position>,
     ) {
-        self.add_project_warnings(source, &Warnings::of(program), flavor, encoding, locate);
+        self.add_project_warnings(
+            source,
+            &Warnings::of_checked(checked, &|_| false),
+            flavor,
+            encoding,
+            locate,
+        );
     }
 
     /// The same warnings from an analysis someone else already paid for.

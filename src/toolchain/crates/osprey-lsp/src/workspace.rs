@@ -26,8 +26,18 @@ pub(crate) use osprey_project::project_root;
 const NEIGHBOUR_DEPTH: usize = 4;
 
 /// Directories that never hold a project's manifest: build output, installed
-/// packages and hidden tool folders.
-const UNSEARCHED: [&str; 2] = ["target", "node_modules"];
+/// packages and hidden tool folders ([ANALYZER-PERF-LSP], #384).
+const UNSEARCHED: [&str; 9] = [
+    "target",
+    "node_modules",
+    "build",
+    "dist",
+    "_site",
+    ".git",
+    ".lake",
+    "__pycache__",
+    ".venv",
+];
 
 /// The roots of every project `file` belongs to, nearest first: the enclosing
 /// manifest's when its source roots list the file, else every project in the

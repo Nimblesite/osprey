@@ -215,16 +215,21 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// `prove` runs the redundancy proof: only for a project with an open document.
 fn analyse(config: &ProjectConfig, sources: &[SourceFile], prove: bool) -> Checked {
     let assembled = osprey_project::assemble_erased(config, sources);
-    let errors = match &assembled {
-        Ok(project) => osprey_types::check_program(&project.program),
-        Err(_) => Vec::new(),
-    };
-    // A file with type errors reports no warnings, so proving them would be
-    // work nobody reads.
-    let warnings = match (&assembled, errors.is_empty()) {
-        (Ok(project), true) if prove => crate::warning_actions::Warnings::of_project(project),
-        (Ok(project), true) => crate::warning_actions::Warnings::unproved(project),
-        _ => crate::warning_actions::Warnings::none(),
+    let (errors, warnings) = match &assembled {
+        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+            Ok(checked) => {
+                let warnings = if prove {
+                    crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
+                        project.exported_member(symbol)
+                    })
+                } else {
+                    crate::warning_actions::Warnings::unproved_checked(&checked)
+                };
+                (Vec::new(), warnings)
+            }
+            Err(errors) => (errors, crate::warning_actions::Warnings::none()),
+        },
+        Err(_) => (Vec::new(), crate::warning_actions::Warnings::none()),
     };
     Checked {
         assembled,

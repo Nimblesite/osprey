@@ -222,23 +222,26 @@ fn type_diagnostics(
     flavor: osprey_syntax::Flavor,
     encoding: PositionEncoding,
 ) -> Analysis {
-    let diagnostics: Vec<_> = osprey_types::check_program(program)
-        .iter()
-        .map(|e| {
-            diagnostic(
-                source,
-                e.position.unwrap_or_default(),
-                &e.message,
-                "type-error",
-                encoding,
-            )
-        })
-        .collect();
-    let mut analysis = Analysis::from(diagnostics);
-    if analysis.diagnostics.is_empty() {
-        analysis.add_warnings(source, program, flavor, encoding, &Some);
+    match osprey_types::check_and_publish(program, &[]) {
+        Ok(checked) => {
+            let mut analysis = Analysis::default();
+            analysis.add_warnings_checked(source, &checked, flavor, encoding, &Some);
+            analysis
+        }
+        Err(errors) => errors
+            .iter()
+            .map(|e| {
+                diagnostic(
+                    source,
+                    e.position.unwrap_or_default(),
+                    &e.message,
+                    "type-error",
+                    encoding,
+                )
+            })
+            .collect::<Vec<_>>()
+            .into(),
     }
-    analysis
 }
 
 /// Single-source assembly for a module-bearing file that no project claims —
@@ -281,15 +284,22 @@ fn assembly_diagnostics(
     encoding: PositionEncoding,
 ) -> Analysis {
     match assembled {
-        Ok(project) => {
-            let errors = osprey_types::check_program(&project.program);
-            let warnings = if errors.is_empty() {
-                crate::warning_actions::Warnings::of_project(&project)
-            } else {
-                crate::warning_actions::Warnings::none()
-            };
-            assembled_type_errors(source, file, &project, &errors, &warnings, encoding)
-        }
+        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+            Ok(checked) => {
+                let warnings = crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
+                    project.exported_member(symbol)
+                });
+                assembled_type_errors(source, file, &project, &[], &warnings, encoding)
+            }
+            Err(errors) => assembled_type_errors(
+                source,
+                file,
+                &project,
+                &errors,
+                &crate::warning_actions::Warnings::none(),
+                encoding,
+            ),
+        },
         Err(errors) => project_errors(source, file, &errors, encoding).into(),
     }
 }
