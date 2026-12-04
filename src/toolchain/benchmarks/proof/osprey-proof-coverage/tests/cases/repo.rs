@@ -390,3 +390,40 @@ fn repo_names_a_stub_tool_that_fails() {
         "no partial reports"
     );
 }
+
+#[test]
+fn repo_names_a_tool_it_cannot_start_and_an_out_path_that_is_a_file() {
+    let repo = whole_repo_fixture();
+    let tool = repo.join("tools/ir-lean");
+    fs::remove_file(&tool).expect("the stub tool is removable");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, Vec::<u8>::new());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(utf8(&tool)),
+        "the missing tool is named: {message}"
+    );
+    assert!(!message.contains("failed:"), "it never ran: {message}");
+    assert_eq!(
+        json_report_count(&repo.join("reports")),
+        0,
+        "no partial reports"
+    );
+
+    let out = repo.join("reports");
+    fs::remove_dir_all(&out).expect("the report folder is removable");
+    fs::write(&out, "not a folder\n").expect("a file takes its place");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, Vec::<u8>::new());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(utf8(&out)),
+        "the out path is named: {message}"
+    );
+    assert_eq!(
+        fs::read_to_string(&out).expect("the file is untouched"),
+        "not a folder\n"
+    );
+}
