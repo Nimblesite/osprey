@@ -794,13 +794,19 @@ jobs:
   # benchmark steps. `build` still runs only for code changes, so a
   # benchmarks-only PR stages no binary and this job is skipped with it.
   test-proof:
-    name: "Tests: proof kernel and Lean speed gate"
+    name: "Tests: proof kernel and ${{ matrix.part }}"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
-    # lean4checker from source before any test runs.
+    # lean4checker from source before any test runs. The emitted-IR gates
+    # take as long as the rest together, so the two halves run side by side
+    # on the same setup.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Lean speed gate, emitted IR]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -870,45 +876,57 @@ jobs:
 
       # The recorded fixture must be what the pinned exporter writes today.
       - name: Recorded Lean export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check
 
       - name: Recorded conjunction export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check --theorem and_swap
 
       - name: Recorded arithmetic export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check --theorem Nat.add_comm
 
       - name: Proof export recorder regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: node --test scripts/proof/test-proof-export.mjs
 
       - name: OpenAI proof corpus trust ledger regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: python3 scripts/proof/test-proof-openai.py
 
       # [MATH-CODE-ORACLE] The mathematics the packages are generated from is real
       # Lean, and Lean computes the same bits as the generated Osprey modules.
       - name: Math sources agree with Lean
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: python3 scripts/math/math-oracle.py --compiler target/release/osprey
 
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.
       - name: Proof scheduling regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: node --test scripts/ci/ci-proof-schedule.test.mjs
 
       - name: Full proof acceptance and Lean speed gate
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: make -j3 _test_proof_ci
 
       - name: Verify the fiber lifetime and deadlock proofs
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _check_fiber_proofs
 
       - name: Verify compiler ARC borrow, phi-join and effect-row proofs
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_compiler_proofs
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
+        if: ${{ matrix.part == 'emitted IR' }}
         run: make _test_ir_lean_proofs
 
       # [PROOF-COVERAGE] After every gate above has passed: the share of the
       # repository's code those gates verify, failing below the recorded floor.
       - name: Formal verification coverage is at or above the floor
+        if: ${{ matrix.part == 'emitted IR' }}
         run: make _test_proof_coverage
         env:
           OSPREY_PREBUILT: "1"
