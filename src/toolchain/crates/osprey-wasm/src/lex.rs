@@ -36,23 +36,28 @@ fn name(rest: &str) -> (String, &str) {
     )
 }
 
-/// The bytes of a `c"..."` body, where `\XX` is a hex byte, and the rest.
-fn bytes(body: &str) -> (Vec<u8>, &str) {
+/// The bytes of a `c"..."` body, where `\\XX` is a hex byte, and the rest;
+/// a malformed escape or a missing closing quote is an error naming it.
+fn bytes(body: &str) -> Result<(Vec<u8>, &str), String> {
     let raw = body.as_bytes();
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(&byte) = raw.get(at) {
         if byte == b'"' {
-            return (out, body.get(at + 1..).unwrap_or(""));
+            return Ok((out, body.get(at + 1..).unwrap_or("")));
         }
-        let hex = (byte == b'\\')
-            .then(|| body.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
-        out.push(hex.unwrap_or(byte));
-        at += if hex.is_some() { 3 } else { 1 };
+        if byte != b'\\' {
+            out.push(byte);
+            at += 1;
+            continue;
+        }
+        let digits = body.get(at + 1..at + 3).unwrap_or("");
+        let hex = u8::from_str_radix(digits, 16)
+            .map_err(|e| format!("the string escape `\\{digits}` is not two hex digits: {e}"))?;
+        out.push(hex);
+        at += 3;
     }
-    (out, "")
+    Err(format!("the string `c\"{body}` has no closing quote"))
 }
 
 fn word(rest: &str) -> (&str, &str) {
@@ -72,18 +77,20 @@ fn starts_number(rest: &str) -> bool {
 }
 
 /// One token and the rest of the line, or `None` at the end or at a comment.
-fn next(rest: &str) -> Option<(Token, &str)> {
+fn next(rest: &str) -> Result<Option<(Token, &str)>, String> {
     let rest = rest.trim_start();
-    let first = rest.chars().next().filter(|c| *c != ';')?;
+    let Some(first) = rest.chars().next().filter(|c| *c != ';') else {
+        return Ok(None);
+    };
     let tail = rest.get(first.len_utf8()..).unwrap_or("");
     if let Some(after) = rest.strip_prefix("...") {
-        return Some((Token::Ellipsis, after));
+        return Ok(Some((Token::Ellipsis, after)));
     }
     if let Some(body) = rest.strip_prefix("c\"") {
-        let (value, after) = bytes(body);
-        return Some((Token::Bytes(value), after));
+        let (value, after) = bytes(body)?;
+        return Ok(Some((Token::Bytes(value), after)));
     }
-    Some(match first {
+    Ok(Some(match first {
         '%' | '@' => {
             let (text, after) = name(tail);
             let token = if first == '%' {
@@ -102,16 +109,16 @@ fn next(rest: &str) -> Option<(Token, &str)> {
             (Token::Word(format!("{first}{text}")), after)
         }
         _ => (Token::Punct(first), tail),
-    })
+    }))
 }
 
 /// Every token of `line` up to a comment.
-pub(crate) fn tokens(line: &str) -> Vec<Token> {
+pub(crate) fn tokens(line: &str) -> Result<Vec<Token>, String> {
     let mut out = Vec::new();
     let mut rest = line;
-    while let Some((token, after)) = next(rest) {
+    while let Some((token, after)) = next(rest)? {
         out.push(token);
         rest = after;
     }
-    out
+    Ok(out)
 }

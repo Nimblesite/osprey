@@ -410,7 +410,10 @@ impl<'a, 'c> Body<'a, 'c> {
         match instr {
             Instr::Alloca { local: true, .. } | Instr::Phi { .. } => Ok(()),
             Instr::Alloca { dst, .. } => {
-                let offset = self.allocas.get(dst.as_str()).copied().unwrap_or(0);
+                let offset = *self
+                    .allocas
+                    .get(dst.as_str())
+                    .ok_or_else(|| format!("the stack slot `%{dst}` has no frame offset"))?;
                 self.frame_address(offset);
                 self.set(dst)
             }

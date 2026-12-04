@@ -107,6 +107,11 @@
         "threshold": 96,
         "language": "rust",
         "functions": 93
+      },
+      "osprey-wasm": {
+        "threshold": 98,
+        "language": "rust",
+        "functions": 93
       }
     },
     "c_runtime": {

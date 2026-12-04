@@ -67,11 +67,11 @@ const NOISE: &[&str] = &[
 ];
 
 impl Cursor {
-    fn new(line: &str) -> Self {
-        Self {
-            tokens: tokens(line),
+    fn new(line: &str) -> Parsed<Self> {
+        Ok(Self {
+            tokens: tokens(line)?,
             at: 0,
-        }
+        })
     }
 
     fn peek(&self) -> Option<&Token> {
@@ -563,7 +563,7 @@ fn effect(cursor: &mut Cursor) -> Parsed<Instr> {
 }
 
 fn instruction(line: &str) -> Parsed<Instr> {
-    let mut cursor = Cursor::new(line);
+    let mut cursor = Cursor::new(line)?;
     if let (Some(Token::Local(dst)), Some(Token::Punct('='))) =
         (cursor.tokens.first().cloned(), cursor.tokens.get(1))
     {
@@ -607,7 +607,7 @@ fn signature(cursor: &mut Cursor) -> Parsed<Signature> {
 }
 
 fn global(line: &str, name: String) -> Parsed<Global> {
-    let mut cursor = Cursor::new(line);
+    let mut cursor = Cursor::new(line)?;
     cursor.at = 2;
     let external = matches!(cursor.peek(), Some(Token::Word(word)) if word == "external");
     cursor.noise();
@@ -674,7 +674,7 @@ fn top_level<'a>(
     line: &str,
     lines: &mut impl Iterator<Item = (usize, &'a str)>,
 ) -> Parsed<()> {
-    let mut cursor = Cursor::new(line);
+    let mut cursor = Cursor::new(line)?;
     match cursor.bump() {
         Some(Token::Word(word)) if word == "define" => {
             let (name, ret, params, _) = signature(&mut cursor)?;

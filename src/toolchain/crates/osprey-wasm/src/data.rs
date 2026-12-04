@@ -20,9 +20,11 @@ pub(crate) struct ProgramData {
     pub(crate) offsets: HashMap<String, u32>,
 }
 
-fn pad(bytes: &mut Vec<u8>, align: u64) {
-    let align = usize::try_from(align.max(1)).unwrap_or(1);
+fn pad(bytes: &mut Vec<u8>, align: u64) -> Result<(), String> {
+    let align = usize::try_from(align.max(1))
+        .map_err(|e| format!("the alignment {align} does not fit: {e}"))?;
     bytes.resize(bytes.len().div_ceil(align) * align, 0);
+    Ok(())
 }
 
 impl ProgramData {
@@ -34,13 +36,13 @@ impl ProgramData {
             pad(
                 &mut data.bytes,
                 layout.align(&global.ty).max(u64::from(global.align)),
-            );
+            )?;
             let at = u32::try_from(data.bytes.len()).map_err(|e| e.to_string())?;
             let _ = data.offsets.insert(global.name.clone(), at);
             data.write(init, &global.ty, layout)
                 .map_err(|e| format!("global `@{}`: {e}", global.name))?;
         }
-        pad(&mut data.bytes, 16);
+        pad(&mut data.bytes, 16)?;
         Ok(data)
     }
 
@@ -52,7 +54,9 @@ impl ProgramData {
             (Val::Bytes(bytes), _) => self.bytes.extend_from_slice(bytes),
             (Val::Int(number), _) => {
                 self.bytes
-                    .extend_from_slice(number.to_le_bytes().get(..size).unwrap_or(&[]));
+                    .extend_from_slice(number.to_le_bytes().get(..size).ok_or_else(|| {
+                        format!("the integer {number} has {size} bytes, more than 16")
+                    })?);
             }
             (Val::Float(number), Ty::F32) => {
                 self.bytes
@@ -77,7 +81,7 @@ impl ProgramData {
 
     fn aggregate(&mut self, items: &[Typed], layout: &Layout<'_>) -> Result<(), String> {
         for item in items {
-            pad(&mut self.bytes, layout.align(&item.ty));
+            pad(&mut self.bytes, layout.align(&item.ty))?;
             self.write(&item.val, &item.ty, layout)?;
         }
         Ok(())
