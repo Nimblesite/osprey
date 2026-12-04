@@ -97,6 +97,16 @@
         "threshold": 100,
         "language": "rust",
         "functions": 100
+      },
+      "tree-sitter-osprey-ml": {
+        "threshold": 100,
+        "language": "rust",
+        "functions": 100
+      },
+      "osprey-proof-coverage": {
+        "threshold": 96,
+        "language": "rust",
+        "functions": 93
       }
     },
     "c_runtime": {
