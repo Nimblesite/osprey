@@ -10,6 +10,13 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 
+// `folder/name` into `out`; a path that does not fit fails the suite, never a
+// truncated path that names some other entry.
+static void join_path(char *out, size_t size, const char *folder, const char *name) {
+  int n = snprintf(out, size, "%s/%s", folder, name);
+  assert(n >= 0 && (size_t)n < size);
+}
+
 // GET and HEAD of `name` answer 404 with no body, by name and status line.
 static void expect_entry_refused(int64_t port, const char *name) {
   char get[128], head[128];
@@ -57,7 +64,7 @@ static void make_case_link(const char *folder, const char *outside, LinkKind kin
   snprintf(basename, sizeof basename, "%s", strrchr(folder, '/') + 1);
   switch (kind) {
   case TO_INSIDE:
-    snprintf(target, sizeof target, "%s/spec-plain.txt", folder);
+    join_path(target, sizeof target, folder, "spec-plain.txt");
     make_link(target, link);
     return;
   case TO_OUTSIDE:
@@ -67,7 +74,7 @@ static void make_case_link(const char *folder, const char *outside, LinkKind kin
     assert(symlink("/nonexistent/osprey-target", link) == 0);
     return;
   case TO_A_LINK:
-    snprintf(target, sizeof target, "%s/inside.txt", folder);
+    join_path(target, sizeof target, folder, "inside.txt");
     make_link(target, link);
     return;
   case RELATIVE:
@@ -104,20 +111,20 @@ static void check_every_link_is_refused(const char *folder, int64_t port) {
   *strrchr(outer, '/') = '\0';
   write_text(outer, "outside.txt", "outside"); // where ../outside.txt climbs to
   for (size_t i = 0; i < sizeof LINKS / sizeof LINKS[0]; i++) {
-    snprintf(link, sizeof link, "%s/%s", folder, LINKS[i].name);
+    join_path(link, sizeof link, folder, LINKS[i].name);
     make_case_link(folder, outside, LINKS[i].kind, link);
   }
   for (size_t i = 0; i < sizeof LINKS / sizeof LINKS[0]; i++) {
     expect_entry_refused(port, LINKS[i].name);
-    snprintf(link, sizeof link, "%s/%s", folder, LINKS[i].name);
+    join_path(link, sizeof link, folder, LINKS[i].name);
     assert(unlink(link) == 0);
   }
   static const Exchange still_served[] = {{"GET /spec-plain.txt HTTP/1.1\r\n\r\n", 200, {NULL}, "plain", 0, 0}};
   expect_exchanges(port, still_served, 1);
   unlink(outside);
-  snprintf(link, sizeof link, "%s/spec-plain.txt", folder);
+  join_path(link, sizeof link, folder, "spec-plain.txt");
   assert(unlink(link) == 0);
-  snprintf(link, sizeof link, "%s/outside.txt", outer);
+  join_path(link, sizeof link, outer, "outside.txt");
   assert(unlink(link) == 0);
 }
 
@@ -127,20 +134,21 @@ static void make_non_regular_entries(const char *folder) {
   char path[512];
   struct sockaddr_un address = {.sun_family = AF_UNIX};
   int sock;
-  snprintf(path, sizeof path, "%s/seg00001.ts", folder);
+  join_path(path, sizeof path, folder, "seg00001.ts");
   fs_make_folder(path);
-  snprintf(path, sizeof path, "%s/dir.ts", folder);
+  join_path(path, sizeof path, folder, "dir.ts");
   fs_make_folder(path);
-  snprintf(path, sizeof path, "%s/dir.ts", folder);
+  join_path(path, sizeof path, folder, "dir.ts");
   write_text(path, "inner.ts", "inner");
-  snprintf(path, sizeof path, "%s/list.m3u8", folder);
+  join_path(path, sizeof path, folder, "list.m3u8");
   fs_make_folder(path);
-  snprintf(path, sizeof path, "%s/pipe.m3u8", folder);
+  join_path(path, sizeof path, folder, "pipe.m3u8");
   assert(mkfifo(path, 0600) == 0);
-  snprintf(path, sizeof path, "%s/sock.ts", folder);
+  join_path(path, sizeof path, folder, "sock.ts");
   sock = socket(AF_UNIX, SOCK_STREAM, 0);
   assert(sock >= 0);
-  snprintf(address.sun_path, sizeof address.sun_path, "%s", path);
+  int n = snprintf(address.sun_path, sizeof address.sun_path, "%s", path);
+  assert(n >= 0 && (size_t)n < sizeof address.sun_path);
   assert(bind(sock, (struct sockaddr *)&address, sizeof address) == 0);
   close(sock);
 }
@@ -150,11 +158,11 @@ static void remove_non_regular_entries(const char *folder) {
   static const char *const dirs[] = {"seg00001.ts", "dir.ts", "list.m3u8"};
   static const char *const files[] = {"dir.ts/inner.ts", "pipe.m3u8", "sock.ts"};
   for (size_t i = 0; i < 3; i++) {
-    snprintf(path, sizeof path, "%s/%s", folder, files[i]);
+    join_path(path, sizeof path, folder, files[i]);
     assert(unlink(path) == 0);
   }
   for (size_t i = 0; i < 3; i++) {
-    snprintf(path, sizeof path, "%s/%s", folder, dirs[i]);
+    join_path(path, sizeof path, folder, dirs[i]);
     assert(rmdir(path) == 0);
   }
 }
@@ -174,8 +182,8 @@ static void check_non_regular_entries_are_refused(const char *folder, int64_t po
 static void check_a_hard_link_is_served(const char *folder, int64_t port) {
   char plain[512], hard[512];
   write_text(folder, "spec-hard-source.txt", "plain");
-  snprintf(plain, sizeof plain, "%s/spec-hard-source.txt", folder);
-  snprintf(hard, sizeof hard, "%s/spec-hard.txt", folder);
+  join_path(plain, sizeof plain, folder, "spec-hard-source.txt");
+  join_path(hard, sizeof hard, folder, "spec-hard.txt");
   assert(link(plain, hard) == 0);
   static const Exchange served[] = {
       {"GET /spec-hard.txt HTTP/1.1\r\n\r\n", 200, {"Content-Type: application/octet-stream\r\n"}, "plain", 0, 0},
