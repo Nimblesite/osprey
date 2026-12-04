@@ -1,0 +1,85 @@
+WEBVTT
+
+00:00.500 --> 00:11.546
+In this tutorial, we'll test a checkout that charges a credit card, without a bank, a network, or a mocking library. The tests run the real code, and only the services are fake.
+
+00:12.296 --> 00:19.630
+Here's the idea. In Osprey, a test is ordinary code. There's no special syntax and no test framework to install.
+
+00:19.830 --> 00:32.799
+Anything that talks to the outside world, like a payment provider, is an effect. The code asks for it, and a handler answers. In production, the handler calls the bank. In a test, the handler is whatever the test needs.
+
+00:32.999 --> 00:38.986
+So there's no mocking library, no dependency injection, and no interface added just for testing.
+
+00:39.186 --> 00:44.173
+Tests compile to native code, print standard TAP output, and measure line coverage.
+
+00:44.923 --> 00:51.676
+Here's the code under test. Payments is an effect: a list of things the code can ask for, with no implementation.
+
+00:51.876 --> 01:01.079
+It has one operation. Charge takes a card and an amount in cents, and returns a Result: a receipt id, or the reason the charge was declined.
+
+01:01.829 --> 01:09.223
+Checkout builds the message a shopper sees. An order of zero cents or less needs no payment, so it never asks the bank.
+
+01:09.423 --> 01:19.932
+Otherwise, it performs Payments dot charge, and matches on the answer. A receipt means paid. An error means declined, with the reason. Checkout doesn't know who answers.
+
+01:20.682 --> 01:30.853
+Now the tests. Approved is a stub. It installs a Payments handler that approves every charge with the same receipt, R forty two, and then runs the work it was given.
+
+01:31.053 --> 01:42.090
+Declined is another stub, for the same effect. It declines every charge, the way a bank does for an expired card. Injecting a failure is just a handler that returns an error.
+
+01:42.840 --> 01:50.687
+Each test calls test with a name and a function. The first runs the real checkout under the approving stub, and expects a receipt.
+
+01:50.887 --> 01:57.894
+The second runs the same checkout under the declining stub, and expects the reason. Same code, two different worlds.
+
+01:58.644 --> 02:05.367
+The third test is a spy. It checks what the code did, not just what it returned. It starts a counter at zero.
+
+02:05.567 --> 02:10.919
+Its handler counts every charge before approving it. Only the handler can change that counter.
+
+02:11.119 --> 02:23.476
+An empty order should say nothing to pay, and the bank should never be called. So the count must still be zero. Exactly makes any arithmetic overflow in the test fail the case, instead of quietly wrapping.
+
+02:24.226 --> 02:31.151
+Run the suite with osprey test, and the path to the test project. The tests compile to a native binary and run.
+
+02:31.351 --> 02:38.424
+Three cases, three passes. The output is TAP, which any CI system can read, and the exit status is zero.
+
+02:39.174 --> 02:47.995
+Now break it. Change one character in the guard: less than or equal to zero becomes less than zero. An empty order now goes to the bank.
+
+02:48.195 --> 02:58.069
+The spy catches it. The message is wrong, and the bank was charged once. Assertions are soft, so a failing case keeps going and reports every mismatch at once.
+
+02:58.269 --> 03:04.370
+Case three fails, the summary says so, and osprey test exits with status one, which fails the build.
+
+03:05.120 --> 03:09.901
+To run one case, pass its name with dash dash filter. Only that case runs.
+
+03:10.651 --> 03:15.152
+Add dash dash coverage to see which lines ran. Every line of checkout ran.
+
+03:15.352 --> 03:22.855
+Two lines of the tests did not. They're the spy's charge arm, and that's exactly what the spy proves: the bank was never called.
+
+03:23.605 --> 03:36.252
+A few assertions cover most tests. Expect checks that two values are equal. Check does the same, with a label for the failure message. And expect error checks that a Result failed, with the reason you name.
+
+03:36.452 --> 03:45.765
+Values compare whole, so records, lists and Results are checked at any depth. Comparing a number with a string is a type error, so that test never builds.
+
+03:46.515 --> 04:00.431
+There's more. In VS Code, the Testing view runs, debugs and covers any case. Osprey hunt searches for inputs that crash your program. Proofs go further and cover every input. And test files work in all four flavors.
+
+04:01.181 --> 04:14.763
+To try it, run the example suite, then break the guard and watch the spy catch it. The Testing guide on ospreylang dot dev has every step. Osprey is actively evolving. Try it on your projects, and tell us what breaks.

@@ -36,6 +36,12 @@ Find controls by role and label, the way a screen reader or an AI agent does, an
 
 {% videoCard "ui-testing-by-label", "/docs/tutorials/ui-testing-by-label/" %}
 
+## Test real code with fake services
+
+Test a checkout without a bank: stub and spy handlers answer its payments, a one-character bug fails the spy, then one case by name and line coverage.
+
+{% videoCard "testing", "/docs/testing/" %}
+
 ## Profile CPU time and check for leaks
 
 Find the hottest functions and lines with the VS Code profiler, then check a program for leaks with ARC.

@@ -481,5 +481,29 @@
       "daw"
     ],
     "durationSeconds": 59.0
+  },
+  "testing": {
+    "name": "Testing in Osprey: real code, fake services",
+    "description": "A four-minute tutorial. Test a checkout that charges a card without a bank: stub and spy handlers answer its Payments effect, osprey test runs the real code, a one-character bug fails the spy, then one case by name and line coverage.",
+    "kind": "tutorial",
+    "content": "/assets/videos/osprey-testing.mp4",
+    "poster": "/assets/videos/osprey-testing-poster.jpg",
+    "posterAlt": "The Testing in Osprey title card with the Osprey bird and the words Test real code with fake services",
+    "captions": "/assets/videos/osprey-testing.en.vtt",
+    "chapters": "/assets/videos/osprey-testing.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-05T12:00:00+11:00",
+    "tags": [
+      "Osprey",
+      "testing",
+      "algebraic effects",
+      "test doubles",
+      "stubs",
+      "spies",
+      "code coverage",
+      "TAP"
+    ],
+    "durationSeconds": 256.926
   }
 }

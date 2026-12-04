@@ -1,14 +1,18 @@
 ---
 layout: page
-title: "Testing in Osprey"
-description: "Write tests as ordinary Osprey code, swap real services for test handlers, run them with osprey test, filter one case, and measure line coverage on the command line or in VS Code."
+video: testing
 permalink: /docs/testing/
-tags: [testing, algebraic-effects, coverage, vscode]
+eleventyComputed:
+  title: "{{ (video | video).name }}"
+description: "Write tests as ordinary Osprey code, swap real services for test handlers, run them with osprey test, filter one case, and measure line coverage on the command line or in VS Code."
+tags: [testing, algebraic-effects, coverage, vscode, video, tutorials]
 ---
 
-**A test runs your real code with fake services.** Code that charges a card, writes a file or calls an API asks for it through an [effect](/docs/effects/). Production answers with a handler that does the real thing. A test answers with a handler that returns whatever the case needs: an approval, a decline, a full disk. The code under test never changes and never knows. There is no mocking library, no dependency injection and no test-only interface.
+**A test runs your real code with fake services.** Code that charges a card, writes a file or calls an API asks for it through an [effect](/docs/effects/). Production answers with a handler that does the real thing; a test answers with whatever the case needs: an approval, a decline, a full disk. No mocking library, no dependency injection, no test-only interface.
 
 Tests are ordinary Osprey: `test(name, body)` runs a case and `expect(actual, expected)` checks a value. `osprey test` builds and runs them natively and prints the results.
+
+{% videoPlayer video %}
 
 ## The code under test
 
@@ -53,7 +57,7 @@ ok 3 - an empty order never reaches the bank
 # suites: 1 passed, 0 failed
 ```
 
-The output is [TAP](https://testanything.org/), so any CI system can read it. `osprey test` exits with status 1 if any case fails. A directory without `osprey.toml` is searched for test files: `*.test.osp`, `*.test.ospml`, `*.test.py` and `*.test.ts`, one per [flavor](/docs/flavors/).
+The output is [TAP](https://testanything.org/); any failure exits with status 1. A directory without `osprey.toml` is searched for `*.test.osp`, `*.test.ospml`, `*.test.py` and `*.test.ts` files, one per [flavor](/docs/flavors/).
 
 ## A failing test
 
@@ -70,7 +74,7 @@ not ok 3 - an empty order never reaches the bank
 # suites: 0 passed, 1 failed
 ```
 
-Assertions are soft: a failing `expect` marks the case failed and the case carries on, so you see every mismatch at once.
+Assertions are soft: the case carries on, so you see every mismatch at once.
 
 ## One case, and coverage
 
@@ -88,7 +92,7 @@ Add `--coverage` to see which lines ran:
 # coverage total: 88.9% (16/18 lines)
 ```
 
-Every line of `checkout` ran. The two lines that did not are the spy's charge arm, which is the point: the bank was never called. `--coverage-json <path>` writes the report for CI.
+The two uncovered lines are the spy's charge arm: the bank was never called. `--coverage-json <path>` writes the report for CI.
 
 ## In VS Code
 
@@ -106,9 +110,8 @@ The [Osprey extension](/docs/installation/) lists every test file and case in th
 
 Values compare whole: records, unions, lists and `Result`s at any depth. Comparing values of different types is a compile error, so `expect(5, "5")` never builds.
 
-## Beyond hand-written cases
+[Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
 
-- [Hunt for bugs](/docs/hunt/) searches for inputs that crash a program.
-- [Formal verification](/docs/proofs/formal-verification/) proves a property for every input, not just the ones you tried.
+## Transcript
 
-The [testing framework specification](/spec/0027-testingframework/) has the full contract.
+{% videoTranscript video %}
