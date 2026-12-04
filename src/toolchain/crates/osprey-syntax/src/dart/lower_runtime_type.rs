@@ -570,7 +570,7 @@ fn is_disjoint_leaf(index: &ProjectIndex, actual: &DartType, target: &DartType) 
         && closed_subtype(index, target, actual) == Some(false)
 }
 
-fn discard_and_bool(value: Expr, answer: bool) -> Expr {
+pub(super) fn discard_and_bool(value: Expr, answer: bool) -> Expr {
     if matches!(value, Expr::Identifier(_)) {
         return Expr::Bool(answer);
     }

@@ -57,6 +57,25 @@ impl ProjectIndex {
             && !super::lower::is_static_only_class(class)
     }
 
+    /// Whether no value of the program can be a `ty`: `ty` names an
+    /// abstract class or mixin the program declares, and no concrete class
+    /// extends, implements or mixes it in. The program is closed, so
+    /// `e is ty` is then false for every `e` ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) fn uninhabited(&self, ty: &DartType) -> bool {
+        let DartType::Named { name, .. } = ty else {
+            return false;
+        };
+        let Some((_, declared)) = self.classes.get(name) else {
+            return false;
+        };
+        (declared.is_abstract || declared.is_mixin)
+            && !self.classes.values().any(|(_, class)| {
+                !class.is_abstract
+                    && !class.is_mixin
+                    && self.instantiated_supertype(&declared_instance(class), name).is_some()
+            })
+    }
+
     /// The tagged classes that are a `ty`, when `ty` names a class or
     /// interface some tagged class implements.
     pub(super) fn tagged_members(&self, ty: &DartType) -> Option<Vec<String>> {
@@ -104,8 +123,13 @@ impl Lowerer<'_> {
         negated: bool,
         ty: &DartType,
     ) -> Option<Expr> {
+        let index = self.project?;
+        if index.uninhabited(ty) {
+            let value = self.lower_expr(expr);
+            return Some(super::lower_runtime_type::discard_and_bool(value, negated));
+        }
         let nullable = self.erased_source(expr)?;
-        let members = self.project?.tagged_members(ty)?;
+        let members = index.tagged_members(ty)?;
         let value = self.lower_expr(expr);
         Some(tag_match(value, nullable, members, negated))
     }

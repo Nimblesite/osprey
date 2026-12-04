@@ -45,6 +45,9 @@ class Coord {
   final int x;
   final int y;
 }
+abstract mixin class Marker {}
+bool marked(Object o) => o is Marker;
+bool unmarked(Object? o) => o is! Marker;
 bool isPoint(Object o) => o is Point;
 bool isGo(Object? o) => o is GoException;
 bool isException(Object o) => o is Exception;
@@ -78,10 +81,11 @@ void main() {
   print('${isGo(GoException('x'))} ${isGo(null)} ${isGo(Point(1, 2))}');
   print('${isException(GoException('y'))} ${isException('y')}');
   print('${caught(true)} ${caught(false)}');
+  print('${marked(Point(1, 2))} ${marked('m')} ${unmarked(null)}');
   print('${messageOf(GoException('up'))} ${messageOf(Point(1, 2))} ${messageOf(null)}');
 }";
 
-const EXPECTED: &str = "string 2 ab\nint 42\nbool false\ndouble 2.5\nother\nstring 7 dynamic\ntrue false false true\ntrue false false\nHELLO THERE none none\ntrue false false\ntrue false false\ntrue false\ngo boom other\nUP none none\n";
+const EXPECTED: &str = "string 2 ab\nint 42\nbool false\ndouble 2.5\nother\nstring 7 dynamic\ntrue false false true\ntrue false false\nHELLO THERE none none\ntrue false false\ntrue false false\ntrue false\ngo boom other\nfalse false true\nUP none none\n";
 
 #[test]
 fn scalar_type_tests_on_object_values_check_and_promote() {
