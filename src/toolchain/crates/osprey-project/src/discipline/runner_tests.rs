@@ -53,12 +53,12 @@ impl Script {
         assert!(elapsed < limit, "deadline enforced after {elapsed:?}");
     }
 
-    /// A `body` checker given the oversized request and a `wait`-second
+    /// A `body` checker given the oversized request and a `wait`
     /// deadline must fail with `expected` within `limit` seconds.
-    fn rejects_large_request(name: &str, body: &str, wait: u64, expected: &str, limit: u64) {
+    fn rejects_large_request(name: &str, body: &str, wait: Duration, expected: &str, limit: u64) {
         Self::new(name, body).rejects_within(
             &large_request(),
-            deadline(wait),
+            Instant::now() + wait,
             expected,
             Duration::from_secs(limit),
         );
@@ -88,6 +88,11 @@ impl Drop for Script {
 /// One deadline `seconds` from now, exactly as `run` takes it.
 fn deadline(seconds: u64) -> Instant {
     Instant::now() + Duration::from_secs(seconds)
+}
+
+/// Short deadline in milliseconds for timeout-enforcement regressions.
+fn deadline_ms(millis: u64) -> Instant {
+    Instant::now() + Duration::from_millis(millis)
 }
 
 fn invalid_diagnostic(status: i32) -> String {
@@ -128,7 +133,7 @@ fn a_checker_that_never_reads_stdin_is_killed_at_the_deadline() {
     Script::rejects_large_request(
         "sleep.sh",
         "#!/bin/sh\nsleep 30\n",
-        1,
+        Duration::from_millis(150),
         "exceeded its time limit",
         5,
     );
@@ -142,7 +147,7 @@ fn a_descendant_holding_the_pipes_cannot_outlive_the_deadline() {
     let checker = Script::new("orphan.sh", "#!/bin/sh\nsleep 3 &\nexit 0\n");
     checker.rejects_within(
         "request",
-        deadline(1),
+        deadline_ms(150),
         "exceeded its time limit",
         Duration::from_secs(2),
     );
@@ -152,7 +157,13 @@ fn a_descendant_holding_the_pipes_cannot_outlive_the_deadline() {
 fn a_checker_that_exits_without_reading_reports_no_response() {
     // A checker exiting cleanly with no output is the no-response error, and
     // the stdin writer thread neither panics nor hangs on the closed pipe.
-    Script::rejects_large_request("exit.sh", "#!/bin/sh\nexit 0\n", 30, "no response", 10);
+    Script::rejects_large_request(
+        "exit.sh",
+        "#!/bin/sh\nexit 0\n",
+        Duration::from_secs(30),
+        "no response",
+        10,
+    );
 }
 
 #[test]
@@ -235,7 +246,7 @@ fn checker_compilation_cannot_outlive_its_deadline() {
     let compiler = Script::new("slow-build.sh", "#!/bin/sh\nexec sleep 30\n");
     let started = Instant::now();
     let error = compiler
-        .build(deadline(1))
+        .build(deadline_ms(150))
         .expect_err("checker compilation must stop at its deadline");
     assert_eq!(error, "could not be built: exceeded its time limit");
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -251,7 +262,7 @@ fn a_timed_out_build_leaves_no_artifact_and_no_lingering_wait() {
     );
     let started = Instant::now();
     let error = compiler
-        .build(deadline(1))
+        .build(deadline_ms(150))
         .expect_err("a hung compile must stop at its deadline");
     let elapsed = started.elapsed();
     assert_eq!(error, "could not be built: exceeded its time limit");
@@ -361,11 +372,11 @@ fn a_successful_build_cannot_hide_an_invalid_diagnostic() {
 fn timed_out_checkers_cannot_leave_descendants_running() {
     let checker = Script::new(
         "descendant.sh",
-        "#!/bin/sh\n(sleep 2; printf 'escaped' > escaped) &\nwait\n",
+        "#!/bin/sh\n(sleep 0.35; printf 'escaped' > escaped) &\nwait\n",
     );
-    let (error, _) = checker.failure("request", deadline(1));
+    let (error, _) = checker.failure("request", deadline_ms(150));
     assert!(error.contains("exceeded its time limit"), "{error}");
-    std::thread::sleep(Duration::from_millis(1500));
+    std::thread::sleep(Duration::from_millis(350));
     assert!(
         !checker.dir.join("escaped").exists(),
         "a timed-out checker's descendant continued to write files"
@@ -416,11 +427,11 @@ fn a_successful_compile_must_report_failure_to_publish_its_artifact() {
 fn one_deadline_covers_both_cold_compilation_and_the_checker_response() {
     let compiler = Script::new(
         "combined-budget.sh",
-        "#!/bin/sh\nsleep 0.7\nfor output; do :; done\nprintf '#!/bin/sh\\nsleep 0.7\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n",
+        "#!/bin/sh\nsleep 0.25\nfor output; do :; done\nprintf '#!/bin/sh\\nsleep 0.25\\ncat\\n' > \"$output\"\nchmod +x \"$output\"\n",
     );
     let (runner, contract) = compiler.runner();
     let limited = Discipline {
-        timeout: Duration::from_secs(1),
+        timeout: Duration::from_millis(350),
         ..contract
     };
     let started = Instant::now();
@@ -445,12 +456,12 @@ fn accepted_line() -> String {
     line
 }
 
-/// A 0.7s build of a 0.7s checker that answers once: `printf` from a quoted
+/// A 0.25s build of a 0.25s checker that answers once: `printf` from a quoted
 /// heredoc keeps the JSON escapes, and the `$0.ran` sidecar fails a rerun, so a
 /// "hit" cannot be a silent rerun of unchanged binary bytes.
 fn two_budget_compiler(answer: &str) -> String {
     format!(
-        "#!/bin/sh\nsleep 0.7\nfor output; do :; done\ncat > \"$output\" <<'CHECKER'\n#!/bin/sh\n[ -e \"$0.ran\" ] && exit 1\n: > \"$0.ran\" || exit 1\nsleep 0.7\nprintf '%s\\n' '{answer}'\nCHECKER\nchmod +x \"$output\"\n"
+        "#!/bin/sh\nsleep 0.25\nfor output; do :; done\ncat > \"$output\" <<'CHECKER'\n#!/bin/sh\n[ -e \"$0.ran\" ] && exit 1\n: > \"$0.ran\" || exit 1\nsleep 0.25\nprintf '%s\\n' '{answer}'\nCHECKER\nchmod +x \"$output\"\n"
     )
 }
 
@@ -466,10 +477,10 @@ fn cache_fixture(name: &str) -> (Script, ProjectConfig, Request, ProcessRunner, 
 #[test]
 fn a_cold_cached_request_cannot_spend_a_budget_on_the_build_and_another_on_the_answer() {
     // [TYPES-DISCIPLINE-PROTOCOL]: the digest builds a cold checker, so one
-    // request that also runs it must not get two limits (0.7 + 0.7 > 1s).
+    // request that also runs it must not get two limits (0.25 + 0.25 > 0.35s).
     let (_compiler, config, request, runner, contract) = cache_fixture("two-budget-cache.sh");
     let limited = Discipline {
-        timeout: Duration::from_secs(1),
+        timeout: Duration::from_millis(350),
         ..contract
     };
     let started = Instant::now();
