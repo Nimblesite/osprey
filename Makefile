@@ -120,8 +120,8 @@ typescript-lint: build
 ##   no output; `make _check_programs` fails when a committed model differs from the generated one.
 ##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
 models:
-	$(RUST_MODEL) src/toolchain/schemas/ast.td > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
-	$(RUST_MODEL) src/toolchain/schemas/target.td > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/ast.td) > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)

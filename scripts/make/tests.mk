@@ -577,8 +577,8 @@ _deslop:
 _check_programs: export OSPREY_BIN = $(abspath $(BIN))
 _check_programs:
 	node scripts/ci/test-check-programs.mjs --compiler $(abspath $(BIN))
-	$(RUST_MODEL) src/toolchain/schemas/ast.td | diff - $(AST_MODEL)
-	$(RUST_MODEL) src/toolchain/schemas/target.td | diff - $(TARGET_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages
