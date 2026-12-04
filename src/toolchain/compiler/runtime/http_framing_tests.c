@@ -146,20 +146,35 @@ static void ignore_signal(int signo) {
   (void)signo;
 }
 
-static void *interrupt_soon(void *target) {
-  usleep(10000);
-  assert(pthread_kill(*(pthread_t *)target, SIGUSR1) == 0);
+typedef struct {
+  pthread_t target;
+  atomic_bool *request_taken;
+  atomic_bool *release_reply;
+} InterruptContext;
+
+static void *interrupt_soon(void *arg) {
+  InterruptContext *ctx = (InterruptContext *)arg;
+  for (int i = 0; i < 5000 && !atomic_load(ctx->request_taken); i++) {
+    usleep(1000);
+  }
+  assert(atomic_load(ctx->request_taken) && "origin must receive request before signal");
+  assert(pthread_kill(ctx->target, SIGUSR1) == 0);
+  usleep(5000);
+  atomic_store(ctx->release_reply, true);
   return NULL;
 }
 
 // One exchange with a signal landing while the client waits for the reply.
 static int64_t exchange_interrupted(void) {
-  pthread_t self = pthread_self();
-  pthread_t interrupter;
-  assert(pthread_create(&interrupter, NULL, interrupt_soon, &self) == 0);
+  atomic_bool request_taken = false;
+  atomic_bool release_reply = false;
   ScriptedOrigin origin;
   origin_start(&origin, "HTTP/1.1 200 OK\r\n\r\nok");
-  origin.reply_delay_us = 40000; // read only once the request arrives
+  origin.request_taken = &request_taken; // read only once the request arrives
+  origin.release_reply = &release_reply;
+  InterruptContext ctx = {pthread_self(), &request_taken, &release_reply};
+  pthread_t interrupter;
+  assert(pthread_create(&interrupter, NULL, interrupt_soon, &ctx) == 0);
   int64_t handle = http_get_response(shared_origin_client, (char *)(uintptr_t) "/f",
                                      (char *)(uintptr_t) "");
   origin_stop(&origin);

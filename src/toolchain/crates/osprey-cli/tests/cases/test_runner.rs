@@ -57,8 +57,10 @@ pub(super) fn executable_script(dir: &Path, name: &str, body: &str) -> PathBuf {
 #[cfg(unix)]
 const CONCURRENCY_PROBE_SCRIPT: &str = "#!/bin/sh\nmarker=\"$OSPREY_PARALLEL_PROBE/worker-$$\"\n\
          : > \"$marker\"\n\
+         max=500\n\
+         if [ \"${OSPREY_TEST_JOBS:-}\" = \"1\" ]; then max=25; fi\n\
          i=0\n\
-         while [ ! -e \"$OSPREY_PARALLEL_PROBE/overlap\" ] && [ \"$i\" -lt 25 ]; do\n\
+         while [ ! -e \"$OSPREY_PARALLEL_PROBE/overlap\" ] && [ \"$i\" -lt \"$max\" ]; do\n\
            count=$(find \"$OSPREY_PARALLEL_PROBE\" -name 'worker-*' | wc -l)\n\
            if [ \"$count\" -gt 1 ]; then : > \"$OSPREY_PARALLEL_PROBE/overlap\"; break; fi\n\
            sleep 0.01\n\
