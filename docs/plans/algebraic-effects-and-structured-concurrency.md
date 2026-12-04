@@ -93,6 +93,7 @@ Each is stated in the proof kernel where the rule is within its reach and fails 
 
 - [ ] [EFFECTS-IMPLICIT-SAME]: inserting the implied declaration preserves the checked program.
 - [ ] [META-EFFECTS-LOCAL-TARGET]: a function-targeted substitution equals installing the same handler around every call of that function in the region.
+- [ ] [EFFECTS-ROWS-PROOF-FIDELITY] `src/toolchain/benchmarks/proof/tools/EffectRows.lean` does not model `osprey-types/src/effect_rows/`. Effects are `Nat` with no operations, arguments, row variables or dynamic calls, and `discharge` ignores masks. That makes `handle_discharges_body` contradict [EFFECTS-MASK]: a masked requirement passes its handler with one fewer mask (`summary.rs` `discharged`). `entryValid` covers `UNHANDLED` but not `POLYMORPHIC` or `DYNAMIC` (`validate.rs:33-35`), and the mutants edit the Lean file. First, a regression test for a masked `perform` under its own handler. Then model operations, masks and the three entry faults. Acceptance: a mutant of `summary.rs` masking breaks a theorem.
 - [ ] [EFFECTS-HOST-DEFAULT]: the default interpretation of each builtin effect is the runtime call the builtin made before this plan.
 
 ## Constraints

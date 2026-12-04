@@ -3,7 +3,7 @@
 
    Models effect operations (`Eff := Nat`), effect rows (`Row := List Eff`),
    handler discharge, and entry-point validation (`validate.rs:33` `UNHANDLED`).
-   Every theorem is proved with ZERO axioms and replayed in Osprey's proof kernel
+   Four theorems use no axioms and four use `propext`; all are replayed in Osprey's proof kernel
    across gc, arc, and wasm32. -/
 namespace EffectRows
 
