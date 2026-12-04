@@ -474,6 +474,9 @@ mod signature_contracts;
 #[path = "cases/compile_run.rs"]
 mod compile_run;
 
+#[path = "cases/wasm_direct.rs"]
+mod wasm_direct;
+
 #[path = "cases/test_runner.rs"]
 mod test_runner;
 
