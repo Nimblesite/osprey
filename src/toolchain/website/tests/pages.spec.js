@@ -198,7 +198,8 @@ for (const width of [1280, 1440, 1920]) {
     await expect(live.locator("tbody tr")).toHaveCount(24);
     const runs = tables.nth(4);
     await expect(runs.locator("thead")).toContainText("Toolchains");
-    await expect(runs.locator("tbody tr")).toHaveCount(7);
+    const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
+    await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
     await expect(runs).toContainText("Apple M4 Max");
     const overflow = await tables.evaluateAll((elements) => elements.map((element) => Math.max(0, element.scrollWidth - element.clientWidth)));
     expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
