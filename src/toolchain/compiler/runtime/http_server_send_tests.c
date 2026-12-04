@@ -132,7 +132,7 @@ static bool expect_registry_lock;
 
 int64_t get_next_id(void) { return 1; }
 
-Fiber *fiber_spawn_env(int64_t (*fn)(void), void *environment) {
+Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *environment) {
   (void)fn;
   (void)environment;
   spawn_calls++;
@@ -169,7 +169,7 @@ static void test_short_writes_and_eintr_are_retried(void) {
   assert(captured_length == 8 && memcmp(captured, "abcdefgh", 8) == 0);
 
   static const SendAction drips[] = {{-1, EINTR}, {-1, EINTR}, {-1, EINTR}, {1, 0}, {1, 0},
-                                     {-1, EINTR}, {1, 0}, {1, 0}, {1, 0}, {1, 0}};
+                                     {-1, EINTR}, {1, 0}, {1, 0}, {1, 0}, {1, 0}, {1, 0}, {1, 0}};
   reset_script(drips, sizeof(drips) / sizeof(drips[0]));
   assert(http_send_all(MOCK_CLIENT_SOCKET, "wxyzwxyz", 8) == 0);
   assert(script_remaining == 0 && captured_length == 8 && memcmp(captured, "wxyzwxyz", 8) == 0);
@@ -251,6 +251,7 @@ static const char *with_date_elided(const char *wire) {
   const char *date = strstr(wire, "Date: ");
   assert(date != NULL && "every reply carries a Date");
   size_t head = (size_t)(date - wire) + strlen("Date: ");
+  assert(strstr(wire + head, "\r\n") == wire + head + IMF_FIXDATE_BYTES);
   int written = snprintf(elided, sizeof elided, "%.*s<date>%s", (int)head, wire,
                          wire + head + IMF_FIXDATE_BYTES);
   assert(written > 0 && (size_t)written < sizeof elided);
@@ -262,12 +263,12 @@ static void expect_wire(int64_t status, const char *headers, bool keep_alive,
   size_t sends = 0;
   const char *wire = wire_of(status, headers, keep_alive, "hello", 5, &sends);
   assert(sends == 2 && "the head and the body are two sends");
-  assert(strcmp(with_date_elided(wire), want) == 0);
+  assert(strcmp(strstr(want, "<date>") ? with_date_elided(wire) : wire, want) == 0);
 }
 
-// The Connection lines of each outcome [HTTP-SERVER-CONNECTIONS].
-#define KEPT "Connection: keep-alive\r\nKeep-Alive: timeout=5\r\n"
-#define CLOSED "Connection: close\r\n"
+// The default reply's connection lines, end of headers, and body.
+#define KEPT "Connection: keep-alive\r\nKeep-Alive: timeout=5\r\n\r\nhello"
+#define CLOSED "Connection: close\r\n\r\nhello"
 
 // [HTTP-SERVER] "The runtime uses status, headers, and partialBody to form the
 // response and computes Content-Length from the body."
@@ -278,11 +279,11 @@ static void expect_wire(int64_t status, const char *headers, bool keep_alive,
 static void test_reply_head_is_framed_once_in_nodes_order(void) {
   expect_wire(200, "Content-Type: text/plain\r\n", true,
               "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nDate: <date>\r\n" KEPT);
-  expect_wire(200, "", false, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nDate: <date>\r\n"closed);
+  expect_wire(200, "", false, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nDate: <date>\r\n" CLOSED);
   // "A Content-Length the handler writes, in any letter case, keeps its place and
   // carries the body's real length: a wrong value is replaced, and a second one is dropped."
   expect_wire(200, "X-A: 1\r\ncontent-length: 999\r\nX-B: 2\r\nCONTENT-LENGTH: 1\r\n", false,
-              "HTTP/1.1 200 OK\r\nX-A: 1\r\nContent-Length: 5\r\nX-B: 2\r\nDate: <date>\r\n"closed);
+              "HTTP/1.1 200 OK\r\nX-A: 1\r\nContent-Length: 5\r\nX-B: 2\r\nDate: <date>\r\n" CLOSED);
   // "Connection and Keep-Alive from the handler keep their place and carry the
   // outcome in the table above, because the runtime decides whether the
   // connection stays open."
@@ -291,15 +292,16 @@ static void test_reply_head_is_framed_once_in_nodes_order(void) {
               "Content-Length: 5\r\nDate: <date>\r\n\r\nhello");
   // "A Date the handler writes is kept instead."
   expect_wire(200, "Date: Sun, 06 Nov 1994 08:49:37 GMT\r\n", false,
-              "HTTP/1.1 200 OK\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\nContent-Length: 5\r\n"closed);
+              "HTTP/1.1 200 OK\r\nDate: Sun, 06 Nov 1994 08:49:37 GMT\r\nContent-Length: 5\r\n" CLOSED);
   // "Each line of the handler's headers ends with \r\n whether or not the handler
   // ended it. A line ended by \n alone is ended with \r\n, and empty lines are dropped."
   expect_wire(200, "A: 1\nB: 2\n\n\nC: 3", false,
-              "HTTP/1.1 200 OK\r\nA: 1\r\nB: 2\r\nC: 3\r\nContent-Length: 5\r\nDate: <date>\r\n"closed);
-  expect_wire(200, "\r\n\nA: 1\r\n\r\n", false, "HTTP/1.1 200 OK\r\nA: 1\r\nContent-Length: 5\r\nDate: <date>\r\n"closed);
-  // Other statuses, Node's reason phrase, and the one for a status Node does not name.
-  expect_wire(404, "", false, "HTTP/1.1 404 Not Found\r\nContent-Length: 5\r\nDate: <date>\r\n"closed);
-  expect_wire(418, "", true, "HTTP/1.1 418 Error\r\nContent-Length: 5\r\nDate: <date>\r\n"kept);
+              "HTTP/1.1 200 OK\r\nA: 1\r\nB: 2\r\nC: 3\r\nContent-Length: 5\r\nDate: <date>\r\n" CLOSED);
+  expect_wire(200, "\r\n\nA: 1\r\n\r\n", false,
+              "HTTP/1.1 200 OK\r\nA: 1\r\nContent-Length: 5\r\nDate: <date>\r\n" CLOSED);
+  // The expected reason phrase and the fallback for a status absent from the table.
+  expect_wire(404, "", false, "HTTP/1.1 404 Not Found\r\nContent-Length: 5\r\nDate: <date>\r\n" CLOSED);
+  expect_wire(418, "", true, "HTTP/1.1 418 Error\r\nContent-Length: 5\r\nDate: <date>\r\n" KEPT);
 }
 
 // The body goes whole in its own send, NUL bytes included; an empty body is no
