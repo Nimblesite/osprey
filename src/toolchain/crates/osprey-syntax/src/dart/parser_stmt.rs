@@ -338,20 +338,7 @@ impl Parser {
         let stmt = match self.parse_expr() {
             DartExpr::Assign {
                 target, op, value, ..
-            } => match *target {
-                DartExpr::Ident(name) => DartStmt::Assign {
-                    name,
-                    op,
-                    value: *value,
-                    pos,
-                },
-                target => DartStmt::MemberAssign {
-                    target,
-                    op,
-                    value: *value,
-                    pos,
-                },
-            },
+            } => assignment_stmt(*target, op, *value, pos),
             expr => DartStmt::Expr(expr, pos),
         };
         self.expect(&TokenKind::Semi, "`;`");
@@ -410,5 +397,49 @@ impl Parser {
                 self.peek_at(2),
                 Some(TokenKind::LParen | TokenKind::Dot | TokenKind::Lt)
             )
+    }
+}
+
+/// [FLAVOR-DART-CHAINED-ASSIGN] The assignment statement `target op= value`.
+/// A chain `a = b = v;` whose inner target reads back without side effects
+/// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
+/// assignments reach the code after it, as Dart's do.
+fn assignment_stmt(target: DartExpr, op: Option<String>, value: DartExpr, pos: Position) -> DartStmt {
+    if let DartExpr::Assign {
+        target: inner,
+        op: None,
+        value: inner_value,
+        postfix: false,
+        ..
+    } = &value
+    {
+        if op.is_none() && reads_back(inner) {
+            let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
+            let second = assignment_stmt(target, None, *inner.clone(), pos);
+            return DartStmt::Block(vec![first, second], pos);
+        }
+    }
+    match target {
+        DartExpr::Ident(name) => DartStmt::Assign {
+            name,
+            op,
+            value,
+            pos,
+        },
+        target => DartStmt::MemberAssign {
+            target,
+            op,
+            value,
+            pos,
+        },
+    }
+}
+
+/// Whether reading `target` again yields what was just stored in it.
+fn reads_back(target: &DartExpr) -> bool {
+    match target {
+        DartExpr::Ident(_) => true,
+        DartExpr::Field { target, .. } => matches!(target.as_ref(), DartExpr::Ident(_)),
+        _ => false,
     }
 }

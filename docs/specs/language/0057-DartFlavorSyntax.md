@@ -90,6 +90,10 @@ A dot-prefixed enum constant in a typed local declaration uses that declaration'
 
 A local initializer such as `final value = receiver()..property = rhs();` evaluates the receiver once, keeps it in the local binding, and executes each cascade step in source order. A setter step evaluates its right-hand side once and calls the declared setter. Reads and method calls in the chain use the same receiver. Setter cascades in other expression positions and writes to fields without a declared setter still produce diagnostics. [Dart cascade notation](https://dart.dev/language/operators#cascade-notation)
 
+### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
+
+The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. Other chains, and an assignment used as a value anywhere else, remain unsupported.
+
 ### Indexed cascade reads — [FLAVOR-DART-INDEX-CASCADE]
 
 A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and raises a Dart error on an invalid index. Reading a cascade section discards the selected value and preserves the original receiver.

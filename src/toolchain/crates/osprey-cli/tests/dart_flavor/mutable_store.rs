@@ -178,7 +178,7 @@ fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
     Ok(())
 }
 
-/// [FLAVOR-DART-CLASSES]
+/// [FLAVOR-DART-CLASSES] [FLAVOR-DART-CHAINED-ASSIGN]
 #[test]
 fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -219,8 +219,13 @@ class ChangeNotifier {
 
 class Tally extends ChangeNotifier {
   int count;
+  int shown = 0;
   final String label;
   Tally({this.count = 2, this.label = 'c'});
+
+  void sync(int v) {
+    shown = count = v;
+  }
 
   void tick() {
     count++;
@@ -272,13 +277,21 @@ void main() {
   b.tick();
   b.notifyListeners();
   print('${a.label} ${a.count} ${b.label} ${b.count} ${b.doubled()}|${Provider(value: const Info(n: 7)).read()} ${Provider().read()}');
+  var p = 1;
+  var q = 2;
+  p = q = 5;
+  if (p > 0) {
+    p = q = p + 4;
+  }
+  a.sync(q);
+  print('$p $q ${a.shown} ${a.count}');
 }
 "#,
     )?;
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
     for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n", memory, memory);
+        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n", memory, memory);
     }
     Ok(())
 }
