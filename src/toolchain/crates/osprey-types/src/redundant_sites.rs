@@ -182,6 +182,16 @@ pub(crate) fn erase(program: &Program, keep: &mut impl FnMut(usize) -> bool) -> 
     erased
 }
 
+/// How many annotation slots [`erase`] numbers in `program`: every written
+/// fragment, before [`sites`] groups a signature's fragments into one site.
+pub(crate) fn slot_count(program: &Program) -> usize {
+    let mut count = 0usize;
+    walk(&mut program.clone(), &mut |_, _, annotation| {
+        count += usize::from(annotation.is_some());
+    });
+    count
+}
+
 /// Render a written annotation the way inference renders the type it derives,
 /// so a diagnostic's before and after are directly comparable.
 fn render(annotation: &TypeExpr) -> String {

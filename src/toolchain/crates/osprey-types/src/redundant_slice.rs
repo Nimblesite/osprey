@@ -59,11 +59,10 @@ impl Slicer {
         let mut names = Names::default();
         osprey_ast::walk_statement(statement, &mut names);
         let mut reads = names.0;
-        let slots = crate::redundant_sites::sites(&Program {
+        let slots = crate::redundant_sites::slot_count(&Program {
             statements: vec![statement.clone()],
             doc: None,
-        })
-        .len();
+        });
         let Some(name) = droppable(statement) else {
             self.kept_reads.extend(reads);
             self.slot_unit.extend(std::iter::repeat_n(None, slots));

@@ -354,3 +354,16 @@ fn every_message_names_a_type_and_never_leaks_a_type_variable() {
         );
     }
 }
+
+#[test]
+fn an_ml_signature_never_shifts_a_later_annotation_onto_the_wrong_declaration() {
+    // An ML signature line is several annotation slots. Proofs cut the
+    // program to the declarations an erasure touches (#467); a cut that
+    // counted grouped sites instead of slots addressed every later
+    // annotation to the wrong declaration and called a load-bearing one
+    // redundant: without `float32`, `returnsFloat32` returns `float`.
+    silent(
+        Flavor::Ml,
+        "narrow : float32 -> float32\nnarrow x = x + 0.0\nreturnsFloat32 : Unit -> float32\nreturnsFloat32 () = 0.5\nquarter : Unit -> float16\nquarter () = 0.25\n",
+    );
+}
