@@ -220,7 +220,7 @@ impl Parser {
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let condition = Box::new(self.parse_expr());
-        let if_case = self.parse_if_case();
+        let if_case = self.parse_if_case().is_some();
         self.expect(&TokenKind::RParen, "`)`");
         let then_item = Box::new(self.parse_element());
         let else_item = self

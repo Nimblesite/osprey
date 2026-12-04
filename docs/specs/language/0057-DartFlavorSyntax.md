@@ -153,6 +153,10 @@ Dart exceptions are an algebraic effect. A program has exactly one throw effect,
 
 The Dart frontend records the concrete class name in every vtable family. `runtimeType` reads that name when the value's static type is known and no concrete class of its family declares type parameters; otherwise the name would drop type arguments Dart shows, so the frontend rejects `runtimeType` there. `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
 
+### `if`-`case` statements — [FLAVOR-DART-IF-CASE]
+
+`if (value case pattern when guard) then else otherwise` desugars before lowering to `switch (value) { case pattern: if (guard) then else otherwise; default: otherwise }`. `value` evaluates once, and `pattern`'s bindings are in scope in `guard` and `then`. A pattern that matches every value, a plain binding or `_`, gets no `default` arm. Patterns follow `switch` statements' rules. A branch with a `break` or `continue` for an enclosing loop stays unsupported, since inside the `switch` it would leave the `switch` instead.
+
 ### Indexed iteration — [FLAVOR-DART-FOR-INDEXED]
 
 `for (final (i, x) in xs.indexed)` and its typed form `for (final (int i, T x) in xs.indexed)` walk `xs` by index, as a plain `for`-`in` over `xs` does, and bind `i` to the current index before the body. `xs` evaluates once. Other record patterns in a `for`-`in` head, and `indexed` in a collection `for`, remain open.

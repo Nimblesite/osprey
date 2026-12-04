@@ -705,11 +705,8 @@ impl Parser {
         } else {
             None
         };
-        if if_case {
-            return DartStmt::Unlowered {
-                construct: "`if`-`case` statements",
-                pos,
-            };
+        if let Some((pattern, guard)) = if_case {
+            return if_case_switch(cond, pattern, guard, then_branch, else_branch, pos);
         }
         DartStmt::If {
             cond,
@@ -985,4 +982,63 @@ fn nullable_if(nullable: bool, ty: DartType) -> DartType {
 /// `construct` at `pos` ([FLAVOR-DART-CST]).
 pub(super) fn unlowered_body(construct: &'static str, pos: Position) -> DartFnBody {
     DartFnBody::Block(vec![DartStmt::Unlowered { construct, pos }], pos)
+}
+
+/// `if (value case pattern when guard) then else otherwise` as the switch
+/// `pattern => if (guard) then else otherwise; _ => otherwise`, without the
+/// fallback arm when `pattern` matches every value
+/// ([FLAVOR-DART-IF-CASE]). A `break` or `continue` would leave the switch
+/// instead of the enclosing loop, so a branch holding one stays unlowered.
+fn if_case_switch(
+    scrutinee: DartExpr,
+    pattern: super::ast::DartPattern,
+    guard: Option<DartExpr>,
+    then_branch: Vec<DartStmt>,
+    else_branch: Option<Vec<DartStmt>>,
+    pos: Position,
+) -> DartStmt {
+    let otherwise = else_branch.unwrap_or_default();
+    if jumps_out(&then_branch) || jumps_out(&otherwise) {
+        return DartStmt::Unlowered {
+            construct: "`if`-`case` statements that `break` or `continue`",
+            pos,
+        };
+    }
+    let matched = match guard {
+        None => then_branch,
+        Some(cond) => vec![DartStmt::If {
+            cond,
+            then_branch,
+            else_branch: Some(otherwise.clone()),
+            pos,
+        }],
+    };
+    let irrefutable = matches!(
+        pattern,
+        super::ast::DartPattern::Wildcard | super::ast::DartPattern::Binding(_)
+    );
+    let mut cases = vec![DartSwitchCase {
+        pattern,
+        body: matched,
+    }];
+    if !irrefutable {
+        cases.push(DartSwitchCase {
+            pattern: super::ast::DartPattern::Wildcard,
+            body: otherwise,
+        });
+    }
+    DartStmt::Switch {
+        scrutinee,
+        cases,
+        pos,
+    }
+}
+
+/// Whether a `break` or `continue` in `stmts` targets a loop around them.
+fn jumps_out(stmts: &[DartStmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        DartStmt::Break(_) | DartStmt::Continue(_) => true,
+        DartStmt::Loop(_) | DartStmt::ForIn(_) => false,
+        other => other.nested_statements().into_iter().any(|inner| jumps_out(std::slice::from_ref(inner))),
+    })
 }

@@ -36,12 +36,9 @@ impl Parser {
         (pattern, guard)
     }
 
-    /// `case p when g` after an `if` condition; whether one was there.
-    pub(super) fn parse_if_case(&mut self) -> bool {
-        self.eat(&TokenKind::Case) && {
-            let _ = self.parse_guarded_pattern();
-            true
-        }
+    /// `case p when g` after an `if` condition, when one is there.
+    pub(super) fn parse_if_case(&mut self) -> Option<(DartPattern, Option<DartExpr>)> {
+        self.eat(&TokenKind::Case).then(|| self.parse_guarded_pattern())
     }
 
     fn parse_and_pattern(&mut self) -> DartPattern {
