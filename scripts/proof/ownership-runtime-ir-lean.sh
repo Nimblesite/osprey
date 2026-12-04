@@ -52,8 +52,9 @@ for name in drop_owned drop_moving_handover drop_shared_quarantined \
             retain_owned_moves retain_moving_quarantines share_handle_rejects_raw \
             request_string_zero_rejected request_string_neg_rejected request_string_one_accepted \
             request_oversize_rejected request_neg_raw_clamps_to_zero request_valid_raw_allocates; do
-  export_and_replay "$name" "none"
+  spawn export_and_replay "$name" "none"
 done
+await_all
 
 reject() {
   local fault=$1 edit=$2 dir="$out/mutations/$1"

@@ -46,9 +46,10 @@ export_and_replay() {
 }
 
 for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger; do
-  export_and_replay "$name" "propext, Quot.sound"
+  spawn export_and_replay "$name" "propext, Quot.sound"
 done
-export_and_replay compiledArcFoeNameOrder "none"
+spawn export_and_replay compiledArcFoeNameOrder "none"
+await_all
 
 # Mutate `foeName` in the compiler's `--memory=arc` IR to inject four ARC bugs.
 arc_mutation() {

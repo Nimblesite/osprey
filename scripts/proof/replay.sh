@@ -71,3 +71,25 @@ grow_mutation() {
     END {exit changed != 1}
   ' "$2" > "$3"
 }
+
+# Theorems export and replay independently, so a gate runs them as bounded
+# background jobs: `spawn cmd args...` starts one once fewer than PROOF_JOBS
+# (default: the CPU count) are running, and `await_all` fails when any did.
+proof_pids=()
+proof_failed=0
+spawn() {
+  local limit=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+  while (( ${#proof_pids[@]} >= limit )); do
+    wait "${proof_pids[0]}" || proof_failed=1
+    proof_pids=("${proof_pids[@]:1}")
+  done
+  "$@" &
+  proof_pids+=($!)
+}
+
+await_all() {
+  local pid
+  for pid in ${proof_pids[@]+"${proof_pids[@]}"}; do wait "$pid" || proof_failed=1; done
+  proof_pids=()
+  (( proof_failed == 0 ))
+}

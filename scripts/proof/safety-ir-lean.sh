@@ -48,11 +48,12 @@ export_and_replay() {
 for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
             safeSub_in_range safeSub_overflow \
             safeMul_in_range safeMul_overflow; do
-  export_and_replay "$name" "none"
+  spawn export_and_replay "$name" "none"
 done
 for name in safeAdd_ledger safeSub_ledger safeMul_ledger; do
-  export_and_replay "$name" "propext, Quot.sound"
+  spawn export_and_replay "$name" "propext, Quot.sound"
 done
+await_all
 
 reject() {
   local fault=$1 edit=$2 dir="$out/mutations/$1"

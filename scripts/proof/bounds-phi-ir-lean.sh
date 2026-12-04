@@ -48,11 +48,12 @@ export_and_replay() {
 for name in safeGet_in_bounds_first safeGet_in_bounds_last \
             safeGet_oob_negative safeGet_oob_at_len safeGet_oob_empty \
             safeIf_both_branches; do
-  export_and_replay "$name" "none"
+  spawn export_and_replay "$name" "none"
 done
 for name in safeGet_ledger safeIf_ledger; do
-  export_and_replay "$name" "propext, Quot.sound"
+  spawn export_and_replay "$name" "propext, Quot.sound"
 done
+await_all
 
 mutate() {
   awk -v fault="$1" '

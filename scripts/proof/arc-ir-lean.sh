@@ -53,9 +53,9 @@ export_and_replay() {
 # Replay ArcLifetime state-machine theorems (pinned axioms).
 for name in parked_is_absorbing parked_never_reclaims immortal_is_absorbing immortal_never_reclaims \
             reclaim_iff_last_release no_double_reclaim immortal_forever retain_at_max_saturates; do
-  export_and_replay ArcLifetime "$name" "none"
+  spawn export_and_replay ArcLifetime "$name" "none"
 done
-export_and_replay ArcLifetime alloc_balanced_release_reclaims_once "propext"
+spawn export_and_replay ArcLifetime alloc_balanced_release_reclaims_once "propext"
 
 # Replay EmittedArcRuntime theorems over the actual compiled LLVM IR (propext only!).
 for name in retain_null retain_foreign retain_parked retain_immortal retain_immortal_any \
@@ -70,8 +70,9 @@ for name in retain_null retain_foreign retain_parked retain_immortal retain_immo
             drop_hdr_last drop_hdr_two \
             retain_one_is_step retain_saturates_is_step retain_immortal_is_step \
             drop_last_is_step drop_two_is_step drop_parked_is_step drop_immortal_is_step; do
-  export_and_replay EmittedArcRuntime "$name" "none"
+  spawn export_and_replay EmittedArcRuntime "$name" "none"
 done
+await_all
 
 # LLVM IR mutants: each broken runtime must lose its theorem in Lean's kernel.
 reject() {
