@@ -94,7 +94,7 @@ The Lean-compatible target, `lean4`: a dependent discipline whose source is Lean
 2. **Front-end stage.** Osprey reads `.olean` files and runs Lean's compiled front end (parser, elaborator, tactics, Mathlib's metaprograms) itself through an interpreter for Lean's IR, with no Lean executable installed. Verdicts and exported terms are byte-identical to stage 1.
 3. **Native stage.** Hot paths (the kernel already, then the elaborator, then individual tactics) are replaced by Osprey implementations one at a time. Each replacement must give identical results on the whole corpus or it is not switched on.
 
-`[PROOF-SOURCE-EXTENSION]` Anything that is not a proof (lesson text, media, prompts, hints, progress) lives in one extension format beside the `.lean` file ([spec 0052](../applications/0052-WorkbenchLessons.md)) and refers to declarations in the `.lean` file by name. The extension never contains proof text of its own.
+`[PROOF-SOURCE-EXTENSION]` Anything that is not a proof (lesson text, media, prompts, hints, progress) lives in one extension format beside the `.lean` file ([spec 0052](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0052-WorkbenchLessons.md)) and refers to declarations in the `.lean` file by name. The extension never contains proof text of its own.
 
 ## Elaboration and tactics [PROOF-ELAB]
 
@@ -133,13 +133,13 @@ These are ordinary library additions, available to every Osprey program, and are
 
 ### Proof workbench [PROOF-WORKBENCH]
 
-The workbench's full contract is [spec 0051](../applications/0051-ProofWorkbench.md); this section states what the proof system owes it and what it may not have.
+The workbench's full contract is [spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md); this section states what the proof system owes it and what it may not have.
 
-The workbench is an Osprey Native application ([`@osprey/native`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)) that opens, edits, checks, reads and saves `.lean` files. The document is the `.lean` file and nothing else is saved. Goals, errors and verdicts come from the services of [PROOF-TOOLS]; the kernel verdict comes from Osprey's kernel in-process over the file's export. Lessons ([spec 0052](../applications/0052-WorkbenchLessons.md)) teach Lean itself, with their challenges and solutions as declarations in `.lean` files.
+The workbench is an Osprey Native application ([`@osprey/native`](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/README.md)) that opens, edits, checks, reads and saves `.lean` files. The document is the `.lean` file and nothing else is saved. Goals, errors and verdicts come from the services of [PROOF-TOOLS]; the kernel verdict comes from Osprey's kernel in-process over the file's export. Lessons ([spec 0052](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0052-WorkbenchLessons.md)) teach Lean itself, with their challenges and solutions as declarations in `.lean` files.
 
 - **Nothing special for the workbench.** Every service it uses is a capability of [PROOF-TOOLS] or a host capability of `@osprey/native`; a second editor gets the same services.
 - **Reads like a paper.** A rendered view lays the file out as a page: statements and goals typeset from Lean's pretty-printer output, proofs collapsible, the verdict beside each declaration. The rendered view is the export.
-- **Every host.** One Osprey application over `@osprey/native`: native macOS and iOS, VS Code through `@osprey/vscode`, and the browser at wasm32. A `.lean` file opened in any host is the same file `osprey prove check` checks.
+- **Every host.** One Osprey application over `@osprey/native`: native macOS and iOS, VS Code through `@osprey/vscode`, and the browser at wasm32. Osprey Native builds and ships every host; the Osprey language extension carries no workbench ([REPO-SPLIT-NATIVE-APPS]). A `.lean` file opened in any host is the same file `osprey prove check` checks.
 - **Beautiful, or not shipped.** Typeset mathematics in a maths face; light and dark through [UI-THEME]; nothing that flickers while checking; a screenshot beside a printed page in every release review.
 
 The workbench is measured by one test: a mathematician who has never used Osprey opens a fresh `.lean` file, writes and checks `and_swap` in it in under ten minutes without reading documentation, recorded in the road-test report.

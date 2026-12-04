@@ -114,8 +114,6 @@ test('checks that are not make targets run too: static analysis, browsers, the e
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
-  const workbench = find(/^make _runtime _runtime_macos\nmake -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/)
-  assert.ok(workbench?.command.includes('_workbench_interactions'), 'a matrix row runs its whole script')
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {

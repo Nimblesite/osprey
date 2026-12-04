@@ -127,10 +127,6 @@
     ],
     "commands": [
       {
-        "command": "osprey.workbench.open",
-        "title": "Osprey: Open Workbench"
-      },
-      {
         "command": "osprey.modules.managePackages",
         "title": "Manage This Project's Packages",
         "category": "Osprey",
@@ -951,7 +947,7 @@
   },
   "scripts": {
     "sync-icon": "node scripts/sync-icon.mjs",
-    "vscode:prepublish": "npm run sync-icon && npm run compile && node scripts/verify-package-client.mjs && node scripts/verify-package-workspace.mjs",
+    "vscode:prepublish": "npm run sync-icon && npm run compile && node scripts/verify-package-client.mjs",
     "precompile": "npm run sync-icon && node scripts/sync-theme.mjs && node scripts/sync-profiler-contributions.mjs --check && npm run generate-abi",
     "sync-profiler": "node scripts/sync-profiler-contributions.mjs",
     "compile": "tsc -b && tsc -p tsconfig.webview.json",

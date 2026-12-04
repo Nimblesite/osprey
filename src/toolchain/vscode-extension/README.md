@@ -54,15 +54,7 @@ Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey 
   <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/profiler.gif" alt="Run and Profile CPU on busy.osp: the live sample count runs in the status bar, the Osprey Profiler opens with samples, duration and a flame graph, and the source shows each function's share of the samples" width="960" />
 </p>
 
-**Run & Profile CPU** on the open file, or attach to a program that's already running. You get a flame graph, and every hot function shows its share of the time right in the source. [Watch the tutorial](https://www.ospreylang.dev/docs/tutorials/profiler/). Memory profiling and Windows sampling are still to come.
-
-## Prove
-
-<p align="center">
-  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/workbench.gif" alt="The Proof Workbench inside VS Code: a checked proof that conjunction commutes, the goal pane listing hypotheses and what remains to show, a lesson answer marked Right, a step the kernel refuses with a type mismatch, and the rule reference" width="960" />
-</p>
-
-**Osprey: Open Workbench.** Write a proof step by step, with what you know and what's left to show beside it. Osprey's own kernel checks every step and tells you exactly why a wrong one fails. [Workbench guide](https://www.ospreylang.dev/docs/proof-workbench/).
+**Run & Profile CPU** on the open file, or attach to a program that's already running. You get a flame graph, and every hot function shows its share of the time right in the source. [Watch the tutorial](https://www.ospreylang.dev/docs/profiling/). Memory profiling and Windows sampling are still to come.
 
 ## Also in the box
 

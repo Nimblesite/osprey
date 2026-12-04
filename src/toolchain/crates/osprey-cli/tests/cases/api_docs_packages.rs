@@ -144,8 +144,8 @@ fn package_docs_resolve_workspace_dependency_imports_in_every_flavor_and_format(
     }
 }
 
-/// The repository's own package that imports `@osprey/native`'s `ui` modules
-/// across packages: the user-reported `unknown import target ui::Runtime`.
+/// Osprey Native's `@osprey/signal_flow`, laid for CI tests [REPO-SPLIT-CANARY], imports
+/// `@osprey/native`'s `ui` modules across packages: the user-reported `unknown import target ui::Runtime`.
 #[test]
 fn package_docs_export_the_signal_flow_package_with_its_ui_dependency() {
     let project = repo_root().join("src/osprey/packages/signal_flow");

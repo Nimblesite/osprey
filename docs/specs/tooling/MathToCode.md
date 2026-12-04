@@ -132,7 +132,7 @@ Lean acceptance runs where the pinned Lean is installed (`make -C src/osprey/exa
 
 ## Workbench [MATH-CODE-WORKBENCH]
 
-The Proof Workbench's "mathematics in, Osprey out" activity ([spec 0051](../applications/0051-ProofWorkbench.md)) edits a `.lean` document and displays what the toolchain generated from it. The application holds no reader, generator or second format. It shows four statuses, each from its own evidence and none implying another: `Generated` (this revision generated), `Typechecked` (the compiler accepted those exact bytes), `Tested` (recorded points agree) and `EquivalenceProved` (a kernel-checked certificate; unavailable, and shown as unavailable). An edit clears every status before a new one is granted.
+The Proof Workbench's "mathematics in, Osprey out" activity ([spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md)) edits a `.lean` document and displays what the toolchain generated from it. The application holds no reader, generator or second format. It shows four statuses, each from its own evidence and none implying another: `Generated` (this revision generated), `Typechecked` (the compiler accepted those exact bytes), `Tested` (recorded points agree) and `EquivalenceProved` (a kernel-checked certificate; unavailable, and shown as unavailable). An edit clears every status before a new one is granted.
 
 ## Limits and follow-on fragments [MATH-CODE-LIMITS]
 

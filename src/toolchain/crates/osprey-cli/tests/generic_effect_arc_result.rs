@@ -2,17 +2,14 @@
 
 #[path = "common/launcher.rs"]
 mod launcher;
-use launcher::{osprey as launcher, repo_root};
+use launcher::osprey as launcher;
 
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::PathBuf;
+use std::process::{Output, Stdio};
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
-
-#[path = "common/workbench_fixture.rs"]
-mod workbench_fixture;
 
 /// Asserts `output` succeeded and printed exactly `expected`.
 fn assert_stdout(output: &Output, expected: &str, context: &str) {
@@ -27,33 +24,6 @@ fn assert_clean_arc(memory: &str, output: &Output) {
     if memory == "arc" {
         effect_execution::assert_arc_clean(&String::from_utf8_lossy(&output.stderr));
     }
-}
-
-#[test]
-fn workbench_retains_record_identity_through_shared_proof_helpers() -> io::Result<()> {
-    compile_workbench("src/osprey/workbench", "wasm32")
-}
-
-#[test]
-fn workbench_apple_host_includes_shared_proof_dependencies() -> io::Result<()> {
-    compile_workbench("src/osprey/workbench", "macos")
-}
-
-#[test]
-fn workbench_apple_host_includes_shared_proof_dependencies_extra_ios_sim() -> io::Result<()> {
-    compile_workbench("src/osprey/workbench", "ios-sim")
-}
-
-fn compile_workbench(project: &str, target: &str) -> io::Result<()> {
-    let output = launcher()
-        .arg(project)
-        .args(["--llvm", "--quiet", "--no-warnings"])
-        .arg(format!("--target={target}"))
-        .output()?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{stderr}");
-    assert!(String::from_utf8_lossy(&output.stdout).contains("define"));
-    Ok(())
 }
 
 const STATIC_FINALIZERS: &str = r#"
@@ -318,32 +288,6 @@ fn port_identity_project() -> io::Result<TempProject> {
     Ok(root)
 }
 
-/// The staged fixture compiles the whole workbench root set; warnings are not
-/// what it asserts and the redundant-annotation oracle dominates that build.
-fn compile_goal_fixture(root: &Path, memory: &str) -> io::Result<PathBuf> {
-    let binary = root.join(format!("fixture-{memory}{}", std::env::consts::EXE_SUFFIX));
-    let mut command = launcher();
-    let _ = command
-        .arg(root)
-        .args(["--compile", "--quiet", "--no-warnings"])
-        .arg(format!("--memory={memory}"))
-        .arg("-o")
-        .arg(&binary);
-    let output = command.output()?;
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{memory} compile: {stderr}");
-    Ok(binary)
-}
-
-fn run_goal_fault(root: &Path, binary: &Path, memory: &str) -> io::Result<Output> {
-    let mut command = Command::new(binary);
-    let _ = command.current_dir(root);
-    effect_execution::runtime_environment(&mut command, memory);
-    let output = command.output()?;
-    assert_clean_arc(memory, &output);
-    Ok(output)
-}
-
 #[test]
 fn dynamically_read_port_manifests_keep_their_publication_keys_under_arc() -> io::Result<()> {
     let root = port_identity_project()?;
@@ -397,32 +341,5 @@ print(toString(observed))
 
     assert_stdout(&output, "Success(42)\n", "arc stdin generic effect result");
     assert_clean_arc("arc", &output);
-    Ok(())
-}
-
-/// [WORKBENCH-GOALS] A goal formula the reader refuses is a broken fixture,
-/// never `⊥`: the shared typed helper fails the active test normally. The
-/// valid formula in the same pipeline still prints itself. Both controls run
-/// under GC and ARC, and no exit path is skipped on either OS family.
-#[test]
-fn a_faulted_workbench_goal_formula_fails_its_case_without_fabricating_bottom() -> io::Result<()> {
-    let root = temp_project("goal_fault");
-    workbench_fixture::stage(&root.0, &repo_root())?;
-    let formula = root.0.join("formula.txt");
-    for memory in ["gc", "arc"] {
-        let started = std::time::SystemTime::now();
-        eprintln!("phase {memory} compile once at {started:?}");
-        let binary = compile_goal_fixture(&root.0, memory)?;
-        let run = |text: &str| -> io::Result<Output> {
-            std::fs::write(&formula, text)?;
-            run_goal_fault(&root.0, &binary, memory)
-        };
-        workbench_fixture::assert_faulted(&run("p ∧")?, memory);
-        let valid = run(workbench_fixture::VALID_FORMULA)?;
-        let context = format!("{memory} changed the goal pipeline's stdout");
-        assert_stdout(&valid, workbench_fixture::VALID_STDOUT, &context);
-        std::fs::remove_file(&formula)?;
-        workbench_fixture::assert_missing(&run_goal_fault(&root.0, &binary, memory)?, memory);
-    }
     Ok(())
 }

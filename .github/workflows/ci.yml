@@ -210,7 +210,6 @@ jobs:
             target/osprey-pkg
             target/osprey-registry
             target/package-workspace.wasm
-            target/workbench.wasm
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
             target/wasm32-wasip2/debug/osprey_zed.wasm
@@ -384,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [packages, workbench, rest]
+        shard: [packages, corpus, rest]
     steps:
       - uses: actions/checkout@v7
       # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
@@ -510,10 +509,10 @@ jobs:
           name: perception
       - name: App smoke canaries
         run: make _canaries
-      # Every project built on @osprey/signal_flow, Perception Studio and its test project included, so a
-      # package change that breaks Perception fails here. Studio's sources also take json, native and
-      # graphics, whose tracked consumers `_check_programs` compiles. [PKG-CONSUMERS-BUILD]
-      - name: Laid projects consume this repository's packages
+      # Every laid project built on Osprey Native's @osprey/signal_flow, Perception Studio and its test
+      # project included, compiles with this compiler, so a change that breaks Perception fails here.
+      # Studio's sources also take this repository's json. [PKG-CONSUMERS-BUILD]
+      - name: Laid projects compile with this compiler
         run: |
           node --test scripts/make/package-consumers.test.mjs
           node scripts/make/package-consumers.mjs target/release/osprey signal_flow
@@ -570,38 +569,6 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Python application ports under every memory backend
         run: make _test_python_app_ports
-
-  # [UI-MACHINE-TEST] The UI-machine suites and the apps that live here, host-free: the same suites as
-  # `make _ui-test`. Osprey Native's own suites and GPUI run in its repository.
-  test-ui-suites:
-    name: "Tests: UI suites"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      # The suites import @osprey/native, laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      - name: Pull the apps' LFS pictures
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/osprey/packages/**"
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: UI-machine suites
-        run: |
-          for suite in src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests; do
-            ./target/release/osprey test "$suite" || exit 1
-          done
 
   # [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on
   # every surface the runner has (the GPU kernels on the host, host lists). The Rust test is
@@ -1035,15 +1002,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # `pretest` compiles the extension, which copies its icon from this
-      # LFS-stored logo; packaging also requires the README GIFs and the workbench
-      # assets/lessons media it stages verbatim. Refuse pointers.
+      # LFS-stored logo; packaging also requires the README GIFs. Refuse pointers.
       # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
       - name: Lay Osprey Native (Nimblesite/osprey-native)
         uses: ./.github/actions/downstream
         with:
           name: osprey-native
-      - name: Fetch extension icon, README media and workbench assets
-        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**,src/osprey/workbench/assets/**,src/osprey/workbench/lessons/media/**"
+      - name: Fetch extension icon and README media
+        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1136,7 +1102,6 @@ jobs:
           name: test-log-extension
           path: |
             src/toolchain/vscode-extension/test.log
-            target/workbench-vsix/failure*
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1462,8 +1427,8 @@ jobs:
           docker stop osprey-web-compiler-ci
           docker rm osprey-web-compiler-ci
 
-  # iOS/macOS device and simulator builds, simulator tests and the native
-  # Workbench host. The iOS parts run on macos-26. Both images are ARM64,
+  # iOS/macOS device and simulator builds and simulator tests. The iOS parts
+  # run on macos-26. Both images are ARM64,
   # matching the simulator archive.
   # The one macOS compiler every macOS job below runs. Each used to compile it for itself, about
   # three minutes of macOS time apiece while the runner queue held the next part back; this builds
@@ -1550,11 +1515,6 @@ jobs:
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
-          - part: Workbench
-            minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              make -C src/toolchain/targets/macos/tests _workbench_interactions
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1625,7 +1585,7 @@ jobs:
       - name: Merge the Rust shards' coverage
         id: merge-rust
         run: |
-          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-workbench,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
+          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@v8
         if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
@@ -1701,7 +1661,6 @@ jobs:
       - test-canary
       - test-packages
       - test-python-app-ports
-      - test-ui-suites
       - test-gpt2-parity
       - test-corpus-gc
       - test-instructions

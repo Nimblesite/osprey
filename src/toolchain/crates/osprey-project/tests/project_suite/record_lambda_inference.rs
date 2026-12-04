@@ -1,7 +1,7 @@
 //! Type inference over a record whose field holds a function, called through
 //! that field from a mutually recursive descent, stays fast [TYPE-INFERENCE].
 //! The 35-line source below checks in about 20 s; with the field replaced by a
-//! tag it checks in under one. Found by src/osprey/workbench's formula reader.
+//! tag it checks in under one. Found by the proof workbench's formula reader (Nimblesite/osprey-native).
 
 use super::support;
 

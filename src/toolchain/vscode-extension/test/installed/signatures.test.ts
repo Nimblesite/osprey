@@ -237,7 +237,6 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
       "package-frontend",
       "package-workspace",
       "warning-fixes",
-      "workbench",
     ]);
     for (const [name, hash] of Object.entries(clients)) {
       assert.strictEqual(

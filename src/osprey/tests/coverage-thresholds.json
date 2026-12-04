@@ -446,14 +446,6 @@
         "language": "osprey",
         "unfinished": true
       },
-      "vscode": {
-        "language": "osprey",
-        "threshold": 100.0
-      },
-      "graphics": {
-        "language": "osprey",
-        "threshold": 92.3
-      },
       "math": {
         "language": "osprey",
         "threshold": 100.0
@@ -466,25 +458,12 @@
         "language": "osprey",
         "threshold": 100.0
       },
-      "signal_flow": {
-        "language": "osprey",
-        "threshold": 97.2
-      },
-      "uitest": {
-        "language": "osprey",
-        "threshold": 100.0
-      },
       "express": {
         "threshold": 96.0,
         "language": "osprey"
       },
       "xdsl": {
         "threshold": 98.3,
-        "language": "osprey"
-      }
-    },
-    "apps": {
-      "workbench": {
         "language": "osprey"
       }
     }

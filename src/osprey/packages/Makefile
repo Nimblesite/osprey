@@ -18,13 +18,12 @@ package-coverage: build
 	$(MAKE) _test_packages
 	$(MAKE) _coverage_check_packages
 
-## package-checks: Package licences and the VS Code package suite. Expect the 19 bundles to match
-##   src/osprey/packages/license-audit.json and every selected test to pass. The package manager's
+## package-checks: Package licences. Expect every bundle to match
+##   src/osprey/packages/license-audit.json and the licence tests to pass. The package manager's
 ##   hashing, workspace and registry suites run in Nimblesite/osprey-packages. [REPO-SPLIT]
 package-checks: build
 	node scripts/packages/verify-package-licenses.mjs
 	node --test scripts/packages/test-package-licenses.mjs
-	$(BIN) src/osprey/packages/vscode/tests --run --quiet
 
 ## package-coverage-record: Write dated measurements to
 ##   target/coverage/packages/measurements.json; coverage-thresholds.json stays

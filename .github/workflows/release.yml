@@ -121,11 +121,6 @@ jobs:
       - uses: actions/checkout@v7
 
       # ---- Linux + macOS: toolchain + C archives + stamped binary -------------
-      # The VSIX's workbench.wasm builds on @osprey/native, read from a pinned, digest-checked
-      # Nimblesite/osprey-native commit, never its main [REPO-SPLIT].
-      - name: Pinned @osprey/native source
-        shell: bash
-        run: bash scripts/ci/native-source.sh
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
         uses: ./.github/actions/setup-osprey-compiler
@@ -194,27 +189,18 @@ jobs:
           export OSPREY_WASI_SYSROOT=/tmp/wasi-sysroot
           make _runtime_wasm
 
-      - name: Build portable workbench
+      - name: Build wasm runtime archives (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install -y lld wabt
+          sudo apt-get install -y lld
           curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
             "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
           sudo mkdir -p /opt/wasi-sdk/share/wasi-sysroot
           sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
           export OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
           make _runtime_wasm
-          make target/workbench.wasm
-          wasm-validate target/workbench.wasm
-      - name: Upload portable workbench
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v7
-        with:
-          name: workbench-wasm
-          path: target/workbench.wasm
-          if-no-files-found: error
 
       # ---- Verify version contract [SWR-VERSION-CLI-OUTPUT] ------------------
       - name: Verify version
@@ -512,22 +498,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # The extension icon is copied from this LFS-stored logo; without it the
-      # VSIX carries an LFS pointer the Marketplace rejects. The workbench assets
-      # and lessons media are staged verbatim into the bundle, and both README
-      # editor GIFs must be real bytes for verify-readme.mjs.
-      - name: Fetch extension icon, README media and workbench assets
+      # VSIX carries an LFS pointer the Marketplace rejects. Both README editor
+      # GIFs must be real bytes for verify-readme.mjs.
+      - name: Fetch extension icon and README media
         shell: bash
-        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**,src/osprey/workbench/assets/**,src/osprey/workbench/lessons/media/**"
+        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
         with: { node-version: '20' }
       - uses: actions/download-artifact@v8
         with:
           name: osprey-${{ matrix.artifact }}
           path: dist
-      - uses: actions/download-artifact@v8
-        with:
-          name: workbench-wasm
-          path: dist/workbench
       - name: Stage bundled compiler + manifest
         shell: bash
         env:
@@ -538,15 +519,6 @@ jobs:
           dest="src/toolchain/vscode-extension/bin/${{ matrix.target }}"
           mkdir -p "$dest"
           cp -r "dist/osprey-${VERSION}-${{ matrix.target }}/." "$dest/"
-          cp dist/workbench/workbench.wasm "$dest/"
-          mkdir -p "$dest/workbench"
-          cp -R src/osprey/workbench/lessons "$dest/workbench/"
-          cp -R src/osprey/workbench/assets/. "$dest/workbench/"
-          # Same stager the Makefile bundle runs: the approved proof exports and
-          # their upstream licenses are pinned, so copying the asset tree alone
-          # would ship whatever bodies this checkout happens to hold.
-          python3 scripts/proof/workbench-proof-assets.py "$dest/workbench"
-          cp src/toolchain/website/src/assets/images/logo.png "$dest/workbench/osprey-logo.png"
           # Stamp + bundle shipwright.json so the extension can version-check the
           # bundled binary at activation. [EDITOR-VERSIONING]
           node -e '
@@ -574,8 +546,10 @@ jobs:
           set -euo pipefail
           exe=""; [ "${{ runner.os }}" = "Windows" ] && exe=".exe"
           unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/osprey${exe}"
-          unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/workbench.wasm"
-          unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/workbench/lessons/catalogue.json"
+          # The proof workbench is Nimblesite/osprey-native's to ship [REPO-SPLIT-NATIVE-APPS].
+          if unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/workbench"; then
+            echo "::error::the VSIX bundles the proof workbench"; exit 1
+          fi
           # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT]: no client,
           # registry server or package workspace rides in the VSIX.
           if unzip -l ./*.vsix | grep -E "extension/bin/${{ matrix.target }}/(osprey-pkg|osprey-registry|package-workspace\.wasm|registry/)"; then

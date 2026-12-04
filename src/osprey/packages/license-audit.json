@@ -739,44 +739,12 @@
       "review": "API/behavioral reference; no substantive shared implementation block identified in the recorded comparison.",
       "source_notices": {}
     },
-    "graphics": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey typed scene library; no third-party implementation or data.",
-      "source_notices": {}
-    },
     "json": {
       "license": "MIT",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
       "upstreams": [],
       "references": [],
       "review": "Original Osprey JSON codec; no third-party implementation or data.",
-      "source_notices": {}
-    },
-    "signal_flow": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey signal-flow machine, app and skins; no third-party implementation or data.",
-      "source_notices": {}
-    },
-    "uitest": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey UI test library; no third-party implementation or data.",
-      "source_notices": {}
-    },
-    "vscode": {
-      "license": "MIT",
-      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [],
-      "review": "Original Osprey typed editor SDK; no copied third-party implementation or data.",
       "source_notices": {}
     },
     "xdsl": {

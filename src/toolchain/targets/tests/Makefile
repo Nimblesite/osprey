@@ -7,7 +7,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank casting cleanarch cms packages perception python-app-ports qwen qwen-pull-headless signal-flow workbench workbench-proof-assets
+.PHONY: bank casting cleanarch cms packages perception python-app-ports qwen qwen-pull-headless
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
@@ -65,20 +65,4 @@ qwen: _runtime
 qwen-pull-headless:
 	sh src/osprey/examples/llms/qwen/pull_test.sh
 
-## signal-flow: The signal-flow editor, driven by accessible label. [UI-MACHINE-TEST]
-signal-flow:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/packages/signal_flow/tests
-
-## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
-workbench: build
-	for memory in gc arc; do \
-	  $(BIN) test src/osprey/workbench/tests --memory=$$memory --filter "proof library file import displays its actual checked statement" || exit 1; \
-	  $(BIN) test src/osprey/workbench/tests --memory=$$memory --filter "imported id_imp exposes its actual statement and no assumptions" || exit 1; \
-	done
-
-## workbench-proof-assets: Stage and byte-check the 13 bundled proof exports and
-##                         2 upstream licences; any extra, missing or changed file fails.
-workbench-proof-assets:
-	python3 scripts/proof/workbench-proof-assets.py target/workbench-proof-assets
-	python3 scripts/proof/workbench-proof-assets.py target/workbench-proof-assets --check
 endif

@@ -1,6 +1,6 @@
 //! A positional constructor declared in one namespace is applied in another
 //! through its qualified name [MODULES-RESOLUTION]. One field resolves; two
-//! fields must too (found by src/osprey/workbench, which works around it).
+//! fields must too (found by the proof workbench, now in Nimblesite/osprey-native).
 
 use super::support;
 
