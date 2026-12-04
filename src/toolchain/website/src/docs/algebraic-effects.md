@@ -443,7 +443,7 @@ print(locked)
 ```
 
 ```text
-14:22: handler for `Versions.pick` may resume more than once, but the handled expression requires non-replayable effect `Files.write`; the whole handled expression's row is read, so move the non-replayable work outside the region
+14:22: The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code.
 ```
 
 Write the lock after the search finishes, or mark an operation `replayable` when repeating it is harmless. A `many` handler also cannot change a `mut` variable, and a search cannot span a spawned fiber or run inside a builtin's callback such as `mapList`'s; the compiler names the request it cannot capture.

@@ -18,7 +18,7 @@ async function verifyHeroExample(flavor, source, file) {
   const unhandled = source.replace(...productionDisk[flavor]);
   expect(unhandled).not.toBe(source);
   expect(await exampleResult(unhandled, path.join(path.dirname(file), "unhandled", path.basename(file))))
-    .toContain("unhandled effect operations at program entry: Files.write");
+    .toContain("Nothing handles `Files.write` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `write`.");
 }
 
 async function heroBounds(page) {
@@ -93,14 +93,14 @@ test.describe("homepage flight and source examples", () => {
     const tap = (names) => `${names.map((name, i) => `ok ${i + 1} - ${name}\n`).join("")}1..${names.length}\n# tests=${names.length} passed=${names.length} failed=0 skipped=0\n`;
     const [pair, trio] = [tap(["a full disk rolls the manifest back", "a healthy disk writes manifest then lock"]), tap(["a healthy disk installs", "a full disk rolls the manifest back", "a read-only disk changes nothing"])];
     const outputs = [pair, trio, pair, "version = 3\n", "30\n", "locked osprey.toml\nwriting osprey.lock\nunlocked osprey.toml\ninstalled\nstopped: another install holds osprey.toml\n",
-      "serde 2, toml 1\n", { rejects: "handler for `Versions.pick` may resume more than once, but the handled expression requires non-replayable effect `Files.write`" }];
+      "serde 2, toml 1\n", { rejects: "The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code." }];
     await expect(blocks).toHaveCount(outputs.length);
     for (let i = 0; i < outputs.length; i++) {
       const [lang, source] = [await blocks.nth(i).getAttribute("class"), await blocks.nth(i).textContent()];
       const extension = lang.includes("osprey-ml") ? "ospml" : lang.includes("python") ? "py" : "osp";
       if (outputs[i].rejects) expect(await exampleResult(source, testInfo.outputPath(`effects-${i}.osp`))).toContain(outputs[i].rejects);
       else expect(await executeExample(source, testInfo.outputPath(`effects-${i}.${extension}`))).toBe(outputs[i]);
-      if (i === 0) expect(await exampleResult(source.replace("memory(true)(upgrade)", "upgrade()"), testInfo.outputPath("effects-unhandled.osp"))).toContain("unhandled effect operations at program entry: Files.read, Files.write");
+      if (i === 0) expect(await exampleResult(source.replace("memory(true)(upgrade)", "upgrade()"), testInfo.outputPath("effects-unhandled.osp"))).toContain("Nothing handles `Files.read`, `Files.write` at program entry. Put the code that performs them inside a handler for `Files` with arms for `read` and `write`.");
     }
   });
 
