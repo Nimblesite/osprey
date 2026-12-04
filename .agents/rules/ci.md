@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "CI and make targets"
+globs: ".github/**, Makefile, scripts/**, **/Makefile, **/*.mk"
 paths:
   - ".github/**"
   - "Makefile"

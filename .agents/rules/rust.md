@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "Rust, C runtime and the compiler pipeline"
+globs: "src/toolchain/**/*.rs, src/toolchain/**/Cargo.toml, src/toolchain/compiler/runtime/**, src/toolchain/tree-sitter-osprey/**"
 paths:
   - "src/toolchain/**/*.rs"
   - "src/toolchain/**/Cargo.toml"
