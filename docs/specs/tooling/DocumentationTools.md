@@ -26,9 +26,9 @@ Bindings from one example never become visible to another.
 
 `OSPREY_TEST_JOBS` accepts a positive integer and limits the CLI's doctest
 workers. The corpus runs its files and projects one at a time, each with that
-many doctest workers. `OSPREY_DOCTEST_SHARD=part/parts` keeps every
-`parts`-th file or project from the `part`-th, so CI splits the examples over
-jobs that each fit their timeout.
+many doctest workers. `OSPREY_DOCTEST_SHARD=part/parts` runs every
+`parts`-th documented declaration from the `part`-th, so CI splits the examples
+of every file and project over jobs that each fit their timeout.
 
 Every example is type-checked, including declarations it does not call. An
 example without an output fence is compile-only. A runnable example compiles

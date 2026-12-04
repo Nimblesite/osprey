@@ -31,26 +31,12 @@ run_corpus_doctests() {
     git -C "$ROOT" ls-files --error-unmatch "$package/osprey.toml" >/dev/null 2>&1 || continue
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
-  targets=(${(f)"$(doctest_shard "${targets[@]}")"}) || return 1
   for (( index = 1; index <= ${#targets}; index++ )); do
     run_doctest_worker "$targets[$index]" "$RESULTDIR/doctest-$index" "$limit"
     read_doctest_report "$targets[$index]" "$RESULTDIR/doctest-$index"
   done
   echo "TEST_CORPUS_DOCTEST_PASS=$count TEST_CORPUS_DOCTEST_FAIL=$failed (floor 28)"
   [[ $failed -eq 0 && $count -ge 28 ]]
-}
-
-# The targets OSPREY_DOCTEST_SHARD=part/parts selects: every parts-th one from
-# the part-th, so CI splits the examples over jobs that each fit their timeout.
-# Unset selects them all.
-doctest_shard() {
-  local shard=${OSPREY_DOCTEST_SHARD:-1/1} index
-  local part=${shard%%/*} parts=${shard##*/}
-  if [[ $part != <-> || $parts != <-> ]] || (( parts < 1 || part < 1 || part > parts )); then
-    echo "OSPREY_DOCTEST_SHARD must be part/parts with 1 <= part <= parts, not $shard" >&2
-    return 1
-  fi
-  for (( index = part; index <= $#; index += parts )); do print -r -- "${@[index]}"; done
 }
 
 # Runs the examples of one file or package on $3 workers, keeping its report, errors and exit status.

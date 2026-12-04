@@ -4,6 +4,7 @@
 mod entry;
 mod execute;
 mod process;
+mod shard;
 mod synthesize;
 
 use crate::document_entries::{collect, DocEntry};
@@ -33,16 +34,10 @@ pub(crate) fn run(cli: &Cli) -> ExitCode {
 /// builds its own scratch program and runs as its own process, so they share
 /// nothing but the read-only sources. [DOC-DOCTEST-HARNESS]
 fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
-    let entries: Vec<(usize, DocEntry)> = sources
-        .sources
-        .iter()
-        .enumerate()
-        .flat_map(|(index, source)| {
-            collect(&source.program)
-                .into_iter()
-                .map(move |e| (index, e))
-        })
-        .collect();
+    let entries = match sharded_entries(sources) {
+        Ok(entries) => entries,
+        Err(message) => return crate::usage_error(&format!("osprey --doctests: {message}")),
+    };
     let workers = match crate::test_cmd::configured_jobs(entries.len()) {
         Ok(workers) => workers,
         Err(message) => return crate::usage_error(&format!("osprey --doctests: {message}")),
@@ -70,6 +65,25 @@ fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// Every documented declaration with the index of its source, keeping those
+/// in this run's shard.
+fn sharded_entries(sources: &SourceSet) -> Result<Vec<(usize, DocEntry)>, String> {
+    let shard = shard::configured()?;
+    Ok(sources
+        .sources
+        .iter()
+        .enumerate()
+        .flat_map(|(index, source)| {
+            collect(&source.program)
+                .into_iter()
+                .map(move |e| (index, e))
+        })
+        .enumerate()
+        .filter(|(position, _)| shard::selects(shard, *position))
+        .map(|(_, entry)| entry)
+        .collect())
 }
 
 /// Run one declaration's examples, and count as a failure everything in its

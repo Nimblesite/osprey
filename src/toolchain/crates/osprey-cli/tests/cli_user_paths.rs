@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "cases/doctest_shards.rs"]
+mod doctest_shards;
 #[cfg(unix)]
 #[path = "cases/nesting.rs"]
 mod nesting;
