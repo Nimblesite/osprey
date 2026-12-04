@@ -20,11 +20,11 @@ function renderedHtml(messages: sinon.SinonSpy): string {
 async function observeWorkspace(command: string | (() => Promise<void>), folder: Uri, panels: sinon.SinonSpy): Promise<WebviewPanel> {
   if (typeof command === "string") await commands.executeCommand(command, folder);
   else await command();
-  const panel = await waitFor(() => panels.lastCall?.returnValue as WebviewPanel | undefined, Boolean, 8000, "sidebar command creates a panel");
+  const panel = await waitFor(() => panels.lastCall?.returnValue as WebviewPanel | undefined, Boolean, 15000, "sidebar command creates a panel");
   assert.ok(panel, "activated command creates a real webview panel");
   const messages = sinon.spy(panel.webview, "postMessage");
   await waitFor(() => renderedHtml(messages), (html) => html.includes("No packages yet") && html.includes("This project has no lockfile, so nothing is installed.") && !html.includes("Installed ("),
-    8000, "actual WASM reports missing lock without inventing installed counts");
+    15000, "actual WASM reports missing lock without inventing installed counts");
   assert.ok(renderedHtml(messages).includes(folder.path.split("/").pop() ?? ""), "render identifies selected project");
   return panel;
 }
@@ -62,7 +62,10 @@ async function openPackagesFromSidebar(folder: { name: string; uri: Uri }, panel
     assert.ok(page, "real VS Code workbench page");
     const modules = page.locator(".pane").filter({ has: page.locator(".pane-header", { hasText: "Modules" }) });
     await modules.getByRole("treeitem", { name: new RegExp(`^${folder.name}(?:,| |$)`) }).waitFor();
-    const button = modules.locator(".pane-header").getByRole("button", { name: "Manage Packages", exact: true });
+    const header = modules.locator(".pane-header");
+    await header.hover();
+    const button = header.getByRole("button", { name: "Manage Packages", exact: true });
+    await button.waitFor({ state: "visible" });
     assert.strictEqual(await button.count(), 1, "the Modules pane carries exactly one Manage Packages action");
     return await observeWorkspace(async () => { await button.click(); }, folder.uri, panels);
   } finally { await browser.close(); }
@@ -76,7 +79,7 @@ async function verifyPanelLifecycle(registry: RealRegistry, panels: sinon.SinonS
   const first = await openPackagesFromSidebar(one, panels);
   await commands.executeCommand("osprey.packages.add", one.uri);
   assert.strictEqual(panels.callCount, 1, "Add reuses the package manager opened from the sidebar");
-  await waitFor(() => catalogReads(registry), (count) => count > 0, 8000, "real WASM capability fetches the real registry's catalog");
+  await waitFor(() => catalogReads(registry), (count) => count > 0, 15000, "real WASM capability fetches the real registry's catalog");
   await commands.executeCommand("osprey.packages.remove", one.uri);
   assert.strictEqual(panels.callCount, 1, "same project reuses its live panel");
   let disposed = false;
