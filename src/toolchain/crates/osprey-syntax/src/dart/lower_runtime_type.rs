@@ -9,7 +9,7 @@ use osprey_ast::{
 };
 
 // '#' cannot occur in a Dart identifier.
-const TYPE_NAME: &str = "__dart#typeName";
+pub(super) const TYPE_NAME: &str = "__dart#typeName";
 
 impl ProjectIndex {
     pub(super) fn vtable_cast_members(
@@ -20,7 +20,7 @@ impl ProjectIndex {
     ) -> Result<Option<Vec<String>>, &'static str> {
         let DartType::Named {
             name: target_name, ..
-        } = nonnullable(target)
+        } = DartType::non_nullable(target)
         else {
             return Ok(None);
         };
@@ -196,7 +196,7 @@ pub(super) fn closed_subtype(
         if named(inner, "Object") || named(actual, "Null") {
             return Some(true);
         }
-        return closed_subtype(index, nonnullable(actual), inner);
+        return closed_subtype(index, DartType::non_nullable(actual), inner);
     }
     let DartType::Named {
         name: actual_name, ..
@@ -253,13 +253,6 @@ fn named(ty: &DartType, expected: &str) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == expected && args.is_empty())
 }
 
-fn nonnullable(ty: &DartType) -> &DartType {
-    if let DartType::Nullable(inner) = ty {
-        inner
-    } else {
-        ty
-    }
-}
 
 pub(super) fn runtime_type_field() -> TypeField {
     TypeField {
@@ -285,6 +278,11 @@ pub(super) fn runtime_type_of(value: Expr) -> Expr {
 }
 
 pub(super) fn matches_runtime_type(value: Expr, members: Vec<String>, negated: bool) -> Expr {
+    match_tag(runtime_type_of(value), members, negated)
+}
+
+/// `match tag { "C" => !negated, …, _ => negated }` over each member's name.
+pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr {
     let mut arms: Vec<_> = members
         .into_iter()
         .map(|name| MatchArm {
@@ -297,7 +295,7 @@ pub(super) fn matches_runtime_type(value: Expr, members: Vec<String>, negated: b
         body: Expr::Bool(negated),
     });
     Expr::Match {
-        value: Box::new(runtime_type_of(value)),
+        value: Box::new(tag),
         arms,
     }
 }
@@ -391,7 +389,7 @@ impl Lowerer<'_> {
 /// abstract/sealed sum type (even if the receiver's static type is unannotated,
 /// e.g. an untyped lambda parameter like `(tester) async { if (tester.binding is Sub) ... }`).
 fn target_sum_variants(index: &ProjectIndex, target: &DartType) -> Option<Vec<String>> {
-    let target_inner = nonnullable(target);
+    let target_inner = DartType::non_nullable(target);
     let DartType::Named { name: tgt_name, .. } = target_inner else {
         return None;
     };
@@ -427,7 +425,7 @@ fn same_file_sum_variants(
         DartType::Nullable(inner) => (inner.as_ref(), true),
         other => (other, false),
     };
-    let target_inner = nonnullable(target);
+    let target_inner = DartType::non_nullable(target);
     let DartType::Named { name: src_name, .. } = source_inner else {
         return None;
     };

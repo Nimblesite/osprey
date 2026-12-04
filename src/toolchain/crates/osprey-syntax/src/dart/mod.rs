@@ -43,6 +43,7 @@ mod parser_pattern;
 mod parser_stmt;
 mod plain_methods;
 mod receiver_witness;
+mod runtime_tag;
 mod record_patterns;
 mod sealed;
 mod state;

@@ -187,13 +187,28 @@ fn key_slug(key: &DescKey, serial: usize) -> String {
         DescKey::Float32 => "float32".into(),
         DescKey::Float16 => "float16".into(),
         DescKey::Str => "string".into(),
-        DescKey::Row(names) => format!("row.{}", names.join(".")),
+        DescKey::Row(names) => {
+            let names: Vec<String> = names.iter().map(|name| llvm_name_part(name)).collect();
+            format!("row.{}", names.join("."))
+        }
         DescKey::Union(owner, None) => format!("union.{owner}"),
         DescKey::Union(owner, Some(_)) => format!("union.{owner}.{serial}"),
         DescKey::Result => "result".to_string(),
         DescKey::Opaque(label) => format!("opaque.{}", label.trim_matches(['<', '>'])),
         DescKey::Typed(_) => format!("typed.{serial}"),
     }
+}
+
+/// `name` spelled with LLVM identifier characters only: every other byte,
+/// such as the `#` of a frontend's hidden field, and the `-` escape itself
+/// become `-hh`, so distinct names keep distinct spellings.
+fn llvm_name_part(name: &str) -> String {
+    name.bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$' => char::from(byte).to_string(),
+            other => format!("-{other:02x}"),
+        })
+        .collect()
 }
 
 /// The LLVM struct spelling of a deep-boxed row payload: one `i8*` child box

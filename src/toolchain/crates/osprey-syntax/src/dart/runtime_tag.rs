@@ -1,0 +1,273 @@
+//! Runtime type tags for plain record classes ([FLAVOR-DART-RUNTIME-TAG]).
+//!
+//! A plain Dart class lowers to an Osprey record, and records are
+//! structural: an erased `Object` value carries its field names, never its
+//! class. So a plain class that some `is`, `as` or `on` test names (itself
+//! or through a supertype) carries one hidden `__dart#typeName` string
+//! field, set by every constructor. `e is C` over an erased value then
+//! matches the open row `{ __dart#typeName, .. }` and compares that string
+//! with each tagged class that is a `C`: an exact answer, never a guess
+//! from field names.
+
+use super::ast::{DartClass, DartFile, DartType};
+use super::generic_hierarchy::declared_instance;
+use super::hierarchy::ProjectIndex;
+use super::lower::Lowerer;
+use super::token::Comment;
+use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern};
+use std::collections::BTreeSet;
+
+/// The binder the erased value's tag is matched into.
+const TAG_BINDER: &str = "__dart#tag";
+
+impl ProjectIndex {
+    /// Tag each plain record class that a tested type names.
+    pub(super) fn collect_runtime_tags(&mut self, files: &[(&DartFile, &[Comment])]) {
+        let tested: BTreeSet<&String> = files
+            .iter()
+            .flat_map(|(file, _)| &file.tested_types)
+            .collect();
+        self.runtime_tags = self
+            .classes
+            .values()
+            .map(|(_, class)| class)
+            .filter(|class| self.lowers_as_plain_record(class))
+            .filter(|class| {
+                let instance = declared_instance(class);
+                tested
+                    .iter()
+                    .any(|name| self.instantiated_supertype(&instance, name).is_some())
+            })
+            .map(|class| class.name.clone())
+            .collect();
+    }
+
+    /// Whether `class` reaches the plain record lowering of `lower_class`.
+    fn lowers_as_plain_record(&self, class: &DartClass) -> bool {
+        !class.is_abstract
+            && !class.is_sealed
+            && super::state::state_base(class).is_none()
+            && self.vtable_family(&class.name).is_none()
+            && !super::hierarchy::is_stateless_widget_sub(self, &class.name)
+            && !self.mutable_classes.contains(&class.name)
+            && !self.sealed_parents.contains_key(&class.name)
+            && !self.sealed_variants.contains_key(&class.name)
+            && !self.cycles.contains(&class.name)
+            && !self.shared_class_names.contains(&class.name)
+            && !super::lower::is_static_only_class(class)
+    }
+
+    /// The tagged classes that are a `ty`, when `ty` names a class or
+    /// interface some tagged class implements.
+    pub(super) fn tagged_members(&self, ty: &DartType) -> Option<Vec<String>> {
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
+        };
+        if !args.is_empty() {
+            return None;
+        }
+        let members: Vec<String> = self
+            .runtime_tags
+            .iter()
+            .filter(|tagged| {
+                self.classes.get(*tagged).is_some_and(|(_, class)| {
+                    self.instantiated_supertype(&declared_instance(class), name)
+                        .is_some()
+                })
+            })
+            .cloned()
+            .collect();
+        (!members.is_empty()).then_some(members)
+    }
+}
+
+impl Lowerer<'_> {
+    /// The tag field a constructed `class` carries, when it is tagged.
+    pub(super) fn runtime_tag_assignment(&self, class: &str) -> Option<FieldAssignment> {
+        self.project?
+            .runtime_tags
+            .contains(class)
+            .then(|| super::lower_runtime_type::runtime_type_assignment(class))
+    }
+
+    /// Whether `class` declares the hidden tag field.
+    pub(super) fn has_runtime_tag(&self, class: &str) -> bool {
+        self.project
+            .is_some_and(|index| index.runtime_tags.contains(class))
+    }
+
+    /// `value is ty` over an erased `Object`/`Object?` value whose tested
+    /// type some tagged class implements.
+    pub(super) fn lower_tagged_test(
+        &mut self,
+        expr: &super::ast::DartExpr,
+        negated: bool,
+        ty: &DartType,
+    ) -> Option<Expr> {
+        let nullable = self.erased_source(expr)?;
+        let members = self.project?.tagged_members(ty)?;
+        let value = self.lower_expr(expr);
+        Some(tag_match(value, nullable, members, negated))
+    }
+}
+
+/// `match value { { __dart#typeName: t, .. } => match t { "C" => yes, … }, _ => no }`,
+/// reaching a nullable value's `Success` payload first.
+fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -> Expr {
+    let row = Pattern::Structural {
+        fields: vec![(
+            super::lower_runtime_type::TYPE_NAME.to_owned(),
+            Pattern::Binding(TAG_BINDER.to_owned()),
+        )],
+        open: true,
+    };
+    let pattern = if nullable {
+        Pattern::Constructor {
+            name: "Success".to_owned(),
+            fields: vec!["value".to_owned()],
+            sub_patterns: vec![row],
+        }
+    } else {
+        row
+    };
+    let tag = Expr::Identifier(TAG_BINDER.to_owned());
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            MatchArm {
+                pattern,
+                body: super::lower_runtime_type::match_tag(tag, members, negated),
+            },
+            MatchArm {
+                pattern: Pattern::Wildcard,
+                body: Expr::Bool(negated),
+            },
+        ],
+    }
+}
+
+/// Rebuilding a tagged class's value from an erased one: the one tagged
+/// class a test names, when every field it declares is a scalar the checked
+/// arms of [TYPE-ANY-SCALAR-ARMS] can read back.
+pub(super) struct TaggedRecovery {
+    class: String,
+    fields: Vec<(String, &'static str)>,
+    nullable: bool,
+}
+
+impl Lowerer<'_> {
+    /// How `expr is ty` recovers a typed `ty`, when it can.
+    pub(super) fn tagged_recovery(
+        &self,
+        expr: &super::ast::DartExpr,
+        ty: &DartType,
+    ) -> Option<TaggedRecovery> {
+        let nullable = self.erased_source(expr)?;
+        let index = self.project?;
+        let members = index.tagged_members(ty)?;
+        let [class] = members.as_slice() else {
+            return None;
+        };
+        let (_, decl) = index.classes.get(class)?;
+        if !decl.type_params.is_empty() {
+            return None;
+        }
+        let fields = decl
+            .fields
+            .iter()
+            .filter(|field| !field.is_static)
+            .map(|field| {
+                let scalar = super::lower_erased_test::scalar_name(field.ty.as_ref()?)?;
+                Some((field.name.clone(), scalar))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(TaggedRecovery {
+            class: class.clone(),
+            fields,
+            nullable,
+        })
+    }
+}
+
+impl TaggedRecovery {
+    /// `match <recovered> { Success { value: binder } => matched, _ => otherwise }`.
+    pub(super) fn build(self, value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
+        let recovered = self.recovered(value);
+        let present = Pattern::Constructor {
+            name: "Success".to_owned(),
+            fields: vec!["value".to_owned()],
+            sub_patterns: vec![Pattern::Binding(binder.to_owned())],
+        };
+        two_arm_match(recovered, present, matched, otherwise)
+    }
+
+    /// The value as a present `C`, or null when it is not exactly a `C`.
+    fn recovered(self, value: Expr) -> Expr {
+        let slot = |index: usize| format!("__dart#field{index}");
+        let mut row = vec![(
+            super::lower_runtime_type::TYPE_NAME.to_owned(),
+            Pattern::Binding(TAG_BINDER.to_owned()),
+        )];
+        row.extend(
+            self.fields
+                .iter()
+                .enumerate()
+                .map(|(index, (name, _))| (name.clone(), Pattern::Binding(slot(index)))),
+        );
+        let mut built = super::imperative::returned(Expr::TypeConstructor {
+            name: self.class.clone(),
+            type_args: Vec::new(),
+            fields: self
+                .fields
+                .iter()
+                .enumerate()
+                .map(|(index, (name, _))| FieldAssignment {
+                    name: name.clone(),
+                    value: Expr::Identifier(slot(index)),
+                })
+                .chain([super::lower_runtime_type::runtime_type_assignment(&self.class)])
+                .collect(),
+        });
+        for (index, (_, scalar)) in self.fields.iter().enumerate().rev() {
+            let typed = Pattern::TypeAnnotated {
+                name: slot(index),
+                ty: osprey_ast::TypeExpr::named(*scalar),
+            };
+            let read = Expr::Identifier(slot(index));
+            built = two_arm_match(read, typed, built, super::nullable::null_expr());
+        }
+        let tag = Expr::Identifier(TAG_BINDER.to_owned());
+        let named = Pattern::Literal(Box::new(Expr::Str(self.class)));
+        let checked = two_arm_match(tag, named, built, super::nullable::null_expr());
+        let row = Pattern::Structural {
+            fields: row,
+            open: false,
+        };
+        let pattern = if self.nullable {
+            Pattern::Constructor {
+                name: "Success".to_owned(),
+                fields: vec!["value".to_owned()],
+                sub_patterns: vec![row],
+            }
+        } else {
+            row
+        };
+        two_arm_match(value, pattern, checked, super::nullable::null_expr())
+    }
+}
+
+fn two_arm_match(value: Expr, pattern: Pattern, matched: Expr, otherwise: Expr) -> Expr {
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            MatchArm {
+                pattern,
+                body: matched,
+            },
+            MatchArm {
+                pattern: Pattern::Wildcard,
+                body: otherwise,
+            },
+        ],
+    }
+}

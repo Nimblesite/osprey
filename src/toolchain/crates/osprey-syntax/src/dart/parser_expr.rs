@@ -702,6 +702,7 @@ impl Parser {
     /// `flags is int ? a : b`.
     fn parse_test_type(&mut self) -> super::ast::DartType {
         let ty = self.parse_type();
+        self.record_tested_type(&ty);
         let ends_in_question = self.idx > 0
             && self.tokens.get(self.idx - 1).map(|t| &t.kind) == Some(&TokenKind::Question);
         match ty {
@@ -712,6 +713,13 @@ impl Parser {
                 *inner
             }
             ty => ty,
+        }
+    }
+
+    /// Remember the class a runtime type test names ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) fn record_tested_type(&mut self, ty: &super::ast::DartType) {
+        if let super::ast::DartType::Named { name, .. } = ty.non_nullable() {
+            self.tested_types.push(name.clone());
         }
     }
 

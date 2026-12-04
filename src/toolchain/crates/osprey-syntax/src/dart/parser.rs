@@ -16,7 +16,10 @@ pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
     let mut parser = Parser::new(tokens);
     let decls = parser.parse_file();
     ParseOutput {
-        file: DartFile { decls },
+        file: DartFile {
+            decls,
+            tested_types: parser.tested_types,
+        },
         errors: parser.errors,
     }
 }
@@ -29,6 +32,8 @@ pub(super) struct Parser {
     pub(super) receiver_tests: Option<Vec<DartType>>,
     /// Inside a map literal: an element's leaf is a `key: value` entry.
     pub(super) map_elements: bool,
+    /// Classes named by runtime type tests so far ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) tested_types: Vec<String>,
 }
 
 impl Parser {
@@ -40,6 +45,7 @@ impl Parser {
             errors: Vec::new(),
             receiver_tests: None,
             map_elements: false,
+            tested_types: Vec::new(),
         }
     }
 

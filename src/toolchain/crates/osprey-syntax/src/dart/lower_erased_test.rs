@@ -12,6 +12,12 @@ use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt, TypeExpr};
 /// The binder a promoted value is matched into before it shadows the local.
 const PROMOTED: &str = "__dart#promoted";
 
+/// How a test on an erased value promotes the tested local.
+enum Promotion {
+    Scalar(ErasedTest),
+    Tagged(super::runtime_tag::TaggedRecovery),
+}
+
 /// A scalar test on an erased value.
 #[derive(Clone, Copy)]
 pub(super) struct ErasedTest {
@@ -26,12 +32,18 @@ impl Lowerer<'_> {
     /// `Object`/`dynamic` (nullable or not) and `ty` a non-nullable scalar.
     pub(super) fn erased_scalar_test(&self, expr: &DartExpr, ty: &DartType) -> Option<ErasedTest> {
         let scalar = scalar_name(ty)?;
-        let nullable = match self.expression_type_hint(expr)? {
-            DartType::Nullable(inner) if is_erased(&inner) => true,
-            source if is_erased(&source) => false,
-            _ => return None,
-        };
+        let nullable = self.erased_source(expr)?;
         Some(ErasedTest { scalar, nullable })
+    }
+
+    /// Whether `expr` is statically `Object?`/`dynamic?` (`Some(true)`) or
+    /// `Object`/`dynamic` (`Some(false)`).
+    pub(super) fn erased_source(&self, expr: &DartExpr) -> Option<bool> {
+        match self.expression_type_hint(expr)? {
+            DartType::Nullable(inner) if is_erased(&inner) => Some(true),
+            source if is_erased(&source) => Some(false),
+            _ => None,
+        }
     }
 
     /// `expr is ty` / `expr is! ty` as a checked scalar match.
@@ -62,7 +74,39 @@ impl Lowerer<'_> {
         then_branch: &[DartStmt],
         else_branch: &[DartStmt],
         pos: Position,
-        mut lower_branch: impl FnMut(&mut Self, &[DartStmt]) -> Expr,
+        lower_branch: impl FnMut(&mut Self, &[DartStmt]) -> Expr,
+    ) -> Option<Expr> {
+        let branches = [then_branch, else_branch];
+        self.lower_promoting(cond, branches, pos, super::imperative::assigns, lower_branch)
+    }
+
+    /// `x is T ? a : b` / `x is! T ? a : b` over a local `x`, promoting `x`
+    /// in the guarded branch as [`Self::lower_promoting_if`] does.
+    pub(super) fn lower_promoting_ternary(
+        &mut self,
+        cond: &DartExpr,
+        then_expr: &DartExpr,
+        else_expr: &DartExpr,
+        mut lower_branch: impl FnMut(&mut Self, &DartExpr) -> Expr,
+    ) -> Option<Expr> {
+        let DartExpr::Is { pos, .. } = cond else {
+            return None;
+        };
+        let assigns = |expr: &DartExpr, name: &str| {
+            super::imperative::assigns(&[DartStmt::Expr(expr.clone(), Position::default())], name)
+        };
+        self.lower_promoting(cond, [then_expr, else_expr], *pos, assigns, |this, expr| {
+            lower_branch(this, expr)
+        })
+    }
+
+    fn lower_promoting<B: ?Sized>(
+        &mut self,
+        cond: &DartExpr,
+        [then_branch, else_branch]: [&B; 2],
+        pos: Position,
+        assigns: impl Fn(&B, &str) -> bool,
+        mut lower_branch: impl FnMut(&mut Self, &B) -> Expr,
     ) -> Option<Expr> {
         let DartExpr::Is {
             expr, ty, negated, ..
@@ -73,13 +117,13 @@ impl Lowerer<'_> {
         let DartExpr::Ident(name) = expr.as_ref() else {
             return None;
         };
-        let test = self.erased_scalar_test(expr, ty)?;
+        let promotion = self.promotion(expr, ty)?;
         let (guarded, unguarded) = if *negated {
             (else_branch, then_branch)
         } else {
             (then_branch, else_branch)
         };
-        if super::imperative::assigns(guarded, name) {
+        if assigns(guarded, name) {
             return None;
         }
         let promoted = self.with_promoted(name, ty, |this| lower_branch(this, guarded));
@@ -98,7 +142,17 @@ impl Lowerer<'_> {
             position: Some(pos),
         };
         let value = self.lower_expr(expr);
-        Some(scalar_match(value, test, PROMOTED, promoted, otherwise))
+        Some(match promotion {
+            Promotion::Scalar(test) => scalar_match(value, test, PROMOTED, promoted, otherwise),
+            Promotion::Tagged(recovery) => recovery.build(value, PROMOTED, promoted, otherwise),
+        })
+    }
+
+    fn promotion(&self, expr: &DartExpr, ty: &DartType) -> Option<Promotion> {
+        if let Some(test) = self.erased_scalar_test(expr, ty) {
+            return Some(Promotion::Scalar(test));
+        }
+        self.tagged_recovery(expr, ty).map(Promotion::Tagged)
     }
 
     /// Run `lower` with the local `name` typed as `ty`.
@@ -160,7 +214,7 @@ fn is_erased(ty: &DartType) -> bool {
         if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
 }
 
-fn scalar_name(ty: &DartType) -> Option<&'static str> {
+pub(super) fn scalar_name(ty: &DartType) -> Option<&'static str> {
     let DartType::Named { name, args, .. } = ty else {
         return None;
     };

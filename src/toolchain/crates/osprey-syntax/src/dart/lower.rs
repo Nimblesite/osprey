@@ -541,7 +541,10 @@ impl<'a> Lowerer<'a> {
             return self.lower_static_class(class);
         }
         let mut out = Vec::new();
-        let fields = self.instance_type_fields(&class.fields, &class.type_params);
+        let mut fields = self.instance_type_fields(&class.fields, &class.type_params);
+        if self.has_runtime_tag(&class.name) {
+            fields.push(super::lower_runtime_type::runtime_type_field());
+        }
         if !fields.is_empty() || !class.is_abstract {
             out.push(Stmt::Type {
                 name: class.name.clone(),

@@ -275,7 +275,9 @@ impl Parser {
     fn parse_catch(&mut self) -> DartCatch {
         let on = self.at_word("on").then(|| {
             self.bump();
-            self.parse_type()
+            let ty = self.parse_type();
+            self.record_tested_type(&ty);
+            ty
         });
         let (mut exception, mut stack) = (None, None);
         if self.at_word("catch") {

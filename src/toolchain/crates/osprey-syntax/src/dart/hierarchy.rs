@@ -78,6 +78,9 @@ pub(super) struct ProjectIndex {
     pub(super) cells: BTreeMap<String, BTreeSet<String>>,
     /// Every extension member in the project ([FLAVOR-DART-EXTENSIONS]).
     pub(super) extensions: Vec<super::extensions::ExtensionMember>,
+    /// Plain record classes carrying a runtime type tag
+    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) runtime_tags: BTreeSet<String>,
 }
 
 impl ProjectIndex {
@@ -119,6 +122,7 @@ impl ProjectIndex {
         index.exclude_open_runtime_types();
         index.collect_ctors();
         index.collect_receiver_witnesses();
+        index.collect_runtime_tags(files);
         index
     }
 

@@ -495,6 +495,18 @@ impl Lowerer<'_> {
     ) -> Expr {
         let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
         self.lifts_nullable |= lift_then || lift_else;
+        let lifted = |this: &mut Self, expr: &DartExpr| {
+            let lift = if std::ptr::eq(expr, then_expr) { lift_then } else { lift_else };
+            let lowered = this.lower_expr(expr);
+            if lift {
+                nullable::lift(lowered)
+            } else {
+                lowered
+            }
+        };
+        if let Some(promoted) = self.lower_promoting_ternary(cond, then_expr, else_expr, lifted) {
+            return promoted;
+        }
         let mut branch = |expr: &DartExpr, lift: bool| {
             let saved_pending = self.pending_stmts.take();
             let lowered = self.lower_expr(expr);
@@ -787,6 +799,7 @@ impl Lowerer<'_> {
                 return self.lower_ctor_call(name, type_args, args, &ctor, pos);
             }
             if is_upper(name) && args.iter().all(|a| a.name.is_some()) && !args.is_empty() {
+                let tag = self.runtime_tag_assignment(name);
                 let fields = args
                     .iter()
                     .filter_map(|a| {
@@ -795,6 +808,7 @@ impl Lowerer<'_> {
                             value: self.lower_expr(&a.value),
                         })
                     })
+                    .chain(tag)
                     .collect();
                 let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
                 return Expr::TypeConstructor {

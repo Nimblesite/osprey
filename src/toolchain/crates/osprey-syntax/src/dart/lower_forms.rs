@@ -231,6 +231,9 @@ impl Lowerer<'_> {
         if let Some(result) = self.lower_static_type_test(expr, op == "is!", ty) {
             return result;
         }
+        if let Some(result) = self.lower_tagged_test(expr, op == "is!", ty) {
+            return result;
+        }
         let value = self.lower_expr(expr);
         if let Some(members) = self
             .project

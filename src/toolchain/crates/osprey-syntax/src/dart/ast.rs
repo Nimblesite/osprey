@@ -4,6 +4,9 @@ use osprey_ast::Position;
 #[derive(Debug, Clone)]
 pub(super) struct DartFile {
     pub(super) decls: Vec<DartDecl>,
+    /// Every class named by an `is`, `as` or `on` test in the file
+    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) tested_types: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -197,6 +200,16 @@ pub(super) enum DartType {
     },
     /// `T?` ([FLAVOR-DART-NULLABLE]).
     Nullable(Box<DartType>),
+}
+
+impl DartType {
+    /// `T` for `T?`, else the type itself.
+    pub(super) fn non_nullable(&self) -> &Self {
+        match self {
+            Self::Nullable(inner) => inner,
+            other => other,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

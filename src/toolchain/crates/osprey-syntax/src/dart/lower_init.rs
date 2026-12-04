@@ -188,7 +188,7 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn initialized_allocation(&self, class: &DartClass, fields: Vec<FieldAssignment>) -> Expr {
+    fn initialized_allocation(&self, class: &DartClass, mut fields: Vec<FieldAssignment>) -> Expr {
         if let Some(ctor) = self
             .project
             .and_then(|index| index.subclass_ctors.get(&class.name))
@@ -199,6 +199,7 @@ impl Lowerer<'_> {
                 named_arguments: Vec::new(),
             };
         }
+        fields.extend(self.runtime_tag_assignment(&class.name));
         Expr::TypeConstructor {
             name: class.name.clone(),
             type_args: Vec::new(),
@@ -420,6 +421,7 @@ impl Lowerer<'_> {
                 ));
             }
         }
+        fields.extend(self.runtime_tag_assignment(name));
         let value = Expr::TypeConstructor {
             name: name.to_owned(),
             type_args,
