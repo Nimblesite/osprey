@@ -1,0 +1,15 @@
+// osprey: flavor=dart
+// [FLAVOR-DART-IF-CASE]: an `if`-`case` lowers to a `switch`, where `break` would leave the switch rather than the loop, so a branch that breaks or continues an enclosing loop is refused; test with `==` or `is` instead.
+int firstBig(List<int> values) {
+  var found = -1;
+  for (final value in values) {
+    if (value case final v when v > 10) {
+      found = v;
+      break;
+    }
+  }
+  return found;
+}
+void main() {
+  print(firstBig([1, 20, 30]));
+}

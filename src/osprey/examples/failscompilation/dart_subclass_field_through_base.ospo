@@ -1,0 +1,21 @@
+// osprey: flavor=dart
+// [FLAVOR-DART-MEMBER-SLOTS]: a subclass's own field is read only through a value whose static type has it; narrow with `is` or cast with `as` first.
+abstract class Shape {
+  const Shape();
+  String name();
+}
+class Circle extends Shape {
+  const Circle(this.r);
+  final int r;
+  @override
+  String name() => 'circle';
+}
+int radius(Shape shape) {
+  if (shape is Circle) {
+    return shape.r;
+  }
+  return shape.r;
+}
+void main() {
+  print(radius(Circle(2)));
+}
