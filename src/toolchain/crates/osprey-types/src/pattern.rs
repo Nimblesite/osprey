@@ -48,6 +48,23 @@ fn starts_uppercase(name: &str) -> bool {
 }
 
 impl Checker {
+    /// Which parts of the discriminant are erased: the whole value, or a
+    /// `Result`'s `Success` or `Error` payload.
+    fn erasure(&mut self, disc: &Type) -> usefulness::Erasure {
+        let exposed = self.ctx.expose(disc);
+        let args = match &exposed {
+            Type::Con { name, args } if name == names::RESULT => args.clone(),
+            _ => Vec::new(),
+        };
+        let mut erased =
+            |ty: Option<&Type>| ty.is_some_and(|ty| self.ctx.expose(ty).is_named(names::ANY));
+        usefulness::Erasure {
+            whole: exposed.is_named(names::ANY),
+            success: erased(args.first()),
+            error: erased(args.get(1)),
+        }
+    }
+
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let disc = self.infer_expr(value, env);
         let result = self.ctx.fresh();
@@ -56,9 +73,12 @@ impl Checker {
             .map(|arm| self.infer_arm(arm, &disc, env))
             .collect::<Vec<_>>();
         let result = self.match_result(result, &bodies);
-        if arms.iter().any(|arm| usefulness::nested(&arm.pattern)) {
-            let erased = self.ctx.expose(&disc).is_named(names::ANY);
-            self.check_nested_match(arms, erased);
+        let erasure = self.erasure(&disc);
+        if arms
+            .iter()
+            .any(|arm| usefulness::nested(&arm.pattern, erasure))
+        {
+            self.check_nested_match(arms, erasure);
         } else {
             self.check_exhaustive(&disc, arms);
             self.check_redundant_arms(arms, &disc);

@@ -41,6 +41,19 @@ fn smallOrText(v: any) = match v {
     _ => "other"
 }
 
+/// [PATTERN-NESTED] A `Success` payload slot over `any` is a checked arm too: an
+/// erased value held in a `Result` (Dart's `Object?`) is tested at its
+/// descriptor before its payload is read, and a declined slot falls through.
+fn maybeText(v: Result<any, string>) = match v {
+    Success { value: s: string } => "text ${s} of ${length(s)}"
+    Success { value: n: int } => "int ${n * 2}"
+    Success { value: 1.5 } => "one and a half"
+    Success { value: _ } => "other value"
+    Error { message } => "none: ${message}"
+}
+
+fn erase(x) -> Result<any, string> = Success { value: x }
+
 fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
     scalarName(0) == "zero",
     scalarName(41) == "int 42",
@@ -58,7 +71,13 @@ fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
     smallOrText(1) == "small",
     smallOrText(9) == "other",
     smallOrText("x" + "y") == "text xy",
-    smallOrText(true) == "other"
+    smallOrText(true) == "other",
+    maybeText(erase("a" + "bc")) == "text abc of 3",
+    maybeText(erase(21)) == "int 42",
+    maybeText(erase(1.5)) == "one and a half",
+    maybeText(erase(2.5)) == "other value",
+    maybeText(erase(Tagged { kind: "box", size: 1 })) == "other value",
+    maybeText(Error { message: "null" }) == "none: null"
 ])
 
 test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))

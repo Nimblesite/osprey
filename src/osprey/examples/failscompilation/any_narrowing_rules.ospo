@@ -81,3 +81,13 @@ print("${viaVariant()} ${viaUnionAnnotation()} ${noCatchAll()} ${shadowed()} ${v
 fn annotatedAlternatives(input: any) = match input {
     item: string | item: int => 1
 }
+
+// [PATTERN-NESTED] A scalar-annotated `Success` payload over an erased value
+// tests the box's descriptor, so it covers only that scalar: a `Result<any, E>`
+// (Dart's `Object?`) matched by `s: string` and `Error` still misses every
+// other payload. This match was accepted as exhaustive while codegen dropped
+// the binder.
+fn onlyText(v: Result<any, string>) = match v {
+    Success { value: s: string } => s
+    Error { message } => message
+}

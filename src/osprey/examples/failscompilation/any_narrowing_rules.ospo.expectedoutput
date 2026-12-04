@@ -12,3 +12,4 @@ a match over `any` is never exhaustive: add a catch-all arm
 74:0: let `viaAnon`: cannot erase an anonymous record into `any`: declare its row as a named type first
 81:3: type mismatch: cannot unify string with int
 a match over `any` is never exhaustive: add a catch-all arm
+non-exhaustive match: no arm matches `Success { value: _ }`
