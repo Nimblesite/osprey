@@ -263,6 +263,17 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     crate::arc::ownership_verdict(&cg, cg.render())
 }
 
+/// Whether the declared return type is one of the function's own declared
+/// type parameters, as in `fn fail<T>(code: int) -> T` ([TYPE-GENERICS-FN]).
+fn returns_type_param(
+    type_params: &[osprey_ast::TypeParam],
+    return_type: Option<&osprey_ast::TypeExpr>,
+) -> bool {
+    return_type.is_some_and(|ret| {
+        ret.generic_params.is_empty() && type_params.iter().any(|param| param.name == ret.name)
+    })
+}
+
 /// Pre-pass: record parameter names so named-argument calls can be ordered,
 /// parse `effect` operation signatures for `handle`/`perform`, and note the
 /// generic bodies that are specialised by inlining rather than emitted.
@@ -271,11 +282,16 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
         match stmt {
             Stmt::Function {
                 name,
+                type_params,
                 parameters,
+                return_type,
                 body,
                 position,
                 ..
             } => {
+                if returns_type_param(type_params, return_type.as_ref()) {
+                    let _ = cg.param_returns.insert(name.clone());
+                }
                 let _ = cg.fn_params.insert(
                     name.clone(),
                     parameters.iter().map(|p| p.name.clone()).collect(),
