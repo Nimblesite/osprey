@@ -1,0 +1,98 @@
+//! [PROOF-COVERAGE-CROSSCHECK] The measure agrees with the proof runs it
+//! claims. After the gates have run, each gate's own translated Lean module
+//! (`<out>/emitted/<Namespace>.lean`) says which functions that run translated
+//! (`/-- `@symbol` -/`) and what it named them (`def «name» : Nat := index`).
+//! The functions the reports count as proved by a gate must be exactly the
+//! functions its run translated and its theorems name: one counted that the
+//! run did not translate is an overcount, one the run proved that is not
+//! counted is an undercount, and either fails.
+
+use crate::gates::{read, Gate};
+use crate::report::Report;
+use std::path::Path;
+
+/// One function a gate's run translated, with every name its module gives it.
+struct Translated {
+    symbol: String,
+    names: Vec<String>,
+}
+
+/// Fails unless every gate's proved functions in `reports` equal what its run
+/// translated and its theorems name.
+///
+/// # Errors
+/// When a gate's run output is missing, or any gate's counts disagree with it.
+pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), String> {
+    let mut disagreements = Vec::new();
+    for gate in gates {
+        let module = read(&repo.join(&gate.emitted))
+            .map_err(|e| format!("{}: run the proof gates first ({e})", gate.name))?;
+        let mut proved: Vec<String> = translated(&module)
+            .into_iter()
+            .filter(|f| gate.names(&f.names))
+            .map(|f| f.symbol)
+            .collect();
+        let mut counted: Vec<String> = reports
+            .iter()
+            .flat_map(|r| &r.functions)
+            .filter(|f| f.proofs.contains(&gate.name))
+            .map(|f| f.name.clone())
+            .collect();
+        proved.sort();
+        proved.dedup();
+        counted.sort();
+        counted.dedup();
+        for symbol in counted.iter().filter(|s| !proved.contains(s)) {
+            disagreements.push(format!(
+                "{}: {symbol} is counted as proved but its run did not prove it",
+                gate.name
+            ));
+        }
+        for symbol in proved.iter().filter(|s| !counted.contains(s)) {
+            disagreements.push(format!(
+                "{}: its run proved {symbol} but the measure does not count it",
+                gate.name
+            ));
+        }
+        if proved.is_empty() {
+            disagreements.push(format!("{}: its run proved no function", gate.name));
+        }
+    }
+    if disagreements.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "proof coverage disagrees with the proof runs:\n{}",
+            disagreements.join("\n")
+        ))
+    }
+}
+
+/// Every function a translated Lean module holds a body for, with its names.
+fn translated(module: &str) -> Vec<Translated> {
+    let lines: Vec<&str> = module.lines().collect();
+    let names: Vec<(String, String)> = lines
+        .iter()
+        .filter_map(|l| {
+            let (name, index) = l.strip_prefix("def «")?.split_once("» : Nat := ")?;
+            Some((index.trim().to_owned(), name.to_owned()))
+        })
+        .collect();
+    lines
+        .windows(2)
+        .filter_map(|pair| {
+            let [doc, def] = pair else { return None };
+            let symbol = doc.strip_prefix("/-- `@")?.strip_suffix("` -/")?;
+            let index = def.strip_prefix("def fn")?.split_whitespace().next()?;
+            let all = names
+                .iter()
+                .filter(|(i, _)| i == index)
+                .map(|(_, n)| n.clone())
+                .collect();
+            Some(Translated {
+                symbol: symbol.to_owned(),
+                names: all,
+            })
+        })
+        .collect()
+}
