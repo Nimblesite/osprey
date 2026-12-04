@@ -212,13 +212,20 @@ class Counter {
 
 class ChangeNotifier {
   const ChangeNotifier();
-  void notifyListeners() {}
+  void notifyListeners() {
+    print('notify');
+  }
 }
 
 class Tally extends ChangeNotifier {
-  final int count;
+  int count;
   final String label;
   Tally({this.count = 2, this.label = 'c'});
+
+  void tick() {
+    count++;
+    notifyListeners();
+  }
 
   int doubled() => count * 2;
 }
@@ -262,14 +269,16 @@ void main() {
 
   final a = Tally();
   final b = Tally(count: 10, label: 'b');
-  print('${a.label} ${a.count} ${b.label} ${b.doubled()}|${Provider(value: const Info(n: 7)).read()} ${Provider().read()}');
+  b.tick();
+  b.notifyListeners();
+  print('${a.label} ${a.count} ${b.label} ${b.count} ${b.doubled()}|${Provider(value: const Info(n: 7)).read()} ${Provider().read()}');
 }
 "#,
     )?;
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
     for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\nc 2 b 20|7 0\n", memory, memory);
+        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n", memory, memory);
     }
     Ok(())
 }
