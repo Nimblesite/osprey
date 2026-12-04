@@ -243,7 +243,7 @@ pub fn has_type_var(ty: &Type) -> bool {
 }
 
 /// Whether `ty` mentions a type variable that `found` accepts.
-pub(crate) fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
+pub fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
     let any = |types: &[Type]| types.iter().any(|ty| any_type_var(ty, found));
     match ty {
         Type::Var(var) => found(*var),

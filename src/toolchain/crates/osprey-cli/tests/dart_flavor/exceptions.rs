@@ -73,7 +73,41 @@ String again(int n) {
   }
 }
 
+String direct(int n) {
+  var trail = 'start';
+  try {
+    if (n > 1) {
+      throw 'direct $n';
+    }
+    trail = 'fine $n';
+  } catch (e) {
+    trail = 'caught $e';
+  }
+  return trail;
+}
+
+int bare(int n) {
+  try {
+    throw 'bare $n';
+  } catch (e) {
+    print('caught $e');
+    return -n;
+  }
+}
+
+void quiet() {
+  try {
+    throw 'quiet';
+  } catch (e) {
+    print('quiet $e');
+  }
+}
+
 void main() {
+  print(bare(4));
+  quiet();
+  print(direct(1));
+  print(direct(2));
   print(safe(1));
   print(safe(5));
   print(tally(6));
@@ -87,6 +121,6 @@ void main() {
         "dart_exceptions",
         "dart",
         source,
-        "finally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
+        "caught bare 4\n-4\nquiet quiet\nfine 1\ncaught direct 2\nfinally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
     );
 }

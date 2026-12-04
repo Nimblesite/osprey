@@ -300,6 +300,8 @@ fn return_slot(
     name: &str,
 ) -> Result<(LType, Option<LType>, Option<String>, osprey_types::Type)> {
     let ty = cg.prog.return_type(name).ok_or_else(|| unresolved(name))?;
+    let unit = osprey_types::Type::unit();
+    let ty = if never_returned(cg, name, ty) { &unit } else { ty };
     if !crate::types::abi_shape_concrete(ty) {
         return Err(unresolved(name));
     }
@@ -309,6 +311,21 @@ fn return_slot(
         return_owner(cg, ty),
         ty.clone(),
     ))
+}
+
+/// Whether `name` returns a bare type variable that none of its parameters
+/// mention, as `fn fail<T>(code: int) -> T` does. No argument can supply a
+/// `T`, so the body only "returns" one by diverging or recursing, and a call
+/// that leaves `T` free never receives a value: the result has no
+/// representation to choose and travels as `Unit` ([TYPE-GENERICS-FN]).
+fn never_returned(cg: &Codegen, name: &str, ty: &osprey_types::Type) -> bool {
+    let osprey_types::Type::Var(var) = ty else {
+        return false;
+    };
+    let params = cg.prog.param_types(name).unwrap_or(&[]);
+    !params
+        .iter()
+        .any(|param| osprey_types::any_type_var(param, &|found| found == *var))
 }
 
 /// Share the closure ABI's Result payload and ordinary return ownership rules.

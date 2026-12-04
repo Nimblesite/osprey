@@ -100,11 +100,35 @@ let stoppedAnswer = exactArithmetic(fn() => {
 
 print("mixed answer: ${stoppedAnswer}")
 
+/// A generic abort whose `T` appears only in its result: no call can bind
+/// `T`, so a call whose value is discarded leaves it free. The function never
+/// returns a value, so a free `T` has no representation to choose and
+/// compiles like any other instantiation ([TYPE-GENERICS-FN]).
+effect Halt {
+    control halt: fn(int) -> Unit
+}
+
+fn fail<T>(code: int) -> T !Halt = {
+    perform Halt.halt(code)
+    fail(code)
+}
+
+fn halting(code: int) -> string = {
+    handle Halt {
+        halt reached => "halted ${reached}"
+    }
+    let _ = fail(code)
+    "unreached"
+}
+
+print("discarded abort: ${halting(7)}")
+
 // Verifies both continuation policies and their exact operation counts.
 
 test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [
     structuralEquals([recovered, counter, counter2], [60, 3, 2]),
     aborted == sentinel,
     recovered != aborted,
-    stoppedAnswer == "stopped"
+    stoppedAnswer == "stopped",
+    halting(7) == "halted 7"
 ])))

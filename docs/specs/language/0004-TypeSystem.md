@@ -213,6 +213,12 @@ its declared type". The same holds for a binder a module signature supplies
 to an unannotated implementation ([MODULES-SIGNATURE]). Annotated type
 variables are skolems (Peyton Jones, Vytiniotis, Weirich and Shields,
 "Practical type inference for arbitrary-rank types", JFP 2007).
+A binder that appears only in the result (`fn fail<T>(code: int) -> T`)
+is fixed by what the caller does with the value; a caller that discards it
+leaves `T` free. No argument can supply a `T`, so such a function only
+"returns" one by diverging or recursing, and the free instantiation compiles
+with a `Unit` result slot. The Default/ML `abort_vs_resume` pair pins a
+discarded generic abort under a handler.
 Variance markers are **not** permitted on function binders (variance is
 declaration-site on types and effects only — [TYPE-VARIANCE-DECL]).
 
