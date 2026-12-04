@@ -167,6 +167,10 @@ impl Lowerer<'_> {
                 pos: osprey_ast::Position { line: 1, column: 1 },
             }),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
+            // Unary minus and `~` keep their numeric operand's type.
+            DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
+                self.expression_type_hint(operand)
+            }
             _ => self.constructor_type(expression),
         }
     }

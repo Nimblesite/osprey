@@ -182,8 +182,10 @@ fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
 #[test]
 fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_dart_compound_assign_{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "osprey_dart_compound_assign_{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&root)?;
     std::fs::write(
         root.join("osprey.toml"),
@@ -247,8 +249,7 @@ void main() {
 /// [FLAVOR-DART-CST]
 #[test]
 fn dart_set_literals_and_scoped_var_blocks_gc_and_arc() -> Result<(), Box<dyn std::error::Error>> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
     std::fs::create_dir_all(&root)?;
     std::fs::write(
         root.join("osprey.toml"),

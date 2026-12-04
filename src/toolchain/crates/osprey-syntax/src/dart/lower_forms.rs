@@ -304,7 +304,7 @@ impl Lowerer<'_> {
         let current = if project.getters.contains(field) {
             Expr::MethodCall {
                 target: Box::new(Expr::Identifier(recv_name.to_owned())),
-                method: field.clone(),
+                method: self.receiver_member(receiver, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             }
@@ -315,7 +315,8 @@ impl Lowerer<'_> {
             }
         };
         let next = apply_compound_op(op, current, self.lower_expr(value), pos);
-        let write = setter_call(Expr::Identifier(recv_name.to_owned()), field, next);
+        let setter = self.receiver_member(receiver, &format!("set_{field}"));
+        let write = setter_call(Expr::Identifier(recv_name.to_owned()), setter, next);
         Some(Expr::Block {
             statements: vec![Stmt::Let {
                 name: recv_name.to_owned(),
@@ -756,9 +757,10 @@ impl Lowerer<'_> {
         {
             return None;
         }
+        let setter = self.receiver_member(receiver, &format!("set_{field}"));
         Some(setter_call(
             self.lower_expr(receiver),
-            field,
+            setter,
             self.lower_expr(value),
         ))
     }
@@ -935,10 +937,10 @@ fn cascade_assignment_diagnostic(
     }
 }
 
-fn setter_call(receiver: Expr, field: &str, value: Expr) -> Expr {
+fn setter_call(receiver: Expr, setter: String, value: Expr) -> Expr {
     Expr::MethodCall {
         target: Box::new(receiver),
-        method: format!("set_{field}"),
+        method: setter,
         arguments: vec![value],
         named_arguments: Vec::new(),
     }
@@ -993,6 +995,8 @@ impl Lowerer<'_> {
                     field: name.to_owned(),
                 }
             }
+        } else if let Some(read) = self.plain_getter_read(name) {
+            read
         } else if let Some(class) = self.class_scope.filter(|class| {
             class
                 .fields

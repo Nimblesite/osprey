@@ -70,6 +70,9 @@ pub(super) struct ProjectIndex {
     pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
     pub(super) static_sigs: BTreeMap<String, StaticCallSig>,
+    /// Class names two libraries each declare: `classes` holds only one of
+    /// them, so neither is resolved through it.
+    pub(super) shared_class_names: BTreeSet<String>,
 }
 
 impl ProjectIndex {
@@ -114,9 +117,12 @@ impl ProjectIndex {
         for (file_idx, (file, _)) in files.iter().enumerate() {
             for decl in &file.decls {
                 if let DartDecl::Class(class) = decl {
-                    let _ = self
+                    let previous = self
                         .classes
                         .insert(class.name.clone(), (file_idx, class.clone()));
+                    if previous.is_some_and(|(earlier, _)| earlier != file_idx) {
+                        let _ = self.shared_class_names.insert(class.name.clone());
+                    }
                 }
             }
         }

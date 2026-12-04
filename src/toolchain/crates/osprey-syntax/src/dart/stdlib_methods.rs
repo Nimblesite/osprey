@@ -61,6 +61,9 @@ impl Lowerer<'_> {
                 _ => None,
             };
         }
+        if field == "hashCode" {
+            return scalar_hash_code(&ty, self.lower_expr(target));
+        }
         None
     }
 
@@ -264,6 +267,34 @@ fn is_list_type(ty: &DartType) -> bool {
         ty,
         DartType::Named { name, .. } if matches!(name.as_str(), "List" | "Iterable" | "Set")
     )
+}
+
+/// Dart's `hashCode` of a scalar: an `int` is its own hash and a `bool` the
+/// Dart VM's `1231` for `true` and `1237` for `false`.
+fn scalar_hash_code(ty: &DartType, value: Expr) -> Option<Expr> {
+    let DartType::Named { name, args, .. } = ty else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    match name.as_str() {
+        "int" => Some(value),
+        "bool" => Some(Expr::Match {
+            value: Box::new(value),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
+                    body: Expr::Integer(1231),
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: Expr::Integer(1237),
+                },
+            ],
+        }),
+        _ => None,
+    }
 }
 
 fn is_string_type(ty: &DartType) -> bool {

@@ -5,6 +5,8 @@
 mod casts;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "common/effect_execution.rs"]
+mod effect_execution;
 #[path = "dart_flavor/equality.rs"]
 mod equality;
 #[path = "dart_flavor/erased_tests.rs"]
@@ -13,8 +15,6 @@ mod erased_tests;
 mod exceptions;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
 #[path = "dart_flavor/mutable_store.rs"]

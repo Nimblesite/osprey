@@ -393,7 +393,13 @@ struct Exits {
 /// Whether `stmts` assign the local `name` anywhere, nested blocks included.
 pub(super) fn assigns(stmts: &[DartStmt], name: &str) -> bool {
     let (mut assigned, mut declared) = (BTreeSet::new(), BTreeSet::new());
-    scan(stmts, &mut assigned, &mut declared, &mut Exits::default(), false);
+    scan(
+        stmts,
+        &mut assigned,
+        &mut declared,
+        &mut Exits::default(),
+        false,
+    );
     assigned.contains(name)
 }
 

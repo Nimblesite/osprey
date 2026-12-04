@@ -20,6 +20,9 @@ pub(super) struct SelfDispatch {
     owner: String,
     /// `(Z, k)` super bodies the lowered copies call.
     needed: BTreeSet<(String, String)>,
+    /// The instance getters of a plain class ([FLAVOR-DART-METHODS]); `None`
+    /// for a vtable subclass's copies.
+    plain_getters: Option<BTreeSet<String>>,
 }
 
 impl SelfDispatch {
@@ -29,7 +32,35 @@ impl SelfDispatch {
             methods: methods.iter().map(|m| m.name.clone()).collect(),
             owner: class.to_owned(),
             needed: BTreeSet::new(),
+            plain_getters: None,
         }
+    }
+
+    /// The members of a plain class, whose own methods are `Class_m`.
+    pub(super) fn plain(class: &str, methods: &[DartFn]) -> Self {
+        let getters = methods
+            .iter()
+            .filter(|m| m.is_getter)
+            .map(|m| m.name.clone())
+            .collect();
+        Self {
+            plain_getters: Some(getters),
+            ..Self::new(class, methods)
+        }
+    }
+
+    pub(super) fn class(&self) -> &str {
+        &self.class
+    }
+
+    pub(super) fn is_plain(&self) -> bool {
+        self.plain_getters.is_some()
+    }
+
+    pub(super) fn has_getter(&self, name: &str) -> bool {
+        self.plain_getters
+            .as_ref()
+            .is_some_and(|getters| getters.contains(name))
     }
 }
 
@@ -52,7 +83,7 @@ impl ProjectIndex {
 
     /// The nearest class in `class`'s chain declaring instance `method`,
     /// abstract or not: its parameter list is the call's signature.
-    fn method_declarer(&self, class: &str, method: &str) -> Option<String> {
+    pub(super) fn member_declarer(&self, class: &str, method: &str) -> Option<String> {
         self.instantiated_ancestors(class)
             .into_iter()
             .rev()
@@ -65,7 +96,7 @@ impl ProjectIndex {
     /// runtime implementation's default, which the call site cannot know.
     fn overridden_defaults_differ(&self, class: &str, method: &str, args: &[DartArg]) -> bool {
         let Some(declared) = self
-            .method_declarer(class, method)
+            .member_declarer(class, method)
             .and_then(|declarer| self.method_in(class, &declarer, method))
         else {
             return false;
@@ -166,7 +197,7 @@ impl Lowerer<'_> {
             _ => None,
         };
         let Some((class, definer)) = declared.and_then(|class| {
-            let definer = self.project?.method_declarer(&class, method)?;
+            let definer = self.project?.member_declarer(&class, method)?;
             Some((class, definer))
         }) else {
             return self.lower_args(args);
@@ -202,12 +233,19 @@ impl Lowerer<'_> {
             if !dispatch.methods.contains(method) {
                 return None;
             }
+            if dispatch.is_plain() {
+                let function = super::plain_methods::member_fn_name(&dispatch.class, method);
+                return Some((function, dispatch.class.clone(), method.clone()));
+            }
             let definer = project.method_definer(&dispatch.class, method)?;
             return Some((
                 format!("{}_{method}", dispatch.class),
                 definer,
                 method.clone(),
             ));
+        }
+        if dispatch.is_plain() {
+            return None;
         }
         let Some(definer) = project.super_definer(&dispatch.class, &dispatch.owner, method) else {
             let _ = self.unlowered("`super` calls to a member no superclass implements", pos);

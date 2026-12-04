@@ -40,7 +40,8 @@ impl Lowerer<'_> {
             let start = out_stmts.len();
             let prev_pending = self.pending_stmts.replace(Vec::new());
             let result = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts);
-            let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+            let pending =
+                std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
             if let Some(mut done) = result {
                 if !pending.is_empty() {
                     if let Expr::Block { statements, .. } = &mut done {
@@ -148,34 +149,7 @@ impl Lowerer<'_> {
                 op,
                 value,
                 pos: apos,
-            } => {
-                if let Some(stmt) = self.lower_state_assign(name, op.as_deref(), value, *apos) {
-                    out_stmts.push(stmt);
-                    return None;
-                }
-                let rhs = self.lower_expr(value);
-                let bound = match op {
-                    Some(bin_op) if bin_op == "??" => {
-                        crate::desugar::result_default(Expr::Identifier(name.clone()), rhs)
-                    }
-                    Some(bin_op) => Expr::Binary {
-                        op: bin_op.clone(),
-                        left: Box::new(Expr::Identifier(name.clone())),
-                        right: Box::new(rhs),
-                        position: Some(*apos),
-                    },
-                    None => rhs,
-                };
-                out_stmts.push(Stmt::Let {
-                    name: name.clone(),
-                    mutable: false,
-                    ty: None,
-                    value: bound,
-                    doc: None,
-                    position: Some(*apos),
-                });
-                None
-            }
+            } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
             DartStmt::Return(expr, rpos) => {
                 let val = expr
                     .as_ref()
@@ -220,9 +194,11 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let rest_is_else = else_branch.is_none() && !is_last && ends_in_return(then_branch);
         let else_stmts = else_branch.unwrap_or(if rest_is_else { rest } else { &[] });
-        if let Some(matched) = self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
-            this.lower_stmts_tail(stmts, ipos)
-        }) {
+        if let Some(matched) =
+            self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
+                this.lower_stmts_tail(stmts, ipos)
+            })
+        {
             if rest_is_else || is_last {
                 return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
             }
@@ -574,6 +550,53 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `name = value` / `name op= value`: a `State` field write, an implicit
+    /// `this.name` write, or a rebinding of the local `name`.
+    fn lower_assign_stmt(
+        &mut self,
+        name: &str,
+        op: Option<&str>,
+        value: &DartExpr,
+        apos: Position,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        if let Some(stmt) = self.lower_state_assign(name, op, value, apos) {
+            out_stmts.push(stmt);
+            return None;
+        }
+        if self.current_fields.contains(name) && !self.bindings.contains_key(name) {
+            // An implicit `this.name = value` writes the field; it never
+            // declares a local that shadows it.
+            let field = DartExpr::Field {
+                target: Box::new(DartExpr::Ident("this".to_owned())),
+                field: name.to_owned(),
+            };
+            return self.lower_member_assign(&field, op, value, apos, out_stmts);
+        }
+        let rhs = self.lower_expr(value);
+        let bound = match op {
+            Some("??") => {
+                crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs)
+            }
+            Some(bin_op) => Expr::Binary {
+                op: bin_op.to_owned(),
+                left: Box::new(Expr::Identifier(name.to_owned())),
+                right: Box::new(rhs),
+                position: Some(apos),
+            },
+            None => rhs,
+        };
+        out_stmts.push(Stmt::Let {
+            name: name.to_owned(),
+            mutable: false,
+            ty: None,
+            value: bound,
+            doc: None,
+            position: Some(apos),
+        });
+        None
+    }
+
     fn lower_list(
         &mut self,
         items: &[DartExpr],
@@ -618,7 +641,7 @@ impl Lowerer<'_> {
         if self.project.is_some_and(|p| p.getters.contains(field)) {
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
-                method: field.to_owned(),
+                method: self.receiver_member(target, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             };
@@ -628,7 +651,7 @@ impl Lowerer<'_> {
         }
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
-            field: field.to_owned(),
+            field: self.receiver_member(target, field),
         }
     }
 
@@ -743,7 +766,7 @@ impl Lowerer<'_> {
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
-                method: field.clone(),
+                method: self.receiver_member(target, field),
                 arguments: pos_args,
                 named_arguments: named_args,
             };

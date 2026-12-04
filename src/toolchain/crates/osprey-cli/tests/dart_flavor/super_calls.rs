@@ -79,16 +79,9 @@ void main() {
 #[test]
 fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey_dart_super_{}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib"))?;
-    for (path, source) in FILES {
-        std::fs::write(root.join(path), source)?;
-    }
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
+    for (memory, run) in run_project("osprey_dart_super", FILES)? {
         assert_run(
-            &run?,
+            &run,
             "11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\n",
             memory,
             memory,
@@ -175,17 +168,121 @@ void main() {
 /// S, M1, M2, C, so `super` in each body reaches the entry before it.
 #[test]
 fn dart_mixins_linearize_into_the_superclass_chain() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey_dart_mixin_{}", std::process::id()));
+    let runs = run_project("osprey_dart_mixin", MIXIN_FILES)?;
+    let disposed = "controller>local>eager>animation";
+    let expected = format!("{disposed} eager eager:{disposed} local listeners eager\n");
+    for (memory, run) in runs {
+        assert_run(&run, &expected, memory, memory);
+    }
+    Ok(())
+}
+
+/// Write `files` into a fresh project directory and run it under GC and ARC.
+fn run_project(
+    name: &str,
+    files: &[(&str, &str)],
+) -> Result<Vec<(&'static str, std::process::Output)>, Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("{name}_{}", std::process::id()));
     std::fs::create_dir_all(root.join("lib"))?;
-    for (path, source) in MIXIN_FILES {
+    for (path, source) in files {
         std::fs::write(root.join(path), source)?;
     }
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
-    let disposed = "controller>local>eager>animation";
-    let expected = format!("{disposed} eager eager:{disposed} local listeners eager\n");
-    for (memory, run) in runs {
-        assert_run(&run?, &expected, memory, memory);
+    runs.into_iter()
+        .map(|(memory, run)| Ok((memory, run?)))
+        .collect()
+}
+
+const PLAIN_FILES: &[(&str, &str)] = &[
+    (
+        "osprey.toml",
+        r#"[project]
+name = "dart_plain_methods"
+entry = "lib/main.dart"
+source_roots = ["lib"]
+dart_sources = ["lib/shapes.dart", "lib/labels.dart", "lib/main.dart"]
+[modules]
+allow_wildcard_imports = true
+"#,
+    ),
+    (
+        "lib/shapes.dart",
+        r"
+class Square {
+  final int side;
+  Square(this.side);
+  int area() => side * side;
+  int get perimeter => side * 4;
+  String describe() => 'square ${area()} ${this.area()} $perimeter';
+  @override
+  bool operator ==(Object other) => other is Square && other.side == side;
+  @override
+  int get hashCode => side;
+}
+class Rect {
+  final int w;
+  final int h;
+  Rect(this.w, this.h);
+  int area() => w * h;
+  int get perimeter => 2 * (w + h);
+  String describe() => 'rect ${area()} ${this.perimeter}';
+  @override
+  bool operator ==(Object other) {
+    if (other is! Rect) {
+      return false;
+    }
+    return other.w == w && other.h == h;
+  }
+  @override
+  int get hashCode => w * 31 + h;
+}
+",
+    ),
+    (
+        "lib/labels.dart",
+        r"
+class Label {
+  final String text;
+  Label(this.text);
+  String describe() => 'label $text ${size()}';
+  int size() => text.length;
+  int area() => size() * 2;
+}
+",
+    ),
+    (
+        "lib/main.dart",
+        r"
+import 'shapes.dart';
+import 'labels.dart';
+
+void main() {
+  final s = Square(3);
+  final r = Rect(2, 5);
+  final l = Label('hey');
+  print('${s.area()} ${r.area()} ${l.area()} ${s.perimeter} ${r.perimeter}');
+  print(s.describe());
+  print(r.describe());
+  print(l.describe());
+  print('${s == Square(3)} ${s == Square(4)} ${r == Rect(2, 5)} ${r != Rect(5, 2)}');
+  print('${s.hashCode} ${r.hashCode}');
+}
+",
+    ),
+];
+
+/// [FLAVOR-DART-METHODS] Instance methods of plain classes belong to their
+/// class: two classes in one library, and a third in another, each declare
+/// `area`, `describe`, `operator ==` and `hashCode`, and every call reaches
+/// its receiver's own method, from outside and from inside the class.
+#[test]
+fn dart_same_named_methods_of_plain_classes_dispatch_by_receiver(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let expected =
+        "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n";
+    for (memory, run) in run_project("osprey_dart_plain", PLAIN_FILES)? {
+        assert_run(&run, expected, memory, memory);
     }
     Ok(())
 }

@@ -78,7 +78,6 @@ void main() {
     );
 }
 
-
 /// [FLAVOR-DART-IMPERATIVE]: `for`-`in` walks its list through the same
 /// hoisted loop as C-style `for`, so bodies that assign outer locals, nest
 /// loops, `switch`, `try`, `break`, `continue` and `return` behave as in
@@ -182,5 +181,10 @@ void main() {
   print(shadow());
 }
 ";
-    assert_flavored_output("dart_for_each", "dart", source, "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n");
+    assert_flavored_output(
+        "dart_for_each",
+        "dart",
+        source,
+        "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n",
+    );
 }
