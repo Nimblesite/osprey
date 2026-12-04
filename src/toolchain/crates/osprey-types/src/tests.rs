@@ -283,7 +283,7 @@ fn mutable_assignment_requires_an_effect_handler_arm() {
     let errs = bad("fn main() -> Unit = {\n  mut cell = 0\n  cell = 1\n}\n");
     assert!(errs.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 
     ok("effect State { set: fn(int) -> Unit }\n\
@@ -308,7 +308,7 @@ fn handled_client_body_does_not_gain_mutation_authority() {
         }\n");
     assert!(errs.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 }
 
@@ -323,7 +323,7 @@ fn ml_mutable_assignment_requires_an_effect_handler_arm() {
     let errors = check_program(&parsed.program);
     assert!(errors.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 }
 

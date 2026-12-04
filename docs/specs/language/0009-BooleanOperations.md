@@ -67,7 +67,7 @@ so it is defined even when other variants of the union carry payloads.
 Other operands are compile errors: records, tuples, lists, maps, union values that may carry a payload (`Circle { r: 2 } == Circle { r: 2 }`), functions, runtime handles such as fibers and channels, and `Unit`. The error names the operand type and suggests alternatives:
 
 ```
-cannot compare `Route` with `==`: equality is decided only for int, float, string, bool and payload-free union variants; compare a key, id or revision field, or call `structuralEquals(a, b)` for a deliberate deep comparison
+`Route` values cannot be compared with `==`, because equality works only on `int`, `float`, `string`, `bool` and union variants without payloads. Compare a key, id or revision field, or call `structuralEquals(a, b)` for a deep comparison.
 ```
 
 Use [`structuralEquals`](../runtime/0012-Built-InFunctions.md#structural-comparison--builtin-structural-equals) for a supported deep content comparison. It traverses the values being compared. Comparing an integer ID or revision field is a constant-time alternative when that field defines the identity you need.

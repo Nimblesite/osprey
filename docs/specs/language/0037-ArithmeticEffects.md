@@ -99,7 +99,7 @@ A total site's type is `int` or `float`, so `?:` on it is rejected: `` `?:` need
 An integer arithmetic expression whose operands are compile-time constants (literals, or folded constants) is evaluated at compile time. A fold that overflows is a compile error naming the expression, matching what C, Rust, and Zig do for constant expressions:
 
 ```text
-constant arithmetic overflows: 9223372036854775807 + 1
+The constant arithmetic `9223372036854775807 + 1` overflows `int`. Use smaller values or a wider type.
 ```
 
 Folding is what keeps file-scope bindings coherent: a file-scope initializer runs before program entry ([MODULES-FILE-SCOPE-BINDING](0025-ModulesAndNamespaces.md#file-scope-bindings-modules-file-scope-binding)), before any handler can be installed, so a file-scope initializer MUST NOT seed an `Arith` requirement. Constant initializers fold; a file-scope initializer with a non-constant fallible operation is rejected with an error directing it into a handled region.

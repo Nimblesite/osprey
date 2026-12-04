@@ -176,7 +176,7 @@ field is a type error.
 `[GENERICS-CTOR-ARITY]` **Explicit constructor type arguments must match the
 declaration's arity.** `Box<int> { v: 1 }` against `type Box<T>` is well-formed;
 `Box<int, string> { v: 1 }` is rejected with
-`takes 1 type argument(s), got 2`. Writing the arguments out is a contract with
+``takes 1 type argument, but 2 were given``. Writing the arguments out is a contract with
 the declaration, so a count mismatch is an error rather than a silently ignored
 annotation.
 
@@ -277,7 +277,7 @@ Applying type arguments is a contract with the declaration, checked the same way
 
 - The count must equal the callee's declared binder count. `identity<int, string>(5)`
   against `fn identity<T>` is rejected with
-  `function \`identity\` takes 1 type argument(s), got 2`.
+  ``The function `identity` takes 1 type argument, but 2 were given. Pass exactly 1.``.
 - A callee that declares no binders — an unannotated function, a lambda, a
   parameter holding a function value — takes no type arguments, and is rejected
   with the same diagnostic at count 0.
@@ -370,7 +370,7 @@ print(show(Overflow { by: 3 }))     // <Overflow { by: 3 }>
 print(show(|n| => n + 1))           // rejected here: a function is not printable
 ```
 
-The rejection names the value, the function the obligation came through and the constraint: `cannot convert value to string: (int) -> int; `show` needs a printable argument`, at the line of the call, however many generic functions lie between that call and the built-in.
+The rejection names the value, the function the obligation came through and the constraint: ```` `(int) -> int` values cannot be converted to a string. … (`show` needs a printable argument.) ````, at the line of the call, however many generic functions lie between that call and the built-in.
 
 ```osprey-ml
 show x = "<${toString x}>"          // show : printable -> string
@@ -435,7 +435,7 @@ A binary arithmetic or comparison operator takes both operands at one numeric ty
 
 An integer literal has the integer type its context requires and `int` when nothing requires one; a float literal likewise ranges over the float types and defaults to `float`. An operator between two float literals, or a float literal and an operand of no decided sized type, is at `float`. The requirement flows from annotations, parameter slots, operator siblings, record fields and match scrutinees in the same way an open arithmetic overload resolves ([GPU-KERNEL-ELEM-TYPING](../runtime/0034-GPUComputation.md#kernel-element-typing--gpu-kernel-elem-typing)), so `let x: uint8 = 200` and `fn bump(n: int16) = n + 1` need no suffix and no conversion.
 
-A The literal `that` does not fit in `the`. Use a value in its range or a wider type. type it resolves to is a compile error at the literal: `The literal `300` does not fit in `uint8`. Use a value in its range or a wider type.`, `The literal `-1` does not fit in `uint32`. Use a value in its range or a wider type.`, and `The literal `1e40` does not fit in `float32`. Use a value in its range or a wider type.` for a float literal whose rounded value is infinite. A float literal that fits rounds to nearest, ties to even, exactly as source text rounds to `float` today. Pattern literals take the scrutinee's type under the same rule. [ARITH-EFFECT-CONST] folds constant expressions at the resolved width, so `uint8` `200 + 100` is `constant arithmetic overflows`.
+A literal outside the range of the type it resolves to is a compile error at the literal: ``The literal `300` does not fit in `uint8`. Use a value in its range or a wider type.``, ``The literal `-1` does not fit in `uint32`. …`` and ``The literal `1e40` does not fit in `float32`. …`` for a float literal whose rounded value is infinite. A float literal that fits rounds to nearest, ties to even, exactly as source text rounds to `float` today. Pattern literals take the scrutinee's type under the same rule. [ARITH-EFFECT-CONST] folds constant expressions at the resolved width, so `uint8` `200 + 100` is ``The constant arithmetic `200 + 100` overflows `uint8`. Use smaller values or a wider type.``
 
 ### Arithmetic at width — [TYPE-NUMERIC-ARITH-WIDTH]
 

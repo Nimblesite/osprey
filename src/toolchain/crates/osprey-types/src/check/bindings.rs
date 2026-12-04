@@ -157,9 +157,9 @@ impl Checker {
                     // boundaries, matching where handler-owned state may be
                     // changed at runtime.
                     self.record_err(
-                        TypeError::new(
-                            "state mutation is only allowed inside an effect handler arm",
-                        ),
+                        TypeError::new(format!(
+                            "`{name}` can change only inside an effect handler arm. Bind a new name instead, or move the change into a handler arm."
+                        )),
                         pos,
                     );
                 }

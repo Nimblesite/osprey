@@ -292,7 +292,7 @@ asked: 42
 
 - `@control` above an operation makes it a control operation.
 - `resume(value)` continues the computation that performed the operation, with `value` as the operation's result. It is allowed only inside a control arm. Resumption is single-shot: call `resume` at most once per arm invocation.
-- An arm parameter you do not use must start with `_` (`_prompt`); otherwise the compiler warns `unused handler parameter`.
+- Remove an arm parameter you do not use; only if the operation's signature requires it, name it with a leading `_` (`_prompt`). Otherwise the compiler warns ``The parameter `prompt` of handler `E.op` is never used.``
 - A control arm that returns without calling `resume` ends the whole handled block; its return value becomes the block's result. This is how to exit early with an error:
 
 ```python
@@ -459,17 +459,17 @@ Supported `for` loops, comprehensions, unions and renamed pattern bindings are d
 | Diagnostic fragment | Cause | Fix |
 | --- | --- | --- |
 | `redundant type annotation on ...` | an annotation inference already derives | delete the annotation |
-| `unhandled effect operations at program entry: Arith.overflow` | integer arithmetic with no `Arith` handler | wrap the work in `with wrapping:` or another policy |
+| ``Nothing handles `Arith.overflow` at program entry. …`` | integer arithmetic with no `Arith` handler | wrap the work in `with wrapping:` or another policy |
 | ``Nothing handles `E.op` at program entry. Put the code that performs it inside a handler for `E` with an arm for `op`. `` | an operation performed with no handler installed | install a handler for `E` around the call |
-| `unhandled effect operations at program entry: Arith.divideByZero` or `Arith.remainderByZero` | `/`, `//` or `%` with a run-time divisor and no matching arm | add the named arm (see the `total` policy) |
-| ``Python `…` has no supported Osprey lowering`` | a Python construct outside the supported surface | use the replacement in the table above |
-| `state mutation is only allowed inside an effect handler arm` | assignment outside a permitted handler arm | bind a new name or use a fold |
-| `This call passes 1 argument(s), but the function takes 2. Pass exactly 2.` | positional and keyword arguments mixed in one call | pass all positionally or all by keyword |
+| ``Nothing handles `Arith.divideByZero` at program entry. …`` or `Arith.remainderByZero` | `/`, `//` or `%` with a run-time divisor and no matching arm | add the named arm (see the `total` policy) |
+| ``Osprey's Python flavor does not support `…`. Rewrite this code without it.`` | a Python construct outside the supported surface | use the replacement in the table above |
+| ``` `x` can change only inside an effect handler arm. … ``` | assignment outside a permitted handler arm | bind a new name or use a fold |
+| `This call passes 1 argument, but the function takes 2. Pass exactly 2.` | positional and keyword arguments mixed in one call | pass all positionally or all by keyword |
 | `The types `Iterator<…>` and `List<…>` do not match. Change one side so both have the same type.` | a list passed to `map`, `filter`, `fold` or `forEach` | iterate `range(len(xs))` or use `forEachList` |
 | `The types `List<int>` and `bool` do not match. Change one side so both have the same type.` | truthiness test on a list | `not isEmpty(xs)` |
-| `cannot convert value for interpolation: List<…>` | a list inside an f-string | `join` the `toString` of each element |
-| `unused handler parameter` | an arm parameter that is never read | prefix it with `_` |
-| `a declaration signature must have exactly an ... body` | a method body in a plain `class` | move the logic into a free function |
+| ``` `List<…>` values cannot be put inside a string. … ``` | a list inside an f-string | `join` the `toString` of each element |
+| ``The parameter `x` of handler `E.op` is never used. …`` | an arm parameter that is never read | remove it; only if the signature requires it, rename it `_x` |
+| `A declaration signature must have ... as its whole body. Replace the body with ....` | a method body in a plain `class` | move the logic into a free function |
 | `error: could not invoke clang: No such file or directory` | no LLVM toolchain on `PATH`, or a wrong `OSPREY_CC` | install `clang` or set `OSPREY_CC` |
 
 Anything else that blocks a program this page says is valid: [file a Bug](#report-every-failure-as-a-bug).

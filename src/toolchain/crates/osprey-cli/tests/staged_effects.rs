@@ -460,7 +460,7 @@ fn a_static_region_is_rejected_with_a_diagnostic_naming_its_cause() {
     for (source, expected) in [
         (
             "static effect Read { value: fn() -> int }\nfn main() = {\nmut count = 0\ncount = 1\nlet answer = {\n    handle static Read {\n        value => count\n    }\n    perform Read.value()\n}\nprint(answer)\n}",
-            "state mutation is only allowed inside an effect handler arm",
+            "can change only inside an effect handler arm. Bind a new name instead",
         ),
         (
             "\nstatic effect Tensor {\n    stride: fn() -> int\n    rank: fn() -> int\n}\nfn main() = {\n    handle static Tensor {\n        stride => 3\n    }\n    print(\"${perform Tensor.stride()}\")\n}\n",
