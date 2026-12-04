@@ -968,7 +968,7 @@ impl Lowerer<'_> {
             .iter()
             .map(|part| match part {
                 DartInterpPart::Text(text) => InterpolatedPart::Text(text.clone()),
-                DartInterpPart::Expr(expr) => InterpolatedPart::Expr(self.lower_expr(expr)),
+                DartInterpPart::Expr(expr) => InterpolatedPart::Expr(self.lower_shown(expr)),
             })
             .collect();
         Expr::InterpolatedStr(lowered)

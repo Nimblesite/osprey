@@ -314,9 +314,19 @@ fn scan_expr(
                 assign_fields,
             );
         }
-        DartExpr::List(items, _, _) | DartExpr::Record(items) => {
+        DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
             for item in items {
                 scan_expr(item, owner, mutable_classes, list_fields, assign_fields);
+            }
+        }
+        DartExpr::MapEntry { key, value } => {
+            scan_expr(key, owner, mutable_classes, list_fields, assign_fields);
+            scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
+        }
+        DartExpr::Map(entries) => {
+            for (key, value) in entries {
+                scan_expr(key, owner, mutable_classes, list_fields, assign_fields);
+                scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
             }
         }
         _ => {}

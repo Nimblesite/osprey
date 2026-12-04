@@ -5,6 +5,7 @@ use osprey_ast::Program;
 mod ast;
 mod barrels;
 mod collection_lists;
+mod collection_maps;
 mod dart_arith;
 mod fresh_cascade;
 mod generic_hierarchy;

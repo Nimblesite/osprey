@@ -27,6 +27,8 @@ pub(super) struct Parser {
     pub(super) depth: usize,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) receiver_tests: Option<Vec<DartType>>,
+    /// Inside a map literal: an element's leaf is a `key: value` entry.
+    pub(super) map_elements: bool,
 }
 
 impl Parser {
@@ -37,6 +39,7 @@ impl Parser {
             depth: 0,
             errors: Vec::new(),
             receiver_tests: None,
+            map_elements: false,
         }
     }
 

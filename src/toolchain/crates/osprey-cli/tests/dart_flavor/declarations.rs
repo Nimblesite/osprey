@@ -287,11 +287,28 @@ List<String> options(bool multi) {
     label(value),
   ];
 }
+Map<String, String> table(bool multi, Map<String, String> extra, Map<String, String>? maybe) {
+  return <String, String>{
+    'base': 'zero',
+    for (final String value in seen('map source', <String>['one', 'two'])) value: label(value),
+    if (multi) 'multi': 'yes' else 'multi': 'no',
+    ...extra,
+    ...?maybe,
+    for (int i = 0; i < 2; i++) 'i$i': '$i',
+  };
+}
+Map<String, int> lengths(List<String> words) => {for (var word in words) word: word.length};
 void main() {
   for (final String value in options(true)) print('out $value');
   for (final String value in options(false)) print('out $value');
+  final t = table(true, <String, String>{'base': 'extra', 'x': 'y'}, null);
+  print('${t.length} ${t['base']} ${t['one']} ${t['two']} ${t['multi']} ${t['x']} ${t['i0']} ${t['i1']}');
+  final u = table(false, <String, String>{}, <String, String>{'m': 'maybe'});
+  print('${u.length} ${u['base']} ${u['multi']} ${u['m']} ${u['one']} ${u['x']}');
+  final w = lengths(<String>['ab', 'abc', 'ab']);
+  print('${w.length} ${w['ab']} ${w['abc']}');
 }",
-        "plain source\nlabel one\nlabel two\nouter source\nnested three\nlabel threea\nlabel threeb\nnested four\nlabel foura\nlabel fourb\nempty source\nlabel outside\nout one\nout two\nout threea\nout threea end\nout threeb\nout threeb end\nout foura\nout foura end\nout fourb\nout fourb end\nout outside\nplain source\nlabel one\nlabel two\nempty source\nlabel outside\nout one\nout two\nout outside\n",
+        "plain source\nlabel one\nlabel two\nouter source\nnested three\nlabel threea\nlabel threeb\nnested four\nlabel foura\nlabel fourb\nempty source\nlabel outside\nout one\nout two\nout threea\nout threea end\nout threeb\nout threeb end\nout foura\nout foura end\nout fourb\nout fourb end\nout outside\nplain source\nlabel one\nlabel two\nempty source\nlabel outside\nout one\nout two\nout outside\nmap source\nlabel one\nlabel two\n7 extra one two yes y 0 1\nmap source\nlabel one\nlabel two\n7 zero no maybe one null\n2 2 3\n",
     );
 }
 

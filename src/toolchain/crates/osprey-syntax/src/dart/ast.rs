@@ -384,6 +384,13 @@ pub(super) enum DartExpr {
         pos: Position,
     },
     Map(Vec<(DartExpr, DartExpr)>),
+    /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
+    MapElements(Vec<DartExpr>, Position),
+    /// One `key: value` element of a map literal.
+    MapEntry {
+        key: Box<DartExpr>,
+        value: Box<DartExpr>,
+    },
     Unary {
         op: String,
         operand: Box<DartExpr>,

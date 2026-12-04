@@ -56,11 +56,15 @@ List literals may mix ordinary elements and `...values` spreads of a `List<T>`. 
 
 ### Conditional list elements — [FLAVOR-DART-LIST-CONDITIONALS]
 
-A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, an iteration or another conditional element. Pattern conditions and conditional map and set elements remain open.
+A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, an iteration or another conditional element. Pattern conditions and conditional set elements remain open; map literals take the same elements ([FLAVOR-DART-MAP-ELEMENTS]).
 
 ### List iteration elements — [FLAVOR-DART-LIST-FOR-IN]
 
-A list literal may include `for (final value in values) element`, or use a typed declaration or `var` for the loop variable. The list-backed iterable evaluates once before the binding enters scope. Each item contributes its element in iteration order. A conditional body can omit items, a spread can contribute several, and iteration elements can nest. C-style headers, assignment into existing variables, general Dart `Iterable` values, and map and set iteration elements remain open.
+A list literal may include `for (final value in values) element`, or use a typed declaration or `var` for the loop variable. The list-backed iterable evaluates once before the binding enters scope. Each item contributes its element in iteration order. A conditional body can omit items, a spread can contribute several, and iteration elements can nest. C-style headers, assignment into existing variables, general Dart `Iterable` values, and set iteration elements remain open.
+
+### Map literal elements — [FLAVOR-DART-MAP-ELEMENTS]
+
+A map literal may mix `key: value` entries with `...map` and `...?map` spreads, `if`/`else` elements and both forms of iteration element, nested as in a list. Each entry contributes a one-entry map and each spread its map, collected in source order through the list forms above, then merged left to right, so a later entry for a key replaces an earlier one. A `...?map` of a `null` map contributes nothing. `length`, `isEmpty` and `isNotEmpty` of a `Map` read its size. Null-aware entries (`?key: value`) remain open. Tested under GC and ARC by `dart_list_iteration_preserves_order_and_lexical_scope`.
 
 ### List iteration — [FLAVOR-DART-FOR-IN]
 
@@ -214,6 +218,7 @@ Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey
 - `e?.m…` evaluates the whole selector chain after `?.` on the present value and is `null` otherwise; a chain that is already `T?` (`a?.b?.c`, a nullable field) stays `T?`, never `T??`.
 - `c ? x : null` (and `c ? null : x`) is `T?`: the non-`null` branch is lifted.
 - `e!` ([FLAVOR-DART-NULL-CHECK]) is `e`'s value; on `null` it performs the `control` operation `DartError.raise` that no handler resumes, so nothing after it runs. The generated `main` handles it by printing Dart's `Unhandled exception:` report and ending the program. This is a desugaring in the Dart frontend only.
+- An interpolated `T?` whose type the frontend knows (a declared `T?`, a function returning one, a `Map` index read) shows its value, or `null`, as Dart's `toString` does.
 - A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
 
 Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.

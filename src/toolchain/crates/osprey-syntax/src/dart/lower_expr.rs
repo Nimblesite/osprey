@@ -358,6 +358,8 @@ impl Lowerer<'_> {
             | DartExpr::CollectionForLoop { pos, .. } => {
                 self.unlowered("control-flow element outside a list", *pos)
             }
+            DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
+            DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
             DartExpr::Map(entries) => {
                 let lowered = entries
                     .iter()

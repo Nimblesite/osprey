@@ -94,7 +94,13 @@ fn expr_uses_this(expr: &DartExpr) -> bool {
             then_expr,
             else_expr,
         } => expr_uses_this(cond) || expr_uses_this(then_expr) || expr_uses_this(else_expr),
-        DartExpr::List(items, _, _) | DartExpr::Record(items) => items.iter().any(expr_uses_this),
+        DartExpr::List(items, _, _) | DartExpr::Record(items) | DartExpr::MapElements(items, _) => {
+            items.iter().any(expr_uses_this)
+        }
+        DartExpr::MapEntry { key, value } => expr_uses_this(key) || expr_uses_this(value),
+        DartExpr::Map(entries) => entries
+            .iter()
+            .any(|(key, value)| expr_uses_this(key) || expr_uses_this(value)),
         DartExpr::Cascade {
             target, section, ..
         } => expr_uses_this(target) || expr_uses_this(section),
