@@ -12,12 +12,20 @@ use osprey_ast::Pattern;
 use std::collections::BTreeSet;
 use std::collections::HashSet;
 
+/// An armless `match` leaves every value without an arm ([TYPE-MATCH-EXHAUSTIVE]).
+const ARMLESS_MATCH: &str =
+    "This match has no arms, so no value can reach one. Add its arms, or a `_` arm.";
+
+/// Literal arms never cover a number or `string` ([TYPE-MATCH-EXHAUSTIVE]).
+const OPEN_SCALAR: &str = "does not cover every value. Add a `_` arm for the rest.";
+
 impl Checker {
     /// Enforce exhaustiveness where it is unambiguous: `bool` needs both
-    /// constructors; a known union/`Result` needs every variant — unless a
-    /// catch-all arm is present.
+    /// constructors; a known union/`Result` needs every variant; a number or
+    /// `string` needs a catch-all; and an armless match covers nothing —
+    /// unless a catch-all arm is present ([TYPE-MATCH-EXHAUSTIVE]).
     pub(super) fn check_exhaustive(&mut self, disc: &Type, arms: &[MatchArm]) {
-        let dp = self.ctx.apply(disc);
+        let dp = self.scrutinee(disc, arms);
         if arms
             .iter()
             .any(|a| self.is_catch_all(&a.pattern, dp.is_named(names::ANY)))
@@ -32,24 +40,42 @@ impl Checker {
                 self.errors.push(TypeError::new(super::ERASED_CATCH_ALL));
             }
             Type::Con { name, .. } if self.union_variants.contains_key(name) => {
-                let all = self.union_variants.get(name).cloned().unwrap_or_default();
-                let covered: HashSet<String> = arms
+                self.check_union_exhaustive(name, arms);
+            }
+            _ if arms.is_empty() => self.errors.push(TypeError::new(ARMLESS_MATCH)),
+            t if open_scalar(t)
+                && arms
                     .iter()
-                    .filter_map(|a| self.pattern_ctor_name(&a.pattern))
-                    .collect();
-                let missing: Vec<String> = all
-                    .iter()
-                    .filter(|v| !covered.contains(*v))
-                    .cloned()
-                    .collect();
-                if !missing.is_empty() {
-                    self.errors.push(TypeError::new(format!(
-                        "This match on `{name}` has no arm for {}. Add the missing arms, or a `_` arm.",
-                        missing.join(", ")
-                    )));
-                }
+                    .all(|a| matches!(a.pattern, Pattern::Literal(_))) =>
+            {
+                self.errors
+                    .push(TypeError::new(format!("This match on `{t}` {OPEN_SCALAR}")));
             }
             _ => {}
+        }
+    }
+
+    /// The scrutinee's type, or the one its literal arms fix while inference
+    /// has not resolved it yet.
+    fn scrutinee(&mut self, disc: &Type, arms: &[MatchArm]) -> Type {
+        match self.ctx.apply(disc) {
+            Type::Var(_) => literal_subject(arms).unwrap_or_else(|| self.ctx.apply(disc)),
+            known => known,
+        }
+    }
+
+    fn check_union_exhaustive(&mut self, name: &str, arms: &[MatchArm]) {
+        let all = self.union_variants.get(name).cloned().unwrap_or_default();
+        let covered: HashSet<String> = arms
+            .iter()
+            .filter_map(|a| self.pattern_ctor_name(&a.pattern))
+            .collect();
+        let missing: Vec<String> = all.into_iter().filter(|v| !covered.contains(v)).collect();
+        if !missing.is_empty() {
+            self.errors.push(TypeError::new(format!(
+                "This match on `{name}` has no arm for {}. Add the missing arms, or a `_` arm.",
+                missing.join(", ")
+            )));
         }
     }
 
@@ -199,4 +225,26 @@ fn shadowing_row(seen: &[(BTreeSet<&str>, bool)], names: &BTreeSet<&str>) -> Opt
             None
         }
     })
+}
+
+/// A number or `string`: no finite set of literal arms covers it.
+fn open_scalar(ty: &Type) -> bool {
+    crate::numeric::Numeric::of_type(ty).is_some() || ty.is_named(names::STRING)
+}
+
+/// The type a literal arm fixes for a scrutinee inference has not resolved yet
+/// (`f x = match x` with `1 => …`): its arms' literals are unified only later.
+fn literal_subject(arms: &[MatchArm]) -> Option<Type> {
+    arms.iter()
+        .find_map(|arm| match &arm.pattern {
+            Pattern::Literal(literal) => match literal.as_ref() {
+                Expr::Integer(_) => Some(names::INT),
+                Expr::Float(_) => Some(names::FLOAT),
+                Expr::Str(_) => Some(names::STRING),
+                Expr::Bool(_) => Some(names::BOOL),
+                _ => None,
+            },
+            _ => None,
+        })
+        .map(|name| Type::con(name, Vec::new()))
 }
