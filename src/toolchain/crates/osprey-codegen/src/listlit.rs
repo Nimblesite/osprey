@@ -116,9 +116,7 @@ fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
         "i8*, i64, i32",
         &["null", &word.operand, "0"],
     );
-    let v = Value::handle(obj, crate::collections::list_owner(elem.as_deref()));
-    crate::arc::own(cg, &v);
-    v
+    crate::collections::derived_list(cg, obj, elem.as_deref())
 }
 
 /// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
@@ -136,9 +134,7 @@ pub(crate) fn gen_list(
         if !cg.ownership.on {
             let elem = inferred_elem(cg, position);
             let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
-            let v = Value::handle(obj, crate::collections::list_owner(elem.as_deref()));
-            crate::arc::own(cg, &v);
-            return Ok(v);
+            return Ok(crate::collections::derived_list(cg, obj, elem.as_deref()));
         }
         // No data block, no elements: nothing for the drop walk to release.
         let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
