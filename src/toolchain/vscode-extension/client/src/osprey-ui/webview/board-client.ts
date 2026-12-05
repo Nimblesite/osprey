@@ -101,6 +101,13 @@ function frameOf(canvas: HTMLCanvasElement, state: BoardState): { scale: number;
     y: (canvas.clientHeight - state.size.height * scale) / 2 + state.view.y * scale };
 }
 
+function clearCanvas(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const context = contextOf(canvas);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  return context;
+}
+
 /** Redraw the retained strokes onto the board's offscreen base at its current view. */
 function resizeBoard(scene: BoardScene): void {
   scene.ratio = window.devicePixelRatio || 1;
@@ -113,18 +120,13 @@ function resizeBoard(scene: BoardScene): void {
       height: `${scene.state.size.height * scene.frame.scale}px`, left: `${scene.frame.x}px`,
       top: `${scene.frame.y}px`, objectFit: "fill" });
   }
-  const context = contextOf(scene.base);
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, scene.base.width, scene.base.height);
+  const context = clearCanvas(scene.base);
   transform(context, scene);
   for (const stroke of scene.state.strokes) chalkStroke(context, stroke, scene);
 }
 
 function blit(scene: BoardScene): void {
-  const context = contextOf(scene.canvas);
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, scene.canvas.width, scene.canvas.height);
-  context.drawImage(scene.base, 0, 0);
+  clearCanvas(scene.canvas).drawImage(scene.base, 0, 0);
 }
 
 function paintLasso(context: CanvasRenderingContext2D, points: readonly [number, number][], scene: BoardScene): void {
@@ -149,11 +151,16 @@ function paintPending(held: Drawing | null): void {
   else chalkStroke(context, { points: held.points, width: 3 }, scene);
 }
 
+function clampAxis(pos: number, origin: number, offset: number, scale: number, limit: number): number {
+  return Math.round(Math.max(0, Math.min(limit, (pos - origin - offset) / scale)));
+}
+
 function boardPoint(event: PointerEvent, scene: BoardScene): [number, number] {
   const box = scene.canvas.getBoundingClientRect();
+  const { frame, state: { size } } = scene;
   return [
-    Math.round(Math.max(0, Math.min(scene.state.size.width, (event.clientX - box.left - scene.frame.x) / scene.frame.scale))),
-    Math.round(Math.max(0, Math.min(scene.state.size.height, (event.clientY - box.top - scene.frame.y) / scene.frame.scale))),
+    clampAxis(event.clientX, box.left, frame.x, frame.scale, size.width),
+    clampAxis(event.clientY, box.top, frame.y, frame.scale, size.height),
   ];
 }
 
@@ -201,9 +208,13 @@ function moveCamera(event: PointerEvent, held: Drawing): void {
   paintPending(held);
 }
 
+function activeDrawing(event: PointerEvent, scene: BoardScene): Drawing | null {
+  return drawing !== null && drawing.scene === scene && drawing.pointer === event.pointerId ? drawing : null;
+}
+
 function moveBoard(client: Client, event: PointerEvent, scene: BoardScene): void {
-  const held = drawing;
-  if (held === null || held.scene !== scene || held.pointer !== event.pointerId) return;
+  const held = activeDrawing(event, scene);
+  if (held === null) return;
   if (held.pan) {
     moveCamera(event, held);
     return;
@@ -218,8 +229,8 @@ function moveBoard(client: Client, event: PointerEvent, scene: BoardScene): void
 }
 
 function finishBoard(client: Client, event: PointerEvent, scene: BoardScene, cancelled: boolean): void {
-  if (drawing === null || drawing.scene !== scene || drawing.pointer !== event.pointerId) return;
-  const held = drawing;
+  const held = activeDrawing(event, scene);
+  if (held === null) return;
   drawing = null;
   if (held.pan) {
     if (cancelled) {
