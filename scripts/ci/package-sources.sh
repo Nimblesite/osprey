@@ -12,12 +12,13 @@ mkdir -p "$staged"
 for package in native graphics json vscode uitest; do
     [ -e "$staged/$package" ] && continue
     source="$root/src/osprey/packages/$package"
-    [ -f "$source/osprey.toml" ] || { echo "package-sources: @osprey/$package has no pin and no source at $source" >&2; exit 1; }
+    # A job that never builds the editor may not lay Osprey Native; the editor build names what is missing.
+    [ -f "$source/osprey.toml" ] || { echo "package-sources: @osprey/$package has no pin and no source at $source" >&2; continue; }
     cp -R "$source" "$staged/$package"
     echo "package-sources: @osprey/$package from $source"
 done
 entry="$staged/native/host/entry.ospml"
-if [ ! -f "$entry" ]; then
+if [ -d "$staged/native" ] && [ ! -f "$entry" ] && [ -f "$root/src/toolchain/hosts/kit/app/entry.ospml" ]; then
     mkdir -p "$(dirname "$entry")"
     cp "$root/src/toolchain/hosts/kit/app/entry.ospml" "$entry"
     echo "package-sources: the Osprey Native host entry from src/toolchain/hosts/kit/app"

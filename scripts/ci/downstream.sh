@@ -29,6 +29,8 @@ for name in "$@"; do
             rm -rf "$root/src/osprey/packages/manager"
             cp -R "$dir/src/manager" "$root/src/osprey/packages/manager"
         fi
+        # Its editor reads @osprey packages the registry has not pinned yet from this checkout.
+        [ ! -f "$dir/src/manager/web/editor/osprey.toml" ] || bash "$root/scripts/ci/package-sources.sh" "$dir"
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
     fi
