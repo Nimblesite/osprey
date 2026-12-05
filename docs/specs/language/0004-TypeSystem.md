@@ -1245,6 +1245,7 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
 > `any_type_parameter_arm.ospo`, `any_untyped_error.ospo` and
 > `any_open_generic_record.ospo`.
+> Open work is tracked in [the `any` type-matching plan](../../plans/any-type-matching.md).
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 
