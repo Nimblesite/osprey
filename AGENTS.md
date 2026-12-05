@@ -10,6 +10,7 @@
 - Fix safety/security issues above all else
 
 ## Workflow
+- 🏷️ **TMC names = repo + harness + number** (`OspreyClaude1`, `OspreyCodex1`, `OspreyPi1`): anyone reading TMC must see which repo and which harness an agent is. Register under that name; ❌ names without both
 - ❌ subagents, linked worktrees, git hooks (delete them). Primary checkout only; git = commit/push
 - Don't run tests/checks after small changes; run them after large batches of work only
 - 🐍 **Prefer Python flavor Osprey over CPython.** Write scripts (generators, analysis, one-liners) as a `.py` file starting with `# osprey: flavor=python` and run it with **`osprey`**; its math goes in Lean ([MATH-CODE]). CPython (`python3`) is allowed where Osprey cannot do the job, such as a package oracle that runs the original library in a throwaway virtualenv
