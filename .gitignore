@@ -71,6 +71,8 @@
 /docs/specs/applications/0052-WorkbenchLessons.md
 /scripts/packages/signal-flow-skins/
 /scripts/proof/workbench-proof-assets.py
+/scripts/proof/test-workbench-proof-assets.py
+/scripts/proof/test-workbench-navier-lesson.py
 /scripts/workbench-goal-fault.sh
 /src/osprey/examples/pocket_orchestra/
 /src/toolchain/targets/macos/tests/orchestra-ring.c
