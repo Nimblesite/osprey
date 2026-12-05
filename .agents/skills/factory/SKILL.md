@@ -9,7 +9,7 @@ argument-hint: "<hours> easy | hard"
 `/factory 4 hard` or `/factory 2 easy`. Missing hours → 2; missing mode → `hard`.
 
 ```
-one branch → set deadline → loop { /choose-work-item <mode> → do it → test → commit → push } until deadline
+one branch → set deadline → loop { /choose-work-item <mode> → do it → check once → commit → push } until deadline
             → finish or park the current item → /release
 ```
 
@@ -34,8 +34,8 @@ Each turn:
 
 1. **Check the clock:** `[ $(date +%s) -lt $(cat target/factory/deadline) ]`. Past it → step 3.
 2. **`/choose-work-item <mode>`**. Nothing left in this mode → switch to the other mode for the rest of the run.
-3. **Do it.** Bugs through `/fix-bug` (failing test first). Every item ends tested and committed on the feature branch.
-4. **Batch checks:** after every few items, run the checks for the areas touched (lint, tests); after large ones, `make ci`. Fix red before the next item. ❌ weakened, skipped or deleted tests.
+3. **Do it.** Bugs through `/fix-bug` (failing test first). While working, run only that item's own test or repro. 🛑 ❌ suites, lints, `make ci` or check loops mid-item: they slow everything down.
+4. **Check once, when the item is done:** one run of the suites and lints for the areas it touched. Fix what is red, rerun only what failed, commit. ❌ weakened, skipped or deleted tests. The full `make ci` runs once, in `/release`.
 5. **Push:** follow [CI-PUSH-LOCK]: the `PUSH-<branch>` lock holder pushes; if that isn't you, send the SHAs to the holder.
 6. **Record:** append one line per item to `target/factory/log.md`: item, commit SHA, outcome (`done`, `parked: <why>`).
 
