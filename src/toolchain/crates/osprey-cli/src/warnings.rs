@@ -35,7 +35,19 @@ pub(crate) fn collect(
                 .any(|&(start, end)| at.line >= start && at.line <= end)
         })
     };
-    let mut warnings = of(input.program(), &contract, &owned, analyse, checked);
+    let mut warnings = if analyse && checked.is_some() {
+        let mut cached = crate::warning_cache::load_or_compute(input, &foreign, || {
+            analysed(input.program(), &contract, &owned, checked)
+        });
+        let unused = checked.map_or_else(
+            || osprey_types::unused_symbols(input.program()),
+            osprey_types::CheckedProgram::unused_symbols,
+        );
+        cached.extend(unused.into_iter().map(|symbol| symbol.warning));
+        cached
+    } else {
+        of(input.program(), &contract, &owned, analyse, checked)
+    };
     warnings.extend(input.source_warnings());
     in_source_order(&mut warnings);
     warnings

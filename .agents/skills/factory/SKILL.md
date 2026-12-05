@@ -1,12 +1,14 @@
 ---
 name: factory
 description: Runs unattended for a set number of hours, looping choose-work-item (easy or hard) to pick, fix, test and commit one item after another, synchronized with every other factory agent on Too Many Cooks, then all agents switch to one release together. Use when the user says "factory", "run the factory", "work for N hours", or "grind through issues".
-argument-hint: "<hours> easy | hard"
+argument-hint: "<hours> easy | hard [docs/plans/<file>.md | #<n> #<n> ...]"
 ---
 
 # Factory
 
-`/factory 4 hard` or `/factory 2 easy`. Missing hours → 2; missing mode → `hard`.
+`/factory 4 hard`, `/factory 2 easy docs/plans/ci-reliability.md` or `/factory 3 hard #371 #412`. Missing hours → 2; missing mode → `hard`.
+
+**Scope (optional):** a plan file or a list of GitHub issues. Given one, work only from it, ordered by the mode's scoring in `choose-work-item` (open unchecked plan items, or open issues); skip anything another agent has claimed or locked. Scope exhausted → fall back to `/choose-work-item <mode>` for the rest of the run.
 
 ```
 one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
@@ -26,7 +28,7 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
 2. `lock query factory:deadline`.
    - **Held** → its `reason` is the deadline epoch: adopt it, even if it differs from your `<hours>`. Its holder is **captain**.
    - **Free** → `lock acquire factory:deadline` with reason `<now + hours*3600>`. You are captain.
-3. `echo <epoch> > target/factory/deadline`, then broadcast (`*`): "FACTORY JOIN <name> mode <mode>, deadline <HH:MM>."
+3. `echo <epoch> > target/factory/deadline`, then broadcast (`*`): "FACTORY JOIN <name> mode <mode>, scope <plan | #n,#n | any>, deadline <HH:MM>."
 4. Captain keeps `factory:deadline` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY CAPTAIN <name>".
 
 ## 2. Loop
@@ -34,7 +36,7 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
 Each turn:
 
 1. **Sync:** read TMC messages. Past the deadline in `target/factory/deadline` → step 3.
-2. **Choose:** `/choose-work-item <mode>` (it skips items other agents locked or claimed). Mode exhausted → switch modes.
+2. **Choose:** next unclaimed item in the scope, claimed per [choose-work-item step 4](../choose-work-item/SKILL.md#4-claim); no scope or scope exhausted → `/choose-work-item <mode>`. Mode exhausted → switch modes.
 3. **Do it.** Bugs through `/fix-bug`. Run only the item's own test or repro mid-item: ❌ suites, lints, `make ci`.
 4. **Check once when done:** suites and lints for the touched areas; fix red, rerun only failures, commit. ❌ weakened, skipped or deleted tests.
 5. **Push** per [CI-PUSH-LOCK]; not the `PUSH-<branch>` holder → send it your SHAs.
