@@ -177,7 +177,8 @@ jobs:
   windows-canaries:
     name: Windows Canaries
     needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    # Off until Osprey Native's main lays graphics and signal_flow: #484 restores it.
+    if: ${{ false && needs.changes.outputs.code == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

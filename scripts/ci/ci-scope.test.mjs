@@ -233,7 +233,8 @@ test('local CI and hosted CI run the app smoke canaries once on each platform wi
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
   // Linux here, macOS in the Apple gate and Windows in ci-windows.
-  assert.match(ciJob('test-apple'), /- part: Canaries\n {12}minutes: 15\n {12}run: make _canaries$/m)
+  // Off in hosted CI until Osprey Native's main lays graphics and signal_flow; #484 restores the row.
+  assert.doesNotMatch(ciJob('test-apple'), /- part: Canaries/)
   assert.match(ciJob('test-apple'), /if: \$\{\{ matrix\.part == 'Canaries' \}\}\n +uses: \.\/\.github\/actions\/downstream\n +with:\n +name: perception/)
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
   assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: App smoke canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
