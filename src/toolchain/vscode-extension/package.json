@@ -127,10 +127,6 @@
     ],
     "commands": [
       {
-        "command": "osprey.workbench.open",
-        "title": "Osprey: Open Workbench"
-      },
-      {
         "command": "osprey.modules.managePackages",
         "title": "Manage This Project's Packages",
         "category": "Osprey",
@@ -799,9 +795,9 @@
         },
         "osprey.packages.registry": {
           "type": "string",
-          "default": "http://127.0.0.1:8787",
+          "default": "https://packages-api.ospreylang.dev",
           "scope": "resource",
-          "description": "Package registry API origin. HTTPS is required except for loopback development."
+          "description": "Package registry API origin. Defaults to the official Osprey registry. Set it per user, workspace or folder to use another; HTTP is allowed only on loopback, such as the local registry at http://127.0.0.1:8787."
         },
         "osprey.packages.localRegistry.serverPath": {
           "type": "string",
@@ -927,7 +923,7 @@
   "dependencies": {
     "@nimblesite/lsp-profiler-ui": "^0.10.2",
     "@nimblesite/shipwright-vscode": "^0.11.0",
-    "@preact/signals-core": "^1.14.4",
+    "@preact/signals-core": "^1.14.5",
     "@vscode/codicons": "^0.0.46-24",
     "vscode-languageclient": "^10.1.2"
   },
@@ -938,7 +934,7 @@
     "@types/vscode": "^1.96.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "mocha": "^12.0.3",
@@ -946,12 +942,12 @@
     "sinon": "^22.1.0",
     "typescript": "^5.9.3",
     "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.3.2",
+    "vscode-textmate": "^9.4.0",
     "yauzl": "3.4.0"
   },
   "scripts": {
     "sync-icon": "node scripts/sync-icon.mjs",
-    "vscode:prepublish": "npm run sync-icon && npm run compile && node scripts/verify-package-client.mjs && node scripts/verify-package-workspace.mjs",
+    "vscode:prepublish": "npm run sync-icon && npm run compile && node scripts/verify-package-client.mjs",
     "precompile": "npm run sync-icon && node scripts/sync-theme.mjs && node scripts/sync-profiler-contributions.mjs --check && npm run generate-abi",
     "sync-profiler": "node scripts/sync-profiler-contributions.mjs",
     "compile": "tsc -b && tsc -p tsconfig.webview.json",

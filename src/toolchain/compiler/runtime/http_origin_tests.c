@@ -121,6 +121,21 @@ void test_client_methods_and_body(void) {
   assert(http_delete(client_id, wire("/item"), wire("")) == 204);
   origin_stop(&origin);
   expect_wire_starts(origin.request, "DELETE /item HTTP/1.1\r\n");
+
+  // [HTTP-STATUS-CLIENT] The path crosses verbatim, query string included; the
+  // caller's header lines are ended for it; a method with no body sends none
+  // and names no length.
+  origin_start(&origin, ok);
+  assert(http_get(client_id, wire("/search?q=a%20b&n=2"), wire("X-A: 1\r\nX-B: 2")) == 204);
+  origin_stop(&origin);
+  expect_wire_starts(origin.request, "GET /search?q=a%20b&n=2 HTTP/1.1\r\n");
+  expect_wire_contains(origin.request, "X-A: 1\r\nX-B: 2\r\n");
+  origin_start(&origin, ok);
+  assert(http_put(client_id, wire("/empty"), wire(""), wire("")) == 204);
+  origin_stop(&origin);
+  expect_wire_starts(origin.request, "PUT /empty HTTP/1.1\r\n");
+  assert(strstr(origin.request, "Content-Length") == NULL && "no body, no length");
+  expect_wire_contains(origin.request, "Connection: close\r\n\r\n");
   http_close_client(client_id);
 }
 

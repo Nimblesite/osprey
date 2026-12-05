@@ -1,1 +1,1 @@
-19:12: handler arm `Choose.pick` may resume more than once; `Choose.pick` is declared `once`
+19:12: The handler arm for `Choose.pick` may resume more than once, but `Choose.pick` is declared `once`. Make the arm resume at most once on each path.

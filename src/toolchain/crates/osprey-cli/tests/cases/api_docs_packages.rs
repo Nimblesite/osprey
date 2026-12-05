@@ -81,7 +81,9 @@ fn write_all(root: &Path, files: &[(&str, &str)]) {
 }
 
 fn shop_manifest(flavor: &str, python: &str) -> String {
-    format!("[project]\nname = \"shop_{flavor}\"\nsource_roots = [\"src\"]\n{python}\n[package]\nname = \"@acme/shop-{flavor}\"\nlicense = \"MIT\"\nsummary = \"Shop\"\n\n[dependencies]\n\"@acme/widgets\" = {{ epoch = 1, min_release = 1 }}\n")
+    format!(
+        "[project]\nname = \"shop_{flavor}\"\nsource_roots = [\"src\"]\n{python}\n[package]\nname = \"@acme/shop-{flavor}\"\nlicense = \"MIT\"\nsummary = \"Shop\"\n\n[dependencies]\n\"@acme/widgets\" = {{ epoch = 1, min_release = 1 }}\n"
+    )
 }
 
 fn export(project: &Path, output: &Path, format: &str) -> super::Out {
@@ -142,8 +144,8 @@ fn package_docs_resolve_workspace_dependency_imports_in_every_flavor_and_format(
     }
 }
 
-/// The repository's own package that imports `@osprey/native`'s `ui` modules
-/// across packages: the user-reported `unknown import target ui::Runtime`.
+/// Osprey Native's `@osprey/signal_flow`, laid for CI tests [REPO-SPLIT-CANARY], imports
+/// `@osprey/native`'s `ui` modules across packages: the user-reported `unknown import target ui::Runtime`.
 #[test]
 fn package_docs_export_the_signal_flow_package_with_its_ui_dependency() {
     let project = repo_root().join("src/osprey/packages/signal_flow");

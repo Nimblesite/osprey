@@ -31,13 +31,13 @@ static int64_t g_self_stop_server = -1;
 int server_test_connect(int port) {
   struct sockaddr_in addr = test_loopback_addr(port);
   int fd = -1;
-  for (int i = 0; i < 100 && fd < 0; i++) {
+  for (int i = 0; i < 1000 && fd < 0; i++) {
     fd = socket(AF_INET, SOCK_STREAM, 0);
     assert(fd >= 0);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
       close(fd);
       fd = -1;
-      usleep(20000); // the listener fiber may still be binding
+      usleep(2000); // the listener fiber may still be binding
     }
   }
   assert(fd >= 0);
@@ -113,9 +113,9 @@ static void second_server_binds(int64_t listen_result) {
 }
 
 // A self-stopped server's listener fiber closes its socket after the reply is
-// sent, so the port is free a moment after the client has read it: 5 s of 20 ms
+// sent, so the port is free a moment after the client has read it: 5 s of 2 ms
 // tries. Every refusal must be the bind race (-4), and the port must come back.
-enum { SELF_STOP_RELEASE_TRIES = 250 };
+enum { SELF_STOP_RELEASE_TRIES = 2500 };
 static void second_server_binds_within(int tries) {
   for (int i = 0; i < tries; i++) {
     int64_t server = create_test_server();
@@ -125,7 +125,7 @@ static void second_server_binds_within(int tries) {
       return;
     }
     assert(status == -4 && "only the closing listener may hold the port");
-    usleep(20000);
+    usleep(2000);
   }
   assert(false && "a self-stopped server must release its port");
 }
@@ -454,7 +454,7 @@ static HttpResponse *keep_alive_handler(char *method, char *path, char *headers,
 }
 
 static void *stop_after_a_moment(void *server) {
-  usleep(60000);
+  usleep(15000);
   assert(http_stop_server((int64_t)(intptr_t)server) == 0);
   return NULL;
 }

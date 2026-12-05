@@ -28,7 +28,18 @@ __all__ = [
 ]
 
 PROTOCOL_VERSION = "2025-06-18"
-"""The protocol version this client asks for and accepts."""
+"""The protocol version this client asks for and accepts.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    print(Mcp.PROTOCOL_VERSION)
+    ```
+    ```output
+    2025-06-18
+    ```
+    """
 
 
 class MCPError:
@@ -39,7 +50,21 @@ class MCPError:
 
 
 def message_of(error) -> str:
-    """`str(MCPError)`: the message with its code, and the data when the server sent any."""
+    """`str(MCPError)`: the message with its code, and the data when the server sent any.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    bare = Mcp.MCPError(message="no such tool", code=-32601, data=JsonNull())
+    detailed = Mcp.MCPError(message="bad arguments", code=-32602, data=unwrap_or(JsonUtil.decode('{"tool":"f"}'), JsonNull()))
+    print(f"{Mcp.message_of(bare)}|{Mcp.message_of(detailed)}")
+    ```
+    ```output
+    no such tool (code: -32601)|bad arguments (code: -32602, data: {"tool":"f"})
+    ```
+    """
     if J.is_null(error.data):
         return f"{error.message} (code: {error.code})"
     else:
@@ -77,7 +102,20 @@ def list_changed(value, name):
 
 
 def capabilities_of(value) -> ServerCapabilities:
-    """`ServerCapabilities.from_mcp_sdk`: a capability counts when its entry is present."""
+    """`ServerCapabilities.from_mcp_sdk`: a capability counts when its entry is present.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    caps = Mcp.capabilities_of(unwrap_or(JsonUtil.decode('{"tools":{"listChanged":true},"logging":{},"experimental":{"x":{}}}'), JsonNull()))
+    print(f"{caps.tools} {caps.tools_list_changed} {caps.logging} {caps.prompts} {caps.resources_list_changed} {caps.completions} {toString(caps.experimental)}")
+    ```
+    ```output
+    true true true false false false ["x"]
+    ```
+    """
     return ServerCapabilities(
         experimental=listSort(mapKeys(J.to_map(J.object_at(value, "experimental")))),
         logging=present(value, "logging"),
@@ -113,7 +151,30 @@ class InitializeResult:
 
 def initialize_result(json) -> InitializeResult:
     """The `initialize` reply; a protocol version other than ours is an `MCPError`, as a client that
-    cannot speak the server's version disconnects."""
+    cannot speak the server's version disconnects.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    reply = unwrap_or(JsonUtil.decode('{"protocolVersion":"2025-06-18","serverInfo":{"name":"fs","title":"Files","version":"1.0"},"capabilities":{"tools":{}},"instructions":"Use paths."}'), JsonNull())
+    match Mcp.initialize_result(reply):
+        case Mcp.Ok(session=session):
+            print(f"{session.protocol_version} {session.server_info.name} {session.server_info.title} {session.server_info.version} {session.capabilities.tools} [{session.instructions}]")
+        case Mcp.Failed(error=error):
+            print(f"error {Mcp.message_of(error)}")
+    match Mcp.initialize_result(unwrap_or(JsonUtil.decode('{"protocolVersion":"2024-11-05"}'), JsonNull())):
+        case Mcp.Ok(session=session):
+            print(f"{session.protocol_version}")
+        case Mcp.Failed(error=error):
+            print(f"error {Mcp.message_of(error)}")
+    ```
+    ```output
+    2025-06-18 fs Files 1.0 true [Use paths.]
+    error Server requested protocol version 2024-11-05, which this client does not support (code: -32602)
+    ```
+    """
     version = J.text_at(json, "protocolVersion", "")
     if version != PROTOCOL_VERSION:
         return Failed(error=MCPError(message=f"Server requested protocol version {version}, which this client does not support", code=-32602, data=JsonNull()))
@@ -137,7 +198,19 @@ def request(id, method, params):
 
 
 def initialize_request(id, client_name, client_version) -> Json:
-    """`initialize`: our protocol version, no client capabilities, our stamp."""
+    """`initialize`: our protocol version, no client capabilities, our stamp.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.initialize_request(JsonInt(1), "nap", "0.1.0"))}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"nap","version":"0.1.0"}}}
+    ```
+    """
     return request(id, "initialize", J.obj([
         J.member("protocolVersion", JsonString(PROTOCOL_VERSION)),
         J.member("capabilities", J.obj([])),
@@ -146,33 +219,110 @@ def initialize_request(id, client_name, client_version) -> Json:
 
 
 def initialized_notification() -> Json:
-    """`notifications/initialized`: the client's go-ahead after `initialize` answered."""
+    """`notifications/initialized`: the client's go-ahead after `initialize` answered.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.initialized_notification())}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","method":"notifications/initialized"}
+    ```
+    """
     return J.obj([J.member("jsonrpc", JsonString("2.0")), J.member("method", JsonString("notifications/initialized"))])
 
 
 def list_tools_request(id, cursor) -> Json:
-    """`tools/list`, carrying the previous page's `nextCursor` when paging."""
+    """`tools/list`, carrying the previous page's `nextCursor` when paging.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.list_tools_request(JsonInt(2), ""))}|{JsonUtil.encode(Mcp.list_tools_request(JsonInt(3), "page2"))}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}|{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":"page2"}}
+    ```
+    """
     params = J.obj([]) if cursor == "" else J.obj([J.member("cursor", JsonString(cursor))])
     return request(id, "tools/list", params)
 
 
 def call_tool_request(id, name, arguments) -> Json:
-    """`tools/call`: the tool's name and its arguments object."""
+    """`tools/call`: the tool's name and its arguments object.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.call_tool_request(JsonInt(4), "read_file", {"path": JsonString("a.txt"), "line": JsonInt(1)}))}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_file","arguments":{"line":1,"path":"a.txt"}}}
+    ```
+    """
     return request(id, "tools/call", J.obj([J.member("name", JsonString(name)), J.member("arguments", J.of_map(arguments))]))
 
 
 def ping_request(id) -> Json:
-    """`ping`: the liveness probe a client may send."""
+    """`ping`: the liveness probe a client may send.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.ping_request(JsonString("p")))}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","id":"p","method":"ping","params":{}}
+    ```
+    """
     return request(id, "ping", J.obj([]))
 
 
 def ping_response(id) -> Json:
-    """The empty result that answers a server's `ping`."""
+    """The empty result that answers a server's `ping`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    print(f"{JsonUtil.encode(Mcp.ping_response(JsonInt(9)))}")
+    ```
+    ```output
+    {"jsonrpc":"2.0","id":9,"result":{}}
+    ```
+    """
     return J.obj([J.member("jsonrpc", JsonString("2.0")), J.member("id", id), J.member("result", J.obj([]))])
 
 
 def encode_line(message) -> str:
-    """One stdio frame: the JSON text of a message and its newline, none embedded."""
+    """One stdio frame: the JSON text of a message and its newline, none embedded.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    def show():
+        framed = Mcp.encode_line(Mcp.ping_response(JsonInt(9)))
+        lines = Mcp.lines_of(Mcp.LineBuffer(pending=""), framed + Mcp.encode_line(Mcp.ping_request(JsonInt(10))))
+        print(f"{len(framed)} {len(lines.lines)} [{lines.buffer.pending}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    37 2 []
+    ```
+    """
     return J.encode(message) + "\n"
 
 
@@ -202,7 +352,36 @@ class Incoming:
 
 
 def read_message(text) -> Incoming:
-    """One JSON-RPC message from text: a typed `Incoming` whatever the text says."""
+    """One JSON-RPC message from text: a typed `Incoming` whatever the text says.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    match Mcp.read_message('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}'):
+        case Mcp.ServerRequest(id=id, method=method):
+            print(f"request {method} {JsonUtil.encode(id)}")
+        case _:
+            print(f"other")
+    match Mcp.read_message('{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"nope"}}'):
+        case Mcp.ResponseError(id=id, error=error):
+            print(f"error {JsonUtil.encode(id)} {Mcp.message_of(error)}")
+        case _:
+            print(f"other")
+    match Mcp.read_message("[1]"):
+        case Mcp.Malformed(reason=reason):
+            print(f"malformed {reason}")
+        case _:
+            print(f"other")
+
+    ```
+    ```output
+    request tools/call 1
+    error 2 nope (code: -32601)
+    malformed a message must be a JSON object
+    ```
+    """
     match J.decode(trim(text)):
         case Success(value=value):
             return read_value(value)
@@ -295,7 +474,25 @@ class Lines:
 
 
 def lines_of(buffer, chunk) -> Lines:
-    """The complete lines `chunk` ends, keeping the remainder in the buffer across any split."""
+    """The complete lines `chunk` ends, keeping the remainder in the buffer across any split.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    def show():
+        crlf = unwrap_or(fromCodePoint(13), "") + unwrap_or(fromCodePoint(10), "")
+        first = Mcp.lines_of(Mcp.LineBuffer(pending=""), "a" + crlf + "b")
+        second = Mcp.lines_of(first.buffer, "c" + crlf)
+        third = Mcp.lines_of(second.buffer, "d")
+        print(f"{toString(first.lines)} [{first.buffer.pending}]|{toString(second.lines)} [{second.buffer.pending}]|{toString(third.lines)} [{third.buffer.pending}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a"] [b]|["bc"] []|[] [d]
+    ```
+    """
     match split(buffer.pending + chunk, "\n"):
         case Success(value=pieces):
             return Lines(lines=mapList(first_items(pieces, len(pieces) - 1), without_cr), buffer=LineBuffer(pending=unwrap_or(listGet(pieces, len(pieces) - 1), "")))
@@ -315,14 +512,62 @@ def without_cr(line):
 
 def request_headers(session_id, extra) -> str:
     """The headers a streamable-HTTP request carries: both accept types, our protocol version,
-    the session once the server assigned one, then `extra` (authentication, content type)."""
+    the session once the server assigned one, then `extra` (authentication, content type).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    def show():
+        lf = unwrap_or(fromCodePoint(10), "")
+        first = Mcp.lines_of(Mcp.LineBuffer(pending=""), Mcp.request_headers("", "") + lf).lines
+        second = Mcp.lines_of(Mcp.LineBuffer(pending=""), Mcp.request_headers("s1", "Authorization: Bearer k") + lf).lines
+        print(f"{toString(first)}|{toString(second)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18"]|["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18", "Mcp-Session-Id: s1", "Authorization: Bearer k"]
+    ```
+    """
     session = "" if session_id == "" else f"\r\nMcp-Session-Id: {session_id}"
     extra_headers = "" if extra == "" else f"\r\n{extra}"
     return f"Accept: application/json, text/event-stream\r\nMCP-Protocol-Version: {PROTOCOL_VERSION}{session}{extra_headers}"
 
 
 def reply_messages(content_type, body) -> list[Incoming]:
-    """The messages one HTTP reply carries: an event stream holds many, JSON one, an empty body none."""
+    """The messages one HTTP reply carries: an event stream holds many, JSON one, an empty body none.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    def show():
+        lf = unwrap_or(fromCodePoint(10), "")
+        event = 'data: {"jsonrpc":"2.0","id":1,"result":{"tools":[]}}' + lf + lf
+        one = '{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"nope"}}'
+        streamed = Mcp.reply_messages("text/event-stream", event)
+        single = Mcp.reply_messages("application/json", one)
+        none = Mcp.reply_messages("application/json", "")
+        match unwrap_or(listGet(streamed, 0), Mcp.Malformed(reason="none")):
+            case Mcp.ResponseOk(id=id):
+                print(f"{len(streamed)} {len(single)} {len(none)} {JsonUtil.encode(id)}")
+            case _:
+                print(f"other")
+        match unwrap_or(listGet(single, 0), Mcp.Malformed(reason="none")):
+            case Mcp.ResponseError(id=id, error=error):
+                print(f"{JsonUtil.encode(id)} {Mcp.message_of(error)}")
+            case _:
+                print(f"other")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 1 0 1
+    2 nope (code: -32601)
+    ```
+    """
     if contains(content_type, "text/event-stream"):
         return sse_messages(body)
     elif trim(body) == "":
@@ -384,7 +629,36 @@ class Tool:
 
 
 def tool_of(json) -> Result[Tool, str]:
-    """One `tools/list` entry; `Error` names why an entry cannot be used."""
+    """One `tools/list` entry; `Error` names why an entry cannot be used.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    entry = unwrap_or(JsonUtil.decode('{"name":"read_file","description":"Reads a file","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}'), JsonNull())
+    match Mcp.tool_of(entry):
+        case Success(value=tool):
+            print(f"{tool.name} {tool.description} {JsonUtil.encode(tool.input_schema)}")
+        case Error(message=message):
+            print(f"error {message}")
+    match Mcp.tool_of(unwrap_or(JsonUtil.decode('{"name":"","inputSchema":{}}'), JsonNull())):
+        case Success(value=tool):
+            print(f"{tool.name}")
+        case Error(message=message):
+            print(f"error {message}")
+    match Mcp.tool_of(unwrap_or(JsonUtil.decode('{"name":"x"}'), JsonNull())):
+        case Success(value=tool):
+            print(f"{tool.name}")
+        case Error(message=message):
+            print(f"error {message}")
+    ```
+    ```output
+    read_file Reads a file {"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}
+    error a tool needs a name
+    error tool 'x' needs an inputSchema object
+    ```
+    """
     name = J.text_at(json, "name", "")
     schema = J.object_at(json, "inputSchema")
     if name == "":
@@ -405,7 +679,21 @@ class ToolList:
 
 
 def list_tools_result(json) -> ToolList:
-    """The tools a `tools/list` result lists; a bad entry is skipped and reported, never fatal."""
+    """The tools a `tools/list` result lists; a bad entry is skipped and reported, never fatal.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    page = unwrap_or(JsonUtil.decode('{"tools":[{"name":"a","inputSchema":{"type":"object"}},{"name":"b"},{"inputSchema":{}}],"nextCursor":"p2"}'), JsonNull())
+    listed = Mcp.list_tools_result(page)
+    print(f"{toString(mapList(listed.tools, lambda t: t.name))} [{listed.next_cursor}] {toString(listed.problems)}")
+    ```
+    ```output
+    ["a"] [p2] ["tool 'b' needs an inputSchema object", "a tool needs a name"]
+    ```
+    """
     return foldList(J.list_at(json, "tools"), ToolList(tools=[], next_cursor=J.text_at(json, "nextCursor", ""), problems=[]), tool_entry)
 
 
@@ -419,7 +707,26 @@ def tool_entry(listing, entry) -> ToolList:
 
 def call_result(name, json) -> Result[str, str]:
     """A `tools/call` result as the text a tool returns, or the `ModelRetry` message a failed one
-    raises (upstream's default `tool_error_behavior='retry'`)."""
+    raises (upstream's default `tool_error_behavior='retry'`).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    def show():
+        text = Mcp.call_result("add", unwrap_or(JsonUtil.decode('{"content":[{"type":"text","text":"3"}]}'), JsonNull()))
+        structured = Mcp.call_result("add", unwrap_or(JsonUtil.decode('{"content":[{"type":"text","text":"x"}],"structuredContent":{"result":{"a":1}}}'), JsonNull()))
+        image = Mcp.call_result("shot", unwrap_or(JsonUtil.decode('{"content":[{"type":"image","mimeType":"image/png","data":"AAAA"}]}'), JsonNull()))
+        failed = Mcp.call_result("add", unwrap_or(JsonUtil.decode('{"content":[],"isError":true}'), JsonNull()))
+        print(f"{text}|{structured}|{image}|{failed}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(3)|Success({"a":1})|Success([image: image/png, 3 bytes])|Error(Tool 'add' returned an error)
+    ```
+    """
     structured = J.object_at(json, "structuredContent")
     parts = J.list_at(json, "content")
     failed = J.bool_at(json, "isError", False)
@@ -513,12 +820,44 @@ def or_default(text, fallback):
 
 
 def tool_definition_of(prefix, tool) -> Tools.ToolDefinition:
-    """The definition the model sees, named `f'{prefix}_{name}'` as upstream's `PrefixedToolset` names it."""
+    """The definition the model sees, named `f'{prefix}_{name}'` as upstream's `PrefixedToolset` names it.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Mcp
+
+    entry = unwrap_or(JsonUtil.decode('{"name":"read_file","description":"Reads a file","inputSchema":{"type":"object"}}'), JsonNull())
+    match Mcp.tool_of(entry):
+        case Success(value=tool):
+            definition = Mcp.tool_definition_of("fs", tool)
+            print(f"{definition.name} {definition.description} {definition.strict} {JsonUtil.encode(definition.parameters_json_schema)}")
+        case Error(message=message):
+            print(f"error {message}")
+    ```
+    ```output
+    fs_read_file Reads a file false {"type":"object"}
+    ```
+    """
     return Tools.tool_definition(f"{prefix}_{tool.name}", tool.description, tool.input_schema)
 
 
 def original_tool_name(prefix, name) -> str:
-    """`str.removeprefix(prefix + '_')`: the tool name a prefixed call names."""
+    """`str.removeprefix(prefix + '_')`: the tool name a prefixed call names.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    def show():
+        print(f"{Mcp.original_tool_name("fs", "fs_read_file")}|{Mcp.original_tool_name("fs", "read_file")}|{Mcp.original_tool_name("fs", "fsx_read")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    read_file|read_file|fsx_read
+    ```
+    """
     return drop(name, length(prefix) + 1) if startsWith(name, f"{prefix}_") else name
 
 
@@ -547,7 +886,38 @@ class ConfigLoad:
 
 def parse_config(text, environment) -> ConfigLoad:
     """`load_mcp_toolsets`'s `mcpServers` shape: every server that parses, and one problem per
-    broken entry, so a window can show each one (upstream raises on the whole file)."""
+    broken entry, so a window can show each one (upstream raises on the whole file).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    def show():
+        text = '{"mcpServers":{"fs":{"command":"npx","args":["-y","fs-server"],"env":{"ROOT":"${ROOT}"}},"remote":{"url":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer ${TOKEN:-none}"}},"broken":{"type":"stdio"}}}'
+        loaded = Mcp.parse_config(text, {"ROOT": "/tmp"})
+        print(f"{toString(mapList(loaded.servers, lambda s: Mcp.name_of(s)))} {toString(loaded.problems)}")
+        match unwrap_or(listGet(loaded.servers, 0), Mcp.HttpServer(name="none", url="", headers={})):
+            case Mcp.StdioServer(command=command, args=args, env=env, cwd=cwd):
+                print(f"{command} {toString(args)} {mapGet(env, "ROOT")} [{cwd}]")
+            case Mcp.HttpServer(url=url):
+                print(f"{url}")
+        match unwrap_or(listGet(loaded.servers, 1), Mcp.HttpServer(name="none", url="", headers={})):
+            case Mcp.StdioServer(command=command):
+                print(f"{command}")
+            case Mcp.HttpServer(url=url, headers=headers):
+                print(f"{url} {mapGet(headers, "Authorization")}")
+        missing = Mcp.parse_config('{"servers":{}}', {})
+        print(f"{len(missing.servers)} {toString(missing.problems)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["fs", "remote"] ["MCP server config 'broken' must have either 'command' or 'url'"]
+    npx ["-y", "fs-server"] Success(/tmp) []
+    https://mcp.example.com/mcp Success(Bearer none)
+    0 ["the configuration must have an mcpServers object"]
+    ```
+    """
     match J.decode(text):
         case Success(value=value):
             return servers_of(value, environment)
@@ -638,13 +1008,53 @@ def text_map_step(acc, member):
 
 
 def merge_configs(global_servers, project_servers) -> list[MCPServerConfig]:
-    """The global servers then the project ones, a project entry winning a name clash."""
+    """The global servers then the project ones, a project entry winning a name clash.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    def show():
+        shared = Mcp.parse_config('{"mcpServers":{"fs":{"command":"a"},"db":{"url":"https://db"}}}', {}).servers
+        project = Mcp.parse_config('{"mcpServers":{"fs":{"command":"b"},"extra":{"command":"c"}}}', {}).servers
+        merged = Mcp.merge_configs(shared, project)
+        match unwrap_or(listGet(merged, 0), Mcp.StdioServer(name="none", command="", args=[], env={}, cwd="")):
+            case Mcp.HttpServer(name=name, url=url):
+                print(f"{len(merged)} {name} {url}")
+            case Mcp.StdioServer(name=name):
+                print(f"{len(merged)} {name}")
+        match unwrap_or(listGet(merged, 1), Mcp.HttpServer(name="none", url="", headers={})):
+            case Mcp.StdioServer(name=name, command=command):
+                print(f"{name} {command}")
+            case Mcp.HttpServer(name=name):
+                print(f"{name}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 db https://db
+    fs b
+    ```
+    """
     taken = mapList(project_servers, name_of)
     return listConcat(filterList(global_servers, lambda server: not listContains(taken, name_of(server))), project_servers)
 
 
 def name_of(config) -> str:
-    """The `name` of an MCP server config, whether stdio or HTTP."""
+    """The `name` of an MCP server config, whether stdio or HTTP.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Mcp
+
+    local = Mcp.StdioServer(name="fs", command="npx", args=[], env={}, cwd="")
+    remote = Mcp.HttpServer(name="db", url="https://db.example/mcp", headers={})
+    print(f"{Mcp.name_of(local)} {Mcp.name_of(remote)}")
+    ```
+    ```output
+    fs db
+    ```
+    """
     match config:
         case StdioServer(name=name):
             return name

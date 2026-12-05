@@ -26,21 +26,121 @@ __all__ = [
 ]
 
 IGNORECASE = 2
-"""Flag for case-insensitive matching: literals and classes fold case. CPython's `re.IGNORECASE`."""
+"""Flag for case-insensitive matching: literals and classes fold case. CPython's `re.IGNORECASE`.
+
+    # Examples
+    ```osprey
+    def show():
+        found = unwrap_or(search("HELLO", "say Hello!", IGNORECASE), none_match())
+        print(f"{IGNORECASE} {found.kind} {found.match.text} {span(found.match)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 some Hello [4, 9]
+    ```
+"""
 MULTILINE = 8
-"""Flag making `^` and `$` match at line boundaries, not only at the text's ends. CPython's `re.MULTILINE`."""
+"""Flag making `^` and `$` match at line boundaries, not only at the text's ends. CPython's `re.MULTILINE`.
+
+    # Examples
+    ```osprey
+    def show():
+        plain = unwrap_or(search("^b$", "a\\nb", 0), none_match()).kind
+        print(f"{MULTILINE} {unwrap_or(search("^b$", "a\\nb", MULTILINE), none_match()).kind} {plain}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    8 some none
+    ```
+"""
 DOTALL = 16
-"""Flag making `.` also match a newline. CPython's `re.DOTALL`."""
+"""Flag making `.` also match a newline. CPython's `re.DOTALL`.
+
+    # Examples
+    ```osprey
+    def show():
+        any_dot = unwrap_or(search("a.b", "a\\nb", DOTALL), none_match())
+        print(f"{DOTALL} {any_dot.kind} {len(any_dot.match.text)} {unwrap_or(search("a.b", "a\\nb", 0), none_match()).kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    16 some 3 none
+    ```
+"""
 VERBOSE = 64
-"""Flag ignoring whitespace and `#`-to-end-of-line comments in the pattern. CPython's `re.VERBOSE`."""
+"""Flag ignoring whitespace and `#`-to-end-of-line comments in the pattern. CPython's `re.VERBOSE`.
+
+    # Examples
+    ```osprey
+    def show():
+        pattern = "# two letters\\n a  b"
+        print(f"{VERBOSE} {unwrap_or(search(pattern, "xab", VERBOSE), none_match()).match.text} {unwrap_or(search(pattern, "xab", 0), none_match()).kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    64 ab none
+    ```
+"""
 I = 2
-"""Short alias of IGNORECASE."""
+"""Short alias of IGNORECASE.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{I} {I == IGNORECASE}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 true
+    ```
+"""
 M = 8
-"""Short alias of MULTILINE."""
+"""Short alias of MULTILINE.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{M} {M == MULTILINE}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    8 true
+    ```
+"""
 S = 16
-"""Short alias of DOTALL."""
+"""Short alias of DOTALL.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{S} {S == DOTALL}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    16 true
+    ```
+"""
 X = 64
-"""Short alias of VERBOSE."""
+"""Short alias of VERBOSE.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{X} {X == VERBOSE}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    64 true
+    ```
+"""
 
 
 class Pattern:
@@ -92,7 +192,29 @@ class FindallResult:
 
 
 def compile(pattern, flags):
-    """Compile a pattern, or Error with CPython's `re.error` message."""
+    """Compile a pattern, or Error with CPython's `re.error` message.
+
+    # Examples
+    ```osprey
+    def show():
+        match compile("(a)(b)?", 0):
+            case Success(value=pattern):
+                print(f"compiled {pattern.pattern} with flags {pattern.flags}: {pattern.prog.groups} groups in {len(pattern.prog.code)} instructions")
+            case Error(message=message):
+                print(f"error: {message}")
+        match compile("(", 0):
+            case Error(message=message):
+                print(f"error: {message}")
+            case Success():
+                print("compiled")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    compiled (a)(b)? with flags 0: 2 groups in 8 instructions
+    error: missing ), unterminated subpattern at position 0
+    ```
+    """
     match Parser.compile_pattern(pattern, flags):
         case Error(message=message):
             return Error(message=message)
@@ -148,17 +270,56 @@ def search_at(prog, cps, n, i):
 
 
 def match(pattern, text, flags):
-    """Match the pattern at the start of the text."""
+    """Match the pattern at the start of the text.
+
+    # Examples
+    ```osprey
+    def show():
+        head = unwrap_or(match("[a-z]+", "hello world", 0), none_match())
+        print(f"{head.match.text} {span(head.match)} {unwrap_or(match("w", "hello", 0), none_match()).kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    hello [0, 5] none
+    ```
+    """
     return run_one(pattern, text, flags, "match")
 
 
 def fullmatch(pattern, text, flags):
-    """Match the pattern against the whole text."""
+    """Match the pattern against the whole text.
+
+    # Examples
+    ```osprey
+    def show():
+        whole = unwrap_or(fullmatch("h.*o", "hello", 0), none_match())
+        print(f"{whole.match.text} {unwrap_or(fullmatch("ell", "hello", 0), none_match()).kind} {fullmatch("(", "hello", 0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    hello none Error(missing ), unterminated subpattern at position 0)
+    ```
+    """
     return run_one(pattern, text, flags, "fullmatch")
 
 
 def search(pattern, text, flags):
-    """Find the first match anywhere in the text."""
+    """Find the first match anywhere in the text.
+
+    # Examples
+    ```osprey
+    def show():
+        found = unwrap_or(search("[0-9]+", "abc123def456", 0), none_match())
+        print(f"{found.match.text} {span(found.match)} {unwrap_or(search("[0-9]+", "abcdef", 0), none_match()).kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    123 [3, 6] none
+    ```
+    """
     return run_one(pattern, text, flags, "search")
 
 
@@ -188,7 +349,29 @@ def run_fixed(pat, cps, n, op):
 
 def findall(pattern, text, flags):
     """All non-overlapping matches under CPython's group rule, as a
-    `FindallResult` (flat `texts` for 0/1 groups, `rows` for many)."""
+    `FindallResult` (flat `texts` for 0/1 groups, `rows` for many).
+
+    # Examples
+    ```osprey
+    def show():
+        match findall("[a-z]+", "a1 b22 c333", 0):
+            case Success(value=flat):
+                print(f"{flat.kind} {flat.texts}")
+            case Error(message=message):
+                print(f"error: {message}")
+        match findall("([a-z]+)([0-9]+)", "a1 b22 c333", 0):
+            case Success(value=grouped):
+                print(f"{grouped.kind} {grouped.rows}")
+            case Error(message=message):
+                print(f"error: {message}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    texts ["a", "b", "c"]
+    rows [["a", "1"], ["b", "22"], ["c", "333"]]
+    ```
+    """
     match compile(pattern, flags):
         case Error(message=message):
             return Error(message=message)
@@ -210,7 +393,23 @@ def findall_rule(prog, matches):
 
 
 def finditer(pattern, text, flags):
-    """All non-overlapping matches as a list of Match records."""
+    """All non-overlapping matches as a list of Match records.
+
+    # Examples
+    ```osprey
+    def show():
+        match finditer("[0-9]+", "a1 b22 c333", 0):
+            case Success(value=matches):
+                print(f"{len(matches)} matches, texts {mapList(matches, lambda m: m.text)} spans {mapList(matches, span)}")
+            case Error(message=message):
+                print(f"error: {message}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 matches, texts ["1", "22", "333"] spans [[1, 2], [4, 6], [8, 11]]
+    ```
+    """
     match compile(pattern, flags):
         case Error(message=message):
             return Error(message=message)
@@ -232,7 +431,19 @@ def collect_matches(prog, cps, n, pos, acc):
 
 
 def split(pattern, text, maxsplit, flags):
-    """Split text on matches, interleaving captured groups (3.7+ empties)."""
+    """Split text on matches, interleaving captured groups (3.7+ empties).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{unwrap_or(split(",", "a,b,c", 1, 0), [])} {unwrap_or(split("(;)", "a;b;c", 0, 0), [])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b,c"] ["a", ";", "b", ";", "c"]
+    ```
+    """
     match compile(pattern, flags):
         case Error(message=message):
             return Error(message=message)
@@ -260,7 +471,19 @@ def split_cut(p, cps, n, maxsplit, last, done, acc, m):
 
 
 def sub(pattern, repl, text, count, flags):
-    """Replace matches with the template `repl` (at most `count` times)."""
+    """Replace matches with the template `repl` (at most `count` times).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{unwrap_or(sub("([a-z]+) ([a-z]+)", "\\\\2 \\\\1", "hello world", 0, 0), "")} {unwrap_or(sub("o", "0", "foo", 1, 0), "")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    world hello f0o
+    ```
+    """
     match subn(pattern, repl, text, count, flags):
         case Error(message=message):
             return Error(message=message)
@@ -269,7 +492,26 @@ def sub(pattern, repl, text, count, flags):
 
 
 def subn(pattern, repl, text, count, flags):
-    """Replace matches, returning the new text and the number of replacements."""
+    """Replace matches, returning the new text and the number of replacements.
+
+    # Examples
+    ```osprey
+    def outcome(template):
+        match subn("(o)", template, "foo", 0, 0):
+            case Success(value=result):
+                return f"{result.text} {result.count}"
+            case Error(message=message):
+                return f"error: {message}"
+
+    def show():
+        print(f"{outcome("0")} | {outcome("\\\\9")} | {outcome("ab\\\\q")} | {outcome("x\\\\2")} | {outcome("[\\\\1]")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    f00 2 | error: invalid group reference 9 at position 1 | error: bad escape \\q at position 2 | error: invalid group reference 2 at position 2 | f[o][o] 2
+    ```
+    """
     match compile(pattern, flags):
         case Error(message=message):
             return Error(message=message)
@@ -346,7 +588,7 @@ def template_escape(cps, n, prog, i, acc):
     """One backslash escape inside a replacement template."""
     c = Unicode.at(cps, i + 1)
     if c >= 49 and c <= 57:
-        return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=c - 48)))
+        return template_digit_ref(cps, n, prog, i, acc, c - 48)
     elif c == 103:
         return template_group(cps, n, prog, i, acc)
     elif c == 110:
@@ -358,9 +600,18 @@ def template_escape(cps, n, prog, i, acc):
     elif c == 92:
         return template_literal(cps, n, prog, i, acc, "\\")
     elif c >= 65 and c <= 122:
-        return Error(message="bad escape \\" + Unicode.utf8_of(c) + " at position 0")
+        return Error(message="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=0, text="\\" + Unicode.utf8_of(c), gid=0)))
+
+
+def template_digit_ref(cps, n, prog, i, acc, gid):
+    """A `\\1`..`\\9` reference: a group the pattern has, else CPython's error
+    naming the digit's position."""
+    if gid > prog.groups:
+        return Error(message=f"invalid group reference {gid} at position {i + 1}")
+    else:
+        return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
 
 def template_literal(cps, n, prog, i, acc, text):
@@ -421,7 +672,19 @@ def parse_int(s):
 
 
 def escape(text):
-    """Backslash every metacharacter, exactly as `re.escape`."""
+    """Backslash every metacharacter, exactly as `re.escape`.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{escape("a.b (c)?")} [{escape("plain")}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    a\\.b\\ \\(c\\)\\? [plain]
+    ```
+    """
     return escape_at(Unicode.code_points(text), 0, "")
 
 
@@ -441,12 +704,37 @@ def is_meta(c):
 
 
 def purge():
-    """A no-op: `re` caches compiled patterns, Osprey has no such cache."""
+    """A no-op: `re` caches compiled patterns, Osprey has no such cache.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{purge()} {IGNORECASE}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 2
+    ```
+    """
     return 0
 
 
 def group(m, i):
-    """Group i's text (Success), or Error when it did not participate."""
+    """Group i's text (Success), or Error when it did not participate.
+
+    # Examples
+    ```osprey
+    def show():
+        m = unwrap_or(search("([0-9]+)-([0-9]+)?x", "10-x", 0), none_match()).match
+        print(f"{group(m, 0)} {group(m, 1)} {group(m, 2)} {group(m, 7)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(10-x) Success(10) Error() Error(no such group)
+    ```
+    """
     if i == 0:
         return Success(value=m.text)
     elif i >= 1 and i < len(m.group_texts) and unwrap_or(listGet(m.group_set, i), False):
@@ -458,7 +746,20 @@ def group(m, i):
 
 
 def groups(m, default):
-    """Every group's text, with `default` for groups that did not participate."""
+    """Every group's text, with `default` for groups that did not participate.
+
+    # Examples
+    ```osprey
+    def show():
+        m = unwrap_or(search("([0-9]+)-([0-9]+)?", "10-", 0), none_match()).match
+        print(f"{groups(m, "-")} {groups(m, "?")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["10", "-"] ["10", "?"]
+    ```
+    """
     return toList(map(range(1, len(m.group_texts)), lambda i: group_or(m, i, default)))
 
 
@@ -471,7 +772,21 @@ def group_or(m, i, default):
 
 
 def groupdict(m, default):
-    """A string-keyed map of named groups to their text (or `default`)."""
+    """A string-keyed map of named groups to their text (or `default`).
+
+    # Examples
+    ```osprey
+    def show():
+        m = unwrap_or(search("(?P<first>[a-z]+) (?P<last>[a-z]+)?", "ada ", 0), none_match()).match
+        named = groupdict(m, "-")
+        print(mapList(mapKeys(named), lambda name: f"{name}={unwrap_or(mapGet(named, name), "")}"))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["first=ada", "last=-"]
+    ```
+    """
     return fold(range(1, len(m.names)), {}, lambda acc, i: gd_add(acc, m, i, default))
 
 
@@ -485,10 +800,36 @@ def gd_add(acc, m, i, default):
 
 
 def lastindex(m):
-    """The group whose capture closed last, or 0 when none."""
+    """The group whose capture closed last, or 0 when none.
+
+    # Examples
+    ```osprey
+    def show():
+        both = unwrap_or(search("([a-z]+) ([a-z]+)", "ada lovelace", 0), none_match()).match
+        print(f"{lastindex(both)} {lastindex(unwrap_or(match("[a-z]+", "ada", 0), none_match()).match)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 0
+    ```
+    """
     return m.lastindex
 
 
 def span(m):
-    """The match's `[start, end]` span as a two-element list."""
+    """The match's `[start, end]` span as a two-element list.
+
+    # Examples
+    ```osprey
+    def show():
+        m = unwrap_or(search("[0-9]+", "abc123", 0), none_match()).match
+        print(f"{span(m)} {m.text}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [3, 6] 123
+    ```
+    """
     return [m.start, m.end]

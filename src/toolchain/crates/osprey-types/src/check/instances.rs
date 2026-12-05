@@ -92,7 +92,7 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
                 push_site_candidate(&mut performs, key, candidate);
             }
         } else {
-            let _ = performs.insert(key, candidates);
+            drop(performs.insert(key, candidates));
         }
     }
     let declared_rows = resolved_declared_rows(checker);
@@ -104,7 +104,7 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
         non_callable_call_error: checker
             .errors
             .iter()
-            .any(|error| error.message.starts_with("cannot call non-function")),
+            .any(|error| error.message.contains(crate::error::NOT_CALLABLE)),
         performs,
         handlers: dedupe_sites(handler_tys.into_iter().map(|(position, arguments, _)| {
             (
@@ -153,7 +153,7 @@ fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Insta
         if let Some(arguments) = instances.handlers.get_mut(&key) {
             arguments.push(identity.clone());
         }
-        let _ = instances.capabilities.insert(key, effect.clone());
+        drop(instances.capabilities.insert(key, effect.clone()));
     }
 }
 /// Every inferred expression type under the final substitution, so the effect

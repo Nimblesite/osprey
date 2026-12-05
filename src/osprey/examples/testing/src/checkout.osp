@@ -1,0 +1,14 @@
+/// Takes payment for an order. The caller decides who answers.
+effect Payments {
+    /// Charge `cents` to `card`; the receipt id, or why it was declined.
+    charge: fn(string, int) -> Result<string, string>
+}
+
+/// The message a shopper sees after checkout.
+fn checkout(card, cents) = match cents <= 0 {
+    true => "nothing to pay"
+    false => match perform Payments.charge(card, cents) {
+        Success { value } => "paid, receipt ${value}"
+        Error { message } => "declined: ${message}"
+    }
+}

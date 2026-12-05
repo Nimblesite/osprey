@@ -23,7 +23,23 @@ def misfit(a, b, rows, inner, cols):
 
 @static_handler(Storage.Buffer[list[float]])
 class on_host:
-    """Host lists: a buffer is a plain list of doubles."""
+    """Host lists: a buffer is a plain list of doubles.
+
+    # Examples
+    ```osprey native
+    from numpy import Errors, Host, Storage
+
+    def work():
+        b = Storage.lift([4.0, 5.0, 6.0])
+        print(f"{perform(Storage.Buffer.device())} {Storage.lower(b)} {Storage.at(b, 1)}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    host [4.0, 5.0, 6.0] 5.0
+    Success(0)
+    ```
+    """
     def build(n, f):
         return Error(message="Storage.Buffer.build: a negative element count") if n < 0 else Success(value=toList(map(range(n), f)))
 

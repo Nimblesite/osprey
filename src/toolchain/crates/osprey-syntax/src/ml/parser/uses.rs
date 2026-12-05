@@ -11,7 +11,9 @@ impl Parser<'_> {
         self.advance(); // `use`
         let binders = self.use_binders();
         if !self.eat_use_arrow() {
-            self.error("expected `<-` after the `use` binders");
+            self.error(
+                "A `<-` is missing after the `use` binders. Add it, as in `use x <- action`.",
+            );
         }
         let call = self.expr(0);
         self.skip_separators();

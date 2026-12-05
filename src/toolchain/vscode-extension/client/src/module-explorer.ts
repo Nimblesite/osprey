@@ -105,11 +105,10 @@ function fileNode(parent: ModuleNode, file: string): ModuleNode {
   };
 }
 
-/** The Sources group: the project's own files first, then shared roots, with their count. */
-function sourcesNode(project: ModuleNode, root: string, files: readonly string[]): ModuleNode {
-  const description = `${files.length} ${files.length === 1 ? "file" : "files"}`;
-  return attach({ id: `${project.id}/sources`, parent: project, label: "Sources", icon: "files", description }, (self) =>
-    orderSources(root, files).map((file) => fileNode(self, file)));
+/** Files in no module, straight under the project: the project's own first, then shared roots. A module's file is reached through its module. */
+function looseFiles(project: ModuleNode, root: string, files: readonly string[], declarations: readonly Declaration[] = []): ModuleNode[] {
+  const inModule = new Set(declarations.filter((item) => item.kind === "module").map((item) => item.source));
+  return orderSources(root, files.filter((file) => !inModule.has(file))).map((file) => fileNode(project, file));
 }
 
 /** Codicon and theme colour per declaration kind, as the editor's outline colours symbols. */
@@ -240,9 +239,19 @@ export function projectChildren(
         : graph.ok.declarations.length
           ? declarationNodes(self, graph.ok.declarations)
           : [stateNode(self, "empty", "No declarations", "The compiler found none in this project.", "info")]),
-    sourcesNode(project, root, graph.ok.sources),
+    ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations),
     dependencies,
   ];
+}
+
+/** The first module declared in `file`, searched depth first. */
+function moduleOf(nodes: readonly ModuleNode[], file: string): ModuleNode | undefined {
+  for (const node of nodes) {
+    if (node.kind === "module" && node.location?.file === file) return node;
+    const inner = moduleOf(node.children ?? [], file);
+    if (inner) return inner;
+  }
+  return undefined;
 }
 
 export interface ModuleExplorerDeps {
@@ -366,7 +375,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
       const files = await this.deps.plainSources(root);
       return [
         stateNode(project, "untrusted", "Analysis needs a trusted workspace", "Trust this workspace to let the compiler analyse it.", "shield"),
-        sourcesNode(project, root, files),
+        ...looseFiles(project, root, files),
       ];
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
@@ -376,12 +385,11 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
       : children;
   }
 
-  /** The Sources entry for a file, when its project is already loaded. */
+  /** The row for a file, when its project is already loaded: its own row when it is in no module, else its module. */
   async sourceNode(file: string): Promise<ModuleNode | undefined> {
     for (const pending of this.loaded.values()) {
-      const groups = await pending;
-      const sources = groups.find((group) => group.label === "Sources");
-      const found = sources?.children?.find((node) => node.location?.file === file);
+      const rows = await pending;
+      const found = rows.find((node) => node.resource === file) ?? moduleOf(rows, file);
       if (found) return found;
     }
     return undefined;

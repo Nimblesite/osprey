@@ -19,21 +19,26 @@ static _Thread_local int g_lock_owned;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int g_heap_mt = 0;
 
+static inline int heap_is_mt(void) {
+  return __builtin_expect(atomic_load_explicit(&g_heap_mt, memory_order_relaxed), 0);
+}
+
 static inline void heap_lock(void) {
-  if (atomic_load_explicit(&g_heap_mt, memory_order_acquire)) {
+  if (heap_is_mt()) {
     pthread_mutex_lock(&g_lock);
     g_lock_owned = 1;
   }
 }
 
 static inline void heap_unlock(void) {
-  if (atomic_load_explicit(&g_heap_mt, memory_order_acquire)) {
+  if (heap_is_mt()) {
     g_lock_owned = 0;
     pthread_mutex_unlock(&g_lock);
   }
 }
 #else
 // WASI preview1 has one execution thread; thread creation is rejected upstream.
+static inline int heap_is_mt(void) { return 0; }
 static inline void heap_lock(void) {}
 static inline void heap_unlock(void) {}
 #endif

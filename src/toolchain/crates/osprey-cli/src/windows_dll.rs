@@ -12,6 +12,7 @@ use super::{
     c_header, defines, llvm_params, rename_symbol, CType, Export, HostAbi, Import, ENTRY,
     HOST_ABI_VERSION, RELEASE_STRING,
 };
+use crate::target::Target;
 use std::fmt::Write as _;
 
 /// What `osprey_main` returns while an import slot is still empty.
@@ -165,7 +166,7 @@ fn boundary(slotted: &[Import]) -> String {
 /// the program itself calls reaches the host-side half of the bridge.
 fn bridge_table() -> String {
     let declared = BRIDGE_ENTRIES.iter().fold(String::new(), |mut out, entry| {
-        let _ = writeln!(out, "declare void @{entry}()");
+        writeln!(out, "declare void @{entry}()").unwrap_or_default();
         out
     });
     let entries: Vec<String> = BRIDGE_ENTRIES
@@ -197,7 +198,12 @@ fn check(index: usize, import: &Import) -> String {
 }
 
 /// The C header for the DLL: the entry and exports as for an archive, then one binder per slot.
-pub(crate) fn header(exports: &[Export], slotted: &[Import], source: &str, target: &str) -> String {
+pub(crate) fn header(
+    exports: &[Export],
+    slotted: &[Import],
+    source: &str,
+    target: &Target,
+) -> String {
     let abi = HostAbi {
         exports: exports.to_vec(),
         imports: Vec::new(),
@@ -229,13 +235,14 @@ fn binder_prototype(import: &Import) -> String {
             .join(", ")
     };
     let mut line = String::new();
-    let _ = writeln!(line, "// extern fn {}", import.symbol);
-    let _ = writeln!(
+    writeln!(line, "// extern fn {}", import.symbol).unwrap_or_default();
+    writeln!(
         line,
         "void {}({} (*fn)({params}));",
         binder_name(import),
         import.ret.c().trim_end()
-    );
+    )
+    .unwrap_or_default();
     line
 }
 

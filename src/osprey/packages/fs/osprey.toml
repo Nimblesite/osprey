@@ -11,3 +11,6 @@ keywords = ["data-processing", "developer-tools"]
 
 [modules]
 allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "deny"

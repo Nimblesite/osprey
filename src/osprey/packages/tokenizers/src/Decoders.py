@@ -52,13 +52,38 @@ def wordpiece_one(token, i, prefix, cleanup):
 
 
 def wordpiece_decode(tokens, prefix, cleanup):
-    """The decoded string: decode_chain joined with the empty separator."""
+    """The decoded string: decode_chain joined with the empty separator.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{wordpiece_decode([\"un\", \"##believable\"], \"##\", False)}] [{wordpiece_decode([\"do\", \"n't\"], \"##\", True)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [unbelievable] [don't]
+    ```
+    """
     return join(wordpiece_decode_chain(tokens, prefix, cleanup), "")
 
 
 def metaspace_decode_chain(tokens, replacement, scheme):
     """Replace the meta char with a space, dropping the leading one unless the
-    scheme is never, token by token."""
+    scheme is never, token by token.
+
+    # Examples
+    ```osprey
+    def show():
+        tokens = ["▁hello", "▁world"]
+        print(f"{metaspace_decode_chain(tokens, 9601, 0)} {metaspace_decode_chain(tokens, 9601, 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["hello", " world"] [" hello", " world"]
+    ```
+    """
     return map_indexed(tokens, lambda i: meta_token(unwrap_or(listGet(tokens, i), ""), i, replacement, scheme))
 
 
@@ -80,7 +105,19 @@ def meta_char(acc, cp, i, replacement, scheme):
 
 def byte_fallback_decode_chain(tokens):
     """Collect runs of <0xXX> tokens into byte strings, decoded as UTF-8 or as
-    one replacement character per byte when invalid."""
+    one replacement character per byte when invalid.
+
+    # Examples
+    ```osprey
+    def show():
+        print(byte_fallback_decode_chain(["<0x68>", "<0xC3>", "<0xA9>", "x", "<0xC3>"]))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["hé", "x", "�"]
+    ```
+    """
     return byte_fb_scan(tokens, 0, [], [])
 
 
@@ -187,6 +224,17 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
 
     A fold, not a recursion: one frame per code point overflows the stack on the
     long text the byte-level decoder feeds it (safetensors' port had the same bug).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{utf8_decode([104, 195], 0, \"\")} {utf8_decode([104, 195, 169], 0, \"\")} {utf8_decode([195, 169], 0, \"h\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Error(bad utf8 at byte 1) Success(hé) Success(hé)
+    ```
     """
     walk = fold(range(i, len(bytes)), Walk(next=i, cps=[], bad=-1), lambda st, k: utf8_step(bytes, st, k))
     if walk.bad >= 0:
@@ -233,6 +281,20 @@ def bytelevel_decode(tokens) -> Result[str, str]:
 
     Ill-formed input is not an error here: it becomes U+FFFD per maximal subpart,
     which is what the reference's `from_utf8_lossy` and CPython's `replace` do.
+
+    # Examples
+    ```osprey
+    from tokenizers import Unicode
+
+    def show():
+        space = Unicode.cps_text([288])
+        print(f"[{bytelevel_decode([space + \"hello\", space + \"world\"])}] {bytelevel_decode([Unicode.cps_text([326])])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [Success( hello world)] Error(character 326 is not a byte-level symbol)
+    ```
     """
     match bytelevel_raw(join(tokens, "")):
         case Success(value=octets):

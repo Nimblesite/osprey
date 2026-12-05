@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "Apps"
+globs: "src/toolchain/targets/**, src/osprey/packages/ferroui/**, src/osprey/examples/**"
 paths:
   - "src/toolchain/targets/**"
   - "src/osprey/packages/ferroui/**"

@@ -1,6 +1,6 @@
 # Macro tooling: diagnostics, editor, debugger [LSP-MACRO]
 
-**Status:** **specified, not implemented.** Delivery is [plan 0062](../../plans/0062-metaprogramming.md). This is the tooling contract for [compile-time metaprogramming](../language/0056-Metaprogramming.md), run by the [expansion engine](../compiler/ExpansionEngine.md). It extends the [language server](0020-LanguageServerAndEditors.md) and changes none of its existing rules.
+**Status:** **specified, not implemented.** Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md). This is the tooling contract for [compile-time metaprogramming](../language/0056-Metaprogramming.md), run by the [expansion engine](../compiler/ExpansionEngine.md). It extends the [language server](0020-LanguageServerAndEditors.md) and changes none of its existing rules.
 
 ## Aim `[LSP-MACRO-AIM]`
 

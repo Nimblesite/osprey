@@ -145,7 +145,7 @@ fn function_id(index: &Index<'_>, name: &str) -> usize {
 
 fn seeded_instances() -> Instances {
     let mut instances = Instances::default();
-    let _ = instances.argument_types.insert(Vec::new(), Vec::new());
+    drop(instances.argument_types.insert(Vec::new(), Vec::new()));
     instances
 }
 
@@ -432,8 +432,8 @@ fn function_reads(analyzer: &Analyzer<'_>) -> Vec<BTreeSet<usize>> {
         .iter()
         .map(|function| {
             recording(|| {
-                let _ = analyzer.function_body(function);
-                let _ = analyzer.function_return(function);
+                drop(analyzer.function_body(function));
+                drop(analyzer.function_return(function));
             })
             .1
         })
@@ -476,8 +476,8 @@ fn function_scope_reads(analyzer: &Analyzer<'_>) -> Vec<BTreeSet<String>> {
     functions
         .map(|function| {
             scope_recording(|| {
-                let _ = analyzer.function_body(function);
-                let _ = analyzer.function_return(function);
+                drop(analyzer.function_body(function));
+                drop(analyzer.function_return(function));
             })
             .1
         })
@@ -519,7 +519,10 @@ fn the_actual_file_alias_invalidates_all_of_its_readers() {
 fn the_alias_oracle_retains_the_actual_rejection_diagnostics() {
     crate::effect_rows_tests::assert_rejected_with(
         ALIAS_PROGRAM,
-        &["outside its declared row", "Alarm.ring"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Alarm.ring",
+        ],
     );
 }
 
@@ -572,14 +575,21 @@ fn scope_program(unrelated: usize, aliased: bool) -> String {
     } else {
         "fn idle(x) = x\nfn main() = make()() + make()()\n"
     };
-    format!("effect Alarm {{ring:fn()->int}}\nfn make() = f0()\nfn f0() = f1()\nfn f1() = f2()\nfn f2() = fn() => perform Alarm.ring()\n{alias}{pure}")
+    format!(
+        "effect Alarm {{ring:fn()->int}}\nfn make() = f0()\nfn f0() = f1()\nfn f1() = f2()\nfn f2() = fn() => perform Alarm.ring()\n{alias}{pure}"
+    )
 }
 
 fn body_models(source: &str) -> usize {
     let mut count = 0;
     with_program(source, |index, statements| {
         crate::effect_rows::solver::BODY_MODELS.with(|models| models.set(0));
-        let _ = model(index, &Instances::default(), statements, worklist_pass);
+        drop(model(
+            index,
+            &Instances::default(),
+            statements,
+            worklist_pass,
+        ));
         count = crate::effect_rows::solver::BODY_MODELS.with(core::cell::Cell::get);
     });
     count

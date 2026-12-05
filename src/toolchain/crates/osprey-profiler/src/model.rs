@@ -200,10 +200,10 @@ fn record_sample(acc: &mut BTreeMap<FuncKey, FuncAcc>, stack: &[SymFrame]) {
             entry.total_samples += 1;
         }
     }
-    if let Some(leaf) = stack.first() {
-        if let Some(entry) = acc.get_mut(&func_key(leaf)) {
-            entry.self_samples += 1;
-        }
+    if let Some(leaf) = stack.first()
+        && let Some(entry) = acc.get_mut(&func_key(leaf))
+    {
+        entry.self_samples += 1;
     }
 }
 

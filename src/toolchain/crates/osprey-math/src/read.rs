@@ -111,7 +111,11 @@ impl Reader<'_> {
             return self.refuse(Code::UnsupportedCommand, fix);
         }
         while let Some(name) = self.ident().filter(|_| self.at_name()) {
-            let _ = crate::names::float_function(self.place(), name, Vec::new())?;
+            drop(crate::names::float_function(
+                self.place(),
+                name,
+                Vec::new(),
+            )?);
             if self.in_scope(name) {
                 return self.refuse(
                     Code::DuplicateName,

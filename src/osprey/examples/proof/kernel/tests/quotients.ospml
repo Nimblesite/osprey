@@ -39,23 +39,23 @@ module QuotientTests
 
         test ("the recorded export installs four primitives and one axiom", \() => expect (kinds (base (), ["Quot", "Quot.mk", "Quot.lift", "Quot.ind", "Quot.sound"]), "Quot type | Quot.mk ctor | Quot.lift lift | Quot.ind ind | Quot.sound axiom"))
 
-        test ("Quot's changed statement is refused", \() => expect (verdict (edited (typeLine (), claimed ("type", "[6]", 23, 0))), "`Quot` does not have its derived quotient signature"))
+        test ("Quot's changed statement is refused", \() => expect (claimedVerdict (typeLine (), "type", "[6]", 23, 0), "`Quot` does not have its derived quotient signature"))
 
-        test ("Quot.mk's changed statement is refused", \() => expect (verdict (edited (ctorLine (), claimed ("ctor", "[6]", 25, 0))), "`Quot.mk` does not have its derived quotient signature"))
+        test ("Quot.mk's changed statement is refused", \() => expect (claimedVerdict (ctorLine (), "ctor", "[6]", 25, 0), "`Quot.mk` does not have its derived quotient signature"))
 
-        test ("an unknown quotient kind is explicitly refused by the reader", \() => expect (verdict (edited (typeLine (), claimed ("not-a-kind", "[6]", 23, 74))), "line 106: unsupported quotient kind: not-a-kind"))
+        test ("an unknown quotient kind is explicitly refused by the reader", \() => expect (claimedVerdict (typeLine (), "not-a-kind", "[6]", 23, 74), "line 106: unsupported quotient kind: not-a-kind"))
 
     signatures () =
-        test ("Quot.lift's changed statement is refused", \() => expect (verdict (edited (liftLine (), claimed ("lift", "[6,27]", 26, 0))), "`Quot.lift` does not have its derived quotient signature"))
+        test ("Quot.lift's changed statement is refused", \() => expect (claimedVerdict (liftLine (), "lift", "[6,27]", 26, 0), "`Quot.lift` does not have its derived quotient signature"))
 
-        test ("Quot.ind's changed statement is refused", \() => expect (verdict (edited (indLine (), claimed ("ind", "[6]", 31, 0))), "`Quot.ind` does not have its derived quotient signature"))
+        test ("Quot.ind's changed statement is refused", \() => expect (claimedVerdict (indLine (), "ind", "[6]", 31, 0), "`Quot.ind` does not have its derived quotient signature"))
 
         test ("a Quot.ind motive stated at Type instead of Prop is refused", \() => expect (verdict (edited (motiveLine (), "{\"forallE\":{\"binderInfo\":\"default\",\"body\":0,\"name\":15,\"type\":102},\"ie\":103}")), "`Quot.ind` does not have its derived quotient signature"))
 
         test ("Quot.sound's changed statement is refused", \() => expect (verdict (edited (soundLine (), "{\"axiom\":{\"isUnsafe\":false,\"levelParams\":[6],\"name\":73,\"type\":0}}")), "`Quot.sound` does not have its derived quotient signature"))
 
     primitiveNames () =
-        test ("Quot declared with the constructor's kind is refused", \() => expect (verdict (edited (typeLine (), claimed ("ctor", "[6]", 23, 74))), invalidPrimitive))
+        test ("Quot declared with the constructor's kind is refused", \() => expect (claimedVerdict (typeLine (), "ctor", "[6]", 23, 74), invalidPrimitive))
 
         test ("Quot.mk declared under Quot.lift's name is refused", \() => expect (verdict (edited (ctorLine (), "{\"in\":99998,\"str\":{\"pre\":23,\"str\":\"lift\"}}\n" + claimed ("ctor", "[6]", 99998, 80))), "invalid quotient primitive `Quot.lift` or initialization order"))
 
@@ -77,16 +77,16 @@ module QuotientTests
     universes () =
         test ("Quot.lift repeating its universe parameter is refused", \() => expect (Support::messageOf (Quotients::declare (without ("Quot.lift"), repeatedLift ())), "constant `Quot.lift` uses a universe parameter it does not declare, or declares one twice"))
 
-        test ("Quot.lift with its universe parameters in the other order is refused", \() => expect (verdict (edited (liftLine (), claimed ("lift", "[27,6]", 26, 100))), "`Quot.lift` does not have its derived quotient signature"))
+        test ("Quot.lift with its universe parameters in the other order is refused", \() => expect (claimedVerdict (liftLine (), "lift", "[27,6]", 26, 100), "`Quot.lift` does not have its derived quotient signature"))
 
         test ("a theorem named Quot is refused as a reserved name, not checked", \() => expect (verdict (edited (typeLine (), "{\"thm\":{\"all\":[23],\"levelParams\":[],\"name\":23,\"type\":0,\"value\":0}}")), "`Quot` is reserved for quotient theory"))
 
         test ("Quot with two universe parameters is refused", \() => expect (verdict (edited (typeLine (), freshName (99999, "v_extra") + claimed ("type", "[6,99999]", 23, 74))), "this quotient primitive takes one universe parameter"))
 
     malformed () =
-        test ("Quot with no universe parameters is refused", \() => expect (verdict (edited (typeLine (), claimed ("type", "[]", 23, 74))), "invalid quotient universe parameters"))
+        test ("Quot with no universe parameters is refused", \() => expect (claimedVerdict (typeLine (), "type", "[]", 23, 74), "invalid quotient universe parameters"))
 
-        test ("Quot.lift with one universe parameter is refused", \() => expect (verdict (edited (liftLine (), claimed ("lift", "[6]", 26, 100))), "Quot.lift takes two universe parameters"))
+        test ("Quot.lift with one universe parameter is refused", \() => expect (claimedVerdict (liftLine (), "lift", "[6]", 26, 100), "Quot.lift takes two universe parameters"))
 
         test ("Quot.sound with two universe parameters is refused", \() => expect (verdict (edited (soundLine (), "{\"axiom\":{\"isUnsafe\":false,\"levelParams\":[6,27],\"name\":73,\"type\":272}}")), "Quot.sound takes one universe parameter"))
 
@@ -153,6 +153,9 @@ module QuotientTests
         its kind, its `levelParams` array, its name index and its statement
         index. *)
     claimed (kind, params, name, ty) = "{\"quot\":{\"kind\":\"${kind}\",\"levelParams\":${params},\"name\":${toString name},\"type\":${toString ty}}}"
+
+    (** The verdict after replacing one recorded quotient declaration claim. *)
+    claimedVerdict (line, kind, params, name, ty) = verdict (edited (line, claimed (kind, params, name, ty)))
 
     (** `the refusal names <member>` when the verdict mentions `member`, and
         the verdict itself otherwise. *)

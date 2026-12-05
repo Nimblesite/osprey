@@ -12,7 +12,7 @@ function relay(callback) {
   return callback();
 }
 
-function work(): Requires<int, [Read]> {
+function work() {
   return perform<Read>().value();
 }
 

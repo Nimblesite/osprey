@@ -180,7 +180,7 @@ fn claim(claims: &mut BTreeMap<String, Option<String>>, name: String, slug: &str
         }
         Entry::Occupied(mut slot) => {
             if slot.get().as_deref() != Some(slug) {
-                let _ = slot.insert(None);
+                drop(slot.insert(None));
             }
         }
     }
@@ -189,11 +189,12 @@ fn claim(claims: &mut BTreeMap<String, Option<String>>, name: String, slug: &str
 /// `<link>` elements for the user stylesheets, in the order given.
 fn stylesheet_links(css: &[Stylesheet]) -> String {
     css.iter().fold(String::new(), |mut out, sheet| {
-        let _ = write!(
+        write!(
             out,
             "<link rel=\"stylesheet\" href=\"{{root}}assets/{}\">",
             render::attr(&sheet.name)
-        );
+        )
+        .unwrap_or_default();
         out
     })
 }

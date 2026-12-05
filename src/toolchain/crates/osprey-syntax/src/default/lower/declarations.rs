@@ -234,11 +234,11 @@ impl Lowerer<'_> {
             }
             _ => None,
         };
-        if alias.is_none() {
-            if let Some(name) = lowercase_alias {
-                alias = Some(TypeExpr::named(name));
-                variants.clear();
-            }
+        if alias.is_none()
+            && let Some(name) = lowercase_alias
+        {
+            alias = Some(TypeExpr::named(name));
+            variants.clear();
         }
         Stmt::Type {
             name: self.field_text(node, "name"),

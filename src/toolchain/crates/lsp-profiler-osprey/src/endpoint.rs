@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn a_reply_that_is_not_hello_is_no_osprey_endpoint() {
         use std::os::unix::net::UnixListener;
-        let socket = std::env::temp_dir().join(format!("osprey-probe-{}.sock", std::process::id()));
+        let socket = crate::testkit::scratch_path("probe").with_extension("sock");
         drop(std::fs::remove_file(&socket));
         let listener = UnixListener::bind(&socket).unwrap();
         let peer = std::thread::spawn(move || {

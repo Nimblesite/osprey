@@ -24,7 +24,21 @@ __all__ = [
 ]
 
 META_CP = 9601
-"""The codepoint of `▁` (U+2581), the metaspace marker SentencePiece-style pre-tokenizers insert for spaces."""
+"""The codepoint of `▁` (U+2581), the metaspace marker SentencePiece-style pre-tokenizers insert for spaces.
+
+# Examples
+```osprey
+from tokenizers import Unicode
+
+def show():
+    print(f"[{Unicode.cps_text([META_CP])}] {META_CP}")
+
+wrappingArithmetic(show)
+```
+```output
+[▁] 9601
+```
+"""
 
 
 def close(cur, acc):
@@ -90,13 +104,41 @@ def split_merged_next(n, is_delim, i, cur, acc):
 
 
 def bert_pretokenize(n):
-    """Whitespace split (dropped) then punctuation split (isolated)."""
+    """Whitespace split (dropped) then punctuation split (isolated)
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(bert_pretokenize(Normalizers.norm_of("Hello, world!")), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["Hello", ",", "world", "!"]
+    ```
+    """
     ws = split_removed(n, is_whitespace, 0, empty_norm(), [])
     return fold(range(len(ws)), [], lambda acc, i: listConcat(acc, split_isolated(unwrap_or(listGet(ws, i), empty_norm()), is_punctuation, 0, empty_norm(), [])))
 
 
 def whitespace_pretokenize(n):
-    """The regex `\\w+|[^\\w\\s]+` inverted: word runs and symbol runs, whitespace dropped."""
+    """The regex `\\w+|[^\\w\\s]+` inverted: word runs and symbol runs, whitespace dropped.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(whitespace_pretokenize(Normalizers.norm_of("Hello, world!")), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["Hello", ",", "world", "!"]
+    ```
+    """
     return whitespace_scan(n, 0, -1, empty_norm(), [])
 
 
@@ -118,17 +160,59 @@ def whitespace_scan(n, i, kind, cur, acc):
 
 
 def whitespace_split(n):
-    """Split on every whitespace character, dropped."""
+    """Split on every whitespace character, dropped.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(whitespace_split(Normalizers.norm_of("a  b\tb")), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b", "b"]
+    ```
+    """
     return split_removed(n, is_whitespace, 0, empty_norm(), [])
 
 
 def punctuation_pretokenize(n):
-    """Split on punctuation (ASCII punct plus Unicode P*), isolated."""
+    """Split on punctuation (ASCII punct plus Unicode P*), isolated.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(punctuation_pretokenize(Normalizers.norm_of("a.b!")), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", ".", "b", "!"]
+    ```
+    """
     return split_isolated(n, is_punctuation, 0, empty_norm(), [])
 
 
 def digits_pretokenize(n, individual):
-    """Split on numeric characters: contiguous runs or each digit alone."""
+    """Split on numeric characters: contiguous runs or each digit alone.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(f"{mapList(digits_pretokenize(Normalizers.norm_of("a12b"), False), Normalizers.norm_text)} {mapList(digits_pretokenize(Normalizers.norm_of("a12b"), True), Normalizers.norm_text)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "12", "b"] ["a", "1", "2", "b"]
+    ```
+    """
     if individual:
         return split_isolated(n, is_numeric, 0, empty_norm(), [])
     else:
@@ -136,7 +220,21 @@ def digits_pretokenize(n, individual):
 
 
 def char_delimiter_split(n, delim):
-    """Split on a single delimiter character, dropped."""
+    """Split on a single delimiter character, dropped.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(char_delimiter_split(Normalizers.norm_of("a|b|"), 124), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b"]
+    ```
+    """
     return split_removed(n, lambda cp: cp == delim, 0, empty_norm(), [])
 
 
@@ -145,7 +243,21 @@ def starts_with_meta(n):
 
 
 def metaspace_pretokenize(n, replacement, scheme, split):
-    """Metaspace: replace spaces with the meta char, prepend per scheme, split."""
+    """Metaspace: replace spaces with the meta char, prepend per scheme, split.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(f"{mapList(metaspace_pretokenize(Normalizers.norm_of("hello world"), META_CP, 0, True), Normalizers.norm_text)} {mapList(metaspace_pretokenize(Normalizers.norm_of("hello world"), META_CP, 2, False), Normalizers.norm_text)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["▁hello", "▁world"] ["hello▁world"]
+    ```
+    """
     replaced = replace_space(n, replacement)
     with_prefix = prepend_meta(replaced, scheme)
     if split:
@@ -175,10 +287,33 @@ QWEN_PATTERN = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}
 Written out because the port scans it rather than running a regex engine: the
 alternatives are tried left to right at each position and the first that matches
 wins, with greedy quantifiers backtracking exactly as the `regex` crate does.
+
+# Examples
+```osprey
+def show():
+    print(f"{len(QWEN_PATTERN)} {startsWith(QWEN_PATTERN, \"(?i:\")}")
+
+wrappingArithmetic(show)
+```
+```output
+122 true
+```
 """
 
 BYTE_CHARS = [256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 323, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255]
-"""GPT-2's byte alphabet: byte b is spelled by the code point BYTE_CHARS[b]."""
+"""GPT-2's byte alphabet: byte b is spelled by the code point BYTE_CHARS[b].
+
+# Examples
+```osprey
+def show():
+    print(f"{len(BYTE_CHARS)} {unwrap_or(listGet(BYTE_CHARS, 32), -1)} {unwrap_or(listGet(BYTE_CHARS, 0), -1)} {unwrap_or(listGet(BYTE_CHARS, 65), -1)}")
+
+wrappingArithmetic(show)
+```
+```output
+256 288 256 65
+```
+"""
 
 CHAR_BYTES = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, -1, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 173]
 """The inverse of BYTE_CHARS, indexed by code point; -1 where no byte maps here."""
@@ -202,6 +337,19 @@ def qwen_split(n):
     position no alternative matches becomes a one-character piece, which is how
     `Split` treats the text between matches; the pattern is designed not to leave
     any, so this keeps the split total.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        print(mapList(qwen_split(Normalizers.norm_of("Hello, world! It's")), Normalizers.norm_text))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["Hello", ",", " world", "!", " It", "'s"]
+    ```
     """
     return fold(range(len(n.chars)), Pieces(pieces=[], next=0), lambda acc, i: split_step(n, acc, i)).pieces
 
@@ -225,7 +373,22 @@ def alt_len(width, fallback):
 
 
 def qwen_piece_len(n, i):
-    """How many characters the leftmost match at i takes, or 0 for none."""
+    """How many characters the leftmost match at i takes, or 0 for none.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers, Unicode
+
+    def show():
+        n = Normalizers.norm_of("Hello, world!")
+        print(f"{qwen_piece_len(n, 0)} {qwen_piece_len(n, 5)} {qwen_piece_len(n, 7)} {qwen_piece_len(n, 99)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    5 1 5 0
+    ```
+    """
     return alt_len(contraction_len(n, i), rest_len(n, i))
 
 
@@ -397,14 +560,42 @@ def last_line_break(n, i, run):
 
 
 def qwen_pretokenize(n):
-    """The Qwen pre-tokenizer's Sequence: Split, then ByteLevel on each piece."""
+    """The Qwen pre-tokenizer's Sequence: Split, then ByteLevel on each piece.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers
+
+    def show():
+        print(mapList(qwen_pretokenize(Normalizers.norm_of("hé")), lambda p: p.chars))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [[104, 195, 169]]
+    ```
+    """
     return mapList(qwen_split(n), bytelevel_piece)
 
 
 def bytelevel_piece(n):
     """ByteLevel without its regex: every byte of the piece becomes one symbol,
     each keeping the original character span it came from, so a token that covers
-    part of a character still reports that whole character."""
+    part of a character still reports that whole character.
+
+    # Examples
+    ```osprey
+    from tokenizers import Normalizers
+
+    def show():
+        print(bytelevel_piece(Normalizers.norm_of("é")).chars)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [195, 169]
+    ```
+    """
     return norm_each(n, lambda acc, i: append_char_bytes(acc, n, i))
 
 
@@ -422,7 +613,19 @@ def byte_char(byte):
 
 
 def byte_of_char(cp):
-    """The byte a byte-level code point spells, or -1 when it spells none."""
+    """The byte a byte-level code point spells, or -1 when it spells none.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{byte_of_char(326)} {byte_of_char(297)} {byte_of_char(65)} {byte_of_char(32)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -1 135 65 -1
+    ```
+    """
     return unwrap_or(listGet(CHAR_BYTES, cp), -1) if cp >= 0 else -1
 
 
@@ -435,7 +638,19 @@ class Octets:
 
 def bytelevel_raw(text) -> Result[list[int], str]:
     """The bytes a byte-level spelling stands for; a character outside the
-    alphabet means the text is not a byte-level spelling at all."""
+    alphabet means the text is not a byte-level spelling at all.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{bytelevel_raw(\"hi\")} {bytelevel_raw(\"é\")} {bytelevel_raw(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([104, 105]) Success([233]) Success([])
+    ```
+    """
     cps = text_cps(text)
     st = fold(range(len(cps)), Octets(octets=[], bad=-1), lambda acc, i: octet_step(acc, cps, i))
     if st.bad >= 0:
@@ -453,5 +668,19 @@ def octet_step(acc, cps, i):
 
 
 def bytelevel_text(octets):
-    """The byte-level spelling of a byte list."""
+    """The byte-level spelling of a byte list.
+
+    # Examples
+    ```osprey
+    from tokenizers import Unicode
+
+    def show():
+        print(f"[{bytelevel_text([104, 105])}] {Unicode.text_cps(bytelevel_text([195, 169]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hi] [195, 169]
+    ```
+    """
     return join(map_indexed(octets, lambda i: unwrap_or(fromCodePoint(byte_char(unwrap_or(listGet(octets, i), 0))), "?")), "")

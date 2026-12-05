@@ -277,7 +277,7 @@ before a pthread-backed fiber is spawned.
 owner per managed allocation and keep that allocation alive through all of
 its borrows. The ownership ledger ([MEM-OWNERSHIP]) infers owners and borrows
 from ordinary Osprey source. Delivery is
-tracked by [plan 0045](../../plans/0045-compile-time-ownership.md).
+tracked by [the memory safety plan](../../plans/memory-safety-and-compile-time-ownership.md).
 
 **What is built.** The ledger runs in a checking mode. Wherever it would count
 a reference at run time, because it cannot move the one reference that exists,
@@ -285,7 +285,7 @@ it reports the value instead, and a program with any report isn't compiled.
 An accepted program therefore counts no reference to a source value: each one
 is released by the owner that holds it at its last use. Accepted programs
 link `memory_ownership.c`. Generated helpers and runtime collection internals
-still have sharing cases tracked by plan 0045. The compiler enforces the
+still have sharing cases tracked by the memory safety plan. The compiler enforces the
 source-level sharing rule below:
 an operation that derives a new version of a list or map (`listAppend`,
 `listPrepend`, `listReverse`, `listSort`, `+`, `mapSet`, `mapRemove`,
@@ -367,7 +367,7 @@ output under each.
   interface, which is the model for these review boundaries. [RustBelt (POPL 2018)](https://people.mpi-sws.org/~dreyer/papers/rustbelt/paper.pdf)
 
 These papers motivate Osprey's proof obligations. Verification of Osprey's
-lowering and runtime is tracked in plan 0045.
+lowering and runtime is tracked in the memory safety plan.
 
 ### Verification [MEM-OWNERSHIP-STATIC-VERIFICATION]
 
@@ -445,7 +445,7 @@ Here step(c, a) = ∅ means the action is refused, and ⊥ ─a₁·…·aₙ→
 
 #### Proofs of compiled ownership code [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]
 
-The regex translators described below are being replaced by the IR to Lean framework ([IR-LEAN](../tooling/IrToLean.md)), which reads the compiler's IR through LLVM's MLIR importer and proves `run_follows_ledger` for every run. It is not in the required `CI` check yet; [its plan](../../plans/0041-dependent-types-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists the work left before these translators can be deleted.
+The regex translators described below are being replaced by the IR to Lean framework ([IR-LEAN](../tooling/IrToLean.md)), which reads the compiler's IR through LLVM's MLIR importer and proves `run_follows_ledger` for every run. It is not in the required `CI` check yet; [its plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists the work left before these translators can be deleted.
 
 `make _test_ownership_proof` compiles the tracked `single_owner.test.osp` regression with the Osprey compiler under test and compiles the production C helpers with Clang at `-O1 -fno-inline` and the ownership allocation shim. The following claims apply to those translations. [Proof gate](../../../scripts/proof/ownership-lowering.sh)
 
@@ -481,7 +481,7 @@ For the emitted pointer specialization of `fn keep(box) = box`, `OwnershipRecord
 
 For the emitted `foeName` field take, Lean checks that the returned name preserves every caller-supplied cell, while the parent record, its sibling box and the nested object die. The input heap has four distinct allocations and any scalar health value. The GC, ARC and WASI kernels replay `compiledFieldTransfer`, checking the straight-line load, clear, parent free and return against the translated SSA operands with zero axioms. Omitting the field clear or the parent free breaks both the execution and operand theorems. Independent Osprey replay of the full heap equality remains open.
 
-Shipping the ownership backend requires correspondence between the checker and emitted paths for every supported lowering. Outstanding obligations include preservation of live lenders through fields and closures, cleanup on every continuation exit, transfer across fibers, and the last-use space bound. [Ownership delivery plan](../../plans/0045-compile-time-ownership.md)
+Shipping the ownership backend requires correspondence between the checker and emitted paths for every supported lowering. Outstanding obligations include preservation of live lenders through fields and closures, cleanup on every continuation exit, transfer across fibers, and the last-use space bound. [Ownership delivery plan](../../plans/memory-safety-and-compile-time-ownership.md)
 
 ### Inferred borrows [MEM-OWNERSHIP-STATIC-BORROWS]
 
@@ -751,7 +751,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 
 - **No annotations. Built.** Rust infers lifetimes inside a function body and requires them in signatures [Matsakis 2017]. Osprey writes none anywhere: owners, borrows and parameter modes are inferred.
 - **No leaks. Built for accepted programs, tested, not proved.** Rust does not guarantee that destructors run: `mem::forget` is safe, and a cycle of `Rc` leaks [Rust RFC 1066]. Osprey has no way to forget a value and the heap is acyclic ([MEM-ACYCLIC]), so every owner is released. Each accepted regression must exit with no live object.
-- **No unsafe code in the language. Built.** A study of every Rust memory-safety CVE found that "all memory-safety bugs require unsafe code" [Xu 2021], and unsafe features are used extensively in published crates, most of all for interoperation [Astrauskas 2020]. Osprey source has no such construct. What is trusted is the C runtime and each `extern` declaration, held to [MEM-OWNERSHIP-STATIC-SAFETY].
+- **No unsafe code in the language. Built.** A study of every Rust memory-safety CVE found that "all memory-safety bugs require unsafe code" [Xu 2021], and unsafe features are used extensively in published crates, most of all for interoperation [Astrauskas 2020]. Osprey source has no such construct in a safe build. What is trusted is the C runtime and each `extern` declaration, held to [MEM-OWNERSHIP-STATIC-SAFETY]. The one exception is specified, not built: an [output hook](Targets.md#output-hooks-target-hook) replaces compiler output only when the compiler is run with `--unsafe`, and a safe build ignores it ([TARGET-UNSAFE](Targets.md#unsafe-mode-target-unsafe)).
 - **No aliasing model to obey. Built.** Rust needs Stacked Borrows or Tree Borrows to say which unsafe programs are defined [Jung 2020; Villani 2025]. Osprey values are immutable, so read-only borrows never conflict, and a `mut` binding, the only thing that changes, can't be borrowed.
 - **Freed at the last use. Built for owners.** Rust runs a destructor at the end of the binding's scope. Osprey releases an owner after its last read, the garbage-free property of [Reinking 2021]. A borrowed argument still lives for the whole call, see below.
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
@@ -760,7 +760,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.
 
-**Not built.** `ownership` accepts 140 of the 342 programs in the test corpus. The corpus run holds both sets: the 140 listed in `src/osprey/tests/OWNERSHIP_ACCEPTED.txt` must match their goldens with nothing live, natively and, where the target runs them, on each cross target, and the other 202 must be refused by the checker by name, so no program is ever built wrong or dropped from the count in silence. Still refused, each tracked in plan 0045: a `control` handler that resumes at most once, and closures over handler state; `spawn`, `await`, `send` and `recv` of managed values; a caller that reads an argument again after a function that returns part of it; anonymous records and nested list literals that hold a value still read; the erased `any` box; a record update whose new fields read its base. Two live versions of one collection are refused by rule and stay refused. In-place update and the frame-limited space bound are decided and not built. The C runtime still counts when the list and map runtimes copy elements; accepted compiled code never does.
+**Not built.** `ownership` accepts 140 of the 342 programs in the test corpus. The corpus run holds both sets: the 140 listed in `src/osprey/tests/OWNERSHIP_ACCEPTED.txt` must match their goldens with nothing live, natively and, where the target runs them, on each cross target, and the other 202 must be refused by the checker by name, so no program is ever built wrong or dropped from the count in silence. Still refused, each tracked in the memory safety plan: a `control` handler that resumes at most once, and closures over handler state; `spawn`, `await`, `send` and `recv` of managed values; a caller that reads an argument again after a function that returns part of it; anonymous records and nested list literals that hold a value still read; the erased `any` box; a record update whose new fields read its base. Two live versions of one collection are refused by rule and stay refused. In-place update and the frame-limited space bound are decided and not built. The C runtime still counts when the list and map runtimes copy elements; accepted compiled code never does.
 
 **Where Rust is ahead today.** Rust accepts far more programs. It has mutable borrows, and it records ownership in types, so functions passed as values and library boundaries are checked against a signature. Osprey infers ownership from the bodies of one executable, so those two keep borrowed parameters ([MEM-OWNERSHIP-STATIC-PARAMETERS]). Rust's models are proved; Osprey's ledger is tested.
 
@@ -799,3 +799,24 @@ Rust is the reference point for static ownership. This backend has to do better 
 - [Wadler 1990] Wadler. "Linear Types Can Change the World!" IFIP TC 2 Working Conference on Programming Concepts and Methods, 1990. [homepages.inf.ed.ac.uk/wadler/topics/linear-logic.html](https://homepages.inf.ed.ac.uk/wadler/topics/linear-logic.html)
 - [Weiss 2019] Weiss, Gierczak, Patterson, Ahmed. "Oxide: The Essence of Rust." 2019. [arXiv:1903.00982](https://arxiv.org/abs/1903.00982)
 - [Xu 2021] Xu, Chen, Sun, Zhou, Lyu. "Memory-Safety Challenge Considered Solved? An In-Depth Study with All Rust CVEs." ACM TOSEM 31(1), 2021. [doi:10.1145/3466642](https://doi.org/10.1145/3466642)
+
+## Memory safety diagnostics [MEM-LINT-SELECTION]
+
+The compiler resolves the heap strategy once for both linting and code generation. An explicit `--memory` takes precedence over `memory = "gc" | "arc" | "ownership"` in the enclosing manifest's `[project]` or `[package]` table. When both are absent, the target default in [MEM-BACKENDS] applies. The editor uses the package setting with the native default. A diagnostic carries the `memory-safety` tag and every strategy to which its rule applies. Only membership of the selected strategy enables the rule. Memory safety findings have a severity floor of `warn`, including under `--no-warnings`. A package can set `deny` to fail the build.
+
+| Rule | Strategies | Default | Evidence reported |
+| --- | --- | --- | --- |
+| `memory-permanent-root` | gc, arc, ownership | warn | An authored extern exposes `osp_mem_immortal`, which lets its caller pin a managed allocation for the process lifetime. |
+| `memory-gc-scanned-root` | gc | warn | An extern exposes allocation or resizing of a collector-scanned block. Managed objects reachable through it can remain live until the block is freed. |
+| `memory-manual-retain` | arc, ownership | warn | An extern exposes `osp_retain` or `osp_retain_body`. ARC counts the extra reference. Ownership can change the transfer state or retain the object. |
+| `memory-manual-share` | ownership | warn | An extern exposes `osp_ownership_share`. Its fallback keeps an ordinary allocation presented as a shareable handle. |
+| `memory-manual-unique-release` | arc | deny | An extern exposes `osp_release_unique`, allowing an application to invalidate an outstanding reference. GC and ownership implement this particular hook as a no-op. |
+| `memory-unbounded-growth` | gc, arc, ownership | warn | An unconditional direct recursive call carries a string parameter plus a nonempty string literal into the same parameter's next activation. |
+
+### Evidence for retention [MEM-LINT-GROWTH]
+
+“Object reachability does not necessarily imply usability, as an object may be obsolete and still reachable.” A permanent root can therefore retain obsolete data even under tracing GC. The extern diagnostic identifies the capability at the declaration. Only a call can actually pin an object. [Can self-healing software cope with loitering?, ESEC/FSE 2007](https://research.ibm.com/publications/can-self-healing-software-cope-with-loitering)
+
+Bacon and Rajan describe reference counting's “inability to reclaim cyclic data structures.” Osprey already prevents cycles in ordinary managed values through immutable construction [MEM-ACYCLIC]. A recursive type declaration alone supplies no evidence of a live reference cycle. Direct access to a runtime hook is a separate FFI boundary, shared across source flavors. Checking this boundary preserves legitimate extern declarations and the compiler's internal heap operations. [Concurrent Cycle Collection in Reference Counted Systems, ECOOP 2001](https://doi.org/10.1007/3-540-45337-7_12)
+
+For direct recursive string growth, each completed recursive step adds at least one byte to the next argument's length. After `n` such steps, the argument occupies at least its initial byte length plus `n`. This statement concerns the size of live text, independent of stack optimization or how promptly earlier copies are reclaimed. A branch that can terminate, an empty suffix, or a recursive argument that replaces the old text falls outside this rule. The ownership ledger proof target replays `retained_text_lower_bound` with zero axioms in Osprey’s GC, ARC and WASI proof kernels. Its premise is the per-step growth in byte length. CLI tests separately exercise recognition of the source syntax.

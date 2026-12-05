@@ -30,12 +30,14 @@ impl Lowerer<'_> {
     fn unsupported_comprehension(node: Node<'_>) -> SyntaxError {
         let advice = match node.kind() {
             "set_comprehension" => {
-                "set comprehensions have no Osprey lowering; build the set explicitly"
+                "Osprey does not support set comprehensions. Build the set explicitly."
             }
             "dictionary_comprehension" => {
-                "dictionary comprehensions have no Osprey lowering; build a Map with mapSet"
+                "Osprey does not support dictionary comprehensions. Build a `Map` with `mapSet`."
             }
-            _ => "generator expressions have no Osprey lowering; write toList(map(...)) or fold",
+            _ => {
+                "Osprey does not support generator expressions. Write `toList(map(...))` or a fold."
+            }
         };
         Self::error(node, advice)
     }
@@ -45,7 +47,7 @@ impl Lowerer<'_> {
             "identifier" if self.unbound_local(self.text(node)) => Err(Self::error(
                 node,
                 format!(
-                    "`{}` is assigned in this function, so Python reads it here before it has a value (UnboundLocalError); give the new value its own name",
+                    "`{}` is read here before this function assigns it, which Python rejects (UnboundLocalError). Give the new value its own name.",
                     self.text(node)
                 ),
             )),
@@ -60,10 +62,12 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn first(node: Node<'_>) -> Result<Node<'_>> {
-        children(node)
-            .into_iter()
-            .next()
-            .ok_or_else(|| Self::error(node, "expected a Python expression"))
+        children(node).into_iter().next().ok_or_else(|| {
+            Self::error(
+                node,
+                "A Python expression is missing here. Add it, or check the code just before it.",
+            )
+        })
     }
 
     pub(super) fn exprs(&mut self, node: Node<'_>) -> Result<Vec<Expr>> {
@@ -77,13 +81,9 @@ impl Lowerer<'_> {
         self.text(node)
             .replace('_', "")
             .parse::<i64>()
+            .ok()
             .map(Expr::Integer)
-            .map_err(|error| {
-                Self::error(
-                    node,
-                    format!("integer literal is outside the signed 64-bit range: {error}"),
-                )
-            })
+            .ok_or_else(|| Self::error(node, crate::int_out_of_range(self.text(node))))
     }
 
     fn float(&self, node: Node<'_>) -> Result<Expr> {
@@ -91,7 +91,7 @@ impl Lowerer<'_> {
             Ok(value) if value.is_finite() => Ok(Expr::Float(value)),
             _ => Err(Self::error(
                 node,
-                "float literal is outside the finite 64-bit range",
+                crate::float_out_of_range(self.text(node)),
             )),
         }
     }
@@ -227,7 +227,7 @@ impl Lowerer<'_> {
         if !arguments.is_empty() {
             return Err(Self::error(
                 node,
-                "record construction requires named fields",
+                "Building a record needs named fields. Pass each field as `name=value`.",
             ));
         }
         Ok(())

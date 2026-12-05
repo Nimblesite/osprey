@@ -50,7 +50,7 @@ fn module_bearing_files_outside_project_roots_are_assembled_standalone() {
     // The editor regression: a self-contained suite with no manifest above it
     // defines `module Money` and calls `Money::positive`. `osprey <file>
     // --check` and `osprey test` accept it via single-source assembly; the
-    // LSP must not spray `unknown identifier `Money::positive``.
+    // LSP must not spray ``Money::positive` is not defined here. Check its spelling, or define or import it before this line.`.
     let uri = "file:///osprey-standalone-suite/money.test.ospml";
     // This edited buffer retains one intentional redundant signature, on a
     // private helper, so warning identity and source mapping stay exact. The
@@ -60,7 +60,7 @@ fn module_bearing_files_outside_project_roots_are_assembled_standalone() {
     assert_redundant_annotations(
         &compute(source, uri, U16),
         &[(
-            "redundant type signature on `test::Money::above`: inference derives `(int) -> bool` without it",
+            "The type signature on `test::Money::above` is not needed because Osprey already infers `(int) -> bool`. Remove it.",
             (12, 4, 12, 23),
         )],
     );
@@ -207,7 +207,7 @@ fn unknown_names_in_cross_flavor_helpers_keep_their_physical_owner(
             helper_errors
                 .iter()
                 .any(|error| error.severity == Severity::Error
-                    && error.message.contains("unknown identifier `missingName`")),
+                    && error.message.contains("`missingName` is not defined here. Check its spelling, or define or import it before this line.")),
             "{extension} helper lost its own error: {helper_errors:?}"
         );
         let entry_errors = compute(entry, &entry_uri, U16);

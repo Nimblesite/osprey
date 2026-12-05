@@ -37,20 +37,20 @@ async fn projects_follow_edits_to_a_shared_source_root() -> Result<(), Box<dyn s
     };
     let mut h = Harness::start();
     let folder = json!({"rootUri": sweep_uri(&root)?});
-    let _ = h.request(700, "initialize", with_progress(folder)).await;
+    drop(h.request(700, "initialize", with_progress(folder)).await);
     h.notify("initialized", json!({})).await;
     assert_latest(&settled(&mut h, 701).await, &lib.main, RED, "the sweep");
     let edits = [
-        (BROKEN, Some("syntax error")),
+        (BROKEN, Some("Osprey cannot read the code")),
         (RESERVED, RED),
         (FIXED, None),
     ];
     lib.saved(&mut h, 702, &edits, "a disk edit, main closed")
         .await?;
-    let _ = h.open_at(&lib.main, MAIN).await;
+    drop(h.open_at(&lib.main, MAIN).await);
     lib.saved(&mut h, 712, &edits, "a disk edit, main open")
         .await?;
-    let _ = h.open_at(&lib.uri, FIXED).await;
+    drop(h.open_at(&lib.uri, FIXED).await);
     for (version, text) in (2..).zip([BROKEN, RESERVED, FIXED]) {
         let change = json!({"textDocument":{"uri":lib.uri,"version":version},"contentChanges":[{"text":text}]});
         h.notify("textDocument/didChange", change).await;

@@ -38,7 +38,7 @@ pub fn source_warnings(
     flavor: Flavor,
     path: &Path,
 ) -> Vec<TypeWarning> {
-    let mut warnings = crate::documentation_warnings(program);
+    let mut warnings = crate::documentation_warnings(program, flavor);
     if is_test_support(path) {
         warnings.retain(|warning| warning.rule != crate::UNEXAMPLED_EXPORT);
     }
@@ -56,7 +56,7 @@ fn closing_runs(source: &str, flavor: Flavor) -> Vec<TypeWarning> {
         .into_iter()
         .map(|run| TypeWarning {
             message: format!(
-                "{} brackets close here at once: this code nests {} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values",
+                "{} brackets close here at once, so this code nests {} levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names.",
                 run.length, run.length
             ),
             position: Some(run.position),

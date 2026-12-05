@@ -64,7 +64,20 @@ class Split:
 
 
 def blank(kind):
-    """A node with no fields set."""
+    """A node with no fields set.
+
+    # Examples
+    ```osprey
+    def show():
+        n = blank("text")
+        print(f"{n.kind} [{n.text}] {len(n.body)} {len(n.branches)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    text [] 0 0
+    ```
+    """
     return leaf(kind, "")
 
 
@@ -97,7 +110,38 @@ def split_kw(s):
 
 
 def parse(chunks) -> Result[list[Node], str]:
-    """Parse chunks into the root node list."""
+    """Parse chunks into the root node list.
+
+    # Examples
+    ```osprey
+    from jinja2 import Lexer
+
+    def show_parse(template):
+        match Lexer.scan(template, False, False):
+            case Success(value=chunks):
+                match parse(chunks):
+                    case Success(value=nodes):
+                        first = unwrap_or(listGet(nodes, 0), blank(""))
+                        node = unwrap_or(listGet(nodes, 2), blank(""))
+                        branch = unwrap_or(listGet(node.branches, 0), Branch(cond="", body=[]))
+                        other = unwrap_or(listGet(node.branches, 1), Branch(cond="", body=[]))
+                        return f"{len(nodes)} {first.kind} {node.kind} {len(node.branches)} [{branch.cond}] [{unwrap_or(listGet(branch.body, 0), blank("")).text}] [{other.cond}] [{unwrap_or(listGet(other.body, 0), blank("")).text}]"
+                    case Error(message=m):
+                        return f"error: {m}"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        good = "{{ x }}hi{% if ok %}a{% else %}b{% endif %}"
+        open = "{% if x %}"
+        print(f"{show_parse(good)} {show_parse(open)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 output if 2 [ok] [a] [] [b] error: unexpected end of template, expected 'end of statement block'
+    ```
+    """
     match parse_nodes(chunks, 0, len(chunks), [], []):
         case Success(value=value):
             return Success(value=value.nodes)

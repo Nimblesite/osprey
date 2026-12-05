@@ -4,8 +4,9 @@
 # examples take its type-checking path and never enter the golden counter.
 # Corpus files run one by one; each package under src/osprey/packages/ with an
 # example runs as a project, so its examples see the package's own imports.
-# Targets run $JOBS at a time (each CLI names its scratch files by process id),
-# and their reports are read back in order, so the log matches a serial run.
+# Targets run one at a time with $JOBS example workers each, so a package with
+# hundreds of examples spreads them over every worker instead of running them
+# one by one beside small targets that finish early.
 
 zmodload zsh/parameter
 
@@ -24,24 +25,23 @@ run_corpus_doctests() {
   for file in "${FILES[@]}"; do
     grep -Eq "$DOCTEST_FENCE" "$file" && targets+=("$file")
   done
+  # A package laid from a split repository is that repository's to test; here
+  # it is only a dependency of the packages this one tracks [REPO-SPLIT].
   for package in "$ROOT"/src/osprey/packages/*/osprey.toml(N:h); do
+    git -C "$ROOT" check-ignore -q "$package" 2>/dev/null && continue
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
   for (( index = 1; index <= ${#targets}; index++ )); do
-    while (( ${#${(M)jobstates:#running*}} >= limit )); do sleep 0.05; done
-    run_doctest_worker "$targets[$index]" "$RESULTDIR/doctest-$index" &
-  done
-  wait
-  for (( index = 1; index <= ${#targets}; index++ )); do
+    run_doctest_worker "$targets[$index]" "$RESULTDIR/doctest-$index" "$limit"
     read_doctest_report "$targets[$index]" "$RESULTDIR/doctest-$index"
   done
   echo "TEST_CORPUS_DOCTEST_PASS=$count TEST_CORPUS_DOCTEST_FAIL=$failed (floor 28)"
   [[ $failed -eq 0 && $count -ge 28 ]]
 }
 
-# Runs the examples of one file or package, keeping its report, errors and exit status.
+# Runs the examples of one file or package on $3 workers, keeping its report, errors and exit status.
 run_doctest_worker() {
-  "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
+  OSPREY_TEST_JOBS=$3 "$BIN" "$1" --doctests "--memory=$MEMORY" "--target=$TARGET" > "$2.out" 2> "$2.err"
   print -r -- $? > "$2.rc"
 }
 

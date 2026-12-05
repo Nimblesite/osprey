@@ -29,7 +29,7 @@ impl Checker {
     ) -> Type {
         let arg_tys: Vec<Type> = arguments.iter().map(|a| self.infer_expr(a, env)).collect();
         for na in named_arguments {
-            let _ = self.infer_expr(&na.value, env);
+            drop(self.infer_expr(&na.value, env));
         }
         // Infer a second, annotation-independent instance from the operation
         // payload. A declared row is a contract, not authority: if
@@ -53,7 +53,7 @@ impl Checker {
         let scope = target.instance.or_else(|| self.scoped_instance(effect));
         let Some((eff_args, ops)) = scope else {
             self.errors
-                .push(TypeError::new(format!("unknown effect `{effect}`")));
+                .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")));
             return self.ctx.fresh();
         };
         let Some(op) = ops.get(operation).cloned() else {
@@ -87,11 +87,11 @@ impl Checker {
                 eff_args,
             ));
             if let Some((actual_args, actual_ops)) = actual_instance {
-                if let Some(actual_op) = actual_ops.get(operation) {
-                    if actual_op.params.len() == arg_tys.len() {
-                        for (parameter, argument) in actual_op.params.iter().zip(&arg_tys) {
-                            let _ = unify(&mut self.ctx, parameter, argument);
-                        }
+                if let Some(actual_op) = actual_ops.get(operation)
+                    && actual_op.params.len() == arg_tys.len()
+                {
+                    for (parameter, argument) in actual_op.params.iter().zip(&arg_tys) {
+                        drop(unify(&mut self.ctx, parameter, argument));
                     }
                 }
                 self.perform_actual_tys.push((pos, actual_args));
@@ -126,7 +126,7 @@ impl Checker {
             (args, ops, true)
         } else {
             self.errors
-                .push(TypeError::new(format!("unknown effect `{effect}`")));
+                .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")));
             (Vec::new(), HashMap::new(), false)
         };
         let answer = self.ctx.fresh();
@@ -159,7 +159,7 @@ impl Checker {
                 }
             });
             let arm_ty = self.infer_expr(&arm.body, &local);
-            let _ = self.resume_ctx.pop();
+            drop(self.resume_ctx.pop());
             // Mode comes from the OPERATION DECLARATION, never from searching
             // the arm for `resume`. A control arm's value is the handler's
             // ANSWER — `resume` supplies the operation's result and the arm
@@ -181,7 +181,7 @@ impl Checker {
             ops: inst_ops.clone(),
         });
         let body_ty = self.infer_expr(body, env);
-        let _ = self.handler_scopes.pop();
+        drop(self.handler_scopes.pop());
         if let Some(pos) = position {
             self.handler_tys.push((pos, eff_args, inst_ops));
         }
@@ -287,17 +287,17 @@ impl Checker {
         site: Option<&Expr>,
     ) -> Type {
         // A bare nullary constructor (`Red`, `Empty`) is a value of its owner type.
-        if self.ctors.get(name).is_some_and(|i| i.fields.is_empty()) {
-            if let Some((args, _f, owner, is_record)) = self.ctor_instance(name) {
-                return if is_record {
-                    Type::Record {
-                        name: owner,
-                        fields: BTreeMap::new(),
-                    }
-                } else {
-                    Type::con(owner, args)
-                };
-            }
+        if self.ctors.get(name).is_some_and(|i| i.fields.is_empty())
+            && let Some((args, _f, owner, is_record)) = self.ctor_instance(name)
+        {
+            return if is_record {
+                Type::Record {
+                    name: owner,
+                    fields: BTreeMap::new(),
+                }
+            } else {
+                Type::con(owner, args)
+            };
         }
         if let Some(applied) = env.applied(&mut self.ctx, name) {
             // Re-state the scheme's built-in obligations against this site's
@@ -309,15 +309,16 @@ impl Checker {
                 self.located_obligations(applied.obligations, self.expr_position, name);
             self.builtin_uses.extend(obligations);
             if let Some(site) = site {
-                let _ = self
-                    .instantiations
-                    .insert(std::ptr::from_ref(site).addr(), applied.bindings);
+                drop(
+                    self.instantiations
+                        .insert(std::ptr::from_ref(site).addr(), applied.bindings),
+                );
             }
             return applied.ty;
         }
         // Preserve the physical helper's owner after assembly [LSP-DIAGNOSTICS].
         self.errors.push(
-            TypeError::new(format!("unknown identifier `{name}`")).with_pos(self.expr_position),
+            TypeError::new(format!("`{name}` is not defined here. Check its spelling, or define or import it before this line.")).with_pos(self.expr_position),
         );
         self.ctx.fresh()
     }

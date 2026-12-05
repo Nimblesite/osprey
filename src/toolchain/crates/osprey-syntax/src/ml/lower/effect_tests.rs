@@ -40,10 +40,9 @@ fn extern_lowers_to_canonical_extern_stmt() {
 fn reserved_do_word_reports_a_clear_error() {
     // Callable handlers are supported; a standalone `do` remains reserved.
     let parsed = parse_ml("do work ()\n");
-    assert!(parsed
-        .errors
-        .iter()
-        .any(|e| e.message.contains("not yet supported")));
+    assert!(parsed.errors.iter().any(|e| e
+        .message
+        .contains("is reserved for future ML-flavor syntax")));
 }
 
 #[test]

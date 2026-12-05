@@ -368,6 +368,11 @@ def dense_int(ts, i):
                 return Ir.fail(ts, i, "an integer")
 
 
+def dense_elements(ts, i):
+    """`dense<[n, ...]>` with optional `: type` suffix, starting after `[`."""
+    return andThen(items(ts, i, "]", dense_int, []), lambda values: andThen(Ir.expect(ts, values.next, ">"), lambda end: skip_type_suffix(ts, end, Ir.DenseArrayBase(elt_type=Ir.IntegerType(width=32), data=values.value))))
+
+
 def dense_array(ts, i):
     """`array<type>` or `array<type: n, ...>`, starting after its `<`."""
     return andThen(parse_type(ts, i), lambda ty: dense_values(ts, ty.next, ty.value))
@@ -471,6 +476,8 @@ def compound_attr(ts, i, token, after):
         return Ir.done(Ir.UnitAttr(), after)
     elif Ir.is_word(ts, i, "array") and Ir.is_punct(ts, after, "<"):
         return dense_array(ts, wrapAdd(i, 2))
+    elif Ir.is_word(ts, i, "dense") and Ir.is_punct(ts, after, "<") and Ir.is_punct(ts, wrapAdd(i, 2), "["):
+        return dense_elements(ts, wrapAdd(i, 3))
     else:
         return other_attr(ts, i, token, after)
 

@@ -71,9 +71,11 @@ fn every_shipped_package_registers_an_execution_suite() {
 fn package_tooling_containers_do_not_enter_the_library_matrix() {
     let registered = suites();
     assert!(!registered.contains(&repo().join("src/osprey/packages/manager/tests")));
-    assert!(registered.iter().all(|suite| suite
-        .parent()
-        .is_some_and(|package| package.join("osprey.toml").is_file())));
+    assert!(registered.iter().all(|suite| {
+        suite
+            .parent()
+            .is_some_and(|package| package.join("osprey.toml").is_file())
+    }));
 }
 
 #[test]
@@ -215,7 +217,7 @@ fn matrix_jobs(suites: &[PathBuf]) -> Vec<(&Path, &str)> {
 }
 
 #[test]
-fn the_package_matrix_runs_all_60_suite_backend_pairs_once() {
+fn the_package_matrix_runs_all_52_suite_backend_pairs_once() {
     let suites = suites();
     let jobs = matrix_jobs(&suites);
     let unique: std::collections::BTreeSet<_> = jobs.iter().copied().collect();
@@ -223,7 +225,7 @@ fn the_package_matrix_runs_all_60_suite_backend_pairs_once() {
     assert!(suites
         .iter()
         .all(|suite| !suite.starts_with(repo().join("src/osprey/examples"))));
-    assert_eq!(jobs.len(), 60, "all 30 packages need both managed backends");
+    assert_eq!(jobs.len(), 52, "all 26 packages need both managed backends");
     assert_eq!(unique.len(), jobs.len(), "duplicate job");
     for suite in &suites {
         for memory in BACKENDS {
@@ -249,7 +251,7 @@ fn every_ported_package_matches_its_cpython_oracle_under_every_memory_backend(
     Ok(())
 }
 
-/// Plan 0045: a killed or over-cap suite logs its command, memory backend,
+/// The memory safety plan: a killed or over-cap suite logs its command, memory backend,
 /// peak RSS and elapsed time, so the runner's own log diagnoses the crash.
 #[test]
 fn a_suite_killed_at_its_budget_logs_command_backend_peak_and_time() -> std::io::Result<()> {

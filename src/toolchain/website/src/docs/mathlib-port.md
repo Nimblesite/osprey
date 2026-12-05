@@ -26,7 +26,7 @@ The Mathlib port measures how far that has got: each Lean or Mathlib proof that 
 | Writing `.lean` proofs and checking them through Osprey (`osprey prove check`) | Not built yet. Stage 1 uses Lean to elaborate and Osprey's kernel to check. Stage 2 removes the Lean executable. |
 | Running with no Lean installation at all | Not yet. Today Lean produces the exports, and fresh Lean replay is a development cross-check, not the source of the verdict. |
 
-The [delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0041-dependent-types-and-mathlib.md) lists each milestone and its acceptance test.
+The [delivery plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md) lists each milestone and its acceptance test.
 
 [Watch the programmer introduction](/docs/proofs/videos/mathlib-bridge/) or [the mathematics version](/docs/proofs/videos/mathlib-bridge-math/). The films show real imported proofs in the native and VS Code Workbench, including natural-number addition and the exact work counter of a doubling loop. The dated corpus totals below describe the wider repository checkpoint; the films do not claim Mathlib coverage.
 
@@ -107,7 +107,7 @@ The first command expects 51 successful root checks, each accompanied by corrupt
 
 ## Inspect the evidence
 
-- [Delivery plan and milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0041-dependent-types-and-mathlib.md)
+- [Delivery plan and milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md)
 - [OpenAI sources, exact statements, pins and licences](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/openai/corpus.json)
 - [Lean-core corpus](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/lean-core/corpus.json) and [compatible proof manifest](https://github.com/Nimblesite/osprey/blob/main/src/osprey/examples/proof/lean-core/compatible.json)
 - [Source/export/replay checker](https://github.com/Nimblesite/osprey/blob/main/scripts/proof/proof-openai.py)

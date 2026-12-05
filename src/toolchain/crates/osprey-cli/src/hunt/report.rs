@@ -34,7 +34,7 @@ pub(crate) fn text(report: &Report<'_>) -> String {
     if report.scan.findings.is_empty() {
         out.push_str("findings: none\n");
     } else {
-        let _ = writeln!(out, "findings: {}", report.scan.findings.len());
+        writeln!(out, "findings: {}", report.scan.findings.len()).unwrap_or_default();
         for finding in &report.scan.findings {
             out.push_str(&finding_text(finding));
         }
@@ -53,29 +53,32 @@ fn elapsed(elapsed: &str) -> String {
 
 fn finding_text(finding: &Finding) -> String {
     let mut out = format!("  {:<10} {}\n", finding.class.name(), place(finding));
-    let _ = writeln!(out, "             {}", finding.message);
-    if finding.location.is_some() {
-        if let Some(frame) = &finding.runtime_frame {
-            let _ = writeln!(out, "             runtime  {frame}");
-        }
+    writeln!(out, "             {}", finding.message).unwrap_or_default();
+    if finding.location.is_some()
+        && let Some(frame) = &finding.runtime_frame
+    {
+        writeln!(out, "             runtime  {frame}").unwrap_or_default();
     }
-    let _ = writeln!(
+    writeln!(
         out,
         "             stdin    \"{}\"",
         finding.stdin.escape_ascii()
-    );
+    )
+    .unwrap_or_default();
     for (path, bytes) in &finding.files {
-        let _ = writeln!(
+        writeln!(
             out,
             "             file     {path} = \"{}\"",
             bytes.escape_ascii()
-        );
+        )
+        .unwrap_or_default();
     }
-    let _ = writeln!(
+    writeln!(
         out,
         "             replay   {}",
         replay_text(&finding.replay)
-    );
+    )
+    .unwrap_or_default();
     out
 }
 
@@ -115,7 +118,7 @@ fn incomplete_text(incomplete: &[Incomplete]) -> String {
         }
     }
     for (reason, count) in reasons {
-        let _ = writeln!(out, "  {count:>6}  {}", describe_reason(reason));
+        writeln!(out, "  {count:>6}  {}", describe_reason(reason)).unwrap_or_default();
     }
     out
 }

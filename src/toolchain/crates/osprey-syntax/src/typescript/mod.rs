@@ -40,7 +40,7 @@ pub(crate) fn parse(source: &str) -> Parsed {
             .first()
             .map_or(0, oxc_span::LabeledSpan::offset);
         lowerer.errors.push(crate::SyntaxError {
-            message: format!("invalid TypeScript syntax: {diagnostic}"),
+            message: format!("Osprey cannot read this TypeScript: {diagnostic}. Fix the syntax."),
             position: lowerer.offset_position(offset),
         });
     }

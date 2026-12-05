@@ -1,8 +1,8 @@
 //! [BOOL-EQUALITY] and [BOOL-ORDERING]: which comparisons are decided.
 use crate::testutil::{bad_with, ok};
 
-const UNDECIDED: &str = "equality is decided only for int, float, string, bool";
-const UNORDERED: &str = "ordering is decided only for int, float, string and bool";
+const UNDECIDED: &str = "` values cannot be compared with `==`, because equality works only on `int`, `float`, `string`, `bool` and union variants without payloads. Compare a key, id or revision field, or call `structuralEquals(a, b)` for a deep comparison.";
+const UNORDERED: &str = "` values cannot be ordered with `<`, because ordering works only on `int`, `float`, `string` and `bool`. Order them by a field of one of those types.";
 
 #[test]
 fn scalars_compare_with_every_operator() {

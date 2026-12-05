@@ -363,9 +363,15 @@ void *osp_alloc_tagged(int64_t size, int64_t meta) {
 }
 
 int64_t osp_mem_string_length(const void *p) {
+  uintptr_t addr = (uintptr_t)p;
+  if (__builtin_expect(!heap_is_mt(), 1)) {
+    if (addr < g_lowest || addr > g_highest) return -1;
+    OspGcMeta *e = gc_lookup(addr);
+    return e && (e->mark & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
+  }
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspGcMeta *e = gc_lookup((uintptr_t)p);
+  OspGcMeta *e = gc_lookup(addr);
   int64_t length = e && (e->mark & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
   if (!held) heap_unlock();
   return length;
@@ -381,6 +387,9 @@ void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
 // Reference-count hooks are no-ops under tracing (Bacon/Cheng/Rajan duality):
 // the collector reclaims, so dup/drop carry no work.
 void osp_retain(void *o) { (void)o; }
+void osp_retain_body(void *o) { (void)o; }
+// The collector counts no owners, so nothing is ever known to be unshared.
+int osp_mem_sole_owner(const void *body, int64_t meta) { (void)body; (void)meta; return 0; }
 void osp_release(void *o) { (void)o; }
 // Codegen-proved-unique drop (memory_hooks.h) — a no-op like osp_release; the
 // separate symbol carries LLVM free-pair attributes in the emitted IR.

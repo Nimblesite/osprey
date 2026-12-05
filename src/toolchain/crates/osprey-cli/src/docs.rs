@@ -157,7 +157,7 @@ fn slug_map(names: &[String]) -> HashMap<String, String> {
         } else {
             format!("{lower}-type")
         };
-        let _ = out.insert(n.clone(), unique_slug(&mut used, slug, &lower));
+        drop(out.insert(n.clone(), unique_slug(&mut used, slug, &lower)));
     }
     out
 }
@@ -188,13 +188,14 @@ fn page(v: &BuiltinDocView) -> String {
         v.name,
         yaml(&v.summary)
     );
-    let _ = writeln!(
+    writeln!(
         out,
         "**Signature:** `{}`\n\n**Description:** {}\n",
         v.signature, v.summary
-    );
+    )
+    .unwrap_or_default();
     push_parameters(&mut out, v);
-    let _ = writeln!(out, "**Returns:** `{}`", v.return_type);
+    writeln!(out, "**Returns:** `{}`", v.return_type).unwrap_or_default();
     push_example(&mut out, v);
     out
 }
@@ -205,14 +206,14 @@ fn push_parameters(out: &mut String, v: &BuiltinDocView) {
     }
     out.push_str("## Parameters\n\n");
     for p in &v.params {
-        let _ = writeln!(out, "- **{}** (`{}`): {}", p.name, p.ty, p.description);
+        writeln!(out, "- **{}** (`{}`): {}", p.name, p.ty, p.description).unwrap_or_default();
     }
     out.push('\n');
 }
 
 fn push_example(out: &mut String, v: &BuiltinDocView) {
     if !v.example.is_empty() {
-        let _ = writeln!(out, "\n## Example\n\n```osprey\n{}\n```", v.example);
+        writeln!(out, "\n## Example\n\n```osprey\n{}\n```", v.example).unwrap_or_default();
     }
 }
 
@@ -225,11 +226,12 @@ fn index(views: &[BuiltinDocView], slugs: &HashMap<String, String>) -> String {
     );
     for v in views {
         let slug = slugs.get(&v.name).map_or("", String::as_str);
-        let _ = writeln!(
+        writeln!(
             out,
             "## [{}]({}/)\n\n**Signature:** `{}`\n\n{}\n",
             v.name, slug, v.signature, v.summary
-        );
+        )
+        .unwrap_or_default();
     }
     out
 }
@@ -244,7 +246,7 @@ fn user_slug_map(entries: &[DocEntry]) -> HashMap<String, String> {
         .collect::<std::collections::BTreeSet<_>>()
     {
         let base = safe_slug(name);
-        let _ = slugs.insert(name.clone(), unique_slug(&mut used, base.clone(), &base));
+        drop(slugs.insert(name.clone(), unique_slug(&mut used, base.clone(), &base)));
     }
     slugs
 }
@@ -383,7 +385,7 @@ mod tests {
     // A fresh, empty temp directory unique to `tag` (any prior run is cleared).
     fn fresh_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("osprey_docs_test_{tag}"));
-        let _ = fs::remove_dir_all(&dir);
+        drop(fs::remove_dir_all(&dir));
         dir
     }
 
@@ -399,7 +401,7 @@ mod tests {
         );
         let index = fs::read_to_string(functions.join("index.md")).expect("index readable");
         shows(&index, &["Built-in Functions", "sleep"]);
-        let _ = fs::remove_dir_all(&dir);
+        drop(fs::remove_dir_all(&dir));
     }
 
     #[test]
@@ -415,12 +417,12 @@ mod tests {
             fs::write(functions.join(name), body).expect("seed file");
         }
         let mut slugs = HashMap::new();
-        let _ = slugs.insert("sleep".to_string(), "sleep".to_string());
+        drop(slugs.insert("sleep".to_string(), "sleep".to_string()));
         prune(&functions, &slugs).expect("prune succeeds");
         assert!(functions.join("sleep.md").exists(), "live page kept");
         assert!(functions.join("index.md").exists(), "index is never pruned");
         assert!(!functions.join("ghost.md").exists(), "stale page removed");
-        let _ = fs::remove_dir_all(&dir);
+        drop(fs::remove_dir_all(&dir));
     }
 
     #[test]
@@ -439,8 +441,8 @@ mod tests {
             "--docs-dir".to_string(),
             blocked.to_string_lossy().into_owned(),
         ]);
-        let _ = code; // ExitCode is opaque; reaching here proves the arm ran.
-        let _ = fs::remove_file(&file);
+        assert_ne!(code, ExitCode::SUCCESS, "a blocked docs dir fails");
+        drop(fs::remove_file(&file));
     }
 
     #[test]
@@ -455,10 +457,10 @@ mod tests {
             dir.join("functions/index.md").exists(),
             "run --docs-dir generated docs"
         );
-        // No `--docs-dir` takes the usage/error return; `ExitCode` exposes no
-        // accessor, so binding both invocations proves neither path panics.
+        // No `--docs-dir` takes the usage/error return.
         let missing = run(&["--docs".to_string()]);
-        let _ = (ok, missing);
-        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(ok, ExitCode::SUCCESS, "docs generated");
+        assert_ne!(missing, ExitCode::SUCCESS, "usage without a dir");
+        drop(fs::remove_dir_all(&dir));
     }
 }

@@ -31,6 +31,7 @@ pub struct CheckedProgram {
     source_debug: String,
     lowered: Program,
     types: crate::info::ProgramTypes,
+    source_types: Option<crate::info::ProgramTypes>,
     library_exports: LibraryExports,
 }
 
@@ -39,6 +40,7 @@ impl CheckedProgram {
         source: &Program,
         lowered: Program,
         types: crate::info::ProgramTypes,
+        source_types: Option<crate::info::ProgramTypes>,
         library_exports: LibraryExports,
     ) -> Self {
         Self {
@@ -46,6 +48,7 @@ impl CheckedProgram {
             source_debug: osprey_ast::with_stack(|| format!("{source:?}")),
             lowered,
             types,
+            source_types,
             library_exports,
         }
     }
@@ -56,17 +59,58 @@ impl CheckedProgram {
         &self.types
     }
 
-    /// Read the source's unused symbols after its effects have been proved.
-    /// The source may differ from the lowered program, so infer the source's
-    /// method targets without repeating its effect proof when they are settled.
+    /// Read the source's unused symbols after its effects have been proved,
+    /// reusing the source solve directly when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]
     pub fn unused_symbols(&self) -> Vec<crate::UnusedSymbol> {
+        if let Some(types) = self.source_types.as_ref() {
+            return crate::unused::unused_symbols_with_types(&self.source, types);
+        }
         match infer_annotation_trial(&self.source, None) {
             Ok(Some((types, false))) => {
                 crate::unused::unused_symbols_with_types(&self.source, &types)
             }
             _ => crate::unused_symbols(&self.source),
         }
+    }
+
+    /// Redundant annotations for the checked source program, reusing its
+    /// baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
+    #[must_use]
+    pub fn redundant_annotation_sites(
+        &self,
+        include: impl Fn(Option<osprey_ast::Position>) -> bool,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Vec<crate::RedundantAnnotation> {
+        crate::redundant::redundant_annotation_sites_with_types(
+            &self.source,
+            include,
+            contract,
+            self.source_types.as_ref(),
+        )
+    }
+
+    /// Redundant annotations judged only for sites where `owned` holds, keeping
+    /// foreign-project sites intact and unproved ([ANALYZER-PERF-ROOTS]).
+    #[must_use]
+    pub fn redundant_annotation_sites_owned(
+        &self,
+        owned: impl Fn(Option<osprey_ast::Position>) -> bool,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Vec<crate::RedundantAnnotation> {
+        crate::redundant::redundant_annotation_sites_owned(
+            &self.source,
+            owned,
+            contract,
+            self.source_types.as_ref(),
+        )
+    }
+
+    /// Redundant forwarding callbacks for the checked source program, reusing
+    /// its baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
+    #[must_use]
+    pub fn redundant_callbacks(&self) -> Vec<crate::TypeWarning> {
+        crate::callback::redundant_callbacks_with_types(&self.source, self.source_types.as_ref())
     }
 
     /// What each function needs discharged were a host to call it directly.
@@ -117,7 +161,12 @@ pub fn check_and_publish(
     program: &Program,
     exports: &[&str],
 ) -> Result<CheckedProgram, Vec<TypeError>> {
-    let (lowered, proof) = crate::staging::lower_proved(program)?;
+    let crate::staging::LoweredProgram {
+        lowered,
+        proof,
+        source_types,
+        unchanged_source,
+    } = crate::staging::lower_proved(program)?;
     let source_validated = crate::staging::has_staging(program);
     let mut checker = match proof {
         Some(proof) => elaborated(&lowered, proof, exports, source_validated),
@@ -126,10 +175,12 @@ pub fn check_and_publish(
     if checker.errors.is_empty() {
         let library_exports = std::mem::take(&mut checker.library_exports);
         let types = publish_program(&lowered, checker, true);
+        let source_types = source_types.or_else(|| unchanged_source.then(|| types.clone()));
         Ok(CheckedProgram::new(
             program,
             lowered,
             types,
+            source_types,
             library_exports,
         ))
     } else {
@@ -302,7 +353,9 @@ fn inferred_data_contracts(
     source_validated: bool,
     mut checker: Checker,
 ) -> Checker {
-    let _ = check_data_contracts(program, source_validated, &mut checker, None);
+    // A `Break` stops at the first probe hit; inference keeps either outcome.
+    let (ControlFlow::Break(()) | ControlFlow::Continue(())) =
+        check_data_contracts(program, source_validated, &mut checker, None);
     checker
 }
 
@@ -358,7 +411,12 @@ mod tests {
             .iter()
             .map(|error| error.message.as_str())
             .collect();
-        assert_eq!(messages, ["cannot compare `List<Selection>` with `structuralEquals`: list element is a function, whose equality is not decided"]);
+        assert_eq!(
+            messages,
+            [
+                "`List<Selection>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead."
+            ]
+        );
     }
 
     fn program(source: &str) -> Program {
@@ -387,7 +445,9 @@ mod tests {
                 "type R = { value: int }\nfn target(record: R) = record.value",
                 1,
             ),
-            ("fn target(value: int) = 0", 2),
+            // The body is checked once, for the baseline: a proof erasing
+            // `target`'s annotation infers only `target` (#467).
+            ("fn target(value: int) = 0", 1),
         ] {
             let source = program(&format!("{target}\nfn late_trial_body() = 0\n"));
             assert_eq!(check_program(&source), []);
@@ -435,7 +495,7 @@ mod tests {
             let errors = check_program(&program(source));
             assert_eq!(errors.len(), 1, "{source}: {errors:?}");
             let error = errors.first().expect("one error");
-            assert!(error.message.contains("cannot unify"), "{errors:?}");
+            assert!(error.message.contains("do not match"), "{errors:?}");
             assert_eq!(error.position.map(|at| at.line), Some(line), "{source}");
         }
         // Two distinct failures of the same message at different places both stay.
@@ -454,13 +514,13 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("cannot unify")),
+                .any(|error| error.message.contains("do not match")),
             "{errors:?}"
         );
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("unhandled effect operations")),
+                .any(|error| error.message.contains("Nothing handles `")),
             "{errors:?}"
         );
     }

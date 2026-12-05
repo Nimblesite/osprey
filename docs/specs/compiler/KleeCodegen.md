@@ -1,12 +1,12 @@
 # KLEE code generation
 
-**Status: symbolic codegen (`compile_program_symbolic`) and the runtime bitcode (`_runtime_klee`) are implemented; the synthetic entry point is not.** [Plan 0045](../../plans/0045-compile-time-ownership.md#symbolic-bug-hunting) tracks delivery. The tool that consumes this output is specified in [Symbolic bug hunting with KLEE](../tooling/SymbolicExecution.md).
+**Status: symbolic codegen (`compile_program_symbolic`) and the runtime bitcode (`_runtime_klee`) are implemented; the synthetic entry point is not.** [The memory safety plan](../../plans/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting) tracks delivery. The tool that consumes this output is specified in [Symbolic bug hunting with KLEE](../tooling/SymbolicExecution.md).
 
 This document owns the compiler's side of symbolic bug hunting: the symbolic code generation mode, the synthetic entry point for function-level exploration, and the runtime bitcode archive. The mock C library, the `osprey hunt` command, findings, replay and the corpus are tooling contracts.
 
 ## Symbolic codegen `[SYMEX-CODEGEN]`
 
-Symbolic codegen is `compile_program_symbolic` in `src/toolchain/crates/osprey-codegen/src/lower.rs` — `CodegenOptions` with the `symbolic` flag set and a debug source always provided — called by the `osprey hunt` subcommand ([SYMEX-CLI](../tooling/SymbolicExecution.md#cli)); there is no `--symbolic` command-line flag. It is not a language change, and builds without it do not change. Under it:
+Symbolic codegen is `compile_program_symbolic` in `src/toolchain/crates/osprey-codegen/src/lower.rs` — `CodegenOptions` with the `symbolic` flag set and a debug source always provided — called by the `osprey hunt` subcommand ([SYMEX-CLI](../tooling/SymbolicExecution.md#cli)); there is no `--symbolic` command-line flag. It is not a language change, and builds without it do not change. In the target contract it is an internal row: the LLVM emitter, a fixed x86-64 Linux platform, a symbolic module that is analysed and never run, and the runtime bitcode below ([TARGET-MODEL-INTERNAL](Targets.md#target-description-target-model)). Under it:
 
 - Every fatal path calls `abort()` after printing its message, never `exit()`. KLEE treats a clean `exit` as a completed path and writes no error file for it; `abort` is reported as `abort.err` ([KLEE termination types](https://github.com/klee/klee/blob/master/include/klee/Core/TerminationTypes.h)). Today the only fatal path in codegen is the unhandled-effect guard in [effects.rs](../../../src/toolchain/crates/osprey-codegen/src/effects.rs), `emit_unhandled_guard`; new fatal paths follow the same rule.
 - Debug metadata is always emitted, with the same content as `--debug` ([DEBUGGER-BUILD](DebugArtifacts.md#debug-build-contract-debugger-build)), so KLEE's error files and `run.istats` name Osprey lines.

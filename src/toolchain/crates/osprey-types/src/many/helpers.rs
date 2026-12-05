@@ -216,7 +216,7 @@ fn step_type(out: &mut String, table: &Table<'_>, facts: &Facts) {
                 .collect();
             fields.push(format!("k: fn({}) -> Many__Step<a>", op.result));
             fields.push("drop: fn() -> int".to_owned());
-            let _ = writeln!(out, "    | {} {{ {} }}", request.ctor, fields.join(", "));
+            writeln!(out, "    | {} {{ {} }}", request.ctor, fields.join(", ")).unwrap_or_default();
         }
     }
 }
@@ -231,10 +231,10 @@ fn forwarding(
     all: &[(String, Request)],
     rewrap: impl Fn(&Request) -> String,
 ) {
-    let _ = writeln!(out, "\nfn {signature} = match {scrutinee} {{");
-    let _ = writeln!(out, "    Many__Done {{ value }} => {finished}");
+    writeln!(out, "\nfn {signature} = match {scrutinee} {{").unwrap_or_default();
+    writeln!(out, "    Many__Done {{ value }} => {finished}").unwrap_or_default();
     for (_, request) in all {
-        let _ = writeln!(out, "    {} => {}", request.pattern(), rewrap(request));
+        writeln!(out, "    {} => {}", request.pattern(), rewrap(request)).unwrap_or_default();
     }
     out.push_str("}\n");
 }
@@ -242,13 +242,14 @@ fn forwarding(
 fn requesters(out: &mut String, name: &str, effect: &Effect) {
     for op in &effect.ops {
         let request = Request::of(name, op);
-        let _ = writeln!(
+        writeln!(
             out,
             "\nfn {}({}) = {}",
             request_name(name, &op.name),
             request.fields.join(", "),
             request.rebuilt("fn(x) => Many__Done { value: x }", "fn() => 0")
-        );
+        )
+        .unwrap_or_default();
     }
 }
 
@@ -260,11 +261,12 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
         .collect();
     let handle = handle_name(name);
     let again = format!("{handle}(k(x), ret, {})", arms.join(", "));
-    let _ = writeln!(
+    writeln!(
         out,
         "\nfn {handle}(step, ret, {}) = match step {{",
         arms.join(", ")
-    );
+    )
+    .unwrap_or_default();
     out.push_str("    Many__Done { value } => ret(value)\n");
     for (owner, request) in all {
         let own = effect
@@ -283,7 +285,7 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
             }
             None => request.rebuilt(&format!("fn(x) => {again}"), "drop"),
         };
-        let _ = writeln!(out, "    {} => {answer}", request.pattern());
+        writeln!(out, "    {} => {answer}", request.pattern()).unwrap_or_default();
     }
     out.push_str("}\n");
 }

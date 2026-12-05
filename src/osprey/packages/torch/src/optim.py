@@ -11,7 +11,7 @@ float64 element order exactly — the same scalar products, divisions and
 additions in the same sequence — so parameters match torch's after any number
 of steps at rtol 1e-12.
 """
-from numpy import Array, Errors
+from numpy import Array, Errors, Host
 from torch import Tensor
 
 __all__ = [
@@ -94,7 +94,33 @@ def append_if(cond, xs, x):
 def sgd(params, grads, state, lr, momentum, dampening, nesterov, weight_decay):
     """torch.optim.SGD.step: weight decay is L2 (`grad += wd * p`), momentum
     updates a buffer `buf = momentum * buf + (1 - dampening) * grad`, Nesterov
-    adds `momentum * buf` on top, and `p -= lr * d`."""
+    adds `momentum * buf` on top, and `p -= lr * d`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        p = [Array.array1([1.0, -2.0, 0.5, 3.0]), Array.array1([-0.5, 1.5, 2.5])]
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        momentum = sgd(p, g, SgdState(buffers=[]), 0.1, 0.9, 0.0, False, 0.0)
+        print(f"{Array.tolist(unwrap_or(listGet(momentum.params, 0), Array.empty()))} {len(momentum.state.buffers)}")
+        plain = sgd(p, g, SgdState(buffers=[]), 0.1, 0.0, 0.0, False, 0.0)
+        print(f"{Array.tolist(unwrap_or(listGet(plain.params, 0), Array.empty()))} {len(plain.state.buffers)}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.99, -2.02, 0.53, 2.96] 2
+    [0.99, -2.02, 0.53, 2.96] 0
+    ```
+    """
     start = StepResult(params=[], state=SgdState(buffers=[]))
     return fold(range(len(params)), start, lambda a, i: sgd_param(a, i, params, grads, state, lr, momentum, dampening, nesterov, weight_decay))
 
@@ -112,7 +138,34 @@ def sgd_param(a, i, params, grads, state, lr, momentum, dampening, nesterov, wei
 
 def adam(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
     """torch.optim.Adam.step: L2 weight decay on the gradient, moment decay,
-    bias correction, and `p -= (lr / bc1) * (m / denom)`."""
+    bias correction, and `p -= (lr / bc1) * (m / denom)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        p = [Array.array1([1.0, -2.0, 0.5, 3.0]), Array.array1([-0.5, 1.5, 2.5])]
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        fresh = AdamState(exp_avg=[], exp_avg_sq=[], max_exp_avg_sq=[], step=0)
+        r = adam(p, g, fresh, 0.1, 0.9, 0.999, 1e-08, 0.0, False)
+        print(f"{Array.tolist(unwrap_or(listGet(r.params, 0), Array.empty()))} {r.state.step}")
+        ams = adam(p, g, fresh, 0.1, 0.9, 0.999, 1e-08, 0.0, True)
+        print(f"{len(ams.state.max_exp_avg_sq)}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.900000009999999, -2.099999995, 0.5999999966666668, 2.9000000025] 1
+    2
+    ```
+    """
     return adam_step(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad, False)
 
 def adam_step(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad, decoupled):
@@ -140,12 +193,63 @@ def adam_param(a, i, params, grads, state, beta1, beta2, eps, weight_decay, amsg
 
 def adamw(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
     """torch.optim.AdamW.step: decoupled weight decay — `p *= 1 - lr * wd`
-    before the Adam update, which uses the raw gradient."""
+    before the Adam update, which uses the raw gradient.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        p = [Array.array1([1.0, -2.0, 0.5, 3.0]), Array.array1([-0.5, 1.5, 2.5])]
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        fresh = AdamState(exp_avg=[], exp_avg_sq=[], max_exp_avg_sq=[], step=0)
+        r = adamw(p, g, fresh, 0.1, 0.9, 0.999, 1e-08, 0.1, False)
+        print(f"{Array.tolist(unwrap_or(listGet(r.params, 0), Array.empty()))} {r.state.step}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.890000009999999, -2.079999995, 0.5949999966666668, 2.8700000025] 1
+    ```
+    """
     return adam_step(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad, True)
 
 def rmsprop(params, grads, state, lr, alpha, eps, weight_decay, momentum, centered):
     """torch.optim.RMSprop.step: running square average `alpha * sq + (1-alpha)
-    * g^2`, optional centered variance, optional momentum, L2 weight decay."""
+    * g^2`, optional centered variance, optional momentum, L2 weight decay.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        p = [Array.array1([1.0, -2.0, 0.5, 3.0]), Array.array1([-0.5, 1.5, 2.5])]
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        none = RmspropState(square_avg=[], grad_avg=[], buffers=[])
+        r = rmsprop(p, g, none, 0.1, 0.99, 1e-08, 0.0, 0.9, False)
+        print(f"{Array.tolist(unwrap_or(listGet(r.params, 0), Array.empty()))} {len(r.state.buffers)}")
+        centered = rmsprop(p, g, none, 0.1, 0.99, 1e-08, 0.0, 0.0, True)
+        print(f"{len(centered.state.buffers)} {len(centered.state.grad_avg)}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [9.999990003839443e-07, -2.9999995000002495, 1.4999996666667772, 2.000000249999938] 2
+    0 2
+    ```
+    """
     start = StepResult(params=[], state=RmspropState(square_avg=[], grad_avg=[], buffers=[]))
     return fold(range(len(params)), start, lambda a, i: rmsprop_param(a, i, params, grads, state, lr, alpha, eps, weight_decay, momentum, centered))
 
@@ -165,7 +269,30 @@ def rmsprop_param(a, i, params, grads, state, lr, alpha, eps, weight_decay, mome
 
 def adagrad(params, grads, state, lr, lr_decay, weight_decay, eps):
     """torch.optim.Adagrad.step: running gradient-square sum, and
-    `p -= (lr / (1 + (step - 1) * lr_decay)) * (g / (sqrt(sum) + eps))`."""
+    `p -= (lr / (1 + (step - 1) * lr_decay)) * (g / (sqrt(sum) + eps))`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        p = [Array.array1([1.0, -2.0, 0.5, 3.0]), Array.array1([-0.5, 1.5, 2.5])]
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        r = adagrad(p, g, AdagradState(sum=[], step=0), 0.1, 0.0, 0.01, 1e-10)
+        print(f"{Array.tolist(unwrap_or(listGet(r.params, 0), Array.empty()))} {r.state.step} {len(r.state.sum)}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.9000000000909091, -2.0999999999444445, 0.5999999999661016, 2.900000000023256] 1 2
+    ```
+    """
     t = state.step + 1
     clr = lr / (1.0 + toFloat(t - 1) * lr_decay)
     start = StepResult(params=[], state=AdagradState(sum=[], step=t))
@@ -184,7 +311,34 @@ def clip_grad_norm_(grads, max_norm, norm_type):
     """torch.nn.utils.clip_grad_norm_: scale every gradient by
     `max_norm / (total_norm + 1e-6)` when that coefficient is below 1, and
     return the new gradients with torch's total norm. `norm_type` is 2.0 or
-    +inf (torch's Lp and infinity cases)."""
+    +inf (torch's Lp and infinity cases).
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        g = [Array.array1([0.1, 0.2, -0.3, 0.4]), Array.array1([0.05, -0.15, 0.25])]
+        small = clip_grad_norm_(g, 0.5, 2.0)
+        print(f"{small.total_norm} {Array.tolist(unwrap_or(listGet(small.grads, 0), Array.empty()))}")
+        big = clip_grad_norm_([Array.array1([3.0, 4.0])], 10.0, 2.0)
+        print(f"{big.total_norm} {Array.tolist(unwrap_or(listGet(big.grads, 0), Array.empty()))}")
+        _odd = clip_grad_norm_(g, 0.5, 1.0).total_norm
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.6224949798994367 [0.08032180385819909, 0.16064360771639818, -0.24096541157459728, 0.32128721543279637]
+    5.0 [3.0, 4.0]
+    error: only L2 and infinity gradient norms are implemented
+    ```
+    """
     total = total_norm(grads, norm_type)
     coef = max_norm / (total + 0.000001)
     clipped = mapList(grads, lambda g: Tensor.scale(g, coef)) if coef < 1.0 else grads
@@ -211,5 +365,25 @@ def param_norm_sq(g):
 
 def clip_grad_value_(grads, clip_value):
     """torch.nn.utils.clip_grad_value_: clamp every gradient element to
-    `[-clip_value, clip_value]`, returning the new gradients."""
+    `[-clip_value, clip_value]`, returning the new gradients.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        print(f"{Array.tolist(unwrap_or(listGet(clip_grad_value_([Array.array1([3.0, -4.0, 0.5])], 2.0), 0), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [2.0, -2.0, 0.5]
+    ```
+    """
     return mapList(grads, lambda g: Array.clip(g, 0.0 - clip_value, clip_value))

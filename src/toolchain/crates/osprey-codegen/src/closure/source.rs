@@ -175,7 +175,7 @@ fn emit_fresh_closure(
     let cell_ty = cell_struct_ty(caps);
     emit_closure_fn(cg, &fn_name, &cell_ty, caps, definition)?;
     if let Some(k) = key {
-        let _ = cg.fnval_cells.insert(k, format!("@__closure_cell_{id}"));
+        drop(cg.fnval_cells.insert(k, format!("@__closure_cell_{id}")));
     }
     Ok(cell_value(cg, id, &fn_name, &cell_ty, caps, definition.sig))
 }

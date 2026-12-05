@@ -26,7 +26,7 @@ mod tests_constructors;
 mod tests_structural;
 mod usefulness;
 
-const ERASED_CATCH_ALL: &str = "a match over `any` is never exhaustive: add a catch-all arm";
+const ERASED_CATCH_ALL: &str = "A match over `any` can never cover every value. Add a `_` arm.";
 
 fn is_result(t: &Type) -> bool {
     matches!(t, Type::Con { name, .. } if name == names::RESULT)
@@ -162,13 +162,13 @@ impl Checker {
             return false;
         }
         let offending = match pattern {
-            Pattern::Literal(_) => "a literal pattern",
-            Pattern::List { .. } => "a list pattern",
-            Pattern::TypeAnnotated { .. } => "a type-annotated binding",
+            Pattern::Literal(_) => "A literal pattern",
+            Pattern::List { .. } => "A list pattern",
+            Pattern::TypeAnnotated { .. } => "A type-annotated binding",
             Pattern::Constructor { name, .. } if !is_result_variant(name) => {
-                "a constructor pattern"
+                "A constructor pattern"
             }
-            Pattern::Binding(name) if self.names_variant(name) => "a variant pattern",
+            Pattern::Binding(name) if self.names_variant(name) => "A variant pattern",
             _ => return false,
         };
         // Bind the pattern's names as `any` so one mistake does not cascade
@@ -177,7 +177,7 @@ impl Checker {
             local.insert(binder, Scheme::mono(Type::any()));
         }
         self.errors.push(TypeError::new(format!(
-            "{offending} cannot read an erased `any`: match its structure instead"
+            "{offending} cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
         )));
         true
     }

@@ -50,7 +50,7 @@ fn scripted(answer: Result<&str, &str>) -> Scripted {
 /// A fresh, empty scratch directory named `prefix-name`, unique per process.
 pub(crate) fn scratch_dir(prefix: &str, name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("osprey-{prefix}-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     std::fs::create_dir_all(&dir).expect("temp dir");
     dir
 }
@@ -326,7 +326,7 @@ fn a_cached_result_is_keyed_by_the_request_and_the_checker_binary() {
         }
         assert_eq!(runner.calls.get(), calls, "{why}");
         assert!(Response::parse("{\"version\":2,\"result\":\"maybe\"}").is_err());
-        let _ = std::fs::remove_dir_all(&config.directory);
+        drop(std::fs::remove_dir_all(&config.directory));
     }
 }
 
@@ -338,8 +338,7 @@ pub(crate) fn source_at(path: &str, text: &str) -> SourceFile {
 
 /// An `hm` module with a polymorphic and a monomorphic export, imported by
 /// a disciplined module; a disciplined module imported by another.
-const NAT_HM: &str =
-    "namespace proof\n\nmodule Nat\n    export label s = \"n${s}\"\n    export same x = x\n    hidden () = 0\n";
+const NAT_HM: &str = "namespace proof\n\nmodule Nat\n    export label s = \"n${s}\"\n    export same x = x\n    hidden () = 0\n";
 const THM_MARKED: &str = "// osprey: types=bounded\nnamespace proof\n\nimport proof::Nat\n\nmodule Thm\n    export zero = Nat::label \"0\"\n";
 const THM_SIGNATURE: &str = "signature Thm\n    zero : string\n";
 const NAT_SIGNATURE: &str =
@@ -484,5 +483,5 @@ fn a_cached_result_is_rechecked_when_a_file_it_depended_on_changes() {
     std::fs::remove_file(config.directory.join("proofs/fact.ndjson")).expect("remove");
     let _vanished = run();
     assert_eq!(runner.calls.get(), 3, "a vanished dependency is a miss");
-    let _ = std::fs::remove_dir_all(&config.directory);
+    drop(std::fs::remove_dir_all(&config.directory));
 }

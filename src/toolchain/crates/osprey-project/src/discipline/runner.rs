@@ -167,13 +167,15 @@ fn spawn(command: &mut Command) -> std::io::Result<Child> {
 fn stop(child: &mut Child) {
     #[cfg(unix)]
     {
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        drop(
+            Command::new("/bin/kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status(),
+        );
     }
-    let _ = child.kill();
+    drop(child.kill());
 }
 
 /// The compiler invocation that builds `checker` into `output`.
@@ -200,7 +202,7 @@ fn build(compiler: &Path, checker: &Path, output: &Path, deadline: Instant) -> R
     match compile(compiler, checker, &artifact, deadline) {
         Ok(()) => publish(&artifact, output),
         Err(error) => {
-            let _ = std::fs::remove_file(&artifact);
+            drop(std::fs::remove_file(&artifact));
             Err(error)
         }
     }
@@ -246,7 +248,7 @@ fn private_artifact(output: &Path) -> PathBuf {
 /// partially written binary and a failed build leaves no artifact behind.
 fn publish(artifact: &Path, output: &Path) -> Result<(), String> {
     std::fs::rename(artifact, output).map_err(|error| {
-        let _ = std::fs::remove_file(artifact);
+        drop(std::fs::remove_file(artifact));
         format!(
             "could not be built: cannot publish {}: {error}",
             output.display()
@@ -263,12 +265,14 @@ fn publish(artifact: &Path, output: &Path) -> Result<(), String> {
 fn feed(child: &mut Child, request: &str) {
     if let Some(mut stdin) = child.stdin.take() {
         let request = request.to_string();
-        let _ = std::thread::spawn(move || {
-            let _ = stdin
-                .write_all(request.as_bytes())
-                .and_then(|()| stdin.write_all(b"\n"));
+        drop(std::thread::spawn(move || {
+            drop(
+                stdin
+                    .write_all(request.as_bytes())
+                    .and_then(|()| stdin.write_all(b"\n")),
+            );
             drop(stdin);
-        });
+        }));
     }
 }
 
@@ -297,7 +301,7 @@ fn poll(child: &mut Child, deadline: Instant) -> Result<Option<ExitStatus>, Stri
             Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
             Ok(None) => {
                 stop(child);
-                let _ = child.wait();
+                drop(child.wait());
                 return Ok(None);
             }
             Err(error) => return Err(format!("could not be waited for ({error})")),
@@ -394,14 +398,14 @@ fn drain(
     let (sender, receiver) = mpsc::channel();
     // Deliberately detached: a pipe a background child holds open past the
     // deadline must not delay the compiler while its holder exits.
-    let _ = std::thread::spawn(move || {
+    drop(std::thread::spawn(move || {
         let mut text = String::new();
         let read = match stream {
             Some(mut stream) => stream.read_to_string(&mut text).map(|_| text),
             None => Ok(text),
         };
-        let _ = sender.send(decoded(name, read));
-    });
+        drop(sender.send(decoded(name, read)));
+    }));
     receiver
 }
 

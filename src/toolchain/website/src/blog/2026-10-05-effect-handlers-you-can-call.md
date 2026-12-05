@@ -46,7 +46,7 @@ print(saveDraft())
 ```
 
 ```text
-3:0: unhandled effect operations at program entry: Drafts.save; add a matching `handle`
+3:0: Nothing handles `Drafts.save` at program entry. Put the code that performs it inside a handler for `Drafts` with an arm for `save`.
 ```
 
 The checker follows requests through helpers, lambdas passed to higher-order functions and fibers. Editor hover, signature help and generated API docs list the operations a function's callers must provide, including ones requested deep inside its helpers.
@@ -156,7 +156,7 @@ print(area(big, 4))
 ```
 
 ```text
-3:0: unhandled effect operations at program entry: Arith.overflow; add a matching `handle`
+3:0: Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.
 ```
 
 The handler chooses the policy for its region, including calls into helpers:
@@ -205,4 +205,4 @@ At runtime, the compiler gives each effect operation a dense number, so finding 
 - Effect rows are not yet part of function types. The `!e` annotation is a closed-program prototype.
 - Multi-shot continuations have shipped since this post: `control many` runs on native and WebAssembly with identical output. Named handler instances, masking and finalizers followed.
 
-[Plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) tracks the evidence and the remaining work. To try handlers, start with the [effects guide](/docs/effects/) or the [playground](/playground/).
+[The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) tracks the evidence and the remaining work. To try handlers, start with the [effects guide](/docs/effects/) or the [playground](/playground/).

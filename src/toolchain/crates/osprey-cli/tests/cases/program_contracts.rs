@@ -45,7 +45,7 @@ fn a_written_type_argument_pins_an_instantiation_end_to_end() {
 #[test]
 fn the_ml_written_type_argument_prints_the_same_bytes() {
     let path = std::env::temp_dir().join("osprey_cli_e2e_turbofish_run_ml.ospml");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &path,
         "identity<T> : T -> T\n\
          identity x = x\n\
@@ -59,7 +59,7 @@ fn the_ml_written_type_argument_prints_the_same_bytes() {
          empty = length (emptyOf<int> ())\n\
          kept = pickOf<int, string> (7, \"seven\")\n\
          print \"n=${n} s=${s} nested=${nested} empty=${empty} kept=${kept}\"\n",
-    );
+    ));
     let o = run_file(&path, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(o.stdout, "n=5 s=os nested=2 empty=0 kept=7\n");
@@ -75,7 +75,9 @@ fn a_written_type_argument_count_mismatch_is_rejected_by_the_cli() {
          print(\"${identity<int, string>(5)}\")\n",
         &["--check"],
     );
-    o.expect_rejected(&["function `identity` takes 1 type argument(s), got 2"]);
+    o.expect_rejected(&[
+        "The function `identity` takes 1 type argument, but 2 were given. Pass exactly 1.",
+    ]);
 }
 
 /// A written argument contradicting the value argument is a type error, not a
@@ -88,7 +90,7 @@ fn a_contradicting_written_type_argument_is_rejected_by_the_cli() {
          print(\"${identity<int>(\\\"text\\\")}\")\n",
         &["--check"],
     );
-    o.expect_rejected(&["cannot unify int with string"]);
+    o.expect_rejected(&["The types `int` and `string` do not match"]);
 }
 
 /// A program ends by returning: `main`'s integer is its exit status in every
@@ -147,8 +149,7 @@ fn main_returning_an_integer_sets_the_exit_status_in_every_flavor() {
         ),
     ] {
         let directory =
-            std::env::temp_dir().join(format!("osprey_exit_{}_{name}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("create temp dir");
+            super::testkit::scratch_dir(&format!("exit_{name}")).expect("create temp dir");
         let program = directory.join(format!("exit.{extension}"));
         std::fs::write(&program, source).expect("write source");
         let run = run_file(&program, &["--run", "--quiet", "--no-warnings"]);
@@ -326,10 +327,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
     let broken = temp_osp("strict_broken", "fn f() -> string = 1\nprint(f())\n");
     for mode in ["--check", "--run", "--llvm"] {
         let advisory = run_file(&warned, &[mode]);
-        advisory.expect_stderr(0, &["unused parameter `ignored`"], &[]);
+        advisory.expect_stderr(0, &["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."], &[]);
 
         let strict = run_file(&warned, &[mode, "--warnings-as-errors"]);
-        strict.expect_rejected(&["unused parameter `ignored`", "1 warning (unused-parameter)"]);
+        strict.expect_rejected(&["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.", "1 warning (unused-parameter)"]);
         assert!(!strict.stdout.contains("ok ("), "{mode}: {}", strict.stdout);
 
         let skipped = accepted(&warned, mode, &["--no-warnings"]);
@@ -339,10 +340,10 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
             skipped.stderr
         );
 
-        let _ = accepted(&clean, mode, &["--warnings-as-errors"]);
+        drop(accepted(&clean, mode, &["--warnings-as-errors"]));
 
         let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
-        errors.expect_rejected(&["cannot unify string with int"]);
+        errors.expect_rejected(&["In the body of `f`, the types `string` and `int` do not match. Change one side so both have the same type."]);
     }
     let output = warned.with_extension("bin");
     let output = output.to_str().unwrap_or_default();
@@ -356,28 +357,55 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         "a refused build writes nothing"
     );
 
-    // [DOC-EXPORT-EXAMPLE-REQUIRED] A package denies an export without an
-    // example, even without --warnings-as-errors ([LINT-LEVELS]).
+    // [DOC-EXPORT-EXAMPLE-REQUIRED] A missing example is a warning by
+    // default ([LINT-LEVELS]): it builds, and fails --warnings-as-errors.
     let package = temp_dir("strict_staged_package");
     let manifest = package.join("osprey.toml");
-    let _ = std::fs::write(&manifest, "[package]\nname = \"@o/staged\"\n");
+    drop(std::fs::write(
+        &manifest,
+        "[package]\nname = \"@o/staged\"\n",
+    ));
     let staged = package.join("staged.osp");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &staged,
         "namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    );
-    let missing_example = "exported function `Api::answer` has no example";
+    ));
+    let missing_example = "The exported function `Api::answer` has no example.";
+    let warned = format!("warning: {missing_example}");
+    for mode in ["--check", "--llvm"] {
+        accepted(&staged, mode, &[]).expect_stderr(0, &[&warned], &["error:"]);
+        run_file(&staged, &[mode, "--warnings-as-errors"]).expect_rejected(&[&warned]);
+    }
+    // A package raises it to deny in its own [lints] table, and then every
+    // mode refuses the export, even without --warnings-as-errors.
+    drop(std::fs::write(
+        &manifest,
+        "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"deny\"\n",
+    ));
     let denied = format!("error: {missing_example}");
     run_file(&staged, &["--check"])
         .expect_rejected(&[&denied, "1 error, 0 warnings (unexampled-export)"]);
     run_file(&staged, &["--check", "--no-warnings"]).expect_rejected(&[&denied]);
+    // Every building mode fails the same way: CI builds with --llvm, so an
+    // audit only --check ran let 1,900 exports ship without examples.
+    let built = package.join("staged.bin");
+    let built = built.to_str().unwrap_or_default();
+    for args in [
+        vec!["--llvm"],
+        vec!["--llvm", "--quiet", "--no-warnings"],
+        vec!["--compile", "-o", built],
+        vec!["--run"],
+    ] {
+        run_file(&staged, &args).expect_rejected(&[&denied]);
+    }
+    assert!(!Path::new(built).exists(), "a refused build writes nothing");
 
     // A package completing its documentation lowers the rule explicitly, and
     // strict code generation still holds for every other warning.
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &manifest,
         "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"info\"\n",
-    );
+    ));
     accepted(&staged, "--check", &[]).expect_stderr(0, &[missing_example], &["error:"]);
     let info = format!("info: {missing_example}");
     accepted(&staged, "--check", &["--warnings-as-errors"]).expect_stderr(
@@ -385,30 +413,29 @@ fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
         &[&info, "0 warnings, 1 info"],
         &["warning: exported"],
     );
-    let strict_ir = accepted(&staged, "--llvm", &["--warnings-as-errors"]);
-    assert!(
-        !strict_ir.stderr.contains(missing_example),
-        "{}",
-        strict_ir.stderr
+    accepted(&staged, "--llvm", &["--warnings-as-errors"]).expect_stderr(
+        0,
+        &[&info],
+        &["error:", "warning: exported"],
     );
 }
 
 /// A project directory holding `manifest` and an undocumented export.
 fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
     let root = temp_dir(name);
-    let _ = std::fs::write(root.join("osprey.toml"), manifest);
+    drop(std::fs::write(root.join("osprey.toml"), manifest));
     let script = root.join("api.osp");
-    let _ = std::fs::write(
+    drop(std::fs::write(
         &script,
         "namespace app;\n/// Public API.\nmodule Api {\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    );
+    ));
     script
 }
 
 #[test]
 fn lint_levels_make_package_docs_errors_and_application_docs_silent() {
     // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED].
-    let undocumented = "exported function `Api::answer` has no documentation comment";
+    let undocumented = "The exported function `Api::answer` has no doc comment.";
     let app = lint_project("lint_app", "[project]\nname = \"app\"\n");
     let package = lint_project("lint_package", "[package]\nname = \"@o/api\"\n");
     let relaxed = lint_project(
@@ -548,6 +575,6 @@ fn hunt_reports_a_compile_error_before_looking_for_the_engine() {
         .expect("spawn osprey hunt");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{stderr}");
-    assert!(stderr.contains("syntax error"), "{stderr}");
+    assert!(stderr.contains("Osprey cannot read the code"), "{stderr}");
     assert!(!stderr.contains("klee was not found"), "{stderr}");
 }

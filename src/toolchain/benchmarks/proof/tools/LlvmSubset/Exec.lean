@@ -8,8 +8,30 @@ namespace LlvmSubset
 
 abbrev Env := List (Nat × Val)
 
-/-- An integer brought back into `bits` bits, two's complement. -/
-def wrap (bits : Nat) (v : Int) : Int := if bits = 1 then v % 2 else Int.bmod v (2 ^ bits)
+/-- Signed `<` on `Int` by constructor matching, so `0 < Int.ofNat (n + 1)` and
+    `0 < Int.negSucc n` reduce definitionally inside `kernel_rfl` without
+    carrying `Int.decLt` proof terms. -/
+def intLt : Int → Int → Bool
+  | .ofNat a, .ofNat b => Nat.blt a b
+  | .ofNat _, .negSucc _ => false
+  | .negSucc _, .ofNat _ => true
+  | .negSucc a, .negSucc b => Nat.blt b a
+
+def intLe : Int → Int → Bool
+  | .ofNat a, .ofNat b => Nat.ble a b
+  | .ofNat _, .negSucc _ => false
+  | .negSucc _, .ofNat _ => true
+  | .negSucc a, .negSucc b => Nat.ble b a
+
+/-- An integer brought back into `bits` bits, two's complement.
+    In-range values return directly via `Nat.pow` + `Nat.ble` (both natively
+    accelerated in Osprey's proof kernel), avoiding `Int.bmod` unless wrapping. -/
+def wrap (bits : Nat) (v : Int) : Int :=
+  if bits = 1 then v % 2
+  else
+    let half : Nat := 2 ^ (bits - 1)
+    if intLe (Int.negOfNat half) v && intLt v (Int.ofNat half) then v
+    else Int.bmod v (2 ^ bits)
 
 /-- The same bits read as an unsigned number. -/
 def unsigned (bits : Nat) (v : Int) : Int := if bits = 1 then v else v % (2 ^ bits : Nat)
@@ -63,7 +85,7 @@ def evalIndices (env : Env) : List Index → Except Fault (List Val)
     .ok (v :: more)
 
 def loadAt (ty : Ty) : Val → M Val
-  | .int _ => fault .badPointer
+  | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     if off + ty.size ≤ blk.size then
@@ -75,7 +97,7 @@ def loadAt (ty : Ty) : Val → M Val
     else fault .outOfBounds
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
-  | .int _ => fault .badPointer
+  | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
     if off + ty.size ≤ blk.size then
@@ -100,6 +122,7 @@ def gep (ty : Ty) (base : Val) : List Val → Except Fault Val
     match gepOffset ty rest, base with
     | some offset, .ptr b off => .ok (.ptr b (off + first.toNat * ty.size + offset))
     | some offset, .int n => .ok (.int (n + (first.toNat * ty.size + offset : Nat)))
+    | some _, .pair _ _ => .error .unsupported
     | none, _ => .error .unsupported
   | _ => .error .unsupported
 
@@ -110,32 +133,81 @@ def cast (op : CastOp) (source target : Ty) : Val → Val
     | _ => .int v
   | pointer => pointer
 
+/-- Structural bitwise operations on `Nat` (fuel-bounded, zero `WellFounded.fix`)
+    so Osprey's proof kernel reduces `and`/`or`/`xor` cleanly without `Acc.rec`. -/
+def natAnd : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, _ => 0
+  | _, _, 0 => 0
+  | fuel + 1, a, b =>
+    if Nat.beq b 255 && Nat.ble a 255 then a
+    else (if a % 2 = 1 && b % 2 = 1 then 1 else 0) + 2 * natAnd fuel (a / 2) (b / 2)
+
+def natOr : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, b => b
+  | _, a, 0 => a
+  | fuel + 1, a, b =>
+    (if a % 2 = 1 || b % 2 = 1 then 1 else 0) + 2 * natOr fuel (a / 2) (b / 2)
+
+def natXor : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _, 0, b => b
+  | _, a, 0 => a
+  | fuel + 1, a, b =>
+    (if (a % 2 = 1) != (b % 2 = 1) then 1 else 0) + 2 * natXor fuel (a / 2) (b / 2)
+
 def bitwise (op : Nat → Nat → Nat) (a b : Int) : Except Fault Int :=
-  if a < 0 ∨ b < 0 then .error .unsupported else .ok (op a.toNat b.toNat : Nat)
+  match a, b with
+  | .ofNat x, .ofNat y => .ok (op x y : Nat)
+  | _, _ => .error .unsupported
 
 def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b => do
     let exact ← match op with
       | .add => .ok (a + b) | .sub => .ok (a - b) | .mul => .ok (a * b)
-      | .and => bitwise Nat.land a b | .or => bitwise Nat.lor a b
-      | .xor => bitwise Nat.xor a b
+      | .and => bitwise (natAnd 64) a b | .or => bitwise (natOr 64) a b
+      | .xor => bitwise (natXor 64) a b
       | .shl => if b < 0 then .error .unsupported else .ok (a * (2 ^ b.toNat : Nat))
+      | .smax => .ok (if intLt a b then b else a)
     .ok (.int (wrap bits exact))
   | _, _ => .error .unsupported
+
+/-- Signed arithmetic with overflow check: returns `(wrapped, overflowed)`.
+    Uses `intLe`/`intLt` + `Nat.pow` so in-range and boundary checks stay fast
+    in Osprey's proof kernel. -/
+def evalOvf (op : OvfOp) (bits : Nat) : Val → Val → Except Fault Val
+  | .int a, .int b =>
+    let exact : Int := match op with
+      | .sadd => a + b
+      | .ssub => a - b
+      | .smul => a * b
+    let half : Nat := 2 ^ (bits - 1)
+    let inRange : Bool := intLe (Int.negOfNat half) exact && intLt exact (Int.ofNat half)
+    .ok (.pair (if inRange then exact else wrap bits exact) (!inRange))
+  | _, _ => .error .unsupported
+
+def extractVal (index : Nat) : Val → Except Fault Val
+  | .pair v ovf =>
+    match index with
+    | 0 => .ok (.int v)
+    | 1 => .ok (.int (if ovf then 1 else 0))
+    | _ => .error .unsupported
+  | _ => .error .unsupported
 
 def compare (pred : Pred) (bits : Nat) (left right : Val) : Except Fault Val :=
   let bit (holds : Bool) : Except Fault Val := .ok (.int (if holds then 1 else 0))
   match pred, left, right with
   | .eq, a, b => bit (a == b)
   | .ne, a, b => bit (a != b)
-  | .slt, .int a, .int b => bit (a < b)
-  | .sle, .int a, .int b => bit (a ≤ b)
-  | .sgt, .int a, .int b => bit (b < a)
-  | .sge, .int a, .int b => bit (b ≤ a)
-  | .ult, .int a, .int b => bit (unsigned bits a < unsigned bits b)
-  | .ule, .int a, .int b => bit (unsigned bits a ≤ unsigned bits b)
-  | .ugt, .int a, .int b => bit (unsigned bits b < unsigned bits a)
-  | .uge, .int a, .int b => bit (unsigned bits b ≤ unsigned bits a)
+  | .slt, .int a, .int b => bit (intLt a b)
+  | .sle, .int a, .int b => bit (intLe a b)
+  | .sgt, .int a, .int b => bit (intLt b a)
+  | .sge, .int a, .int b => bit (intLe b a)
+  | .ult, .int a, .int b => bit (intLt (unsigned bits a) (unsigned bits b))
+  | .ule, .int a, .int b => bit (intLe (unsigned bits a) (unsigned bits b))
+  | .ugt, .int a, .int b => bit (intLt (unsigned bits b) (unsigned bits a))
+  | .uge, .int a, .int b => bit (intLe (unsigned bits b) (unsigned bits a))
   | _, _, _ => .error .unsupported
 
 /-- The word an `atomicrmw` leaves, from the word it found and its operand. -/
@@ -145,6 +217,15 @@ def rmw (op : RmwOp) (bits : Nat) (found operand : Val) : Except Fault Val :=
   | .add => binary .add bits found operand
   | .sub => binary .sub bits found operand
 
+/-- Collect set bit positions of `mask` starting at `word`, stopping as soon as `mask = 0`. -/
+def maskWords (fuel : Nat) (mask word : Nat) : List Nat :=
+  match fuel, mask with
+  | 0, _ => []
+  | _, 0 => []
+  | fuel + 1, m =>
+    let rest := maskWords fuel (m / 2) (word + 1)
+    if m % 2 = 1 then word :: rest else rest
+
 /-- The values a dying allocation owns: the words its layout mask marks
     ([GC-ARC-PERCEUS]: bit `8 + i` of the layout word is the word at byte
     `8 * i`), or a list's managed elements unless a newer version took them. -/
@@ -153,7 +234,7 @@ def children (blk : Blk) : Except Fault (List Val) :=
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .raw =>
     if blk.layout % 256 = 1 ∨ blk.layout % 256 = 5 then
-      ((List.range 56).filter (fun word => (blk.layout >>> (8 + word)) % 2 = 1)).mapM
+      (maskWords 56 (blk.layout / 256) 0).mapM
         (fun word => match blk.cells.lookup (8 * word) with
           | some v => .ok v
           | none => .error .uninitialised)
@@ -170,6 +251,7 @@ def freeEach (free : Val → M Unit) : List Val → M Unit
 def freeVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
+  | _ + 1, .pair _ _ => fault .badPointer
   | fuel + 1, .ptr b off =>
     if off ≠ 0 then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
@@ -177,6 +259,34 @@ def freeVal : Nat → Val → M Unit
         let owned ← liftM (children blk)
         killBlk b
         freeEach (freeVal fuel) owned
+      else fault .freeOfStack
+
+/-- `osp_retain`: increment the reference count of a live heap allocation.
+    Null or non-pointer values (foreign/rodata) are safe no-ops. -/
+def retainVal : Val → M Unit
+  | .int _ => pure ()
+  | .pair _ _ => fault .badPointer
+  | .ptr b off =>
+    if off ≠ 0 then fault .freeInside else do
+      let blk ← liveBlk .useAfterFree b
+      if blk.heap then setRc b (blk.rc + 1) else fault .freeOfStack
+
+/-- `osp_release` / `osp_release_unique`: decrement the reference count of a live
+    heap allocation; when the last owner drops (`rc ≤ 1`), kill the block and
+    recursively release its managed children. -/
+def releaseVal : Nat → Val → M Unit
+  | 0, _ => fault .fuel
+  | _ + 1, .int _ => pure ()
+  | _ + 1, .pair _ _ => fault .badPointer
+  | fuel + 1, .ptr b off =>
+    if off ≠ 0 then fault .freeInside else do
+      let blk ← liveBlk .doubleFree b
+      if blk.heap then
+        if blk.rc ≤ 1 then do
+          let owned ← liftM (children blk)
+          killBlk b
+          freeEach (releaseVal fuel) owned
+        else setRc b (blk.rc - 1)
       else fault .freeOfStack
 
 /-- Zeroed words for `size` bytes. -/
@@ -206,6 +316,26 @@ def lengthOf (source : Nat) : M Val := do
     pure (.int elems.length)
   | .raw => fault .badPointer
 
+def inBoundsOf (source : Nat) (idx : Int) : M Val := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ => do
+    touch source blk.cells blk.obj
+    pure (.int (if intLe 0 idx && intLt idx elems.length then 1 else 0))
+  | .raw => fault .badPointer
+
+def getAt (source : Nat) (idx : Int) : M Val := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ => do
+    touch source blk.cells blk.obj
+    if intLe 0 idx && intLt idx elems.length then
+      match elems[idx.toNat]? with
+      | some v => pure v
+      | none => pure (.int 0)
+    else pure (.int 0)
+  | .raw => fault .badPointer
+
 /-- The runtime entry points, each at the level the emitted code can observe. -/
 def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osp_alloc, [.int size] => allocated size 0 []
@@ -214,11 +344,32 @@ def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osp_ownership_free, [v] => do
     freeVal fuel v
     pure (.int 0)
+  | .osp_retain, [v] => do
+    retainVal v
+    pure (.int 0)
+  | .osp_release, [v] => do
+    releaseVal fuel v
+    pure (.int 0)
+  | .osp_release_unique, [v] => do
+    releaseVal fuel v
+    pure (.int 0)
   | .osprey_list_append_of, [.int 0, v, .int managed] => do
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | .osprey_list_append_of, [.ptr source 0, v, .int managed] => appendTo source v (managed != 0)
+  -- [GC-ARC-PERCEUS] The consuming append: the caller's reference to the source
+  -- is released once the new version exists. Extending an unshared source in
+  -- place is that same result at the address the release would have freed.
+  | .osprey_list_append_take, [.int 0, v, .int managed] => do
+    let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
+    pure (.ptr b 0)
+  | .osprey_list_append_take, [.ptr source 0, v, .int managed] => do
+    let grown ← appendTo source v (managed != 0)
+    releaseVal fuel (.ptr source 0)
+    pure grown
   | .osprey_list_length, [.ptr source 0] => lengthOf source
+  | .osprey_list_in_bounds, [.ptr source 0, .int idx] => inBoundsOf source idx
+  | .osprey_list_get, [.ptr source 0, .int idx] => getAt source idx
   | _, _ => fault .badArguments
 
 abbrev CallFn := Nat → List Val → M Val
@@ -237,7 +388,7 @@ def rmwAt (op : RmwOp) (ty : Ty) (p operand : Val) : M Val := do
 /-- A call through a function pointer: the function whose number it holds. -/
 def callAt (callFn : CallFn) (values : List Val) : Val → M Val
   | .int index => if index < 0 then fault .badPointer else callFn index.toNat values
-  | .ptr _ _ => fault .badPointer
+  | .ptr _ _ | .pair _ _ => fault .badPointer
 
 /-- `env` with `dst` bound to the value `found`, when there is one. -/
 def bound (env : Env) (dst : Nat) : Except Fault Val → Except Fault Env
@@ -267,6 +418,8 @@ def execPure (env : Env) : Instr → Except Fault Env
   | .gep dst ty base indices => bound env dst (offsetOf env ty base indices)
   | .cast dst op source value target => bound env dst (cast op source target <$> evalOp env value)
   | .bin dst op ty left right => bound env dst (ofTwo env left right (binary op ty.bits))
+  | .ovf dst op ty left right => bound env dst (ofTwo env left right (evalOvf op ty.bits))
+  | .extract dst agg index => bound env dst (evalOp env agg >>= extractVal index)
   | .icmp dst pred ty left right => bound env dst (ofTwo env left right (compare pred ty.bits))
   | .select dst condition whenTrue whenFalse => bound env dst (selected env condition whenTrue whenFalse)
   | _ => .error .unsupported
@@ -316,7 +469,7 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
 /-- Whether `instr` can change the state. One that cannot hands on the state
     it was given, which is already data ([IR-LEAN-FORCE]). -/
 def Instr.changesState : Instr → Bool
-  | .const .. | .gep .. | .cast .. | .bin .. | .icmp .. | .select .. => false
+  | .const .. | .gep .. | .cast .. | .bin .. | .ovf .. | .extract .. | .icmp .. | .select .. => false
   | _ => true
 
 /-- An instruction that cannot change the state is exactly one that only
@@ -345,6 +498,12 @@ def enter (f : Func) (env : Env) (target : Nat) (args : List Nat) : Except Fault
       .ok (block, block.params.zip values ++ env)
     else .error .badPhi
 
+def leaveSwitch (f : Func) (env : Env) (v : Val) (defaultTarget : Nat) (defaultArgs : List Nat) :
+    List (Int × Nat × List Nat) → Except Fault (Block × Env)
+  | [] => enter f env defaultTarget defaultArgs
+  | (k, target, args) :: rest =>
+    if v == .int k then enter f env target args else leaveSwitch f env v defaultTarget defaultArgs rest
+
 /-- Where a block's terminator leads: a returned value, or the next block. -/
 def leave (f : Func) (env : Env) : Term → Except Fault (Val ⊕ (Block × Env))
   | .ret none => .ok (.inl (Val.int 0))
@@ -353,6 +512,9 @@ def leave (f : Func) (env : Env) : Term → Except Fault (Val ⊕ (Block × Env)
   | .condBr condition whenTrue trueArgs whenFalse falseArgs => do
     let c ← evalOp env condition
     .inr <$> (if c = Val.int 0 then enter f env whenFalse falseArgs else enter f env whenTrue trueArgs)
+  | .switch value defaultTarget defaultArgs cases => do
+    let v ← evalOp env value
+    .inr <$> leaveSwitch f env v defaultTarget defaultArgs cases
   | .unreachable => .error .unreachable
 
 def runBlocks (callFn : CallFn) (fuel : Nat) (f : Func) : Nat → Block → Env → M Val

@@ -28,7 +28,7 @@ pub(super) fn stale(build_dir: &Path, name: &str, keep: &Path) {
     for path in entries.flatten().map(|entry| entry.path()) {
         let built_by = compiler_of(&path, name);
         if path != keep && built_by.is_some() && (built_by == compiler || unused(&path)) {
-            let _ = std::fs::remove_file(&path);
+            drop(std::fs::remove_file(&path));
         }
     }
 }
@@ -50,7 +50,7 @@ fn compiler_of(path: &Path, name: &str) -> Option<String> {
 /// handle that may not change times) the build keeps the time it was made.
 fn mark_used(path: &Path) {
     if let Ok(file) = std::fs::File::open(path) {
-        let _ = file.set_modified(SystemTime::now());
+        drop(file.set_modified(SystemTime::now()));
     }
 }
 

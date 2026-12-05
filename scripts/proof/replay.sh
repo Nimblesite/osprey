@@ -1,8 +1,9 @@
-# [PROOF-TRUST] Replay one Lean export with the three Osprey kernels. The
-# calling proof target has built the checkers and set root and out.
+# [PROOF-TRUST] Replay one Lean export with the three Osprey kernels, or with
+# the PROOF_BACKENDS subset a CI row was given so the rows split one slow gate.
+# The calling proof target has built the checkers and set root and out.
 replay() {
   local file=$1 theorem=$2 axioms=$3 directory=${4:-$out} backend result
-  for backend in gc arc wasm; do
+  for backend in ${PROOF_BACKENDS:-gc arc wasm}; do
     if [[ $backend == wasm ]]; then
       result=$(printf '%s\t%s\n' "$file" "$theorem" | node "$root/scripts/proof/proof-batch-wasm.mjs" "$root/target/proof/openai/check-batch.wasm" "$directory")
     else
@@ -23,31 +24,73 @@ axiom_names() {
 
 # Lean can report a declaration or application mismatch for a broken proof.
 # Require its kernel diagnostic to point inside the intended theorem.
-kernel_rejected_at() {
-  local source=$1 theorem=$2 log=$3
-  awk -v theorem="$theorem" -v source="$source" '
+kernel_rejected_at() { rejected_at "$1" "$2" "$3" ': error: [(]kernel[)]'; }
+
+# A mutant counts as rejected only when Lean reports an error matching
+# `pattern` (default: any error) on a line inside `theorem` of `source`; an
+# error anywhere else (syntax, import, another theorem) is not a rejection.
+rejected_at() {
+  local source=$1 theorem=$2 log=$3 pattern=${4:-': error'}
+  awk -v theorem="$theorem" -v source="$source" -v pattern="$pattern" '
     FNR == NR {if ($1 == "theorem" && $2 == theorem) start=FNR
       else if (start && !end && /^(theorem |def |end )/) end=FNR
       next}
-    index($0, source ":") == 1 && /: error: \(kernel\)/ {
-      split($0, pos, ":"); if (start && pos[2]>=start && (!end || pos[2]<end)) rejected=1}
+    index($0, source ":") == 1 && $0 ~ pattern {
+      split(substr($0, length(source) + 2), pos, ":")
+      if (start && pos[1]>=start && (!end || pos[1]<end)) rejected=1}
     END {exit !rejected}' "$source" "$log"
 }
 
+# Write `source` with `edit` (a sed script) applied to `target`; fail when the
+# edit changes nothing, so a stale pattern can never pass as a mutant.
+mutate_lean() {
+  local source=$1 edit=$2 target=$3
+  sed "$edit" "$source" > "$target"
+  ! cmp -s "$source" "$target"
+}
+
 # Generate the same four compiler corruptions for both ownership validators.
+# `grow` derives its result with the consuming append, which frees the source:
+# a leak keeps the source (a plain append), a double free frees it again after
+# the append, and an early free frees it before the append reads it.
 grow_mutation() {
   awk -v fault="$1" '
     /^define / {body = /@grow\$mono[0-9]+\(i8\* %\$p0, i64 %\$p1\)/}
     /^define / {conditional = /@growWhen\$mono[0-9]+\(/}
     conditional && fault == "stale-phi" && / = phi i8\*/ {changed += sub(/\[ %r[0-9]+,/, "[ %$p0,")}
-    body && fault == "early-free" && / = call i8\* @osprey_list_append_of/ {append = $0; next}
-    body && fault != "stale-phi" && /call void @osp_ownership_free/ {
+    /^declare i8\* @osprey_list_append_of\(/ {declared = 1}
+    fault == "leak" && !declared && /^declare i8\* @osprey_list_append_take\(/ {print "declare i8* @osprey_list_append_of(i8*, i64, i32)"; declared = 1}
+    body && fault != "stale-phi" && / = call i8\* @osprey_list_append_take\(i8\* %\$p0,/ {
       changed++
-      if (fault == "leak") next
-      if (fault == "early-free") {print; print append; next}
+      if (fault == "leak") {sub(/_take\(/, "_of("); print; next}
+      if (fault == "early-free") print "  call void @osp_ownership_free(i8* %$p0)"
       print
+      if (fault == "double-free") print "  call void @osp_ownership_free(i8* %$p0)"
+      next
     }
     {print}
     END {exit changed != 1}
   ' "$2" > "$3"
+}
+
+# Theorems export and replay independently, so a gate runs them as bounded
+# background jobs: `spawn cmd args...` starts one once fewer than PROOF_JOBS
+# (default: the CPU count) are running, and `await_all` fails when any did.
+proof_pids=()
+proof_failed=0
+spawn() {
+  local limit=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+  while (( ${#proof_pids[@]} >= limit )); do
+    wait "${proof_pids[0]}" || proof_failed=1
+    proof_pids=("${proof_pids[@]:1}")
+  done
+  "$@" &
+  proof_pids+=($!)
+}
+
+await_all() {
+  local pid
+  for pid in ${proof_pids[@]+"${proof_pids[@]}"}; do wait "$pid" || proof_failed=1; done
+  proof_pids=()
+  (( proof_failed == 0 ))
 }

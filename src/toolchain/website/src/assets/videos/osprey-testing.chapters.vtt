@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00.000 --> 00:11.946
+Testing in Osprey
+
+00:11.946 --> 00:44.573
+Goal: real code, fake services
+
+00:44.573 --> 01:20.332
+Code: the checkout
+
+01:20.332 --> 01:58.294
+Code: stubs
+
+01:58.294 --> 02:23.876
+Code: a spy
+
+02:23.876 --> 02:38.824
+Run: osprey test
+
+02:38.824 --> 03:04.770
+Change it: break the guard
+
+03:04.770 --> 03:23.255
+Run: one case, and coverage
+
+03:23.255 --> 03:46.165
+Assertions
+
+03:46.165 --> 04:16.963
+Try it

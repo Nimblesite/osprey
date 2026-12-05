@@ -26,87 +26,40 @@
   ],
   "docs": [
     {
-      "title": "Start here",
+      "title": "Start",
       "items": [
         {
           "text": "Documentation home",
           "url": "/docs/"
         },
         {
-          "text": "Algebraic effects",
-          "url": "/docs/effects/"
-        },
-        {
-          "text": "Same model on CPU or GPU",
-          "url": "/docs/cpu-or-gpu/"
-        },
-        {
           "text": "Installation",
           "url": "/docs/installation/"
         },
         {
-          "text": "My First App",
+          "text": "My first app",
           "url": "/docs/my-first-app/"
+        },
+        {
+          "text": "Tutorials",
+          "url": "/docs/tutorials/"
+        },
+        {
+          "text": "For AI agents",
+          "url": "/docs/for-ai/"
         }
       ]
     },
     {
-      "title": "Python",
+      "title": "Flavors",
       "items": [
         {
-          "text": "Python flavor",
-          "url": "/docs/python/flavor/"
+          "text": "Flavors",
+          "url": "/docs/flavors/"
         },
         {
           "text": "Python interop",
           "url": "/docs/python/interop/"
-        },
-        {
-          "text": "Python flavor for AI agents",
-          "url": "/docs/python/for-ai/"
-        }
-      ]
-    },
-    {
-      "title": "TypeScript",
-      "items": [
-        {
-          "text": "TypeScript flavor",
-          "url": "/docs/typescript/flavor/"
-        }
-      ]
-    },
-    {
-      "title": "Tutorials",
-      "items": [
-        {
-          "text": "All tutorials",
-          "url": "/docs/tutorials/"
-        },
-        {
-          "text": "CPU profiler",
-          "url": "/docs/tutorials/profiler/"
-        }
-      ]
-    },
-    {
-      "title": "Proofs",
-      "items": [
-        {
-          "text": "Formal Verification",
-          "url": "/docs/proofs/formal-verification/"
-        },
-        {
-          "text": "Proof video learning paths",
-          "url": "/docs/proofs/"
-        },
-        {
-          "text": "Proof Workbench",
-          "url": "/docs/proof-workbench/"
-        },
-        {
-          "text": "Mathlib port progress",
-          "url": "/docs/mathlib-port/"
         }
       ]
     },
@@ -114,37 +67,16 @@
       "title": "Build applications",
       "items": [
         {
-          "text": "WebAssembly studio",
-          "url": "/wasm/"
+          "text": "What runs on Osprey",
+          "url": "/docs/apps/"
         },
         {
-          "text": "Playground",
-          "url": "/playground/"
-        },
-        {
-          "text": "Document your modules",
-          "url": "/docs/documentation/"
-        },
-        {
-          "text": "Hunt for bugs",
-          "url": "/docs/hunt/"
-        }
-      ]
-    },
-    {
-      "title": "Built with Osprey",
-      "items": [
-        {
-          "text": "Osprey Native",
-          "url": "/docs/osprey-native/"
-        },
-        {
-          "text": "Osprey Packages",
+          "text": "Packages",
           "url": "/docs/package-manager/"
         },
         {
-          "text": "Perception",
-          "url": "/docs/perception/"
+          "text": "WebAssembly demo",
+          "url": "/wasm/"
         }
       ]
     },
@@ -152,16 +84,16 @@
       "title": "Language",
       "items": [
         {
-          "text": "Language specification",
-          "url": "/spec/language/"
-        },
-        {
-          "text": "Keywords",
-          "url": "/docs/keywords/"
+          "text": "Algebraic effects",
+          "url": "/docs/effects/"
         },
         {
           "text": "Reactive signals",
           "url": "/docs/reactive-signals/"
+        },
+        {
+          "text": "Specification",
+          "url": "/spec/language/"
         },
         {
           "text": "Feature status",
@@ -170,27 +102,59 @@
       ]
     },
     {
+      "title": "Profiling",
+      "items": [
+        {
+          "text": "CPU profiler and leaks",
+          "url": "/docs/profiling/"
+        }
+      ]
+    },
+    {
+      "title": "Test and ship",
+      "items": [
+        {
+          "text": "Testing",
+          "url": "/docs/testing/"
+        },
+        {
+          "text": "Hunt for bugs",
+          "url": "/docs/hunt/"
+        },
+        {
+          "text": "Document your modules",
+          "url": "/docs/documentation/"
+        }
+      ]
+    },
+    {
+      "title": "Proofs",
+      "items": [
+        {
+          "text": "Formal verification",
+          "url": "/docs/proofs/formal-verification/"
+        },
+        {
+          "text": "Proof films",
+          "url": "/docs/proofs/"
+        },
+        {
+          "text": "Proof Workbench",
+          "url": "/docs/proof-workbench/"
+        },
+        {
+          "text": "Mathlib port",
+          "url": "/docs/mathlib-port/"
+        }
+      ]
+    },
+    {
       "title": "Reference",
       "items": [
         {
-          "text": "API overview",
-          "url": "/docs/stdlib/"
-        },
-        {
-          "text": "@osprey/json API",
-          "url": "/docs/packages/json/"
-        },
-        {
-          "text": "Functions",
-          "url": "/docs/functions/"
-        },
-        {
-          "text": "Types",
-          "url": "/docs/types/"
-        },
-        {
-          "text": "Operators",
-          "url": "/docs/operators/"
+          "text": "API reference",
+          "url": "/docs/stdlib/",
+          "also": ["/docs/functions/", "/docs/types/", "/docs/operators/", "/docs/keywords/"]
         },
         {
           "text": "Benchmarks",
@@ -201,12 +165,12 @@
           "url": "/docs/releases/"
         },
         {
-          "text": "Credits",
-          "url": "/credits/"
-        },
-        {
           "text": "Contributing",
           "url": "/docs/contributing/"
+        },
+        {
+          "text": "Credits",
+          "url": "/credits/"
         }
       ]
     }
@@ -237,7 +201,11 @@
           "url": "/docs/"
         },
         {
-          "text": "Video Tutorials",
+          "text": "For AI agents",
+          "url": "/docs/for-ai/"
+        },
+        {
+          "text": "Tutorials",
           "url": "/docs/tutorials/"
         },
         {
@@ -249,8 +217,8 @@
           "url": "/docs/effects/"
         },
         {
-          "text": "Python Flavor",
-          "url": "/docs/python/flavor/"
+          "text": "Flavors",
+          "url": "/docs/flavors/"
         },
         {
           "text": "Feature Status",
@@ -265,6 +233,10 @@
     {
       "title": "Built with Osprey",
       "items": [
+        {
+          "text": "Applications",
+          "url": "/docs/apps/"
+        },
         {
           "text": "Osprey Native",
           "url": "https://ospreynative.dev/"

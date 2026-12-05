@@ -1,14 +1,17 @@
 ---
 layout: layouts/base.njk
-title: "Osprey in the Browser — WebAssembly SQL Demo"
-description: "An Osprey program compiled to wasm32-wasip1 seeds a real SQLite database in your browser. Add rows and write SQL against it — Osprey and SQL both syntax-highlighted."
+title: "Osprey WebAssembly demo"
+description: "An Osprey program compiled to WebAssembly runs in your browser. It builds a sales ledger with effects and union types, and a browser SQLite database loads the result for you to query."
 permalink: /wasm/
 date: "git Last Modified"
 ---
 
 <section class="wasm-studio">
-  <h1 class="sr-only">Osprey WebAssembly SQL Demo</h1>
   <div class="container">
+    <header class="wasm-intro">
+      <h1>Osprey in your browser</h1>
+      <p>This page runs <code>studio.osp</code>, compiled with <code>osprey studio.osp --target=wasm32 --compile</code>. It records sales through an effect handler, grades prices with union types, and prints the rows, four queries and its own totals. SQLite loads the rows, checks the totals, and runs your queries. <a href="/docs/apps/#webassembly">Build for WebAssembly →</a></p>
+    </header>
     <div class="wasm-tabbar" role="tablist" aria-label="WebAssembly demo">
       <button class="wasm-tab is-active" id="tab-query" role="tab" aria-controls="panel-query" aria-selected="true">
         <span class="wasm-tab-k">Write a query</span>
@@ -30,12 +33,7 @@ date: "git Last Modified"
           <div class="console-bar" id="presets"></div>
           <div class="editor-wrap">
             <pre class="editor-hl language-sql" aria-hidden="true"><code id="sql-hl" class="language-sql"></code></pre>
-            <textarea id="sql" spellcheck="false" aria-label="SQL query">SELECT region,
-       SUM(qty * price) AS revenue,
-       SUM(qty)         AS units
-FROM sales
-GROUP BY region
-ORDER BY revenue DESC;</textarea>
+            <textarea id="sql" spellcheck="false" aria-label="SQL query"></textarea>
           </div>
           <div class="console-bar">
             <button id="run-sql" class="btn btn-primary">Run query</button>

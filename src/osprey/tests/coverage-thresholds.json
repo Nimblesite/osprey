@@ -97,6 +97,21 @@
         "threshold": 100,
         "language": "rust",
         "functions": 100
+      },
+      "tree-sitter-osprey-ml": {
+        "threshold": 100,
+        "language": "rust",
+        "functions": 100
+      },
+      "osprey-proof-coverage": {
+        "threshold": 96,
+        "language": "rust",
+        "functions": 93
+      },
+      "osprey-wasm": {
+        "threshold": 98,
+        "language": "rust",
+        "functions": 93
       }
     },
     "c_runtime": {
@@ -431,14 +446,6 @@
         "language": "osprey",
         "unfinished": true
       },
-      "vscode": {
-        "language": "osprey",
-        "threshold": 100.0
-      },
-      "graphics": {
-        "language": "osprey",
-        "threshold": 92.3
-      },
       "math": {
         "language": "osprey",
         "threshold": 100.0
@@ -451,25 +458,12 @@
         "language": "osprey",
         "threshold": 100.0
       },
-      "signal_flow": {
-        "language": "osprey",
-        "threshold": 97.2
-      },
-      "uitest": {
-        "language": "osprey",
-        "threshold": 100.0
-      },
       "express": {
         "threshold": 96.0,
         "language": "osprey"
       },
       "xdsl": {
         "threshold": 98.3,
-        "language": "osprey"
-      }
-    },
-    "apps": {
-      "workbench": {
         "language": "osprey"
       }
     }

@@ -59,7 +59,10 @@ fn annotation_edits_remove_ml_headers_and_preserve_exports() {
         source.get(highlight).expect("char boundary"),
         "smaller : int -> int -> int"
     );
-    assert_eq!(erased(source, Flavor::Ml, |_| true), "module Math\n    // 😀 documentation\n    // definition comment\n    export smaller a b = if a < b then a else b\n");
+    assert_eq!(
+        erased(source, Flavor::Ml, |_| true),
+        "module Math\n    // 😀 documentation\n    // definition comment\n    export smaller a b = if a < b then a else b\n"
+    );
 }
 
 #[test]
@@ -75,8 +78,17 @@ fn annotation_edits_ml_nested_comments_multiline_crlf_and_inline_types() {
 
 #[test]
 fn annotation_edits_retain_generic_effect_and_contract_headers() {
-    for source in ["identity<T> : T -> T\nidentity x = x\n", "effect State\n    get : Unit => int\nread : Unit -> int ! State\nread () = perform State.get ()\n", "signature S\n    identity : int -> int\n"] {
-        assert!(parse_program_with_flavor(source, Flavor::Ml).errors.is_empty(), "invalid protected header: {source}");
+    for source in [
+        "identity<T> : T -> T\nidentity x = x\n",
+        "effect State\n    get : Unit => int\nread : Unit -> int ! State\nread () = perform State.get ()\n",
+        "signature S\n    identity : int -> int\n",
+    ] {
+        assert!(
+            parse_program_with_flavor(source, Flavor::Ml)
+                .errors
+                .is_empty(),
+            "invalid protected header: {source}"
+        );
         assert!(annotation_edits(source, Flavor::Ml).is_empty(), "{source}");
     }
     for flavor in [Flavor::Default, Flavor::Ml] {
@@ -92,7 +104,10 @@ fn annotation_edits_keep_trailing_comments_and_module_visibility() {
     use osprey_ast::{Stmt, Visibility};
     let source = "module Public\r\n    export greet : string -> string // preserve 😀\r\n    // between\r\n    greet name = \"hi \" + name\r\n";
     let result = erased(source, Flavor::Ml, |_| true);
-    assert_eq!(result, "module Public\r\n    // preserve 😀\r\n    // between\r\n    export greet name = \"hi \" + name\r\n");
+    assert_eq!(
+        result,
+        "module Public\r\n    // preserve 😀\r\n    // between\r\n    export greet name = \"hi \" + name\r\n"
+    );
     for text in [source, result.as_str()] {
         let parsed = parse_program_with_flavor(text, Flavor::Ml);
         let Some(Stmt::Module { body, .. }) = parsed.program.statements.first() else {

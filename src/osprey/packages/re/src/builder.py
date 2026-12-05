@@ -15,7 +15,24 @@ __all__ = ["repeat_frag", "alt_frag"]
 
 
 def repeat_frag(body, mn, mx, greedy):
-    """Wrap `body` in a greedy or lazy quantifier (mx = -1 means unbounded)."""
+    """Wrap `body` in a greedy or lazy quantifier (mx = -1 means unbounded).
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        a = [Program.ins_lit(97, 0)]
+        greedy = join(mapList(repeat_frag(a, 0, -1, True), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
+        lazy = join(mapList(repeat_frag(a, 0, -1, False), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
+        twice_or_thrice = join(mapList(repeat_frag(a, 2, 3, True), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
+        print(f"{greedy} | {lazy} | {twice_or_thrice}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    split 1 3; lit 97 0; jmp 0 0 | split 3 1; lit 97 0; jmp 0 0 | lit 97 0; lit 97 0; split 3 4; lit 97 0
+    ```
+"""
     if mx == -1 and mn == 0:
         return star_frag(body, greedy)
     elif mx == -1 and mn == 1:
@@ -64,5 +81,19 @@ def opt_range_frag(body, mx, greedy):
 
 
 def alt_frag(l, r):
-    """`l|r`: try `l`, backtrack to `r`."""
+    """`l|r`: try `l`, backtrack to `r`.
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        either = join(mapList(alt_frag([Program.ins_lit(97, 0)], [Program.ins_lit(98, 0)]), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
+        print(either)
+    wrappingArithmetic(show)
+    ```
+    ```output
+    split 1 3; lit 97 0; jmp 4 0; lit 98 0
+    ```
+"""
     return listConcat([Program.ins_ab("split", 1, len(l) + 2)], listConcat(Program.shift(l, 1), listConcat([Program.ins_a("jmp", len(l) + len(r) + 2)], Program.shift(r, len(l) + 2))))

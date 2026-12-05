@@ -21,7 +21,7 @@ fn a_nested_constant_overflow_is_reported_once_at_its_operator() {
         let errors = typecheck(flavor, source);
         let overflow: Vec<_> = errors
             .iter()
-            .filter(|e| e.message == "constant arithmetic overflows: 9223372036854775807 + 1")
+            .filter(|e| e.message == "The constant arithmetic `9223372036854775807 + 1` overflows `int`. Use smaller values or a wider type.")
             .collect();
         assert_eq!(overflow.len(), 1, "{flavor}: {errors:?}");
         assert_eq!(

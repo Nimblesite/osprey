@@ -57,9 +57,9 @@ impl Analyzer<'_> {
         for (index, parameter) in arm.params.iter().enumerate() {
             let _ = local.shadowed.insert(parameter.clone());
             if let Some(value) = arguments.get(index).cloned().flatten() {
-                let _ = local.values.insert(parameter.clone(), value);
+                drop(local.values.insert(parameter.clone(), value));
             } else {
-                let _ = local.values.remove(parameter);
+                drop(local.values.remove(parameter));
                 if stage.is_compile_time() {
                     let _ = local.deferred_arm_parameters.insert(parameter.clone());
                 }
@@ -91,10 +91,10 @@ impl Analyzer<'_> {
             let value = self
                 .returned_value(&arm.body, scope, &mut arm_env)
                 .unwrap_or_else(Value::unknown_value);
-            let _ = local.handler_returns.insert(
+            drop(local.handler_returns.insert(
                 Requirement::new(site.effect, &arm.operation, arguments.clone()),
                 value,
-            );
+            ));
         }
         local
     }
@@ -120,27 +120,27 @@ impl Analyzer<'_> {
             named_arguments,
             ..
         } = expression
+            && performed_effect == effect
+            && performed_operation == operation
         {
-            if performed_effect == effect && performed_operation == operation {
-                for (index, argument) in arguments.iter().enumerate() {
-                    if let Some(slot) = out.get_mut(index) {
-                        merge_optional_value(
-                            slot,
-                            self.value(argument, scope, env)
-                                .unwrap_or_else(Value::unknown_value),
-                        );
-                    }
+            for (index, argument) in arguments.iter().enumerate() {
+                if let Some(slot) = out.get_mut(index) {
+                    merge_optional_value(
+                        slot,
+                        self.value(argument, scope, env)
+                            .unwrap_or_else(Value::unknown_value),
+                    );
                 }
-                for argument in named_arguments {
-                    if let Some(index) = parameters.iter().position(|name| name == &argument.name) {
-                        if let Some(slot) = out.get_mut(index) {
-                            merge_optional_value(
-                                slot,
-                                self.value(&argument.value, scope, env)
-                                    .unwrap_or_else(Value::unknown_value),
-                            );
-                        }
-                    }
+            }
+            for argument in named_arguments {
+                if let Some(index) = parameters.iter().position(|name| name == &argument.name)
+                    && let Some(slot) = out.get_mut(index)
+                {
+                    merge_optional_value(
+                        slot,
+                        self.value(&argument.value, scope, env)
+                            .unwrap_or_else(Value::unknown_value),
+                    );
                 }
             }
         }

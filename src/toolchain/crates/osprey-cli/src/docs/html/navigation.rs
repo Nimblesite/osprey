@@ -8,22 +8,23 @@ pub(super) fn groups(pages: &[Page]) -> String {
     super::groups(pages).iter().fold(String::new(), |mut out, group| {
         let entries = items(pages, group, entry);
         let count = pages.iter().filter(|page| page.group == *group).count();
-        let _ = write!(out,
+        write!(out,
             "<details class=\"nav-group\" open><summary>{}<span class=\"nav-count\">{count}</span></summary><ul class=\"nav\">{entries}</ul></details>",
-            render::text(&super::group_label(group)));
+            render::text(&super::group_label(group))).unwrap_or_default();
         out
     })
 }
 
 fn entry(out: &mut String, page: &Page) {
-    let _ = write!(
+    write!(
         out,
         "<li><a href=\"{{root}}{}.html\" data-slug=\"{}\" title=\"{}\">{}</a></li>",
         render::attr(&page.slug),
         render::attr(&page.slug),
         render::attr(&page.title),
         render::text(&page.title)
-    );
+    )
+    .unwrap_or_default();
 }
 
 /// Brand and search stay in view while the reference tree scrolls independently.
@@ -39,7 +40,11 @@ pub(super) fn sidebar(site: &Site, slug: &str, root: &str) -> String {
 <div class=\"side-footer\">Osprey API reference<span>Available offline</span></div>\n\
 </aside>",
         nav = mark_current(&site.nav, slug).replace("{root}", root),
-        current = if slug == "index" { " aria-current=\"page\"" } else { "" },
+        current = if slug == "index" {
+            " aria-current=\"page\""
+        } else {
+            ""
+        },
     )
 }
 

@@ -116,6 +116,6 @@ impl Collector<'_> {
             info.opaque |= crate::contract::hides_type(item);
         }
         let _ = exports.insert(name.to_string());
-        let _ = self.graph.annotations.insert(declaration, item.clone());
+        drop(self.graph.annotations.insert(declaration, item.clone()));
     }
 }

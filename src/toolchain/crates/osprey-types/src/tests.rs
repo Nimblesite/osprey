@@ -22,7 +22,7 @@ fn replay_state_follows_both_local_callable_forms_to_the_captured_cell() {
         rejects_with(
             Flavor::Default,
             source,
-            "handler arm `Choice.pick` captures mutable binding `log`",
+            "The handler arm for `Choice.pick` uses the mutable variable `log`, but a `many` arm cannot keep state between resumptions. Combine the results through the value `resume` returns.",
         );
     }
 }
@@ -41,8 +41,8 @@ fn checks_arithmetic_and_let() {
 
 #[test]
 fn interpolation_rejects_unprintable_aggregates() {
-    let direct = "cannot convert value for interpolation: List<(int) -> int>";
-    let carried = format!("{direct}; `render` needs a printable argument");
+    let direct = "`List<(int) -> int>` values cannot be put inside a string. Interpolate a field that can be, such as a number, string or bool.";
+    let carried = format!("{direct} (`render` needs a printable argument.)");
     for (flavor, source, message) in [
         (
             Flavor::Default,
@@ -99,7 +99,7 @@ fn numeric_operand_errors_retain_the_operator_position() {
         let errors = check_program(&parsed.program);
         let error = errors
             .iter()
-            .find(|e| e.message.contains("requires int or float"));
+            .find(|e| e.message.contains("works only on `int` or `float`"));
         assert!(error.is_some(), "{errors:?}");
         assert_eq!(
             error.and_then(|e| e.position),
@@ -120,7 +120,7 @@ fn float_helpers_reject_non_numeric_arguments_before_codegen() {
                     rejects_with(
                         flavor,
                         source,
-                        format!("operator `{op}` requires int or float"),
+                        format!("operator `{op}` works only on `int` or `float`"),
                     );
                 }
             }
@@ -164,11 +164,15 @@ fn float_helpers_accept_both_numeric_types() {
 /// [FLOAT-OPERANDS] Aliasing and higher-order calls cannot shed the obligation.
 #[test]
 fn float_operand_constraints_follow_aliases_and_higher_order_calls() {
-    rejects_with(Flavor::Default, "fn scale(x) = x * 1.5\nfn apply(f, x) = f(x)\nlet alias = scale\nlet bad = apply(alias, \"text\")\n", "operator `*` requires int or float");
+    rejects_with(
+        Flavor::Default,
+        "fn scale(x) = x * 1.5\nfn apply(f, x) = f(x)\nlet alias = scale\nlet bad = apply(alias, \"text\")\n",
+        "operator `*` works only on `int` or `float`",
+    );
     rejects_with(
         Flavor::Ml,
         "scale x = x * 1.5\napply f x = f x\nalias = scale\nbad = apply alias \"text\"\n",
-        "operator `*` requires int or float",
+        "operator `*` works only on `int` or `float`",
     );
 }
 
@@ -271,7 +275,7 @@ fn assignment_to_immutable_binding_is_an_error() {
     let errs = bad("fn main() -> Unit = {\n  let x = 42\n  x = 100\n}\n");
     assert!(errs
         .iter()
-        .any(|e| e.message.contains("immutable variable `x`")));
+        .any(|e| e.message.contains("`x` is immutable, so it cannot be assigned. Declare it as mutable (`mut`), or bind a new name instead.")));
 }
 
 #[test]
@@ -279,7 +283,7 @@ fn mutable_assignment_requires_an_effect_handler_arm() {
     let errs = bad("fn main() -> Unit = {\n  mut cell = 0\n  cell = 1\n}\n");
     assert!(errs.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 
     ok("effect State { set: fn(int) -> Unit }\n\
@@ -304,7 +308,7 @@ fn handled_client_body_does_not_gain_mutation_authority() {
         }\n");
     assert!(errs.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 }
 
@@ -319,7 +323,7 @@ fn ml_mutable_assignment_requires_an_effect_handler_arm() {
     let errors = check_program(&parsed.program);
     assert!(errors.iter().any(|e| {
         e.message
-            .contains("state mutation is only allowed inside an effect handler arm")
+            .contains("can change only inside an effect handler arm. Bind a new name instead")
     }));
 }
 
@@ -384,7 +388,9 @@ fn reports_type_mismatch_in_call() {
 #[test]
 fn reports_non_exhaustive_bool_match() {
     let errs = bad("fn f(b: bool) -> int = match b { true => 1 }\n");
-    assert!(errs.iter().any(|e| e.message.contains("non-exhaustive")));
+    assert!(errs
+        .iter()
+        .any(|e| e.message.contains("This match on `bool` must cover both")));
 }
 
 #[test]
@@ -392,5 +398,5 @@ fn reports_unknown_identifier() {
     let errs = bad("let x = totallyUndefinedThing\n");
     assert!(errs
         .iter()
-        .any(|e| e.message.contains("unknown identifier")));
+        .any(|e| e.message.contains("is not defined here")));
 }

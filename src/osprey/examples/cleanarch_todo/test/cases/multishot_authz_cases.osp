@@ -60,7 +60,7 @@ fn authzPageView(listId, items, pageNumber, pageSize) = {
 /// The view `GetTodos` must answer: the four priority lookups, every supported
 /// colour, and the lists by title with each one's items nested by title.
 fn authzGetTodosView(lists, items) = TodosView {
-    priorities: retryLookups(),
+    priorities: priorityLookup(),
     colours: mapList(TodoDomain::supportedColours(), fn(code) => ColourChoice { code: code, name: TodoDomain::colourName(code) }),
     lists: mapList(listSortBy(lists, TodoDomain::byListTitle), fn(list) => ListView {
         id: list.id, title: list.title, colour: list.colour,
@@ -264,7 +264,7 @@ module MultishotAuthzCases {
             authzListsKept(drop), authzListsKept(keep),
             authzItemsKept(drop), authzItemsKept(keep),
             authzListsKept(missing), authzItemsKept(missing),
-            length(bare.lists) == 0, length(bare.items) == 0,
+            retryStoreSize(bare, 0, 0),
             noEvents(drop), noEvents(keep), noEvents(missing)
         ])
     }
@@ -402,7 +402,7 @@ module MultishotAuthzCases {
             answeredThree(drop), answeredThree(bare), answeredThree(missing),
             authzItemsKept(drop), authzItemsKept(missing),
             authzListsKept(drop), authzListsKept(missing),
-            length(bare.items) == 0, length(bare.lists) == 0,
+            retryStoreSize(bare, 0, 0),
             noEvents(drop), noEvents(missing), noEvents(bare)
         ])
         authzStartInert(authzTwoLists(), authzThreeItems(), dropItem(3), startInertWhy,

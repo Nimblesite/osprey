@@ -30,9 +30,7 @@ fn a_pid_with_no_process_is_not_found_and_a_live_one_is_not_osprey() {
 /// a live one — the OS reused the pid — as not an Osprey program.
 #[tokio::test]
 async fn a_stale_socket_of_a_dead_program_is_not_found() {
-    let dir = std::env::temp_dir().join(format!("osprey-cpu-stale-{}", std::process::id()));
-    drop(std::fs::remove_dir_all(&dir));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::testkit::scratch_dir("cpu_stale").unwrap();
     let dead = u32::MAX - 7;
     drop(UnixListener::bind(dir.join(format!("{dead}.sock"))).unwrap()); // the file stays, unserved
     let cpu = OspreyCpu::new(Endpoints::new(Some(dir)));
@@ -71,9 +69,7 @@ const STARTED: &str = r#"{"kind":"cpu_started","images":[]}"#;
 /// A peer serving `<dir>/1.sock`: for each request line, in order, it checks
 /// the request and writes that step's replies.
 fn scripted(name: &str, steps: Vec<(&'static str, Vec<String>)>) -> (OspreyCpu, JoinHandle<()>) {
-    let dir = std::env::temp_dir().join(format!("osprey-cpu-{name}-{}", std::process::id()));
-    drop(std::fs::remove_dir_all(&dir));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::testkit::scratch_dir(&format!("cpu_{name}")).unwrap();
     let listener = UnixListener::bind(dir.join("1.sock")).unwrap();
     let peer = std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();

@@ -40,6 +40,7 @@ const char *osp_string_find_internal(const char *text, size_t length,
                                       const char *pattern, size_t width) {
     if (width == 0) return text;
     if (width > length) return NULL;
+    if (width == 1) return (const char *)memchr(text, (unsigned char)pattern[0], length);
     size_t forward_period, reverse_period;
     size_t left = string_critical_suffix((const unsigned char *)pattern, width, 0, &forward_period);
     size_t right = string_critical_suffix((const unsigned char *)pattern, width, 1, &reverse_period);

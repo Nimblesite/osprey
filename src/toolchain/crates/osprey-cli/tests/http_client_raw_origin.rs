@@ -12,6 +12,8 @@
 #[path = "common/repo_root.rs"]
 mod repo_root;
 use repo_root::repo_root;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -204,7 +206,7 @@ fn timeout_arms(table: &[Attack]) -> String {
     let mut arms = String::new();
     for (index, attack) in table.iter().enumerate() {
         if attack.timeout_ms != DEFAULT_TIMEOUT_MS {
-            let _ = writeln!(arms, "    {index} => {}", attack.timeout_ms);
+            writeln!(arms, "    {index} => {}", attack.timeout_ms).unwrap_or_default();
         }
     }
     arms
@@ -223,13 +225,12 @@ fn expected_line(index: usize, expect: &Expected) -> String {
 
 /// Write the client to a unique temp dir; the extension carries the flavor.
 fn write_client(source: &str, syntax: &str, memory: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "osprey_http_raw_{syntax}_{memory}_{}",
-        std::process::id()
-    ));
-    let _ = std::fs::create_dir_all(&dir);
+    // Never cleared: parallel attacks with the same flavor and memory mode
+    // share this directory, and each run removes it when it is done.
+    let dir = testkit::scratch_path(&format!("http_raw_{syntax}_{memory}"));
+    drop(std::fs::create_dir_all(&dir));
     let path = dir.join(format!("client.{syntax}"));
-    let _ = std::fs::write(&path, source);
+    drop(std::fs::write(&path, source));
     path
 }
 
@@ -253,7 +254,7 @@ fn run_client(source: &str, syntax: &str, memory: &str) -> (Option<i32>, String,
     };
     let took = started.elapsed();
     if let Some(dir) = client.parent() {
-        let _ = std::fs::remove_dir_all(dir);
+        drop(std::fs::remove_dir_all(dir));
     }
     (code, stdout, stderr, took)
 }

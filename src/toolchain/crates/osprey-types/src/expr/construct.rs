@@ -136,11 +136,12 @@ impl Checker {
                         self.push_unify(a, &written);
                     }
                 } else {
-                    self.errors.push(TypeError::new(format!(
-                        "constructor `{name}` takes {} type argument(s), got {}",
+                    self.errors.push(TypeError::type_arguments(
+                        "constructor",
+                        name,
                         args.len(),
-                        type_args.len()
-                    )));
+                        type_args.len(),
+                    ));
                 }
             }
             let dmap: BTreeMap<String, Type> = declared.into_iter().collect();
@@ -163,7 +164,7 @@ impl Checker {
             }
         } else {
             for fa in fields {
-                let _ = self.infer_expr(&fa.value, env);
+                drop(self.infer_expr(&fa.value, env));
             }
             self.errors
                 .push(TypeError::new(format!("unknown constructor `{name}`")));

@@ -5,6 +5,7 @@ Target lowering, generated ABIs and debug artifacts.
 [All specification subjects](../README.md)
 
 
+- [Targets [TARGET]](Targets.md): the target description, the emitter contract, unsafe mode and output hooks.
 - [Security and Sandboxing](0016-SecurityAndSandboxing.md)
 - [Memory Management](0018-MemoryManagement.md)
 - [Foreign Function Interface](0019-ForeignFunctionInterface.md)

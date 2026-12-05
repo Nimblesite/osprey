@@ -149,7 +149,7 @@ impl SourceCache {
                 let _ = self.opened.insert(path);
             } else {
                 let _ = self.opened.remove(&path);
-                let _ = self.live.remove(&path);
+                drop(self.live.remove(&path));
             }
         }
     }
@@ -304,7 +304,7 @@ impl SourceCache {
             self.parses += 1;
         }
         let result = parsed.result.clone();
-        let _ = cache.insert(path, parsed);
+        drop(cache.insert(path, parsed));
         result
     }
 
@@ -313,7 +313,7 @@ impl SourceCache {
             config: config.clone(),
             paths: paths.iter().cloned().collect(),
         };
-        let _ = self.projects.insert(root.to_path_buf(), members);
+        drop(self.projects.insert(root.to_path_buf(), members));
         self.recent.retain(|recent| recent != root);
         self.recent.push_front(root.to_path_buf());
         self.recent.truncate(RECENT_PROJECTS);

@@ -45,8 +45,8 @@ def bpe_cases():
     best = Bpe.Best(rank=Bpe.NO_RANK, index=-1)
     return [
         Check.ints_equal("helpers.bytes_of_key", Bpe.bytes_of_key(Bpe.key([0, 97, 255])), [0, 97, 255]),
-        Check.equal("helpers.pair_key", Bpe.pair_key(pair.first, pair.second), "bĀc"),
-        Check.equal("helpers.SEP", Bpe.SEP, "Ā"),
+        Check.equal("helpers.pair_key", Bpe.pair_key(pair.first, pair.second), "bāc"),
+        Check.equal("helpers.SEP", Bpe.SEP, "ā"),
         Check.equal("helpers.Best", best.rank, 2147483647),
         Check.equal("helpers.Best.index", best.index, -1),
         Check.equal("helpers.entries_by_rank", unwrap_or(listGet(entries, 0), Bpe.Ranked(key="", rank=-1)).rank, 2),

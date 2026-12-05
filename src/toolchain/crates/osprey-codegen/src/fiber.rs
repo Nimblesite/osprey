@@ -154,7 +154,7 @@ pub(crate) fn gen_yield(cg: &mut Codegen, e: Option<&Expr>) -> Result<Value> {
         None => Value::unit(),
     };
     let boxed = box_to_i64(cg, value.clone());
-    let _ = cg.call("i64", "fiber_yield", "i64", &[&boxed.operand]);
+    drop(cg.call("i64", "fiber_yield", "i64", &[&boxed.operand]));
     Ok(value)
 }
 

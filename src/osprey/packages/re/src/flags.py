@@ -26,12 +26,34 @@ class FlagGroup:
 
 
 def is_alpha(cp):
-    """Whether a code point is an ASCII letter."""
+    """Whether a code point is an ASCII letter.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_alpha(65)} {is_alpha(122)} {is_alpha(48)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+"""
     return (cp >= 65 and cp <= 90) or (cp >= 97 and cp <= 122)
 
 
 def flag_bit(ch):
-    """The flag bit for `i`, `m`, `s` or `x`, or 0."""
+    """The flag bit for `i`, `m`, `s` or `x`, or 0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{flag_bit(105)} {flag_bit(109)} {flag_bit(115)} {flag_bit(120)} {flag_bit(97)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 8 16 64 0
+    ```
+"""
     if ch == 105:
         return Program.I_BIT
     elif ch == 109:
@@ -58,7 +80,33 @@ def read_flag_run_from(cps, j, n, acc):
 
 
 def parse_flag_group(cps, i, n):
-    """Parse the flag group at `i` (where cps[i+1] is `?`)."""
+    """Parse the flag group at `i` (where cps[i+1] is `?`).
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        shown = lambda g: f"{g.kind} add={g.add} dele={g.dele} next={g.next}"
+        whole = outcome(parse_flag_group(Unicode.code_points("(?i)"), 0, 4), shown)
+        scoped_group = outcome(parse_flag_group(Unicode.code_points("(?i-m:x)"), 0, 7), shown)
+        unknown = outcome(parse_flag_group(Unicode.code_points("(?a)"), 0, 4), shown)
+        print(f"{whole}\\n{scoped_group}\\n{unknown}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok global add=2 dele=0 next=4
+    ok scoped add=2 dele=8 next=6
+    error unknown flag at position 2
+    ```
+"""
     if Program.at(cps, i + 2) == 45:
         return del_group(cps, i + 3, n, 0)
     else:
@@ -102,7 +150,22 @@ def del_group(cps, j, n, add):
 
 
 def scan_global_flags(cps, i, n, flags):
-    """Consume leading `(?flags)` groups; return [flags, next]."""
+    """Consume leading `(?flags)` groups; return [flags, next].
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def show():
+        leading = scan_global_flags(Unicode.code_points("(?i)(?m)ab"), 0, 10, 0)
+        later = scan_global_flags(Unicode.code_points("a(?i)"), 0, 5, 0)
+        print(f"{toString(leading)} {toString(later)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [10, 8] [0, 0]
+    ```
+"""
     if is_global_group(cps, i, n):
         run = read_flag_run(cps, i + 2, n)
         add = Program.pair_value(run)

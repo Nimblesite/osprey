@@ -190,6 +190,8 @@ static void check_empty_frame_payloads_are_released(int64_t server) {
   assert(broadcast_until(server, 0, &ignored) == 0);
 }
 
+#include "websocket_lifecycle_spec_tests.h"
+
 void test_websocket_lifecycle(void) {
   int64_t server = started_server();
   check_empty_frame_payloads_are_released(server);
@@ -197,6 +199,7 @@ void test_websocket_lifecycle(void) {
   check_lifetime_connections_are_unlimited(server);
   check_stalled_peer_is_dropped(server);
   check_broadcast_during_churn(server);
+  run_websocket_lifecycle_spec_tests(server);
   assert(websocket_stop_server(server) == 0);
   check_stop_ends_every_connection();
 }

@@ -27,7 +27,15 @@ pub(crate) fn collect(
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let contract = |symbol: &str| input.exported_member(symbol);
-    let mut warnings = of(input.program(), &contract, analyse, checked);
+    let foreign = input.foreign_project_ranges();
+    let owned = |position: Option<osprey_ast::Position>| {
+        position.is_none_or(|at| {
+            !foreign
+                .iter()
+                .any(|&(start, end)| at.line >= start && at.line <= end)
+        })
+    };
+    let mut warnings = of(input.program(), &contract, &owned, analyse, checked);
     warnings.extend(input.source_warnings());
     in_source_order(&mut warnings);
     warnings
@@ -36,13 +44,24 @@ pub(crate) fn collect(
 /// The redundant-annotation analyser's findings, holding the signatures
 /// `contract` names fixed. Its own pass, never part of a plain build: it
 /// re-infers the whole program once per proof ([TYPE-ANNOTATION-REDUNDANT]).
-fn analysed(program: &osprey_ast::Program, contract: &dyn Fn(&str) -> bool) -> Vec<TypeWarning> {
-    let mut warnings: Vec<TypeWarning> =
-        osprey_types::redundant_annotation_sites_for(program, |_| true, contract)
-            .into_iter()
-            .map(|site| site.warning)
-            .collect();
-    warnings.extend(osprey_types::redundant_callbacks(program));
+fn analysed(
+    program: &osprey_ast::Program,
+    contract: &dyn Fn(&str) -> bool,
+    owned: &dyn Fn(Option<osprey_ast::Position>) -> bool,
+    checked: Option<&osprey_types::CheckedProgram>,
+) -> Vec<TypeWarning> {
+    let mut warnings: Vec<TypeWarning> = checked
+        .map_or_else(
+            || osprey_types::redundant_annotation_sites_for(program, owned, contract),
+            |solved| solved.redundant_annotation_sites_owned(owned, contract),
+        )
+        .into_iter()
+        .map(|site| site.warning)
+        .collect();
+    warnings.extend(checked.map_or_else(
+        || osprey_types::redundant_callbacks(program),
+        osprey_types::CheckedProgram::redundant_callbacks,
+    ));
     warnings
 }
 
@@ -51,11 +70,12 @@ fn analysed(program: &osprey_ast::Program, contract: &dyn Fn(&str) -> bool) -> V
 fn of(
     program: &osprey_ast::Program,
     contract: &dyn Fn(&str) -> bool,
+    owned: &dyn Fn(Option<osprey_ast::Position>) -> bool,
     analyse: bool,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> Vec<TypeWarning> {
     let mut warnings = if analyse {
-        analysed(program, contract)
+        analysed(program, contract, owned, checked)
     } else {
         Vec::new()
     };
@@ -102,7 +122,7 @@ pub(crate) fn report(
     warnings.retain(|w| match levels.level(w.rule) {
         LintLevel::Allow => false,
         LintLevel::Deny => true,
-        LintLevel::Info | LintLevel::Warn => !denied_only,
+        LintLevel::Info | LintLevel::Warn => !denied_only || LintLevels::memory_safety(w.rule),
     });
     in_source_order(&mut warnings);
     if let Some(text) = render(input, &warnings, &levels) {
@@ -310,8 +330,8 @@ mod tests {
             render(&unit(), &raised, &package),
             Some(
                 "\nmain.osp\n  1:0  error: undocumented-export\n  2:0  error: undocumented-export\n  \
-                 3:0  error: unexampled-export\n  4:0  warning: redundant-annotation\n\n\
-                 3 errors, 1 warning (redundant-annotation, undocumented-export, unexampled-export)"
+                 3:0  warning: unexampled-export\n  4:0  warning: redundant-annotation\n\n\
+                 2 errors, 2 warnings (redundant-annotation, undocumented-export, unexampled-export)"
                     .to_string()
             )
         );
@@ -326,7 +346,7 @@ mod tests {
                     osprey_types::UNDOCUMENTED_EXPORT.to_owned(),
                     osprey_types::LintLevel::Warn,
                 ),
-                // Packages deny unexampled exports; an override still lowers one to info.
+                // An override lowers the unexampled-export warning to info.
                 (
                     osprey_types::UNEXAMPLED_EXPORT.to_owned(),
                     osprey_types::LintLevel::Info,
@@ -383,10 +403,10 @@ mod tests {
         let parsed = osprey_syntax::parse_program(source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         assert_checks_clean(&parsed.program);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         let input = CompilationInput::script("mixed.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
-            "\nmixed.osp\n  1:3  warning: unused parameter `ignored`\n  2:1  warning: redundant type annotation on `spare`: inference derives `int` without it\n  2:1  warning: unused variable `spare`\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
+            "\nmixed.osp\n  1:3  warning: The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.\n  2:1  warning: The type `int` on `spare` is not needed because Osprey already infers it. Remove it.\n  2:1  warning: The variable `spare` is never used. Remove it.\n\n3 warnings (redundant-annotation, unused-parameter, unused-variable)".to_owned()
         ));
     }
 
@@ -396,11 +416,11 @@ mod tests {
             "fn work() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => work())\n";
         let parsed = osprey_syntax::parse_program(source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         let input = CompilationInput::script("callback.osp", source.to_owned(), parsed.program);
         assert_eq!(render(&input, &warnings, &LintLevels::default()), Some(
-            "\ncallback.osp\n  3:19  warning: redundant callback wrapper: pass `work` directly; it already takes no arguments\n\n1 warning (redundant-callback)".to_owned()
+            "\ncallback.osp\n  3:19  warning: This callback only wraps `work`, which already takes no arguments. Pass `work` directly.\n\n1 warning (redundant-callback)".to_owned()
         ));
     }
 
@@ -442,8 +462,9 @@ mod tests {
             let line_two = source.get(first_line..).expect("char boundary");
             let column = line_two.find("})").unwrap_or(0);
             let expected = format!(
-                "\npyramid.osp\n  2:{column}  warning: {} brackets close here at once: this code nests {} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values\n\n1 warning (closing-run)",
-                depth + 1, depth + 1
+                "\npyramid.osp\n  2:{column}  warning: {} brackets close here at once, so this code nests {} levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names.\n\n1 warning (closing-run)",
+                depth + 1,
+                depth + 1
             );
             assert_eq!(
                 render(&input, &warnings, &LintLevels::default()),
@@ -460,15 +481,16 @@ mod tests {
             osprey_syntax::Flavor::Ml,
         );
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        let warnings = super::of(&parsed.program, &|_| false, true, None);
+        let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
         assert_eq!(
             unused_warnings(&warnings),
-            [("unused-parameter", "unused parameter `unused`")]
+            [("unused-parameter", "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.")]
         );
         assert_eq!(
             crate::report_type_errors(
                 &CompilationInput::script("signed.ospml", String::new(), parsed.program),
-                crate::invocation::Warnings::Report
+                crate::invocation::Warnings::Report,
+                "gc"
             ),
             0
         );
@@ -479,13 +501,14 @@ mod tests {
         let parsed = osprey_syntax::parse_program("fn broken(unused) = missing\n");
         assert_eq!(parsed.errors, Vec::<osprey_syntax::SyntaxError>::new());
         assert_eq!(
-            super::of(&parsed.program, &|_| false, true, None),
+            super::of(&parsed.program, &|_| false, &|_| true, true, None),
             Vec::<TypeWarning>::new()
         );
         assert_eq!(
             crate::report_type_errors(
                 &CompilationInput::script("broken.osp", String::new(), parsed.program),
-                crate::invocation::Warnings::Report
+                crate::invocation::Warnings::Report,
+                "gc"
             ),
             1
         );
@@ -508,11 +531,11 @@ mod tests {
             unused_warnings(&warnings),
             [(
                 "unused-handler-parameter",
-                "unused handler parameter `id` of `test::Vault.balance`"
+                "The parameter `id` of handler `test::Vault.balance` is never used. Remove it. Only if the operation's signature requires it, rename it `_id`."
             )]
         );
         assert_eq!(
-            crate::report_type_errors(&input, crate::invocation::Warnings::Report),
+            crate::report_type_errors(&input, crate::invocation::Warnings::Report, "gc"),
             0
         );
     }
@@ -532,9 +555,9 @@ mod tests {
             let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
             assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
             assert_checks_clean(&parsed.program);
-            let warnings = super::of(&parsed.program, &|_| false, true, None);
+            let warnings = super::of(&parsed.program, &|_| false, &|_| true, true, None);
             let input = CompilationInput::script("top-level", source.to_owned(), parsed.program);
-            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: unused pattern binding `unused`\n\n1 warning (unused-pattern-binding)".to_owned()));
+            assert_eq!(render(&input, &warnings, &LintLevels::default()), Some("\ntop-level\n  1:0  warning: The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.\n\n1 warning (unused-pattern-binding)".to_owned()));
         }
     }
 }

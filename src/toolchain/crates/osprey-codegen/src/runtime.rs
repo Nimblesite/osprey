@@ -161,7 +161,7 @@ pub(crate) fn format_sized_by(cg: &mut Codegen, fmt: &str, args: &[String]) -> V
 pub(crate) fn gen_print(cg: &mut Codegen, v: Value) -> Result<Value> {
     let s = to_string_value(cg, v)?;
     cg.add_extern("declare i32 @puts(i8*)");
-    let _ = cg.emit_reg(format!("call i32 @puts(i8* {})", s.operand));
+    drop(cg.emit_reg(format!("call i32 @puts(i8* {})", s.operand)));
     Ok(Value::unit())
 }
 
@@ -179,10 +179,10 @@ fn int_to_string(cg: &mut Codegen, v: Value) -> Result<Value> {
     // full i64 on every target; on LP64 (native) it is identical to `%ld`.
     let fmt = cg.string_constant("%lld");
     let buf = cg.heap_alloc(INT_STRING_BYTES);
-    let _ = cg.emit_reg(format!(
+    drop(cg.emit_reg(format!(
         "call i32 (i8*, i8*, ...) @sprintf(i8* {buf}, i8* {}, i64 {})",
         fmt.operand, i.operand
-    ));
+    )));
     let v = Value::new(buf, LType::Str);
     crate::arc::own(cg, &v);
     Ok(v)

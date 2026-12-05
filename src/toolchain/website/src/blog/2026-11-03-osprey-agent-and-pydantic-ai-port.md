@@ -38,7 +38,7 @@ acknowledgement live in the package's
 [Osprey Agent](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/agent) is
 a coding agent as a desktop application: give it a project folder and a task,
 and it reads, edits and runs commands through tools while showing its work as it
-goes. Its interface is drawn by [Osprey Native](/docs/osprey-native/), and a
+goes. Its interface is drawn by [Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native), and a
 model request and a tool are capabilities, so the window stays live while the
 agent works and two conversations can run at once. The turn logic is
 `Agent.run_sync` taken apart step by step, the way CPython's `agent.iter` does

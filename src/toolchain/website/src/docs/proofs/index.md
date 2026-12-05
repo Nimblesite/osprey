@@ -9,11 +9,11 @@ A proof states a precise claim and supplies evidence a checker can verify. Ospre
 
 ## Lean as an oracle
 
-Lean supplies reference statements, proof certificates and executed checks while Osprey develops its own proof technology. Osprey's kernel makes its own decisions; source authoring, automation and library reconstruction have separate completion milestones. The goal is independent operation with replaceable disciplines and room for further capabilities.
+[Lean](https://lean-lang.org/) is the reference while Osprey builds its own proof tools. Osprey's kernel checks Lean's published statements and proofs and must reach the same verdicts. It decides for itself: Lean accepting a proof is evidence, not permission. The goal is for Osprey to write, check and replay proofs without Lean installed, with Lean kept as an outside check.
 
-An oracle can contain implementation defects. Known unsound certificates must be rejected even if an affected Lean release accepts them. A corrected checker, changed axiom policy or forked theory needs its own identity and fresh validation of dependent proofs; previous Checked badges cannot simply carry over. This does not assert that Lean's underlying mathematical theory is inconsistent.
+Lean can have bugs too. A proof known to be unsound must be rejected even if some Lean release accepts it; that is a bug in that release, not a flaw in Lean's mathematics. When a checker or its rules change, every proof that depends on them is checked again.
 
-The [current evidence guide](/docs/mathlib-port/) distinguishes delivered results from remaining work. The [completion milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0041-dependent-types-and-mathlib.md#completion-milestones-proof-completion) specify the source frontend, automation, full library and independent-operation gates.
+The [current evidence guide](/docs/mathlib-port/) distinguishes delivered results from remaining work. The [completion milestones](https://github.com/Nimblesite/osprey/blob/main/docs/plans/proof-kernel-lean-bridge-and-mathlib.md#completion-milestones-proof-completion) specify the source frontend, automation, full library and independent-operation gates.
 
 ## Choose your starting point
 

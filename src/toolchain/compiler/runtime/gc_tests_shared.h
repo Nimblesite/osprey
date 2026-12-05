@@ -83,6 +83,19 @@ void t_runner_poll_ends_an_orphan(void);
 // memory_gc_tests.c
 void scrub_stack(void);
 
+// A word XORed with this mask hides a pointer from every conservative scan;
+// the hidden-ref tests hand pointers between frames only in this form.
+#define HIDE_MASK ((uintptr_t)0x5A5A5A5A5A5A5A5Aull)
+
+// memory_gc_alloc_tests.c
+void t_blocks_do_not_move(void);
+void t_interior_address_is_no_root(void);
+void t_string_is_a_leaf(void);
+void t_hooks_inert(void);
+void t_libc_shape_tables(void);
+void t_string_length_table(void);
+void t_live_count_exact(void);
+
 // memory_gc_page_tests.c
 void gc_test_child_prints(const char *self, const char *setup, const char *flag, const char *want);
 void pages_off_child(void);

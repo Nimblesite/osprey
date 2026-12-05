@@ -27,6 +27,7 @@
 #include "fiber_tests_shared.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
+#include "socket_platform.h"
 #include "test_alloc.h"
 #include "test_death.h"
 
@@ -35,6 +36,12 @@ enum { MANY = 5000, THREADS = 8, PER_THREAD = 600, THREAD_CAP_PROBE = 12000, HAN
 // behind on average: a few conservative stack words can keep a handle alive.
 enum { RECLAIM_ROUNDS = 10, RECLAIMED_BYTES_MAX = 8, CHANNEL_SLOTS = 64 };
 
+
+// test_alloc.h defines the allocator replacements, so only this TU includes
+// it; fiber_channel_spec_tests.h arms the injector through these forwarders.
+long test_alloc_live(void) { return osp_alloc_live(); }
+void test_alloc_fail_after(long successes) { osp_alloc_fail_after(successes); }
+void test_alloc_fail_off(void) { osp_alloc_fail_off(); }
 
 static int64_t doubled(void *word) { return (intptr_t)word * 2; }
 
@@ -125,15 +132,24 @@ static void make_use_and_drop_channels(void) {
   fiber_cleanup_results();
 }
 
-// What `rounds` of `make_many` leave behind per object made, once warm.
-static size_t kept_per_dropped(void (*make_many)(void)) {
-  make_many(); // warm: the collector's pages, the allocator's caches
+// What a window of RECLAIM_ROUNDS rounds of `make_many` leaves behind per object made.
+static size_t kept_over_window(void (*make_many)(void)) {
   size_t before = heap_in_use();
   for (int round = 0; round < RECLAIM_ROUNDS; round++) {
     make_many();
   }
   size_t after = heap_in_use();
   return before != 0 && after > before ? (after - before) / (RECLAIM_ROUNDS * MANY) : 0;
+}
+
+// What `make_many` leaves behind per object made, once warm: the lesser of two
+// consecutive windows. A leak keeps its bytes in every round, so it shows in
+// both; a collection that a still-parked thread skipped once shows in one.
+static size_t kept_per_dropped(void (*make_many)(void)) {
+  make_many(); // warm: the collector's pages, the allocator's caches
+  size_t first = kept_over_window(make_many);
+  size_t second = kept_over_window(make_many);
+  return first < second ? first : second;
 }
 
 // [CONCURRENCY-CHANNEL-LIFETIME]: a channel nothing can name again is freed
@@ -225,11 +241,13 @@ static void check_growth_under_contention(void) {
 
 static atomic_bool hold_fibers;
 static atomic_int ran_on_spawner;
+static atomic_bool ran_on_spawner_at[THREAD_CAP_PROBE];
 static pthread_t spawner;
 
 static int64_t held_until_released(void *word) {
   if (pthread_equal(pthread_self(), spawner)) {
     atomic_fetch_add(&ran_on_spawner, 1);
+    atomic_store(&ran_on_spawner_at[(intptr_t)word], true);
   } else {
     while (atomic_load(&hold_fibers)) {
       usleep(100000);
@@ -248,6 +266,10 @@ static void check_spawn_past_the_thread_limit(void) {
   for (int64_t i = 0; i < THREAD_CAP_PROBE; i++) {
     fibers[i] = spawn_fiber(held_until_released, as_env(i));
     assert(fibers[i] != NULL);
+    // [CONCURRENCY-HANDLES] "spawn runs the body on the spawning thread instead,
+    // and the fiber has finished when spawn returns": one the spawner ran is
+    // complete the moment its spawn answers.
+    assert(!atomic_load(&ran_on_spawner_at[i]) || fiber_done(fibers[i]) == 1);
   }
   atomic_store(&hold_fibers, false);
   for (int64_t i = 0; i < THREAD_CAP_PROBE; i++) {
@@ -297,6 +319,24 @@ static void check_runtime_use_inside_a_queued_fiber(void) {
   assert(fiber_await(selector) == 7);
   void *spawner_fiber = spawn_fiber(spawns_and_awaits, as_env(5));
   assert(fiber_await(spawner_fiber) == 11);
+  // [CONCURRENCY-SELECT] "With nothing ready, a select runs queued fibers one
+  // at a time in spawn order until an arm is ready": a waiting select drives
+  // the queued sender, and one inside a queued fiber drives the next.
+  int64_t received = 0;
+  int64_t kinds[] = {0};
+  void *ids[] = {channel};
+  int64_t words[] = {0};
+  void *queued_sender = spawn_fiber(sends_once, channel);
+  assert(channel_select(1, kinds, ids, words, &received, 0) == 0 && received == 41);
+  assert(fiber_await(queued_sender) == 1);
+  void *blocked = spawn_fiber(selects_a_ready_arm, channel); // queued first: nothing ready
+  void *late = spawn_fiber(sends_once, channel);              // queued second
+  assert(fiber_await(blocked) == 41 && "a select that would block runs the next queued fiber");
+  assert(fiber_await(late) == 1);
+  // "Once none is left, _ or timeout runs without waiting for the clock."
+  uint64_t started = osp_monotonic_ms();
+  assert(channel_select(1, kinds, ids, words, &received, 60000) == 1 && "the timeout arm runs at once");
+  assert(osp_monotonic_ms() - started < 5000);
 }
 
 // A blocked operation runs what is queued, as only that can unblock it.
@@ -371,17 +411,21 @@ static void test_a_refused_spawn_names_the_bytes_refused(void) {
   assert(osp_child_refusal_names(refuse_the_fiber_record, spawn_once, needle));
 }
 
+#include "fiber_handle_spec_tests.h"
+
 void run_fiber_handle_tests(void) {
   test_a_refused_compiled_spawn_stops_by_name();
   test_a_refused_spawn_names_the_bytes_refused();
   check_what_a_handle_costs();
   check_finished_fibers_are_reclaimed();
   check_dropped_channels_are_reclaimed();
+  test_dropped_channels_release_what_they_buffer();
   check_a_dropped_running_fiber_finishes();
   check_fibers_and_channels_interleave();
   check_growth_under_contention();
   check_spawn_past_the_thread_limit();
   assert(fiber_set_deterministic_mode(true) == 0);
+  run_fiber_handle_spec_tests();
   check_runtime_use_inside_a_queued_fiber();
   check_blocked_operations_run_the_queue();
   check_nested_and_impossible_awaits();

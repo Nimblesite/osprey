@@ -8,6 +8,13 @@
 #include <sys/wait.h>
 
 static void *mt_alloc(void *arg) {
+  const char payload[] = "left\0right";
+  char *text = osp_alloc_tagged(sizeof payload, OSP_MEM_STRING);
+  CHECK(text != NULL);
+  memcpy(text, payload, sizeof payload);
+  CHECK(osp_mem_string_length(text) == (int64_t)sizeof payload - 1);
+  CHECK(memcmp(text, payload, sizeof payload) == 0);
+  CHECK(osp_mem_string_length(payload) == -1);
   for (int i = 0; i < 2000; i++) {
     void *p = osp_alloc(32);
     if (p) {

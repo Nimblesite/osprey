@@ -390,7 +390,7 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
     cg.add_global(format!(
         "{g} = private unnamed_addr constant {{ i8* }} {{ i8* {fnptr} }}"
     ));
-    let _ = cg.fnval_cells.insert(name.to_string(), g.clone());
+    drop(cg.fnval_cells.insert(name.to_string(), g.clone()));
     Ok(g)
 }
 

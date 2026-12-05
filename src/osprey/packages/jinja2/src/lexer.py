@@ -267,7 +267,35 @@ def skip_ws(source, i):
 
 
 def scan(template, trim_blocks, lstrip_blocks) -> Result[list[Chunk], str]:
-    """Lex `template` into chunks."""
+    """Lex `template` into chunks.
+
+    # Examples
+    ```osprey
+    def chunk_at(chunks, i):
+        return unwrap_or(listGet(chunks, i), Chunk(kind="", text=""))
+
+    def show_scan(result):
+        match result:
+            case Success(value=chunks):
+                return f"{len(chunks)}: " + join(toList(map(range(len(chunks)), lambda i: chunk_at(chunks, i).kind + "=" + chunk_at(chunks, i).text)), " | ")
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        plain = "Hello {{ name }}!"
+        trim = "a\\n{% if x %}\\nb"
+        open = "{{ x"
+        print(f"{show_scan(scan(plain, False, False))}\\n{show_scan(scan(trim, True, True))}\\n{show_scan(scan(open, False, False))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3: data=Hello  | variable=name | data=!
+    3: data=a
+     | block=if x | data=b
+    error: unexpected end of template, expected 'end of print statement'
+    ```
+    """
     return scan_from(norm(template), trim_blocks, lstrip_blocks, 0, [], True)
 
 

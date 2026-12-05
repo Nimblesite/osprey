@@ -1,1 +1,1 @@
-14:4: function `demo::Choose::pick` is less general than its declared type: its body fixes or merges a declared type parameter
+14:4: The body of `demo::Choose::pick` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific.

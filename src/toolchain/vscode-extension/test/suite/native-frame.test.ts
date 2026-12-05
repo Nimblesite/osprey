@@ -2,7 +2,8 @@
 // Rust host's rows.rs and drawn with every style value the row carries. A bad row refuses the
 // whole frame; nothing from the application is guessed.
 import * as assert from "node:assert/strict";
-import { readAsks } from "../../client/src/osprey-ui/asks";
+import { Ask, DIAGNOSTIC, diagnostics, readAsks, SLICE_WRITE, sliceWrites } from "../../client/src/osprey-ui/asks";
+import { renderBoard } from "../../client/src/osprey-ui/board";
 import { keyName, scenePoint, sceneTransform } from "../../client/src/osprey-ui/webview/events";
 import { sameTree, toldFrame } from "../../client/src/osprey-ui/nodes";
 import { wordsOf } from "../../client/src/osprey-ui/webview/events";
@@ -212,6 +213,32 @@ suite("native shared rows", () => {
     assert.strictEqual(asks[0]?.number(2), 1024);
     assert.strictEqual(asks[0]?.text(3), "document");
     assert.throws(() => asks[0]?.pairs(3), /name and value pairs/);
+  });
+
+  test("slice writes and diagnostics name their kind, and absent fields read as zero and off", () => {
+    const write = new Ask(SLICE_WRITE, "notes", [{ field: 1, number: 0, text: "hello" }]), told = new Ask(DIAGNOSTIC, "The value is unused.", []);
+    assert.deepStrictEqual([write.kind, told.kind, write.number(7), write.flag(7), told.text(1)], ["slice-write", "diagnostic", 0, false, ""]);
+    assert.strictEqual(new Ask(SLICE_WRITE, "k", [{ field: 2, number: 3, text: "" }]).flag(2), true);
+    assert.deepStrictEqual(sliceWrites([write, told]), [{ key: "notes", text: "hello" }]);
+    assert.deepStrictEqual(diagnostics([write, told]), ["The value is unused."]);
+    assert.throws(() => new Ask(999, "t", []).kind, /Unknown capability code 999/);
+  });
+
+  test("a board draws its retained strokes and refuses every malformed binding or slice", () => {
+    const meta = JSON.stringify({ version: 1, size: { width: 640, height: 480 }, view: { x: 0, y: 0, scale: 100 } });
+    const slices = new Map([["b", meta], ["b:0", JSON.stringify({ points: [[1, 2], [3, 4]], width: 2, at: 0 })]]);
+    const drawn = renderBoard({ slice: "b", count: 1, lassoEvent: 3, panning: true, panEvent: 4, lasso: true }, "", slices);
+    for (const part of [/data-pan-ordinal="4"/, /data-lasso-ordinal="3"/, /data-lasso-enabled="true"/, /&quot;points&quot;:\[\[1,2\]/]) assert.match(drawn, part);
+    const refused = (node: Record<string, unknown>, held: ReadonlyMap<string, string> | undefined, match: RegExp) => assert.throws(() => renderBoard(node, "", held), match);
+    const board = { slice: "b", count: 1, lassoEvent: 3 };
+    refused({ count: 1, lassoEvent: 3 }, slices, /no issued slice or lasso binding/);
+    refused({ slice: "b", count: 1 }, slices, /no issued slice or lasso binding/);
+    refused({ ...board, panning: true }, slices, /camera has no issued binding/);
+    refused(board, new Map([["b", meta], ["b:0", JSON.stringify({ points: [], width: 2, at: 0 })]]), /malformed stroke slice/);
+    refused(board, new Map([["b", meta]]), /host-held slice is missing/);
+    refused(board, new Map([["b", "{"]]), /not JSON/);
+    refused({ ...board, count: 10001 }, slices, /metadata or stroke count is malformed/);
+    refused(board, undefined, /host-held slice is missing/);
   });
 
   test("a bad ask row refuses the whole run", () => { const bad = (rows: { code: number; ticket: string; fields?: readonly (readonly [number, number, string])[] }[], match: RegExp) => {

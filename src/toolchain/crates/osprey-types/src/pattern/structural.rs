@@ -206,12 +206,12 @@ impl Checker {
         if is_result_variant(name) && is_result(&self.ctx.expose(disc)) {
             return;
         }
-        if self.names_variant(name) {
-            if let Some((args, declared, owner, is_record)) = self.ctor_instance(name) {
-                let fields = declared.into_iter().collect();
-                self.push_unify(&ctor_owner_ty(owner, args, fields, is_record), disc);
-                return;
-            }
+        if self.names_variant(name)
+            && let Some((args, declared, owner, is_record)) = self.ctor_instance(name)
+        {
+            let fields = declared.into_iter().collect();
+            self.push_unify(&ctor_owner_ty(owner, args, fields, is_record), disc);
+            return;
         }
         if let Some(owner) = self.unknown_variant_owner(name, disc) {
             self.errors.push(TypeError::new(format!(

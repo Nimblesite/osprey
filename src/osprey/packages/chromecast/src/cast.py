@@ -34,7 +34,82 @@ def played(player, now, report):
 
 def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
     """Casts `path` to `device`, reporting each STATE line, and returns how
-    playback ended (`DONE FINISHED`, `DONE CANCELLED`, ...)."""
+    playback ended (`DONE FINISHED`, `DONE CANCELLED`, ...).
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+    from chromecast import Discovery
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        frame = Protocol.frame("sender-0", "receiver", '{"requestId":1,"status":{"applications":[{"appId":"CC1AD845","displayName":"Default Media Receiver","sessionId":"7E0C-1F2A","transportId":"web-7"}],"volume":{"level":0.35,"muted":false}},"type":"RECEIVER_STATUS"}')
+
+        @handler(Wire.Wire)
+        class hung_up:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, _count, _timeout_ms):
+                return ""
+            def status(_handle):
+                return 2
+            def close(_handle):
+                return 0
+
+        @handler(Wire.Wire)
+        class unreachable:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return -4
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, count, _timeout_ms):
+                return take(frame, 8) if count == 4 else drop(frame, 8)
+            def status(_handle):
+                return 0
+            def close(_handle):
+                return 0
+
+        tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
+        lines = lambda _line: None
+        shown = lambda ending: ending
+        dropped = outcome(hung_up(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
+        refused = outcome(unreachable(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
+        print(f"{dropped}\\n{refused}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    error device closed the connection
+    error 192.168.1.20:8009: connection refused or timed out
+    ```
+"""
     match Player.begin(device, path, 0):
         case Error(message=failure):
             return Error(message=failure)
@@ -69,7 +144,83 @@ def asked(device, request):
 
 
 def status(device) -> Result[str, str]:
-    """The device's volume level, as the receiver reports it."""
+    """The device's volume level, as the receiver reports it.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+    from chromecast import Discovery
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def same(text):
+        return text
+
+    def show():
+        frame = Protocol.frame("sender-0", "receiver", '{"requestId":1,"status":{"applications":[{"appId":"CC1AD845","displayName":"Default Media Receiver","sessionId":"7E0C-1F2A","transportId":"web-7"}],"volume":{"level":0.35,"muted":false}},"type":"RECEIVER_STATUS"}')
+
+        @handler(Wire.Wire)
+        class talking:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, count, _timeout_ms):
+                return take(frame, 8) if count == 4 else drop(frame, 8)
+            def status(_handle):
+                return 0
+            def close(_handle):
+                return 0
+
+        @handler(Wire.Wire)
+        class refusing:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return -4
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, count, _timeout_ms):
+                return take(frame, 8) if count == 4 else drop(frame, 8)
+            def status(_handle):
+                return 0
+            def close(_handle):
+                return 0
+
+        tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
+        level = outcome(talking(lambda: status(tv)), same)
+        refused = outcome(refusing(lambda: status(tv)), same)
+        print(f"{level}\\n{refused}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok 0.35
+    error 192.168.1.20:8009: connection refused or timed out
+    ```
+"""
     match asked(device, Protocol.get_status(1)):
         case Success(value=reading):
             return Success(value=reading.volume)
@@ -99,7 +250,86 @@ def stopped_sessions(device, sessions):
 
 
 def stop_all(device) -> Result[list[str], str]:
-    """Stops every application running on the device; returns the session ids."""
+    """Stops every application running on the device; returns the session ids.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+    from chromecast import Discovery
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        frame = Protocol.frame("sender-0", "receiver", '{"requestId":1,"status":{"applications":[{"appId":"CC1AD845","displayName":"Default Media Receiver","sessionId":"7E0C-1F2A","transportId":"web-7"}],"volume":{"level":0.35,"muted":false}},"type":"RECEIVER_STATUS"}')
+
+        @handler(Wire.Wire)
+        class talking:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+            def read(_handle, count, _timeout_ms):
+                return take(frame, 8) if count == 4 else drop(frame, 8)
+            def status(_handle):
+                return 0
+            def close(_handle):
+                return 0
+
+        @handler(Wire.Wire)
+        class refusing:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return -4
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, count, _timeout_ms):
+                return take(frame, 8) if count == 4 else drop(frame, 8)
+            def status(_handle):
+                return 0
+            def close(_handle):
+                return 0
+
+        tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
+        listed = lambda ids: toString(ids)
+        stopped = outcome(talking(lambda: stop_all(tv)), listed)
+        refused = outcome(refusing(lambda: stop_all(tv)), listed)
+        print(f"{stopped}\\n{refused}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "CONNECT"}
+    the device gets {"type": "GET_STATUS", "requestId": 1}
+    the device gets {"type": "CONNECT"}
+    the device gets {"type": "STOP", "sessionId": "7E0C-1F2A", "requestId": 2}
+    ok ["7E0C-1F2A"]
+    error 192.168.1.20:8009: connection refused or timed out
+    ```
+"""
     match asked(device, Protocol.get_status(1)):
         case Success(value=reading):
             return stopped_sessions(device, reading.sessions)

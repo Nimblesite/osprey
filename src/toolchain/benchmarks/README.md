@@ -59,7 +59,7 @@ All WebAssembly columns run under Wasmtime with an explicit 4 MiB call-stack bud
 > last use, with no reference counts and no collector; a case it cannot prove is refused, so the column stays empty there. `BENCH_FILTER` selects cases, not backends.
 >
 > <!-- binarytrees-results:start -->
-> Current measured peaks: `--memory=arc` **3.08 MB** and `--memory=gc` **15.5 MB**.
+> Current measured peaks: `--memory=arc` **3.16 MB** and `--memory=gc` **18.7 MB**.
 > <!-- binarytrees-results:end -->
 
 Results are written to `src/toolchain/benchmarks/results/`. The measured outputs below are
@@ -272,4 +272,4 @@ and the new cryptographically-secure `random`/`randomBelow` builtins
 
 ## Symbolic-execution comparison (planned)
 
-`benchmarks/symex/` will hold the planted-bug suite that measures `osprey hunt` against stock KLEE, Kani and QuickCheck: eight cases in four languages, `run.sh`, `report.py` and tracked `results/`. It does not exist yet; the contract is `[SYMEX-PROOF]` in [the symbolic execution spec](../../../docs/specs/tooling/SymbolicExecution.md) and delivery is the symbolic bug hunting section of [plan 0045](../../../docs/plans/0045-compile-time-ownership.md#symbolic-bug-hunting).
+`benchmarks/symex/` will hold the planted-bug suite that measures `osprey hunt` against stock KLEE, Kani and QuickCheck: eight cases in four languages, `run.sh`, `report.py` and tracked `results/`. It does not exist yet; the contract is `[SYMEX-PROOF]` in [the symbolic execution spec](../../../docs/specs/tooling/SymbolicExecution.md) and delivery is the symbolic bug hunting section of [the memory safety plan](../../../docs/plans/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting).

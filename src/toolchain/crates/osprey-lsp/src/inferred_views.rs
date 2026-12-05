@@ -226,12 +226,25 @@ mod tests {
             let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
             assert!(parsed.errors.is_empty(), "{uri}: {:?}", parsed.errors);
             let symbols = crate::analysis::collect_inferred_symbols(&parsed.program);
-            let symbol = symbols.iter().find(|symbol| symbol.name == name).expect(name);
+            let symbol = symbols
+                .iter()
+                .find(|symbol| symbol.name == name)
+                .expect(name);
             assert_eq!(symbol.declared_effect_row.as_deref(), Some(row), "{uri}");
-            assert!(symbol.signature.as_ref().is_some_and(|sig| sig.ends_with(row)), "{uri}: {symbol:?}");
+            assert!(
+                symbol
+                    .signature
+                    .as_ref()
+                    .is_some_and(|sig| sig.ends_with(row)),
+                "{uri}: {symbol:?}"
+            );
             let json = crate::analysis::symbols_json(&parsed.program);
-            assert!(json.contains(&format!("\"declaredEffectRow\":\"{row}\"")), "{uri}: {json}");
-            let hovered = crate::test_support::hover(source, uri, line, 4, U16).expect("function hover");
+            assert!(
+                json.contains(&format!("\"declaredEffectRow\":\"{row}\"")),
+                "{uri}: {json}"
+            );
+            let hovered =
+                crate::test_support::hover(source, uri, line, 4, U16).expect("function hover");
             assert!(hovered.contains(row), "{uri}: {hovered}");
         }
         let source = "fn relay(callback) -> int !e = callback()\nlet answer = relay(|| => 42)\n";
@@ -259,7 +272,7 @@ mod tests {
         // `Unit` is not a neutral placeholder: the checker REFUTES it. Writing
         // `-> Unit` on a body like
         // `if f { Success { value: 1 } } else { Error { message: "e" } }`
-        // fails with "cannot unify Unit with Result<t5, t6>", so a tool that
+        // fails with "The types `Unit` and `Result<t5, t6>` do not match", so a tool that
         // prints it asserts something the compiler rejects. Saying nothing is
         // the only honest answer once there is nothing to say.
         let src = "fn id(x) = x\nlet a = id(1)\n";

@@ -27,7 +27,9 @@ pub(super) fn spawn_origin(table: &'static [Attack]) -> Option<(Origin, u16)> {
         stop_flag: Arc::clone(&stop),
         durations: Arc::clone(&durations),
     };
-    let _ = thread::spawn(move || serve(&listener, table, &stop, &durations));
+    drop(thread::spawn(move || {
+        serve(&listener, table, &stop, &durations);
+    }));
     Some((origin, port))
 }
 
@@ -38,12 +40,14 @@ fn serve(
     stop: &Arc<AtomicBool>,
     durations: &Arc<Mutex<Vec<Duration>>>,
 ) {
-    let _ = listener.set_nonblocking(true);
+    drop(listener.set_nonblocking(true));
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let durations = Arc::clone(durations);
-                let _ = thread::spawn(move || answer_connection(stream, table, &durations));
+                drop(thread::spawn(move || {
+                    answer_connection(stream, table, &durations);
+                }));
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(5));
@@ -55,10 +59,10 @@ fn serve(
 
 /// Record how long attack `index` kept its connection.
 fn record(durations: &Arc<Mutex<Vec<Duration>>>, index: usize, took: Duration) {
-    if let Ok(mut slots) = durations.lock() {
-        if let Some(slot) = slots.get_mut(index) {
-            *slot = took;
-        }
+    if let Ok(mut slots) = durations.lock()
+        && let Some(slot) = slots.get_mut(index)
+    {
+        *slot = took;
     }
 }
 
@@ -77,7 +81,7 @@ fn answer_connection(
 /// report the attack's index and the connection's lifetime. The stream may
 /// inherit the listener's non-blocking mode; the script needs blocking I/O.
 fn play_attack(mut stream: TcpStream, table: &'static [Attack]) -> Option<(usize, Duration)> {
-    let _ = stream.set_nonblocking(false);
+    drop(stream.set_nonblocking(false));
     let index = read_attack_index(&mut stream)?;
     let attack = table.get(index)?;
     let started = Instant::now();
@@ -90,7 +94,7 @@ fn play_attack(mut stream: TcpStream, table: &'static [Attack]) -> Option<(usize
 
 /// Read the request head and take the attack index from its `/a/<index>` path.
 fn read_attack_index(stream: &mut TcpStream) -> Option<usize> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    drop(stream.set_read_timeout(Some(Duration::from_secs(10))));
     let mut head = Vec::new();
     let mut chunk = [0u8; 512];
     while head.len() < 8192 && !head.ends_with(b"\r\n\r\n") {
@@ -111,7 +115,7 @@ fn read_attack_index(stream: &mut TcpStream) -> Option<usize> {
 /// write error means the client has hung up.
 fn send_reply(stream: &mut TcpStream, attack: &Attack) {
     if attack.drip_ms == 0 {
-        let _ = stream.write_all(attack.reply);
+        drop(stream.write_all(attack.reply));
     } else {
         for byte in attack.reply {
             if stream.write_all(std::slice::from_ref(byte)).is_err() {
@@ -144,7 +148,7 @@ fn fill_with(stream: &mut TcpStream, mut sent: usize, total: usize) {
 
 /// Hold the socket open until the client disconnects.
 fn hold_until_closed(stream: &mut TcpStream) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    drop(stream.set_read_timeout(Some(Duration::from_secs(30))));
     let mut sink = [0u8; 64];
-    let _ = stream.read(&mut sink);
+    drop(stream.read(&mut sink));
 }

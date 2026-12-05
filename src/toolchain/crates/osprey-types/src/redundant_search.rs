@@ -58,11 +58,11 @@ fn judge_chunks(search: &Search<'_>, preserved: &mut [bool]) {
     std::thread::scope(|scope| {
         for (chunk, results) in preserved.chunks_mut(width).enumerate() {
             let start = chunk * width;
-            let _ = scope.spawn(move || {
+            drop(scope.spawn(move || {
                 for (offset, result) in results.iter_mut().enumerate() {
                     *result = keeps(search, &[start + offset]);
                 }
-            });
+            }));
         }
     });
 }

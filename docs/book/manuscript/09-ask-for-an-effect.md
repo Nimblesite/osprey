@@ -118,12 +118,12 @@ The final `report` is an ordinary string. Printing it later needs no `Learner` h
 Check `examples/chapter-09/failscompilation/missing-handler.osp`. It declares `Learner` and `greeting`, then calls `print(greeting())` with no handler. The recorded diagnostic is:
 
 ```text
-examples/chapter-09/failscompilation/missing-handler.osp:5:0: unhandled effect operations at program entry: Learner.name; add a matching `handle`
+examples/chapter-09/failscompilation/missing-handler.osp:5:0: Nothing handles `Learner.name` at program entry. Put the code that performs it inside a handler for `Learner` with an arm for `name`.
 ```
 
 The message names the missing operation. Define `mika` and call `mika(greeting)`, or put the call after a matching `handle` inside a block.
 
-There is a second rejection example, `wrong-answer.osp`. Its handler answers `name => 41`. The compiler reports `type mismatch: cannot unify string with int`. The operation promised text; a handler cannot change that contract. Repair the answer according to what the application needs.
+There is a second rejection example, `wrong-answer.osp`. Its handler answers `name => 41`. The compiler reports `The types `string` and `int` do not match. Change one side so both have the same type.`. The operation promised text; a handler cannot change that contract. Repair the answer according to what the application needs.
 
 ## 4. Choose handlers for the Flight Log
 
@@ -282,6 +282,6 @@ Chapter 10 adds unreliable outside work. The next question is how an effect oper
 
 ### Authoritative sources
 
-- [Effects and handlers](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0017-AlgebraicEffects.md): callable handlers, rest-of-block scope, operation typing, value/control modes, and static interpretation. This specification also contains planned features; use [plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md) for delivery limits.
+- [Effects and handlers](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0017-AlgebraicEffects.md): callable handlers, rest-of-block scope, operation typing, value/control modes, and static interpretation. This specification also contains planned features; use [the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) for delivery limits.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers): current execution examples and comparisons with other languages.
 - Executable source, exact output, tests, and rejection fixtures in `examples/chapter-09/`. The compiler identity and verification are recorded in `evidence.json`; the publication release remains unpinned.

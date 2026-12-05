@@ -4,10 +4,12 @@ use super::context::{apply, Expected, Lowerer, Result};
 use super::types::{variant_name, KIND};
 use osprey_ast::{Expr, FieldAssignment};
 use oxc_ast::ast::{
-    CallExpression, Expression, NewExpression, ObjectExpression, ObjectProperty,
-    ObjectPropertyKind, PropertyKind,
+    CallExpression, Expression, NewExpression, ObjectExpression, ObjectProperty, ObjectPropertyKind,
 };
 use oxc_span::GetSpan;
+
+/// The construct an object literal may not contain. [FLAVOR-TS-UNIONS]
+const UNSUPPORTED_PROPERTY: &str = "method, accessor or computed property";
 
 /// The fields a `Result` constructor intrinsic fills. [FLAVOR-TS-UNIONS]
 const RESULT_CONSTRUCTORS: [(&str, &str); 2] = [("Success", "value"), ("Error", "message")];
@@ -27,6 +29,9 @@ impl Lowerer<'_> {
             match property {
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     base = Some(self.update_base(&spread.argument, index)?);
+                }
+                ObjectPropertyKind::MethodProperty(method) => {
+                    return self.unsupported(method.span, UNSUPPORTED_PROPERTY);
                 }
                 ObjectPropertyKind::ObjectProperty(property) => {
                     let name = self.property_name(property)?;
@@ -66,14 +71,14 @@ impl Lowerer<'_> {
             }
             other => Err(self.error(
                 other.span(),
-                "a spread must come first and name the record binding it updates",
+                "A spread must come first and name the record it updates. Write it as `{ ...record, field: value }`.",
             )),
         }
     }
 
     pub(super) fn property_name(&self, property: &ObjectProperty<'_>) -> Result<String> {
-        if property.method || property.computed || property.kind != PropertyKind::Init {
-            return self.unsupported(property.span, "method, accessor or computed property");
+        if property.key.is_computed() {
+            return self.unsupported(property.span, UNSUPPORTED_PROPERTY);
         }
         self.key(&property.key)
     }
@@ -150,7 +155,7 @@ impl Lowerer<'_> {
         let mut arguments = self.arguments(&call.arguments)?;
         match (arguments.pop(), arguments.is_empty()) {
             (Some(argument), true) => Ok(argument),
-            _ => Err(self.error(call.span, "this call takes exactly one argument")),
+            _ => Err(self.error(call.span, "This call needs exactly one argument. Pass one.")),
         }
     }
 }

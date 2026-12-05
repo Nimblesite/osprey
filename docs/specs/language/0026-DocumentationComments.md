@@ -158,16 +158,25 @@ covers:
   comment.
 
 The warning names the declaration with its module path, for example
-`error: exported function `Api::double` has no documentation comment`. A documented
+`error: The exported function `Api::double` has no doc comment.`. A documented
 type covers its variants and fields, which take no documentation of their
 own. Private declarations are not reported.
 
 ### Exported examples `[DOC-EXPORT-EXAMPLE-REQUIRED]`
 
-In a package, `--check` and the language server report `unexampled-export` as
-an error: every export of a package's API shows how to call it, and the build
-fails until it does. An application, an example app included, gets no report.
-Both are lint levels a project can change ([LINT-LEVELS]). The rule covers:
+In a package, `unexampled-export` is a warning by default, in every mode and
+in the language server ([LINT-LEVELS]). A package's exports are its API, so
+every package manifest raises it to an error in its own `[lints]` table, and
+then the build fails until every export shows how to call it:
+
+```toml
+[lints]
+unexampled-export = "deny"
+```
+
+An application, an example app included, gets no report. CI fails on any
+warning ([CI-PROGRAMS-COMPILE]), so a package that left the rule at its
+default still cannot merge with an unexampled export. The rule covers:
 
 - a documented exported function, value or extern whose comment has no
   `# Examples` section, or whose section holds no example fence, and
@@ -176,7 +185,7 @@ Both are lint levels a project can change ([LINT-LEVELS]). The rule covers:
 A type, module, namespace or signature is covered by the examples of the
 members that use it, so it is not reported. An undocumented export is reported
 once, as `undocumented-export`. The note names the declaration with its
-module path, for example `exported function `Api::triple` has no example`, and
+module path, for example `The exported function `Api::triple` has no example.`, and
 an operation as `Effect.operation` (`osprey-types/src/undocumented.rs`).
 
 ### Lint levels `[LINT-LEVELS]`
@@ -199,18 +208,19 @@ closing-run = "allow"
 | `deny` | `error:` | error | always, even with `--no-warnings` |
 
 A rule the table leaves out takes its default. `undocumented-export` is `deny`
-in a package and `allow` in an application; `unexampled-export` is `deny` in
-a package and `allow` in an application; `module-deep-hierarchy` and
+in a package and `allow` in an application; `unexampled-export` is `warn`
+in a package, which every package raises to `deny`, and `allow` in an
+application; `module-deep-hierarchy` and
 `namespace-reverse-domain` are `allow` in a package ([MODULES-STYLE]);
 `state-boundary` is an inventory, not a defect, so it is `info` everywhere;
-every other rule is `warn`. A
+`memory-manual-unique-release` defaults to `deny`; every other rule is `warn`. Memory safety rules accept only `warn` and `deny` and apply only to their tagged strategies ([MEM-LINT-SELECTION](../compiler/0018-MemoryManagement.md#memory-safety-diagnostics-mem-lint-selection)). A
 project is a package when its manifest has a `[package]` table, and a file
 under no manifest is an application. A project's levels apply to all of its
 sources, including sources it borrows from a package through
 `source_roots`. The CLI and the editor read the same levels
 (`osprey-types/src/lint_level.rs`).
 
-The table names only analyzer rules, the ones `LINT_RULES` lists:
+The table accepts the memory safety rules in [MEM-LINT-SELECTION] and these general analyzer rules:
 `undocumented-export`, `unexampled-export`, `redundant-annotation`,
 `redundant-callback`, `repeated-literal`, `consecutive-print`, `closing-run`,
 `unused-private`, `unused-variable`, `unused-parameter`,

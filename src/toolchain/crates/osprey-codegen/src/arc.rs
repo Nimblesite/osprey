@@ -31,6 +31,7 @@ mod phi;
 mod reads;
 pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
+    sealed as sealed_moves,
 };
 pub(crate) use ownership::{
     second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
@@ -326,7 +327,7 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
             .iter()
             .rposition(|e| e.operand == v.operand && !e.lent)
         {
-            let _ = frame.remove(at);
+            drop(frame.remove(at));
             return true;
         }
     }

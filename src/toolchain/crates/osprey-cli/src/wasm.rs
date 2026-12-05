@@ -23,6 +23,7 @@
 //! symbol, not silently. Browser UI messaging uses the portable `osprey_web`
 //! host ABI below.
 
+use crate::target::Target;
 use crate::toolchain::{fail, run_tool, tool};
 use crate::{find_runtime_lib, scratch_stem};
 use std::path::{Path, PathBuf};
@@ -39,7 +40,6 @@ const RUNTIME_LIB_ARC: &str = "libosprey_runtime_wasm_arc.a";
 /// frees each value at its one release and counts nothing [MEM-OWNERSHIP-STATIC].
 const RUNTIME_LIB_OWNERSHIP: &str = "libosprey_runtime_wasm_ownership.a";
 /// The managed backend a wasm32 build links when the user left `--memory` off.
-const DEFAULT_MEMORY: &str = "arc";
 /// Source-level browser event entry point. When present it is rooted and
 /// exported from the otherwise command-oriented WASI module. [WASM-WEB-ABI]
 const WEB_DISPATCH: &str = "osprey_web_dispatch";
@@ -72,12 +72,18 @@ const TOOLCHAIN_HINT: &str = "is the wasm toolchain installed?";
 
 /// Lower `program` to the `.wasm` at `out` with the target's default backend.
 /// [WASM-TARGET]
-pub(crate) fn build(path: &str, program: &osprey_ast::Program, out: &Path) -> Result<(), ExitCode> {
+pub(crate) fn build(
+    target: &Target,
+    path: &str,
+    program: &osprey_ast::Program,
+    out: &Path,
+) -> Result<(), ExitCode> {
     build_with_memory(
+        target,
         path,
         program,
         out,
-        DEFAULT_MEMORY,
+        target.default_memory(),
         &crate::ios_abi::ExportScope::EntryOnly,
     )
 }
@@ -89,16 +95,17 @@ pub(crate) fn build(path: &str, program: &osprey_ast::Program, out: &Path) -> Re
 /// Returns the CLI failure code if codegen fails, the toolchain (sysroot /
 /// runtime archive / `wasm-ld`) is missing, or clang/`wasm-ld` exits non-zero.
 pub(crate) fn build_with_memory(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     out: &Path,
     memory: &str,
     scope: &crate::ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
-    crate::target_capabilities::validate(program, "wasm32")
+    crate::target_capabilities::validate(program, target)
         .map_err(|error| fail(&format!("{path}: {error}")))?;
     let web_dispatch = web_dispatch_export(program);
-    let shared = shared_boundary(path, program, scope).map_err(|e| fail(&e))?;
+    let shared = shared_boundary(target, path, program, scope).map_err(|e| fail(&e))?;
     let (ir, exports) = match shared {
         Some(ir) => (ir, boundary_exports()),
         None => match program_ir(program) {
@@ -123,13 +130,14 @@ pub(crate) fn build_with_memory(
     })?;
     let obj = compile_object(&scratch_stem(path), &ir)?;
     let linked = link(&obj, &archive, &libdir, out, web_dispatch, &exports);
-    let _ = std::fs::remove_file(&obj);
+    drop(std::fs::remove_file(&obj));
     linked
 }
 
 /// The shared boundary's IR, when the entry file defines `argument`, `open` and `event`
 /// ([NATIVE-SHM-WASM]): their C wrappers, and a WASI entry that runs the top level once.
 fn shared_boundary(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     scope: &crate::ios_abi::ExportScope,
@@ -137,7 +145,7 @@ fn shared_boundary(
     if matches!(scope, crate::ios_abi::ExportScope::EntryOnly) || !names_boundary(program) {
         return Ok(None);
     }
-    let (ir, abi) = crate::ios_abi::wasm_source(program, path, scope)?;
+    let (ir, abi) = crate::ios_abi::wasm_source(program, path, target, scope)?;
     let published = |name: &str| abi.exports.iter().any(|export| export.c_name == name);
     Ok(BOUNDARY.iter().all(|name| published(name)).then(|| {
         format!(
@@ -162,7 +170,7 @@ fn hex(text: &str) -> String {
     use std::fmt::Write as _;
     text.bytes().fold(String::new(), |mut out, byte| {
         // Writing to a String cannot fail.
-        let _ = write!(out, "{byte:02x}");
+        write!(out, "{byte:02x}").unwrap_or_default();
         out
     })
 }
@@ -187,6 +195,7 @@ pub(crate) fn program_ir(program: &osprey_ast::Program) -> osprey_codegen::Resul
 
 /// `--run` for wasm: build to a temp `.wasm`, then execute it under a WASI host.
 pub(crate) fn run(
+    target: &Target,
     path: &str,
     program: &osprey_ast::Program,
     memory: &str,
@@ -194,6 +203,7 @@ pub(crate) fn run(
 ) -> ExitCode {
     let wasm = std::env::temp_dir().join(format!("{}.wasm", scratch_stem(path)));
     if let Err(code) = build_with_memory(
+        target,
         path,
         program,
         &wasm,
@@ -203,7 +213,7 @@ pub(crate) fn run(
         return code;
     }
     let code = run_host(&wasm, args);
-    let _ = std::fs::remove_file(&wasm);
+    drop(std::fs::remove_file(&wasm));
     code
 }
 
@@ -228,7 +238,7 @@ fn compile_object(stem: &str, ir: &str) -> Result<PathBuf, ExitCode> {
         &clang_argv(&ll, &obj),
         TOOLCHAIN_HINT,
     );
-    let _ = std::fs::remove_file(&ll);
+    drop(std::fs::remove_file(&ll));
     compiled.map(|()| obj)
 }
 
@@ -251,7 +261,7 @@ fn link(
         argv.push(format!("--allow-undefined-file={}", imports.display()));
     }
     let linked = run_tool(&tool("OSPREY_WASM_LD", "wasm-ld"), &argv, TOOLCHAIN_HINT);
-    let _ = std::fs::remove_file(&imports);
+    drop(std::fs::remove_file(&imports));
     linked
 }
 
@@ -343,7 +353,7 @@ fn with_web_dispatch_thunk(ir: &str, actual: Option<&str>) -> String {
 /// of the conventional Homebrew / wasi-sdk / Linux locations.
 fn wasi_sysroot() -> Result<PathBuf, String> {
     pick_sysroot(
-        std::env::var("OSPREY_WASI_SYSROOT").ok(),
+        crate::environment::var("OSPREY_WASI_SYSROOT"),
         &sysroot_candidates(),
     )
 }
@@ -356,7 +366,7 @@ fn sysroot_candidates() -> Vec<PathBuf> {
         PathBuf::from("/opt/wasi-sdk/share/wasi-sysroot"),
         PathBuf::from("/usr/share/wasi-sysroot"),
     ];
-    if let Ok(sdk) = std::env::var("WASI_SDK_PATH") {
+    if let Some(sdk) = crate::environment::var("WASI_SDK_PATH") {
         out.push(PathBuf::from(sdk).join("share/wasi-sysroot"));
     }
     if Path::new("/usr/lib/wasm32-wasip1/crt1-command.o").is_file() {
@@ -422,7 +432,7 @@ fn host_args(runner: &str) -> Vec<String> {
 /// Run a compiled `.wasm` under the first available WASI host (`wasmtime`, or
 /// `OSPREY_WASM_RUN`), propagating its exit code. Without one, point the user at
 /// a runtime or the browser loader.
-fn run_host(wasm: &Path, args: &[String]) -> ExitCode {
+pub(crate) fn run_host(wasm: &Path, args: &[String]) -> ExitCode {
     let runner = tool("OSPREY_WASM_RUN", "wasmtime");
     match Command::new(&runner)
         .args(host_args(&runner))

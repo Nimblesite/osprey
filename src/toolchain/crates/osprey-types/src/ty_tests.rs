@@ -94,7 +94,7 @@ fn a_partially_resolved_type_renders_its_proven_part_with_holes_for_the_rest() {
     // the call site supplies. Tooling had only two moves — render `t6`, an
     // unstable private name, or fall back to `Unit` — and it chose `Unit`,
     // a positive claim the checker itself refutes with
-    // "cannot unify Unit with Result<t5, t6>". A hole says exactly what is
+    // "The types `Unit` and `Result<t5, t6>` do not match". A hole says exactly what is
     // known and no more. Implements [TYPE-RENDER-HOLES].
     let partial = Type::Con {
         name: "Result".into(),

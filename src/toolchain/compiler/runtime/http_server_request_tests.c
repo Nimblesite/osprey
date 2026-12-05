@@ -69,6 +69,15 @@ static void test_bodies_assemble_across_reads(void) {
 // unparseable lengths and a missing request line are malformed, a body past the
 // cap is too large, and any Transfer-Encoding (with or without a length) is
 // never accepted as complete (REQUEST_COMPLETE here means "anything else").
+static int handler_calls;
+
+static HttpResponse *counting_handler(char *method, char *path, char *headers, char *body) {
+  (void)method, (void)path, (void)headers, (void)body;
+  handler_calls++;
+  static HttpResponse response = {.status = 200, .contentType = "", .streamFd = -1, .isComplete = true};
+  return &response;
+}
+
 static void test_single_reads_are_refused(void) {
   static struct {
     const char *chunk;
@@ -89,6 +98,19 @@ static void test_single_reads_are_refused(void) {
     assert(strstr(cases[i].chunk, "twelve") == NULL || request.header_bytes > 0);
     free(request.data);
   }
+  // [HTTP-SERVER] "rejects malformed framing, transfer encoding, timeouts, and
+  // oversized requests before invoking the handler"; [HTTP-SERVER-CONNECTIONS]
+  // "any rejected request" closes: each refusal ends the connection, handler untouched.
+  reset_server_fixture(NULL);
+  server.is_listening = true;
+  server.handler = counting_handler;
+  handler_calls = 0;
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    const char *chunk = cases[i].chunk;
+    reset_receive(&chunk, 1);
+    assert(!http_serve_connection(&server, 42) && handler_calls == 0);
+  }
+  pthread_mutex_destroy(&server.mutex);
 }
 
 static void test_incomplete_body_is_rejected(void) {

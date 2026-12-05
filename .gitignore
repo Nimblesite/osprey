@@ -60,6 +60,23 @@
 /src/osprey/examples/gpui/
 /src/osc/
 /src/toolchain/hosts/kit/
+/src/osprey/workbench/
+/src/osprey/packages/signal_flow/
+/src/osprey/packages/uitest/
+/src/osprey/packages/vscode/
+/src/osprey/packages/graphics/
+/src/osprey/examples/cms/editor/
+/docs/designs/proof-workbench/
+/docs/specs/applications/0051-ProofWorkbench.md
+/docs/specs/applications/0052-WorkbenchLessons.md
+/scripts/packages/signal-flow-skins/
+/scripts/proof/workbench-proof-assets.py
+/scripts/proof/test-workbench-proof-assets.py
+/scripts/proof/test-workbench-navier-lesson.py
+/scripts/workbench-goal-fault.sh
+/src/osprey/examples/pocket_orchestra/
+/src/toolchain/targets/macos/tests/orchestra-ring.c
+/src/toolchain/targets/macos/tests/pocket-orchestra.mjs
 
 # Coverage and test reports
 coverage/
@@ -86,6 +103,8 @@ tmp/
 
 # Build output
 target/
+# A source module named `target`, not build output [TARGET-MODEL-TABLE].
+!src/toolchain/crates/osprey-cli/src/target/
 node_modules/
 dist/
 out/

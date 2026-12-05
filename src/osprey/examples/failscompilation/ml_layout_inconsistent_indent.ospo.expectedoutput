@@ -1,4 +1,4 @@
-16:6: inconsistent indentation does not match any enclosing block
-16:6: unexpected token Indent in expression
-16:8: unexpected token FatArrow in expression
-18:0: unexpected token Dedent in expression
+16:6: This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to.
+16:6: Osprey did not expect an indented line in this expression. Remove it, or check the code just before it.
+16:8: Osprey did not expect `=>` in this expression. Remove it, or check the code just before it.
+18:0: Osprey did not expect the end of an indented block in this expression. Remove it, or check the code just before it.

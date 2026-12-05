@@ -177,3 +177,111 @@ void test_pad_overflow_guards(void) {
     text_is(osp_string_pad_start("abc", 3, "x"), "abc");
     printf("  ok  pad_overflow_guards\n");
 }
+
+/* ---------- spec matrices on long and multi-byte inputs ---------- */
+
+/* [BUILTIN-STRING-SEARCH] [BUILTIN-STRING-TAKE] [BUILTIN-STRING-DROP] on
+   10000 bytes: take and drop rebuild the text at every count from INT64_MIN
+   to INT64_MAX and the sides answer startsWith/endsWith; a needle at either
+   end, one that matches everywhere but its last byte, one as long as the
+   text and one longer, all answer by byte index. */
+void test_long_search_matrix(void) {
+    enum { BIG = 10000 };
+    static const int64_t ns[] = {INT64_MIN, -1, 0, 1, 2, 9998, 9999, BIG, BIG + 1, INT64_MAX};
+    char *s = make_repeat_a(BIG);
+    for (size_t i = 0; i < sizeof ns / sizeof ns[0]; i++) {
+        char *head = osp_string_take(s, ns[i]), *tail = osp_string_drop(s, ns[i]);
+        assert(osp_strlen(head) + osp_strlen(tail) == BIG);
+        assert(osp_string_starts_with(s, head) == 1 && osp_string_ends_with(s, tail) == 1);
+        assert((head[0] == '\0') == (ns[i] <= 0) && (tail[0] == '\0') == (ns[i] >= BIG));
+        release_test_buffer(head);
+        release_test_buffer(tail);
+    }
+    assert(osp_string_index_of(s, "a") == 0);
+    assert(osp_string_index_of(s, s) == 0);
+    assert(osp_string_index_of(s, "aaaaaaaaab") == -1);
+    assert(osp_string_index_of(s, "ba") == -1);
+    char *longer = make_repeat_a(BIG + 1);
+    assert(osp_string_index_of(s, longer) == -1 && osp_string_starts_with(s, longer) == 0);
+    longer[BIG] = 'b';
+    assert(osp_string_ends_with(s, longer) == 0 && osp_string_index_of(s, longer) == -1);
+    release_test_buffer(longer);
+    s[9999] = 'b';
+    assert(osp_string_index_of(s, "ab") == 9998 && osp_string_index_of(s, "b") == 9999);
+    assert(osp_string_ends_with(s, "ab") == 1 && osp_string_starts_with(s, "ab") == 0);
+    s[9999] = 'a';
+    s[0] = 'b';
+    assert(osp_string_index_of(s, "ba") == 0 && osp_string_index_of(s, "bb") == -1);
+    s[0] = 'a';
+    release_test_buffer(s);
+}
+
+/* [BUILTIN-STRING-TAKE] [BUILTIN-STRING-DROP]: every byte count of a
+   multi-byte text cuts at a character boundary, so take + drop rebuilds it
+   and neither side starts on a continuation byte or ends on a lead byte. */
+static void check_utf8_cuts(const char *s, int64_t len) {
+    for (int64_t n = 0; n <= len; n++) {
+        char *head = osp_string_take(s, n), *tail = osp_string_drop(s, n);
+        int64_t hl = osp_strlen(head);
+        assert(hl + osp_strlen(tail) == len && strncmp(s, head, (size_t)hl) == 0);
+        assert(strcmp(s + hl, tail) == 0);
+        if (hl > 0) assert((((unsigned char)tail[0]) & 0xC0) != 0x80);        /* a boundary */
+        if (tail[0]) assert((((unsigned char)head[hl - 1]) & 0xC0) != 0xC0);  /* not a lead */
+        release_test_buffer(head);
+        release_test_buffer(tail);
+    }
+}
+
+/* [BUILTIN-STRING-REVERSE] [BUILTIN-STRING-TOUPPERCASE] [BUILTIN-STRING-TOLOWERCASE]:
+   byte order reversed exactly, and the ASCII case rules leave every
+   multi-byte byte alone. */
+static void check_utf8_bytes(const char *s, int64_t len) {
+    char *up = osp_string_to_upper(s), *low = osp_string_to_lower(s);
+    assert(strcmp(up, s) == 0 && strcmp(low, s) == 0);
+    release_test_buffer(up);
+    release_test_buffer(low);
+    char *rev = osp_string_reverse(s), *back = osp_string_reverse(rev);
+    for (int64_t i = 0; i < len; i++) assert(rev[i] == s[len - 1 - i]);
+    assert(strcmp(back, s) == 0);
+    release_test_buffer(rev);
+    release_test_buffer(back);
+}
+
+/* [BUILTIN-STRING-SEARCH] each character's bytes are found at a lead
+   position, start their own position, and end the text only as its last. */
+static void check_utf8_search(const char *s, int64_t len) {
+    for (int64_t i = 0; i < len; i++) {
+        if (((unsigned char)s[i] & 0xC0) == 0x80) continue;
+        int64_t width = 1;
+        while (i + width < len && (((unsigned char)s[i + width] & 0xC0) == 0x80)) width++;
+        char *one = osp_string_take(s + i, width);
+        int64_t at = osp_string_index_of(s, one);
+        assert(at >= 0 && memcmp(s + at, one, (size_t)width) == 0);
+        assert(((unsigned char)s[at] & 0xC0) != 0x80);
+        int ends = memcmp(s + len - width, s + i, (size_t)width) == 0; /* the last character's bytes */
+        assert(osp_string_starts_with(s + i, one) == 1 && osp_string_ends_with(s, one) == ends);
+        release_test_buffer(one);
+    }
+}
+
+/* [BUILTIN-STRING-LENGTH] over multi-byte text of two, three and four byte
+   characters: the length counts bytes, not characters. */
+void test_utf8_byte_matrix(void) {
+    static const char *const texts[] = {
+        "\xe4\xb8\x96\xe7\x95\x8c",                 /* 世界 */
+        "\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80",   /* é€😀 */
+        "\xf0\x9f\x8e\x89\xf0\x9f\x8e\x89",        /* 🎉🎉 */
+        "\xed\x95\x9c\xea\xb5\xad\xec\x96\xb4",    /* 한국어 */
+        "\xd7\xa2\xd7\x91\xd7\x91\xd7\x99\xd7\xaa", /* עברית */
+        "\xc2\x80\xc2\xbf\xdf\xbf\xe0\xa0\x80",    /* the smallest of each width */
+    };
+    for (size_t t = 0; t < sizeof texts / sizeof texts[0]; t++) {
+        const char *s = texts[t];
+        int64_t len = osp_strlen(s), chars = 0;
+        for (int64_t i = 0; i < len; i++) chars += (((unsigned char)s[i] & 0xC0) != 0x80);
+        assert(len > chars && osp_string_byte_length(s) == len && osp_string_is_empty(s) == 0);
+        check_utf8_cuts(s, len);
+        check_utf8_bytes(s, len);
+        check_utf8_search(s, len);
+    }
+}

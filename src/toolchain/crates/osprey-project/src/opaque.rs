@@ -28,17 +28,17 @@ impl Resolver<'_> {
         action: &str,
     ) {
         let key = self.resolve_value_key(name, context);
-        if let Some(key) = &key {
-            if let Some(owner) = self.hidden_owner(key, context) {
-                self.error(
-                    context.source,
-                    None,
-                    format!(
-                        "opaque type `{}` cannot be {action} outside module `{owner}`",
-                        key.source_name()
-                    ),
-                );
-            }
+        if let Some(key) = &key
+            && let Some(owner) = self.hidden_owner(key, context)
+        {
+            self.error(
+                context.source,
+                None,
+                format!(
+                    "opaque type `{}` cannot be {action} outside module `{owner}`",
+                    key.source_name()
+                ),
+            );
         }
         self.link_resolved(name, key.as_ref(), context, true);
     }

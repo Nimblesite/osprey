@@ -1,6 +1,6 @@
 # Compile-time metaprogramming [META]
 
-**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [plan 0062](../../plans/0062-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are the [research basis](../../research/metaprogramming/README.md).
+**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are the [research basis](../../research/metaprogramming/README.md).
 
 ## Aim `[META-AIM]`
 
@@ -35,7 +35,7 @@ Each rule names its source and the rule that implements it.
 
 ## Phases `[META-PHASE]`
 
-- An import states its level. A plain import is level 0. A level-1 import makes a module's exports available to compile-time code only. The provisional spelling is `import static`, sharing the word the effect system already uses for compile-time handlers ([STAGE](0017-AlgebraicEffects.md#stage--stage-axis)); the grammar is settled per flavor in [plan 0062](../../plans/0062-metaprogramming.md#surface-syntax).
+- An import states its level. A plain import is level 0. A level-1 import makes a module's exports available to compile-time code only. The provisional spelling is `import static`, sharing the word the effect system already uses for compile-time handlers ([STAGE](0017-AlgebraicEffects.md#stage--stage-axis)); the grammar is settled per flavor in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - A binding is usable only at the level it was defined, except by the two crossings of [META-STAGE-LEVEL].
 - Each compilation instantiates level-1 modules afresh. No level-1 value survives into the program, into another compilation or into another module's compilation except through an expansion.
 - A module compiled for level 1 is the same source compiled the ordinary way. There is no second language for macros: every flavor writes them, and every Osprey rule applies to them, including [FAILURE-EXPLICIT](0013-ErrorHandling.md).
@@ -72,7 +72,7 @@ An effect whose interpretation is chosen at compile time obeys two rules. It cos
 - `[META-EFFECTS-LOCAL-DOUBLE]` A substitute is an ordinary handler. A static substitute covers every operation it replaces ([STAGE-STATIC-TOTAL](0017-AlgebraicEffects.md#static-handlers--stage-handle-static)) and may record calls in captured cells ([EFFECTS-HANDLER-VALUE-STATE](0017-AlgebraicEffects.md#callable-handler-values-effects-handler-value)). An operation the substitute does not cover keeps its outer interpretation.
 - `[META-EFFECTS-LOCAL-KERNEL]` A substitution installs a handler and rewrites no code, so [META-KERNEL-ADDITIVE] holds.
 
-The spelling below is provisional; the [algebraic-effects plan](../../plans/0016-algebraic-effects-and-handlers.md#surface-syntax) fixes it per flavor.
+The spelling below is provisional; the [algebraic-effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#surface-syntax) fixes it per flavor.
 
 ```osprey
 fn quote(symbol) = perform Prices.latest(symbol)
@@ -140,7 +140,7 @@ An expression marked `static` is evaluated at level 1 and replaced by its value.
 A template is a level-1 function that takes types and compile-time values and returns code. Calling it with level-1 arguments specialises it.
 
 - A parameter marked `static` must be known at compile time. Branching on it is ordinary `match`; there is no separate conditional-compilation form.
-- `[META-TEMPLATE-GONE]` Nothing of level 1 remains in the generated program: no closure, tag or dictionary introduced only to pass a compile-time argument [Kovács 2022]. A test compares the emitted IR of a specialised template with the hand-written equivalent.
+- `[META-TEMPLATE-GONE]` Nothing of level 1 remains in the generated program: no closure, tag or dictionary introduced only to pass a compile-time argument [Kovács 2022]. A test compares the lowered program ([TARGET-LOWERED](../compiler/Targets.md#lowered-program-target-lowered)) of a specialised template with the hand-written equivalent, so the comparison holds for every emitter.
 - Specialisations are shared: the same template with equal arguments expands once per program.
 - Generic functions keep their meaning. Templates do not replace Hindley-Milner generics; they cover what generics cannot express, such as a function generated per field of a record.
 
@@ -148,7 +148,7 @@ A template is a level-1 function that takes types and compile-time values and re
 
 A syntax macro maps the syntax of its invocation to syntax.
 
-- `[META-SYNTAX-SHAPES]` Four invocation shapes exist in every flavor, each parsed by the flavor's fixed grammar: an **expression** invocation with arguments, a **declaration attribute**, a **block** invocation whose body is ordinary flavor syntax, and a **delimited literal** whose body is a token tree. The spelling of each shape is fixed per flavor by [plan 0062](../../plans/0062-metaprogramming.md#surface-syntax).
+- `[META-SYNTAX-SHAPES]` Four invocation shapes exist in every flavor, each parsed by the flavor's fixed grammar: an **expression** invocation with arguments, a **declaration attribute**, a **block** invocation whose body is ordinary flavor syntax, and a **delimited literal** whose body is a token tree. The spelling of each shape is fixed per flavor by [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - `[META-SYNTAX-TREE]` A token tree is a sequence of tokens in which brackets balance and, in layout flavors, indentation groups. The grammar reads it without interpreting it; the macro receives it with spans [Flatt et al. 2023].
 - `[META-SYNTAX-CLASS]` A macro declares the shape of its input as patterns over **syntax classes**: expression, pattern, type, identifier, literal, or a class the package defines. Input that does not match is reported at the term that failed, with the class's description, before any expansion [Culpepper and Felleisen 2010].
 - `[META-SYNTAX-LITERAL]` A delimited literal's macro parses the body itself and declares the type of the result before expansion, so an embedded language has a type the checker can use without running the macro [Omar and Aldrich 2018]. It reports spans inside the literal and may offer editor services for it ([LSP-MACRO-DSL](../tooling/MacroTooling.md#embedded-languages-lsp-macro-dsl)).
@@ -176,6 +176,14 @@ A provider turns an external description into declarations: a [typeDiagram](http
 
 A new mechanism is a package that defines expanders, plus at most a new compile-time effect. It must not require a kernel rule to be relaxed. A proposal that needs one, such as rewriting code outside an invocation, is a change to this specification and states which principle it gives up and why.
 
+## Targets `[META-TARGET]`
+
+Metaprogramming is above every target ([Targets](../compiler/Targets.md)).
+
+- `[META-TARGET-BEFORE]` Expansion finishes before lowering. An emitter never sees an invocation, a level-1 value or a macro, so every mechanism works on every target with no work per target.
+- `[META-TARGET-REFLECT]` The target description is a `Reflect` answer: its name, platform, emitter, pointer width and capabilities. A template branches on it with ordinary `match`; there is no conditional-compilation form. The question is recorded, so the answer is part of the cache key. Code that does not ask is the same for every target and is expanded once.
+- `[META-TARGET-HOOK]` An [output hook](../compiler/Targets.md#output-hooks-target-hook) is a mechanism under [META-OPEN] that relaxes kernel rules, and says which. For the one unit it replaces, it gives up [META-KERNEL-RECHECK] and [META-KERNEL-HYGIENE]: emitter output is not Osprey and cannot be checked as Osprey. It keeps static parse, additivity, origin, purity, explicit failure and termination. Because it gives up recheck, it exists only in unsafe mode ([TARGET-UNSAFE](../compiler/Targets.md#unsafe-mode-target-unsafe)), and compile-time evaluation runs the Osprey body, never the hook, so [META-EVAL-AGREE] is unaffected.
+
 ## Order of expansion `[META-ORDER]`
 
 Some macros need only syntax; some need types. Both are allowed, and the cost of the second is bounded.
@@ -196,6 +204,7 @@ These contracts already move work to compile time or generate code. Each keeps i
 | [Language flavors](0023-LanguageFlavors.md) | Lower each syntax to one canonical AST | Macros operate on that AST; flavors stay fixed grammars ([META-KERNEL-PARSE]). |
 | [Type disciplines](0050-TypeDisciplines.md) | Check a module with another type system and erase it | A discipline transforms a whole module by its checker; a macro answers one invocation. They share the worker process, limits and cache of the [expansion engine](../compiler/ExpansionEngine.md#shared-infrastructure-expand-shared). |
 | [Math to code](../tooling/MathToCode.md) | Generates Osprey from Lean formulas | A provider once [META-PROVIDER] exists; its proof contract is unchanged. |
+| [Targets](../compiler/Targets.md) | Describe each target and its emitter | Expansion ends before lowering; level-1 code reads the target through `Reflect`; output hooks are the unsafe exception ([META-TARGET]). |
 | [Documentation examples](0026-DocumentationComments.md) | Compile and run examples in comments | Examples may use macros; documentation lists generated members ([LSP-MACRO-DOCS](../tooling/MacroTooling.md#documentation-lsp-macro-docs)). |
 
 ## Packages and security `[META-SECURITY]`
@@ -215,7 +224,7 @@ A program with no invocation and no level-1 import produces the same output and 
 - A hygiene suite uses names chosen to collide (`other`, `result`, `self`, `it`, the macro's own temporaries) at every invocation shape [Adams 2015].
 - Determinism: every expansion in CI runs twice and on two hosts; a difference fails the build ([EXPAND-VERIFY](../compiler/ExpansionEngine.md#verification-expand-verify)).
 - [META-EVAL-AGREE] is a differential test: every pure function in the corpus that can be called with literal arguments is evaluated at both levels.
-- What can be proved is proved with the proof kernel: the obligations are listed in [plan 0062](../../plans/0062-metaprogramming.md#proof-obligations).
+- What can be proved is proved with the proof kernel: the obligations are listed in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#proof-obligations).
 
 ## References
 

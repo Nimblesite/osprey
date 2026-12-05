@@ -19,12 +19,39 @@ def is_digit(cp):
 
 
 def cat_frag(code):
-    """A pattern-level category escape as a class instruction."""
+    """A pattern-level category escape as a class instruction.
+
+    # Examples
+    ```osprey
+    def show():
+        one = cat_frag(1)
+        print(f"{one.op} {one.a} {one.b} {toString(one.ranges)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    class 0 0 [[1, 0, 0]]
+    ```
+"""
     return Program.ins_class(0, 0, [Program.cat_piece(code)])
 
 
 def lit_frag(cp, flags):
-    """A literal: exact, or a one-codepoint class under IGNORECASE."""
+    """A literal: exact, or a one-codepoint class under IGNORECASE.
+
+    # Examples
+    ```osprey
+    from re import Program
+
+    def show():
+        exact = lit_frag(97, 0)
+        folded = lit_frag(97, Program.I_BIT)
+        print(f"{exact.op} {exact.a} {exact.b} {toString(exact.ranges)} | {folded.op} {folded.a} {folded.b} {toString(folded.ranges)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    lit 97 0 [] | class 0 1 [[0, 97, 97]]
+    ```
+"""
     if Program.has(flags, Program.I_BIT):
         return Program.ins_class(0, 1, [Program.range_piece(cp, cp)])
     else:
@@ -32,7 +59,42 @@ def lit_frag(cp, flags):
 
 
 def parse_escape(cps, i, n, flags, gs):
-    """The fragment for the escape at `i`, plus the next index."""
+    """The fragment for the escape at `i`, plus the next index.
+
+    # Examples
+    ```osprey
+    from re import Unicode
+    from re import Program
+
+    def described(result, show):
+        match result:
+            case Success(value=value):
+                return show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def same(text):
+        return text
+
+    def show():
+        gs = Program.GState(names={}, count=1, group_names=["", ""])
+        shown = lambda r: join(mapList(r.frag, lambda i: f"{i.op} {i.a} {i.b}"), "; ") + f" next {r.next}"
+        digit = described(parse_escape(Unicode.code_points("\\\\d+"), 0, 3, 0, gs), shown)
+        boundary = described(parse_escape(Unicode.code_points("a\\\\bb"), 1, 4, 0, gs), shown)
+        again = described(parse_escape(Unicode.code_points("(a)\\\\1"), 3, 6, 0, gs), shown)
+        missing = described(parse_escape(Unicode.code_points("(a)\\\\2"), 3, 6, 0, gs), shown)
+        dangling = described(parse_escape(Unicode.code_points("a\\\\"), 1, 2, 0, gs), shown)
+        print(f"{digit}\\n{boundary}\\n{again}\\n{missing}\\n{dangling}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    class 0 0 next 2
+    wb 1 0 next 3
+    backref 1 0 next 5
+    error invalid group reference 2 at position 4
+    error bad escape (end of pattern) at position 1
+    ```
+"""
     if i + 1 >= n:
         return Program.fail("bad escape (end of pattern)", i)
     else:

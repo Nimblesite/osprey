@@ -1,16 +1,16 @@
-a literal pattern cannot read an erased `any`: match its structure instead
-a type-annotated binding cannot read an erased `any`: match its structure instead
-a variant pattern cannot read an erased `any`: match its structure instead
-a match over `any` is never exhaustive: add a catch-all arm
-unreachable match arm: an earlier `{ x, .. }` arm already covers this row
+A literal pattern cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A type-annotated binding cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A variant pattern cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A match over `any` can never cover every value. Add a `_` arm.
+This match arm can never run because an earlier `{ x, .. }` arm already covers this row. Remove it, or move it above that arm.
 structural pattern names `x` more than once; each field may be bound at most once
 structural pattern names `x` more than once; each field may be bound at most once
-cannot apply `==` to an erased `any`: match its structure instead
-cannot apply unary `!` to an erased `any`: match its structure instead
-cannot index an erased `any`: match its structure instead
-cannot access field `name` on an erased `any`: match its structure instead
-a match over `any` is never exhaustive: add a catch-all arm
-75:0: let `viaAnon`: cannot erase an anonymous record into `any`: declare its row as a named type first
-a type-annotated binding cannot read an erased `any`: match its structure instead
-a type-annotated binding cannot read an erased `any`: match its structure instead
-a match over `any` is never exhaustive: add a catch-all arm
+Osprey cannot apply `==` to an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+Osprey cannot apply unary `!` to an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+Osprey cannot index an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+Osprey cannot access field `name` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A match over `any` can never cover every value. Add a `_` arm.
+75:0: In the binding `viaAnon`, an anonymous record cannot become `any`. Declare its fields as a named type and build the record with that type first.
+A type-annotated binding cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A type-annotated binding cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A match over `any` can never cover every value. Add a `_` arm.

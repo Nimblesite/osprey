@@ -1,0 +1,318 @@
+// Assertion-driven coverage of the fused `match mapGet(m, k)` lowering: every
+// arm shape on both sides of a hit, for every value type a map stores, with
+// the Error arm reading its message and ignoring it, under each memory
+// backend ([BUILTIN-MAP-GET], [MEM-BACKENDS]). A map's keys are strings
+// ([TYPE-MAP]), so int-like keys — "1", "-2", "07" — stand in for int keys.
+
+/// A record value, so a hit must hand back the whole record ([BUILTIN-MAP-GET]).
+type Entry = { title: string, score: int, active: bool }
+
+/// Two records sharing the field `level`, so a read of it must know which record it reads.
+type Slot = { value: int, level: int, reason: int }
+type Depth = { level: int, provider: bool }
+
+/// A record whose map field names no value type: the record a hit hands back is known only from the arm that reads it.
+type Track = { slots: Map }
+
+/// The exact text a missing key answers with.
+let missingMessage = "mapGet: key not found"
+
+/// What every lookup here prints for a miss that reads the message: a fresh string each time, so a list literal may own it.
+fn missing() = "error ${missingMessage}"
+
+/// The int at `key` as text, with the Error arm reading the message.
+fn intOrMessage(m, key) = match mapGet(m, key) {
+    Success { value } => "int ${value}"
+    Error { message } => "error ${message}"
+}
+
+/// The int at `key`, with the Error arm ignoring its payload.
+fn intOrFallback(m, key, fallback) = match mapGet(m, key) {
+    Success { value } => value
+    Error => fallback
+}
+
+/// The int at `key` as text, with the Error arm ignoring its payload.
+fn intOrFallbackText(m, key, fallback) = "${intOrFallback(m, key, fallback)}"
+
+/// The string at `key`, with the Error arm reading the message.
+fn stringOrMessage(m, key) = match mapGet(m, key) {
+    Success { value } => "string ${value}"
+    Error { message } => "error ${message}"
+}
+
+/// "string <the string at `key>`", with the Error arm ignoring its payload: a hit
+/// hands the borrowed value on only inside a fresh string, which a function may return.
+fn stringOrFallback(m, key, fallback) = match mapGet(m, key) {
+    Success { value } => "string ${value}"
+    Error => fallback
+}
+
+/// The record at `key` as "title/score/active", with the Error arm reading the message.
+fn entryOrMessage(m, key) = match mapGet(m, key) {
+    Success { value } => "${value.title}/${value.score}/${value.active}"
+    Error { message } => "error ${message}"
+}
+
+/// The record at `key` as "title/score/active", with the Error arm ignoring its payload.
+fn entryOrFallback(m, key, fallback) = match mapGet(m, key) {
+    Success { value } => "${value.title}/${value.score}/${value.active}"
+    Error => fallback
+}
+
+/// True when every element of `xs` is `want`.
+fn allEqual(xs, want) = foldList(xs, true, fn(holds, row) => holds && row == want)
+
+/// The hit or the message for `key` by the index spelling `m[key]`, which the spec calls equivalent to mapGet.
+fn indexMiss(m, key) = match m[key] {
+    Success { value } => "hit ${value}"
+    Error { message } => "error ${message}"
+}
+
+/// intHitAndMissCase covers int values: a hit reads the value on both arm shapes, a miss reads or ignores the message, and the index spelling agrees with mapGet.
+fn intHitAndMissCase() = {
+    let ints = { "1": 10, "2": 20, "-3": -30, "07": 7, "": 0, "word": 99 }
+    let rows = mapList(["1", "2", "-3", "07", "", "word"], fn(key) => intOrMessage(ints, key))
+    let misses = mapList(["3", "7", "-03", " ", "Word", "word "], fn(key) => intOrMessage(ints, key))
+    let fallbacks = mapList(["1", "2", "3", "7", "-3"], fn(key) => intOrFallback(ints, key, -1))
+
+    // Every int-like, empty and word key hits with its value; a near-miss of each answers the spec's message.
+    checkAll("int values: hits and misses on every key kind", [
+        structuralEquals(rows, ["int 10", "int 20", "int -30", "int 7", "int 0", "int 99"]),
+        structuralEquals(misses, [missing(), missing(), missing(), missing(), missing(), missing()]),
+        allEqual(misses, missing())
+    ])
+
+    // The arm that ignores the message yields the value on a hit and the fallback on a miss.
+    checkAll("int values: the Error arm may ignore its payload", [
+        structuralEquals(fallbacks, [10, 20, -1, -1, -30]),
+        intOrFallback(Map(), "1", -1) == -1 && intOrFallback(ints, "", -1) == 0
+    ])
+
+    // The index spelling is the same lookup: the same hits, the same message.
+    checkAll("int values: m[key] agrees with mapGet", [
+        indexMiss(ints, "2") == "hit 20" && indexMiss(ints, "3") == missing(),
+        indexMiss(ints, "") == "hit 0" && (ints["1"] ?: -1) == 10
+    ])
+}
+
+/// stringValueCase covers string values on both arm shapes, with the message read or ignored.
+fn stringValueCase() = {
+    let titles = { "1": "one", "2": "two", "-3": "minus three", "": "empty key", "word": "word value" }
+    let rows = mapList(["1", "2", "-3", "", "word"], fn(key) => stringOrMessage(titles, key))
+    let misses = mapList(["3", "01", "Word", "wordd", "2 "], fn(key) => stringOrMessage(titles, key))
+    let fallbacks = mapList(["2", "-3", "3", "01"], fn(key) => stringOrFallback(titles, key, "none"))
+
+    // Each key kind hands back its string; each near-miss answers the message.
+    checkAll("string values: hits and misses on every key kind", [
+        structuralEquals(rows, ["string one", "string two", "string minus three", "string empty key", "string word value"]),
+        structuralEquals(misses, [missing(), missing(), missing(), missing(), missing()])
+    ])
+
+    // A string value is the stored string itself, not a copy that differs, and the fallback wins on a miss.
+    checkAll("string values: the Error arm may ignore its payload", [
+        structuralEquals(fallbacks, ["string two", "string minus three", "none", "none"]),
+        stringOrFallback(titles, "1", "none") == "string one" && length(stringOrFallback(titles, "", "none")) == 16
+    ])
+
+    // A key built at run time finds its entry like a literal one does.
+    checkAll("string values: computed keys hit and miss", [
+        stringOrMessage(titles, "${1 + 1}") == "string two" && stringOrMessage(titles, "wo" + "rd") == "string word value",
+        stringOrMessage(titles, "${3}") == missing() && toUpperCase(stringOrFallback(titles, "-3", "x")) == "STRING MINUS THREE"
+    ])
+}
+
+/// recordValueCase covers record values: a hit hands back the whole record, every field readable, on both arm shapes.
+fn recordValueCase() = {
+    let entries = {
+        "1": Entry { title: "One", score: 1, active: true },
+        "2": Entry { title: "Two", score: 2, active: false },
+        "-3": Entry { title: "Minus three", score: -3, active: true },
+        "": Entry { title: "Empty key", score: 0, active: false }
+    }
+    let rows = mapList(["1", "2", "-3", ""], fn(key) => entryOrMessage(entries, key))
+    let misses = mapList(["3", "03", "1 ", "two"], fn(key) => entryOrMessage(entries, key))
+    let fallbacks = mapList(["2", "3", ""], fn(key) => entryOrFallback(entries, key, "absent"))
+    let fields = mapList(["1", "2", "-3", ""], fn(key) => match mapGet(entries, key) {
+        Success { value } => "${value.title}:${value.score + 100}:${value.active}"
+        Error => "none"
+    })
+
+    // Each record comes back whole — title, score and active — or the message answers.
+    checkAll("record values: hits hand back the whole record", [
+        structuralEquals(rows, ["One/1/true", "Two/2/false", "Minus three/-3/true", "Empty key/0/false"]),
+        structuralEquals(misses, [missing(), missing(), missing(), missing()])
+    ])
+
+    // Field reads inside the Success arm see the stored record; the fallback wins on a miss.
+    checkAll("record values: fields read inside the arm and the Error arm may ignore its payload", [
+        structuralEquals(fields, ["One:101:true", "Two:102:false", "Minus three:97:true", "Empty key:100:false"]),
+        structuralEquals(fallbacks, ["Two/2/false", "absent", "Empty key/0/false"]),
+        mapLength(entries) == 4 && entryOrFallback(Map(), "1", "absent") == "absent"
+    ])
+}
+
+/// boundValuesCase binds a record and a string from lookups while their maps are alive and reads them after further lookups: the bindings borrow from the maps, which under ownership live until the bindings' last read ([MEM-OWNERSHIP-STATIC]).
+fn boundValuesCase() = {
+    let entries = { "left": Entry { title: "Left", score: 1, active: true }, "right": Entry { title: "Right", score: 2, active: false } }
+    let titles = { "a": "alpha", "b": "beta" }
+    let left = match mapGet(entries, "left") {
+        Success { value } => value
+        Error => Entry { title: "none", score: 0, active: false }
+    }
+    let first = match mapGet(titles, "a") {
+        Success { value } => value
+        Error => "none"
+    }
+    let leftAgain = entryOrFallback(entries, "left", "absent")
+    let firstAgain = stringOrFallback(titles, "a", "absent")
+    let rightTitle = match mapGet(entries, "right") {
+        Success { value } => value.title
+        Error { message } => message
+    }
+
+    // The bound record and string stay readable across later lookups on the same maps.
+    checkAll("values bound from mapGet stay readable across further lookups", [
+        left.title == "Left" && left.score == 1 && left.active,
+        first == "alpha" && firstAgain == "string alpha" && leftAgain == "Left/1/true",
+        rightTitle == "Right" && mapLength(entries) == 2 && mapLength(titles) == 2
+    ])
+
+    // After the maps' last lookup the bound values still read: fields, length, concatenation.
+    checkAll("bound values read on after the maps' last lookup", [
+        left.score == 1 && left.active && left.title + "!" == "Left!",
+        length(first) == 5 && first + "/" + "beta" == "alpha/beta" && toUpperCase(first) == "ALPHA",
+        rightTitle == "Right" && rightTitle != left.title
+    ])
+}
+
+/// bothArmShapesCase runs one lookup through every arm shape: the message the Error arm binds is the spec's text, and both spellings agree.
+fn bothArmShapesCase() = {
+    let m = { "k": 1 }
+    let read = match mapGet(m, "k") {
+        Success { value } => value + 1
+        Error { message } => 0 - length(message)
+    }
+    let ignored = match mapGet(m, "k") {
+        Success { value } => value + 1
+        Error => -1
+    }
+    let readMiss = match mapGet(m, "x") {
+        Success { value } => value
+        Error { message } => length(message)
+    }
+    let ignoredMiss = match mapGet(m, "x") {
+        Success { value } => value
+        Error => -1
+    }
+    let elvis = match (m["k"] ?: 5) + (m["x"] ?: 6) {
+        7 => "seven"
+        _ => "other"
+    }
+
+    // A hit takes the Success arm whatever the Error arm looks like; a miss takes Error, bound or not.
+    checkAll("the arm shapes agree on a hit and on a miss", [
+        read == 2 && ignored == 2 && readMiss == length(missingMessage) && ignoredMiss == -1,
+        missingMessage == "mapGet: key not found" && length(missingMessage) == 21,
+        elvis == "seven"
+    ])
+
+    // The bound message is a string: compared, searched and interpolated like any other.
+    checkAll("the Error message is an ordinary string", [
+        readMiss == 21 && startsWith(missingMessage, "mapGet") && contains(missingMessage, "not found"),
+        intOrMessage(Map(), "any") == missing() && indexMiss(Map(), "any") == missing()
+    ])
+}
+
+/// derivedMapsCase looks keys up through every map producer — an overwrite, an insertion, a removal, a merge and the `+` alias — each generation read before the next derives from it, since a derived version takes its source ([MEM-OWNERSHIP-STATIC-SHARING]).
+fn derivedMapsCase() = {
+    let base = { "a": 1, "b": 2 }
+    let baseRows = [intOrMessage(base, "a"), intOrFallbackText(base, "c", -1)]
+    let overwritten = mapSet(base, "a", 11)
+    let overwrittenRows = [intOrMessage(overwritten, "a"), intOrMessage(overwritten, "b")]
+    let removed = mapRemove(overwritten, "a")
+    let removedRows = [intOrMessage(removed, "a"), intOrMessage(removed, "b")]
+    let merged = mapMerge(removed, { "b": 22, "d": 4 })
+    let mergedRows = [intOrMessage(merged, "b"), intOrFallbackText(merged, "d", -1), intOrFallbackText(merged, "e", -1)]
+    let grown = mapSet(mapSet({ "a": 1, "b": 2 }, "c", 3), "b", 22)
+    let grownRows = [intOrMessage(grown, "c"), intOrMessage(grown, "b"), "${mapLength(grown)}"]
+    let plus = grown + { "e": 5 }
+    let plusRows = [intOrFallbackText(plus, "e", -1), intOrMessage(plus, "b"), intOrMessage(plus, "a"), "${mapLength(plus)}"]
+
+    // The fused match reads each generation as it is: the overwrite, the removal, the merge's right bias.
+    checkAll("mapGet through mapSet, mapRemove and mapMerge", [
+        structuralEquals(baseRows, ["int 1", "-1"]) && structuralEquals(overwrittenRows, ["int 11", "int 2"]),
+        structuralEquals(removedRows, [missing(), "int 2"]) && structuralEquals(mergedRows, ["int 22", "4", "-1"])
+    ])
+
+    // An insertion adds its key and keeps the rest; the `+` alias adds its key and keeps everything the inserts left.
+    checkAll("mapGet through an insertion and the plus alias", [
+        structuralEquals(grownRows, ["int 3", "int 22", "3"]) && structuralEquals(plusRows, ["5", "int 22", "int 1", "4"])
+    ])
+}
+
+/// The `x` of the `i`th map of `maps`, or the message when that map or key is missing.
+fn innerX(maps, i) = match mapGet(listGet(maps, i) ?: Map(), "x") {
+    Success { value } => "inner ${value}"
+    Error { message } => "error ${message}"
+}
+
+/// emptyAndNestedCase looks up on an empty map, then through maps stored in a list and in a map.
+fn emptyAndNestedCase() = {
+    let empty = Map()
+    let maps = [{ "x": 1, "y": 2 }, { "x": 10, "z": 30 }]
+    let outer = { "one": { "x": 1, "y": 2 }, "two": { "x": 10, "z": 30 } }
+    let emptyRows = [intOrMessage(empty, "x"), intOrMessage(empty, ""), indexMiss(empty, "x"), stringOrMessage(empty, "x"), entryOrMessage(empty, "x")]
+    let listRows = [innerX(maps, 0), innerX(maps, 1), innerX(maps, 2), innerX(maps, 9)]
+    let outerRows = mapList(["one", "two", "three"], fn(key) => match mapGet(outer, key) {
+        Success { value } => intOrMessage(value, "x")
+        Error { message } => "error ${message}"
+    })
+
+    // Every arm shape on an empty map answers the same message.
+    checkAll("an empty map misses on every arm shape", [
+        structuralEquals(emptyRows, [missing(), missing(), missing(), missing(), missing()]),
+        intOrFallback(empty, "x", -1) == -1 && entryOrFallback(empty, "x", "absent") == "absent" && mapLength(empty) == 0
+    ])
+
+    // A map fetched by listGet is a map: its own lookup hits or misses; a missing list index or outer key misses the same way.
+    checkAll("maps nested in a list or a map look up their own keys", [
+        structuralEquals(listRows, ["inner 1", "inner 10", missing(), missing()]),
+        structuralEquals(outerRows, ["int 1", "int 10", missing()]),
+        listLength(maps) == 2 && mapLength(outer) == 2
+    ])
+}
+
+/// The slot at `v` rebuilt from its fields, or a blank slot at level -1 on a miss.
+fn slotAt(t, v) = match mapGet(t.slots, "${v}") {
+    Success { slot } => Slot { value: 0, level: slot.level, reason: slot.reason }
+    Error => Slot { value: 0, level: -1, reason: -1 }
+}
+
+/// untypedMapRecordsCase reads a field two records declare off records stored in an untyped `Map` field: the read resolves to the stored record, never quarantined or read through the other record's layout.
+fn untypedMapRecordsCase() = {
+    let depth = Depth { level: 3, provider: true }
+    let track = Track { slots: mapSet(mapSet(Map(), "1", Slot { value: 1, level: 7, reason: 2 }), "-4", Slot { value: -1, level: 0, reason: -5 }) }
+    let levels = mapList([1, -4, 2, 0], fn(v) => slotAt(track, v).level)
+    let reasons = mapList([1, -4, 2], fn(v) => slotAt(track, v).reason)
+    let direct = mapList([1, -4, 9], fn(v) => slotAt(track, v).value + slotAt(track, v).level)
+
+    // Each hit hands back its own slot's level and reason; a miss answers the blank slot.
+    checkAll("records in an untyped map read their own shared-name fields", [
+        structuralEquals(levels, [7, 0, -1, -1]) && structuralEquals(reasons, [2, -5, -1]),
+        structuralEquals(direct, [7, 0, -1]) && depth.level == 3 && depth.provider
+    ])
+}
+
+// Register every scenario, in TAP order, under the exact-arithmetic policy the
+// testing prelude supplies beside every program that names it.
+exactTests([
+    { name: "mapGet match hits and misses over int values on every key kind", work: intHitAndMissCase },
+    { name: "mapGet match hands string values back whole with computed keys", work: stringValueCase },
+    { name: "mapGet match hands record values back whole", work: recordValueCase },
+    { name: "values bound from mapGet outlive further lookups", work: boundValuesCase },
+    { name: "mapGet match arm shapes agree and the message is the spec's string", work: bothArmShapesCase },
+    { name: "mapGet match reads every map producer's generation", work: derivedMapsCase },
+    { name: "mapGet match misses on an empty map and looks through nested maps", work: emptyAndNestedCase },
+    { name: "mapGet match reads shared-name fields of records in an untyped map", work: untypedMapRecordsCase }
+])

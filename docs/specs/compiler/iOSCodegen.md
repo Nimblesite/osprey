@@ -1,6 +1,6 @@
 # iOS code generation
 
-The corresponding iOSTarget contract is [here](../platforms/0038-iOSTarget.md).
+The corresponding iOSTarget contract is [here](../platforms/0038-iOSTarget.md). `ios`, `ios-sim` and `macos` are rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)): the LLVM emitter, a host archive, ARC or ownership. The C table below is the host's view of the emitter's unit boundary ([TARGET-EMIT-BOUNDARY](Targets.md#emitter-contract-target-emit)).
 
 ## Platform selection [IOS-TARGET-TRIPLE]
 
@@ -72,7 +72,7 @@ The macOS C ABI oracle is `OSPREY_BIN="$PWD/target/release/osprey" bash scripts/
 
 The compiler checks the complete program before generating LLVM IR or invoking a native tool. An unsupported construct in a helper is rejected even when a top-level execution path does not call that helper. The diagnostic names the target, offending construct or operation, and the unsupported capability. `--check`, `--compile`, and `--llvm` enforce the same rules.
 
-Dynamic `control` operations, including arms that never resume, are rejected for this C ABI target. A suspended Osprey continuation cannot cross or outlive a synchronous host call. Callable value handlers, block-scoped value handlers, and effects eliminated at compile time remain available when their bodies use supported operations. Exported functions must discharge their own effect requirements.
+A `once` or `abort` `control` operation outside every `many` region, including an arm that never resumes, is rejected for this C ABI target, as on [Android](AndroidCodegen.md#target-capability-checks-android-target-capabilities). Multi-shot (`many`) continuations, and every effect a `many` region captures, are compiled to ordinary closures and are supported ([TARGET-CAPS](Targets.md#capabilities-target-caps)). A suspended Osprey continuation cannot cross or outlive a synchronous host call. Callable value handlers, block-scoped value handlers, and effects eliminated at compile time remain available when their bodies use supported operations. Exported functions must discharge their own effect requirements.
 
 Process launching and the built-in HTTP/WebSocket operations have no iOS implementation and are rejected at compile time. So is an unqualified `// @link:` or `// @linkdir:` directive: the archive carries no library, and the host links every import ([FFI-LINK-DIRECTIVES](0019-ForeignFunctionInterface.md#link-directives-ffi-link-directives)). The Swift host supplies platform networking and services through explicit imports. The runtime includes allocation, strings, collections, JSON, file operations, fibers/channels, ordinary effect handling, and the GPU surface on its host oracle; it carries no Metal adapter, so a device selection reports that no GPU adapter is available ([GPU-BACKEND-DEVICE](../runtime/0034-GPUComputation.md#device-backends--gpu-backend-device)). This does not authorize an effect continuation to cross the C boundary. GPU buffers and pure kernels use the existing CPU execution path; Metal execution is not implemented.
 

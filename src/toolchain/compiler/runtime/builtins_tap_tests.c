@@ -47,6 +47,11 @@ static int child_tap_clean(void) {
   if (osp_test_begin("b")) {
     osp_test_end("b");
   }
+  // [TESTING-EXIT] A skipped case is not a failure and leaves a clean run at 0.
+  if (osp_test_begin("skipped")) {
+    osp_test_skip("not ready");
+    osp_test_end("skipped");
+  }
   return osp_test_finalize();
 }
 
@@ -58,6 +63,13 @@ static int child_tap_filter(void) {
   }
   if (osp_test_begin("other")) {
     osp_test_end("other"); // must be unreachable
+  }
+  // [TESTING-FILTER] Matching is exact in both directions, never a prefix.
+  if (osp_test_begin("only ")) {
+    osp_test_end("only "); // must be unreachable
+  }
+  if (osp_test_begin("onl")) {
+    osp_test_end("onl"); // must be unreachable
   }
   if (osp_test_begin("only")) {
     osp_test_end("only");
@@ -103,8 +115,8 @@ void t_tap(void) {
                    "# tests=3 passed=1 failed=1 skipped=1\n",
                    1);
   run_child_expect(child_tap_clean, "",
-                   "ok 1 - a\nok 2 - b\n1..2\n"
-                   "# tests=2 passed=2 failed=0 skipped=0\n",
+                   "ok 1 - a\nok 2 - b\nok 3 - skipped # SKIP not ready\n1..3\n"
+                   "# tests=3 passed=2 failed=0 skipped=1\n",
                    0);
   run_child_expect(child_tap_filter, "",
                    "ok 1 - only\n1..1\n"

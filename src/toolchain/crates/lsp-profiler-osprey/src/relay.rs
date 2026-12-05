@@ -44,7 +44,7 @@ pub(crate) async fn run(
     )
     .await;
     reading.abort();
-    let _ = done.send(());
+    done.send(()).unwrap_or_default();
 }
 
 async fn read_messages(mut reader: Reader, forward: mpsc::Sender<Message>) {

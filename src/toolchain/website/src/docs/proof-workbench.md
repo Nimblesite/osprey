@@ -53,4 +53,4 @@ The Navier-Stokes lesson introduces velocity, pressure and incompressibility bef
 
 The [Mathlib progress guide](/docs/mathlib-port/) explains the corpus, provenance and rejection checks. An imported proof and a newly authored Workbench proof are different workflows.
 
-Continue with the [complete proof learning paths](/docs/proofs/) or read the [Workbench contract](/spec/0051-proofworkbench/). Osprey is actively evolving.
+Continue with the [complete proof learning paths](/docs/proofs/) or read the [Workbench contract](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md). Osprey is actively evolving.

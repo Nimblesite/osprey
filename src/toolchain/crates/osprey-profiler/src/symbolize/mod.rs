@@ -198,7 +198,7 @@ pub(crate) fn extend_cache_where(
         let list: Vec<u64> = addrs.into_iter().collect();
         let chains = sym.symbolize(Path::new(&image.path), &list)?;
         for (addr, chain) in list.into_iter().zip(chains) {
-            let _ = cache.insert((image_index, addr), chain);
+            drop(cache.insert((image_index, addr), chain));
         }
     }
     Ok(())

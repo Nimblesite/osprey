@@ -40,23 +40,7 @@ fi
 echo "Generating API reference from compiler..."
 "$OSPREY_BIN" --docs --docs-dir "$DOCS_DIR"
 
-# Package API reference: each published package's own pages, exported by the
-# same compiler. Eleventy serves `x.md` at `x/`, so sibling links are rewritten
-# (`../x/` from a page, `x/` from the package index).
-PACKAGES=(json)
-for package in "${PACKAGES[@]}"; do
-    export_dir="$(mktemp -d)"
-    "$OSPREY_BIN" --docs "$REPO_DIR/src/osprey/packages/$package" --docs-dir "$export_dir"
-    target="$DOCS_DIR/packages/$package"
-    rm -rf "$target"
-    mkdir -p "$target"
-    cp "$export_dir"/api/*.md "$target/"
-    rm -rf "$export_dir"
-    sed -i.bak -E 's/\]\(([a-z0-9-]+)\.md\)/](..\/\1\/)/g' "$target"/*.md
-    sed -i.bak -E -e 's/\]\(\.\.\/([a-z0-9-]+)\/\)/](\1\/)/g' \
-        -e "s/API Reference/@osprey\/$package API Reference/" "$target/index.md"
-    rm -f "$target"/*.bak
-done
+rm -rf "$DOCS_DIR/packages"
 
 if [ ! -f "$DOCS_DIR/index.md" ]; then
     echo "Error: Documentation generation failed - no docs generated to $DOCS_DIR"
@@ -71,9 +55,14 @@ title: "Osprey standard library API reference"
 description: "Reference for Osprey's built-in functions, types, operators and keywords, with signatures and runnable examples."
 ---
 
-# Osprey API Reference
+# Osprey API reference
 
-Browse the generated reference for built-in functions, types, operators, and language constructs. For application architecture, see [Osprey Native](https://ospreynative.dev/).
+Every built-in, with signatures and runnable examples. Package APIs are on [packages.ospreylang.dev](https://packages.ospreylang.dev/).
+
+- [Functions](/docs/functions/): built-in functions, from strings and lists to files, HTTP and the GPU.
+- [Types](/docs/types/): the built-in types.
+- [Operators](/docs/operators/): arithmetic, comparison, logic and pipes.
+- [Keywords](/docs/keywords/): every reserved word.
 
 EOF
 if [ -f "$DOCS_DIR/README.md" ]; then

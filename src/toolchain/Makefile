@@ -29,8 +29,8 @@ include Makefile
 ## cargo-hawk FAILS this
 ## target: a gate that cannot run must not report success.
 ## Install: make -C src/toolchain hawk-install (https://github.com/astral-sh/hawk)
-HAWK_VERSION ?= 0.1.15
-HAWK_RUSTC   ?= 1.99.0
+HAWK_VERSION ?= 0.1.18
+HAWK_RUSTC   ?= 1.100.0
 .PHONY: hawk hawk-install
 hawk-install:
 	rustup toolchain install $(HAWK_RUSTC) --profile minimal

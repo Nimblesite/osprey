@@ -20,6 +20,9 @@ mod blame;
 #[cfg(test)]
 #[path = "redundant_cost_tests.rs"]
 mod cost_tests;
+#[cfg(test)]
+#[path = "redundant_perf_tests.rs"]
+mod perf_tests;
 #[path = "redundant_proofs.rs"]
 mod proofs;
 use proofs::Proofs;
@@ -152,14 +155,45 @@ pub fn redundant_annotation_sites_for(
     include: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
 ) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_with_types(program, include, contract, None)
+}
+
+pub(crate) fn redundant_annotation_sites_with_types(
+    program: &Program,
+    include: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_scoped(program, |_| true, include, contract, baseline_types)
+}
+
+pub(crate) fn redundant_annotation_sites_owned(
+    program: &Program,
+    owned: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
+    redundant_annotation_sites_scoped(program, owned, |_| true, contract, baseline_types)
+}
+
+fn redundant_annotation_sites_scoped(
+    program: &Program,
+    judge: impl Fn(Option<Position>) -> bool,
+    include: impl Fn(Option<Position>) -> bool,
+    contract: &dyn Fn(&str) -> bool,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<RedundantAnnotation> {
     let written: Vec<Site> = sites(program)
         .into_iter()
-        .filter(|site| !site.slot.signs(contract))
+        .filter(|site| !site.slot.signs(contract) && judge(site.position))
         .collect();
     if !written.iter().any(|site| include(site.position)) {
         return Vec::new();
     }
-    let proofs = Proofs::deferred(program);
+    let proofs = match baseline_types {
+        Some(types) => Proofs::with_baseline(program, snapshot_ref(types)),
+        None => Proofs::deferred(program),
+    };
     let removable = blame::directed(&proofs, &written).unwrap_or_else(|| {
         if proofs.baseline().is_none() {
             return Vec::new();
@@ -199,11 +233,32 @@ fn annotation(site: &Site) -> RedundantAnnotation {
 /// type variables.
 ///
 /// One checked solve both validates the candidate and publishes its types.
-fn preserves(program: &Program, baseline: &Snapshot, members: &[usize]) -> bool {
+fn preserves(proofs: &Proofs<'_>, baseline: &Snapshot, members: &[usize]) -> bool {
     let erasing: HashSet<usize> = members.iter().copied().collect();
-    let candidate = erase(program, &mut |slot| !erasing.contains(&slot));
-    published(&candidate).is_some_and(|candidate| {
-        baseline.methods == candidate.methods && same_types(&baseline.types, &candidate.types)
+    let candidate = erase(proofs.program(), &mut |slot| !erasing.contains(&slot));
+    let same = |base: &Snapshot, candidate: &Program| {
+        published(candidate).is_some_and(|candidate| {
+            base.methods == candidate.methods && same_types(&base.types, &candidate.types)
+        })
+    };
+    match proofs.sliced(members, &candidate) {
+        Some((base, part)) => base
+            .get()
+            .and_then(Option::as_ref)
+            .is_some_and(|base| same(base, &part)),
+        None => same(baseline, &candidate),
+    }
+}
+
+/// Whether every type `part` publishes is the one `whole` publishes under the
+/// same label, up to one renaming of inference variables: the cut program
+/// infers its declarations exactly as the whole program does.
+fn agrees(part: &Published, whole: &Published) -> bool {
+    let mut renaming = Renaming::default();
+    part.iter().all(|(label, ty)| {
+        whole
+            .get(label)
+            .is_some_and(|other| equivalent(ty, other, &mut renaming))
     })
 }
 
@@ -217,7 +272,10 @@ fn judges() -> usize {
 pub(crate) fn published(program: &Program) -> Option<Snapshot> {
     #[cfg(test)]
     let _proof = cost_tests::record(program);
-    infer_annotation_candidate(program).ok().map(snapshot)
+    infer_annotation_candidate(program)
+        .ok()
+        .as_ref()
+        .map(snapshot_ref)
 }
 
 /// The solved types without the effect proof, or the errors that stopped them.
@@ -229,13 +287,13 @@ fn tried(
     let _proof = cost_tests::record(program);
     Ok(
         infer_annotation_trial(program, probe)?.map(|(types, open_handlers)| Tried {
-            snapshot: snapshot(types),
+            snapshot: snapshot_ref(&types),
             open_handlers,
         }),
     )
 }
 
-fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
+pub(crate) fn snapshot_ref(types: &crate::info::ProgramTypes) -> Snapshot {
     let functions = types.functions.iter().map(|(name, (params, ret))| {
         let signature = Type::Fun {
             params: params.clone(),
@@ -253,7 +311,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
         .collect();
     for (function, binders) in &types.declared_params {
         for (name, ty) in binders {
-            let _ = published.insert(format!("binder {function} {name}"), ty.clone());
+            drop(published.insert(format!("binder {function} {name}"), ty.clone()));
         }
     }
     for (owner, obligations) in types.obligations.iter() {
@@ -265,7 +323,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
             })
             .enumerate()
         {
-            let _ = published.insert(format!("constraint {owner} {index} {name}"), ty.clone());
+            drop(published.insert(format!("constraint {owner} {index} {name}"), ty.clone()));
         }
     }
     for (position, site) in types.performs.iter() {
@@ -288,7 +346,7 @@ fn snapshot(types: crate::info::ProgramTypes) -> Snapshot {
     }
     Snapshot {
         types: published,
-        methods: std::sync::Arc::unwrap_or_clone(types.methods),
+        methods: types.methods.as_ref().clone(),
     }
 }
 
@@ -304,7 +362,7 @@ pub(crate) fn preserves_callbacks(
     };
     let mut types = baseline.types.clone();
     for position in removed {
-        let _ = types.remove(&format!("lambda {}:{}", position.line, position.column));
+        drop(types.remove(&format!("lambda {}:{}", position.line, position.column)));
     }
     ordered_methods(&baseline.methods) == ordered_methods(&candidate.methods)
         && same_types(&types, &candidate.types)
@@ -321,12 +379,12 @@ fn publish_operation(
     operation: &crate::info::OpType,
     arguments: &[Type],
 ) {
-    let _ = published.insert(
+    drop(published.insert(
         label.to_owned(),
         Type::fun(operation.params.clone(), operation.ret.clone()),
-    );
+    ));
     for (index, argument) in arguments.iter().enumerate() {
-        let _ = published.insert(format!("{label} argument {index}"), argument.clone());
+        drop(published.insert(format!("{label} argument {index}"), argument.clone()));
     }
 }
 
@@ -348,18 +406,18 @@ fn warn(site: &Site) -> TypeWarning {
     let written = &site.written;
     let message = match &site.slot {
         Slot::Signature { owner } => format!(
-            "redundant type signature on `{owner}`: inference derives `{written}` without it"
+            "The type signature on `{owner}` is not needed because Osprey already infers `{written}`. Remove it."
         ),
         Slot::Param {
             owner, parameter, ..
         } => format!(
-            "redundant type annotation on parameter `{parameter}` of `{owner}`: inference derives `{written}` without it"
+            "The type `{written}` on parameter `{parameter}` of `{owner}` is not needed because Osprey already infers it. Remove it."
         ),
         Slot::Return { owner } => format!(
-            "redundant return type annotation on `{owner}`: inference derives `{written}` without it"
+            "The return type `{written}` on `{owner}` is not needed because Osprey already infers it. Remove it."
         ),
         Slot::Binding { name } => format!(
-            "redundant type annotation on `{name}`: inference derives `{written}` without it"
+            "The type `{written}` on `{name}` is not needed because Osprey already infers it. Remove it."
         ),
     };
     TypeWarning {

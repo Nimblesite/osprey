@@ -1153,8 +1153,8 @@ suite("Osprey Language Features Tests", () => {
     );
     assert.ok(firstError.message.length > 0, "diagnostic carries a message");
     assert.ok(
-      /syntax/i.test(firstError.message),
-      "message identifies a syntax error",
+      /Osprey cannot read the code/.test(firstError.message),
+      "message says Osprey cannot read the code",
     );
     assert.strictEqual(
       firstError.source,
@@ -1500,12 +1500,12 @@ suite("Osprey Language Features Tests", () => {
     );
     assert.ok(
       broken.some((d) => d.severity === vscode.DiagnosticSeverity.Error),
-      "the syntax error is reported",
+      "the parse error is reported",
     );
     assert.deepStrictEqual(
       skipWarningsOf(doc.uri),
       [],
-      "an unparsable buffer reports its syntax error alone",
+      "an unparsable buffer reports its parse error alone",
     );
 
     // (6) Fixing the syntax brings both warnings straight back, unchanged.
@@ -1523,7 +1523,7 @@ suite("Osprey Language Features Tests", () => {
         .getDiagnostics(doc.uri)
         .filter((d) => d.code === "syntax-error"),
       [],
-      "the syntax error is gone",
+      "the parse error is gone",
     );
 
     // (7) Reviving every case clears every warning.

@@ -21,11 +21,43 @@
 
 /* ===== Builder (transient-style, no sharing during construction) ===== */
 
+/* Every unsealed builder on this thread. A control operation that abandons a
+   computation ends its thread before the loop filling a builder can seal it,
+   so the abandonment discards them [GC-ARC-PERCEUS] [MULTI-COST-ABORT]. */
+static __thread OspreyListBuilder *g_live_builders = NULL;
+
+static void builder_unlink(OspreyListBuilder *b) {
+  if (b->live_prev != NULL) {
+    b->live_prev->live_next = b->live_next;
+  } else {
+    g_live_builders = b->live_next;
+  }
+  if (b->live_next != NULL) {
+    b->live_next->live_prev = b->live_prev;
+  }
+}
+
 OspreyListBuilder *osprey_list_builder_new_of(int em) {
   OspreyListBuilder *b = (OspreyListBuilder *)osp_alloc_checked(
       calloc(1, sizeof(OspreyListBuilder)), "list builder", sizeof(OspreyListBuilder));
   b->elem_managed = em;
+  b->live_next = g_live_builders;
+  if (g_live_builders != NULL) {
+    g_live_builders->live_prev = b;
+  }
+  g_live_builders = b;
   return b;
+}
+
+/* Release every unsealed builder on this thread and the elements it took. */
+void osprey_list_builders_discard(void) {
+  while (g_live_builders != NULL) {
+    OspreyListBuilder *b = g_live_builders;
+    builder_unlink(b);
+    osp_release(b->tail);
+    osp_release(b->root);
+    free(b);
+  }
 }
 
 /* Stack a fresh root over the builder's root and its full tail chunk. Unlike
@@ -87,6 +119,7 @@ void osprey_list_builder_push_borrowed(OspreyListBuilder *b, int64_t v) {
 }
 
 OspreyList *osprey_list_builder_seal(OspreyListBuilder *b) {
+  builder_unlink(b);
   if (b->length == 0) {
     free(b);
     return osprey_list_empty();

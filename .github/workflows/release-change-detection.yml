@@ -81,7 +81,7 @@ jobs:
       website: ${{ steps.decide.outputs.website || steps.first.outputs.website }}
       previous_tag: ${{ steps.prev.outputs.previous_tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0            # full history + tags for the tag-to-tag diff
           persist-credentials: false
@@ -124,10 +124,10 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "No previous tag — full release." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # 1.100.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         if: steps.prev.outputs.previous_tag != ''
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         if: steps.prev.outputs.previous_tag != ''

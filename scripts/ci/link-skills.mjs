@@ -9,7 +9,7 @@
 // restores the clone's other links, so the clone then behaves as on macOS and
 // Linux; where it refuses them the links are junctions Git is told to ignore.
 // `--check` only reports. Usage: node link-skills.mjs [--check] [root]
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -47,6 +47,20 @@ function linkFault(path, target) {
 const fault = (root, name) => linkFault(join(root, LINKS, name), join(root, SOURCE, name))
 const rulesFault = (root) => (existsSync(join(root, RULES)) ? linkFault(join(root, RULE_LINK), join(root, RULES)) : undefined)
 
+// Antigravity reads .agents/rules itself but drops a rule without `trigger: glob` and its `globs`,
+// which must list Claude's `paths` in the same order, comma-separated.
+function ruleFault(text) {
+  const front = text.split('\n---\n')[0]
+  const paths = [...front.matchAll(/^ {2}- "(.*)"$/gm)].map((match) => match[1]).join(', ')
+  if (!/^trigger: glob$/m.test(front)) return 'missing `trigger: glob`'
+  return front.includes(`\nglobs: "${paths}"\n`) ? undefined : `missing \`globs: "${paths}"\``
+}
+
+const ruleFaults = (root) => entries(join(root, RULES)).filter((entry) => entry.name.endsWith('.md')).flatMap((entry) => {
+  const why = ruleFault(readFileSync(join(root, RULES, entry.name), 'utf8'))
+  return why ? [`${RULES}/${entry.name} is ${why}`] : []
+})
+
 // Entries under .claude/skills that no skill in .agents/skills accounts for.
 const strays = (root, names) => entries(join(root, LINKS)).map((entry) => entry.name).filter((name) => !names.includes(name)).sort()
 
@@ -54,7 +68,7 @@ export function problems(root) {
   const names = skills(root)
   const faults = names.flatMap((name) => { const why = fault(root, name); return why ? [`${LINKS}/${name} is ${why}`] : [] })
   const rules = rulesFault(root)
-  return [...faults, ...strays(root, names).map((name) => `${LINKS}/${name} is not in ${SOURCE}: move it there`), ...(rules ? [`${RULE_LINK} is ${rules}`] : [])]
+  return [...faults, ...strays(root, names).map((name) => `${LINKS}/${name} is not in ${SOURCE}: move it there`), ...(rules ? [`${RULE_LINK} is ${rules}`] : []), ...ruleFaults(root)]
 }
 
 // Relative and with forward slashes, so the same link works from any clone on any OS.

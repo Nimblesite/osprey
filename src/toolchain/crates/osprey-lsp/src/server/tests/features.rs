@@ -4,14 +4,33 @@ use super::*;
 #[tokio::test]
 async fn live_effect_requirement_views_refresh_in_both_flavors() -> Result<(), String> {
     for (uri, source, performed, line, column) in [
-        (URI, "effect Read { get: fn() -> int }\nfn leaf() = perform Read.get()\nfn relay() = leaf()\n", "perform Read.get()", 2, 4),
-        (ML_URI, "effect Read\n    get : Unit => int\nleaf () = perform Read.get ()\nrelay () = leaf ()\n", "perform Read.get ()", 3, 1),
+        (
+            URI,
+            "effect Read { get: fn() -> int }\nfn leaf() = perform Read.get()\nfn relay() = leaf()\n",
+            "perform Read.get()",
+            2,
+            4,
+        ),
+        (
+            ML_URI,
+            "effect Read\n    get : Unit => int\nleaf () = perform Read.get ()\nrelay () = leaf ()\n",
+            "perform Read.get ()",
+            3,
+            1,
+        ),
     ] {
         let mut h = Harness::start();
-        let _ = h.open_at(uri, source).await;
-        assert_requirement_views(&mut h, uri, line, column, Some("Requires on full application: `Read.get`.")).await?;
+        drop(h.open_at(uri, source).await);
+        assert_requirement_views(
+            &mut h,
+            uri,
+            line,
+            column,
+            Some("Requires on full application: `Read.get`."),
+        )
+        .await?;
         h.notify("textDocument/didChange", json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":source.replace(performed, "42")}]})).await;
-        let _ = h.read_message().await;
+        drop(h.read_message().await);
         assert_requirement_views(&mut h, uri, line, column, None).await?;
         h.shutdown_and_exit().await;
     }
@@ -256,21 +275,25 @@ async fn watched_changes_recheck_only_the_projects_they_affect(
     const WARNED: &str = "double x =\n    spare = 1\n    x * 2\n";
     // Opened, a file is proved too: its annotation is redundant.
     const PROVABLE: &str = "triple : int -> int\ntriple x =\n    spare = 1\n    x * 3\n";
-    let root = std::env::temp_dir().join(format!("osprey sweep cpu {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("sweep_cpu")?;
     let mut mains = Vec::new();
     for index in 0..PROJECTS {
         let project = root.join(format!("p{index}"));
         std::fs::create_dir_all(project.join("src"))?;
-        std::fs::write(project.join("osprey.toml"), "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"p\"\nentry = \"src/main.ospml\"\n")?;
+        std::fs::write(
+            project.join("osprey.toml"),
+            "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"p\"\nentry = \"src/main.ospml\"\n",
+        )?;
         let main = project.join("src/main.ospml");
         std::fs::write(&main, WARNED)?;
         mains.push((main.clone(), sweep_uri(&main)?));
     }
     let mut h = Harness::start();
     let folder = sweep_uri(&root)?;
-    let _ = h
-        .request(600, "initialize", with_progress(json!({"rootUri": folder})))
-        .await;
+    drop(
+        h.request(600, "initialize", with_progress(json!({"rootUri": folder})))
+            .await,
+    );
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 601).await;
     for (_, main) in &mains {
@@ -299,7 +322,7 @@ async fn watched_changes_recheck_only_the_projects_they_affect(
     );
     only_published(&reports, &[saved_uri], "a save");
 
-    let _ = h.open_at(closed_uri, WARNED).await;
+    drop(h.open_at(closed_uri, WARNED).await);
     analyses = h.engine.project_cache.analyses();
     h.notify("textDocument/didClose", text_doc(closed_uri))
         .await;
@@ -331,7 +354,7 @@ async fn watched_changes_recheck_only_the_projects_they_affect(
     );
     h.notify("textDocument/didClose", text_doc(&extra_uri))
         .await;
-    let _ = settled(&mut h, 606).await;
+    drop(settled(&mut h, 606).await);
     analyses = h.engine.project_cache.analyses();
 
     let tool = root.join("tool.ts");

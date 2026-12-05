@@ -51,19 +51,12 @@ fn eight(failAt) = {
 }
 
 fn twelve(failAt) = {
-    use a <- andThen(step(1, 0, failAt))
-    use b <- andThen(step(2, a, failAt))
-    use c <- andThen(step(3, b, failAt))
-    use d <- andThen(step(4, c, failAt))
-    use e <- andThen(step(5, d, failAt))
-    use f <- andThen(step(6, e, failAt))
-    use g <- andThen(step(7, f, failAt))
-    use h <- andThen(step(8, g, failAt))
+    use h <- andThen(eight(failAt))
     use i <- andThen(step(9, h, failAt))
     use j <- andThen(step(10, i, failAt))
     use k <- andThen(step(11, j, failAt))
     use l <- andThen(step(12, k, failAt))
-    Success { value: l + b }
+    Success { value: l - h }
 }
 
 /// `_` guards: the checked value is discarded, a failure still stops the chain.
@@ -140,10 +133,10 @@ fn belowMinusOne(x) = x<-1
 
 /// Exact payloads at both ends and the middle of the longest chain.
 fn useBindingCase() = checkAll("use binding chains", [
-    shown(twelve(99)) == "ok 81",
+    shown(twelve(99)) == "ok 42",
     shown(twelve(1)) == "error: step 1 refused 0",
     shown(twelve(7)) == "error: step 7 refused 21",
-    shown(twelve(12)) == "error: step 12 refused 66",
+    shown(twelve(12)) == "error: step 12 refused 3631",
     shown(eight(99)) == "ok 3601",
     structuralEquals(lifted(), ["error: 1 is below 2", "ok 102", "ok 105"]),
     framed(3) == "<outer><inner>ok 13</inner></outer>",

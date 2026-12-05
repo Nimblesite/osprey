@@ -32,6 +32,9 @@ static long g_checks = 0;
     assert(c);                                                                 \
   } while (0)
 
+#define TAKE_DROP(block) osp_ownership_free(block)
+#include "collection_take_tests.h"
+
 #define BODY ((int64_t)32)
 #define CHILD_WORD 0
 #define SIBLING_WORD 8
@@ -239,15 +242,6 @@ static void t_external_mapping_drop(void) {
 }
 #endif
 
-// One past the second trie level exercises the front, inner paths and tail.
-enum { LAST_INDEX = 1056 };
-static int64_t managed_int(int number) {
-  int *value = osp_alloc(sizeof(*value));
-  CHECK(value != NULL);
-  *value = number;
-  return (int64_t)(uintptr_t)value;
-}
-
 static OspreyList *managed_sequence(int prepend) {
   OspreyList *list = osprey_list_empty();
   for (int i = 0; i <= LAST_INDEX; i++) {
@@ -282,14 +276,6 @@ static void t_prepend_transferred_value(int prepend) {
 }
 
 // Distinct FNV-1a keys with hash 1246396058 force the production collision path.
-static int64_t owned_key(const char *text) {
-  size_t bytes = strlen(text) + 1;
-  char *key = osp_alloc_tagged((int64_t)bytes, OSP_MEM_STRING);
-  CHECK(key != NULL);
-  memcpy(key, text, bytes);
-  return (int64_t)(uintptr_t)key;
-}
-
 static void t_collision_transfer(void) {
   size_t base = osp_arc_live_objects();
   const int64_t keys[] = {owned_key("keyktfa"), owned_key("key51wu")};
@@ -332,6 +318,9 @@ int main(void) {
   t_collision_transfer();
   t_prepend_transferred_value(0);
   t_prepend_transferred_value(1);
+  t_map_take_updates_in_place();
+  t_take_extends_in_place(0);
+  t_take_extends_in_place(1);
   t_release_frees_the_owned_tree();
   t_retained_blocks_are_never_freed();
   t_moved_block_passes_to_its_new_owner();

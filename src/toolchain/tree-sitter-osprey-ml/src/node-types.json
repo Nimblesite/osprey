@@ -201,6 +201,22 @@
     }
   },
   {
+    "type": "discipline_line",
+    "named": true,
+    "fields": {
+      "text": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "discipline_text",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "effect_declaration",
     "named": true,
     "fields": {},
@@ -2710,6 +2726,10 @@
           "named": true
         },
         {
+          "type": "discipline_line",
+          "named": true
+        },
+        {
           "type": "effect_declaration",
           "named": true
         },
@@ -3402,6 +3422,10 @@
     "extra": true
   },
   {
+    "type": "discipline_text",
+    "named": true
+  },
+  {
     "type": "doc_comment",
     "named": true,
     "extra": true
@@ -3468,6 +3492,10 @@
   },
   {
     "type": "kernel",
+    "named": false
+  },
+  {
+    "type": "lean",
     "named": false
   },
   {
@@ -3564,6 +3592,10 @@
     "named": true
   },
   {
+    "type": "theorem",
+    "named": false
+  },
+  {
     "type": "timeout",
     "named": false
   },
@@ -3577,6 +3609,10 @@
   },
   {
     "type": "use",
+    "named": false
+  },
+  {
+    "type": "uses",
     "named": false
   },
   {

@@ -268,8 +268,8 @@ fn arbitrary_info_entries_never_authorize_recursive_deletion() {
 
 #[test]
 fn only_a_klee_output_directory_is_cleared() {
-    let dir = std::env::temp_dir().join(format!("osprey-hunt-clear-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::testkit::scratch_path("hunt_clear");
+    drop(std::fs::remove_dir_all(&dir));
     assert!(clear_run_directory(&dir).is_ok(), "absent is fine");
     std::fs::create_dir_all(&dir).expect("dir");
     assert!(clear_run_directory(&dir).is_ok(), "empty is fine");
@@ -444,13 +444,12 @@ fn klee_corpus_parses_with_pinned_llvm() {
             .any(|p| Path::new(p).extension().is_some_and(|ext| ext == "ospml")),
         "ML twins are in the corpus"
     );
-    let scratch =
-        std::env::temp_dir().join(format!("osprey-klee-corpus-{}.ll", std::process::id()));
+    let scratch = crate::testkit::scratch_path("klee_corpus").with_extension("ll");
     let failures: Vec<String> = programs
         .iter()
         .filter_map(|p| unparsed(&llvm_as, p, &scratch))
         .collect();
-    let _ = std::fs::remove_file(&scratch);
+    drop(std::fs::remove_file(&scratch));
     assert!(
         failures.is_empty(),
         "{} of {} programs:\n{}",

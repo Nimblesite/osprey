@@ -14,8 +14,7 @@ _Static_assert(offsetof(OspArcHdr, rc) == 8, "native ownership state offset");
                  OSP_MEM_WORD(offsetof(Pair, right)))
 const uint64_t proof_pair_layout = PAIR_LAYOUT;
 void proof_pair_drop(void *body) {
-  arc_drop_masked(body, sizeof(Pair), OSP_ARC_MASK_BITS(PAIR_LAYOUT),
-                  OSP_ARC_KIND(PAIR_LAYOUT) == OSP_MEM_MASK_DIRECT);
+  arc_drop_masked(body, sizeof(Pair), OSP_ARC_MASK_BITS(PAIR_LAYOUT));
 }
 
 // Expose the production size calculation to Clang for every native capacity.

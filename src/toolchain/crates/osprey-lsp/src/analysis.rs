@@ -446,23 +446,24 @@ fn sym_json(s: &SymbolInfo) -> String {
         json_str(&s.ty)
     );
     if let Some(sig) = &s.signature {
-        let _ = write!(o, ",\"signature\":{}", json_str(sig));
+        write!(o, ",\"signature\":{}", json_str(sig)).unwrap_or_default();
     }
     if !s.parameters.is_empty() {
-        let _ = write!(o, ",\"parameters\":{}", params_json(&s.parameters));
+        write!(o, ",\"parameters\":{}", params_json(&s.parameters)).unwrap_or_default();
     }
     if let Some(ret) = &s.return_type {
-        let _ = write!(o, ",\"returnType\":{}", json_str(ret));
+        write!(o, ",\"returnType\":{}", json_str(ret)).unwrap_or_default();
     }
     if let Some(row) = &s.declared_effect_row {
-        let _ = write!(o, ",\"declaredEffectRow\":{}", json_str(row));
+        write!(o, ",\"declaredEffectRow\":{}", json_str(row)).unwrap_or_default();
     }
     if let Some(requirements) = &s.effect_requirements {
-        let _ = write!(
+        write!(
             o,
             ",\"effectRequirements\":{}",
             requirements::json(requirements)
-        );
+        )
+        .unwrap_or_default();
     }
     o.push('}');
     o

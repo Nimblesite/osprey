@@ -98,10 +98,9 @@ fn validate_static_escape(
     if let Expr::Handler {
         effect, position, ..
     } = expression
+        && !escaped.is_empty()
     {
-        if !escaped.is_empty() {
-            errors.push(escape_error(effect, &escaped, *position));
-        }
+        errors.push(escape_error(effect, &escaped, *position));
     }
 }
 
@@ -185,15 +184,14 @@ impl Analyzer<'_> {
                 operation,
                 at,
             } = scope
-            {
-                if let Some(message) = crate::multiplicity::non_replayable_entry(
+                && let Some(message) = crate::multiplicity::non_replayable_entry(
                     &self.index.operations,
                     effect,
                     operation,
                     &operation_pairs(&row),
-                ) {
-                    self.record_deferred_error(*at, TypeError::new(message));
-                }
+                )
+            {
+                self.record_deferred_error(*at, TypeError::new(message));
             }
             row.in_scope(scope)
         })
@@ -201,11 +199,12 @@ impl Analyzer<'_> {
 
     fn record_deferred_error(&self, (line, column): (u32, u32), error: TypeError) {
         let key = (line, column, error.message.clone());
-        let _ = self
-            .index
-            .deferred_errors
-            .borrow_mut()
-            .insert(key, error.with_pos(Some(super::Position { line, column })));
+        drop(
+            self.index
+                .deferred_errors
+                .borrow_mut()
+                .insert(key, error.with_pos(Some(super::Position { line, column }))),
+        );
     }
 
     pub(super) fn mark_static_result(

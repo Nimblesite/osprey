@@ -40,7 +40,7 @@ Default flavor is the book's teaching surface. Every core lesson and complete ru
 
 ML flavor is an optional alternate surface introduced after the reader already understands the shared idea. It is never called a separate language, an advanced mode, or a choice that must be made up front. The book may show a compact ML twin in a “Same flight, different feathers” aside when the comparison reduces confusion.
 
-Name all three current syntax flavors: Default, ML and Python. Python-style syntax compiles as Osprey, sharing inferred types and checked effects; it does not provide the CPython runtime or arbitrary Python-package compatibility. Link to the Python flavor guide for its supported subset and tooling limits.
+Name all four current syntax flavors: Default, ML, Python and TypeScript. Python-style syntax compiles as Osprey, sharing inferred types and checked effects; it does not provide the CPython runtime or arbitrary Python-package compatibility. Link to the Python flavor guide for its supported subset and tooling limits.
 
 A coding agent can translate surface syntax quickly, which makes experimentation approachable. The book still requires the reader to run `--check` and the relevant tests after translation. Agent assistance lowers typing cost; it does not replace evidence.
 

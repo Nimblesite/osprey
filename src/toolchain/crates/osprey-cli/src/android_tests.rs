@@ -1,16 +1,14 @@
 use super::*;
 use crate::ios_abi::ExportScope;
+use crate::target::row;
 
 #[test]
 fn target_slices_match_ndk_and_bool_abi() -> Result<(), String> {
     let parsed = osprey_syntax::parse_program(
         "extern fn host_flag(value: bool) -> bool\nfn flag(value: bool) = host_flag(value)\n",
     );
-    for (name, target, prefix) in [
-        ("android-arm64", Target::Arm64, "i1"),
-        ("android-x64", Target::X64, "zeroext i1"),
-    ] {
-        assert_eq!(Target::parse(name), Some(target));
+    for (name, prefix) in [("android-arm64", "i1"), ("android-x64", "zeroext i1")] {
+        let target = row(name);
         let (ir, header) = source(
             &parsed.program,
             "flag.osp",
@@ -30,7 +28,10 @@ fn target_slices_match_ndk_and_bool_abi() -> Result<(), String> {
         assert!(compile_args(target, Path::new("a.ll"), Path::new("a.o"))
             .contains(&"-fPIC".to_string()));
     }
-    assert_ne!(Target::Arm64.runtime("arc"), Target::X64.runtime("arc"));
+    assert_ne!(
+        row("android-arm64").runtime_archive("arc"),
+        row("android-x64").runtime_archive("arc")
+    );
     Ok(())
 }
 

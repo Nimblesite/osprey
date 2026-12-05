@@ -3,7 +3,6 @@ import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { waitFor } from "./editor";
 
 async function installedOsprey() {
   const extension = vscode.extensions.getExtension("nimblesite.osprey");
@@ -42,28 +41,11 @@ suite("installed VSIX packages", () => {
     await vscode.commands.executeCommand("osprey.moduleExplorer.focus");
   });
 
-  test("ships the exact shared Workbench WASM and every asset and registers its command", async () => {
+  test("ships no proof workbench: Osprey Native owns it [REPO-SPLIT-NATIVE-APPS]", async () => {
     const extension = await installedOsprey();
-    const root = path.join(extension.extensionPath, "bin", `${process.platform}-${process.arch}`, "workbench");
-    const hashes = JSON.parse(process.env.OSPREY_VSIX_WORKBENCH_HASHES ?? "{}") as Record<string, string>;
-    assert.ok(Object.keys(hashes).length > 10, "the source bundle must contain Workbench and its assets");
-    for (const [name, hash] of Object.entries(hashes))
-      assert.strictEqual(createHash("sha256").update(fs.readFileSync(path.join(root, name))).digest("hex"), hash, name);
-    const exports = WebAssembly.Module.exports(checkedWasm(path.join(path.dirname(root), "workbench.wasm"), process.env.OSPREY_VSIX_WORKBENCH_SHA256));
-    assert.ok(exports.some(item => item.name === "_start" && item.kind === "function"));
-    assert.ok(exports.some(item => item.name === "memory" && item.kind === "memory"));
-    assert.ok((await vscode.commands.getCommands(true)).includes("osprey.workbench.open"));
-  });
-
-  test("the installed Workbench command opens and reuses its WASM panel", async () => {
-    await installedOsprey();
-    const panels = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tab.label === "Osprey Workbench" && tab.input instanceof vscode.TabInputWebview);
-    const before = new Set(panels());
-    try {
-      await vscode.commands.executeCommand("osprey.workbench.open");
-      await waitFor(() => panels().length, count => count === 1, "the installed Workbench opens its panel");
-      await vscode.commands.executeCommand("osprey.workbench.open");
-      assert.strictEqual(panels().length, 1, "the installed command reuses its panel");
-    } finally { await vscode.window.tabGroups.close(panels().filter(tab => !before.has(tab))); }
+    const platform = path.join(extension.extensionPath, "bin", `${process.platform}-${process.arch}`);
+    assert.ok(fs.existsSync(platform), "the installed VSIX carries its platform bundle");
+    for (const name of ["workbench.wasm", "workbench"]) assert.ok(!fs.existsSync(path.join(platform, name)), name);
+    assert.ok(!(await vscode.commands.getCommands(true)).includes("osprey.workbench.open"));
   });
 });

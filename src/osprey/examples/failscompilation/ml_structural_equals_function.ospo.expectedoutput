@@ -1,4 +1,4 @@
-13:0: cannot compare `{ onClick: (int) -> int, tab: string }` with `structuralEquals`: field `onClick` is a function, whose equality is not decided
-14:0: cannot compare `List<(int) -> int>` with `structuralEquals`: list element is a function, whose equality is not decided
-15:0: cannot compare `Map<string, (int) -> int>` with `structuralEquals`: map value is a function, whose equality is not decided
-9:0: cannot compare `{ onClick: (int) -> int, tab: string }` with `structuralEquals`: field `onClick` is a function, whose equality is not decided
+13:0: `{ onClick: (int) -> int, tab: string }` cannot be compared with `structuralEquals`, because the field `onClick` is a function, which has no equality. Compare the fields that do have equality instead.
+14:0: `List<(int) -> int>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead.
+15:0: `Map<string, (int) -> int>` cannot be compared with `structuralEquals`, because a map value is a function, which has no equality. Compare the fields that do have equality instead.
+9:0: `{ onClick: (int) -> int, tab: string }` cannot be compared with `structuralEquals`, because the field `onClick` is a function, which has no equality. Compare the fields that do have equality instead.

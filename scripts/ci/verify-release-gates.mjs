@@ -142,9 +142,9 @@ const readStep = (job, name) => {
   return start === -1 ? [] : takeWhile(block.slice(start + 1), (line) => !/^ {6}- /.test(line))
 }
 const WASM_RUNTIME_ARCHIVES = ['libosprey_runtime_wasm_arc.a', 'libosprey_runtime_wasm_ownership.a']
-const portableWasmStep = readStep('build', 'Build portable workbench')
+const linuxWasmStep = readStep('build', 'Build wasm runtime archives (Linux)')
 const packageStep = readStep('build', 'Package')
-const wasmRuntimeBuildMissing = portableWasmStep.some((line) => line.trim() === 'make _runtime_wasm')
+const wasmRuntimeBuildMissing = linuxWasmStep.some((line) => line.trim() === 'make _runtime_wasm')
   ? []
   : [`${RELEASE_WORKFLOW}: the WASI-enabled Linux build must explicitly run make _runtime_wasm`]
 const wasmRuntimePackageGaps = WASM_RUNTIME_ARCHIVES

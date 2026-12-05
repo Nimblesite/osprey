@@ -36,7 +36,21 @@ TOOL_CALL_ID = "tool_call_id"
 
 
 def map_indexed(xs, read):
-    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`."""
+    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    def show():
+        print(f"{toString(Messages.map_indexed(["a", "b", "c"], lambda i: i * 10))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 10, 20]
+    ```
+    """
     return toList(map(range(len(xs)), read))
 
 
@@ -145,32 +159,105 @@ class ModelResponseStreamEvent:
 
 
 def model_request(parts):
-    """`ModelRequest(parts=parts)`: no instructions."""
+    """`ModelRequest(parts=parts)`: no instructions.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    request = Messages.model_request([Messages.SystemPromptPart(content="be brief"), Messages.UserPromptPart(content="hello")])
+    briefed = Messages.ModelRequest(parts=request.parts, instructions="cite sources")
+    print(f"{len(request.parts)} [{request.instructions}] [{briefed.instructions}]")
+    ```
+    ```output
+    2 [] [cite sources]
+    ```
+    """
     return ModelRequest(parts=parts, instructions="")
 
 
 def model_response(parts, model_name):
-    """`ModelResponse(parts=parts, model_name=model_name)`: zero usage, no provider details."""
+    """`ModelResponse(parts=parts, model_name=model_name)`: zero usage, no provider details.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    response = Messages.model_response([Messages.TextPart(content="hi")], "gpt-4o")
+    print(f"{response.model_name} [{response.provider_name}] [{response.provider_response_id}] [{response.finish_reason}] {response.usage.input_tokens} {len(Messages.tool_calls(response))}")
+    ```
+    ```output
+    gpt-4o [] [] [] 0 0
+    ```
+    """
     return ModelResponse(parts=parts, usage=Usage.request_usage(), model_name=model_name, provider_name="", provider_response_id="", finish_reason="")
 
 
 def generate_tool_call_id(n) -> str:
-    """A tool call id for the n-th generated call (CPython draws a random one)."""
+    """A tool call id for the n-th generated call (CPython draws a random one).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    print(f"{Messages.generate_tool_call_id(0)} {Messages.generate_tool_call_id(7)}")
+    ```
+    ```output
+    pyd_ai_0 pyd_ai_7
+    ```
+    """
     return f"pyd_ai_{n}"
 
 
 def of_request(request) -> ModelMessage:
-    """A `ModelRequest` as a history message."""
+    """A `ModelRequest` as a history message.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    message = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))
+    print(f"{Messages.is_request(message)} {len(Messages.request_parts(message))} {Messages.is_response(message)}")
+    ```
+    ```output
+    true 1 false
+    ```
+    """
     return Request(request=request)
 
 
 def of_response(response) -> ModelMessage:
-    """A `ModelResponse` as a history message."""
+    """A `ModelResponse` as a history message.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    message = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    print(f"{Messages.is_response(message)} {Messages.part_text(unwrap_or(listGet(Messages.response_parts(message), 0), Messages.TextPart(content="")))} {Messages.is_request(message)}")
+    ```
+    ```output
+    true hi false
+    ```
+    """
     return Response(response=response)
 
 
 def is_response(message) -> bool:
-    """Whether a history message is a `ModelResponse`."""
+    """Whether a history message is a `ModelResponse`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    request = Messages.of_request(Messages.model_request([]))
+    answer = Messages.of_response(Messages.model_response([], "m"))
+    print(f"{Messages.is_response(request)} {Messages.is_response(answer)}")
+    ```
+    ```output
+    false true
+    ```
+    """
     match message:
         case Request():
             return False
@@ -179,12 +266,38 @@ def is_response(message) -> bool:
 
 
 def is_request(message) -> bool:
-    """Whether a history message is a `ModelRequest`."""
+    """Whether a history message is a `ModelRequest`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    request = Messages.of_request(Messages.model_request([]))
+    answer = Messages.of_response(Messages.model_response([], "m"))
+    print(f"{Messages.is_request(request)} {Messages.is_request(answer)}")
+    ```
+    ```output
+    true false
+    ```
+    """
     return not is_response(message)
 
 
 def request_parts(message) -> list[ModelRequestPart]:
-    """The parts of a request, `[]` for a response."""
+    """The parts of a request, `[]` for a response.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    request = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello"), Messages.ToolReturnPart(tool_name="f", content="3", tool_call_id="c")]))
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    print(f"{len(Messages.request_parts(request))} {len(Messages.request_parts(answer))}")
+    ```
+    ```output
+    2 0
+    ```
+    """
     match message:
         case Request(request=request):
             return request.parts
@@ -193,7 +306,20 @@ def request_parts(message) -> list[ModelRequestPart]:
 
 
 def response_parts(message) -> list[ModelResponsePart]:
-    """The parts of a response, `[]` for a request."""
+    """The parts of a response, `[]` for a request.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    request = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    print(f"{Messages.part_text(unwrap_or(listGet(Messages.response_parts(answer), 0), Messages.TextPart(content="")))} {len(Messages.response_parts(request))}")
+    ```
+    ```output
+    hi 0
+    ```
+    """
     match message:
         case Request():
             return []
@@ -207,7 +333,20 @@ def picked_messages(messages, step):
 
 
 def responses(messages) -> list[ModelResponse]:
-    """Every `ModelResponse` in the history, in order."""
+    """Every `ModelResponse` in the history, in order.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    history = [Messages.of_request(Messages.model_request([])), Messages.of_response(Messages.model_response([Messages.TextPart(content="first")], "a")), Messages.of_response(Messages.model_response([Messages.TextPart(content="second")], "b"))]
+    picked = Messages.responses(history)
+    print(f"{len(picked)} {Messages.text(unwrap_or(listGet(picked, 1), Messages.model_response([], "none")))}")
+    ```
+    ```output
+    2 second
+    ```
+    """
     return picked_messages(messages, response_step)
 
 
@@ -220,7 +359,20 @@ def response_step(acc, message):
 
 
 def requests(messages) -> list[ModelRequest]:
-    """Every `ModelRequest` in the history, in order."""
+    """Every `ModelRequest` in the history, in order.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    history = [Messages.of_request(Messages.ModelRequest(parts=[], instructions="be brief")), Messages.of_response(Messages.model_response([], "a")), Messages.of_request(Messages.model_request([]))]
+    picked = Messages.requests(history)
+    print(f"{len(picked)} [{unwrap_or(listGet(picked, 0), Messages.model_request([])).instructions}] {len(Messages.responses(history))}")
+    ```
+    ```output
+    2 [be brief] 1
+    ```
+    """
     return picked_messages(messages, request_step)
 
 
@@ -233,7 +385,18 @@ def request_step(acc, message):
 
 
 def part_text(part) -> str:
-    """A text part's content; empty for any other part."""
+    """A text part's content; empty for any other part.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    print(f"[{Messages.part_text(Messages.TextPart(content="hi"))}][{Messages.part_text(Messages.ThinkingPart(content="hm"))}][{Messages.part_text(Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c"))}]")
+    ```
+    ```output
+    [hi][][]
+    ```
+    """
     match part:
         case TextPart(content=content):
             return content
@@ -242,7 +405,19 @@ def part_text(part) -> str:
 
 
 def is_text(part) -> bool:
-    """Whether a response part is a `TextPart`."""
+    """Whether a response part is a `TextPart`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    parts = [Messages.TextPart(content="hi"), Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c")]
+    print(f"{toString(mapList(parts, lambda p: Messages.is_text(p)))}")
+    ```
+    ```output
+    [true, false]
+    ```
+    """
     match part:
         case TextPart():
             return True
@@ -251,7 +426,19 @@ def is_text(part) -> bool:
 
 
 def is_tool_call(part) -> bool:
-    """Whether a response part is a `ToolCallPart`."""
+    """Whether a response part is a `ToolCallPart`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    parts = [Messages.TextPart(content="hi"), Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c")]
+    print(f"{toString(mapList(parts, lambda p: Messages.is_tool_call(p)))}")
+    ```
+    ```output
+    [false, true]
+    ```
+    """
     match part:
         case ToolCallPart():
             return True
@@ -276,19 +463,60 @@ def text_step(acc, part):
 
 
 def text(response) -> str:
-    """`ModelResponse.text`: adjacent text parts joined, separated groups split by a blank line; empty when there is no text."""
+    """`ModelResponse.text`: adjacent text parts joined, separated groups split by a blank line; empty when there is no text.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    joined = Messages.model_response([Messages.TextPart(content="a"), Messages.TextPart(content="b")], "m")
+    split = Messages.model_response([Messages.TextPart(content="first"), Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c"), Messages.TextPart(content="second")], "m")
+    thinking = Messages.model_response([Messages.ThinkingPart(content="hm")], "m")
+    print(f"[{Messages.text(joined)}]|[{Messages.text(thinking)}]|{Messages.text(split)}|end")
+    ```
+    ```output
+    [ab]|[]|first
+
+    second|end
+    ```
+    """
     folded = foldList(response.parts, TextFold(texts=[], current="", open=False), text_step)
     groups = listAppend(folded.texts, folded.current) if folded.open else folded.texts
     return join(groups, "\n\n")
 
 
 def tool_calls(response) -> list[ModelResponsePart]:
-    """`ModelResponse.tool_calls`: the tool call parts in order."""
+    """`ModelResponse.tool_calls`: the tool call parts in order.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    response = Messages.model_response([Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c1"), Messages.TextPart(content="calling"), Messages.ToolCallPart(tool_name="g", args="{}", tool_call_id="c2")], "m")
+    print(f"{toString(mapList(Messages.tool_calls(response), lambda p: Messages.tool_name_of(p)))} {len(response.parts)}")
+    ```
+    ```output
+    ["f", "g"] 3
+    ```
+    """
     return filterList(response.parts, is_tool_call)
 
 
 def has_tool_calls(response) -> bool:
-    """`ModelResponse.tool_calls` is non-empty."""
+    """`ModelResponse.tool_calls` is non-empty.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    plain = Messages.model_response([Messages.TextPart(content="hi")], "m")
+    calling = Messages.model_response([Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c")], "m")
+    print(f"{Messages.has_tool_calls(plain)} {Messages.has_tool_calls(calling)}")
+    ```
+    ```output
+    false true
+    ```
+    """
     return len(tool_calls(response)) > 0
 
 
@@ -302,12 +530,36 @@ def tool_field(part, want_id):
 
 
 def tool_name_of(part) -> str:
-    """`ToolCallPart.tool_name`; empty for any other part."""
+    """`ToolCallPart.tool_name`; empty for any other part.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    call = Messages.ToolCallPart(tool_name="get_weather", args="{}", tool_call_id="c1")
+    print(f"{Messages.tool_name_of(call)} [{Messages.tool_name_of(Messages.TextPart(content="hi"))}]")
+    ```
+    ```output
+    get_weather []
+    ```
+    """
     return tool_field(part, False)
 
 
 def tool_call_id_of(part) -> str:
-    """`ToolCallPart.tool_call_id`; empty for any other part."""
+    """`ToolCallPart.tool_call_id`; empty for any other part.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    call = Messages.ToolCallPart(tool_name="get_weather", args="{}", tool_call_id="call_1")
+    print(f"{Messages.tool_call_id_of(call)} [{Messages.tool_call_id_of(Messages.ThinkingPart(content="hm"))}]")
+    ```
+    ```output
+    call_1 []
+    ```
+    """
     return tool_field(part, True)
 
 
@@ -320,7 +572,22 @@ def args_text(part):
 
 
 def args_as_dict(part) -> dict[str, Json]:
-    """`ToolCallPart.args_as_dict()`: the arguments; `{}` when empty and `{'INVALID_JSON': args}` when not a JSON object."""
+    """`ToolCallPart.args_as_dict()`: the arguments; `{}` when empty and `{'INVALID_JSON': args}` when not a JSON object.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    call = Messages.ToolCallPart(tool_name="f", args='{"b": 2, "a": 1}', tool_call_id="c")
+    invalid = Messages.ToolCallPart(tool_name="f", args="[1]", tool_call_id="c")
+    empty = Messages.ToolCallPart(tool_name="f", args="", tool_call_id="c")
+    print(f"{toString(listSort(mapKeys(Messages.args_as_dict(call))))}|{JsonUtil.encode(JsonUtil.of_map(Messages.args_as_dict(invalid)))}|{len(Messages.args_as_dict(empty))}")
+    ```
+    ```output
+    ["a", "b"]|{"INVALID_JSON":"[1]"}|0
+    ```
+    """
     raw = args_text(part)
     if raw == "":
         return J.to_map(JsonNull())
@@ -333,7 +600,21 @@ def args_as_dict(part) -> dict[str, Json]:
 
 
 def args_as_json_str(part) -> str:
-    """`ToolCallPart.args_as_json_str()`: the arguments as JSON object text, `{}` when empty."""
+    """`ToolCallPart.args_as_json_str()`: the arguments as JSON object text, `{}` when empty.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    call = Messages.ToolCallPart(tool_name="f", args='{"b": 2, "a": 1}', tool_call_id="c")
+    empty = Messages.ToolCallPart(tool_name="f", args="", tool_call_id="c")
+    odd = Messages.ToolCallPart(tool_name="f", args="[1]", tool_call_id="c")
+    print(f"{Messages.args_as_json_str(call)}|{Messages.args_as_json_str(empty)}|{Messages.args_as_json_str(odd)}")
+    ```
+    ```output
+    {"b": 2, "a": 1}|{}|{"INVALID_JSON":"[1]"}
+    ```
+    """
     raw = args_text(part)
     return J.encode(J.of_map(args_as_dict(part))) if raw == "" or not is_object_text(raw) else raw
 
@@ -352,7 +633,25 @@ def has_object_shape(value):
 
 
 def retry_model_response(part) -> str:
-    """`RetryPromptPart.model_response()`: the text the model is shown."""
+    """`RetryPromptPart.model_response()`: the text the model is shown.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    plain = Messages.RetryPromptPart(content="bad city", tool_name="", tool_call_id="c")
+    tool = Messages.RetryPromptPart(content="bad city", tool_name="weather", tool_call_id="c")
+    print(f"{Messages.retry_model_response(tool)}|{Messages.retry_model_response(plain)}|[{Messages.retry_model_response(Messages.UserPromptPart(content=""))}]")
+    ```
+    ```output
+    bad city
+
+    Fix the errors and try again.|Validation feedback:
+    bad city
+
+    Fix the errors and try again.|[]
+    ```
+    """
     match part:
         case RetryPromptPart(content=content, tool_name=tool_name):
             description = f"Validation feedback:\n{content}" if tool_name == "" else content
@@ -420,18 +719,58 @@ def message_json(parts, dump_part, members):
 
 
 def dump_request(request) -> Json:
-    """A `ModelRequest` in the `ModelMessagesTypeAdapter` JSON form."""
+    """A `ModelRequest` in the `ModelMessagesTypeAdapter` JSON form.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    request = Messages.model_request([Messages.SystemPromptPart(content="sys"), Messages.UserPromptPart(content="hello")])
+    print(f"{JsonUtil.encode(Messages.dump_request(request))}")
+    ```
+    ```output
+    {"parts":[{"content":"sys","part_kind":"system-prompt"},{"content":"hello","part_kind":"user-prompt"}],"instructions":null,"kind":"request"}
+    ```
+    """
     return message_json(request.parts, dump_request_part, [J.member("instructions", null_if_empty(request.instructions)), J.member("kind", JsonString("request"))])
 
 
 def dump_response(response) -> Json:
-    """A `ModelResponse` in the `ModelMessagesTypeAdapter` JSON form."""
+    """A `ModelResponse` in the `ModelMessagesTypeAdapter` JSON form.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    response = Messages.model_response([Messages.TextPart(content="hi"), Messages.ToolCallPart(tool_name="f", args="{}", tool_call_id="c")], "gpt-4o")
+    print(f"{JsonUtil.encode(Messages.dump_response(response))}")
+    ```
+    ```output
+    {"parts":[{"content":"hi","part_kind":"text"},{"tool_name":"f","args":"{}","tool_call_id":"c","part_kind":"tool-call"}],"usage":{"input_tokens":0,"cache_write_tokens":0,"cache_read_tokens":0,"output_tokens":0,"input_audio_tokens":0,"cache_audio_read_tokens":0,"output_audio_tokens":0,"details":{}},"model_name":"gpt-4o","kind":"response","provider_name":null,"provider_response_id":null,"finish_reason":null}
+    ```
+    """
     named = [J.member("usage", dump_usage(response.usage)), J.member("model_name", null_if_empty(response.model_name)), J.member("kind", JsonString("response"))]
     return message_json(response.parts, dump_response_part, listConcat(named, [J.member("provider_name", null_if_empty(response.provider_name)), J.member("provider_response_id", null_if_empty(response.provider_response_id)), J.member("finish_reason", null_if_empty(response.finish_reason))]))
 
 
 def dump_message(message) -> Json:
-    """One message in the `ModelMessagesTypeAdapter` JSON form."""
+    """One message in the `ModelMessagesTypeAdapter` JSON form.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    message = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    print(f"{JsonUtil.text_at(Messages.dump_message(message), "kind", "")} {JsonUtil.text_at(Messages.dump_message(answer), "kind", "")} {len(JsonUtil.list_at(Messages.dump_message(answer), "parts"))}")
+    ```
+    ```output
+    request response 1
+    ```
+    """
     match message:
         case Request(request=request):
             return dump_request(request)
@@ -440,7 +779,22 @@ def dump_message(message) -> Json:
 
 
 def dump_messages(messages) -> Json:
-    """`ModelMessagesTypeAdapter.dump_python(messages, mode="json")` as a JSON array."""
+    """`ModelMessagesTypeAdapter.dump_python(messages, mode="json")` as a JSON array.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    message = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    dumped = JsonUtil.items_of(Messages.dump_messages([message, answer]))
+    print(f"{len(dumped)} {JsonUtil.text_at(unwrap_or(listGet(dumped, 1), JsonNull()), "kind", "")}")
+    ```
+    ```output
+    2 response
+    ```
+    """
     return JsonArray(mapList(messages, dump_message))
 
 
@@ -503,7 +857,21 @@ def validate_usage(value) -> Usage.RequestUsage:
 
 
 def collect(items, validate):
-    """Every validated item in order, or the first error."""
+    """Every validated item in order, or the first error.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Messages
+
+    def positive(n):
+        return Success(value=n) if n > 0 else Error(message=f"not positive: {n}")
+
+    print(f"{Messages.collect([1, 2], positive)}|{Messages.collect([1, -2, 3], positive)}")
+    ```
+    ```output
+    Success([1, 2])|Error(not positive: -2)
+    ```
+    """
     return foldList(items, Success(value=[]), lambda acc, item: collect_step(acc, validate(item)))
 
 
@@ -520,7 +888,22 @@ def collect_step(acc, r):
 
 
 def validate_message(data) -> Result[ModelMessage, str]:
-    """One message from its `ModelMessagesTypeAdapter` JSON form."""
+    """One message from its `ModelMessagesTypeAdapter` JSON form.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    restored = Messages.validate_message(Messages.dump_message(answer))
+    other = Messages.validate_message(unwrap_or(jsonDecode('{"kind":"other"}'), JsonNull()))
+    print(f"{JsonUtil.rewrap(restored, lambda m: Messages.is_response(m))}|{JsonUtil.rewrap(other, lambda _m: "ok")}")
+    ```
+    ```output
+    Success(true)|Error(unknown message kind: other)
+    ```
+    """
     kind = J.text_at(data, "kind", "")
     if kind == "request":
         return J.rewrap(collect(J.list_at(data, "parts"), validate_request_part), lambda parts: Request(request=ModelRequest(parts=parts, instructions=J.text_at(data, "instructions", ""))))
@@ -531,7 +914,23 @@ def validate_message(data) -> Result[ModelMessage, str]:
 
 
 def validate_messages(value) -> Result[list[ModelMessage], str]:
-    """`ModelMessagesTypeAdapter.validate_python(payload)` from a JSON array."""
+    """`ModelMessagesTypeAdapter.validate_python(payload)` from a JSON array.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+
+    message = Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="hello")]))
+    answer = Messages.of_response(Messages.model_response([Messages.TextPart(content="hi")], "m"))
+    restored = Messages.validate_messages(Messages.dump_messages([message, answer]))
+    odd = Messages.validate_messages(unwrap_or(jsonDecode("{}"), JsonNull()))
+    print(f"{JsonUtil.rewrap(restored, lambda ms: len(ms))}|{JsonUtil.rewrap(odd, lambda ms: len(ms))}")
+    ```
+    ```output
+    Success(2)|Error(messages must be a JSON array)
+    ```
+    """
     match value:
         case JsonArray(items):
             return collect(items, validate_message)

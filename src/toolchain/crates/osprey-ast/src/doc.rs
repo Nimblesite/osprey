@@ -8,70 +8,11 @@
 //! identical across flavors; parsing raw text into this structure lives in
 //! `osprey-syntax` (flavor-neutral), so this crate stays a pure data model.
 
-/// Whether a doc comment documents the declaration that follows it (`Outer`)
-/// or the enclosing module/file (`Inner` — Default `//!`). Implements
-/// [DOC-ATTACH].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DocScope {
-    /// Documents the following declaration (`///`, `(** *)`).
-    Outer,
-    /// Documents the enclosing module/file (`//!`).
-    Inner,
-}
-
-/// One executable example extracted from a doc comment's ```osprey``` fence.
-/// Implements [DOC-DOCTEST-HARNESS].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DocExample {
-    /// The Osprey snippet, compiled under the enclosing file's flavor.
-    pub code: String,
-    /// Expected stdout for the golden harness, when an `output` fence follows.
-    pub expected_output: Option<String>,
-    /// Compile-only (no run) for type-level examples (no `output` fence).
-    pub run: bool,
-    /// On WebAssembly, require a capability refusal for this native example.
-    pub native_only: bool,
-}
+use crate::{DocComment, DocExample, DocScope};
 
 impl DocExample {
     /// Markdown fence label for native capability examples.
     pub const NATIVE_FENCE: &'static str = "osprey native";
-}
-
-/// A structured documentation comment. Implements [DOC-MODEL]. Recognised
-/// sections lower into the typed fields; everything else stays in `body`.
-/// `[Symbol]` links in `summary`/`body` are left unresolved here — the LSP
-/// resolves them against the symbol table at hover/definition time
-/// ([DOC-LINK]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DocComment {
-    /// First paragraph — the one-line summary.
-    pub summary: String,
-    /// Full Markdown body EXCLUDING the recognised sections. Empty when the
-    /// doc is summary-only.
-    pub body: String,
-    /// `# Parameters` / `@param` — name → description, in author order.
-    pub params: Vec<(String, String)>,
-    /// `# Returns` / `@return`.
-    pub returns: Option<String>,
-    /// `# Raises` / `# Errors` / `@raise` — effect or error name → description.
-    pub raises: Vec<(String, String)>,
-    /// `# Examples` — extracted ```osprey``` fences with optional output.
-    pub examples: Vec<DocExample>,
-    /// What the `# Examples` section holds that checks nothing: an `output`
-    /// fence with no example before it. The doctest harness fails on each one,
-    /// because an expectation that is never compared must not read as a pass.
-    pub example_problems: Vec<String>,
-    /// `# See also` / `@see` — `[Symbol]` references and external links.
-    pub see_also: Vec<String>,
-    /// `# Since` / `@since` — version introduced.
-    pub since: Option<String>,
-    /// `# Deprecated` / `@deprecated` — present ⇒ deprecated; the reason.
-    pub deprecated: Option<String>,
-    /// `//!` module authorship, optional.
-    pub author: Option<String>,
-    /// Outer (declaration) vs inner (module) scope.
-    pub(crate) scope: DocScope,
 }
 
 impl DocComment {

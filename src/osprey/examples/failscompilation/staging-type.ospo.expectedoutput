@@ -1,2 +1,2 @@
-4:4: type mismatch: cannot unify int with string
-4:4: `length` supports only string, List<T>, or Map<string, V>; got int
+4:4: The types `int` and `string` do not match. Change one side so both have the same type.
+4:4: `length` works only on `string`, `List` and `Map` values, but this one is `int`. Pass one of those instead.

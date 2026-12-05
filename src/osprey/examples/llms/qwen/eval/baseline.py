@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan 0049 Phase 0 baseline driver [LLM-BASELINE].
+"""The local coding model plan Phase 0 baseline driver [LLM-BASELINE].
 
 Drives an unmodified Ollama over loopback HTTP: the 200 tool-call cases from
 tool_cases.py and the 30-task coding corpus (coding_tasks.json) judged by
@@ -429,7 +429,7 @@ def write_atomic(path, payload):
 
 
 def parse_args(argv):
-    parser = argparse.ArgumentParser(description="Plan 0049 Phase 0 baseline [LLM-BASELINE]: Ollama tool + coding controls.")
+    parser = argparse.ArgumentParser(description="The local coding model plan Phase 0 baseline [LLM-BASELINE]: Ollama tool + coding controls.")
     parser.add_argument("--model", required=True, help="Ollama model name serving the GGUF")
     parser.add_argument("--gguf", required=True, help="path to the GGUF file to verify (magic + SHA-256)")
     parser.add_argument("--quant", required=True, help="quantization label, e.g. UD-Q4_K_XL")

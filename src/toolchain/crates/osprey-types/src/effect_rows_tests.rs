@@ -49,7 +49,9 @@ fn assert_print_outside_its_row(source: &str, flavor: Flavor) {
     let errors = typecheck(flavor, source);
     assert!(
         errors.iter().any(|error| {
-            error.message.contains("outside its declared row") && error.message.contains("print")
+            error.message.contains(
+                "calls `print`, which its declared effects do not include. Remove its effect annotation",
+            )
         }),
         "{flavor:?}: {errors:?}"
     );
@@ -104,7 +106,9 @@ fn duplicate_handler_arms_are_rejected_in_both_flavors() {
     ] {
         let errors = typecheck(flavor, source);
         assert!(
-            errors.iter().any(|error| error.message.contains("duplicate handler arm `Read.value`")),
+            errors
+                .iter()
+                .any(|error| error.message.contains("duplicate handler arm `Read.value`")),
             "{flavor:?}: expected a duplicate-arm error, got {errors:?}"
         );
     }
@@ -124,12 +128,17 @@ fn explicitly_empty_rows_reject_effects_but_omitted_rows_still_infer_them() {
     ] {
         let errors = typecheck(flavor, source);
         assert!(
-            errors.iter().any(|error| error.message.contains("performs effects outside its declared row: E.ping")),
+            errors.iter().any(|error| error
+                .message
+                .contains("The function `f` performs `E.ping`, which its declared effects do not include.")),
             "{flavor:?}: {errors:?}"
         );
 
         let inferred = typecheck(flavor, &source.replace(" ![]", ""));
-        assert!(inferred.is_empty(), "{flavor:?}: omitted row should infer: {inferred:?}");
+        assert!(
+            inferred.is_empty(),
+            "{flavor:?}: omitted row should infer: {inferred:?}"
+        );
     }
     for (source, flavor) in [
         (
@@ -232,7 +241,7 @@ fn explicit_row_tails_require_lowercase_names_in_both_flavors() {
     parse_rejects_with(
         Flavor::Ml,
         ml,
-        "effect row variable must start with a lowercase letter",
+        "An effect row variable must start with a lowercase letter. Rename it.",
     );
     accepts(Flavor::Default, default.replace("Tail]", "tail]"));
     accepts(Flavor::Ml, ml.replace("Tail]", "tail]"));
@@ -254,7 +263,7 @@ fn open_tail_does_not_hide_a_direct_operation_outside_its_fixed_labels() {
     ] {
         accepts(flavor, accepted);
 
-        rejects_with(flavor, rejected, "outside its declared row: Log.write");
+        rejects_with(flavor, rejected, "The function `wrong` performs `Log.write`, which its declared effects do not include. Add them to its declared effects, or handle them inside `wrong`.");
     }
 }
 
@@ -283,7 +292,11 @@ fn a_closed_caller_cannot_erase_an_open_callback_requirement() {
             Flavor::Ml,
         ),
     ] {
-        rejects_with(flavor, source, "function `closed` calls a function with unproven effects");
+        rejects_with(
+            flavor,
+            source,
+            "function `closed` calls a function with unproven effects",
+        );
     }
 }
 
@@ -320,7 +333,7 @@ fn callable_handler_does_not_discharge_a_closure_invoked_after_it_returns() {
          let h = handler Read { read => 41 }\n\
          let escaped = h(|| => || => perform Read.read())\n\
          let answer = escaped()\n",
-        &["unhandled effect operations at program entry", "Read.read"],
+        &["at program entry. Put the code that performs", "Read.read"],
     );
 }
 
@@ -370,7 +383,7 @@ fn recursive_closure_provenance_reaches_a_bounded_fixed_point() {
         }
         if Instant::now() >= deadline {
             child.kill().expect("kill non-terminating compiler check");
-            let _ = child.wait();
+            drop(child.wait());
             panic!("effect analysis did not reach a fixed point within 10 seconds");
         }
         thread::sleep(Duration::from_millis(10));
@@ -442,7 +455,7 @@ fn a_recursive_curried_function_still_carries_its_effect_to_the_call_site() {
            false => countDown(wrapSub(n, 1))(wrapAdd(acc, perform Alarm.ring()))\n\
          }\n\
          let total = countDown(3)(0)\n",
-        &["unhandled effect operations at program entry", "Alarm.ring"],
+        &["at program entry. Put the code that performs", "Alarm.ring"],
     );
 }
 
@@ -481,7 +494,7 @@ fn a_curried_declared_row_bounds_the_full_application() {
         rejects_with(
             Flavor::Ml,
             format!("{effects}pair : {signature} ! E\n{binding}\n"),
-            format!("function `pair` performs effects outside its declared row: {undeclared}"),
+            format!("The function `pair` performs `{undeclared}`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`."),
         );
     }
     accepts(
@@ -491,7 +504,7 @@ fn a_curried_declared_row_bounds_the_full_application() {
     rejects_with(
         Flavor::Default,
         "effect F { go: fn(int) -> int }\nfn pair(a) ![] = fn(b) => perform F.go(satAdd(a, b))\n",
-        "function `pair` performs effects outside its declared row: F.go",
+        "The function `pair` performs `F.go`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`.",
     );
 }
 
@@ -509,9 +522,9 @@ fn wide_local_record_preserves_the_selected_callbacks_effects() {
     );
     let run = |index| {
         format!(
-        "{record}\nfn run() -> int ![] = {{\n    let c = Callbacks {{ {} }}\n    c.f{index}()\n}}\n",
-        values.join(", ")
-    )
+            "{record}\nfn run() -> int ![] = {{\n    let c = Callbacks {{ {} }}\n    c.f{index}()\n}}\n",
+            values.join(", ")
+        )
     };
     accepts(Flavor::Default, run(0));
     rejects_with(Flavor::Default, run(259), "Read");

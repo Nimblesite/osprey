@@ -1,1 +1,1 @@
-10:0: unhandled effect operations at program entry: Alarm.ring; add a matching `handle`
+10:0: Nothing handles `Alarm.ring` at program entry. Put the code that performs it inside a handler for `Alarm` with an arm for `ring`.

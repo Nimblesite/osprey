@@ -2,6 +2,7 @@
 //! Simulator and the Mac share one boundary. [IOS-TARGET] [IOS-TARGET-MACOS]
 
 use crate::ios_abi;
+use crate::target::{Sdk, Target};
 use crate::toolchain::{fail, publish, run_tool, tool, write, Scratch};
 use crate::{find_runtime_lib, Cli};
 use osprey_ast::Program;
@@ -10,118 +11,35 @@ use std::process::{Command, ExitCode};
 
 const TOOLCHAIN_HINT: &str = "install Xcode and select it with xcode-select";
 
-/// The SDK, LLVM triple and runtime archive must describe the same platform.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Target {
-    Device,
-    Simulator,
-    Mac,
+/// The Xcode SDK of an Apple row. The SDK, LLVM triple and runtime archive
+/// describe the same platform because one row states all three.
+fn sdk_name(target: &Target) -> &str {
+    match &target.platform.sdk {
+        Sdk::Xcode { name } => name,
+        Sdk::Host | Sdk::Ndk | Sdk::Wasi => "",
+    }
 }
 
-/// Everything that distinguishes one slice, stated once per slice.
-struct Slice {
-    /// The `--target` value. A generated header and every diagnostic name it,
-    /// so following either one rebuilds the slice the reader already chose.
-    name: &'static str,
-    sdk: &'static str,
-    triple: &'static str,
-    runtime: &'static str,
-    /// The platform a diagnostic names.
-    platform: &'static str,
-    /// The `make` goal that builds the runtime, and the example directory.
-    goal: &'static str,
-}
-
-const SLICES: [(Target, Slice); 3] = [
-    (
-        Target::Device,
-        Slice {
-            name: "ios",
-            sdk: "iphoneos",
-            triple: "arm64-apple-ios15.0",
-            runtime: "libosprey_runtime_ios.a",
-            platform: "iOS",
-            goal: "ios",
-        },
-    ),
-    (
-        Target::Simulator,
-        Slice {
-            name: "ios-sim",
-            sdk: "iphonesimulator",
-            triple: "arm64-apple-ios15.0-simulator",
-            runtime: "libosprey_runtime_ios_sim.a",
-            platform: "iOS",
-            goal: "ios",
-        },
-    ),
-    (
-        Target::Mac,
-        Slice {
-            name: "macos",
-            sdk: "macosx",
-            triple: "arm64-apple-macos12.0",
-            runtime: "libosprey_runtime_macos.a",
-            platform: "macOS",
-            goal: "macos",
-        },
-    ),
-];
-
-impl Target {
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        SLICES
-            .iter()
-            .find(|(_, slice)| slice.name == value)
-            .map(|(target, _)| *target)
-    }
-
-    fn slice(self) -> &'static Slice {
-        match self {
-            Self::Device => &SLICES[0].1,
-            Self::Simulator => &SLICES[1].1,
-            Self::Mac => &SLICES[2].1,
-        }
-    }
-
-    pub(crate) fn name(self) -> &'static str {
-        self.slice().name
-    }
-
-    fn sdk(self) -> &'static str {
-        self.slice().sdk
-    }
-
-    fn triple(self) -> &'static str {
-        self.slice().triple
-    }
-
-    fn runtime(self, memory: &str) -> String {
-        crate::linking::runtime_name(self.slice().runtime, memory)
-    }
-
-    /// The diagnostic for a slice whose runtime archive has not been built.
-    fn missing_runtime(self, memory: &str) -> String {
-        let slice = self.slice();
-        format!(
-            "{} not found — run `make -C src/toolchain/targets/{} examples` to build the {} runtime",
-            self.runtime(memory),
-            slice.goal,
-            slice.platform
-        )
-    }
+/// The diagnostic for a slice whose runtime archive has not been built. The
+/// `make` goal and the example directory are named for the operating system.
+fn missing_runtime(target: &Target, memory: &str) -> String {
+    format!(
+        "{} not found — run `make -C src/toolchain/targets/{} examples` to build the {} runtime",
+        target.runtime_archive(memory),
+        target.platform.os,
+        target.platform.name
+    )
 }
 
 /// Refuse native-only settings before invoking the cross compiler.
 /// Implements [IOS-TARGET-OPTIONS].
-pub(crate) fn validate(cli: &Cli, target: Target) -> Result<(), ExitCode> {
-    let slice = target.slice();
+pub(crate) fn validate(cli: &Cli, target: &Target) -> Result<(), ExitCode> {
     crate::reject_cross_target_options(
         cli,
-        slice.platform,
+        &target.platform.name,
         Some(&format!(
             "a Swift host (see src/osprey/examples/{}/)",
-            slice.goal
+            target.platform.os
         )),
     )
 }
@@ -131,11 +49,11 @@ pub(crate) fn validate(cli: &Cli, target: Target) -> Result<(), ExitCode> {
 pub(crate) fn source(
     program: &Program,
     path: &str,
-    target: Target,
+    target: &Target,
     scope: &ios_abi::ExportScope,
 ) -> Result<(String, String), String> {
     // Apple ARM64 zero-extends a C bool in both slices.
-    ios_abi::source(program, path, target.name(), true, scope)
+    ios_abi::source(program, path, target, true, scope)
 }
 
 /// Compile an ARM64 static archive, bundling the matching C runtime, plus its
@@ -145,17 +63,17 @@ pub(crate) fn build(
     path: &str,
     program: &Program,
     out: &Path,
-    target: Target,
+    target: &Target,
     scope: &ios_abi::ExportScope,
     memory: &str,
 ) -> Result<(), ExitCode> {
     validate_output(out, target).map_err(|e| fail(&e))?;
     let (ir, header) = source(program, path, target, scope).map_err(|e| fail(&e))?;
     let sdk = sdk_path(target)?;
-    let runtime = find_runtime_lib(&target.runtime(memory))
-        .ok_or_else(|| fail(&target.missing_runtime(memory)))?;
+    let runtime = find_runtime_lib(&target.runtime_archive(memory))
+        .ok_or_else(|| fail(&missing_runtime(target, memory)))?;
     let runtime = crate::linking::fresh_runtime(&runtime).map_err(|e| fail(&e))?;
-    let scratch = Scratch::new(path, target.sdk())?;
+    let scratch = Scratch::new(path, sdk_name(target))?;
     write(&scratch.path.join("app.ll"), &ir)?;
     let obj = scratch.path.join("app.o");
     xcrun(
@@ -167,14 +85,14 @@ pub(crate) fn build(
     publish(&archive, out, &header)
 }
 
-fn validate_output(out: &Path, target: Target) -> Result<(), String> {
-    crate::toolchain::validate_archive_output(out, target.slice().platform)
+fn validate_output(out: &Path, target: &Target) -> Result<(), String> {
+    crate::toolchain::validate_archive_output(out, &target.platform.name)
 }
 
-fn sdk_path(target: Target) -> Result<PathBuf, ExitCode> {
+fn sdk_path(target: &Target) -> Result<PathBuf, ExitCode> {
     let runner = tool("OSPREY_XCRUN", "xcrun");
     let output = Command::new(&runner)
-        .args(["--sdk", target.sdk(), "--show-sdk-path"])
+        .args(["--sdk", sdk_name(target), "--show-sdk-path"])
         .output()
         .map_err(|e| {
             fail(&format!(
@@ -185,23 +103,23 @@ fn sdk_path(target: Target) -> Result<PathBuf, ExitCode> {
     if !output.status.success() || !path.is_dir() {
         return Err(fail(&format!(
             "{} SDK unavailable: {} — {TOOLCHAIN_HINT}",
-            target.sdk(),
+            sdk_name(target),
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
     Ok(path)
 }
 
-fn xcrun(target: Target, args: &[String]) -> Result<(), ExitCode> {
-    let mut invocation = vec!["--sdk".to_string(), target.sdk().to_string()];
+fn xcrun(target: &Target, args: &[String]) -> Result<(), ExitCode> {
+    let mut invocation = vec!["--sdk".to_string(), sdk_name(target).to_string()];
     invocation.extend_from_slice(args);
     run_tool(&tool("OSPREY_XCRUN", "xcrun"), &invocation, TOOLCHAIN_HINT)
 }
 
-fn compile_args(ll: &Path, obj: &Path, sdk: &Path, target: Target) -> Vec<String> {
+fn compile_args(ll: &Path, obj: &Path, sdk: &Path, target: &Target) -> Vec<String> {
     let flags = [
         "clang".to_string(),
-        format!("--target={}", target.triple()),
+        format!("--target={}", target.platform.triple),
         "-isysroot".into(),
         sdk.display().to_string(),
         "-O2".into(),

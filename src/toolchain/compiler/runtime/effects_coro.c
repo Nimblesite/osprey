@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <pthread.h>
 
+#include "collection_runtime.h"
 #include "effects_runtime.h"
 #include "memory_hooks.h"
 #include "osprey_thread.h"
@@ -257,6 +258,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
 static void abandon_body(void) {
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
+    osprey_list_builders_discard();
     pthread_exit(NULL);
 }
 

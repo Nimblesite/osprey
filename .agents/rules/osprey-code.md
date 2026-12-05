@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "Writing Osprey"
+globs: "**/*.osp, **/*.ospml, **/*.py, src/osprey/**"
 paths:
   - "**/*.osp"
   - "**/*.ospml"

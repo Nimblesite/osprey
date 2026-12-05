@@ -24,7 +24,25 @@ def answered(result):
 
 @static_handler(Storage.Buffer[GpuBuffer[float]])
 class on_gpu:
-    """GPU buffers, and `device` reports which backend executes them."""
+    """GPU buffers, and `device` reports which backend executes them. The
+    bytes are the same whichever backend `OSPREY_GPU` selects, so the values
+    an example prints do not depend on it.
+
+    # Examples
+    ```osprey native
+    from numpy import Device, Errors, Storage
+
+    def work():
+        b = Storage.lift([4.0, 5.0, 6.0])
+        print(f"{Storage.lower(b)} {Storage.at(b, 1)} {Storage.length_of(b)} {perform(Storage.Buffer.reduce(b, 0.0, Storage.add_f))}")
+
+    wrappingArithmetic(lambda: print(Device.on_gpu(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [4.0, 5.0, 6.0] 5.0 3 Success(15.0)
+    Success(0)
+    ```
+    """
     def build(n, f):
         return answered(andThen(gpuIota(n), lambda v: gpuMap(v, f)))
 

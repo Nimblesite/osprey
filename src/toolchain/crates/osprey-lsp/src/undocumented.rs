@@ -17,9 +17,11 @@ pub(crate) fn diagnostics(
     flavor: Flavor,
     path: &std::path::Path,
     encoding: PositionEncoding,
+    strategy: &str,
 ) -> Vec<Diagnostic> {
     osprey_types::source_warnings(program, source, flavor, path)
-        .iter()
+        .into_iter()
+        .chain(osprey_types::memory_safety_warnings(program, strategy))
         .filter_map(|export| {
             let position = export.position?;
             Some(crate::diagnostics::warning(
@@ -79,6 +81,8 @@ mod tests {
     const DOCUMENTED: &str =
         "(** Doubling. *)\nmodule Api\n    (** Twice `x`. *)\n    export double x = x * 2\n";
     const BARE: &str = "(** Doubling. *)\nmodule Api\n    export double x = x * 2\n";
+    /// The `[lints]` line every package carries ([DOC-EXPORT-EXAMPLE-REQUIRED]).
+    const STRICT: &str = "unexampled-export = \"deny\"\n";
 
     fn at(code: &str, line: u32, severity: Severity) -> (String, u32, Severity) {
         (code.to_owned(), line, severity)
@@ -87,13 +91,43 @@ mod tests {
     use lspkit_server::Severity;
 
     #[test]
-    fn a_package_export_without_docs_or_without_an_example_is_an_editor_error() {
+    fn memory_rules_track_the_open_files_package() {
+        let fixture = crate::test_support::ProjectFixture::new("osp").expect("project");
+        let source = "extern fn osp_retain(p: int) -> int\nextern fn osp_release_unique(p: int) -> int\nprint(1)\n";
+        for backend in ["gc", "arc", "ownership"] {
+            std::fs::write(
+                fixture.root.join("osprey.toml"),
+                format!("[project]\nentry = \"src/main.osp\"\nmemory = \"{backend}\"\n"),
+            )
+            .expect("manifest");
+            let actual = findings(&fixture, "src/main.osp", source);
+            let mut expected = Vec::new();
+            if backend != "gc" {
+                expected.push(at("memory-manual-retain", 0, Severity::Warning));
+            }
+            if backend == "arc" {
+                expected.push(at("memory-manual-unique-release", 1, Severity::Error));
+            }
+            assert_eq!(actual, expected, "{backend}");
+        }
+    }
+
+    #[test]
+    fn a_package_export_without_docs_is_an_error_and_without_an_example_a_warning() {
         // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED], [DOC-EXPORT-EXAMPLE-REQUIRED].
         let package = project(true, "");
         let bare = [at("undocumented-export", 2, Severity::Error)];
-        let unexampled = [at("unexampled-export", 3, Severity::Error)];
         assert_eq!(findings(&package, "src/api.ospml", BARE), bare);
-        assert_eq!(findings(&package, "src/api.ospml", DOCUMENTED), unexampled);
+        assert_eq!(
+            findings(&package, "src/api.ospml", DOCUMENTED),
+            [at("unexampled-export", 3, Severity::Warning)]
+        );
+        let strict = project(true, STRICT);
+        assert_eq!(
+            findings(&strict, "src/api.ospml", DOCUMENTED),
+            [at("unexampled-export", 3, Severity::Error)],
+            "a package raises it to deny in its [lints] table"
+        );
         assert_eq!(
             findings(&package, "lib/api.ospml", BARE),
             bare,
@@ -149,7 +183,7 @@ mod tests {
     fn test_support_needs_documentation_but_no_examples() {
         // [DOC-EXPORT-EXAMPLE-TEST-SUPPORT]: a module under a `tests` or
         // `test` folder serves its suite, not readers of the API.
-        let package = project(true, "");
+        let package = project(true, STRICT);
         for relative in [
             "tests/api.ospml",
             "test/api.ospml",
@@ -193,7 +227,9 @@ mod tests {
 
     /// The closing-run advice for a run of `n` brackets.
     fn run_message(n: usize) -> String {
-        format!("{n} brackets close here at once: this code nests {n} deep; flatten its callbacks into `use x <- f(...)` lines and name its inner values")
+        format!(
+            "{n} brackets close here at once, so this code nests {n} levels deep. Flatten its callbacks into `use x <- f(...)` lines and give its inner values names."
+        )
     }
 
     /// Eight `andThen` binds as a pyramid and as a flat `use` block.

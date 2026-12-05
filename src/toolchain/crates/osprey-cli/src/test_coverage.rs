@@ -45,10 +45,10 @@ pub(crate) fn collect_suite_coverage(
             "osprey test: empty coverage dump for {}; no coverable lines were recorded",
             file.display()
         );
-        let _ = std::fs::remove_file(dump);
+        drop(std::fs::remove_file(dump));
         return false;
     }
-    let _ = std::fs::remove_file(dump);
+    drop(std::fs::remove_file(dump));
     for (source, hits) in attribute_lines(file, hits) {
         if !quiet {
             let (covered, total) = line_rate(&hits);
@@ -285,8 +285,7 @@ mod tests {
     // integration reads [TESTING-COVERAGE-JSON].
     #[test]
     fn dump_parsing_rates_and_json_round_trip() {
-        let dir = std::env::temp_dir().join(format!("osprey-cov-cli-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        let dir = crate::testkit::scratch_dir("cov_cli").expect("mkdir");
         let dump = dir.join("suite.oscov.txt");
         std::fs::write(&dump, "# osprey-coverage v2\n3 2\n7 0\n12 1\n# rows 3\n")
             .expect("write dump");
@@ -307,7 +306,7 @@ mod tests {
         // produced invalid JSON while the writer reported success.
         let hostile = "odd\tname\nwith\u{1}control\\and\"quote.test.osp";
         let mut report = BTreeMap::new();
-        let _ = report.insert(String::from(hostile), hits);
+        drop(report.insert(String::from(hostile), hits));
         let json = dir.join("cov.json");
         assert!(
             write_coverage_json(&json.display().to_string(), &report),
@@ -324,7 +323,7 @@ mod tests {
             !text.chars().any(|c| c < ' '),
             "a control character reached the artifact unescaped: {text:?}"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
     // [TESTING-COVERAGE-CLI] Absent evidence must FAIL the command, not print to
     // stderr and let the run exit green. Every way a dump can be useless is a
@@ -336,8 +335,7 @@ mod tests {
     // or always succeed -- cannot pass either.
     #[test]
     fn coverage_evidence_that_cannot_be_read_fails_collection() {
-        let dir = std::env::temp_dir().join(format!("osprey-cov-fail-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("mkdir");
+        let dir = crate::testkit::scratch_dir("cov_fail").expect("mkdir");
         let suite = Path::new("suite.test.osp");
         let dump = dir.join("evidence.oscov.txt");
 
@@ -459,6 +457,6 @@ mod tests {
             !write_coverage_json(&dir.display().to_string(), &report),
             "writing over a directory must report failure"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

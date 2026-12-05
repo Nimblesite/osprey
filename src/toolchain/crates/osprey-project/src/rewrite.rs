@@ -64,7 +64,7 @@ impl Resolver<'_> {
         if (is_pure(&value) || is_function_reference(&value, self.graph))
             && !self.invalid_constants.contains(key)
         {
-            let _ = self.constant_cache.insert(key.clone(), value.clone());
+            drop(self.constant_cache.insert(key.clone(), value.clone()));
             Some(value)
         } else {
             None

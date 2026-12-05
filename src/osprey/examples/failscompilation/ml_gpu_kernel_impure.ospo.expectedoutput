@@ -1,1 +1,1 @@
-kernel body is not stage-legal; it requires dynamic effects: Log.write
+This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.

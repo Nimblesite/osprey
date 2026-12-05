@@ -218,7 +218,10 @@ impl Scanner {
                     let _ = self.bump();
                 }
                 (None, _) => {
-                    self.error(start, "unterminated `(** … *)` doc comment");
+                    self.error(
+                        start,
+                        "This `(** … *)` doc comment is never closed. Add `*)` where it ends.",
+                    );
                     break;
                 }
             }
@@ -249,7 +252,10 @@ impl Scanner {
                     let _ = self.bump();
                 }
                 (None, _) => {
-                    self.error(start, "unterminated `(* … *)` block comment");
+                    self.error(
+                        start,
+                        "This `(* … *)` comment is never closed. Add `*)` where it ends.",
+                    );
                     return;
                 }
             }
@@ -320,10 +326,7 @@ impl Scanner {
             match text.parse::<f64>() {
                 Ok(number) if number.is_finite() => TokKind::Float(number),
                 _ => {
-                    self.error(
-                        pos,
-                        format!("float literal `{text}` is outside the finite 64-bit range"),
-                    );
+                    self.error(pos, crate::float_out_of_range(&text));
                     TokKind::Float(0.0)
                 }
             }
@@ -338,7 +341,7 @@ impl Scanner {
                     if text == crate::I64_MIN_MAGNITUDE {
                         return TokKind::IntMinMagnitude;
                     }
-                    self.error(pos, format!("invalid integer literal '{text}'"));
+                    self.error(pos, crate::int_out_of_range(&text));
                     TokKind::Int(0)
                 },
                 TokKind::Int,
@@ -359,7 +362,7 @@ impl Scanner {
         loop {
             match self.peek(0) {
                 None => {
-                    self.error(pos, "unterminated string literal");
+                    self.error(pos, "This string is never closed. Add the closing `\"`.");
                     break;
                 }
                 Some('"') if interp_depth == 0 => {
@@ -393,7 +396,7 @@ impl Scanner {
         loop {
             match self.peek(0) {
                 None | Some('\n') => {
-                    self.error(pos, "unterminated string literal");
+                    self.error(pos, "This string is never closed. Add the closing `\"`.");
                     break;
                 }
                 Some('"') => {
@@ -444,7 +447,7 @@ impl Scanner {
         let kind = single_char_operator(c);
         let _ = self.bump();
         if kind.is_none() {
-            self.error(pos, format!("unexpected character '{c}'"));
+            self.error(pos, format!("The character `{c}` is not valid Osprey here. Remove it, or check the code around it."));
         }
         kind
     }

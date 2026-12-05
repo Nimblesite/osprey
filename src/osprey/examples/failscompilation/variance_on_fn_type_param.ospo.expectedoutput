@@ -1,1 +1,1 @@
-3:3: variance annotations are only valid on type and effect declarations; remove the marker from `T` on function `pick`
+3:3: Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`.

@@ -214,16 +214,16 @@ impl Lowerer<'_> {
         // A block evaluates to its last expression. The grammar sometimes emits
         // that trailing expression as an `expression_statement`; recover it as
         // the block value so the type of `{ ...; r }` is the type of `r`.
-        if value.is_none() && matches!(statements.last(), Some(Stmt::Expr { .. })) {
-            if let Some(Stmt::Expr {
+        if value.is_none()
+            && matches!(statements.last(), Some(Stmt::Expr { .. }))
+            && let Some(Stmt::Expr {
                 value: e,
                 position: source,
                 ..
             }) = statements.pop()
-            {
-                value = Some(Box::new(e));
-                position = source;
-            }
+        {
+            value = Some(Box::new(e));
+            position = source;
         }
         (statements, value, position)
     }

@@ -1,0 +1,10 @@
+ok 1 - mapGet match hits and misses over int values on every key kind
+ok 2 - mapGet match hands string values back whole with computed keys
+ok 3 - mapGet match hands record values back whole
+ok 4 - values bound from mapGet outlive further lookups
+ok 5 - mapGet match arm shapes agree and the message is the spec's string
+ok 6 - mapGet match reads every map producer's generation
+ok 7 - mapGet match misses on an empty map and looks through nested maps
+ok 8 - mapGet match reads shared-name fields of records in an untyped map
+1..8
+# tests=8 passed=8 failed=0 skipped=0

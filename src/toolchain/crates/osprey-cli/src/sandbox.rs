@@ -163,7 +163,7 @@ mod tests {
         use std::fmt::Write as _;
         let mut source = String::new();
         for (index, name) in names.iter().enumerate() {
-            let _ = writeln!(source, "let gated{index} = {name}");
+            writeln!(source, "let gated{index} = {name}").unwrap_or_default();
         }
         prog(&source)
     }
@@ -193,7 +193,9 @@ mod tests {
         let mut policy = Policy::allow_all();
         policy.fs = false;
         let v = violations(
-            &prog("let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\n"),
+            &prog(
+                "let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\n",
+            ),
             policy,
         );
         assert_eq!(
@@ -250,9 +252,11 @@ mod tests {
         off(&mut policy);
         let messages = violations(&refs(names), policy);
         assert_eq!(messages.len(), names.len());
-        assert!(names.iter().all(|name| messages
-            .iter()
-            .any(|message| message == &format!("security: `{name}` is disabled by {flag}"))));
+        assert!(names.iter().all(|name| {
+            messages
+                .iter()
+                .any(|message| message == &format!("security: `{name}` is disabled by {flag}"))
+        }));
     }
 
     #[test]

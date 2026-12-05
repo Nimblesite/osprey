@@ -24,3 +24,9 @@ checker = "src"
 
 [modules]
 allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "deny"
+# The suite lists the checker's sources file by file and shares their
+# namespace across src/ and tests/ on purpose ([TYPES-DISCIPLINE-VERIFICATION]).
+namespace-folder-drift = "info"

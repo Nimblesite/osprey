@@ -117,7 +117,19 @@ def pole_gamma(x, other: float, negint):
 
 
 def beta(a: float, b: float) -> float:
-    """scipy.special.beta(a, b): the Cephes beta."""
+    """scipy.special.beta(a, b): the Cephes beta.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{beta(2.0, 3.0)} {beta(0.5, 0.5)} {beta(-2.0, 3.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.08333333333333333 3.1415926535897927 inf
+    ```
+    """
     return past_poles(a, b, beta_negint, beta_core)
 
 
@@ -143,10 +155,34 @@ def lbeta_core(a, b):
 
 
 def lbeta(a: float, b: float) -> float:
-    """scipy.special.betaln(a, b): log(|beta(a, b)|), the Cephes lbeta."""
+    """scipy.special.betaln(a, b): log(|beta(a, b)|), the Cephes lbeta.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{lbeta(2.0, 3.0)} {lbeta(0.5, 0.5)} {lbeta(-2.5, 3.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -2.4849066497880004 1.1447298858494 0.06453852113757116
+    ```
+    """
     return past_poles(a, b, lbeta_negint, lbeta_core)
 
 
 def betaln(a: float, b: float) -> float:
-    """scipy.special.betaln: lbeta."""
+    """scipy.special.betaln: lbeta.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{betaln(5.0, 2.0)} {betaln(0.5, 0.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -3.4011973816621555 1.1447298858494
+    ```
+    """
     return lbeta(a, b)

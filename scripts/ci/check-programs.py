@@ -1,6 +1,8 @@
 # osprey: flavor=python
-"""[CI-PROGRAMS-COMPILE] Every tracked Osprey program compiles with no dead private
-module member ([TYPE-WARNINGS-UNUSED-PRIVATE]), or CI fails.
+"""[CI-PROGRAMS-COMPILE] Every tracked Osprey program compiles with no error and no
+warning, or CI fails: it lowers with --warnings-as-errors, so a `warn` finding
+(a dead private member [TYPE-WARNINGS-UNUSED-PRIVATE] included) fails like a
+`deny` one, and only an `info` finding passes ([LINT-LEVELS]).
 
 Each tracked osprey.toml with a [project] table is a project, lowered to LLVM IR as a consumer and the
 editor see it ([PACKAGE-WORKSPACE]); its --source-graph names its member files.
@@ -30,8 +32,6 @@ EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtu
 MARKERS = ["# osprey: flavor=", "#osprey: flavor=", "// osprey: flavor=", "//osprey: flavor="]
 SOURCE_KEY = "\"source\":\""
 SOURCES_KEY = "\"sources\":["
-# [TYPE-WARNINGS-UNUSED-PRIVATE] Each dead private member, under the file it is written in.
-DEAD = 'substr($0, 1, 1) == "/" { file = $0 } index($0, "is never used; delete it") { print file ": " $0; dead++ } END { exit dead > 0 }'
 
 
 class Job:
@@ -97,9 +97,8 @@ def file_job(index, path):
 
 
 def gated(path, log):
-    """Lowers `path`: its errors, or else each dead private member it warns of, fail the job into `log`."""
-    warnings = f"{log}.warnings"
-    return f"( {COMPILER} '{path}' --llvm --quiet > /dev/null 2> {warnings} || ( cat {warnings} >> {log}; false ) ) && awk '{DEAD}' {warnings} >> {log}"
+    """Lowers `path`: any error or warning fails the job, its diagnostics in `log`."""
+    return f"{COMPILER} '{path}' --llvm --quiet --warnings-as-errors > /dev/null 2>> {log}"
 
 
 def launch(command):

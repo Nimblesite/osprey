@@ -1,3 +1,3 @@
-9:0: cannot compare `Fiber<int>` with `structuralEquals`: the operand is a runtime handle, whose equality is not decided
-11:4: cannot compare `Channel<t13>` with `structuralEquals`: the operand is a runtime handle, whose equality is not decided
-13:0: cannot compare `{ task: Fiber<int> }` with `structuralEquals`: field `task` is a runtime handle, whose equality is not decided
+9:0: `Fiber<int>` cannot be compared with `structuralEquals`, because it is a runtime handle, which has no equality. Compare the fields that do have equality instead.
+11:4: `Channel<t13>` cannot be compared with `structuralEquals`, because it is a runtime handle, which has no equality. Compare the fields that do have equality instead.
+13:0: `{ task: Fiber<int> }` cannot be compared with `structuralEquals`, because the field `task` is a runtime handle, which has no equality. Compare the fields that do have equality instead.

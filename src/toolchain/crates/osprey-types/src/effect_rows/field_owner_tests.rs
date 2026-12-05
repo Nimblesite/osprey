@@ -33,10 +33,12 @@ fn record_owners_do_not_substitute_irrelevant_fields() {
         crate::ty::Type::Var(0),
     ] {
         instances.owner_substitutions.set(0);
-        let _ = instances
-            .expression_types
-            .borrow_mut()
-            .insert(expression_site(&expression), ty.clone());
+        drop(
+            instances
+                .expression_types
+                .borrow_mut()
+                .insert(expression_site(&expression), ty.clone()),
+        );
         assert_eq!(analyzer.updated_records(&expression), expected, "{ty:?}");
         assert!(
             instances.owner_substitutions.get() <= 1,
@@ -58,10 +60,10 @@ fn generic_owner_projection_keeps_every_instantiated_argument() {
             .collect(),
         ..Instances::default()
     };
-    let _ = instances.expression_types.borrow_mut().insert(
+    drop(instances.expression_types.borrow_mut().insert(
         expression_site(&expression),
         crate::ty::Type::con("Control", vec![crate::ty::Type::Var(7)]),
-    );
+    ));
     let analyzer = analyzer(&index, &instances);
     let expected = arguments
         .into_iter()
@@ -81,14 +83,14 @@ fn row_free_updates_do_not_visit_unrelated_instantiations() {
         let source = format!(
             "effect Alarm {{ring:fn()->int}}\ntype Control<T>={{payload:T,press:fn()->int ![]}}\nfn change(control)=control {{payload:{value}}}"
         );
-        let _ = fixture_function_values(&source, |index, body| {
+        drop(fixture_function_values(&source, |index, body| {
             let instances = update_instances(body);
             let summary =
                 analyzer(index, &instances).expression(body, &[], &CallableEnv::default());
             assert_eq!(summary.required.is_empty(), value == "1", "{summary:?}");
             assert!(instances.field_row_violations.borrow().is_empty());
             assert_eq!(instances.owner_substitutions.get(), 0, "{value}");
-        });
+        }));
     }
 }
 
@@ -99,10 +101,10 @@ fn update_instances(body: &Expr) -> Instances {
             .collect(),
         ..Instances::default()
     };
-    let _ = instances.expression_types.borrow_mut().insert(
+    drop(instances.expression_types.borrow_mut().insert(
         expression_site(body),
         crate::ty::Type::con("Control", vec![crate::ty::Type::Var(7)]),
-    );
+    ));
     instances
 }
 
@@ -169,7 +171,7 @@ fn assert_primitive_lookup(analyzer: &Analyzer<'_>, expression: &Expr) {
 
 fn bind_lookup_types(analyzer: &Analyzer<'_>, expression: &Expr) {
     let mut types = analyzer.instances.expression_types.borrow_mut();
-    let _ = types.insert(expression_site(expression), crate::ty::Type::bool());
+    drop(types.insert(expression_site(expression), crate::ty::Type::bool()));
     if let Expr::FieldAccess { target, .. } = expression {
         let ty = crate::ty::Type::Record {
             name: "Control".to_owned(),
@@ -177,7 +179,7 @@ fn bind_lookup_types(analyzer: &Analyzer<'_>, expression: &Expr) {
                 .into_iter()
                 .collect(),
         };
-        let _ = types.insert(expression_site(target), ty);
+        drop(types.insert(expression_site(target), ty));
     }
 }
 
@@ -200,17 +202,21 @@ fn callability_requires_proof_before_discarding_unknown_field_effects() {
                 name: "Control".into(),
                 fields: [("enabled".into(), ty.clone())].into_iter().collect(),
             };
-            let _ = analyzer
-                .instances
-                .expression_types
-                .borrow_mut()
-                .insert(key, ty);
+            drop(
+                analyzer
+                    .instances
+                    .expression_types
+                    .borrow_mut()
+                    .insert(key, ty),
+            );
             assert_eq!(analyzer.may_be_callable(&target), callable);
-            let _ = analyzer
-                .instances
-                .expression_types
-                .borrow_mut()
-                .insert(key, record);
+            drop(
+                analyzer
+                    .instances
+                    .expression_types
+                    .borrow_mut()
+                    .insert(key, record),
+            );
             assert_eq!(analyzer.may_be_callable_field(&target, "enabled"), callable);
             assert!(analyzer.may_be_callable_field(&target, "missing"));
         }
@@ -409,7 +415,7 @@ fn pure_callback_visits(body: &Expr) -> usize {
             ..Value::default()
         };
         let mut env = CallableEnv::default();
-        let _ = env.values.insert("leaf".to_owned(), expected.clone());
+        drop(env.values.insert("leaf".to_owned(), expected.clone()));
         let (actual, visits) = measured_value_visits(leaf, || analyzer.value(body, &[], &env));
         assert_eq!(actual, Some(expected));
         assert_eq!(analyzer.expression(body, &[], &env), Summary::default());
@@ -449,10 +455,12 @@ fn seed_callback_arguments(function: &Expr, arguments: &[Expr], instances: &Inst
 }
 
 fn record_callback_scalar_type(expression: &Expr, instances: &Instances) {
-    let _ = instances
-        .expression_types
-        .borrow_mut()
-        .insert(expression_site(expression), crate::ty::Type::int());
+    drop(
+        instances
+            .expression_types
+            .borrow_mut()
+            .insert(expression_site(expression), crate::ty::Type::int()),
+    );
 }
 
 pub(in crate::effect_rows) fn nested_callback_leaf(expression: &Expr) -> &Expr {
@@ -470,7 +478,10 @@ fn nested_callbacks_preserve_effectful_leaf_requirements() {
         let declaration = "effect Alarm { ring: fn()->int }\n";
         crate::effect_rows_tests::assert_rejected_with(
             &format!("{declaration}fn main() ![] = {body}\n"),
-            &["outside its declared row", "Alarm.ring"],
+            &[
+                "which its declared effects do not include. Add them to its declared effects",
+                "Alarm.ring",
+            ],
         );
         crate::effect_rows_tests::assert_accepted(&format!(
             "{declaration}fn main() ![] = {{\nlet h=handler Alarm {{ring=>7}}\nh(fn()=>{body})\n}}\n"

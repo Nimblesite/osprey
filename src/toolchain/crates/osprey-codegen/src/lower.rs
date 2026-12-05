@@ -276,18 +276,21 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                 position,
                 ..
             } => {
-                let _ = cg.fn_params.insert(
+                drop(cg.fn_params.insert(
                     name.clone(),
                     parameters.iter().map(|p| p.name.clone()).collect(),
-                );
+                ));
                 // A polymorphic function is specialised by inlining at each call
                 // site, so keep its body reachable — and its definition line
                 // coverable through the inline path [TESTING-COVERAGE-CODEGEN].
                 if cg.is_generic_fn(name) {
-                    let _ = cg
-                        .fn_defs
-                        .insert(name.clone(), (parameters.clone(), body.clone(), *position));
+                    drop(
+                        cg.fn_defs
+                            .insert(name.clone(), (parameters.clone(), body.clone(), *position)),
+                    );
                     cg.cov_note_inline_fn(name, *position);
+                } else if crate::tco::is_add_wrapper(cg, name, parameters, body) {
+                    let _ = cg.add_wrappers.insert(name.clone());
                 }
             }
             // A union an extern claims to return loses its MASK_DIRECT proof
@@ -299,10 +302,10 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                 ..
             } => {
                 // Implements [CALL-ARGUMENTS] without changing foreign ABI identity.
-                let _ = cg.extern_params.insert(
+                drop(cg.extern_params.insert(
                     name.clone(),
                     parameters.iter().map(|p| p.name.clone()).collect(),
-                );
+                ));
                 if let Some(t) = return_type {
                     cg.poison_extern_ret(t);
                 }
@@ -408,6 +411,9 @@ fn emit_function_body(
     // The definition line counts as covered when the body executes
     // [TESTING-COVERAGE-CODEGEN].
     cg.cov_hit(position);
+    if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
+        return Ok(());
+    }
     let body_val = gen_fn_body(cg, name, body)?;
     crate::iter::reject_escape(cg, &body_val)?;
     let ret = coerce_return(cg, name, body_val)?;
@@ -430,20 +436,18 @@ fn gen_fn_body(cg: &mut Codegen, name: &str, body: &Expr) -> Result<Value> {
         position,
         ..
     } = body
-    {
-        if let Some(sig) = cg
+        && let Some(sig) = cg
             .prog
             .return_type(name)
             .and_then(|t| Codegen::fn_value_sig(&cg.prog, t))
-        {
-            // The closure is the body's tail: nothing is read after it, so
-            // an owned parameter it captures moves into its cell.
-            crate::arc::scope_parameters(cg);
-            crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
-            let cell = crate::closure::emit_closure(cg, parameters, lbody, &sig, *position);
-            crate::arc::end_moves(cg);
-            return cell;
-        }
+    {
+        // The closure is the body's tail: nothing is read after it, so
+        // an owned parameter it captures moves into its cell.
+        crate::arc::scope_parameters(cg);
+        crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
+        let cell = crate::closure::emit_closure(cg, parameters, lbody, &sig, *position);
+        crate::arc::end_moves(cg);
+        return cell;
     }
     crate::expr::gen_body(cg, body)
 }

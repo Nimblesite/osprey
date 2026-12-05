@@ -30,15 +30,32 @@ if ($Arguments.Count -gt 0) {
 }
 $run = Start-Process @start
 try {
-    Start-Sleep -Seconds $Seconds
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    $bounds = New-Object PicturedWindow+Bounds
+    $ready = $false
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $run.Refresh()
+        if ($run.HasExited) {
+            throw "$Exe exited with code $($run.ExitCode) before it was pictured"
+        }
+        if ($run.MainWindowHandle -ne [IntPtr]::Zero -and
+            [PicturedWindow]::GetWindowRect($run.MainWindowHandle, [ref] $bounds) -and
+            ($bounds.Right - $bounds.Left) -gt 0 -and
+            ($bounds.Bottom - $bounds.Top) -gt 0) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Milliseconds 100
+    }
     $run.Refresh()
     if ($run.HasExited) {
         throw "$Exe exited with code $($run.ExitCode) before it was pictured"
     }
-    if ($run.MainWindowHandle -eq [IntPtr]::Zero) {
-        throw "$Exe opened no window"
+    if (-not $ready -or $run.MainWindowHandle -eq [IntPtr]::Zero) {
+        throw "$Exe opened no window within ${Seconds}s"
     }
-    $bounds = New-Object PicturedWindow+Bounds
+    # Allow one compositor frame after the window reports non-zero bounds.
+    Start-Sleep -Milliseconds 250
     [PicturedWindow]::GetWindowRect($run.MainWindowHandle, [ref] $bounds) | Out-Null
     $image = [Drawing.Bitmap]::new($bounds.Right - $bounds.Left, $bounds.Bottom - $bounds.Top)
     $canvas = [Drawing.Graphics]::FromImage($image)

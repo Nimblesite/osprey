@@ -233,10 +233,10 @@ impl Analyzer<'_> {
                         },
                         |callback| self.invoke_with_values(callback, &[]),
                     );
-                let _ = self.instances.signal_queries.borrow_mut().insert(
+                drop(self.instances.signal_queries.borrow_mut().insert(
                     expression_site(function),
                     super::reports::report(self.instances, query),
-                );
+                ));
             }
             for operation in crate::arithmetic::total_builtin_operations(name, arguments) {
                 let _ = out.required.remove(&Requirement::new(
@@ -245,13 +245,12 @@ impl Analyzer<'_> {
                     Vec::new(),
                 ));
             }
-            if iterator_consumer(name) {
-                if let Some(iterator) = arguments
+            if iterator_consumer(name)
+                && let Some(iterator) = arguments
                     .first()
                     .and_then(|argument| self.value(argument, scope, env))
-                {
-                    out.union(iterator.deferred);
-                }
+            {
+                out.union(iterator.deferred);
             }
             // Stage legality permits host arithmetic but cannot discharge it.
             // GPU callbacks execute here like other eager callbacks. [ARITH-EFFECT-DISCHARGE]
@@ -264,12 +263,11 @@ impl Analyzer<'_> {
                     matches!(name, "signalSnapshot" | "signalRefresh")
                         .then(|| super::names::named_value(named_arguments, "work"))
                         .flatten()
-                }) {
-                    if let Some(callback) = self.callable(argument, scope, env) {
-                        let callback_arguments =
-                            self.eager_callback_arguments(name, arguments, scope, env);
-                        out.union(self.invoke_with_values(callback, &callback_arguments));
-                    }
+                }) && let Some(callback) = self.callable(argument, scope, env)
+                {
+                    let callback_arguments =
+                        self.eager_callback_arguments(name, arguments, scope, env);
+                    out.union(self.invoke_with_values(callback, &callback_arguments));
                 }
             }
         }

@@ -31,13 +31,42 @@ class Out:
 
 
 def chat_environment():
-    """transformers' chat-template environment: trim_blocks=True, lstrip_blocks=True."""
+    """transformers' chat-template environment: trim_blocks=True, lstrip_blocks=True.
+
+    # Examples
+    ```osprey
+    def show():
+        env = chat_environment()
+        print(f"{env.trim_blocks} {env.lstrip_blocks}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true
+    ```
+    """
     return Environment(trim_blocks=True, lstrip_blocks=True)
 
 
 def render(env, template, context) -> Result[str, str]:
     """Render `template` over `context` (a dict of Values) under `env`'s
-    whitespace rules. A template fault is the `Error` payload."""
+    whitespace rules. A template fault is the `Error` payload.
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        ctx = {"name": Value.text("Ada"), "n": Value.int_(2)}
+        t = "Hi {{ name }}: {{ n + 1 }}"
+        broken = "{{ x.y }}"
+        print(f"[{render(chat_environment(), t, ctx)}] [{render(chat_environment(), broken, {})}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [Success(Hi Ada: 3)] [Error('x' is undefined)]
+    ```
+    """
     return render_internal(env, template, context)
 
 
@@ -279,7 +308,33 @@ def drop_last(frames):
 
 def expand_macro(caller, name, args, kwargs):
     """Expand the macro declared as `name` for one call in `caller`'s scope. The
-    value is text, or an error value carrying the fault ([PORT-SCOPE])."""
+    value is text, or an error value carrying the fault ([PORT-SCOPE]).
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    from jinja2 import Lexer
+    from jinja2 import Parser
+    def show():
+        t = "{% macro greet(who) %}Hello {{ who }}!{% endmacro %}"
+        caller = Value.Env(frames=[{}], macros=[])
+        match Lexer.scan(t, True, True):
+            case Success(value=chunks):
+                match Parser.parse(chunks):
+                    case Success(value=nodes):
+                        env = Value.bind_macro(caller, unwrap_or(listGet(nodes, 0), Parser.blank("")))
+                        print(f"{Value.concat_text(expand_macro(env, \"greet\", [Value.text(\"Ada\")], []))} {expand_macro(env, \"missing\", [], []).sval}")
+                    case Error(message=m):
+                        print(f"error: {m}")
+            case Error(message=m):
+                print(f"error: {m}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Hello Ada! no macro named 'missing'
+    ```
+    """
     m = V.find_macro(caller, len(caller.macros) - 1, name)
     if m.node.name != name:
         return V.halt("no macro named '" + name + "'")

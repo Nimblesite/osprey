@@ -114,8 +114,6 @@ test('checks that are not make targets run too: static analysis, browsers, the e
     assert.equal(find(pattern)?.directory, directory, String(pattern))
   }
   assert.ok(find(/cd src\/toolchain\/webcompiler/)?.command.includes('test.sh'), 'the web compiler container test runs')
-  const workbench = find(/^make _runtime _runtime_macos\nmake -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/)
-  assert.ok(workbench?.command.includes('_workbench_interactions'), 'a matrix row runs its whole script')
 })
 
 test('runner plumbing is left out and runner-only checks are named as skipped', () => {
@@ -171,4 +169,12 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
   assert.ok(!steps(block).some((step) => step.run.includes('make scripted')))
   assert.deepEqual(matrixRows('    strategy:\n      matrix:\n        shard: [a, b]\n        memory: [gc, arc]\n    steps:\n'),
     [{ shard: 'a', memory: 'gc' }, { shard: 'a', memory: 'arc' }, { shard: 'b', memory: 'gc' }, { shard: 'b', memory: 'arc' }])
+})
+
+test('a step gated on a matrix value runs only in the rows that set it', () => {
+  const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
+  assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
+  const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
+  assert.equal(gates.length, 7, 'each emitted-IR part runs its own gates')
+  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 7, 'every gate runs once')
 })

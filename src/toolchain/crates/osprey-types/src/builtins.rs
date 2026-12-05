@@ -458,10 +458,9 @@ pub fn builtin_signature(name: &str) -> Option<String> {
     if let (Some(display), Type::Fun { params, ret }) = (
         crate::builtin_constraints::display_param_type(name, 0),
         &scheme.ty,
-    ) {
-        if params.len() == 1 {
-            return Some(format!("{name} : ({display}) -> {ret}"));
-        }
+    ) && params.len() == 1
+    {
+        return Some(format!("{name} : ({display}) -> {ret}"));
     }
     Some(format!("{name} : {}", scheme.ty))
 }

@@ -1,9 +1,21 @@
 #!/usr/bin/env python3
 """Merges LCOV reports into one on stdout: a line's or a function's hits add up
 across reports, so a line or function any shard ran counts as hit. Function
-records are kept so the Rust gate can read functions as well as lines (#232)."""
+records are kept so the Rust gate can read functions as well as lines (#232).
+
+A v0-mangled Rust symbol names its crate with a disambiguator (`Cs6tTW5Rk7iea_`)
+that differs between the builds of the same crate in different shards, so the
+key drops it: one function is one record, not one per shard's build."""
+import re
 import sys
 from collections import defaultdict
+
+CRATE_DISAMBIGUATOR = re.compile(r"Cs[0-9A-Za-z]*_")
+
+
+def function_key(name):
+    """`name` without its crate disambiguators: the same function in every build."""
+    return CRATE_DISAMBIGUATOR.sub("C", name)
 
 
 def merged(paths):
@@ -22,10 +34,10 @@ def merged(paths):
                     lines[source][int(number)] += int(hits)
                 elif line.startswith("FN:"):
                     number, name = line[3:].strip().split(",", 1)
-                    functions[source].setdefault(name, int(number))
+                    functions[source].setdefault(function_key(name), int(number))
                 elif line.startswith("FNDA:"):
                     hits, name = line[5:].strip().split(",", 1)
-                    calls[source][name] += int(hits)
+                    calls[source][function_key(name)] += int(hits)
     return lines, functions, calls
 
 

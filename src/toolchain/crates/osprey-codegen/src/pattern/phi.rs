@@ -206,7 +206,9 @@ pub(super) fn merged_inference(incoming: &[(Value, String)]) -> Option<osprey_ty
 /// [STAGE-SIGNALS-REBUILD].
 pub(super) fn merged_owner(cg: &mut Codegen, incoming: &[(Value, String)]) -> Option<String> {
     let (first, _) = incoming.first()?;
-    let owner = first.osp_ty.clone()?;
+    let Some(owner) = first.osp_ty.clone() else {
+        return typed_list_owner(incoming).or_else(|| typed_map_owner(incoming));
+    };
     let shape = (owner.as_str(), first.inferred_type.as_ref());
     incoming
         .iter()
@@ -219,6 +221,28 @@ pub(super) fn merged_owner(cg: &mut Codegen, incoming: &[(Value, String)]) -> Op
         })
         .then_some(owner.clone())
         .or_else(|| typed_list_owner(incoming))
+        .or_else(|| typed_map_owner(incoming))
+}
+
+/// Whether an arm is a map: tagged as one, or untagged with a `Map` type.
+fn is_map_arm(value: &Value) -> bool {
+    match value.osp_ty.as_deref() {
+        Some(owner) => crate::collections::is_map_owner(owner),
+        None => matches!(value.inferred_type.as_ref(),
+            Some(osprey_types::Type::Con { name, .. }) if name == osprey_types::names::MAP),
+    }
+}
+
+/// The owner of a join of maps where an arm lost its tag — an element read
+/// out of `[{}]`, whose empty literal inference could not name values for.
+/// The first map-tagged arm names it. Dropping it sent `len` to the string
+/// runtime, which read the map handle as text ([BUILTIN-COLLECTION-LENGTH]).
+fn typed_map_owner(incoming: &[(Value, String)]) -> Option<String> {
+    incoming
+        .iter()
+        .all(|(value, _)| is_map_arm(value))
+        .then_some(())?;
+    incoming.iter().find_map(|(value, _)| value.osp_ty.clone())
 }
 
 /// The owner of a join of lists whose element tags differ: the tag of an arm
@@ -256,12 +280,12 @@ pub(super) fn result_join_inner(phi_in: &[(Value, String)]) -> Result<Option<LTy
     let target = concrete
         .next()
         .or_else(|| phi_in.first().and_then(|(v, _)| v.result_inner));
-    if let Some(target_inner) = target {
-        if let Some(other) = concrete.find(|inner| *inner != target_inner) {
-            return Err(CodegenError::invalid(format!(
-                "match Result arms disagree on success type: `{target_inner}` and `{other}`"
-            )));
-        }
+    if let Some(target_inner) = target
+        && let Some(other) = concrete.find(|inner| *inner != target_inner)
+    {
+        return Err(CodegenError::invalid(format!(
+            "match Result arms disagree on success type: `{target_inner}` and `{other}`"
+        )));
     }
     Ok(target)
 }

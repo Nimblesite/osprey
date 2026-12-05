@@ -49,9 +49,9 @@ suite("native approved local assets", () => {
   });
 });
 
-suite("workbench bundle completeness", () => {
+suite("extension bundle completeness", () => {
   let root: string;
-  let assets: string;
+  let bundle: string;
   const extension = path.resolve(__dirname, "../../..");
   const verify = (...args: string[]) => spawnSync(process.execPath, [path.join(root, "scripts/verify-package-client.mjs"), ...args],
     { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
@@ -62,20 +62,14 @@ suite("workbench bundle completeness", () => {
   };
   setup(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-bundle-"));
-    const bundle = path.join(root, "bin", `${process.platform}-${process.arch}`);
-    assets = path.join(bundle, "workbench");
+    bundle = path.join(root, "bin", `${process.platform}-${process.arch}`);
+    fs.mkdirSync(bundle, { recursive: true });
     fs.mkdirSync(path.join(root, "scripts"), { recursive: true });
     fs.cpSync(path.join(extension, "scripts/verify-package-client.mjs"), path.join(root, "scripts/verify-package-client.mjs"));
     fs.cpSync(path.join(extension, "out/client/src/osprey-ui"), path.join(root, "out/client/src/osprey-ui"), { recursive: true });
-    fs.cpSync(path.join(extension, "../../osprey/workbench/assets"), assets, { recursive: true });
-    fs.cpSync(path.join(extension, "../../osprey/workbench/lessons"), path.join(assets, "lessons"), { recursive: true });
-    fs.copyFileSync(path.join(extension, "icon.png"), path.join(assets, "osprey-logo.png"));
-    fs.mkdirSync(path.join(assets, "proof-libraries"));
-    fs.writeFileSync(path.join(assets, "proof-libraries.json"), JSON.stringify({ libraries: [{ title: "Fixture proof", path: "proof-libraries/fixture.ndjson" }] }));
-    for (const name of ["fixture.ndjson", "LICENSE.lean4", "LICENSE.openai-math"]) fs.writeFileSync(path.join(assets, "proof-libraries", name), "fixture\n");
     fs.writeFileSync(path.join(bundle, process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg"), "fixture");
     fs.writeFileSync(path.join(bundle, process.platform === "win32" ? "osprey-registry.exe" : "osprey-registry"), "fixture");
-    for (const name of ["workbench", "package-workspace"]) fs.copyFileSync(path.join(extension, "bin", `${process.platform}-${process.arch}`, `${name}.wasm`), path.join(bundle, `${name}.wasm`));
+    fs.copyFileSync(path.join(extension, "bin", `${process.platform}-${process.arch}`, "package-workspace.wasm"), path.join(bundle, "package-workspace.wasm"));
   });
   const linked = ["client", "test", "node_modules"];
   // Unlink the junctions first: VS Code's Node (24.x) recursive rm on Windows
@@ -91,7 +85,6 @@ suite("workbench bundle completeness", () => {
     for (const name of linked) fs.symlinkSync(path.join(extension, name), path.join(root, name), "junction");
     fs.copyFileSync(path.join(extension, "tsconfig.json"), path.join(root, "tsconfig.json"));
     fs.copyFileSync(path.join(extension, "tsconfig.webview.json"), path.join(root, "tsconfig.webview.json"));
-    fs.copyFileSync(path.join(extension, "scripts/verify-package-workspace.mjs"), path.join(root, "scripts/verify-package-workspace.mjs"));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: {
       "vscode:prepublish": scripts["vscode:prepublish"], "sync-icon": "node --eval 0", "compile": scripts.compile,
     } }));
@@ -100,19 +93,17 @@ suite("workbench bundle completeness", () => {
     const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", ["run", "vscode:prepublish"],
       { cwd: root, encoding: "utf8", shell: process.platform === "win32", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(result.stdout.includes("Workbench live wasm frame: PASS"), result.stdout);
-    assert.ok(!result.stdout.includes("Package workspace live wasm frame"), "the shipped bundle has no package workspace [REPO-SPLIT]");
     for (const name of ["wasi", "wasi-runner", "wasi-worker"]) assert.ok(fs.statSync(path.join(root, "out/client/src/osprey-ui", `${name}.js`)).size > 0);
   });
 
-  test("the shipped bundle needs no package manager; its CI test fixtures need all of it", () => {
-    // [REPO-SPLIT] The package manager is Nimblesite/osprey-packages' to ship.
-    const bundle = path.dirname(assets), exe = process.platform === "win32" ? ".exe" : "";
+  test("the shipped bundle needs no package manager or workbench; its CI test fixtures need all of the package manager", () => {
+    // [REPO-SPLIT] The package manager is Nimblesite/osprey-packages' to ship, the workbench Nimblesite/osprey-native's.
+    const exe = process.platform === "win32" ? ".exe" : "";
     const parts = [`osprey-pkg${exe}`, `osprey-registry${exe}`, "package-workspace.wasm"].map((name) => path.join(bundle, name));
     const saved = parts.map((file) => fs.readFileSync(file));
     assert.equal(verify("--packages").status, 0, "the staged fixtures are complete");
     for (const file of parts) fs.rmSync(file);
-    assert.equal(verify().status, 0, "a bundle without the package manager ships");
+    assert.equal(verify().status, 0, "a bundle without the package manager or workbench ships");
     const missing = verify("--packages");
     assert.notEqual(missing.status, 0, "the CI test fixtures require the package client");
     assert.ok(missing.stderr.includes("Missing package client"), missing.stderr);
@@ -121,7 +112,7 @@ suite("workbench bundle completeness", () => {
   });
 
   test("packaging requires the local-registry server and refuses bundled packages", () => {
-    const bundle = path.dirname(assets), server = path.join(bundle, process.platform === "win32" ? "osprey-registry.exe" : "osprey-registry");
+    const server = path.join(bundle, process.platform === "win32" ? "osprey-registry.exe" : "osprey-registry");
     assert.equal(verify("--packages").status, 0, "a server without packages is a complete bundle");
     fs.rmSync(server);
     registryCheck("Missing bundled local registry server");
@@ -150,49 +141,14 @@ suite("workbench bundle completeness", () => {
     }
   });
 
-  test("packaging rejects missing workbench styles fonts licences and logo", () => {
-    assert.equal(verify().status, 0, "complete bundle must pass");
-    for (const name of ["symbols.json", "icons/moon.svg", "icons/LICENSE.txt", "workbench.css", "workbench-fonts.css", "fonts/STIXTwoMath-400-normal-0.woff2", "fonts/Geist-LICENSE.txt", "osprey-logo.png", "chalk-study.png", "proof-libraries.json", "proof-libraries/fixture.ndjson", "proof-libraries/LICENSE.lean4", "proof-libraries/LICENSE.openai-math"]) {
-      const file = path.join(assets, name), original = fs.readFileSync(file);
-      try {
-        fs.rmSync(file);
-        const result = verify();
-        assert.notEqual(result.status, 0, `packaging accepted missing ${name}`);
-        assert.ok(result.stderr.includes(name), result.stderr);
-      } finally { fs.writeFileSync(file, original); }
-    }
-  });
-
-  test("packaging rejects empty or LFS-pointer assets and stylesheet traversal", () => {
-    const file = path.join(assets, "fonts/STIXTwoMath-400-normal-0.woff2");
-    const original = fs.readFileSync(file);
-    for (const content of ["", "version https://git-lfs.github.com/spec/v1\noid sha256:unavailable\n"]) {
-      try {
-        fs.writeFileSync(file, content);
-        const result = verify();
-        assert.notEqual(result.status, 0);
-        assert.ok(result.stderr.includes("STIXTwoMath-400-normal-0.woff2"), result.stderr);
-      } finally { fs.writeFileSync(file, original); }
-    }
-    fs.appendFileSync(path.join(assets, "workbench.css"), '\n@import url("../private.css");');
-    const refused = verify();
-    assert.notEqual(refused.status, 0);
-    assert.ok(refused.stderr.includes("Invalid workbench stylesheet asset"), refused.stderr);
-  });
-
-  test("packaging rejects a valid WASM module without a WASI application entry", () => {
-    fs.writeFileSync(path.join(assets, "../workbench.wasm"), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
-    const result = verify();
-    assert.notEqual(result.status, 0, "empty WASM module was accepted as an application");
-    assert.ok(result.stderr.includes("native boundary export"), result.stderr);
-  });
-
-  test("packaging refuses empty or escaping proof library inventories", () => {
-    for (const libraries of [[], [{ title: "Proof", path: "proof-libraries/../private.ndjson" }], [{ title: "", path: "proof-libraries/fixture.ndjson" }]]) {
-      fs.writeFileSync(path.join(assets, "proof-libraries.json"), JSON.stringify({ libraries }));
-      const result = verify();
-      assert.notEqual(result.status, 0, "invalid proof inventory was accepted");
-      assert.ok(result.stderr.includes("proof librar"), result.stderr);
+  test("packaging rejects a package workspace that is missing, not WASM or has no WASI application entry", () => {
+    const workspace = path.join(bundle, "package-workspace.wasm");
+    for (const [content, problem] of [[undefined, "Missing bundled package workspace"], [Buffer.from("not wasm"), "Invalid package workspace WASM"],
+      [Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]), "native boundary export"]] as const) {
+      if (content === undefined) fs.rmSync(workspace); else fs.writeFileSync(workspace, content);
+      const result = verify("--packages");
+      assert.notEqual(result.status, 0, `packaging accepted: ${problem}`);
+      assert.ok(result.stderr.includes(problem), result.stderr);
     }
   });
 });

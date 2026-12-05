@@ -23,7 +23,6 @@ Each package's `NOTICE.md` acknowledges the original repositories and comparison
 | [micrograd](micrograd/NOTICE.md) | Andrej Karpathy, micrograd 0.1.0 and nn-zero-to-hero | None identified; MIT Osprey implementation |
 | [native](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/packages/native/NOTICE.md) | Original Osprey framework | MIT |
 | [synth](https://github.com/Nimblesite/perception/blob/main/src/synth/NOTICE.md) | Original Osprey synthesis library extracted from Prism | MIT |
-| [signal_flow](signal_flow/NOTICE.md) | Original Osprey signal-flow editor and designs | MIT |
 | [numpy](numpy/NOTICE.md) | NumPy 2.5.4 | None identified; MIT Osprey implementation |
 | [pydantic_ai](pydantic_ai/NOTICE.md) | Pydantic Services Inc., pydantic-ai 2.46.0 | None identified; MIT Osprey implementation |
 | [re](re/NOTICE.md) | CPython 3.12.13 re behavior | Derived Unicode property/case tables in `src/tables.py` |

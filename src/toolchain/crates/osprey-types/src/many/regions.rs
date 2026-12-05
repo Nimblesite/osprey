@@ -217,11 +217,10 @@ when a branch ends or is abandoned, where no continuation exists to capture"
             body: rest,
             ..
         }) = return_clause.as_deref()
+            && let Some(parameter) = parameters.first()
         {
-            if let Some(parameter) = parameters.first() {
-                let next = self.step(rest, &scope.binding([parameter.name.clone()]));
-                core = self.fresh.bind(core, parameter.name.clone(), next);
-            }
+            let next = self.step(rest, &scope.binding([parameter.name.clone()]));
+            core = self.fresh.bind(core, parameter.name.clone(), next);
         }
         self.finalized(core, finally.as_deref(), scope)
     }

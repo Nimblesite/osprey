@@ -30,7 +30,7 @@ impl Lowerer<'_> {
         if !self.file_scope() {
             return Err(self.error(
                 node.span,
-                "a nested `function` has no Osprey lowering; bind an arrow function instead",
+                "A `function` cannot be declared inside another function. Bind an arrow function instead.",
             ));
         }
         if node.r#async || node.generator {
@@ -113,7 +113,7 @@ impl Lowerer<'_> {
             [name] => Ok(Some((*name).to_owned())),
             _ => Err(self.error(
                 span,
-                "a function can update only one parameter in place; return the others",
+                "A function can update only one parameter in place. Return the others.",
             )),
         }
     }
@@ -186,7 +186,10 @@ impl Lowerer<'_> {
         match statement {
             Statement::ReturnStatement(returned) => {
                 if let Some(next) = rest.first() {
-                    return Err(self.error(next.span(), "this statement follows a `return`"));
+                    return Err(self.error(
+                        next.span(),
+                        "This statement comes after a `return`, so it never runs. Remove it.",
+                    ));
                 }
                 let expected = self.expected_return();
                 let value = match &returned.argument {
@@ -259,11 +262,11 @@ impl Lowerer<'_> {
             Statement::ReturnStatement(returned) => {
                 return Err(self.error(
                     returned.span,
-                    "`return` is only allowed in tail position; an early return is rejected",
+                    "This `return` is not the function's last statement, and early returns are not supported. Restructure the code so it returns last.",
                 ));
             }
             Statement::FunctionDeclaration(function) => {
-                return self.function(function).map(|f| vec![f])
+                return self.function(function).map(|f| vec![f]);
             }
             other => return self.unsupported(other.span(), rejected(other)),
         };
@@ -356,7 +359,7 @@ impl Lowerer<'_> {
         if let Some(last) = switch.cases.last().filter(|_| !labels.is_empty()) {
             return Err(self.error(
                 last.span,
-                "a `case` must end with a body; fallthrough is rejected",
+                "This `case` has no body, and fallthrough is not supported. Give it a body.",
             ));
         }
         Ok(Expr::Match {
@@ -370,23 +373,22 @@ impl Lowerer<'_> {
         let Some(Expression::StringLiteral(kind)) = &case.test else {
             return Err(self.error(
                 case.span,
-                "each `case` names one `kind` string; `default` is rejected, list every kind",
+                "`default` is not supported in a `switch`. List every `kind` with its own `case`.",
             ));
         };
         Ok(variant_name(&self.string(kind)?))
     }
 
     fn switch_subject(&self, switch: &SwitchStatement<'_>) -> Result<String> {
-        if let Expression::StaticMemberExpression(member) = &switch.discriminant {
-            if let (Expression::Identifier(subject), KIND) =
+        if let Expression::StaticMemberExpression(member) = &switch.discriminant
+            && let (Expression::Identifier(subject), KIND) =
                 (&member.object, member.property.name.as_str())
-            {
-                return Ok(subject.name.as_str().to_owned());
-            }
+        {
+            return Ok(subject.name.as_str().to_owned());
         }
         Err(self.error(
             switch.discriminant.span(),
-            "a `switch` must test `value.kind` of a discriminated union",
+            "A `switch` must test the `kind` of a discriminated union. Write it as `switch (value.kind)`.",
         ))
     }
 
@@ -446,7 +448,7 @@ impl Lowerer<'_> {
             let ending = if tail { "`return`" } else { "`break`" };
             return Err(self.error(
                 case.span,
-                format!("a `case` must end with {ending}; fallthrough is rejected"),
+                format!("This `case` does not end with {ending}, and fallthrough is not supported. End it with {ending}."),
             ));
         }
         Ok(statements)

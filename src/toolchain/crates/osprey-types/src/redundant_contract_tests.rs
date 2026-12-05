@@ -112,7 +112,7 @@ fn phantom_binding_annotation_is_preserved_when_its_argument_is_not_inferred() {
 #[test]
 fn phantom_binding_annotation_changes_which_later_calls_are_accepted() {
     let annotated = format!("{PHANTOM}let c:Control<int>=make()\nlet result=needString(c)\n");
-    crate::effect_rows_tests::assert_rejected_with(&annotated, &["type mismatch"]);
+    crate::effect_rows_tests::assert_rejected_with(&annotated, &["do not match"]);
     let inferred = format!("{PHANTOM}let c=make()\nlet result=needString(c)\n");
     crate::effect_rows_tests::assert_accepted(&inferred);
 }

@@ -41,7 +41,19 @@ REASONING_CONTENT = "reasoning_content"
 
 
 def model_profile():
-    """`ModelProfile()`: the dataclass defaults every model shares."""
+    """`ModelProfile()`: the dataclass defaults every model shares.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    profile = Profiles.model_profile()
+    print(f"{len(mapKeys(profile))} {Profiles.profile_bool(profile, "supports_tools", False)} {Profiles.profile_bool(profile, "supports_thinking", True)} {Profiles.profile_text(profile, "json_schema_transformer", "none")}")
+    ```
+    ```output
+    20 true false none
+    ```
+    """
     return {
         "supports_tools": JsonBool(True),
         SUPPORTS_JSON_SCHEMA_OUTPUT: JsonBool(False),
@@ -67,7 +79,20 @@ def model_profile():
 
 
 def merge_profile(base, overrides):
-    """`merge_profile(base, overrides)`: the overrides' keys replace the base's."""
+    """`merge_profile(base, overrides)`: the overrides' keys replace the base's.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    base = Profiles.openai_model_profile("gpt-4o")
+    merged = Profiles.merge_profile(base, {"supports_tools": JsonBool(False), "openai_system_prompt_role": JsonString("developer")})
+    print(f"{Profiles.profile_bool(merged, "supports_tools", True)} {Profiles.profile_text(merged, "openai_system_prompt_role", "")} {Profiles.profile_text(merged, "json_schema_transformer", "")}")
+    ```
+    ```output
+    false developer openai
+    ```
+    """
     return mapMerge(base, overrides)
 
 
@@ -77,18 +102,55 @@ def profile_setting(profile, key):
 
 
 def profile_bool(profile, key, fallback) -> bool:
-    """The boolean under `key`, `fallback` when absent."""
+    """The boolean under `key`, `fallback` when absent.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    profile = {"supports_thinking": JsonBool(True), "json_schema_transformer": JsonString("openai")}
+    print(f"{Profiles.profile_bool(profile, "supports_thinking", False)} {Profiles.profile_bool(profile, "thinking_always_enabled", False)} {Profiles.profile_bool(profile, "json_schema_transformer", True)}")
+    ```
+    ```output
+    true false true
+    ```
+    """
     return unwrap_or(jsonBool(profile_setting(profile, key)), fallback)
 
 
 def profile_text(profile, key, fallback) -> str:
-    """The string under `key`, `fallback` when absent or empty."""
+    """The string under `key`, `fallback` when absent or empty.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    profile = {"openai_system_prompt_role": JsonString("user"), "openai_chat_thinking_field": JsonString("")}
+    print(f"{Profiles.profile_text(profile, "openai_system_prompt_role", "system")}|{Profiles.profile_text(profile, "openai_chat_thinking_field", "none")}|{Profiles.profile_text(profile, "openai_reasoning_effort", "none")}")
+    ```
+    ```output
+    user|none|none
+    ```
+    """
     text = unwrap_or(jsonText(profile_setting(profile, key)), fallback)
     return fallback if text == "" else text
 
 
 def openai_model_profile(model_name):
-    """`openai_model_profile(model_name)`: the OpenAI profile of a model name."""
+    """`openai_model_profile(model_name)`: the OpenAI profile of a model name.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    reasoner = Profiles.openai_model_profile("o1-mini")
+    chat = Profiles.openai_model_profile("gpt-4o")
+    print(f"{Profiles.profile_bool(reasoner, "supports_thinking", False)} {Profiles.profile_text(reasoner, "openai_system_prompt_role", "")} {Profiles.profile_bool(chat, "supports_thinking", True)} {Profiles.profile_bool(chat, "openai_supports_sampling_settings", False)}")
+    ```
+    ```output
+    true user false true
+    ```
+    """
     reasoning = startsWith(model_name, "o1") or startsWith(model_name, "o3") or startsWith(model_name, "o4") or startsWith(model_name, "gpt-5")
     return merge_profile(model_profile(), {
         JSON_SCHEMA_TRANSFORMER: JsonString("openai"),
@@ -101,12 +163,37 @@ def openai_model_profile(model_name):
 
 
 def openai_model_profile_with(overrides):
-    """`OpenAIModelProfile(**overrides)` merged over the shared defaults."""
+    """`OpenAIModelProfile(**overrides)` merged over the shared defaults.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    profile = Profiles.openai_model_profile_with({"openai_chat_supports_max_completion_tokens": JsonBool(False), "openai_system_prompt_role": JsonString("developer")})
+    print(f"{Profiles.profile_bool(profile, "openai_chat_supports_max_completion_tokens", True)} {Profiles.profile_text(profile, "openai_system_prompt_role", "")} {Profiles.profile_bool(profile, "supports_tools", False)}")
+    ```
+    ```output
+    false developer true
+    ```
+    """
     return merge_profile(model_profile(), overrides)
 
 
 def deepseek_model_profile(model_name):
-    """`DeepSeekProvider.model_profile(model_name)`: DeepSeek's chat API quirks."""
+    """`DeepSeekProvider.model_profile(model_name)`: DeepSeek's chat API quirks.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    reasoner = Profiles.deepseek_model_profile("deepseek-reasoner")
+    chat = Profiles.deepseek_model_profile("deepseek-chat")
+    print(f"{Profiles.profile_bool(reasoner, "thinking_always_enabled", False)} {Profiles.profile_text(reasoner, "openai_chat_thinking_field", "")} {Profiles.profile_bool(chat, "supports_thinking", True)} {Profiles.profile_bool(chat, "openai_supports_tool_choice_required", False)}")
+    ```
+    ```output
+    true reasoning_content false true
+    ```
+    """
     is_r1 = model_name == "r1" or startsWith(model_name, "deepseek-r1") or model_name == DEEPSEEK_REASONER
     is_v4 = startsWith(model_name, "deepseek-v4-")
     return merge_profile(model_profile(), {
@@ -124,7 +211,19 @@ def deepseek_model_profile(model_name):
 
 
 def ollama_model_profile(_model_name):
-    """`OllamaProvider.model_profile(model_name)`: the overrides Ollama needs."""
+    """`OllamaProvider.model_profile(model_name)`: the overrides Ollama needs.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    profile = Profiles.ollama_model_profile("llama3")
+    print(f"{Profiles.profile_bool(profile, "supports_json_schema_output", False)} {Profiles.profile_bool(profile, "openai_supports_strict_tool_definition", True)} {Profiles.profile_text(profile, "openai_chat_thinking_field", "")}")
+    ```
+    ```output
+    true false reasoning
+    ```
+    """
     return merge_profile(model_profile(), {
         SUPPORTS_JSON_SCHEMA_OUTPUT: JsonBool(True),
         SUPPORTS_JSON_OBJECT_OUTPUT: JsonBool(True),
@@ -144,7 +243,20 @@ def kimi_reasoning(model_name):
 
 
 def moonshotai_model_profile(model_name):
-    """`moonshotai_model_profile(model_name)`: the Kimi model-name profile, before the provider's overrides."""
+    """`moonshotai_model_profile(model_name)`: the Kimi model-name profile, before the provider's overrides.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    kimi = Profiles.moonshotai_model_profile("kimi-k2.5")
+    older = Profiles.moonshotai_model_profile("moonshot-v1-8k")
+    print(f"{Profiles.profile_bool(kimi, "supports_thinking", False)} {Profiles.profile_bool(older, "supports_thinking", True)} {Profiles.profile_bool(older, "ignore_streamed_leading_whitespace", False)}")
+    ```
+    ```output
+    true false true
+    ```
+    """
     return merge_profile(model_profile(), {
         IGNORE_STREAMED_LEADING_WHITESPACE: JsonBool(True),
         SUPPORTS_THINKING: JsonBool(kimi_reasoning(model_name)),
@@ -154,7 +266,19 @@ def moonshotai_model_profile(model_name):
 def moonshotai_provider_profile(model_name):
     """`MoonshotAIProvider.model_profile(model_name)`: the OpenAI-compatible base, the Kimi profile, then
     the endpoint's overrides — no `tool_choice='required'`, `reasoning_content` sent back as a field, and
-    reasoning always on, so a `thinking` of `false` omits `reasoning_effort` instead of sending `'none'`."""
+    reasoning always on, so a `thinking` of `false` omits `reasoning_effort` instead of sending `'none'`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    kimi = Profiles.moonshotai_provider_profile("kimi-k3")
+    print(f"{Profiles.profile_text(kimi, "json_schema_transformer", "")} {Profiles.profile_bool(kimi, "openai_supports_tool_choice_required", True)} {Profiles.profile_text(kimi, "openai_chat_thinking_field", "")} {Profiles.profile_bool(kimi, "thinking_always_enabled", False)}")
+    ```
+    ```output
+    openai false reasoning_content true
+    ```
+    """
     return merge_profile(moonshotai_model_profile(model_name), {
         JSON_SCHEMA_TRANSFORMER: JsonString("openai"),
         SUPPORTS_JSON_OBJECT_OUTPUT: JsonBool(True),
@@ -196,7 +320,21 @@ def zai_reasoning_effort_mapping():
 
 
 def zai_model_profile(model_name):
-    """`zai_model_profile(model_name)`: the GLM model-name profile (the shared defaults for a name that is not a thinking GLM)."""
+    """`zai_model_profile(model_name)`: the GLM model-name profile (the shared defaults for a name that is not a thinking GLM).
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Profiles
+
+    glm = Profiles.zai_model_profile("glm-5.3")
+    older = Profiles.zai_model_profile("glm-3-turbo")
+    print(f"{Profiles.profile_bool(glm, "thinking_always_enabled", False)} {Profiles.profile_bool(glm, "zai_supports_reasoning_effort", False)} {JsonUtil.encode(unwrap_or(mapGet(glm, "zai_reasoning_effort_mapping"), JsonNull()))} {Profiles.profile_bool(older, "supports_thinking", True)}")
+    ```
+    ```output
+    true true {"minimal":"low","low":"low","medium":"high","high":"high","xhigh":"max"} false
+    ```
+    """
     if not glm_thinking(model_name):
         return model_profile()
     else:
@@ -213,7 +351,19 @@ def zai_provider_profile(model_name):
     """`ZaiProvider.model_profile(model_name)`: the OpenAI-compatible base, the GLM profile, then the
     endpoint's overrides. `zai_thinking_body` (not upstream: the port has one model class where upstream
     has `ZaiModel`) marks Z.AI's request shape, where thinking travels as `extra_body`'s `thinking` object
-    rather than the OpenAI `reasoning_effort` parameter."""
+    rather than the OpenAI `reasoning_effort` parameter.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    glm = Profiles.zai_provider_profile("glm-5.3")
+    print(f"{Profiles.profile_text(glm, "json_schema_transformer", "")} {Profiles.profile_text(glm, "openai_chat_thinking_field", "")} {Profiles.profile_bool(glm, "zai_thinking_body", False)} {Profiles.profile_bool(glm, "thinking_always_enabled", False)}")
+    ```
+    ```output
+    openai reasoning_content true true
+    ```
+    """
     return merge_profile(zai_model_profile(model_name), {
         JSON_SCHEMA_TRANSFORMER: JsonString("openai"),
         SUPPORTS_JSON_OBJECT_OUTPUT: JsonBool(True),
@@ -231,7 +381,22 @@ def thinking_levels(profile, provider_kind) -> list[str]:
     """Not upstream (an Osprey addition): the effort choices a person may pick for this model, as text, in
     order — `[]` when the model does not think or always thinks with no choice of level. Kimi reasoning
     models are never off; GLM-5.3 takes its mapped `low`, `high`, `max`; GLM-5.2 every level with `off`;
-    older thinking GLM only `off` and `on`; DeepSeek v4 `off`, `on` and every level upstream forwards."""
+    older thinking GLM only `off` and `on`; DeepSeek v4 `off`, `on` and every level upstream forwards.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Profiles
+
+    glm = Profiles.zai_provider_profile("glm-5.2")
+    kimi = Profiles.moonshotai_provider_profile("kimi-k3")
+    gpt = Profiles.openai_model_profile("gpt-5")
+    plain = Profiles.openai_model_profile("gpt-4o")
+    print(f"{join(Profiles.thinking_levels(glm, "zai"), ",")}|{join(Profiles.thinking_levels(kimi, "moonshotai"), ",")}|{join(Profiles.thinking_levels(gpt, "openai"), ",")}|{len(Profiles.thinking_levels(plain, "openai"))}")
+    ```
+    ```output
+    off,minimal,low,medium,high,xhigh|minimal,low,medium,high|off,minimal,low,medium,high,xhigh|0
+    ```
+    """
     supports = profile_bool(profile, SUPPORTS_THINKING, False)
     always = profile_bool(profile, THINKING_ALWAYS_ENABLED, False)
     if not supports and not always:
@@ -289,7 +454,19 @@ def distinct_step(acc, level):
 
 def thinking_setting(level):
     """Not upstream (an Osprey addition): the JSON `thinking` value a picked level text spells — `off` and
-    `on` are the booleans, `max` is GLM-5.3's mapped `xhigh`, a level is itself, anything else null."""
+    `on` are the booleans, `max` is GLM-5.3's mapped `xhigh`, a level is itself, anything else null.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Profiles
+
+    print(f"{JsonUtil.encode(Profiles.thinking_setting("off"))} {JsonUtil.encode(Profiles.thinking_setting("on"))} {JsonUtil.encode(Profiles.thinking_setting("max"))} {JsonUtil.encode(Profiles.thinking_setting("low"))} {JsonUtil.encode(Profiles.thinking_setting("turbo"))}")
+    ```
+    ```output
+    false true "xhigh" "low" null
+    ```
+    """
     if level == "off":
         return JsonBool(False)
     elif level == "on":

@@ -134,7 +134,7 @@ impl Emitter<'_> {
 
     pub(super) fn bind(&mut self, name: &str, local: Local) {
         if let Some(scope) = self.scopes.last_mut() {
-            let _ = scope.insert(name.to_string(), local);
+            drop(scope.insert(name.to_string(), local));
         }
     }
 
@@ -154,7 +154,7 @@ impl Emitter<'_> {
         self.blocks.push(Vec::new());
         self.scopes.push(HashMap::new());
         let result = emit(self);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         let lines = self.blocks.pop().unwrap_or_default();
         let (ty, value) = result?;
         Ok((lines, ty, value))
@@ -382,7 +382,7 @@ impl Emitter<'_> {
         self.depth += 1;
         self.scopes.push(bindings.into_iter().collect());
         let result = self.expression(body);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         self.depth -= 1;
         result
     }
@@ -498,7 +498,7 @@ impl Emitter<'_> {
     fn block(&mut self, statements: &[Stmt], value: Option<&Expr>) -> Emitted {
         self.scopes.push(HashMap::new());
         let result = self.block_contents(statements, value);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         result
     }
 }

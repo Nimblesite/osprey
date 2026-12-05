@@ -69,7 +69,7 @@ impl Options {
             "--docs-css" => self.css.push(value(args, argument)?.into()),
             "--docs-no-builtins" => self.no_builtins = true,
             flag if flag.starts_with('-') => {
-                return Err(format!("unknown documentation option {flag}"))
+                return Err(format!("unknown documentation option {flag}"));
             }
             path => self.set_source(path)?,
         }

@@ -349,7 +349,7 @@ fn markdown(text: Option<&str>) -> Option<Value> {
 
 fn insert_opt(obj: &mut Value, key: &str, value: Option<Value>) {
     if let (Some(map), Some(value)) = (obj.as_object_mut(), value) {
-        let _ = map.insert(key.to_owned(), value);
+        drop(map.insert(key.to_owned(), value));
     }
 }
 

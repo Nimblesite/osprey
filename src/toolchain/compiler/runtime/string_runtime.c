@@ -91,6 +91,7 @@ int64_t osp_string_is_empty(const char *s) {
 
 int64_t osp_string_starts_with(const char *s, const char *prefix) {
     if (!s || !prefix) return 0;
+    if (prefix[0] != '\0' && s[0] != prefix[0]) return 0;
     size_t n = (size_t)osp_strlen(prefix);
     return (size_t)osp_strlen(s) >= n && memcmp(s, prefix, n) == 0;
 }

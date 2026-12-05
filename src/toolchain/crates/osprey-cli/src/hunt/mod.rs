@@ -161,10 +161,10 @@ fn tool_error(message: &str) -> ExitCode {
 }
 
 fn load(options: &Options) -> Result<CompilationInput, ExitCode> {
-    let cli =
-        parse_args(std::slice::from_ref(&options.path)).map_err(|message| tool_error(&message))?;
+    let cli = parse_args(&[options.path.clone(), format!("--memory={}", options.memory)])
+        .map_err(|message| tool_error(&message))?;
     let input = load_input(&cli)?;
-    if report_type_errors(&input, cli.warnings) != 0 {
+    if report_type_errors(&input, cli.warnings, &cli.memory) != 0 {
         return Err(ExitCode::FAILURE);
     }
     Ok(input)
@@ -190,11 +190,11 @@ fn render(
     }
     let mut text = report::text(report);
     if paths.keep {
-        let _ = writeln!(text, "KLEE output kept in {}", paths.out_dir.display());
+        writeln!(text, "KLEE output kept in {}", paths.out_dir.display()).unwrap_or_default();
     }
     for (label, path) in [("HTML report", &saved.html), ("JSON report", &saved.json)] {
         if let Some(path) = path {
-            let _ = writeln!(text, "{label}: {}", path.display());
+            writeln!(text, "{label}: {}", path.display()).unwrap_or_default();
         }
     }
     text
@@ -244,10 +244,10 @@ impl RunPaths {
     }
 
     fn finish(&self) {
-        let _ = std::fs::remove_file(&self.module);
-        let _ = std::fs::remove_file(&self.stderr);
+        drop(std::fs::remove_file(&self.module));
+        drop(std::fs::remove_file(&self.stderr));
         if !self.keep {
-            let _ = std::fs::remove_dir_all(&self.out_dir);
+            drop(std::fs::remove_dir_all(&self.out_dir));
         }
     }
 }

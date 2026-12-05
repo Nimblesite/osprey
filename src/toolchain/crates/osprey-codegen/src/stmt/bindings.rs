@@ -22,7 +22,7 @@ pub(super) fn gen_bind(
     // Generic aliases specialize at each use; they have no single closure ABI.
     if let Some(target) = alias_target(cg, value) {
         cg.forget_binding(name);
-        let _ = cg.call_aliases.insert(name.to_string(), target);
+        drop(cg.call_aliases.insert(name.to_string(), target));
         return Ok(());
     }
     let value_bound = typed_initializer(cg, name, value, position, declaration)?;
@@ -58,9 +58,9 @@ fn bind_lambda(cg: &mut Codegen, name: &str, value: &Expr, declaration: bool) ->
     let env = (cg.file_lambdas.get(name) != Some(&definition))
         .then(|| crate::closure::capture(cg, crate::closure::free_names(parameters, body)));
     cg.forget_binding(name);
-    let _ = cg.lambdas.insert(name.to_string(), definition);
+    drop(cg.lambdas.insert(name.to_string(), definition));
     if let Some(env) = env {
-        let _ = cg.lambda_envs.insert(name.to_string(), env);
+        drop(cg.lambda_envs.insert(name.to_string(), env));
     }
     if let Some(bound) = bound {
         finish_binding(cg, name, value, bound, declaration);
@@ -79,11 +79,12 @@ fn bind_returned_lambda(cg: &mut Codegen, name: &str, value: &Expr) -> Result<bo
     let prefix = call_prefix(cg, value)?;
     cg.forget_binding(name);
     let env = store_prefix(cg, name, callee_params, prefix)?;
-    let _ = cg
-        .lambdas
-        .insert(name.to_string(), (parameters, body, position));
+    drop(
+        cg.lambdas
+            .insert(name.to_string(), (parameters, body, position)),
+    );
     if let Some(env) = env {
-        let _ = cg.lambda_envs.insert(name.to_string(), env);
+        drop(cg.lambda_envs.insert(name.to_string(), env));
     }
     Ok(true)
 }

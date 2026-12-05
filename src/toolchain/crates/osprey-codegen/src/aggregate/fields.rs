@@ -52,7 +52,7 @@ fn field_owner(cg: &mut Codegen, target: &Value, field: &str) -> Result<String> 
     let inferred = target.inferred_type.as_ref();
     let named = inferred.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
     if let (Some(owner), Some(ty)) = (named.as_deref(), inferred) {
-        let _ = super::record_block(cg, owner, Some(ty));
+        drop(super::record_block(cg, owner, Some(ty)));
         if matches!(ty, Type::Record { name, .. } if name.is_empty()) {
             return Ok(owner.to_string());
         }

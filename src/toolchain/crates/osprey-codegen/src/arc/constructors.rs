@@ -120,7 +120,10 @@ mod tests {
 
     fn appended_operand(ir: &str) -> Option<&str> {
         ir.lines()
-            .find(|line| line.contains(" = call i8* @osprey_list_append_of"))
+            .find(|line| {
+                line.contains(" = call i8* @osprey_list_append_of")
+                    || line.contains(" = call i8* @osprey_list_append_take")
+            })
             .and_then(|line| line.split_whitespace().next())
     }
 

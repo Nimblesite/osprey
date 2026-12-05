@@ -23,10 +23,36 @@ __all__ = [
 ]
 
 HANGUL_SBASE = 44032
-"""The first Hangul syllable, U+AC00."""
+"""The first Hangul syllable, U+AC00.
+
+# Examples
+```osprey
+from tokenizers import Unicode
+
+def show():
+    print(f"[{Unicode.cps_text([HANGUL_SBASE])}] {HANGUL_SBASE}")
+
+wrappingArithmetic(show)
+```
+```output
+[가] 44032
+```
+"""
 
 HANGUL_SCOUNT = 11172
-"""How many Hangul syllables there are, 19 x 21 x 28."""
+"""How many Hangul syllables there are, 19 x 21 x 28.
+
+# Examples
+```osprey
+def show():
+    print(f"{HANGUL_SCOUNT} {HANGUL_SBASE + HANGUL_SCOUNT - 1} {HANGUL_SCOUNT == 19 * 21 * 28}")
+
+wrappingArithmetic(show)
+```
+```output
+11172 55203 true
+```
+"""
 
 HANGUL_LBASE = 4352
 HANGUL_VBASE = 4449
@@ -63,13 +89,37 @@ def slice_list(xs, start, stop):
 
 def combining_class(cp):
     """The canonical combining class of cp, as its rank among the classes;
-    0 for a starter."""
+    0 for a starter.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{combining_class(769)} {combining_class(65)} {combining_class(790) > 0}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    50 0 true
+    ```
+    """
     index = search(NfcData.CCC_KEYS, cp, 0, len(NfcData.CCC_KEYS) - 1)
     return at(NfcData.CCC_VALUES, index) if index >= 0 else 0
 
 
 def decompose_cp(cp):
-    """The full canonical decomposition of one code point."""
+    """The full canonical decomposition of one code point.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{decompose_cp(233)} {decompose_cp(44032)} {decompose_cp(65)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101, 769] [4352, 4449] [65]
+    ```
+    """
     if cp >= HANGUL_SBASE and cp < HANGUL_SBASE + HANGUL_SCOUNT:
         return hangul_jamo(cp)
     else:
@@ -92,7 +142,19 @@ def hangul_jamo(cp):
 
 def decompose(cps):
     """The full canonical decomposition of every code point, in order: each one
-    appended, never the whole text re-copied per character."""
+    appended, never the whole text re-copied per character.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{decompose([233, 65])} {decompose([])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101, 769, 65] []
+    ```
+    """
     return fold(range(len(cps)), [], lambda acc, i: foldList(decompose_cp(at(cps, i)), acc, lambda out, cp: listAppend(out, cp)))
 
 
@@ -107,6 +169,17 @@ def canonical_order(cps):
     """Stable sort of every run of non-starters by combining class.
 
     A fold, so a long text can't exhaust the stack.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{canonical_order([101, 790, 769])} {canonical_order([101, 776, 769])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101, 790, 769] [101, 776, 769]
+    ```
     """
     return flush_run(fold(range(len(cps)), Ordering(out=[], run=[]), lambda acc, i: order_step(acc, at(cps, i))))
 
@@ -141,7 +214,19 @@ def insert_from(acc, cp, cc, i):
 
 
 def composite(a, b):
-    """The primary composite a + b spells, or -1."""
+    """The primary composite a + b spells, or -1.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{composite(65, 769)} {composite(4352, 4449)} {composite(65, 66)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    193 44032 -1
+    ```
+    """
     if a < 0:
         return -1
     else:
@@ -170,7 +255,19 @@ class State:
 def compose(cps):
     """The NFC composition pass: combine a starter with a following character
     when nothing between them blocks it. A fold, so long text can't exhaust the
-    stack."""
+    stack.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{compose([101, 769])} {compose([4352, 4449, 4519])} {compose([65])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [233] [44032, 4519] [65]
+    ```
+    """
     built = fold(range(len(cps)), State(built=[], starter=-1, last=0), lambda acc, i: compose_step(acc, at(cps, i)))
     return built.built
 
@@ -199,20 +296,70 @@ def replace_at(xs, position, value):
 
 
 def nfd_cps(cps):
-    """The canonical decomposition of a code point list."""
+    """The canonical decomposition of a code point list.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{nfd_cps([233])} {nfd_cps([44032])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101, 769] [4352, 4449]
+    ```
+    """
     return canonical_order(decompose(cps))
 
 
 def nfc_cps(cps):
-    """The canonical composition of a code point list."""
+    """The canonical composition of a code point list.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{nfc_cps([101, 769])} {nfc_cps([4352, 4449])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [233] [44032]
+    ```
+    """
     return compose(canonical_order(decompose(cps)))
 
 
 def nfd_text(text):
-    """The NFD form of a string."""
+    """The NFD form of a string.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{nfd_text(\"é\")}] {len(nfd_text(\"é\"))} {len(\"é\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [é] 3 2
+    ```
+    """
     return cps_text(nfd_cps(text_cps(text)))
 
 
 def nfc_text(text):
-    """The NFC form of a string."""
+    """The NFC form of a string.
+
+    # Examples
+    ```osprey
+    from tokenizers import Unicode
+
+    def show():
+        print(f"[{nfc_text(Unicode.cps_text([101, 769]))}] {len(nfc_text(Unicode.cps_text([101, 769])))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [é] 2
+    ```
+    """
     return cps_text(nfc_cps(text_cps(text)))

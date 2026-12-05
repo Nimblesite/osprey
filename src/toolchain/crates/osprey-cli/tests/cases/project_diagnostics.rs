@@ -27,7 +27,7 @@ fn project_type_diagnostics_map_back_to_physical_source_lines() {
     assert!(rendered.contains("`bank::serve`"), "{rendered}");
     assert!(rendered.contains("bank::Api::Audit.log"), "{rendered}");
     assert!(!rendered.contains("__osp_"), "{rendered}");
-    let _ = std::fs::remove_dir_all(project);
+    drop(std::fs::remove_dir_all(project));
 
     let (project, original, broken) = rewritten_fixture(
         "diagnostic",
@@ -48,7 +48,7 @@ fn project_type_diagnostics_map_back_to_physical_source_lines() {
     assert_ne!(output.code, Some(0));
     let expected = format!("{}:{line}:", money.display());
     assert!(output.stderr.contains(&expected), "{}", output.stderr);
-    let _ = std::fs::remove_dir_all(project);
+    drop(std::fs::remove_dir_all(project));
 }
 
 #[cfg(unix)]
@@ -85,11 +85,11 @@ fn link_directives_from_a_non_entry_source_reach_the_native_driver() {
         .arg(&output_path)
         .env("OSPREY_CC", &driver)
         .env("OSPREY_CC_LOG", &log);
-    let _ = checked(finish(&mut command));
+    drop(checked(finish(&mut command)));
     let arguments = std::fs::read_to_string(log).expect("read recorded compiler args");
     assert!(arguments.lines().any(|arg| arg == "-lproof_from_non_entry"));
     assert!(arguments.lines().any(|arg| arg == "-L/proof/non-entry"));
-    let _ = std::fs::remove_dir_all(project);
+    drop(std::fs::remove_dir_all(project));
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn numeric_operator_errors_map_back_to_the_declaring_module() {
         let output = run(&[arg(&project), "--check".to_string(), "--quiet".to_string()]);
         assert_eq!(output.code, Some(1), "{}", output.stderr);
         let expected = format!(
-            "{}:2:{column}: operator `*` requires int or float; got string",
+            "{}:2:{column}: The operator `*` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.",
             file.display()
         );
         assert!(output.stderr.contains(&expected), "{}", output.stderr);

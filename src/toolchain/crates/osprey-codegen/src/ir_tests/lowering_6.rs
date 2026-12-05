@@ -164,15 +164,15 @@ fn codegen_error_display_covers_all_variants() {
     // error.rs Display for every CodegenError variant.
     assert_eq!(
         CodegenError::unsupported("x").to_string(),
-        "codegen: unsupported construct: x"
+        "Osprey cannot compile this code yet: x. Rewrite it in a form the compiler supports, and report it as a compiler gap."
     );
     assert_eq!(
         CodegenError::unknown("n").to_string(),
-        "codegen: unknown name `n`"
+        "Osprey cannot find `n` while compiling. Check that it is defined, and report it as a compiler bug if it is."
     );
     assert_eq!(
         CodegenError::invalid("p").to_string(),
-        "codegen: invalid program: p"
+        "This program cannot be compiled: p. Fix that code, and report it as a compiler bug if the checker accepted it."
     );
 }
 

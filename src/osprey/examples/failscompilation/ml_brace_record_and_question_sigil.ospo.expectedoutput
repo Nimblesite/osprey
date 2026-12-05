@@ -1,5 +1,5 @@
-8:11: unexpected character '?'
-7:12: expected '='
-7:12: unexpected token Colon in expression
-7:18: expected '='
-7:18: unexpected token Colon in expression
+8:11: The character `?` is not valid Osprey here. Remove it, or check the code around it.
+7:12: A `=` is missing. Add it, or check the code just before it.
+7:12: Osprey did not expect `:` in this expression. Remove it, or check the code just before it.
+7:18: A `=` is missing. Add it, or check the code just before it.
+7:18: Osprey did not expect `:` in this expression. Remove it, or check the code just before it.

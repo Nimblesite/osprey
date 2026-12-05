@@ -298,6 +298,7 @@ async fn rescan(engine: &OspreyEngine, bus: &DiagnosticsBus, affected: Option<BT
             }
         }
         scope.published = documents;
+        drop(scope);
         (open, removed)
     };
     for uri in removed {

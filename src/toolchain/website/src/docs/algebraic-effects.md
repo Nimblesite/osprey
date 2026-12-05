@@ -219,7 +219,7 @@ ok 3 - a read-only disk changes nothing
 # tests=3 passed=3 failed=0 skipped=0
 ```
 
-Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/python/flavor/#effects-and-handlers) for the full syntax.
+Each test double is a small class with one method per operation. `install` is ordinary Python-shaped code that has no idea which disk it is using. See [Python flavor](/docs/flavors/#records-result-and-effects) for the full syntax.
 
 {{ capture("/assets/images/guides/effects-python-doubles.png", "The Playground running the Python-flavor Files test doubles: healthy_disk, full_disk and read_only_disk handlers, and three passing TAP results.", "The Python test doubles above, run in the Playground: three handlers, three passing tests.", 1440, 780) }}
 
@@ -280,7 +280,7 @@ test "a healthy disk writes manifest then lock" (\() => expect (memory false upg
 Remove `disk(...)` around a call that performs `Files`, and the compiler stops before anything runs:
 
 ```text
-unhandled effect operations at program entry: Files.read; add a matching `handle`
+Nothing handles `Files.read` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `read`.
 ```
 
 This is checked through helpers, lambdas and fibers, so production code can't accidentally run without its real implementation, and a test can't accidentally touch the real one.
@@ -304,7 +304,7 @@ print(shown)
 
 A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
-`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/python/flavor/#cpu-or-gpu-is-a-handler).
+`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
 
 ```osprey
 effect DraftConfig { autosaveSeconds: fn() -> int }
@@ -384,7 +384,7 @@ A control operation also declares how many times its handler may call `resume`; 
 |---|---|---|
 | `control acquire` (same as `control once acquire`) | At most once | Works on native targets |
 | `control many pick` | Any number of times | Works on every target, WebAssembly included |
-| `control abort quit` | Never | Planned ([plan 0016](https://github.com/Nimblesite/osprey/blob/main/docs/plans/0016-algebraic-effects-and-handlers.md)); rejected today |
+| `control abort quit` | Never | Planned ([the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md)); rejected today |
 
 A `once` handler may resume zero times, as `busy` does. It may also retry, say a payment, as long as each path through it resumes at most once. In Python flavor, mark the operation `@control`, then `@once`, `@many` or `@replayable`.
 
@@ -443,7 +443,7 @@ print(locked)
 ```
 
 ```text
-14:22: handler for `Versions.pick` may resume more than once, but the handled expression requires non-replayable effect `Files.write`; the whole handled expression's row is read, so move the non-replayable work outside the region
+14:22: The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code.
 ```
 
 Write the lock after the search finishes, or mark an operation `replayable` when repeating it is harmless. A `many` handler also cannot change a `mut` variable, and a search cannot span a spawned fiber or run inside a builtin's callback such as `mapList`'s; the compiler names the request it cannot capture.

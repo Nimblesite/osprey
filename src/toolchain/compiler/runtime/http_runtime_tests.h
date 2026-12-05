@@ -5,6 +5,7 @@
 #include "string_runtime.h"
 #include "http_shared.h"
 #include "test_loopback.h"
+#include <stdatomic.h>
 
 // Shared declarations for the HTTP runtime suite TUs (http_runtime_tests.c,
 // http_origin_tests.c, http_tls_tests.c, http_server_live_tests.c), which link
@@ -53,6 +54,8 @@ typedef struct {
   const char *reply; // NULL: accept and close without writing a byte
   size_t reply_len;
   unsigned reply_delay_us; // wait this long before replying
+  atomic_bool *request_taken; // when set: flipped true once the request has been read
+  atomic_bool *release_reply; // when set: origin waits for this before sending the reply
   bool hold_open; // keep the socket open after replying, until the client leaves
   unsigned drip_us; // send one byte at a time, this far apart
   bool raw_request; // the peer speaks no HTTP (a TLS hello): take one segment, then reply

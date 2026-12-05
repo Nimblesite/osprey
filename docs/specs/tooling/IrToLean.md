@@ -2,7 +2,7 @@
 
 The IR to Lean framework turns the LLVM IR the compiler emitted into a Lean value, gives that value an executable meaning, and proves theorems about it. The first user is `--memory=ownership`: the theorems say the emitted code frees what it owns exactly once. The design is meant to grow to every kind of IR the compiler emits.
 
-Status: in progress. [The plan](../../plans/0041-dependent-types-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is built, what is measured and what is open. Nothing here is wired into the required `CI` check yet.
+Status: in progress. [The plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md#proofs-about-the-compilers-output-ir-lean) lists what is built, what is measured and what is open. Nothing here is wired into the required `CI` check yet.
 
 ## Pipeline [IR-LEAN-PIPELINE]
 
@@ -99,7 +99,7 @@ Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocB
 
 So every allocation the run reached is in a valid ledger state, live with exactly one owner or dead. The proof shows each of the four primitives is a step `OwnershipLedger.step` accepts, then carries that through every definition up to `runFn`. It uses the axioms `propext` and `Quot.sound` only.
 
-What it does not say: it does not show that a run answers. A per-function theorem ([IR-LEAN-EMITTED]) shows that for one function, for every input. The compiler-wide statement, that every function the compiler emits answers, is open ([plan 0045](../../plans/0045-compile-time-ownership.md) V8). The ledger's borrow and move actions name compiler slots, which do not exist at the IR level; the IR-level view gives each live allocation one owner.
+What it does not say: it does not show that a run answers. A per-function theorem ([IR-LEAN-EMITTED]) shows that for one function, for every input. The compiler-wide statement, that every function the compiler emits answers, is open ([the memory safety plan](../../plans/memory-safety-and-compile-time-ownership.md) V8). The ledger's borrow and move actions name compiler slots, which do not exist at the IR level; the IR-level view gives each live allocation one owner.
 
 ## Kernel cost [IR-LEAN-FORCE] [IR-LEAN-KERNEL-RFL]
 

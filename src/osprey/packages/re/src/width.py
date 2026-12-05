@@ -26,7 +26,26 @@ def is_digit(cp):
     return cp >= 48 and cp <= 57
 
 def sub_width(cps, i, n):
-    """[width, next]: the fixed width of the sub-pattern at `i`, or -1."""
+    """[width, next]: the fixed width of the sub-pattern at `i`, or -1.
+
+    # Examples
+    ```osprey
+    from re import Unicode
+
+    def show():
+        ab_twice = Unicode.code_points("ab{2}")
+        fixed = sub_width(ab_twice, 0, len(ab_twice))
+        anchored = sub_width(Unicode.code_points("(a)\\\\b"), 0, 5)
+        star = sub_width(Unicode.code_points("a*"), 0, 2)
+        unequal = sub_width(Unicode.code_points("a|bb"), 0, 4)
+        branch = sub_width(Unicode.code_points("a|bb"), 2, 4)
+        print(f"{toString(fixed)} {toString(anchored)} {toString(star)} {toString(unequal)} {toString(branch)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [3, 5] [1, 5] [-1, 2] [-1, 4] [2, 4]
+    ```
+"""
     return alt_width(cps, i, n)
 
 def alt_width(cps, i, n):

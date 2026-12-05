@@ -8,6 +8,8 @@ static size_t g_used =
     0; // non-empty slots: live + pooled + tombstones (grow trigger)
 static size_t g_present =
     0; // non-tombstone slots: live + pooled (table sizing)
+static uintptr_t g_arc_lowest = UINTPTR_MAX;
+static uintptr_t g_arc_highest = 0;
 
 #if defined(__wasm32__)
 #include <stddef.h>
@@ -144,6 +146,8 @@ static void arc_insert(uintptr_t body) {
     }
   }
   arc_place(g_tab, g_cap, body);
+  if (body < g_arc_lowest) g_arc_lowest = body;
+  if (body > g_arc_highest) g_arc_highest = body;
   g_used++;
   g_present++;
   arc_bitmap_update(body, 1);
@@ -208,7 +212,8 @@ static OspArcHdr *arc_lookup_body(uintptr_t body) {
   if (*missed == body) {
     return NULL;
   }
-  if (!arc_find(body)) {
+  // No block was ever placed outside [lowest, highest]: skip the probe there.
+  if (body < g_arc_lowest || body > g_arc_highest || !arc_find(body)) {
     *missed = body;
     return NULL;
   }

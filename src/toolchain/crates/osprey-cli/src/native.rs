@@ -85,7 +85,7 @@ pub(super) fn build_input(
     let ll = write_ir(input.debug_path(), exe, &ir, options.debug.preserve_ir)?;
     let result = build_ir(&ll, &ir, input, exe, options);
     if !options.debug.preserve_ir {
-        let _ = std::fs::remove_file(&ll);
+        drop(std::fs::remove_file(&ll));
     }
     result
 }

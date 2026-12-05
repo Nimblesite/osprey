@@ -1,2 +1,2 @@
-11:15: type mismatch: cannot unify int with string
-6:0: unhandled effect operations at program entry: Recovery<string>.recover; add a matching `handle`
+11:15: The types `int` and `string` do not match. Change one side so both have the same type.
+6:0: Nothing handles `Recovery<string>.recover` at program entry. Put the code that performs it inside a handler for `Recovery<string>` with an arm for `recover`.

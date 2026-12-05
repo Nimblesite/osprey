@@ -196,10 +196,3 @@ _qwen-suite:
 _qwen-lanes:
 	$(if $(filter real pydantic ui,$(LANES)),GGUF=$$(sh $(QWEN_DIR)/pull.sh) &&) OSPREY_QWEN_GGUF="$$GGUF" OSPREY_COMPILER="$(CURDIR)/$(BIN)" $(QWEN_PYTHON) -I $(QWEN_DIR)/server/tests/clients.cpython $(LANES)
 
-## _ui-test: The UI test framework's own suite and the apps it drives by accessible
-##           label alone, signal flow among them, with no host or window. [UI-MACHINE-TEST]
-.PHONY: _ui-test
-UI_SUITES := src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests
-_ui-test: _runtime
-	$(COMPILER_BUILD)
-	for suite in $(UI_SUITES); do $(BIN) test $$suite || exit 1; done

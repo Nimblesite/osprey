@@ -40,11 +40,12 @@ const INDENT_WIDTH: usize = 4;
 pub fn format_source(src: &str, flavor: Flavor) -> Result<String, Vec<String>> {
     let mut source = src.to_owned();
     let mut parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
-    if !parsed.errors.is_empty() && flavor == Flavor::Ml {
-        if let Some(repaired) = layout::repair_dedented_suffix(&source, &parsed.errors) {
-            source = repaired;
-            parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
-        }
+    if !parsed.errors.is_empty()
+        && flavor == Flavor::Ml
+        && let Some(repaired) = layout::repair_dedented_suffix(&source, &parsed.errors)
+    {
+        source = repaired;
+        parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
     }
     if !parsed.errors.is_empty() {
         return Err(parsed.errors.iter().map(error_line).collect());

@@ -18,19 +18,32 @@ use osprey_ast::{mutate, walk_program, AstVisitor, Expr, Program, Stmt};
 /// # Errors
 /// Returns source type errors or violations of the staging rules.
 pub fn lower_static_checked(program: &Program) -> Result<Program, Vec<TypeError>> {
-    lower_proved(program).map(|(lowered, _)| lowered)
+    lower_proved(program).map(|result| result.lowered)
 }
 
 /// The backend program, with the source's effect verdicts when they also answer
 /// for the residual: that solve is then the program's one proof, and only
 /// elaboration of the residual remains. [TYPE-EFFECT-PROOF-COUNT]
-pub(crate) fn lower_proved(
-    program: &Program,
-) -> Result<(Program, Option<LibraryExports>), Vec<TypeError>> {
+/// Lowered program plus any source-level proof and published types retained so
+/// downstream warning analyses avoid repeating the whole-program solve
+/// ([ANALYZER-PERF-BASELINE]).
+pub(crate) struct LoweredProgram {
+    pub(crate) lowered: Program,
+    pub(crate) proof: Option<LibraryExports>,
+    pub(crate) source_types: Option<crate::ProgramTypes>,
+    pub(crate) unchanged_source: bool,
+}
+
+/// Lower every static `handle` on a program, returning its source proof when
+/// discharge erased every static operation so `check_and_publish` never proves
+/// the residual a second time ([TYPE-EFFECT-PROOF-COUNT]).
+pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<TypeError>> {
     // An object literal takes the record type its context declares before
     // anything is checked or lowered, so both see one constructor and the
     // record's declared layout. [TYPE-RECORD-CONTEXT]
-    let program = &osprey_ast::contextual_records::elaborate(program);
+    let elaborated = osprey_ast::contextual_records::elaborate(program);
+    let unchanged_source = elaborated == *program;
+    let program = &elaborated;
     // The backend lowers what this returns, so the prelude a program uses is
     // attached here, once, ahead of every later phase ([BUILTIN-JSON-TYPED]).
     let attached = crate::prelude::with_prelude(program);
@@ -43,22 +56,38 @@ pub(crate) fn lower_proved(
         return Err(stage_errors(structural));
     }
     if crate::many::applies(program) {
-        return lower_captured(program);
+        return lower_captured(program, unchanged_source);
     }
     if !has_staging(program) {
         let lowered = osprey_ast::stage::lower(program).map_err(stage_errors)?;
-        return Ok((lowered, None));
+        return Ok(LoweredProgram {
+            lowered,
+            proof: None,
+            source_types: None,
+            unchanged_source,
+        });
     }
     let (resolved, solved) = resolved_source(program)?;
     let lowered = osprey_ast::stage::lower(&resolved).map_err(stage_errors)?;
+    let source_types = (unchanged_source && solved.copy.is_none()).then_some(solved.types);
     // A source proof that deferred a static arm's GPU callback cannot certify
     // the concrete callback substituted by discharge. [STAGE-GPU-LEGAL]
     if solved.deferred_gpu_kernel {
         let proof = crate::check::prove_residual(&lowered)?;
-        return Ok((lowered, Some(proof)));
+        return Ok(LoweredProgram {
+            lowered,
+            proof: Some(proof),
+            source_types,
+            unchanged_source: false,
+        });
     }
     let discharged = !retains_static_operation(solved.copy.as_ref().unwrap_or(program), &lowered);
-    Ok((lowered, discharged.then_some(solved.exports)))
+    Ok(LoweredProgram {
+        lowered,
+        proof: discharged.then_some(solved.exports),
+        source_types,
+        unchanged_source: false,
+    })
 }
 
 /// The source to lower, with its checked site instantiations resolved: the
@@ -80,11 +109,20 @@ fn resolved_source(program: &Program) -> Result<(Program, SolvedSource), Vec<Typ
 /// captures is rewritten into closures. The rewrite proves nothing new, so the
 /// source proof answers for it. Implements [MULTI-HANDLE-MANY],
 /// [TYPE-EFFECT-PROOF-COUNT].
-fn lower_captured(program: &Program) -> Result<(Program, Option<LibraryExports>), Vec<TypeError>> {
+fn lower_captured(
+    program: &Program,
+    unchanged_source: bool,
+) -> Result<LoweredProgram, Vec<TypeError>> {
     let (resolved, solved) = resolved_source(program)?;
     let discharged = osprey_ast::stage::lower(&resolved).map_err(stage_errors)?;
     let lowered = crate::many::lower(&discharged)?;
-    Ok((lowered, Some(solved.exports)))
+    let source_types = (unchanged_source && solved.copy.is_none()).then_some(solved.types);
+    Ok(LoweredProgram {
+        lowered,
+        proof: Some(solved.exports),
+        source_types,
+        unchanged_source: false,
+    })
 }
 
 /// Whether discharge left a static operation behind: one reached only through
@@ -171,7 +209,7 @@ fn solved_source(program: &Program) -> Result<SolvedSource, Vec<TypeError>> {
 pub fn signal_dependencies(
     program: &Program,
 ) -> Result<std::collections::BTreeMap<String, Vec<String>>, Vec<TypeError>> {
-    let _ = lower_static_checked(program)?;
+    drop(lower_static_checked(program)?);
     let types = crate::check::infer_checked(program)?;
     let mut static_effects = StaticEffects::default();
     walk_program(program, &mut static_effects);
@@ -191,10 +229,10 @@ struct StaticEffects(std::collections::BTreeSet<String>);
 
 impl AstVisitor for StaticEffects {
     fn statement(&mut self, statement: &Stmt) {
-        if let Stmt::Effect { name, stage, .. } = statement {
-            if stage.is_compile_time() {
-                let _ = self.0.insert(name.clone());
-            }
+        if let Stmt::Effect { name, stage, .. } = statement
+            && stage.is_compile_time()
+        {
+            let _ = self.0.insert(name.clone());
         }
     }
 }
@@ -228,10 +266,10 @@ fn resolve_effect_mentions(expression: &mut Expr, types: &crate::ProgramTypes) {
             position: Some(position),
             ..
         } => {
-            if let Some(site) = types.performs.get(&(position.line, position.column)) {
-                if let Some(arguments) = concrete_arguments(&site.effect_args, types) {
-                    *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
-                }
+            if let Some(site) = types.performs.get(&(position.line, position.column))
+                && let Some(arguments) = concrete_arguments(&site.effect_args, types)
+            {
+                *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
             }
         }
         Expr::Handler {
@@ -239,10 +277,10 @@ fn resolve_effect_mentions(expression: &mut Expr, types: &crate::ProgramTypes) {
             position: Some(position),
             ..
         } => {
-            if let Some(site) = types.handler_ops.get(&(position.line, position.column)) {
-                if let Some(arguments) = concrete_arguments(&site.effect_args, types) {
-                    *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
-                }
+            if let Some(site) = types.handler_ops.get(&(position.line, position.column))
+                && let Some(arguments) = concrete_arguments(&site.effect_args, types)
+            {
+                *effect = instantiated(osprey_ast::effect_name::base(effect), &arguments);
             }
         }
         _ => {}

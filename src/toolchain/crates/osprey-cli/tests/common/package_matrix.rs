@@ -1,8 +1,8 @@
 //! Bounded execution for the complete package/backend regression matrix.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 pub(crate) const MATRIX_WORKERS: usize = 4;
 
@@ -20,7 +20,7 @@ pub(crate) fn schedule<J: Copy + Sync, F: Fn(J) -> Vec<String> + Sync>(
     let slots = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..workers.min(jobs.len()) {
-            let _ = scope.spawn(|| run_worker(jobs, &next, &slots, &run));
+            drop(scope.spawn(|| run_worker(jobs, &next, &slots, &run)));
         }
     });
     ordered_problems(slots)
@@ -56,21 +56,49 @@ fn run_worker<J: Copy + Sync, F: Fn(J) -> Vec<String>>(
     }
 }
 
-/// Records the visit, waits for a second in-flight probe job so peak overlap
-/// is only observed when workers genuinely run concurrently, then lingers
-/// longest as the earliest job so completion order inverts submission order.
+struct OverlapGate {
+    arrived: usize,
+    next_done: u8,
+}
+
+fn wait_for_overlap(lock: &Mutex<OverlapGate>, cvar: &Condvar) {
+    let mut state = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.arrived += 1;
+    cvar.notify_all();
+    drop(cvar.wait_timeout_while(state, Duration::from_secs(10), |g| g.arrived < 2));
+}
+
+fn wait_for_turn(lock: &Mutex<OverlapGate>, cvar: &Condvar, index: u8) {
+    let (mut state, _) = cvar
+        .wait_timeout_while(
+            lock.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Duration::from_secs(10),
+            |g| g.next_done != index,
+        )
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.next_done = state.next_done.saturating_sub(1);
+    drop(state);
+    cvar.notify_all();
+}
+
+/// Records the visit, rendezvous with a second in-flight worker via a condvar
+/// so peak overlap is observed without sleeps, then releases the first wave in
+/// reverse submission order so completion order deterministically inverts input.
 fn overlap_job(
     index: u8,
     visited: &Mutex<Vec<u8>>,
     active: &AtomicUsize,
     peak: &AtomicUsize,
+    gate: &(Mutex<OverlapGate>, Condvar),
 ) -> Vec<String> {
     record_job(index, visited, active, peak);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while active.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
+    wait_for_overlap(&gate.0, &gate.1);
+    if usize::from(index) < MATRIX_WORKERS {
+        wait_for_turn(&gate.0, &gate.1, index);
     }
-    std::thread::sleep(Duration::from_millis(u64::from(8 - index) * 5));
     let _ = active.fetch_sub(1, Ordering::Relaxed);
     vec![format!("problem-{index}")]
 }
@@ -92,8 +120,15 @@ fn observations(jobs: &[u8]) -> (Vec<u8>, usize, Vec<String>) {
         AtomicUsize::new(0),
         AtomicUsize::new(0),
     );
+    let gate = (
+        Mutex::new(OverlapGate {
+            arrived: 0,
+            next_done: u8::try_from(MATRIX_WORKERS.saturating_sub(1)).unwrap_or(0),
+        }),
+        Condvar::new(),
+    );
     let problems = schedule(jobs, MATRIX_WORKERS, |index| {
-        overlap_job(index, &visited, &active, &peak)
+        overlap_job(index, &visited, &active, &peak, &gate)
     });
     let mut ran = visited
         .into_inner()

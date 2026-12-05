@@ -1,3 +1,3 @@
-2:26: constant arithmetic overflows: 9223372036854775807 + 1
-3:29: constant arithmetic overflows: -(-9223372036854775808)
-4:28: constant arithmetic overflows: 9223372036854775807 * 2
+2:26: The constant arithmetic `9223372036854775807 + 1` overflows `int`. Use smaller values or a wider type.
+3:29: The constant arithmetic `-(-9223372036854775808)` overflows `int`. Use smaller values or a wider type.
+4:28: The constant arithmetic `9223372036854775807 * 2` overflows `int`. Use smaller values or a wider type.

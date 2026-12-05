@@ -1,1 +1,1 @@
-3:27: constant arithmetic overflows: 9223372036854775807 + 1
+3:27: The constant arithmetic `9223372036854775807 + 1` overflows `int`. Use smaller values or a wider type.

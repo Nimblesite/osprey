@@ -1,1 +1,1 @@
-8:5: syntax error near `...`
+8:5: Osprey cannot read the code near `...`. Check for a missing or extra bracket, comma, operator or keyword.

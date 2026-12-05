@@ -104,7 +104,7 @@ pub(crate) fn function_definitions(program: &Program) -> BTreeMap<String, Stmt> 
     impl crate::AstVisitor for Collector {
         fn statement(&mut self, statement: &Stmt) {
             if let Stmt::Function { name, .. } = statement {
-                let _ = self.0.insert(name.clone(), statement.clone());
+                drop(self.0.insert(name.clone(), statement.clone()));
             }
         }
     }

@@ -88,16 +88,12 @@ module MultishotRetryItemsCases {
     /// committing attempt removes it; a missing item answers NotFound
     /// before any commit. [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
     export fn retryDeleteItemCase() = {
-        let calm = retryAsked([], retryItems(), dropItem(2))
-        let one = retryAsked(loneRival, retryItems(), dropItem(2))
-        let twice = retryAsked(twoRivals, retryItems(), dropItem(2))
-        let lost = retryAsked(threeRivals, retryItems(), dropItem(2))
-        let missing = retryAsked(threeRivals, retryItems(), dropItem(9))
-        retryExpectUpdated(calm)
-        retryExpectUpdated(one)
-        retryExpectUpdated(twice)
-        retryExpectGaveUp(lost)
-        retryExpectMissing(missing, "TodoItem", 9)
+        let runs = retryDeleteRuns(dropItem(2), dropItem(2), dropItem(9), "TodoItem")
+        let calm = runs.calm
+        let one = runs.one
+        let twice = runs.twice
+        let lost = runs.lost
+        let missing = runs.missing
         expect(TodoHarness::failures("each lost commit restores the row; only the committing attempt deletes", listConcat([
             retryItemIdsAre(calm, [1, 3]),
             retryTitlesAre(calm, seedTitles), length(calm.items) == 2,
@@ -137,11 +133,11 @@ module MultishotRetryItemsCases {
             retryTitlesAre(busy, ["Shopping", "Banking", "Zulu", "Alpha"]),
             retryIdsAre(busy, fourItemIds),
             retryColoursAre(busy, ["#78909C", "#AB47BC", "#78909C", "#78909C"]),
-            length(busy.lists) == 4, length(busy.items) == 3,
+            retryStoreSize(busy, 4, 3),
             retryHasTitles(busy, "Alpha", 1), retryHasTitles(busy, "Zulu", 1),
             retryItemIdsAre(busy, [1, 2, 3]), !retryDoneOf(busy.items, 2),
             retryTitlesAre(calm, seedTitles),
-            retryIdsAre(calm, [1, 2]), length(calm.lists) == 2, length(calm.items) == 3,
+            retryIdsAre(calm, [1, 2]), retryStoreSize(calm, 2, 3),
             retryTitlesAre(lost, ["Shopping", "Banking", "X", "Y", "Z"]),
             retryIdsAre(lost, idsOneToFive),
             retryColoursAre(lost, ["#78909C", "#AB47BC", "#78909C", "#78909C", "#78909C"]),
@@ -234,8 +230,8 @@ module MultishotRetryItemsCases {
         expect(twice.settled, Success { value: page })
         retryExpectGaveUp(lost)
         expect(TodoHarness::failures("rivals add no items, so the committing attempt pages the seeds", listConcat([
-            retryTitlesAre(calm, ["Shopping"]), length(calm.lists) == 1,
-            length(calm.items) == 7, retryItemIdsAre(calm, sevenItemIds),
+            retryTitlesAre(calm, ["Shopping"]), retryStoreSize(calm, 1, 7),
+            retryItemIdsAre(calm, sevenItemIds),
             !retryDoneOf(calm.items, 1),
             retryTitlesAre(twice, ["Shopping", "X", "Y"]),
             retryIdsAre(twice, [1, 2, 3]), length(twice.items) == 7,
@@ -250,8 +246,8 @@ module MultishotRetryItemsCases {
                 _ => false
             },
             retryTitlesAre(lost, ["Shopping", "X", "Y", "Z"]),
-            retryIdsAre(lost, fourItemIds), length(lost.lists) == 4,
-            length(lost.items) == 7, structuralEquals(lost.items, seven),
+            retryIdsAre(lost, fourItemIds), retryStoreSize(lost, 4, 7),
+            structuralEquals(lost.items, seven),
             retryItemIdsAre(lost, sevenItemIds),
             retryHasTitles(lost, "Z", 1)
         ], retryCalm([calm, twice, lost]))), [])

@@ -38,7 +38,7 @@ verdictDataCase () =
     ]
 
 test "a renamed Verdict passes through the declared Pass" (\() => verdictOf "sum" "5" "${wrapAdd 2 3}")
-test "a renamed skip field still reports its reason" (\() => Skip(because = "blocked on #123"))
+test "a renamed skip field still reports its reason" (\() => verdictOf "skip" "skip:blocked on #123" (describe (Skip(because = "blocked on #123"))))
 test "a skip reached through a function reports its reason" parked
 test "declared Verdict values match on their own binders" verdictDataCase
 test "a name with # SKIP inside it still ran" (\() => Pass)

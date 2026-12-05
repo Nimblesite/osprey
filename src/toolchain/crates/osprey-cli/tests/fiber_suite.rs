@@ -1,0 +1,16 @@
+//! Consolidated `fiber_suite` integration tests for osprey-cli.
+
+#[cfg(unix)]
+#[path = "common/bounded.rs"]
+mod bounded;
+#[cfg(unix)]
+#[path = "common/bounded_program.rs"]
+mod bounded_program;
+#[path = "common/repo_root.rs"]
+mod repo_root;
+
+#[cfg(unix)]
+#[path = "fiber_suite/fiber_gc_memory.rs"]
+mod fiber_gc_memory;
+#[path = "fiber_suite/fiber_result_arc.rs"]
+mod fiber_result_arc;

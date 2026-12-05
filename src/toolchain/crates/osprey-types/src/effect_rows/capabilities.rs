@@ -71,10 +71,10 @@ pub(super) fn resolved(
 }
 
 fn rename(expression: &mut Expr, capabilities: &HashMap<(u32, u32), String>) {
-    if let Some((effect, position)) = target(expression) {
-        if let Some(resolved) = position.and_then(|at| capabilities.get(&(at.line, at.column))) {
-            effect.clone_from(resolved);
-        }
+    if let Some((effect, position)) = target(expression)
+        && let Some(resolved) = position.and_then(|at| capabilities.get(&(at.line, at.column)))
+    {
+        effect.clone_from(resolved);
     }
     children_mut(expression, &mut |child| rename(child, capabilities));
 }

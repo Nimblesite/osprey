@@ -54,6 +54,7 @@ mod show;
 mod stmt;
 mod strings;
 mod structural_equals;
+mod tco;
 mod testing;
 #[cfg(test)]
 #[path = "../../testkit.rs"]

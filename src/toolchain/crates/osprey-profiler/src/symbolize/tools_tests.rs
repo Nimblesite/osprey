@@ -118,7 +118,7 @@ fn resolve_object_prefers_the_dsym_dwarf_when_present() {
         resolve_object(&binary, Path::new("/fallback")),
         Some(binary.clone())
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 /// A foreign image with no file on disk resolves to NO object. Standing the
@@ -133,7 +133,7 @@ fn resolve_object_prefers_the_dsym_dwarf_when_present() {
 fn resolve_object_treats_an_empty_image_path_as_the_main_binary() {
     let (dir, binary) = binary_fixture("emptypath");
     assert_eq!(resolve_object(Path::new(""), &binary), Some(binary.clone()));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn resolve_object_refuses_to_stand_a_foreign_image_in() {
     let cache_only = Path::new("/usr/lib/system/libsystem_malloc.dylib");
     assert!(!cache_only.exists(), "fixture assumes a cache-only dylib");
     assert_eq!(resolve_object(cache_only, &binary), None);
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 /// [PROF-SYMBOLIZE-OFFLINE] The slice must be pinned on the command line.
@@ -251,7 +251,7 @@ fn real_llvm_symbolizer_resolves_a_c_symbol() {
         .symbolize(&bin, &[addr])
         .unwrap();
     let _ = assert_names_add(&chains);
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[cfg(target_os = "macos")]
@@ -276,5 +276,5 @@ fn real_atos_resolves_a_c_symbol_via_slid_addresses() {
     let frame = assert_names_add(&chains);
     assert!(frame.file.ends_with("t.c"), "unexpected file: {frame:?}");
     assert!(frame.line >= 1);
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }

@@ -84,8 +84,8 @@ impl Codegen {
         } else {
             self.heap_alloc_tagged(&sz, meta)
         };
-        let obj = self.emit_reg(format!("bitcast i8* {raw} to {struct_ty}*"));
-        obj
+
+        self.emit_reg(format!("bitcast i8* {raw} to {struct_ty}*"))
     }
 
     /// Hoist a null-initialized `i8*` spill slot into the entry block and

@@ -1,0 +1,13 @@
+[package]
+name = "osprey-wasm"
+description = "Writes WebAssembly from the compiler's lowered IR with no LLVM tool, and joins it with the shipped runtime module [WASM-TARGET-DIRECT]"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wasm-encoder = { workspace = true }
+wasmparser = { workspace = true }

@@ -1,1 +1,1 @@
-8:0: type parameter `T` is declared `in T` but appears in output position in field `hof` of `Sink`
+8:0: The type parameter `T` is declared `in T`, but it is used in output position in field `hof` of `Sink`. Change the marker to match how `T` is used, or remove it.

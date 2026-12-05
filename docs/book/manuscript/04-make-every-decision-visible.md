@@ -100,7 +100,7 @@ Leave `statusLabel` unchanged and check the supplied mistake:
 The compiler reports:
 
 ```text
-examples/chapter-04/failscompilation/missing-case.osp: non-exhaustive match on `Status`: missing Learning
+examples/chapter-04/failscompilation/missing-case.osp: This match on `Status` has no arm for Learning. Add the missing arms, or a `_` arm.
 ```
 
 **Compiler says.** `Learning` is now a valid input, but the renderer has no answer for it. Add `Learning => "learning"` between the existing arms and check again. The decision now covers all three variants.

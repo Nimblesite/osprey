@@ -18,7 +18,9 @@ import { shipwrightPlatform } from "./client-config";
 export const START_COMMAND = "osprey.packages.startLocalRegistry";
 export const STOP_COMMAND = "osprey.packages.stopLocalRegistry";
 export const START_ACTION = "Start Local Registry";
-const DEFAULT_REGISTRY = "http://127.0.0.1:8787";
+/** The hosted registry, `osprey-pkg`'s default too [EDITOR-PACKAGE-REGISTRY-DEFAULT]. */
+export const OFFICIAL_REGISTRY = "https://packages-api.ospreylang.dev";
+const LOCAL_REGISTRY = "http://127.0.0.1:8787";
 const CONFIG_FILE = "registry-server.json";
 const loopbackHosts = ["127.0.0.1", "localhost", "[::1]", "::1"];
 
@@ -120,7 +122,7 @@ export class LocalRegistry {
   private async launch(resource?: Uri): Promise<boolean> {
     const local = loopbackOrigin(this.deps.registry(resource));
     if (!local) {
-      this.deps.error(`The package registry ${this.deps.registry(resource)} is not a loopback HTTP origin, so there is no local server to start. Set osprey.packages.registry to ${DEFAULT_REGISTRY}.`);
+      this.deps.error(`The package registry ${this.deps.registry(resource)} is not a loopback HTTP origin, so there is no local server to start. Set osprey.packages.registry to ${LOCAL_REGISTRY}.`);
       return false;
     }
     if (await this.deps.healthy(local.origin)) {
@@ -244,9 +246,9 @@ export function bundledLayout(extensionPath: string, storage: string, platform =
   };
 }
 
-/** The configured package registry origin; a cleared setting means the local default. */
+/** The configured package registry origin; a cleared setting means the official registry. */
 export function registryFor(resource?: Uri): string {
-  return workspace.getConfiguration("osprey", resource).get<string>("packages.registry") || DEFAULT_REGISTRY;
+  return workspace.getConfiguration("osprey", resource).get<string>("packages.registry") || OFFICIAL_REGISTRY;
 }
 
 const labels: Record<RegistryState, { text: string; tooltip: string; command: string }> = {

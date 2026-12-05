@@ -12,3 +12,6 @@ keywords = ["dependent-types", "discipline", "proof-kernel"]
 [discipline]
 name = "dependent"
 checker = "src"
+
+[lints]
+unexampled-export = "deny"

@@ -48,7 +48,14 @@ module.exports = grammar(base, {
       $.let_declaration, $.assignment, $.extern_declaration, $.type_declaration,
       $.effect_declaration, $.module_declaration, $.signature_declaration,
       $.expression_statement, $.use_statement, $.ml_signature, $.export_declaration, $.opaque_declaration,
+      $.discipline_line,
     ), $._statement_break)),
+    // [TYPES-DISCIPLINE-REFERENCE] A line a type discipline owns: the dependent
+    // discipline's `theorem` and the leanexport discipline's `uses lean`. Its
+    // checker reads and erases the line before the compiler sees the module,
+    // so the grammar keeps the rest of the line as opaque text.
+    discipline_line: $ => seq(choice('theorem', seq('uses', 'lean')), field('text', $.discipline_text)),
+    discipline_text: $ => token(prec(-1, /[^\r\n]+/)),
     function_declaration: $ => seq(field('name', $.identifier),
       optional(field('parameters', $.ml_parameters)), '=', field('body', body($))),
     ml_parameters: $ => repeat1(choice($.parameter, $.tuple_parameters, $.integer, $.float,

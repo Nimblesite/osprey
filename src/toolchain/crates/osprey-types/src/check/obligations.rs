@@ -94,34 +94,41 @@ impl Checker {
         let bindings = self.ctx.bound_count();
         let checked = self.checked_field_prefix(bindings);
         let mut kept = self.take_builtin_uses();
-        let mut index = 0;
         let mut checked_kept = 0;
-        let deferred = kept
-            .extract_if(.., |(name, ty)| {
-                self.ctx.apply_in_place(ty);
-                // A monomorphic arithmetic overload never travels into a scheme: it is
-                // settled once for the whole program
-                // ([`Checker::deferred_arith`]), and the variables it rests on stay
-                // monomorphic so every use of the definition constrains the SAME
-                // choice.
-                // A local result depends on its enclosing function's operands.
-                // Generalize the relation only when every variable travels with it.
-                // `ty` is substituted, so its `Var`s are exactly its free variables;
-                // asking about them directly builds no set per obligation.
-                let defer = holds_var(ty, &|var| vars.contains(&var))
-                    && !crate::expr::is_monomorphic_arith(name)
-                    && (!crate::expr::is_deferred_arith(name)
-                        || !holds_var(ty, &|var| !vars.contains(&var)))
-                    && !crate::builtin_constraints::fixed_numeric_operand(name, ty);
-                checked_kept += usize::from(!defer && index < checked);
-                index += 1;
-                defer
-            })
-            .collect();
+        let mut deferred = Vec::new();
+        let mut active = Vec::with_capacity(kept.len());
+        for (index, (name, mut ty)) in kept.drain(..).enumerate() {
+            self.ctx.apply_in_place(&mut ty);
+            // A monomorphic arithmetic overload never travels into a scheme: it is
+            // settled once for the whole program
+            // ([`Checker::deferred_arith`]), and the variables it rests on stay
+            // monomorphic so every use of the definition constrains the SAME
+            // choice.
+            // A local result depends on its enclosing function's operands.
+            // Generalize the relation only when every variable travels with it.
+            // `ty` is substituted, so its `Var`s are exactly its free variables;
+            // asking about them directly builds no set per obligation.
+            let defer = holds_var(&ty, &|var| vars.contains(&var))
+                && !crate::expr::is_monomorphic_arith(&name)
+                && (!crate::expr::is_deferred_arith(&name)
+                    || !holds_var(&ty, &|var| !vars.contains(&var)))
+                && !crate::builtin_constraints::fixed_numeric_operand(&name, &ty);
+            if defer {
+                deferred.push((name, ty));
+            } else if !crate::fields::resolvable(&name)
+                && !crate::expr::is_deferred_arith(&name)
+                && !holds_var(&ty, &|_| true)
+            {
+                self.ground_uses.push((name, ty));
+            } else {
+                checked_kept += usize::from(index < checked);
+                active.push((name, ty));
+            }
+        }
         // Retained field relations were already checked at these bindings.
         // Applying the substitution cannot decide an unresolved receiver.
         self.field_uses_prefix = Some((bindings, checked_kept));
-        (deferred, kept)
+        (deferred, active)
     }
 }
 

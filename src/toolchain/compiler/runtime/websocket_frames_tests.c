@@ -282,6 +282,11 @@ static void check_connection_out_of_memory(void) {
   close(fd);
 }
 
+static void expect_parsed(const unsigned char *frame, size_t size, unsigned char first, const char *payload,
+                          size_t len, bool masked);
+
+#include "websocket_frames_spec_tests.h"
+
 static void check_live_protocol(void) {
   int64_t server = websocket_create_server(FRAMES_PORT, ADDRESS, PATH);
   assert(server > 0 && websocket_server_listen(server) == 0);
@@ -296,6 +301,7 @@ static void check_live_protocol(void) {
   check_interleaved_message();
   check_unacceptable_data();
   check_connection_out_of_memory();
+  run_websocket_frames_spec_tests();
   assert(websocket_stop_server(server) == 0);
 }
 
@@ -458,5 +464,5 @@ static void check_codec(void) {
 
 void test_websocket_frames(void) {
   check_codec();
-  check_live_protocol();
+  check_live_protocol(); // with the spec permutations, while the server listens
 }

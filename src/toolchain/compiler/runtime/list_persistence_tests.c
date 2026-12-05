@@ -101,6 +101,17 @@ void test_builder_paths(void) {
   }
 }
 
+// [TYPE-LIST-OPS] [BUILTIN-LIST-APPEND] [BUILTIN-LIST-PREPEND] Every derived
+// version has its two new endpoints while the complete source stays unchanged.
+void test_persistent_boundaries(void) {
+  static const int64_t sizes[40] = {0,1,2,3,4,5,7,8,15,16,17,30,31,32,33,34,35,40,47,48,
+    49,63,64,65,66,70,95,96,97,127,128,129,191,192,193,255,256,257,511,512};
+  for (size_t i=0;i<40;i++) { int64_t n=sizes[i]; OspreyList *base=make_range_list(0,n);
+    OspreyList *derived=osprey_list_append_of(osprey_list_prepend_of(base,-1,0),n,0);
+    CHECK(osprey_list_length(derived)==n+2 && osprey_list_get(derived,0)==-1 &&
+          osprey_list_get(derived,n+1)==n && osprey_list_length(base)==n); check_range(base,0,n); }
+}
+
 /* The element-kind surface [MEM-BACKENDS-ELEMENTS]: insertion takes the
    managed flag from the call site. Builders latch it at
    construction or first push, and the borrowed push stores the same word. */

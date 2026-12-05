@@ -27,14 +27,14 @@ fn gen_fiber_builtin(
 /// dispatchers — reordering this table changes which builtin a shared name
 /// means.
 const BUILTIN_DISPATCH: [BuiltinDispatch; 8] = [
-    crate::testing::gen,
+    crate::testing::r#gen,
     crate::collections::gen_receiver_directed,
-    crate::strings::gen,
-    crate::collections::gen,
-    crate::iter::gen,
-    crate::gpu::gen,
+    crate::strings::r#gen,
+    crate::collections::r#gen,
+    crate::iter::r#gen,
+    crate::gpu::r#gen,
     gen_fiber_builtin,
-    crate::extern_call::gen,
+    crate::extern_call::r#gen,
 ];
 
 pub(crate) fn unapplied(mut expression: &Expr) -> &Expr {

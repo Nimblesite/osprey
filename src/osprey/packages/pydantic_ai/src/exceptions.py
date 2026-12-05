@@ -48,7 +48,20 @@ class Outcome[T]:
 
 
 def is_ok(outcome) -> bool:
-    """Whether an outcome is `Ok`."""
+    """Whether an outcome is `Ok`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    ok = Exceptions.Ok(value=1)
+    failed = Exceptions.Failed(error=Exceptions.UserError(message="x"))
+    print(f"{Exceptions.is_ok(ok)} {Exceptions.is_ok(failed)}")
+    ```
+    ```output
+    true false
+    ```
+    """
     match outcome:
         case Ok():
             return True
@@ -57,7 +70,20 @@ def is_ok(outcome) -> bool:
 
 
 def error_of(outcome) -> ModelError:
-    """The error of a failed outcome; `UserError("ok")` for a success."""
+    """The error of a failed outcome; `UserError("ok")` for a success.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    ok = Exceptions.Ok(value=1)
+    failed = Exceptions.Failed(error=Exceptions.UserError(message="x"))
+    print(f"{Exceptions.message_of(Exceptions.error_of(ok))}|{Exceptions.message_of(Exceptions.error_of(failed))}")
+    ```
+    ```output
+    ok|x
+    ```
+    """
     match outcome:
         case Ok():
             return UserError(message="ok")
@@ -66,7 +92,20 @@ def error_of(outcome) -> ModelError:
 
 
 def error_message(outcome) -> str:
-    """`str(exception)` of a failed outcome, empty for a success."""
+    """`str(exception)` of a failed outcome, empty for a success.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    ok = Exceptions.Ok(value=1)
+    failed = Exceptions.Failed(error=Exceptions.UserError(message="x"))
+    print(f"[{Exceptions.error_message(failed)}] [{Exceptions.error_message(ok)}]")
+    ```
+    ```output
+    [x] []
+    ```
+    """
     match outcome:
         case Ok():
             return ""
@@ -75,12 +114,39 @@ def error_message(outcome) -> str:
 
 
 def status_error(status_code, model_name, body):
-    """`ModelHTTPError(status_code, model_name, body)`."""
+    """`ModelHTTPError(status_code, model_name, body)`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    error = Exceptions.status_error(429, "gpt-4o", "rate limited")
+    print(f"{Exceptions.message_of(error)} {Exceptions.status_code_of(error)}")
+    ```
+    ```output
+    status_code: 429, model_name: gpt-4o, body: rate limited 429
+    ```
+    """
     return ModelHTTPError(status_code=status_code, model_name=model_name, body=body)
 
 
 def message_of(error) -> str:
-    """`str(exception)`: the message CPython's exception carries."""
+    """`str(exception)`: the message CPython's exception carries.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    http = Exceptions.status_error(500, "m", "")
+    over = Exceptions.UsageLimitExceeded(message="over")
+    odd = Exceptions.UnexpectedModelBehavior(message="odd", body='{"a":1}')
+    print(f"{Exceptions.message_of(http)}|{Exceptions.message_of(over)}|{Exceptions.message_of(odd)}")
+    ```
+    ```output
+    status_code: 500, model_name: m, body: |over|odd, body:
+    {"a":1}
+    ```
+    """
     match error:
         case ModelHTTPError(status_code=status_code, model_name=model_name, body=body):
             return f"status_code: {status_code}, model_name: {model_name}, body: {body}"
@@ -95,7 +161,19 @@ def message_of(error) -> str:
 
 
 def status_code_of(error) -> int:
-    """`exception.status_code` for a `ModelHTTPError`, 0 for every other variant."""
+    """`exception.status_code` for a `ModelHTTPError`, 0 for every other variant.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+
+    http = Exceptions.status_error(503, "m", "")
+    print(f"{Exceptions.status_code_of(http)} {Exceptions.status_code_of(Exceptions.UserError(message="x"))}")
+    ```
+    ```output
+    503 0
+    ```
+    """
     match error:
         case ModelHTTPError(status_code=status_code):
             return status_code

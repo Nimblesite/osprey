@@ -1,0 +1,4 @@
+[project]
+name = "checkout-tests"
+source_roots = [".", "../src"]
+entry = "checkout.test.osp"

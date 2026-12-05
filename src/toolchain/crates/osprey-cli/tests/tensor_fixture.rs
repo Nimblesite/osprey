@@ -7,6 +7,9 @@
 //! into both flavors of `fixtures/tensor_fixture`. The fixture is
 //! `python3 -c "import json,struct;h={'w':{'dtype':'F32','shape':[2,2],'data_offsets':[0,16]},'h.1.b':{'dtype':'F16','shape':[2],'data_offsets':[16,20]}};j=json.dumps(h,separators=(',',':')).encode();open('transformer.safetensors','wb').write(struct.pack('<Q',len(j))+j+struct.pack('<4f',0.5,-1.0,2.0,3.0)+struct.pack('<2e',1.0,-2.5))"`:
 //! a 116-byte header, so the data section starts at byte 124.
+#[path = "../../testkit.rs"]
+mod testkit;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 /// `w` is `[0.5, -1.0, 2.0, 3.0]` as a 2×2, `h.1.b` the binary16 pair, the
@@ -29,10 +32,8 @@ fn manifest() -> &'static Path {
 fn program(name: &str, ext: &str, template: &str) -> Option<PathBuf> {
     let fixture = manifest().join("tests/fixtures/transformer.safetensors");
     let source = template.replace("@FIXTURE@", &fixture.display().to_string());
-    let file = format!("osprey_{name}_{}.{ext}", std::process::id());
-    std::fs::write(std::env::temp_dir().join(&file), source)
-        .ok()
-        .map(|()| std::env::temp_dir().join(file))
+    let path = testkit::scratch_path(name).with_extension(ext);
+    std::fs::write(&path, source).ok().map(|()| path)
 }
 /// `(exit code, stdout, stderr)` of `osprey <path> --run --quiet --memory=gc`,
 /// rooted at the repo so the runtime archives resolve.
@@ -326,7 +327,9 @@ fn device_inline_depth_diagnostics_preserve_distinct_helpers_without_repetition(
         ),
         (chain, "step26"),
     ] {
-        let source = format!("{helpers}match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n");
+        let source = format!(
+            "{helpers}match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n"
+        );
         let path = program("inline_depth", "osp", &source).expect("write depth fixture");
         let output = Command::new(env!("CARGO_BIN_EXE_osprey"))
             .arg(&path)

@@ -105,6 +105,8 @@ export function steps(block) {
 /** Whether a step runs for this matrix row: failure diagnostics, fallbacks and other rows' steps do not. */
 function applies(condition, row) {
   if (/failure\(\)|!= 'success'/.test(condition)) return false
+  const set = condition.match(/^\$\{\{\s*matrix\.(\w+)\s*\}\}$/)
+  if (set) return Boolean(row[set[1]])
   const part = condition.match(/matrix\.(\w+) == '([^']+)'/)
   return !part || row[part[1]] === part[2]
 }

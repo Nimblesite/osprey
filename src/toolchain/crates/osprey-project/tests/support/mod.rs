@@ -1,8 +1,3 @@
-#![expect(
-    dead_code,
-    reason = "this support module is compiled independently by focused integration-test crates"
-)]
-
 use osprey_ast::{
     EffectOperation, Expr, HandlerArm, ModuleItem, ModuleKind, Program, Stmt, SymbolPath,
     Visibility,
@@ -20,6 +15,7 @@ pub(crate) fn config(entry: &str) -> ProjectConfig {
         typescript_sources: Vec::new(),
         default_namespace: Some("app".to_string()),
         entry: Some(PathBuf::from(entry)),
+        memory: None,
         flavor: None,
         allow_wildcard_imports: false,
         types: None,

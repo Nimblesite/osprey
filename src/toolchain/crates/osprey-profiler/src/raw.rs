@@ -199,7 +199,7 @@ fn check_sample(
         other => {
             return Err(ProfileError::Invalid(format!(
                 "sample state must be {STATE_ON_CPU} or {STATE_WAITING}, got {other}"
-            )))
+            )));
         }
     };
     Ok(Sample {
@@ -342,6 +342,6 @@ mod tests {
         let missing = parse_file(&dir.join("missing.json")).unwrap_err();
         assert!(matches!(missing, ProfileError::Io { .. }));
         assert!(missing.to_string().contains("missing.json"));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

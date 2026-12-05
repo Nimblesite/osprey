@@ -44,12 +44,11 @@ fn main_paths(
 }
 
 fn rewrite_path(expression: &mut Expr, paths: &std::collections::BTreeSet<String>) {
-    if let Expr::Path(path) = expression {
-        if paths.contains(&path.segments.join("::")) {
-            if let Some(last) = path.segments.last_mut() {
-                *last = osprey_ast::generated_name("documentation_application_main", 0);
-            }
-        }
+    if let Expr::Path(path) = expression
+        && paths.contains(&path.segments.join("::"))
+        && let Some(last) = path.segments.last_mut()
+    {
+        *last = osprey_ast::generated_name("documentation_application_main", 0);
     }
     osprey_ast::mutate::children_mut(expression, &mut |child| rewrite_path(child, paths));
 }
@@ -60,11 +59,11 @@ pub(super) fn discard(statements: &mut Vec<Stmt>) {
     let replacement = osprey_ast::generated_name("documentation_application_main", 0);
     let mut has_main = false;
     for statement in statements.iter_mut() {
-        if let Stmt::Function { name, .. } = statement {
-            if name == "main" {
-                name.clone_from(&replacement);
-                has_main = true;
-            }
+        if let Stmt::Function { name, .. } = statement
+            && name == "main"
+        {
+            name.clone_from(&replacement);
+            has_main = true;
         }
     }
     for statement in statements {

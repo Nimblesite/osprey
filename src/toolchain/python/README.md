@@ -28,6 +28,6 @@ The [Python-flavor example](../../osprey/examples/python/interop.py) also compil
 
 Sized integer exports accept Python integers within their declared range; `float32` accepts Python floats and rounds to binary32, rejecting finite overflow. `float16` crosses the C ABI as raw unsigned 16-bit bits, so its Python arguments and results are integers from 0 to 65535. These calls cross Osprey's C memory-safety boundary.
 
-Current boundaries: Linux/macOS, scalar native exports, one loading thread, retained GIL, ARC memory management and explicit Python object release. [Spec 0042](../../../docs/specs/platforms/0042-PythonInterop.md) defines the exact supported protocol and [plan 0031](../../../docs/plans/0031-python.md) tracks typed direct calls and tensor storage.
+Current boundaries: Linux/macOS, scalar native exports, one loading thread, retained GIL, ARC memory management and explicit Python object release. [Spec 0042](../../../docs/specs/platforms/0042-PythonInterop.md) defines the exact supported protocol and [the Python plan](../../../docs/plans/python-flavor-interop-and-flavor-conversion.md) tracks typed direct calls and tensor storage.
 
 Run integration tests with `cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli --test python_interop`. They use the compiler Cargo builds and do not require PyTorch, NumPy or a GPU.

@@ -8,7 +8,9 @@ permalink: /docs/reactive-signals/
 
 # Rebuild only the views that depend on a change
 
-Declare signal reads as static effects. A handler supplies their current values; the compiler derives each computation's possible signal reads through helpers and callbacks. You do not maintain a dependency array.
+A signal is a value that can change, such as a counter. A view built from signals should rebuild only when a signal it reads changes. In Osprey, reading a signal is an effect, so the compiler knows which signals each function reads, even through helpers. You never write a dependency list.
+
+Below, `label` reads `count`. A handler answers the read with `1`; `signalSnapshot` records the result and what it depended on. A second handler answers `2`, and `signalRefresh` rebuilds `label` because `count` changed.
 
 ```osprey
 static effect Signal<T> { read: fn() -> T }
@@ -43,11 +45,11 @@ print "${first.value} / ${updated.value}"
 
 This prints `count=1 / count=2`. `first` retains its original value. Each snapshot contains `value`, `dependencies`, and `revision`; the revision starts at 1 and increases when the computation rebuilds.
 
-`signalDependencies(work)` returns sorted, distinct identities such as `Signal<int>.read`. It evaluates the callback argument once without invoking the callback. `signalSnapshot(work)` invokes it once and caches its result. `signalRefresh(cached, changed, work)` invokes it only when a dependency is in `changed`, the computation's dependency set changes, or either dependency information or changes include `<unknown>`. Otherwise it returns the existing snapshot. Arguments evaluate once, left to right, including when the cached value is reused. Cached callable values keep their own requirements. A callable or lazy iterator that escapes a statically selected handler while still requiring its operations is rejected before erasure; the compiler must not bind its future work to the construction handler.
+- `signalDependencies(work)` lists the signals `work` may read, such as `Signal<int>.read`, without running it.
+- `signalSnapshot(work)` runs `work` once and keeps the result.
+- `signalRefresh(cached, changed, work)` reruns `work` only if a signal it reads is in `changed`; otherwise it returns `cached`. Pass every changed signal in one call to batch an update.
 
-Supply every changed signal identity together in one refresh to batch an update. Signal identity includes the effect, operation and resolved generic arguments. Two independently changeable inputs need different identities; using the same payload type twice does not create two signals. The caller supplies the current values and the changed identities; refresh runs synchronously, and a later update builds on the returned snapshot.
-
-Dependencies are conservative **may-read** sets. Both arms of a runtime choice contribute possible reads, including an arm not taken on this execution. A resolved callback keeps its actual requirements. An unresolved callback, generic instance or open remainder contributes `<unknown>`, which forces refresh rather than risk retaining a stale value. Builtin I/O is still checked as an effect obligation; metadata queries do not make their argument expressions pure.
+The read list is cautious: both branches of an `if` count, even the one not taken. When the compiler cannot tell what a callback reads, the list contains `<unknown>` and the value always rebuilds, so a stale value is never kept. Each signal is identified by its effect and type, so two inputs that change independently need different signal types.
 
 ## The built-in signals layer
 

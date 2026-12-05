@@ -24,7 +24,7 @@ fn cli(path: impl Into<String>, mode: &str, policy: Policy) -> Cli {
         warnings: Warnings::Report,
         policy,
         memory: "gc".to_string(),
-        target: "native".to_string(),
+        target: target::default(),
         exports: MobileExports::All,
         output: None,
         debug: false,

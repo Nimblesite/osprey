@@ -28,7 +28,7 @@ use crate::result::{make_result, make_result_if_err, result_from_nullable};
 use osprey_ast::{Expr, NamedArgument};
 
 /// Dispatch a string builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],

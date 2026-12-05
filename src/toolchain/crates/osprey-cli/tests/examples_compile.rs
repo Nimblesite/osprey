@@ -243,7 +243,7 @@ fn static_effect_safety_negative_cases_are_rejected_in_both_flavors() {
         ("static_effect_generic_mismatch.ospo", "Stash<int>.put"),
         (
             "static_effect_recursive_handler.ospo",
-            "unhandled effect operations at program entry: Loop.again",
+            "Nothing handles `Loop.again` at program entry",
         ),
     ];
 
@@ -261,14 +261,14 @@ fn static_effect_safety_negative_cases_are_rejected_in_both_flavors() {
 const ML_NEGATIVES: [(&str, &str); 4] = [
     (
         "ml_layout_inconsistent_indent.ospo",
-        "inconsistent indentation does not match any enclosing block",
+        "This line's indentation matches no enclosing block. Indent it to line up with the block it belongs to.",
     ),
     (
         "ml_unterminated_doc_comment.ospo",
-        "unterminated `(** … *)` doc comment",
+        "This `(** … *)` doc comment is never closed. Add `*)` where it ends.",
     ),
-    ("ml_match_arm_thin_arrow.ospo", "expected '=>' in match arm"),
-    ("ml_brace_record_and_question_sigil.ospo", "expected '='"),
+    ("ml_match_arm_thin_arrow.ospo", "A `=>` is missing in this match arm. Add it, or check the code just before it."),
+    ("ml_brace_record_and_question_sigil.ospo", "A `=` is missing. Add it, or check the code just before it."),
 ];
 
 #[test]
@@ -315,7 +315,7 @@ fn failscompilation_corpus_matches_its_expected_diagnostics() {
     // has nothing to do with what it was written to pin. Each `.ospo` therefore
     // carries a sibling `.expectedoutput` holding the exact diagnostics, and
     // this asserts them byte-for-byte. The old ones described Go-era messages
-    // ("line 6:12: cannot access field 'value' on non-struct type"), nothing
+    // ("line 6:12: cannot access field 'value' is not a record"), nothing
     // read them, and 33 of 82 were stale.
     let dir = failscompilation_dir();
     let mut drift = Vec::new();

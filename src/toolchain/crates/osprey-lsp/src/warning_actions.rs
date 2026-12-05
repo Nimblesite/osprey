@@ -3,7 +3,7 @@
 
 use lspkit::vfs::PositionEncoding;
 use lspkit_server::Diagnostic;
-use osprey_ast::{Position, Program};
+use osprey_ast::Position;
 use osprey_syntax::{AnnotationEdit, AnnotationTarget};
 use osprey_types::{RedundantAnnotation, RedundantTarget};
 
@@ -51,46 +51,45 @@ impl Warnings {
         }
     }
 
-    pub(crate) fn of(program: &Program) -> Self {
-        Self::judged(program, &|_| false)
-    }
-
-    /// A project's warnings: an exported module member's signature is API and
-    /// is never reported redundant ([TYPE-ANNOTATION-REDUNDANT]).
-    pub(crate) fn of_project(project: &osprey_project::AssembledProject) -> Self {
-        Self::judged(&project.program, &|symbol| project.exported_member(symbol))
-    }
-
-    /// The cheap advice alone, as a plain CLI build reports it: the
-    /// redundancy proof re-infers the whole program once per trial, so the
-    /// repository sweep never pays it for a project nobody has open
-    /// ([LSP-MEMORY-RETENTION]).
-    pub(crate) fn unproved(project: &osprey_project::AssembledProject) -> Self {
+    /// Warnings proved directly from a `CheckedProgram`, reusing its baseline
+    /// solve without repeating whole-program inference ([ANALYZER-PERF-LSP]).
+    pub(crate) fn of_checked(
+        checked: &osprey_types::CheckedProgram,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Self {
         Self {
-            unused: osprey_types::unused_symbols(&project.program),
-            ..Self::none()
+            redundant: checked.redundant_annotation_sites(|_| true, contract),
+            unused: checked.unused_symbols(),
+            callbacks: checked.redundant_callbacks(),
         }
     }
 
-    fn judged(program: &Program, contract: &dyn Fn(&str) -> bool) -> Self {
+    /// The cheap advice alone, reusing `checked`'s source solve without
+    /// running the redundancy proof ([LSP-MEMORY-RETENTION]).
+    pub(crate) fn unproved_checked(checked: &osprey_types::CheckedProgram) -> Self {
         Self {
-            redundant: osprey_types::redundant_annotation_sites_for(program, |_| true, contract),
-            unused: osprey_types::unused_symbols(program),
-            callbacks: osprey_types::redundant_callbacks(program),
+            unused: checked.unused_symbols(),
+            ..Self::none()
         }
     }
 }
 
 impl Analysis {
-    pub(crate) fn add_warnings(
+    pub(crate) fn add_warnings_checked(
         &mut self,
         source: &str,
-        program: &Program,
+        checked: &osprey_types::CheckedProgram,
         flavor: osprey_syntax::Flavor,
         encoding: PositionEncoding,
         locate: &impl Fn(Position) -> Option<Position>,
     ) {
-        self.add_project_warnings(source, &Warnings::of(program), flavor, encoding, locate);
+        self.add_project_warnings(
+            source,
+            &Warnings::of_checked(checked, &|_| false),
+            flavor,
+            encoding,
+            locate,
+        );
     }
 
     /// The same warnings from an analysis someone else already paid for.
@@ -153,10 +152,9 @@ impl Analysis {
                     && range.name == symbol.name
                     && range.occurrence == symbol.occurrence
                     && binding_kind_matches(range.kind, symbol.kind)
-            }) {
-                if let Some(span) = byte_span(source, &range.range, encoding) {
-                    diagnostic.range = span;
-                }
+            }) && let Some(span) = byte_span(source, &range.range, encoding)
+            {
+                diagnostic.range = span;
             }
             self.diagnostics.push(diagnostic);
         }
@@ -181,14 +179,14 @@ impl Analysis {
             encoding,
         );
         diagnostic.range = range.unwrap_or(diagnostic.range);
-        if let Some(candidate) = candidate {
-            if let Some(edits) = changes(source, candidate, encoding) {
-                self.fixes.push(Fix {
-                    diagnostic: diagnostic.clone(),
-                    edits,
-                    signature: candidate.target == AnnotationTarget::Signature,
-                });
-            }
+        if let Some(candidate) = candidate
+            && let Some(edits) = changes(source, candidate, encoding)
+        {
+            self.fixes.push(Fix {
+                diagnostic: diagnostic.clone(),
+                edits,
+                signature: candidate.target == AnnotationTarget::Signature,
+            });
         }
         self.diagnostics.push(diagnostic);
     }
@@ -339,17 +337,17 @@ mod tests {
             [
                 (
                     Some("unused-parameter"),
-                    "unused parameter `ignored`",
+                    "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
                     (1, 14, 1, 21)
                 ),
                 (
                     Some("unused-variable"),
-                    "unused variable `unused`",
+                    "The variable `unused` is never used. Remove it.",
                     (2, 5, 2, 11)
                 ),
                 (
                     Some("unused-pattern-binding"),
-                    "unused pattern binding `right`",
+                    "The pattern binding `right` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.",
                     (4, 22, 4, 27)
                 ),
             ]
@@ -376,7 +374,7 @@ mod tests {
         assert_eq!(diagnostic.code.as_deref(), Some("unused-handler-parameter"));
         assert_eq!(
             diagnostic.message,
-            "unused handler parameter `second` of `Pick.choose`"
+            "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`."
         );
         assert_eq!(diagnostic.range, (3, 21, 3, 27));
         assert!(analysis.fixes.is_empty());
@@ -466,7 +464,10 @@ mod tests {
             assert!(analysis.fixes.is_empty());
             for (diagnostic, range) in analysis.diagnostics.iter().zip(ranges) {
                 assert_eq!(diagnostic.code.as_deref(), Some("unused-pattern-binding"));
-                assert_eq!(diagnostic.message, "unused pattern binding `unused`");
+                assert_eq!(
+                    diagnostic.message,
+                    "The pattern binding `unused` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there."
+                );
                 assert_eq!(diagnostic.range, range, "{path}");
                 assert_eq!(diagnostic.source.as_deref(), Some("osprey"));
                 assert_eq!(diagnostic.severity, lspkit_server::Severity::Warning);

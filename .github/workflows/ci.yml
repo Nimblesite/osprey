@@ -113,7 +113,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
         # The site's images and videos are Git LFS files.
@@ -179,6 +179,11 @@ jobs:
       - name: Package the CI test VSIX
         run: make _vsix_package VSIX_PACKAGES=1
 
+      # [PROOF-COVERAGE] The measuring tools ship with the build, so the proof job
+      # gates on coverage without compiling them again.
+      - name: Build the proof coverage tools
+        run: make _proof_coverage_tools
+
       - name: Build instrumented C runtime suites
         run: |
           make -j2 _build_c_runtime_tests
@@ -200,10 +205,11 @@ jobs:
           # compiler itself resolves them via src/toolchain/compiler/lib.
           path: |
             target/release/osprey
+            target/release/proof-coverage
+            target/release/proof-coverage-sum
             target/osprey-pkg
             target/osprey-registry
             target/package-workspace.wasm
-            target/workbench.wasm
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
             target/wasm32-wasip2/debug/osprey_zed.wasm
@@ -377,7 +383,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [packages, workbench, rest]
+        shard: [packages, corpus, rest]
     steps:
       - uses: actions/checkout@v7
       # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
@@ -474,7 +480,8 @@ jobs:
   test-canary:
     name: "Tests: app smoke canaries"
     needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    # Off until Osprey Native's main lays graphics and signal_flow: #484 restores it.
+    if: ${{ false && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -503,10 +510,10 @@ jobs:
           name: perception
       - name: App smoke canaries
         run: make _canaries
-      # Every project built on @osprey/signal_flow, Perception Studio and its test project included, so a
-      # package change that breaks Perception fails here. Studio's sources also take json, native and
-      # graphics, whose tracked consumers `_check_programs` compiles. [PKG-CONSUMERS-BUILD]
-      - name: Laid projects consume this repository's packages
+      # Every laid project built on Osprey Native's @osprey/signal_flow, Perception Studio and its test
+      # project included, compiles with this compiler, so a change that breaks Perception fails here.
+      # Studio's sources also take this repository's json. [PKG-CONSUMERS-BUILD]
+      - name: Laid projects compile with this compiler
         run: |
           node --test scripts/make/package-consumers.test.mjs
           node scripts/make/package-consumers.mjs target/release/osprey signal_flow
@@ -563,38 +570,6 @@ jobs:
         run: chmod +x target/release/osprey
       - name: Python application ports under every memory backend
         run: make _test_python_app_ports
-
-  # [UI-MACHINE-TEST] The UI-machine suites and the apps that live here, host-free: the same suites as
-  # `make _ui-test`. Osprey Native's own suites and GPUI run in its repository.
-  test-ui-suites:
-    name: "Tests: UI suites"
-    needs: [changes, build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      # The suites import @osprey/native, laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      - name: Pull the apps' LFS pictures
-        run: git lfs install --local && git lfs pull --include="src/osprey/examples/**,src/osprey/packages/**"
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-      - name: UI-machine suites
-        run: |
-          for suite in src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests; do
-            ./target/release/osprey test "$suite" || exit 1
-          done
 
   # [FLAVOR-PYTHON-GPU] The Python-flavor GPT-2 generator prints the Default generator's bytes on
   # every surface the runner has (the GPU kernels on the host, host lists). The Rust test is
@@ -771,7 +746,7 @@ jobs:
       - name: Qwen tiny checkpoint and oracle (ARC)
         run: make _qwen-suite MEMORY=arc QWEN_GPU=host
 
-  # [PROOF-KERNEL] [PROOF-SPEED] The M0 proof kernel of plan 0041 and the Lean
+  # [PROOF-KERNEL] [PROOF-SPEED] The M0 proof kernel of the proof plan and the Lean
   # head-to-head speed gate of spec 0049. `make _test_proof_kernel` holds
   # src/osprey/examples/proof/kernel to its byte-exact golden under GC, ARC and wasm32 —
   # hence the same staging test-wasm does: wasm-ld + a WASI sysroot, and the
@@ -787,16 +762,42 @@ jobs:
   # benchmark steps. `build` still runs only for code changes, so a
   # benchmarks-only PR stages no binary and this job is skipped with it.
   test-proof:
-    name: "Tests: proof kernel and Lean speed gate"
+    name: "Tests: proof kernel and ${{ matrix.part }}"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
-    # lean4checker from source before any test runs.
+    # lean4checker from source before any test runs. The emitted-IR gates
+    # take as long as the rest together, so they run beside it in seven parts
+    # weighed by measured replay time (ARC runtime alone is half the theorems;
+    # growWhen and safeGet replay for minutes on each backend, so bounds
+    # runs one row per kernel backend).
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: Lean speed gate
+          - part: emitted IR (ARC runtime)
+            gates: _test_gate_arc-ir-lean
+          - part: emitted IR (ownership runtime, safety)
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean
+          - part: emitted IR (ownership, ARC codegen)
+            gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
+          - part: emitted IR (bounds, gc)
+            gates: _test_gate_bounds-phi-ir-lean
+            backends: gc
+          - part: emitted IR (bounds, arc)
+            gates: _test_gate_bounds-phi-ir-lean
+            backends: arc
+          - part: emitted IR (bounds, wasm)
+            gates: _test_gate_bounds-phi-ir-lean
+            backends: wasm
+          - part: emitted IR (fiber)
+            gates: _test_gate_fiber-ir-lean
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -807,11 +808,12 @@ jobs:
 
       # clang-21 comes from the apt.llvm.org channel the setup action adds; the
       # ownership lowering proof reads LLVM 21 IR, not the distro clang 18's.
-      - name: Install lld (wasm-ld), wabt, zsh, clang-21 and a WASI sysroot
+      - name: Install lld (wasm-ld), wabt, zsh, clang-21, mlir-21-tools and a WASI sysroot
         run: |
           set -euo pipefail
-          sudo apt-get install -y lld wabt zsh clang-21
+          sudo apt-get install -y lld wabt zsh clang-21 mlir-21-tools llvm-21
           echo "OSPREY_PROOF_CLANG=clang-21" >> "$GITHUB_ENV"
+          echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
           clang-21 --version
           curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
             "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
@@ -821,11 +823,11 @@ jobs:
           echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
           wasm-ld --version
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -845,7 +847,7 @@ jobs:
       # when a later step fails, so one cold build is never paid twice.
       - name: Restore the Lean proof tools
         id: proof-tools
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
@@ -855,49 +857,117 @@ jobs:
 
       - name: Save the Lean proof tools
         if: ${{ always() && steps.proof-tools.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
           key: ${{ steps.proof-tools.outputs.cache-primary-key }}
 
       # The recorded fixture must be what the pinned exporter writes today.
       - name: Recorded Lean export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check
 
       - name: Recorded conjunction export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check --theorem and_swap
 
       - name: Recorded arithmetic export reproduces byte for byte
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: bash scripts/proof/proof-export.sh --check --theorem Nat.add_comm
 
       - name: Proof export recorder regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: node --test scripts/proof/test-proof-export.mjs
 
       - name: OpenAI proof corpus trust ledger regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: python3 scripts/proof/test-proof-openai.py
 
       # [MATH-CODE-ORACLE] The mathematics the packages are generated from is real
       # Lean, and Lean computes the same bits as the generated Osprey modules.
       - name: Math sources agree with Lean
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: python3 scripts/math/math-oracle.py --compiler target/release/osprey
 
       # One bounded Make graph builds fresh checkers once for both complete
       # corpora and Unicode. The speed gate runs after all checks finish.
       - name: Proof scheduling regressions
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: node --test scripts/ci/ci-proof-schedule.test.mjs
 
       - name: Full proof acceptance and Lean speed gate
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: make -j3 _test_proof_ci
 
       - name: Verify the fiber lifetime and deadlock proofs
+        if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _check_fiber_proofs
+
+      - name: Verify compiler ARC borrow, phi-join and effect-row proofs
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _test_compiler_proofs
+
+      - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
+        if: ${{ matrix.gates }}
+        env:
+          PROOF_BACKENDS: ${{ matrix.backends }}
+        run: make ${{ matrix.gates }}
+
+      # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
+      # coverage job checks its counts against.
+      - name: Upload the Lean each emitted-IR gate translated
+        if: ${{ matrix.gates }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: proof-emitted-${{ strategy.job-index }}
+          path: target/proof/*/emitted/
+          if-no-files-found: error
+          retention-days: 1
+
+  # [PROOF-COVERAGE] After every emitted-IR gate has passed: the share of the
+  # repository's code those gates verify, failing off the recorded floor.
+  test-proof-coverage:
+    name: "Tests: formal verification coverage"
+    needs: [changes, build, test-proof]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+
+      - name: Install mlir-21-tools
+        run: |
+          sudo apt-get install -y mlir-21-tools llvm-21
+          echo "MLIR_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: proof-emitted-*
+          path: target/proof
+          merge-multiple: true
+
+      - name: Formal verification coverage is at or above the floor
+        run: make _test_proof_coverage
+        env:
+          OSPREY_PREBUILT: "1"
 
   test-c-runtime:
     name: "Tests: C runtime (coverage)"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v7
 
@@ -948,15 +1018,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # `pretest` compiles the extension, which copies its icon from this
-      # LFS-stored logo; packaging also requires the README GIFs and the workbench
-      # assets/lessons media it stages verbatim. Refuse pointers.
+      # LFS-stored logo; packaging also requires the README GIFs. Refuse pointers.
       # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
       - name: Lay Osprey Native (Nimblesite/osprey-native)
         uses: ./.github/actions/downstream
         with:
           name: osprey-native
-      - name: Fetch extension icon, README media and workbench assets
-        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**,src/osprey/workbench/assets/**,src/osprey/workbench/lessons/media/**"
+      - name: Fetch extension icon and README media
+        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1049,7 +1118,6 @@ jobs:
           name: test-log-extension
           path: |
             src/toolchain/vscode-extension/test.log
-            target/workbench-vsix/failure*
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1127,13 +1195,23 @@ jobs:
   # output under Node's WASI host: the doctest half of the wasm corpus, run
   # beside test-wasm so each half fits its timeout. [DOC-DOCTEST-HARNESS]
   test-wasm-doctests:
-    name: "Tests: WebAssembly documentation examples (wasm32-wasip1)"
+    name: "Tests: WebAssembly documentation examples (wasm32-wasip1, ${{ matrix.shard }}/5)"
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
+      # signal_flow, uitest and vscode build on @osprey/native, laid from its
+      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1143,26 +1221,37 @@ jobs:
       - *build-wasm-runtime
       - name: WebAssembly documentation examples
         run: make _test_wasm_doctests
+        env:
+          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/5
 
   # Every documentation example under each native memory backend, beside the
   # corpus jobs so each half fits its timeout. [DOC-DOCTEST-HARNESS]
   test-doctests:
-    name: "Tests: documentation examples (${{ matrix.memory }})"
+    name: "Tests: documentation examples (${{ matrix.memory }}, ${{ matrix.shard }}/5)"
     strategy:
       fail-fast: false
       matrix:
         memory: [gc, arc]
+        shard: [1, 2, 3, 4, 5]
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
+      # signal_flow, uitest and vscode build on @osprey/native, laid from its
+      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
       - *setup-osprey-no-rebuild
       - *download-osprey-build
       - *restore-osprey-permissions
       - name: Documentation examples
         run: make _doctests-${{ matrix.memory }}
+        env:
+          OSPREY_DOCTEST_SHARD: ${{ matrix.shard }}/5
 
   # Builds the site and runs the Playwright suite: every page template at three
   # breakpoints (no JS errors, no horizontal overflow, dark theme, chrome
@@ -1174,7 +1263,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@v7
         # The site's images and videos are Git LFS files.
@@ -1198,7 +1287,9 @@ jobs:
 
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
 
       - name: Cache cargo registry and target
         if: ${{ needs.build.result != 'success' }}
@@ -1352,8 +1443,8 @@ jobs:
           docker stop osprey-web-compiler-ci
           docker rm osprey-web-compiler-ci
 
-  # iOS/macOS device and simulator builds, simulator tests and the native
-  # Workbench host. The iOS parts run on macos-26. Both images are ARM64,
+  # iOS/macOS device and simulator builds and simulator tests. The iOS parts
+  # run on macos-26. Both images are ARM64,
   # matching the simulator archive.
   # The one macOS compiler every macOS job below runs. Each used to compile it for itself, about
   # three minutes of macOS time apiece while the runner queue held the next part back; this builds
@@ -1374,7 +1465,9 @@ jobs:
           name: osprey-native
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
 
       - name: Restore the compiler's cargo cache
         id: cargo
@@ -1432,17 +1525,11 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
-          - part: Canaries
-            minutes: 15
-            run: make _canaries
+          # The Canaries part (make _canaries, 15 minutes) is off until Osprey Native's main lays graphics
+          # and signal_flow: #484 restores it.
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
-          - part: Workbench
-            minutes: 15
-            run: |
-              make _runtime _runtime_macos
-              make -C src/toolchain/targets/macos/tests _workbench_interactions
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1513,7 +1600,7 @@ jobs:
       - name: Merge the Rust shards' coverage
         id: merge-rust
         run: |
-          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-workbench,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
+          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@v8
         if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
@@ -1589,7 +1676,6 @@ jobs:
       - test-canary
       - test-packages
       - test-python-app-ports
-      - test-ui-suites
       - test-gpt2-parity
       - test-corpus-gc
       - test-instructions
@@ -1597,6 +1683,7 @@ jobs:
       - test-qwen-gc
       - test-qwen-arc
       - test-proof
+      - test-proof-coverage
       - test-c-runtime
       - test-extension
       - test-wasm

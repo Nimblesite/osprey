@@ -1,1 +1,1 @@
-8:4: effect `Tile` is static; handle it with `handle static Tile` so it is discharged at compile time
+8:4: The effect `Tile` is static, so it must be handled at compile time. Handle it with `handle static Tile`.

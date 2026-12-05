@@ -79,6 +79,6 @@ fn a_failed_codegen_does_not_retain_a_previous_check() {
     set_reused_check(Some(checked));
     assert!(compile_program(&invalid).is_err());
     let start = osprey_types::effect_check_count();
-    let _ = compile_program(&program).expect("fresh compilation works");
+    drop(compile_program(&program).expect("fresh compilation works"));
     assert_eq!(osprey_types::effect_check_count(), start + 1);
 }

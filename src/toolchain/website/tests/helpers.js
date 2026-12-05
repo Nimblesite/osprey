@@ -27,10 +27,13 @@ const PAGES = [
   { name: "spec-prose", path: "/spec/0001-introduction/", kind: "prose" },
   { name: "docs-index", path: "/docs/", kind: "prose" },
   { name: "docs-effects", path: "/docs/effects/", kind: "prose" },
-  { name: "docs-python-flavor", path: "/docs/python/flavor/", kind: "prose" },
-  { name: "docs-python-flavor-for-ai", path: "/docs/python/for-ai/", kind: "prose" },
+  { name: "docs-flavors", path: "/docs/flavors/", kind: "prose" },
+  { name: "docs-for-ai", path: "/docs/for-ai/", kind: "prose" },
+  { name: "docs-testing", path: "/docs/testing/", kind: "prose" },
+  { name: "docs-apps", path: "/docs/apps/", kind: "prose" },
   { name: "docs-python-interop", path: "/docs/python/interop/", kind: "prose" },
-  { name: "docs-typescript-flavor", path: "/docs/typescript/flavor/", kind: "prose" },
+  { name: "docs-express-typescript", path: "/docs/tutorials/express-typescript/", kind: "prose" },
+  { name: "docs-profiling", path: "/docs/profiling/", kind: "prose" },
   { name: "docs-my-first-app", path: "/docs/my-first-app/", kind: "prose" },
   { name: "docs-tutorials", path: "/docs/tutorials/", kind: "prose" },
   { name: "docs-tutorial-video", path: "/docs/tutorials/chromecast-from-mac/", kind: "prose" },
@@ -119,10 +122,47 @@ function isKnown(pageName, text) {
   return KNOWN_ERRORS.some((k) => k.page === pageName && k.pattern.test(text));
 }
 
+function deadlineScale() {
+  const raw = process.env.OSPREY_TEST_DEADLINE_SCALE;
+  if (raw !== undefined) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 1) return parsed;
+  }
+  return process.env.CI ? 2 : 1;
+}
+
+function scaledTimeout(ms) {
+  return Math.round(ms * deadlineScale());
+}
+
+function runOsprey(args, { cwd, timeoutMs = 20_000 } = {}) {
+  const timeout = scaledTimeout(timeoutMs);
+  try {
+    return execFileSync(path.resolve(__dirname, "../../../../target/release/osprey"), args, {
+      cwd,
+      encoding: "utf8",
+      timeout,
+    });
+  } catch (error) {
+    if (error && error.code === "ETIMEDOUT") {
+      throw new Error(`osprey timed out after ${timeout}ms: osprey ${args.join(" ")}`);
+    }
+    throw error;
+  }
+}
+
+async function expectVideoPlays(player, { minAdvance = 0.2, label = "video playback" } = {}) {
+  const timeout = scaledTimeout(10_000);
+  const start = await player.evaluate((video) => video.currentTime);
+  await player.evaluate((video) => video.play());
+  await expect.poll(() => player.evaluate((video) => video.readyState), { timeout, message: `${label} readyState` }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => player.evaluate((video, s) => video.currentTime - s, start), { timeout, message: `${label} time progress` }).toBeGreaterThan(minAdvance);
+}
+
 async function executeExample(source, file) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, source);
-  return execFileSync(path.resolve("../../../target/release/osprey"), [file, "--run", "--quiet"], { cwd: path.dirname(file), encoding: "utf8", timeout: 20_000 });
+  return runOsprey([file, "--run", "--quiet"], { cwd: path.dirname(file), timeoutMs: 20_000 });
 }
 
 // stdout of a program that runs, or the compiler's diagnostic for one it rejects.
@@ -142,4 +182,4 @@ async function openInstallation(page) {
   await expect(page.locator("#install .section-title")).toBeInViewport();
 }
 
-module.exports = { SITE, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, executeExample, exampleResult, openInstallation };
+module.exports = { SITE, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };

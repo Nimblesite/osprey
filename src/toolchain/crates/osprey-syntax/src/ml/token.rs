@@ -192,7 +192,21 @@ const KEYWORDS: &[(&str, TokKind)] = &[
 
 /// Spellings held back for a future syntax. They lex to [`TokKind::Reserved`],
 /// which already carries its own text, so they stay out of [`KEYWORDS`].
-const RESERVED: &[&str] = &["do"];
+/// `let` is reserved so a Default-flavor habit (`let x = 3`) is refused by
+/// name instead of declaring a function called `let` with a parameter `x`.
+const RESERVED: &[&str] = &["do", LET];
+
+/// The Default-flavor binding keyword, which ML-flavor Osprey does not use.
+const LET: &str = "let";
+
+/// Why a reserved `word` cannot be written, and what to write instead.
+pub(crate) fn reserved(word: &str) -> String {
+    if word == LET {
+        return "ML-flavor Osprey has no `let`. Remove it and bind the value as `name = value`."
+            .to_owned();
+    }
+    format!("`{word}` is reserved for future ML-flavor syntax. Use another name.")
+}
 
 /// Map a bare identifier spelling to its keyword/reserved kind, or treat it as
 /// an ordinary identifier.
@@ -219,4 +233,48 @@ pub(crate) fn keyword_spelling(kind: &TokKind) -> Option<&'static str> {
         .iter()
         .find(|(_, candidate)| candidate == kind)
         .map(|(spelling, _)| *spelling)
+}
+
+/// How a diagnostic names `kind` to a reader: its source spelling in
+/// backticks, or what a layout token stands for.
+pub(crate) fn described(kind: &TokKind) -> String {
+    let spelled = match kind {
+        TokKind::Newline => return "the end of the line".to_owned(),
+        TokKind::Indent => return "an indented line".to_owned(),
+        TokKind::Dedent => return "the end of an indented block".to_owned(),
+        TokKind::Eof => return "the end of the file".to_owned(),
+        TokKind::Str(_) => return "a string".to_owned(),
+        TokKind::Doc(_) | TokKind::InnerDoc(_) => return "a doc comment".to_owned(),
+        TokKind::Int(value) => value.to_string(),
+        TokKind::IntMinMagnitude => crate::I64_MIN_MAGNITUDE.to_owned(),
+        TokKind::Float(value) => value.to_string(),
+        TokKind::Ident(text) | TokKind::Reserved(text) | TokKind::Op(text) => text.clone(),
+        other => punctuation(other)
+            .or_else(|| keyword_spelling(other))
+            .unwrap_or("?")
+            .to_owned(),
+    };
+    format!("`{spelled}`")
+}
+
+const fn punctuation(kind: &TokKind) -> Option<&'static str> {
+    Some(match kind {
+        TokKind::Eq => "=",
+        TokKind::ColonEq => ":=",
+        TokKind::Colon => ":",
+        TokKind::ColonColon => "::",
+        TokKind::Arrow => "->",
+        TokKind::FatArrow => "=>",
+        TokKind::Backslash => "\\",
+        TokKind::LParen => "(",
+        TokKind::RParen => ")",
+        TokKind::LBracket => "[",
+        TokKind::RBracket => "]",
+        TokKind::LBrace => "{",
+        TokKind::RBrace => "}",
+        TokKind::Comma => ",",
+        TokKind::Pipe => "|",
+        TokKind::Dot => ".",
+        _ => return None,
+    })
 }

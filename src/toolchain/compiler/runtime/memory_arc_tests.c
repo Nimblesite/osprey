@@ -61,6 +61,32 @@ static void t_scribble_bypasses_pool(void) {
   CHECK(g_present == held);
 }
 
+// A parked block (rc == 0, slot still in registry) must never be resurrected by
+// osp_retain, underflowed to immortal (-1) by arc_drop_child, or double-freed
+// by osp_arc_free; retaining at INT32_MAX saturates to immortal (-1) without UB.
+static void t_parked_and_rc_saturation(void) {
+  void *parked = mk(48, OSP_MEM_RAW);
+  size_t live_before = g_live;
+  osp_release(parked);
+  CHECK(rc_of(parked) == 0 && g_live == live_before - 1);
+  osp_retain(parked);
+  CHECK(rc_of(parked) == 0);
+  arc_drop_child(parked);
+  CHECK(rc_of(parked) == 0);
+  osp_arc_free(parked);
+  CHECK(rc_of(parked) == 0 && g_live == live_before - 1);
+
+  void *sat = mk(48, OSP_MEM_RAW);
+  arc_hdr(sat)->rc = INT32_MAX;
+  osp_retain(sat);
+  CHECK(rc_of(sat) == -1);
+  osp_release(sat);
+  CHECK(rc_of(sat) == -1);
+  // Restore rc=1 so leak report stays clean.
+  arc_hdr(sat)->rc = 1;
+  osp_release(sat);
+}
+
 static void t_alloc_sizes_oom(void) {
   void *zero = osp_alloc(0); // malloc(HDR+1): still a distinct live address
   void *neg = osp_alloc(-8); // size <= 0 clamps to 0
@@ -233,13 +259,31 @@ static void t_heap_ceiling(void) {
   g_heap_limit = unlimited;
 }
 
+static void t_untracked_reclaim(void) {
+  int track = g_arc_track;
+  size_t live = g_live;
+  g_arc_track = 0;
+  void *small = mk(48, OSP_MEM_RAW);
+  void *large = mk(REFUSED_BYTES, OSP_MEM_RAW);
+  size_t present = g_present;
+  osp_release(small);
+  CHECK(g_present == present);
+  osp_release(large);
+  CHECK(g_present == present - 1);
+  void *reused = mk(48, OSP_MEM_RAW);
+  CHECK(reused == small && g_live == live);
+  osp_release(reused);
+  g_arc_track = track;
+}
+
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
   t_wrapped_cluster();
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
-  t_scribble_bypasses_pool();
+  t_scribble_bypasses_pool(); t_untracked_reclaim();
+  t_parked_and_rc_saturation();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
   t_mask_drop(); t_mask_bounds_and_bits();
@@ -252,7 +296,7 @@ int main(void) {
   // re-exercises the whole ABI down the heap_lock mutex branch.
   t_multithreaded(); t_owned_text_lifetime(); t_shim_malloc_calloc_free();
   t_shim_realloc_grow(); t_shim_realloc_edges();
-  t_shim_strdup(); t_leak_report_fixtures();
+  t_shim_strdup(); t_collection_takes(); t_leak_report_fixtures();
   printf("[ok] memory_arc: %ld assertions\n", g_checks);
   return 0;
 }

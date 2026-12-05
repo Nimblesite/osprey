@@ -3,8 +3,7 @@
 
 use std::path::PathBuf;
 
-pub(crate) const HUNT_USAGE: &str =
-    "usage: osprey hunt <file> [--max-time <seconds>] [--max-memory <mb>] \
+pub(crate) const HUNT_USAGE: &str = "usage: osprey hunt <file> [--max-time <seconds>] [--max-memory <mb>] \
 [--memory=gc|arc] [--input-bytes <n>] [--out <dir>] [--json] [--no-html] [--no-json] [--no-replay] [--quiet]";
 
 /// Largest symbolic byte stream the mock libc holds (`OSP_HUNT_STREAM_MAX`).
@@ -56,15 +55,18 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, String> {
         replay: true,
         quiet: false,
     };
+    let mut selected = None;
     let mut arguments = args.iter();
     while let Some(argument) = arguments.next() {
-        parse_one(&mut options, argument, &mut arguments)?;
+        parse_one(&mut options, argument, &mut arguments, &mut selected)?;
     }
     if options.path.is_empty() {
         return Err(format!(
             "osprey hunt: a source file is required\n{HUNT_USAGE}"
         ));
     }
+    let configured = crate::invocation::configured_memory(&options.path)?;
+    options.memory = memory(selected.or(configured.as_deref()).unwrap_or("gc"))?;
     Ok(options)
 }
 
@@ -72,11 +74,12 @@ fn parse_one(
     options: &mut Options,
     argument: &str,
     rest: &mut std::slice::Iter<'_, String>,
+    selected: &mut Option<&'static str>,
 ) -> Result<(), String> {
     match argument {
-        "--memory" => options.memory = memory(value(argument, rest.next())?)?,
+        "--memory" => *selected = Some(memory(value(argument, rest.next())?)?),
         flag if flag.starts_with("--memory=") => {
-            options.memory = memory(flag.strip_prefix("--memory=").unwrap_or_default())?;
+            *selected = Some(memory(flag.strip_prefix("--memory=").unwrap_or_default())?);
         }
         "--json" => options.json = true,
         "--no-html" => options.reports.html = false,
@@ -96,7 +99,7 @@ fn parse_one(
         extra => {
             return Err(format!(
                 "osprey hunt: unexpected argument {extra}\n{HUNT_USAGE}"
-            ))
+            ));
         }
     }
     Ok(())

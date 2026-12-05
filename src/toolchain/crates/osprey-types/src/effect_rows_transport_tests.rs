@@ -9,9 +9,9 @@ const PROBE: &str = "effect Probe { value: fn() -> int }\n\
 const ACTION: &str = "type Action = Action { m: () -> int }\n";
 const DISPATCH: &str = "fn m<T>(x:T) -> int = 44\nfn dispatch<T>(x:T) = x.m()\n";
 const UNHANDLED: &str =
-    "unhandled effect operations at program entry: Probe.value; add a matching `handle`";
+    "Nothing handles `Probe.value` at program entry. Put the code that performs it inside a handler for `Probe` with an arm for `value`.";
 const GENERIC_UNHANDLED: &str =
-    "unhandled effect operations at program entry: Probe<int>.value; add a matching `handle`";
+    "Nothing handles `Probe<int>.value` at program entry. Put the code that performs it inside a handler for `Probe<int>` with an arm for `value`.";
 
 /// The exact messages, and every program-entry diagnostic at a source
 /// position: it names the statement its fault enters through (#402).
@@ -300,8 +300,8 @@ fn escaped_closures_capture_values_but_never_active_handler_bindings() {
             let answer=f()\n"
         ),
         &[
-            "unhandled effect operations at program entry: Factory.make; add a matching `handle`",
-            "program entry invokes a dynamic callable whose effect provenance cannot be proven; preserve the callable through a statically tracked value path",
+            "Nothing handles `Factory.make` at program entry. Put the code that performs it inside a handler for `Factory` with an arm for `make`.",
+            "At program entry, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow.",
         ],
     );
 }

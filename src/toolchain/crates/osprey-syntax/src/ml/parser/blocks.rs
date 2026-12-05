@@ -17,7 +17,7 @@ impl Parser<'_> {
             );
         }
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in lambda");
+            self.error(crate::missing("=>", " in this lambda"));
         }
         let body = self.body_after_eq();
         MlExpr::Lambda {

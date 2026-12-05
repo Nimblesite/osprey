@@ -210,10 +210,11 @@ pub(crate) fn record(cg: &mut Codegen, program: &Program) {
                 body,
                 ..
             } => {
-                let _ = cg
-                    .device
-                    .defs
-                    .insert(name.clone(), (parameters.clone(), body.clone()));
+                drop(
+                    cg.device
+                        .defs
+                        .insert(name.clone(), (parameters.clone(), body.clone())),
+                );
             }
             Stmt::Let {
                 name,
@@ -227,10 +228,11 @@ pub(crate) fn record(cg: &mut Codegen, program: &Program) {
                     .let_type(None, *position)
                     .and_then(Numeric::of_type)
                     .map(Ty::Num);
-                let _ = cg
-                    .device
-                    .constants
-                    .insert(name.clone(), (ty, value.clone()));
+                drop(
+                    cg.device
+                        .constants
+                        .insert(name.clone(), (ty, value.clone())),
+                );
             }
             _ => {}
         }
@@ -240,10 +242,10 @@ pub(crate) fn record(cg: &mut Codegen, program: &Program) {
 /// Record whether `let name = value` merely renames another name; any other
 /// value forgets an alias the name held before.
 pub(crate) fn note_alias(cg: &mut Codegen, name: &str, value: &Expr) {
-    let _ = cg.device.aliases.remove(name);
+    drop(cg.device.aliases.remove(name));
     if let Expr::Identifier(target) = dialect::callee(value) {
         let target = aliased(cg, target);
-        let _ = cg.device.aliases.insert(name.to_string(), target);
+        drop(cg.device.aliases.insert(name.to_string(), target));
     }
 }
 

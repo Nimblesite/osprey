@@ -1,1 +1,1 @@
-7:4: a handler's `finally` clause must be `Unit`, found `int`: cleanup runs after the answer is decided and cannot replace it
+7:4: This handler's `finally` clause returns `int`, but it must return `Unit`, because cleanup runs after the answer is decided. Remove the value it returns.

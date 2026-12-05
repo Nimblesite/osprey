@@ -15,7 +15,7 @@ pub(super) fn check(
     backend: osprey_ast::Program,
     example: &DocExample,
 ) -> Result<(), String> {
-    if report_type_errors(input, cli.warnings) != 0 {
+    if report_type_errors(input, cli.warnings, &cli.memory) != 0 {
         return Err("documentation example failed compilation".into());
     }
     let input = CompilationInput::script(
@@ -23,7 +23,7 @@ pub(super) fn check(
         input.source().to_string(),
         super::synthesize::reachable(backend, &std::collections::BTreeSet::new()),
     );
-    let native_probe = example.native_only && cli.target == "wasm32";
+    let native_probe = example.native_only && cli.target.is_wasm_module();
     validate(cli, &input, native_probe)?;
     if !example.run || native_probe {
         return Ok(());
@@ -45,7 +45,7 @@ fn validate(cli: &Cli, input: &CompilationInput, native_probe: bool) -> Result<(
         return Err(violations.join("\n"));
     }
     if native_probe {
-        return require_capability_refusal(input);
+        return require_capability_refusal(cli, input);
     }
     if target_error(cli, input).is_some() {
         return Err("documentation example failed compilation".into());
@@ -53,8 +53,8 @@ fn validate(cli: &Cli, input: &CompilationInput, native_probe: bool) -> Result<(
     Ok(())
 }
 
-fn require_capability_refusal(input: &CompilationInput) -> Result<(), String> {
-    let Err(reason) = crate::target_capabilities::validate(input.program(), "wasm32") else {
+fn require_capability_refusal(cli: &Cli, input: &CompilationInput) -> Result<(), String> {
+    let Err(reason) = crate::target_capabilities::validate(input.program(), cli.target) else {
         return Err("this example is portable; remove `native` from its code fence".into());
     };
     eprintln!(
@@ -65,13 +65,13 @@ fn require_capability_refusal(input: &CompilationInput) -> Result<(), String> {
 }
 
 fn executable(cli: &Cli, input: &CompilationInput) -> Result<(Command, Option<PathBuf>), String> {
-    if cli.target == "wasm32" {
-        return wasm_executable(input);
+    if cli.target.is_wasm_module() {
+        return wasm_executable(cli, input);
     }
-    if cli.target != "native" {
+    if !cli.target.is_executable() {
         return Err(format!(
             "runnable doctests require native or wasm32, found {}",
-            cli.target
+            cli.target.name
         ));
     }
     let (path, temporary) =
@@ -82,12 +82,15 @@ fn executable(cli: &Cli, input: &CompilationInput) -> Result<(Command, Option<Pa
     Ok((command, temporary.then_some(path)))
 }
 
-fn wasm_executable(input: &CompilationInput) -> Result<(Command, Option<PathBuf>), String> {
+fn wasm_executable(
+    cli: &Cli,
+    input: &CompilationInput,
+) -> Result<(Command, Option<PathBuf>), String> {
     let path = std::env::temp_dir().join(format!(
         "{}.wasm",
         crate::scratch_stem(input.display_path())
     ));
-    crate::wasm::build(input.debug_path(), input.program(), &path).map_err(failed)?;
+    crate::wasm::build(cli.target, input.debug_path(), input.program(), &path).map_err(failed)?;
     let runner = crate::toolchain::tool("OSPREY_WASM_RUN", "wasmtime");
     let mut command = Command::new(runner);
     let _ = command.arg(&path);

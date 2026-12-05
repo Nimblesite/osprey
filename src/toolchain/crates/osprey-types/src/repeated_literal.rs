@@ -43,7 +43,7 @@ pub fn repeated_literals(program: &Program) -> Vec<TypeWarning> {
         .into_iter()
         .map(|seen| TypeWarning {
             message: format!(
-                "the literal `{}` is written {} times in this file; name it once as a constant",
+                "The literal `{}` is written {} times in this file. Name it once as a constant and use that.",
                 shortened(&seen.spelled),
                 seen.count
             ),

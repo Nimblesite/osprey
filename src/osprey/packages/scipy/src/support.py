@@ -26,31 +26,175 @@ __all__ = [
 
 # IEEE binary64 constants used by the Cephes kernels.
 MACHEP = 1.1102230246251565e-16
-"""The binary64 machine epsilon (2^-53): the relative size at which a series term no longer changes the sum."""
+"""The binary64 machine epsilon (2^-53): the relative size at which a series term no longer changes the sum.
+
+# Examples
+```osprey
+def show():
+    print(f"[{MACHEP}] {1.0 + MACHEP == 1.0} {1.0 + 2.0 * MACHEP > 1.0}")
+
+wrappingArithmetic(show)
+```
+```output
+[1.1102230246251565e-16] true true
+```
+"""
 PI = 3.141592653589793238462643
-"""pi as Cephes spells it, with more digits than binary64 holds."""
+"""pi as Cephes spells it, with more digits than binary64 holds.
+
+# Examples
+```osprey
+def show():
+    print(f"{PI} {PI / 2.0}")
+
+wrappingArithmetic(show)
+```
+```output
+3.141592653589793 1.5707963267948966
+```
+"""
 LOGPI_CEPHES = 1.144729885849400174143427351353058711647
-"""Cephes' ln(pi), the constant of lgamma's reflection formula for x < -34."""
+"""Cephes' ln(pi), the constant of lgamma's reflection formula for x < -34.
+
+# Examples
+```osprey
+def show():
+    print(f"{LOGPI_CEPHES} {SQRT2PI > 0.0}")
+
+wrappingArithmetic(show)
+```
+```output
+1.1447298858494002 true
+```
+"""
 SQRT2PI = 2.506628274631000502415765284811045253007
-"""sqrt(2 pi), the normalization of the Stirling series for gamma."""
+"""sqrt(2 pi), the normalization of the Stirling series for gamma.
+
+# Examples
+```osprey
+def show():
+    print(f"{SQRT2PI} {SQRT2PI * SQRT2PI / (2.0 * PI)}")
+
+wrappingArithmetic(show)
+```
+```output
+2.5066282746310007 1.0000000000000002
+```
+"""
 LS2PI = 0.91893853320467274178
-"""ln(sqrt(2 pi)), the constant term of the Stirling series for lgamma."""
+"""ln(sqrt(2 pi)), the constant term of the Stirling series for lgamma.
+
+# Examples
+```osprey
+def show():
+    print(f"{LS2PI} {LS2PI < 1.0}")
+
+wrappingArithmetic(show)
+```
+```output
+0.9189385332046728 true
+```
+"""
 MAXGAM = 171.624376956302725
-"""The argument at and beyond which gamma(x) overflows to infinity."""
+"""The argument at and beyond which gamma(x) overflows to infinity.
+
+# Examples
+```osprey
+def show():
+    print(f"{MAXGAM} {MAXGAM > 171.0}")
+
+wrappingArithmetic(show)
+```
+```output
+171.6243769563027 true
+```
+"""
 MAXLOG = 709.7827128933839730962063185871
-"""ln(DBL_MAX): a logarithm above it is returned as positive infinity instead of being exponentiated."""
+"""ln(DBL_MAX): a logarithm above it is returned as positive infinity instead of being exponentiated.
+
+# Examples
+```osprey
+def show():
+    print(f"{MAXLOG} {exp_s(MAXLOG + 1.0)}")
+
+wrappingArithmetic(show)
+```
+```output
+709.782712893384 inf
+```
+"""
 MAXLGM = 2.556348e305
-"""The argument above which lgamma(x) overflows to positive infinity."""
+"""The argument above which lgamma(x) overflows to positive infinity.
+
+# Examples
+```osprey
+def show():
+    print(f"{MAXLGM} {MAXLGM > 1.0e300}")
+
+wrappingArithmetic(show)
+```
+```output
+2.556348e+305 true
+```
+"""
 SCIPY_EULER = 0.577215664901532860606512090082402431
-"""The Euler-Mascheroni constant with Cephes' digits, as psi subtracts it at positive integers."""
+"""The Euler-Mascheroni constant with Cephes' digits, as psi subtracts it at positive integers.
+
+# Examples
+```osprey
+def show():
+    print(f"{SCIPY_EULER} {SCIPY_EULER - EULER16}")
+
+wrappingArithmetic(show)
+```
+```output
+0.5772156649015329 0.0
+```
+"""
 EULER16 = 0.5772156649015329
-"""The Euler-Mascheroni constant rounded to binary64, as gamma's near-zero term multiplies it."""
+"""The Euler-Mascheroni constant rounded to binary64, as gamma's near-zero term multiplies it.
+
+# Examples
+```osprey
+def show():
+    print(f"{EULER16} {EULER16 == SCIPY_EULER}")
+
+wrappingArithmetic(show)
+```
+```output
+0.5772156649015329 true
+```
+"""
 HALF_PI = 1.5707963267948966
 PI_HALF_TAIL = 6.12323399573676603587e-17
 MAXSTIR = 143.01608
-"""The argument above which the Stirling power term x^(x - 0.5) is split into two halved powers so it cannot overflow."""
+"""The argument above which the Stirling power term x^(x - 0.5) is split into two halved powers so it cannot overflow.
+
+# Examples
+```osprey
+def show():
+    print(f"{MAXSTIR} {MAXSTIR > 100.0}")
+
+wrappingArithmetic(show)
+```
+```output
+143.01608 true
+```
+"""
 BETA_ASYMP_FACTOR = 1e6
-"""The ratio |a| / |b| (with a above it) at which beta switches to its asymptotic expansion."""
+"""The ratio |a| / |b| (with a above it) at which beta switches to its asymptotic expansion.
+
+# Examples
+```osprey
+def show():
+    print(f"{BETA_ASYMP_FACTOR} {2.0e6 / BETA_ASYMP_FACTOR}")
+
+wrappingArithmetic(show)
+```
+```output
+1000000.0 2.0
+```
+"""
 # 1/(2k(2k+1)) for k = 12..1: the sin(t)/t Taylor coefficients, Horner order.
 SIN_CO = [0.0016666666666666668, 0.001976284584980237, 0.002380952380952381,
           0.0029239766081871343, 0.003676470588235294, 0.004761904761904762,
@@ -64,37 +208,121 @@ COS_CO = [0.0015384615384615385, 0.0018115942028985507, 0.0021645021645021645,
 
 
 def nan() -> float:
-    """IEEE quiet NaN, as `inf - inf`."""
+    """IEEE quiet NaN, as `inf - inf`.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_nan(nan())} {nan()}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true nan
+    ```
+    """
     return exp(1000.0) - exp(1000.0)
 
 
 def pos_inf() -> float:
-    """Positive infinity."""
+    """Positive infinity.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{pos_inf()} {pos_inf() > 1.0e308}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    inf true
+    ```
+    """
     return exp(1000.0)
 
 
 def neg_inf() -> float:
-    """Negative infinity."""
+    """Negative infinity.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{neg_inf()} {neg_inf() < -1.0e308}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -inf true
+    ```
+    """
     return 0.0 - exp(1000.0)
 
 
 def is_nan(x: float) -> bool:
-    """Whether `x` is NaN (the only value unequal to itself)."""
+    """Whether `x` is NaN (the only value unequal to itself)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_nan(nan())} {is_nan(1.0)} {is_nan(pos_inf())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return x != x
 
 
 def is_inf(x: float) -> bool:
-    """Whether `x` is an infinity of either sign."""
+    """Whether `x` is an infinity of either sign.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_inf(pos_inf())} {is_inf(neg_inf())} {is_inf(1.0)} {is_inf(nan())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false false
+    ```
+    """
     return abs(x) == exp(1000.0)
 
 
 def is_neg_zero(x: float) -> bool:
-    """Whether `x` is negative zero, which the flavor prints as "-0.0"."""
+    """Whether `x` is negative zero, which the flavor prints as "-0.0".
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_neg_zero(-0.0)} {is_neg_zero(0.0)} {is_neg_zero(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return x == 0.0 and toString(x) == "-0.0"
 
 
 def exp_s(x: float) -> float:
-    """`exp` with Cephes' overflow/underflow thresholds, matching scipy."""
+    """`exp` with Cephes' overflow/underflow thresholds, matching scipy.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{exp_s(1.0)} {exp_s(1000.0)} {exp_s(-1000.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2.718281828459045 inf 0.0
+    ```
+    """
     if x > MAXLOG:
         return pos_inf()
     elif x < -745.1332191019411:
@@ -104,7 +332,19 @@ def exp_s(x: float) -> float:
 
 
 def log_s(x: float) -> float:
-    """`ln` with Cephes' domain handling: ln(0) is -inf, ln(<0) is NaN."""
+    """`ln` with Cephes' domain handling: ln(0) is -inf, ln(<0) is NaN.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{log_s(exp(2.0))} {log_s(0.0)} {log_s(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2.0 -inf nan
+    ```
+    """
     if x > 0.0:
         return ln(x)
     elif x == 0.0:
@@ -115,7 +355,19 @@ def log_s(x: float) -> float:
 
 def floor(x: float) -> float:
     """Floor via exact fmod arithmetic: `x - (x % 1.0)`, minus one when the
-    fractional part is nonzero and `x` is negative."""
+    fractional part is nonzero and `x` is negative.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{floor(2.5)} {floor(-2.5)} {floor(3.0)} {floor(nan())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2.0 -3.0 3.0 nan
+    ```
+    """
     if is_nan(x) or is_inf(x):
         return x
     else:
@@ -128,7 +380,19 @@ def floor(x: float) -> float:
 
 
 def sign_f(x: float) -> float:
-    """numpy's float sign: -1.0, 0.0, 1.0, or NaN."""
+    """numpy's float sign: -1.0, 0.0, 1.0, or NaN.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{sign_f(-2.0)} {sign_f(0.0)} {sign_f(3.0)} {sign_f(nan())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -1.0 0.0 1.0 nan
+    ```
+    """
     if is_nan(x):
         return nan()
     elif x > 0.0:
@@ -140,13 +404,37 @@ def sign_f(x: float) -> float:
 
 
 def pow_pos(x: float, y: float) -> float:
-    """`x**y` for `x > 0`, via exp(y * ln(x))."""
+    """`x**y` for `x > 0`, via exp(y * ln(x))
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{pow_pos(2.0, 10.0)} {pow_pos(4.0, 0.5)} {pow_pos(0.5, -1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1024.0 2.0 2.0
+    ```
+    """
     return exp_s(y * log_s(x))
 
 
 def pow_int_signed(x: float, y: float) -> float:
     """`x**y` for an integer-valued `y`, any sign of `x`: the magnitude via
-    pow_pos, the sign from the exact parity of `y`."""
+    pow_pos, the sign from the exact parity of `y`.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{pow_int_signed(-2.0, 3.0)} {pow_int_signed(-2.0, 2.0)} {pow_int_signed(3.0, 2.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -7.999999999999998 4.0 9.000000000000002
+    ```
+    """
     if x >= 0.0:
         return pow_pos(x, y)
     else:
@@ -156,13 +444,37 @@ def pow_int_signed(x: float, y: float) -> float:
 
 
 def even_f(f: float) -> bool:
-    """Parity of an integer-valued float, without a float->int conversion."""
+    """Parity of an integer-valued float, without a float->int conversion.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{even_f(4.0)} {even_f(5.0)} {even_f(0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false true
+    ```
+    """
     h = f * 0.5
     return h == floor(h)
 
 
 def float_to_int(f: float) -> int:
-    """An integer-valued float in `[0, 2^31)` as an int, by exact subtraction."""
+    """An integer-valued float in `[0, 2^31)` as an int, by exact subtraction.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{float_to_int(7.0)} {float_to_int(0.5)} {float_to_int(0.0) + 1}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    7 0 1
+    ```
+    """
     if f < 1.0:
         return 0
     else:
@@ -170,7 +482,19 @@ def float_to_int(f: float) -> int:
 
 
 def polevl(x: float, coef) -> float:
-    """Cephes polevl: Horner evaluation of a polynomial from coefficient 0."""
+    """Cephes polevl: Horner evaluation of a polynomial from coefficient 0.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{polevl(2.0, [1.0, 2.0, 3.0])} {polevl(0.5, [0.0, 1.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    11.0 1.0
+    ```
+    """
     return polevl_from(x, coef, 1, unwrap_or(listGet(coef, 0), 0.0))
 
 
@@ -183,7 +507,19 @@ def polevl_from(x, coef, i, ans):
 
 def p1evl(x: float, coef) -> float:
     """Cephes p1evl: Horner evaluation of a polynomial with a leading 1, so it
-    walks the same recurrence `polevl` does once the leading term is written."""
+    walks the same recurrence `polevl` does once the leading term is written.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{p1evl(2.0, [2.0, 3.0])} {p1evl(0.5, [0.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    11.0 0.5
+    ```
+    """
     return polevl_from(x, coef, 1, x + unwrap_or(listGet(coef, 0), 0.0))
 
 
@@ -195,7 +531,19 @@ class ChState:
 
 
 def chbevl(x: float, coef, n: int) -> float:
-    """Cephes chbevl: Clenshaw evaluation of a Chebyshev series of degree n."""
+    """Cephes chbevl: Clenshaw evaluation of a Chebyshev series of degree n.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{chbevl(0.5, [1.0, 2.0], 2)} {chbevl(1.0, [3.0, 1.0, 0.5], 3)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.25 -0.75
+    ```
+    """
     s = chbevl_step(x, coef, 1, ChState(b0=unwrap_or(listGet(coef, 0), 0.0), b1=0.0, b2=0.0), n)
     return 0.5 * (s.b0 - s.b2)
 
@@ -246,7 +594,19 @@ def cos_half(t):
 
 
 def sinpi(z: float) -> float:
-    """Cephes sinpi: argument reduced by fmod(x, 2), then the Taylor sine."""
+    """Cephes sinpi: argument reduced by fmod(x, 2), then the Taylor sine.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{sinpi(0.5)} {sinpi(0.25)} {sinpi(-0.5)} {sinpi(2.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.0 0.7071067811865475 -1.0 1.0
+    ```
+    """
     neg = z < 0.0 or is_neg_zero(z)
     s = -1.0 if neg else 1.0
     x = (0.0 - z) if neg else z
@@ -260,7 +620,19 @@ def sinpi(z: float) -> float:
 
 
 def cot_pi(r: float) -> float:
-    """cot(pi*r) for `-1 < r < 0` (the psi reflection term), reduced exactly."""
+    """cot(pi*r) for `-1 < r < 0` (the psi reflection term), reduced exactly.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{cot_pi(-0.25)} {cot_pi(-0.75)} {cot_pi(-0.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -1.0000000000000002 1.0000000000000002 -0.0
+    ```
+    """
     u = PI * r
     v = u % PI
     w = v if v >= -HALF_PI else v + PI
@@ -273,7 +645,19 @@ def cot_pi(r: float) -> float:
 
 
 def log1p(x: float) -> float:
-    """ln(1+x) accurate for small |x|: the 2*atanh(x/(2+x)) series."""
+    """ln(1+x) accurate for small |x|: the 2*atanh(x/(2+x)) series.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{log1p(1.0)} {log1p(1.0e-10)} {log1p(-0.5)} {log1p(0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.6931471805599453 9.999999999500001e-11 -0.6931471805599452 0.0
+    ```
+    """
     if x == 0.0:
         return x
     elif abs(x) < 2.220446049250313e-16:
@@ -295,7 +679,19 @@ def atanh_series(u2, k, p):
 
 
 def expm1(x: float) -> float:
-    """exp(x)-1 accurate for small |x|: Taylor below 0.5, exp(x)-1 above."""
+    """exp(x)-1 accurate for small |x|: Taylor below 0.5, exp(x)-1 above.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{expm1(1.0)} {expm1(1.0e-10)} {expm1(-0.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.718281828459045 1.00000000005e-10 -0.3934693402873666
+    ```
+    """
     if abs(x) > 0.5:
         return exp_s(x) - 1.0
     else:
@@ -311,7 +707,19 @@ def expm1_p(x, k, p):
 
 
 def list_max(xs) -> float:
-    """The largest element of a float list; -inf for an empty list."""
+    """The largest element of a float list; -inf for an empty list.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{list_max([1.0, 3.0, 2.0])} {list_max([])} {list_max([-5.0, -2.0])}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3.0 -inf -2.0
+    ```
+    """
     return fold(range(len(xs)), neg_inf(),
                 lambda a, i: (unwrap_or(listGet(xs, i), neg_inf()) if unwrap_or(listGet(xs, i), neg_inf()) > a else a))
 

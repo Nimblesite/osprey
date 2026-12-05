@@ -29,7 +29,7 @@ impl AstVisitor for Candidates {
                 ..
             } => {
                 let _ = self.immutable.insert(name.clone());
-                let _ = self.bindings.insert(name.clone(), value.clone());
+                drop(self.bindings.insert(name.clone(), value.clone()));
             }
             _ => {}
         }

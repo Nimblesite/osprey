@@ -26,34 +26,106 @@ class Norm:
 
 
 def empty_norm():
-    """An empty Norm: no codepoints, so no ranges."""
+    """An empty Norm: no codepoints, so no ranges.
+
+    # Examples
+    ```osprey
+    def show():
+        print(empty_norm())
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [], starts: [], ends: [] }
+    ```
+    """
     return Norm(chars=[], starts=[], ends=[])
 
 
 def append_norm(cur, cp, s, e):
-    """A copy of the Norm `cur` with the codepoint `cp`, covering original bytes `[s, e)`, appended."""
+    """A copy of the Norm `cur` with the codepoint `cp`, covering original bytes `[s, e)`, appended.
+
+    # Examples
+    ```osprey
+    def show():
+        print(append_norm(empty_norm(), 65, 0, 1))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [65], starts: [0], ends: [1] }
+    ```
+    """
     return Norm(chars=listAppend(cur.chars, cp), starts=listAppend(cur.starts, s), ends=listAppend(cur.ends, e))
 
 
 def char_at(n, i):
-    """Codepoint `i` of a Norm, or 0 past the end."""
+    """Codepoint `i` of a Norm, or 0 past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{char_at(norm_of(\"ab\"), 1)} {char_at(norm_of(\"ab\"), 9)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    98 0
+    ```
+    """
     return unwrap_or(listGet(n.chars, i), 0)
 
 
 def start_at(n, i):
-    """The original byte offset codepoint `i` of a Norm starts at, or 0 past the end."""
+    """The original byte offset codepoint `i` of a Norm starts at, or 0 past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{start_at(norm_of(\"ab\"), 1)} {start_at(norm_of(\"ab\"), 9)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 0
+    ```
+    """
     return unwrap_or(listGet(n.starts, i), 0)
 
 
 def end_at(n, i):
-    """The original byte offset codepoint `i` of a Norm ends at, or 0 past the end."""
+    """The original byte offset codepoint `i` of a Norm ends at, or 0 past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{end_at(norm_of(\"ab\"), 0)} {end_at(norm_of(\"ab\"), 1)} {end_at(norm_of(\"ab\"), 9)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 2 0
+    ```
+    """
     return unwrap_or(listGet(n.ends, i), 0)
 
 
 def norm_of(s):
     """A Norm over an unmodified string: each codepoint covers its own bytes, from
     its start to the next one's. Folds, not a recursion per character, so a prompt
-    of any length keeps a flat stack ([LLM-TOKENIZER])."""
+    of any length keeps a flat stack ([LLM-TOKENIZER])
+
+    # Examples
+    ```osprey
+    def show():
+        print(norm_of("hé"))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [104, 233], starts: [0, 1], ends: [1, 3] }
+    ```
+    """
     starts = text_cp_starts(s)
     ends = listAppend(slice_from(starts, 1), len(s)) if len(starts) > 0 else []
     return Norm(chars=text_cps(s), starts=starts, ends=ends)
@@ -65,7 +137,19 @@ def slice_from(xs, k):
 
 
 def norm_text(n):
-    """The normalized string, rebuilt from its codepoints."""
+    """The normalized string, rebuilt from its codepoints.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{norm_text(norm_of(\"hé\"))}] [{norm_text(empty_norm())}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hé] []
+    ```
+    """
     return cps_text(n.chars)
 
 
@@ -84,7 +168,21 @@ def expand_one(acc, n, i, f):
 
 
 def norm_each(n, step):
-    """Every character of `n` folded into a fresh Norm by `step`."""
+    """Every character of `n` folded into a fresh Norm by `step`.
+
+    # Examples
+    ```osprey
+    def show():
+        n = norm_of("ab")
+        lower = norm_each(n, lambda acc, i: append_norm(acc, char_at(n, i) + 32, start_at(n, i), end_at(n, i)))
+        print(lower)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [129, 130], starts: [0, 1], ends: [1, 2] }
+    ```
+    """
     return fold(range(len(n.chars)), empty_norm(), lambda acc, i: step(acc, i))
 
 
@@ -136,13 +234,37 @@ def lowercase_norm(n):
 
 
 def replace_space(n, replacement):
-    """Replace each space with a single codepoint (Metaspace's step)."""
+    """Replace each space with a single codepoint (Metaspace's step)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{norm_text(replace_space(norm_of(\"a b\"), 9601))}] [{norm_text(replace_space(norm_of(\"ab\"), 9601))}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [a▁b] [ab]
+    ```
+    """
     return norm_expand(n, lambda cp: [replacement] if cp == 32 else [cp])
 
 
 def prepend_cp(n, cp):
     """Prepend a codepoint that shares the first char's byte range (Metaspace's
-    add_prefix_space step; no-op on an empty string)."""
+    add_prefix_space step; no-op on an empty string)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{prepend_cp(norm_of(\"hi\"), 32)} {prepend_cp(empty_norm(), 32)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [32, 104, 105], starts: [0, 0, 1], ends: [1, 1, 2] } { chars: [], starts: [], ends: [] }
+    ```
+    """
     if len(n.chars) == 0:
         return n
     else:
@@ -152,7 +274,21 @@ def prepend_cp(n, cp):
 
 
 def bert_normalize(text, clean, handle, strip, lower):
-    """BertNormalizer's normalize: clean, space out CJK, strip accents, lower."""
+    """BertNormalizer's normalize: clean, space out CJK, strip accents, lower.
+
+    # Examples
+    ```osprey
+    def show():
+        a = bert_normalize("Héllo  World", True, True, True, True)
+        b = bert_normalize("a中b", False, True, False, False)
+        print(f"[{norm_text(a)}] [{norm_text(b)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hello  world] [a 中 b]
+    ```
+    """
     n = norm_of(text)
     a = clean_text(n) if clean else n
     b = handle_chinese(a) if handle else a
@@ -168,6 +304,19 @@ def nfc_normalize(n) -> Norm:
     decomposition starts in and consumes that decomposition's length, which is
     the alignment the reference reports: a composed character covers the base
     character it absorbed its marks from, and the marks themselves are skipped.
+
+    # Examples
+    ```osprey
+    from tokenizers import Unicode
+
+    def show():
+        print(nfc_normalize(norm_of(Unicode.cps_text([101, 769]))))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { chars: [233], starts: [0], ends: [1] }
+    ```
     """
     return align_by_decomposition(n, Nfc.nfc_cps(n.chars))
 

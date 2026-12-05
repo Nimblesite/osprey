@@ -205,11 +205,13 @@ fn inline_body(
     let mut groups = crate::curry::Groups::file_scoped(cg, rest);
     cg.cell_vars = crate::effects::captured_mut_vars(body);
     let _ = cg.inlining.insert(name.to_string());
-    let result = cg.within_source_function(name, |cg| {
-        for (parameter, argument) in params.iter().zip(lowered) {
-            bind_inline_arg(cg, parameter, argument);
-        }
-        crate::curry::apply_groups(cg, body, &mut groups)
+    let result = crate::arc::sealed_moves(cg, |cg| {
+        cg.within_source_function(name, |cg| {
+            for (parameter, argument) in params.iter().zip(lowered) {
+                bind_inline_arg(cg, parameter, argument);
+            }
+            crate::curry::apply_groups(cg, body, &mut groups)
+        })
     });
     groups.restore(cg);
     result.and_then(|value| inline_result(cg, name, value, rest.is_empty()))
@@ -345,7 +347,7 @@ fn string_word(cg: &mut Codegen, v: Value, declared: Option<&osprey_types::Type>
 fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg) {
     match arg {
         InlineArg::Alias(callee) => {
-            let _ = cg.call_aliases.insert(p.name.clone(), callee);
+            drop(cg.call_aliases.insert(p.name.clone(), callee));
         }
         InlineArg::Value(v, fn_ty) => {
             if let Some(ty) = fn_ty {

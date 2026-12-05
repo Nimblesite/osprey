@@ -34,9 +34,9 @@ module.exports = defineConfig({
     { name: "iphone-safari", grep: /@safari/, use: { ...devices["iPhone 13"] } },
   ],
   webServer: {
-    command: "npm run build && node tests/serve.cjs",
+    command: "node tests/serve.cjs",
     url: `http://localhost:${PORT}`,
-    timeout: 120_000,
+    timeout: 30_000,
     reuseExistingServer: !process.env.CI,
   },
 });

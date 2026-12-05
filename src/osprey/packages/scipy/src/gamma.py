@@ -140,7 +140,19 @@ def gamma_neg(x):
 
 
 def gamma(x: float) -> float:
-    """scipy.special.gamma: the Cephes gamma, poles and signs included."""
+    """scipy.special.gamma: the Cephes gamma, poles and signs included.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{gamma(5.0)} {gamma(0.5)} {gamma(0.0)} {gamma(-1.0)} {gamma(-2.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    24.0 1.7724538509055159 inf nan -0.9453087204829419
+    ```
+    """
     if is_nan(x) or is_inf(x):
         return x if x > 0.0 else nan()
     elif x == 0.0:
@@ -212,7 +224,19 @@ def lgam_neg(x):
 
 
 def lgam_sgn(x: float) -> Signed:
-    """Cephes lgam: (log|gamma(x)|, sign of gamma(x))."""
+    """Cephes lgam: (log|gamma(x)|, sign of gamma(x))
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{lgam_sgn(5.0)} {lgam_sgn(-2.5)} {lgam_sgn(0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { value: 3.1780538303479458, sign: 1.0 } { value: -0.05624371649767401, sign: -1.0 } { value: inf, sign: 1.0 }
+    ```
+    """
     if is_nan(x):
         return Signed(value=nan(), sign=1.0)
     elif is_inf(x):
@@ -232,12 +256,36 @@ def lgam_sgn(x: float) -> Signed:
 
 
 def gammaln(x: float) -> float:
-    """scipy.special.gammaln: log(|gamma(x)|)."""
+    """scipy.special.gammaln: log(|gamma(x)|)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{gammaln(5.0)} {gammaln(0.5)} {gammaln(0.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3.1780538303479458 0.5723649429247 inf
+    ```
+    """
     return lgam_sgn(x).value
 
 
 def loggamma(x: float) -> float:
-    """scipy.special.loggamma: gammaln for x >= 0, NaN below."""
+    """scipy.special.loggamma: gammaln for x >= 0, NaN below.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{loggamma(5.0)} {loggamma(-1.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3.1780538303479458 nan
+    ```
+    """
     if x < 0.0:
         return nan()
     else:
@@ -307,7 +355,19 @@ def psi_pos(x, y):
 
 
 def psi(x: float) -> float:
-    """Cephes psi (digamma without the zeta-series root path)."""
+    """Cephes psi (digamma without the zeta-series root path)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{psi(1.0)} {psi(0.5)} {psi(5.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -0.5772156649015329 -1.9635100260214235 1.5061176684318003
+    ```
+    """
     if is_nan(x):
         return x
     elif x == pos_inf():
@@ -345,7 +405,19 @@ def digamma_series(zz: float, root, coeff, res, n):
 
 def digamma(z: float) -> float:
     """scipy.special.digamma (psi): zeta series around the negative root, else
-    the Cephes psi."""
+    the Cephes psi.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{digamma(1.0)} {digamma(0.5)} {digamma(-0.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -0.5772156649015329 -1.9635100260214235 0.03648997397857651
+    ```
+    """
     if abs(z - digamma_negroot) < 0.3:
         return digamma_zeta_series(z, digamma_negroot, digamma_negrootval)
     else:
@@ -353,7 +425,19 @@ def digamma(z: float) -> float:
 
 
 def polygamma(n: int, x: float) -> float:
-    """scipy.special.polygamma(n, x): (-1)^(n+1) * n! * zeta(n+1, x)."""
+    """scipy.special.polygamma(n, x): (-1)^(n+1) * n! * zeta(n+1, x)
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{polygamma(0, 1.0)} {polygamma(1, 1.0)} {polygamma(2, 2.0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    -0.5772156649015329 1.6449340668482264 -0.4041138063191886
+    ```
+    """
     if n == 0:
         return psi(x)
     else:
@@ -380,7 +464,19 @@ def rgamma_up(w, z):
 
 
 def rgamma(x: float) -> float:
-    """scipy.special.rgamma: 1/gamma(x), with the Cephes sign-of-zero rules."""
+    """scipy.special.rgamma: 1/gamma(x), with the Cephes sign-of-zero rules.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{rgamma(5.0)} {rgamma(0.0)} {rgamma(-1.5)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0.041666666666666664 0.0 0.42314218766081724
+    ```
+    """
     if x == 0.0:
         return x
     elif x < 0.0 and x == floor(x):

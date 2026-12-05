@@ -109,7 +109,7 @@ fn main() -> Unit = {
         doubled()
     }
     print("${held}")
-}"#, "unhandled effect operations at program entry: Stash<int>.take");
+}"#, "Nothing handles `Stash<int>.take` at program entry");
 
     /// The instantiation may also be left to inference at both sites.
     an_inferred_instantiation_is_accepted: accepts(Default, stash_program("9"));
@@ -169,7 +169,7 @@ fn main() -> Unit = {
         store()
     }
     print("${done}")
-}"#, "unhandled effect operations at program entry: Stash<string>.put");
+}"#, "Nothing handles `Stash<string>.put` at program entry");
 
     /// Two handlers at two instantiations coexist in ONE program: "Each handler
     /// site instantiates a generic effect independently", and each infers its own.
@@ -243,7 +243,7 @@ fn main() -> Unit = {
         store()
     }
     print("${done}")
-}"#, "outside its declared row");
+}"#, "which its declared effects do not include. Add them to its declared effects");
 
     /// "A bare generic entry leaves its arguments to inference."
     a_bare_generic_row_entry_leaves_its_arguments_to_inference: accepts(Default, r#"effect Stash<T> {

@@ -1,5 +1,6 @@
 //! CLI-facing project input and source-location handling.
 
+use crate::target::Target;
 use osprey_ast::{Position, Program};
 use osprey_project::{AssembledProject, ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
@@ -249,10 +250,10 @@ impl CompilationInput {
     /// Resolve a flattened checker position to the physical file it was
     /// written in, with that file's own line number.
     pub(crate) fn location(&self, position: Position) -> (String, u32, u32) {
-        if let CompilationUnit::Project(project) = &self.unit {
-            if let Some((source, line)) = project.source_at_line(position.line) {
-                return (source.path.display().to_string(), line, position.column);
-            }
+        if let CompilationUnit::Project(project) = &self.unit
+            && let Some((source, line)) = project.source_at_line(position.line)
+        {
+            return (source.path.display().to_string(), line, position.column);
         }
         (self.display_path.clone(), position.line, position.column)
     }
@@ -334,6 +335,29 @@ impl CompilationInput {
         }
     }
 
+    /// Global line ranges of assembled sources that belong to ANOTHER project's
+    /// manifest (outside this project's root, with their own `osprey.toml`).
+    /// Those sites are proved when their own project is checked ([ANALYZER-PERF-ROOTS]).
+    pub(crate) fn foreign_project_ranges(&self) -> Vec<(u32, u32)> {
+        let (CompilationUnit::Project(project), OutputDefault::Project { root, .. }) =
+            (&self.unit, &self.output)
+        else {
+            return Vec::new();
+        };
+        let norm_root = normalize_path(root);
+        project
+            .sources
+            .iter()
+            .filter(|source| {
+                let path = normalize_path(&source.path);
+                !path.starts_with(&norm_root)
+                    && osprey_project::project_root(&path)
+                        .is_some_and(|owner| normalize_path(&owner) != norm_root)
+            })
+            .map(|source| (source.global_line_start, source.global_line_end))
+            .collect()
+    }
+
     /// The levels this input's project sets for every rule ([LINT-LEVELS]).
     pub(crate) fn lint_levels(&self) -> osprey_types::LintLevels {
         ProjectConfig::lint_levels(Path::new(&self.display_path))
@@ -358,7 +382,7 @@ impl CompilationInput {
 
     /// Honor `-o`; otherwise put project artifacts beside the manifest and
     /// retain the historical current-directory source stem for scripts.
-    pub(crate) fn output_path(&self, explicit: Option<&str>, target: &str) -> PathBuf {
+    pub(crate) fn output_path(&self, explicit: Option<&str>, target: &Target) -> PathBuf {
         if let Some(path) = explicit {
             return PathBuf::from(path);
         }
@@ -479,7 +503,7 @@ fn update_project_symbol(
         return;
     };
     if let Some(source_name) = project.source_name_by_mangled.get(&symbol.name) {
-        let _ = object.insert("name".to_string(), source_name.clone().into());
+        drop(object.insert("name".to_string(), source_name.clone().into()));
     }
     let Some(position) = symbol.position else {
         return;
@@ -487,8 +511,8 @@ fn update_project_symbol(
     let Some((source, line)) = project.source_at_line(position.line) else {
         return;
     };
-    let _ = object.insert("line".to_string(), line.into());
-    let _ = object.insert("path".to_string(), source.path.display().to_string().into());
+    drop(object.insert("line".to_string(), line.into()));
+    drop(object.insert("path".to_string(), source.path.display().to_string().into()));
 }
 
 fn restore_mangled_values(
@@ -517,7 +541,7 @@ fn restore_mangled_values(
     }
 }
 
-fn artifact(base: &Path, target: &str, keep_parent: bool) -> PathBuf {
+fn artifact(base: &Path, target: &Target, keep_parent: bool) -> PathBuf {
     let output = if keep_parent {
         base.to_path_buf()
     } else {
@@ -527,13 +551,7 @@ fn artifact(base: &Path, target: &str, keep_parent: bool) -> PathBuf {
                 .unwrap_or("osprey_out"),
         )
     };
-    let extension = match target {
-        "python" if cfg!(target_os = "macos") => ".dylib",
-        "python" => ".so",
-        "wasm32" => ".wasm",
-        host if crate::toolchain::host_archive_target(host) => ".a",
-        _ => "",
-    };
+    let extension = target.extension();
     let mut artifact = output.into_os_string();
     artifact.push(extension);
     PathBuf::from(artifact)

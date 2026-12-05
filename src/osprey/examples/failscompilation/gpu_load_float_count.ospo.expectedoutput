@@ -1,1 +1,1 @@
-3:3: type mismatch: cannot unify int with float
+3:3: The types `int` and `float` do not match. Change one side so both have the same type.

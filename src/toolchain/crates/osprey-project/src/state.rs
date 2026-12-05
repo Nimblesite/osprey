@@ -79,10 +79,10 @@ pub(crate) fn prepare(
     }
     body.retain(|item| !matches!(item.declaration.as_ref(), Stmt::Let { mutable: true, .. }));
     for item in body {
-        if let Stmt::Function { name, body, .. } = item.declaration.as_mut() {
-            if installers.contains(name) {
-                inject(body, &cells);
-            }
+        if let Stmt::Function { name, body, .. } = item.declaration.as_mut()
+            && installers.contains(name)
+        {
+            inject(body, &cells);
         }
     }
 }

@@ -16,6 +16,8 @@
 mod applications;
 #[cfg(test)]
 mod applications_tests;
+mod memory_safety;
+pub use memory_safety::{memory_safety_warnings, MemoryLint, MEMORY_SAFETY_LINTS};
 mod arithmetic;
 mod binders;
 mod select;
@@ -56,6 +58,8 @@ mod effect_rows_provenance_tests;
 mod effect_rows_tests;
 #[cfg(test)]
 mod effect_rows_transport_tests;
+#[cfg(test)]
+mod entry_position_tests;
 mod env;
 mod error;
 mod expr;
@@ -92,6 +96,7 @@ mod redundant;
 #[cfg(test)]
 mod redundant_contract_tests;
 mod redundant_sites;
+mod redundant_slice;
 mod site_applications;
 pub use site_applications::SiteApplications;
 mod consecutive_print;

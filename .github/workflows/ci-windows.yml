@@ -50,7 +50,9 @@ jobs:
           name: osprey-native
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
 
       # Restored here and saved straight after the build, as winui.yml does: the combined
       # actions/cache saves only when the whole job succeeds, so a job cancelled after the
@@ -175,7 +177,8 @@ jobs:
   windows-canaries:
     name: Windows Canaries
     needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    # Off until Osprey Native's main lays graphics and signal_flow: #484 restores it.
+    if: ${{ false && needs.changes.outputs.code == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

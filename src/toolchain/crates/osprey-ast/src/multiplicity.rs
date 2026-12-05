@@ -9,24 +9,8 @@
 //! Those are different programs, they cost different amounts to represent, and
 //! they run on different targets. Implements [MULTI-AXIS].
 
-use crate::{Program, Stmt};
+use crate::{Multiplicity, OperationMode, Program, Stmt};
 use std::collections::BTreeMap;
-
-/// Whether an operation's arm supplies the operation's RESULT or receives the
-/// performer's continuation. Declared on the operation, never inferred from an
-/// arm's body: the mode is part of the operation's interface, so substituting
-/// one handler for another cannot change it, and unreachable code cannot
-/// silently reclassify an arm. Implements [EFFECTS-HANDLER-ARMS].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum OperationMode {
-    /// Undecorated. The arm returns the operation's result `R`; the performer
-    /// continues exactly once from where it stood.
-    #[default]
-    Value,
-    /// Declared `control`. The arm receives the suspended remainder and returns
-    /// the handler's answer `B`; `resume` is legal only here.
-    Control,
-}
 
 /// The modifier that declares a control operation. Spelled once so both
 /// flavors' lowerers and every diagnostic agree. Implements [MULTI-DECL].
@@ -39,22 +23,6 @@ impl OperationMode {
     pub const fn is_control(self) -> bool {
         matches!(self, Self::Control)
     }
-}
-
-/// How many times a handler may answer one request. Implements [MULTI-AXIS].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Multiplicity {
-    /// Never resumes — the arm's value answers the whole `handle` region and
-    /// the `perform` never returns. Implements [MULTI-HANDLE-ABORT].
-    Abort,
-    /// Resumes at most once. The default. Affine, not linear:
-    /// dropping a continuation is always the safe direction.
-    /// Implements [MULTI-HANDLE-ONCE].
-    #[default]
-    Once,
-    /// Resumes any number of times — backtracking, search, nondeterminism.
-    /// Implements [MULTI-HANDLE-MANY].
-    Many,
 }
 
 /// The marker asserting an operation is safe to re-perform. Spelled once here

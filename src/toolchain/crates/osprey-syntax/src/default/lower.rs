@@ -104,16 +104,16 @@ impl<'a> Lowerer<'a> {
     )]
     pub(crate) fn first_named<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
         let mut cursor = node.walk();
-        let found = node.named_children(&mut cursor).next();
-        found
+
+        node.named_children(&mut cursor).next()
     }
 
     /// The last named child — the expression of an `expression_statement`,
     /// whose only other child is an optional doc comment.
     pub(crate) fn last_named(node: Node<'_>) -> Option<Node<'_>> {
         let mut cursor = node.walk();
-        let found = node.named_children(&mut cursor).last();
-        found
+
+        node.named_children(&mut cursor).last()
     }
 
     /// First named child of a given kind.
@@ -123,8 +123,8 @@ impl<'a> Lowerer<'a> {
     )]
     pub(crate) fn first_child_of_kind<'t>(&self, node: Node<'t>, kind: &str) -> Option<Node<'t>> {
         let mut cursor = node.walk();
-        let found = node.named_children(&mut cursor).find(|c| c.kind() == kind);
-        found
+
+        node.named_children(&mut cursor).find(|c| c.kind() == kind)
     }
 }
 

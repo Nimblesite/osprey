@@ -37,7 +37,7 @@ Multiplicity is declared ([MULTI-DECL]) and handler obligations are explicit ([M
 
 ### [EXAMPLE-CLEANARCH-INV-NO-SKIP] Multi-shot is never skipped
 
-No agent may skip, stub, defer, simulate or downgrade any multi-shot use in [EXAMPLE-CLEANARCH-INV-MULTISHOT]. The compiler runs `many` continuations on every target ([EFFECTS-INV-MULTISHOT-REAL](../../plans/0016-algebraic-effects-and-handlers.md)), so a red multi-shot test is a defect to fix, in the compiler when the compiler is wrong. That rules out:
+No agent may skip, stub, defer, simulate or downgrade any multi-shot use in [EXAMPLE-CLEANARCH-INV-MULTISHOT]. The compiler runs `many` continuations on every target ([EFFECTS-INV-MULTISHOT-REAL](../../plans/algebraic-effects-and-structured-concurrency.md)), so a red multi-shot test is a defect to fix, in the compiler when the compiler is wrong. That rules out:
 
 - one-shot handlers standing in for multi-shot ones;
 - loops or re-dispatching that imitate a resume;

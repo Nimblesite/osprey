@@ -182,6 +182,36 @@ pub(crate) fn erase(program: &Program, keep: &mut impl FnMut(usize) -> bool) -> 
     erased
 }
 
+/// Count annotation slots in one statement against a precomputed
+/// [`retained_headers`] set without cloning the whole program ([ANALYZER-PERF-SCC]).
+pub(crate) fn slot_count_with(statement: &Stmt, retained: &HashSet<(u32, u32)>) -> usize {
+    let mut copy = statement.clone();
+    let mut count = 0usize;
+    walk_statement_filtered(&mut copy, retained, &mut |_, _, annotation| {
+        count += usize::from(annotation.is_some());
+    });
+    count
+}
+
+/// Erase selected annotation slots in-place on one statement using its original
+/// pre-order `start_slot` index ([ANALYZER-PERF-SCC]).
+pub(crate) fn erase_statement(
+    statement: &mut Stmt,
+    retained: &HashSet<(u32, u32)>,
+    start_slot: usize,
+    keep: &mut impl FnMut(usize) -> bool,
+) {
+    let mut index = start_slot;
+    walk_statement_filtered(statement, retained, &mut |_, _, annotation| {
+        if annotation.is_some() {
+            if !keep(index) {
+                *annotation = None;
+            }
+            index += 1;
+        }
+    });
+}
+
 /// Render a written annotation the way inference renders the type it derives,
 /// so a diagnostic's before and after are directly comparable.
 fn render(annotation: &TypeExpr) -> String {
@@ -208,7 +238,7 @@ fn retained_header(statement: &Stmt) -> Option<Position> {
         .then_some(source)
 }
 
-fn retained_headers(program: &Program) -> HashSet<(u32, u32)> {
+pub(crate) fn retained_headers(program: &Program) -> HashSet<(u32, u32)> {
     #[derive(Default)]
     struct Headers(HashSet<(u32, u32)>);
     impl AstVisitor for Headers {
@@ -223,22 +253,25 @@ fn retained_headers(program: &Program) -> HashSet<(u32, u32)> {
     headers.0
 }
 
+fn walk_statement_filtered(statement: &mut Stmt, retained: &HashSet<(u32, u32)>, visit: Visit<'_>) {
+    walk_statement(statement, &mut |slot, position, annotation| {
+        if !annotation.as_ref().is_some_and(|ty| {
+            ty.is_from_contract()
+                || ty
+                    .position
+                    .is_some_and(|p| retained.contains(&(p.line, p.column)))
+        }) {
+            visit(slot, position, annotation);
+        }
+    });
+}
+
 /// Visit written annotations, retaining module contracts and non-type headers.
 fn walk(program: &mut Program, visit: Visit<'_>) {
     let retained = retained_headers(program);
-    walk_statements(
-        &mut program.statements,
-        &mut |slot, position, annotation| {
-            if !annotation.as_ref().is_some_and(|ty| {
-                ty.is_from_contract()
-                    || ty
-                        .position
-                        .is_some_and(|p| retained.contains(&(p.line, p.column)))
-            }) {
-                visit(slot, position, annotation);
-            }
-        },
-    );
+    for statement in &mut program.statements {
+        walk_statement_filtered(statement, &retained, &mut *visit);
+    }
 }
 
 /// Walk a statement sequence — a program body, a namespace, or a block.

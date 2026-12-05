@@ -93,7 +93,7 @@ pub(crate) fn invoke(cg: &mut Codegen, cb: &Callback, args: Vec<Value>) -> Resul
 }
 
 /// Dispatch an iterator builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],
@@ -110,7 +110,7 @@ pub(crate) fn gen(
         "mapList" => list_builder(cg, args, false)?,
         "filterList" => list_builder(cg, args, true)?,
         "foldList" => fold_list(cg, args)?,
-        "listSortBy" => sort_by::gen(cg, args)?,
+        "listSortBy" => sort_by::r#gen(cg, args)?,
         _ => return Ok(None),
     };
     Ok(Some(v))
@@ -167,7 +167,7 @@ fn for_each(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let range = gen_expr(cg, nth(args, 0)?)?;
     let consumer = callback_of(cg, nth(args, 1)?)?;
     each_range_elem(cg, &range, |cg, elem| {
-        let _ = invoke(cg, &consumer, vec![elem])?;
+        drop(invoke(cg, &consumer, vec![elem])?);
         Ok(())
     })?;
     Ok(Value::new("0", LType::I64))
@@ -266,10 +266,11 @@ pub(crate) fn acc_step(
 ) -> Result<()> {
     let a = cg.emit_reg(format!("load i64, i64* {acc}"));
     let acc_val = rebuild_acc(cg, &a, tmpl);
-    // Under ownership the step owns the accumulator it is given, so a step that
-    // derives the next version takes the old one by move; whatever it does not
-    // take dies with the step [MEM-OWNERSHIP-STATIC-SHARING].
-    let given = cg.ownership.on && acc_val.ty.is_managed_ptr();
+    // The step owns the accumulator it is given, so a step that derives the
+    // next version takes the old one by move (under counting, the runtime then
+    // extends an unshared accumulator in place); whatever it does not take
+    // dies with the step [MEM-OWNERSHIP-STATIC-SHARING] [GC-ARC-PERCEUS].
+    let given = acc_val.ty.is_managed_ptr();
     if given {
         crate::arc::own(cg, &acc_val);
     }
@@ -371,7 +372,7 @@ fn for_each_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let l = list_arg(cg, args, 0)?;
     let consumer = callback_of(cg, nth(args, 1)?)?;
     each_list_elem(cg, &l, |cg, _, elem| {
-        let _ = invoke(cg, &consumer, vec![elem])?;
+        drop(invoke(cg, &consumer, vec![elem])?);
         Ok(())
     })?;
     Ok(Value::new("0", LType::I64))
@@ -379,12 +380,10 @@ fn for_each_list(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 
 /// `mapList`/`filterList` — build a new list via the runtime list builder.
 fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> {
-    if !filter {
-        if let Some(source) = plain_range_list(cg, nth(args, 0)?) {
-            let range = gen_expr(cg, source)?;
-            let mapper = callback_of(cg, nth(args, 1)?)?;
-            return build_range(cg, &range, Some(&mapper));
-        }
+    if !filter && let Some(source) = plain_range_list(cg, nth(args, 0)?) {
+        let range = gen_expr(cg, source)?;
+        let mapper = callback_of(cg, nth(args, 1)?)?;
+        return build_range(cg, &range, Some(&mapper));
     }
     let l = list_arg(cg, args, 0)?;
     let f = callback_of(cg, nth(args, 1)?)?;

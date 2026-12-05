@@ -75,10 +75,10 @@ pub(super) fn ordered_values<'a>(
     let mut values = positional.to_vec();
     values.resize(values.len().max(parameters.len()), None);
     for (name, value) in named {
-        if let Some(index) = parameters.iter().position(|parameter| parameter == name) {
-            if let Some(slot) = values.get_mut(index) {
-                slot.clone_from(value);
-            }
+        if let Some(index) = parameters.iter().position(|parameter| parameter == name)
+            && let Some(slot) = values.get_mut(index)
+        {
+            slot.clone_from(value);
         }
     }
     std::borrow::Cow::Owned(values)
@@ -357,7 +357,7 @@ fn merge_sorted_choices(left: Vec<Callable>, right: Vec<Callable>) -> Vec<Callab
         (Some(a), Some(b)) => match compare_choices(a, b) {
             std::cmp::Ordering::Less => left.next(),
             std::cmp::Ordering::Equal => {
-                let _ = right.next();
+                drop(right.next());
                 left.next()
             }
             std::cmp::Ordering::Greater => right.next(),

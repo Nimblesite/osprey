@@ -71,13 +71,13 @@ pub(crate) fn compile_for_target_with(
         return (false, "could not create temp dir".to_string());
     };
     let input = dir.join("staged.osp");
-    let _ = std::fs::write(&input, source);
+    drop(std::fs::write(&input, source));
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
         .args([input.as_os_str(), "--llvm".as_ref()])
         .arg(format!("--target={target}"))
         .args(flags)
         .output();
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     match output {
         Ok(o) => (
             o.status.success(),

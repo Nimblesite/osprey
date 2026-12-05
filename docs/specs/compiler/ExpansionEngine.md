@@ -1,6 +1,6 @@
 # Expansion engine [EXPAND]
 
-**Status:** **specified, not implemented.** Delivery is [plan 0062](../../plans/0062-metaprogramming.md). The language contract this engine serves is [spec 0056](../language/0056-Metaprogramming.md); editor behaviour is [macro tooling](../tooling/MacroTooling.md).
+**Status:** **specified, not implemented.** Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md). The language contract this engine serves is [spec 0056](../language/0056-Metaprogramming.md); editor behaviour is [macro tooling](../tooling/MacroTooling.md).
 
 ## Aim `[EXPAND-AIM]`
 
@@ -22,7 +22,7 @@ flowchart TD
     validate -->|malformed| refuse["Diagnostic; nothing emitted"]
     validate --> origin["Record origins and dependencies"]
     origin --> store["Store in cache"]
-    store --> emit["Emit through the host's backend"]
+    store --> emit["Emit: hand the expansion to the host"]
     reuse --> emit
 ```
 
@@ -37,7 +37,7 @@ The engine has a neutral core and one **host adapter** per language.
 | Validate | Re-parse and refuse | The grammar; optionally a deeper check |
 | Origin | Span maps and invocation chains | Nothing |
 | Cache | Keys, dependencies, early cutoff | The answers to reflective questions |
-| Emit | Atomic, byte-exact outside the expansion | A backend: in memory, part file, or inline region |
+| Emit | Atomic, byte-exact outside the expansion | Where the expansion is put: in memory, part file, or inline region |
 
 - `[EXPAND-HOST]` A host adapter never weakens a stage. Hygiene, validation and origin recording run for every expansion, whatever produced it. This is dmx's rule that its last stages are unconditional, kept as the engine's first rule.
 - `[EXPAND-HOST-OSPREY]` Osprey's adapter uses the `tree-sitter-osprey` grammar and the canonical AST, validates by handing the expanded module to `check_program` ([META-KERNEL-RECHECK](../language/0056-Metaprogramming.md#kernel-meta-kernel)), and emits **in memory**: the expansion exists in the compilation and is never written into a source file or committed ([REPO-NO-ARTIFACTS]).
@@ -45,7 +45,7 @@ The engine has a neutral core and one **host adapter** per language.
 
 ## One engine or two `[EXPAND-CHOICE]`
 
-How Osprey and dmx come to share this is a decision the plan makes with evidence, not one this document makes in advance. Three arrangements meet the contract:
+The plan decides, with evidence, how Osprey and dmx share this. Three arrangements meet the contract:
 
 | Arrangement | Shared | Fits when |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ The shared protocol is required whichever is chosen, so an expander written for 
 | Evaluator | Osprey level-1 code, run by the compile-time evaluator | Macros written in Osprey, compile-time evaluation, templates |
 | Worker | A persistent external process speaking the protocol | Engines in other languages; providers such as dmx |
 
-- `[EXPAND-EVALUATOR]` There is one evaluator contract: run level-1 Osprey with a step limit, a memory limit and only compile-time effect handlers, and agree with run-time semantics ([META-EVAL-AGREE](../language/0056-Metaprogramming.md#compile-time-evaluation-meta-eval)). Two implementations can meet it: an interpreter over the typed canonical AST, and the existing wasm32 backend with an embedded WebAssembly runtime. The plan builds one first and adds the second only if a measured budget requires it; if both exist, a differential test holds them equal.
+- `[EXPAND-EVALUATOR]` There is one evaluator contract: run level-1 Osprey with a step limit, a memory limit and only compile-time effect handlers, and agree with run-time semantics ([META-EVAL-AGREE](../language/0056-Metaprogramming.md#compile-time-evaluation-meta-eval)). Two implementations can meet it: an interpreter over the typed canonical AST, and WebAssembly run by an engine built into the compiler. The WebAssembly route uses the direct emitter ([WASM-TARGET-DIRECT](0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct)), so compile-time evaluation never needs clang or a linker. The plan builds one first and adds the second only if a measured budget requires it; if both exist, a differential test holds them equal.
 - A worker is started once per build or editor session and reused. Starting a process per invocation is prohibited.
 - A tier is not visible to the program. Moving an expander between tiers changes speed, never output.
 
@@ -117,7 +117,7 @@ Template engines and workers in other languages produce text. Text is admitted a
 
 An expansion is a memoised query [Mokhov et al. 2018].
 
-- Its key is: the expander's identity and content hash, the engine and protocol versions, the invocation's syntax, every reflective answer it received, and the content hash of every input it read.
+- Its key is: the expander's identity and content hash, the engine and protocol versions, the invocation's syntax, every reflective answer it received (the target description included, when asked: [META-TARGET-REFLECT](../language/0056-Metaprogramming.md#targets-meta-target)), and the content hash of every input it read.
 - An expansion is reused while its key is unchanged. A changed source file whose invocations have unchanged keys re-expands nothing.
 - **Early cutoff:** an expansion that is recomputed and comes out equal does not invalidate what depends on it.
 - The cache is shared by `osprey build`, `osprey check`, the test runner and the language server. An answer computed by one is valid for the others.
@@ -125,7 +125,9 @@ An expansion is a memoised query [Mokhov et al. 2018].
 
 ## Shared infrastructure `[EXPAND-SHARED]`
 
-[Type disciplines](../language/0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol) already run an external checker with one deadline, a versioned protocol, keyed binary and result caches, and declared dependencies. Running an expander needs the same things. They are one implementation: the process runner, deadline, protocol framing, binary cache and dependency digests are factored out of `osprey-project`'s discipline code and used by both. A second copy for macros is a defect.
+[Type disciplines](../language/0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol) already run an external checker with one deadline, a versioned protocol, keyed binary and result caches, and declared dependencies. Running an expander needs the same things. They are one implementation: the process runner, deadline, protocol framing, binary cache and dependency digests are factored out of `osprey-project`'s discipline code and used by both. A second copy for macros is a defect. Emitters and steps that a package ships run under it too ([TARGET-EXTERNAL-EMITTER](Targets.md#targets-outside-this-repository-target-external)).
+
+"Emit" in this document means handing an expansion to the host compiler. It is not a target's emitter ([TARGET-EMIT](Targets.md#emitter-contract-target-emit)), which runs later, on the expanded and lowered program ([TARGET-STAGES-EXPANDED](Targets.md#stages-target-stages)).
 
 ## Budgets `[EXPAND-BUDGETS]`
 

@@ -11,3 +11,6 @@ keywords = ["scientific-computing"]
 
 [modules]
 allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "deny"

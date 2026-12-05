@@ -13,7 +13,7 @@ out="$root/target/proof/fiber-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 runtime="$root/src/toolchain/compiler/runtime"
 source "$root/scripts/proof/replay.sh"
-cc=${2:-cc}
+cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -49,8 +49,9 @@ export_and_replay() {
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
 }
-for name in hold release_last release_more release_null release_last_is_step; do export_and_replay "$name" "propext"; done
-for name in hold_is_step release_more_is_step; do export_and_replay "$name" "propext, Quot.sound"; done
+for name in hold release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
+spawn export_and_replay release_more_is_step "propext"
+await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach its
 # theorem and be refused there by Lean's kernel.
 reject() {

@@ -86,6 +86,9 @@ fn retryStoredAs(run, titles, ids) = retryTitlesAre(run, titles) && retryIdsAre(
 fn retryColoursAre(run, colours) = structuralEquals(retryColours(run.lists), colours)
 fn retryItemIdsAre(run, ids) = structuralEquals(retryItemIds(run.items), ids)
 
+/// The run's stored list and item counts.
+fn retryStoreSize(run, lists, items) = length(run.lists) == lists && length(run.items) == items
+
 /// A contested `ask` over the two seeded lists and `items`.
 fn retryAsked(rivals, items, ask) = TodoHarness::contested(rivals, retryLists(), items, ask)
 
@@ -119,6 +122,21 @@ fn retryExpectTooLong(run) = expect(run.settled, faults(["'Title' must be at mos
 /// `run` answered the typed NotFound for `kind` `id`.
 fn retryExpectMissing(run, kind, id) = expect(run.settled, missingRow(kind, id))
 
+/// Five delete attempts and their shared outcomes, from calm through missing.
+fn retryDeleteRuns(ask, oneAsk, missingAsk, kind) = {
+    let calm = retryAsked([], retryItems(), ask)
+    let one = retryAsked(loneRival, retryItems(), oneAsk)
+    let twice = retryAsked(twoRivals, retryItems(), ask)
+    let lost = retryAsked(threeRivals, retryItems(), ask)
+    let missing = retryAsked(threeRivals, retryItems(), missingAsk)
+    retryExpectUpdated(calm)
+    retryExpectUpdated(one)
+    retryExpectUpdated(twice)
+    retryExpectGaveUp(lost)
+    retryExpectMissing(missing, kind, 9)
+    { calm: calm, one: one, twice: twice, lost: lost, missing: missing }
+}
+
 /// The run's items are exactly the three seeded items.
 fn retryItemsKept(run) = structuralEquals(run.items, retryItems())
 /// How many of `titles` equal `title`.
@@ -146,21 +164,8 @@ fn retryWide(size) = retryWideTitle(size, "x")
 /// One item as every query reports it.
 fn retryRow(id, title) = ItemView { id: id, title: title, done: false, priority: "None", note: "" }
 
-/// The lookups and colour choices every TodosView carries.
-fn retryLookups() = [
-    Lookup { id: 0, name: "None" }, Lookup { id: 1, name: "Low" },
-    Lookup { id: 2, name: "Medium" }, Lookup { id: 3, name: "High" }
-]
-
-fn retryColourChoices() = [
-    ColourChoice { code: "#E05C4D", name: "Red" }, ColourChoice { code: "#D98B2B", name: "Orange" },
-    ColourChoice { code: "#4CAF50", name: "Green" }, ColourChoice { code: "#26A69A", name: "Teal" },
-    ColourChoice { code: "#5C6BC0", name: "Blue" }, ColourChoice { code: "#AB47BC", name: "Purple" },
-    ColourChoice { code: "#78909C", name: "Grey" }
-]
-
 /// A TodosView over the given lists.
-fn retryTodosView(lists) = TodosView { priorities: retryLookups(), colours: retryColourChoices(), lists: lists }
+fn retryTodosView(lists) = TodosView { priorities: priorityLookup(), colours: colourLookup(), lists: lists }
 
 module MultishotRetryCases {
     /// 0..5 rivals against one CreateList: each of the first k ≤ 2 rivals
@@ -242,12 +247,10 @@ module MultishotRetryCases {
         let empty = retryAsked(loneRival, [], newList("", ""))
         expect(rival.settled, faults(uniqueTitleFault))
         expect(twinRivals.settled, faults(uniqueTitleFault))
-        expect(badColour.settled, Error { message: ValidationFault {
-            problems: ["UnsupportedColour: '#HotPink' is not a supported colour"] } })
+        expect(badColour.settled, faults(["UnsupportedColour: '#HotPink' is not a supported colour"]))
         expect(spaces.settled, createdId(4))
         retryExpectTooLong(tooLong)
-        expect(empty.settled, Error { message: ValidationFault {
-            problems: ["'Title' must not be empty."] } })
+        retryExpectEmptyTitle(empty)
         let refused = [badColour, tooLong, empty]
         expect(TodoHarness::failures("the landed rival collides on the retry; a refused attempt burns no rival", listConcat([
             retryStoredAs(rival, ["Shopping", "Banking", "Mine"], firstThreeIds),
@@ -299,16 +302,12 @@ module MultishotRetryCases {
     /// seeds and every item; a missing list refuses before any commit.
     /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
     export fn retryDeleteListCase() = {
-        let calm = retryAsked([], retryItems(), dropList(1))
-        let one = retryAsked(loneRival, retryItems(), dropList(2))
-        let twice = retryAsked(twoRivals, retryItems(), dropList(1))
-        let lost = retryAsked(threeRivals, retryItems(), dropList(1))
-        let missing = retryAsked(threeRivals, retryItems(), dropList(9))
-        retryExpectUpdated(calm)
-        retryExpectUpdated(one)
-        retryExpectUpdated(twice)
-        retryExpectGaveUp(lost)
-        retryExpectMissing(missing, "TodoList", 9)
+        let runs = retryDeleteRuns(dropList(1), dropList(2), dropList(9), "TodoList")
+        let calm = runs.calm
+        let one = runs.one
+        let twice = runs.twice
+        let lost = runs.lost
+        let missing = runs.missing
         expect(TodoHarness::failures("each lost commit restores the cascade; only the committing attempt deletes", listConcat([
             retryStoredAs(calm, ["Banking"], [2]), retryItemIdsAre(calm, [3]),
             retryStoredAs(one, ["Shopping", "Rival"], [1, 3]), retryItemIdsAre(one, firstTwoIds),
@@ -334,12 +333,12 @@ module MultishotRetryCases {
         expect(twice.settled, purgedCount(4))
         forEachList([lost, five], fn(run) => retryExpectGaveUp(run))
         expect(TodoHarness::failures("the committing attempt purges seeds and landed rivals together", listConcat([
-            length(calm.lists) == 0, length(calm.items) == 0,
-            length(twice.lists) == 0, length(twice.items) == 0,
+            retryStoreSize(calm, 0, 0),
+            retryStoreSize(twice, 0, 0),
             retryStoredAs(lost, titlesAfterThreeRivals, idsOneToFive),
-            length(lost.lists) == 5, length(lost.items) == 3, retryItemIdsAre(lost, firstThreeIds),
+            retryStoreSize(lost, 5, 3), retryItemIdsAre(lost, firstThreeIds),
             retryStoredAs(five, titlesAfterThreeRivals, idsOneToFive),
-            length(five.lists) == 5, length(five.items) == 3, retryItemIdsAre(five, firstThreeIds),
+            retryStoreSize(five, 5, 3), retryItemIdsAre(five, firstThreeIds),
             retryHasTitles(five, "Fourth", 0), retryHasTitles(five, "Fifth", 0),
             retryHasTitles(lost, "X", 1), retryHasTitles(lost, "Y", 1), retryHasTitles(lost, "Z", 1)
         ], retryCalm([calm, twice, lost, five]))), [])

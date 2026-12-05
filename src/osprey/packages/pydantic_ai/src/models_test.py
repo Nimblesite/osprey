@@ -18,7 +18,7 @@ from pydantic_ai import Models
 from pydantic_ai import Profiles
 from pydantic_ai import Usage
 
-__all__ = ["TestModel", "test_model", "gen_tool_args", "gen_any", "Gen", "char_of"]
+__all__ = ["TestModel", "test_model", "gen_tool_args"]
 
 EXCLUSIVE_MAX = "exclusiveMaximum"
 """The schema member bounding a number from above, exclusive."""
@@ -36,12 +36,68 @@ class Gen:
 
 
 def TestModel(custom_output_text, call_tools):
-    """`TestModel(custom_output_text=..., call_tools=...)`: empty text means CPython's `None`; `call_tools` names the tools to call, `["all"]` for every tool."""
+    """`TestModel(custom_output_text=..., call_tools=...)`: empty text means CPython's `None`; `call_tools` names the tools to call, `["all"]` for every tool.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import Models
+    from pydantic_ai import ModelsTest
+    from pydantic_ai import Tools
+
+    schema = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"a":{"type":"integer"}},"required":["a"]}'), JsonNull())
+    parameters = Models.with_tools([Tools.tool_definition("add", "Adds two numbers.", schema)])
+
+    def show():
+        plain = ModelsTest.TestModel("done", [])
+        tooled = ModelsTest.TestModel("", ["all"])
+        history = [Messages.of_request(Messages.model_request([Messages.UserPromptPart(content="go")]))]
+        match tooled.request(history, {}, parameters):
+            case Exceptions.Ok(value=first):
+                call = unwrap_or(listGet(Messages.tool_calls(first), 0), Messages.TextPart(content=""))
+                match plain.request(history, {}, parameters):
+                    case Exceptions.Ok(value=second):
+                        print(f"{plain.model_name} {Messages.text(second)} {Messages.tool_name_of(call)} {Messages.args_as_json_str(call)} [{Messages.text(first)}]")
+                    case Exceptions.Failed(error=error):
+                        print(f"error {Exceptions.message_of(error)}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    test done add {"a":0} []
+    ```
+    """
     return test_model("test", custom_output_text, call_tools, 0)
 
 
 def test_model(model_name, custom_output_text, call_tools, seed):
-    """A `TestModel` with an explicit model name and seed."""
+    """A `TestModel` with an explicit model name and seed.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Exceptions
+    from pydantic_ai import Messages
+    from pydantic_ai import Models
+    from pydantic_ai import ModelsTest
+
+    def show():
+        model = ModelsTest.test_model("fake", "hello", [], 0)
+        match model.request([], {}, Models.model_request_parameters()):
+            case Exceptions.Ok(value=response):
+                print(f"{model.model_name} {model.system} {response.model_name} {Messages.text(response)} {response.provider_name} {response.usage.input_tokens}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    fake test fake hello test 50
+    ```
+    """
     return Models.model(model_name, "test", Profiles.model_profile(), lambda messages, _settings, parameters: request(model_name, custom_output_text, call_tools, seed, messages, parameters))
 
 
@@ -186,11 +242,27 @@ def raw_request(model_name, custom_output_text, call_tools, seed, messages, para
 
 
 def gen_tool_args(schema, seed) -> Json:
-    """`TestModel.gen_tool_args`: arguments matching the tool's parameter schema."""
+    """`TestModel.gen_tool_args`: arguments matching the tool's parameter schema.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import ModelsTest
+
+    def show():
+        schema = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"city":{"type":"string","minLength":2},"days":{"type":"integer","minimum":1,"maximum":3},"unit":{"enum":["c","f"]}},"required":["city","days","unit"]}'), JsonNull())
+        print(f"{JsonUtil.encode(ModelsTest.gen_tool_args(schema, 0))}|{JsonUtil.encode(ModelsTest.gen_tool_args(schema, 5))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {"city":"aa","days":1,"unit":"c"}|{"city":"ff","days":3,"unit":"f"}
+    ```
+    """
     return gen_any(schema, schema, seed).value
 
 
-def char_of(seed) -> str:
+def char_of(seed):
     """`_char`: a name on the Excel-column principle, a-z, aa-az..."""
     n = len(CHARS)
     rem = intDiv(seed, n)

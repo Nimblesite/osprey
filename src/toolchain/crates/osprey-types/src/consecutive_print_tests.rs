@@ -10,7 +10,7 @@ fn warned(flavor: Flavor, source: &str) -> Vec<(String, u32)> {
 }
 
 fn joined(count: usize) -> String {
-    format!("{count} `print` calls in a row: join them into one interpolated `print`")
+    format!("{count} `print` calls run in a row. Join them into one `print` that uses string interpolation.")
 }
 
 #[test]

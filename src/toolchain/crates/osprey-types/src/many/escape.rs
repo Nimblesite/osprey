@@ -69,11 +69,11 @@ impl<'a> Analyzer<'a> {
     }
 
     fn record(&mut self, id: usize, esc: Esc) {
-        if let Some(slot) = self.facts.summaries.get_mut(id) {
-            if *slot != esc {
-                *slot = esc;
-                self.changed = true;
-            }
+        if let Some(slot) = self.facts.summaries.get_mut(id)
+            && *slot != esc
+        {
+            *slot = esc;
+            self.changed = true;
         }
     }
 
@@ -91,11 +91,11 @@ impl<'a> Analyzer<'a> {
                 }
                 Stmt::Let { name, value, .. } => {
                     let scope = Scope::top(namespace);
-                    let _ = self.esc(value, &scope);
-                    let _ = self.bound(&scope, name, value);
+                    drop(self.esc(value, &scope));
+                    drop(self.bound(&scope, name, value));
                 }
                 Stmt::Expr { value, .. } => {
-                    let _ = self.esc(value, &Scope::top(namespace));
+                    drop(self.esc(value, &Scope::top(namespace)));
                 }
                 _ => {}
             }

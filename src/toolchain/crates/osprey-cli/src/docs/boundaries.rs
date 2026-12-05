@@ -18,6 +18,8 @@ pub(super) fn page(input: &CompilationInput) -> Option<Page> {
         "api/project/state-boundaries",
         "State boundaries",
         "Every state owner in this project, including private module boundaries.",
-        format!("# State boundaries\n\nEvery state owner is listed, including private modules. Cell names and initializers remain private. Each handler installation creates fresh cells; imports never create a shared instance.\n\n{listing}\n"),
+        format!(
+            "# State boundaries\n\nEvery state owner is listed, including private modules. Cell names and initializers remain private. Each handler installation creates fresh cells; imports never create a shared instance.\n\n{listing}\n"
+        ),
     ))
 }

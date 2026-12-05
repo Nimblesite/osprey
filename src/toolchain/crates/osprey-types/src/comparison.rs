@@ -94,14 +94,14 @@ fn is_scalar(ty: &Type) -> bool {
 fn undecided_message(op: &str, ty: &Type) -> String {
     if is_equality(op) {
         format!(
-            "cannot compare `{ty}` with `{op}`: equality is decided only for int, float, \
-             string, bool and payload-free union variants; compare a key, id or revision \
-             field, or call `structuralEquals(a, b)` for a deliberate deep comparison"
+            "`{ty}` values cannot be compared with `{op}`, because equality works only on \
+             `int`, `float`, `string`, `bool` and union variants without payloads. Compare a \
+             key, id or revision field, or call `structuralEquals(a, b)` for a deep comparison."
         )
     } else {
         format!(
-            "cannot order `{ty}` with `{op}`: ordering is decided only for int, float, \
-             string and bool"
+            "`{ty}` values cannot be ordered with `{op}`, because ordering works only on \
+             `int`, `float`, `string` and `bool`. Order them by a field of one of those types."
         )
     }
 }

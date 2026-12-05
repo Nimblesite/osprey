@@ -53,7 +53,9 @@ fn site_ops<T: Clone>(
 /// [EFFECTS-GENERIC-RUNTIME].
 pub(crate) fn runtime_effect_key(effect: &str, args: &[Type]) -> Result<String> {
     if args.iter().any(osprey_types::has_type_var) {
-        return Err(CodegenError::invalid(format!("effect `{effect}` has unresolved type arguments; specialize its operation before lowering")));
+        return Err(CodegenError::invalid(format!(
+            "effect `{effect}` has unresolved type arguments; specialize its operation before lowering"
+        )));
     }
     if args.is_empty() {
         return Ok(effect.to_string());

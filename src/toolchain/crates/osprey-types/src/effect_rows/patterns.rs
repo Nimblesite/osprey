@@ -15,9 +15,9 @@ pub(super) fn bind_pattern(
         Pattern::Binding(name) | Pattern::TypeAnnotated { name, .. } => {
             let _ = env.shadowed.insert(name.clone());
             if let Some(value) = value {
-                let _ = env.values.insert(name.clone(), value.clone());
+                drop(env.values.insert(name.clone(), value.clone()));
             } else {
-                let _ = env.values.remove(name);
+                drop(env.values.remove(name));
             }
         }
         Pattern::Constructor {
@@ -43,9 +43,9 @@ pub(super) fn bind_pattern(
                 });
                 let projected = index.owned_field_value(&constructor, field, projected);
                 if let Some(projected) = projected {
-                    let _ = env.values.insert(field.clone(), projected);
+                    drop(env.values.insert(field.clone(), projected));
                 } else {
-                    let _ = env.values.remove(field);
+                    drop(env.values.remove(field));
                 }
             }
             for (position, sub_pattern) in sub_patterns.iter().enumerate() {
@@ -100,7 +100,7 @@ pub(super) fn bind_pattern(
             if let Some(rest) = rest {
                 let _ = env.shadowed.insert(rest.clone());
                 if let Some(value) = value {
-                    let _ = env.values.insert(rest.clone(), value.clone());
+                    drop(env.values.insert(rest.clone(), value.clone()));
                 }
             }
         }
@@ -134,9 +134,9 @@ fn bind_alternatives(
     }
     for (name, slot) in joined {
         if let Some(bound) = slot {
-            let _ = env.values.insert(name, bound);
+            drop(env.values.insert(name, bound));
         } else {
-            let _ = env.values.remove(&name);
+            drop(env.values.remove(&name));
         }
     }
 }

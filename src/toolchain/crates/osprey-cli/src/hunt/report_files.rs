@@ -96,7 +96,7 @@ fn diagnostics(directory: &Path) -> Result<Value, String> {
                 .is_some_and(|ext| ext == "err" || ext == "early")
                 || matches!(name.as_str(), "info" | "messages.txt" | "warnings.txt"))
         {
-            let _ = result.insert(name, Value::String(read(&path)?));
+            drop(result.insert(name, Value::String(read(&path)?)));
         }
     }
     Ok(Value::Object(result))

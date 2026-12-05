@@ -1,38 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
-
-const proofPayloads = {
-  'proof-libraries.json': JSON.stringify({ libraries: [{ title: 'Fixture proof', path: 'proof-libraries/fixture.ndjson' }] }),
-  'proof-libraries/fixture.ndjson': 'fixture proof export\n',
-  'proof-libraries/LICENSE.lean4': 'fixture Lean license\n',
-  'proof-libraries/LICENSE.openai-math': 'fixture OpenAI license\n',
-}
-export const proofAssets = Object.keys(proofPayloads).map(name => `workbench/${name}`)
-
-// This fixture isolates Make's staged-payload contract. The real proof stager
-// has its own corruption, inventory, license and symlink regressions.
-const proofStager = [
-  '#!/bin/sh', 'set -eu',
-  'test "$#" -eq 2 && test "$2" = --check || exit 1',
-  'source="$(dirname "$0")/../../src/osprey/workbench/assets"',
-  ...Object.keys(proofPayloads).map(name => `cmp "$source/${name}" "$1/${name}"`),
-  `test "$(find "$1/proof-libraries" -type f | wc -l)" -eq ${Object.keys(proofPayloads).filter(name => name.startsWith('proof-libraries/')).length}`,
-].join('\n') + '\n'
-
-function writeProofAssets(root, platform) {
-  for (const [name, bytes] of Object.entries(proofPayloads)) {
-    for (const directory of ['src/osprey/workbench/assets', `${platform}/workbench`]) {
-      const file = join(root, directory, name)
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, bytes)
-    }
-  }
-  mkdirSync(join(root, 'scripts/proof'), { recursive: true })
-  writeFileSync(join(root, 'scripts/proof/workbench-proof-assets.py'), proofStager, { mode: 0o755 })
-}
 
 function restoreStagedBundle(root, restoreJob) {
   cpSync(join(root, 'src/toolchain/vscode-extension/bin'), join(root, 'extension/bin'), { recursive: true })
@@ -64,7 +34,7 @@ const wasiCommand = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0,
 function writeExecutablePayloads(root, platform) {
   const payloads = [['target/release/osprey', 'osprey'], ['target/osprey-pkg', 'osprey-pkg'],
     ['target/osprey-registry', 'osprey-registry'],
-    ['target/package-workspace.wasm', 'package-workspace.wasm'], ['target/workbench.wasm', 'workbench.wasm'],
+    ['target/package-workspace.wasm', 'package-workspace.wasm'],
     ...nativeArchives.map(name => [`src/toolchain/compiler/bin/${name}`, name])]
   for (const dir of ['target/release', 'src/toolchain/compiler/bin', platform, 'src/toolchain/vscode-extension/scripts', 'src/toolchain/vscode-extension/out/client/src/osprey-ui']) mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'src/toolchain/vscode-extension/scripts/verify-package-client.mjs'), readFileSync('src/toolchain/vscode-extension/scripts/verify-package-client.mjs'))
@@ -75,46 +45,8 @@ function writeExecutablePayloads(root, platform) {
   }
 }
 
-function writeWorkbenchAssets(root, platform) {
-  for (const directory of ['src/osprey/workbench/lessons', `${platform}/workbench/lessons`]) {
-    mkdirSync(join(root, directory), { recursive: true })
-    writeFileSync(join(root, directory, 'catalogue.json'), JSON.stringify({ format: 1, lessons: ['and-swap'] }))
-    writeFileSync(join(root, directory, 'and-swap.json'), JSON.stringify({ slug: 'and-swap', blocks: [] }))
-  }
-  mkdirSync(join(root, 'src/toolchain/website/src/assets/images'), { recursive: true })
-  for (const file of ['src/toolchain/website/src/assets/images/logo.png', `${platform}/workbench/osprey-logo.png`]) writeFileSync(join(root, file), 'fixture logo')
-  // The bundle rule copies src/osprey/workbench/assets/. as-is, so the study image
-  // the client verifier requires comes from that directory.
-  for (const directory of ['src/osprey/workbench/assets', `${platform}/workbench`]) mkdirSync(join(root, directory), { recursive: true })
-  for (const file of ['src/osprey/workbench/assets/chalk-study.png', `${platform}/workbench/chalk-study.png`]) writeFileSync(join(root, file), 'fixture study image')
-}
-
-function writePresentationAssets(root, platform) {
-  for (const directory of ['src/osprey/workbench/assets/fonts', `${platform}/workbench/fonts`]) {
-    mkdirSync(join(root, directory), { recursive: true })
-    for (const file of ['STIXTwoMath-Regular.ttf', 'STIX-Two-Math-LICENSE.txt', 'STIXTwoText.ttf', 'STIXTwoText-Italic.ttf', 'STIX-Two-Text-LICENSE.txt', 'Geist-LICENSE.txt']) writeFileSync(join(root, directory, file), 'fixture font')
-  }
-  for (const directory of ['src/osprey/workbench/assets', `${platform}/workbench`]) {
-    for (const file of ['workbench.css', 'workbench-fonts.css']) writeFileSync(join(root, directory, file), '/* fixture style */')
-  }
-}
-
-function writeSymbolAssets(root, platform) {
-  const payloads = { 'symbols.json': JSON.stringify({ moon: 'icons/moon.svg' }),
-    'icons/moon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h1v1H1z"/></svg>',
-    'icons/LICENSE.txt': 'fixture icon license\n' }
-  for (const directory of ['src/osprey/workbench/assets', `${platform}/workbench`]) {
-    mkdirSync(join(root, directory, 'icons'), { recursive: true })
-    for (const [name, bytes] of Object.entries(payloads)) writeFileSync(join(root, directory, name), bytes)
-  }
-}
-
 function writeBundlePayloads(root, platform) {
   writeExecutablePayloads(root, platform)
-  writeWorkbenchAssets(root, platform)
-  writePresentationAssets(root, platform)
-  writeProofAssets(root, platform)
-  writeSymbolAssets(root, platform)
 }
 
 export function withTempDir(slug, body) {

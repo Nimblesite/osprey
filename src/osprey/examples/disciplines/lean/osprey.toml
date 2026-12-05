@@ -11,3 +11,6 @@ keywords = ["discipline", "lean", "proof-kernel"]
 [discipline]
 name = "leanexport"
 checker = "src"
+
+[lints]
+unexampled-export = "deny"

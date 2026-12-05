@@ -96,12 +96,12 @@ impl Lowerer<'_> {
         if let Expression::AssignmentExpression(assignment) = &statement.expression {
             return self.assignment(assignment, statement.span);
         }
-        if let Some(root) = receiver_root(&statement.expression) {
-            if self.updates(root, statement.span)? {
-                let value = self.expr(&statement.expression)?;
-                self.bind(root);
-                return Ok(self.let_statement(root, value, None, statement.span));
-            }
+        if let Some(root) = receiver_root(&statement.expression)
+            && self.updates(root, statement.span)?
+        {
+            let value = self.expr(&statement.expression)?;
+            self.bind(root);
+            return Ok(self.let_statement(root, value, None, statement.span));
         }
         Ok(Stmt::Expr {
             value: self.expr(&statement.expression)?,
@@ -134,13 +134,15 @@ impl Lowerer<'_> {
         if !self.bound_in_function(name) {
             return Err(self.error(
                 span,
-                format!("`{name}` is not a local of this function; a function cannot reassign a variable it captured"),
+                format!("`{name}` belongs to an outer scope, so this function cannot reassign it. Return the new value instead."),
             ));
         }
         if self.constant(name) {
             return Err(self.error(
                 span,
-                format!("`{name}` is a `const`; declare it with `let` to reassign it"),
+                format!(
+                    "`{name}` is a `const`, so it cannot be reassigned. Declare it with `let`."
+                ),
             ));
         }
         let _ = self.updates(name, span)?;
@@ -184,7 +186,7 @@ impl Lowerer<'_> {
         if self.captured(root) {
             return Err(self.error(
                 span,
-                format!("`{root}` is updated after a function captured it; the function would keep the old value"),
+                format!("`{root}` is updated after a function captured it, so that function would keep the old value. Update it before the function is made."),
             ));
         }
         let returned = self.in_tail() && self.updated_parameter().as_deref() == Some(root);
@@ -193,7 +195,7 @@ impl Lowerer<'_> {
         }
         Err(self.error(
             span,
-            format!("`{root}` is updated inside a branch, where the update would be lost; update it outside the branch"),
+            format!("`{root}` is updated inside a branch, where the update would be lost. Update it outside the branch."),
         ))
     }
 }

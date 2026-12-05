@@ -129,10 +129,15 @@ impl Lowerer<'_> {
             .iter()
             .map(|parameter| {
                 self.annotation(parameter.type_annotation.as_deref())?
-                    .ok_or_else(|| self.error(parameter.span, "a signature parameter needs a type"))
+                    .ok_or_else(|| {
+                        self.error(
+                            parameter.span,
+                            "This signature parameter has no type. Add one, as in `x: number`.",
+                        )
+                    })
             })
             .collect::<Result<_>>()?;
-        let result = result.ok_or_else(|| self.error(span, "a signature needs a result type"))?;
+        let result = result.ok_or_else(|| self.error(span, "This signature has no result type. Add one after the parameters, as in `(): number`."))?;
         let (result, effects) = self.requires(result)?;
         ty.return_type = Some(Box::new(self.type_expr(result)?));
         Ok((ty, effects))
@@ -161,7 +166,7 @@ impl Lowerer<'_> {
             }
             (REQUIRES, _) => Err(self.error(
                 reference.span,
-                "`Requires` takes a result type and a tuple of effects: `Requires<T, [Log]>`",
+                "`Requires` takes a result type and a tuple of effects. Write it as `Requires<T, [Log]>`.",
             )),
             _ => Ok((result, None)),
         }
@@ -272,7 +277,7 @@ impl Lowerer<'_> {
             .ok_or_else(|| {
                 self.error(
                     literal.span,
-                    "a union member needs a `kind` property with a string-literal type",
+                    "This union member has no `kind` property with a string-literal type. Add one, as in `kind: \"circle\"`.",
                 )
             })?;
         let fields = literal
@@ -312,13 +317,15 @@ impl Lowerer<'_> {
     fn field(&self, signature: &TSSignature<'_>) -> Result<TypeField> {
         let (name, (ty, effects)) = match signature {
             TSSignature::TSPropertySignature(property) => {
-                if property.optional || property.computed {
+                if property.optional || property.key.is_computed() {
                     return self.unsupported(property.span, "optional or computed property");
                 }
-                let annotation = property
-                    .type_annotation
-                    .as_deref()
-                    .ok_or_else(|| self.error(property.span, "a field needs a type"))?;
+                let annotation = property.type_annotation.as_deref().ok_or_else(|| {
+                    self.error(
+                        property.span,
+                        "This field has no type. Add one, as in `name: string`.",
+                    )
+                })?;
                 let ty = match &annotation.type_annotation {
                     TSType::TSFunctionType(function) => self.function_field(function)?,
                     other => (self.type_expr(other)?, None),
@@ -326,7 +333,7 @@ impl Lowerer<'_> {
                 (self.key(&property.key)?, ty)
             }
             TSSignature::TSMethodSignature(method) => {
-                if method.optional || method.computed || method.type_parameters.is_some() {
+                if method.optional || method.key.is_computed() || method.type_parameters.is_some() {
                     return self.unsupported(method.span, "optional, computed or generic method");
                 }
                 let result = method.return_type.as_deref().map(|ty| &ty.type_annotation);

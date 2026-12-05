@@ -1,4 +1,5 @@
 use super::*;
+use crate::environment::overlay::Var;
 use crate::testkit::shows;
 
 /// Serializes tests that read/write process-global toolchain env vars
@@ -20,28 +21,6 @@ fn lock_env() -> std::sync::MutexGuard<'static, ()> {
     ENV_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-struct EnvVar {
-    name: &'static str,
-    previous: Option<std::ffi::OsString>,
-}
-
-impl EnvVar {
-    fn set(name: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
-        let previous = std::env::var_os(name);
-        std::env::set_var(name, value);
-        Self { name, previous }
-    }
-}
-
-impl Drop for EnvVar {
-    fn drop(&mut self) {
-        match &self.previous {
-            Some(value) => std::env::set_var(self.name, value),
-            None => std::env::remove_var(self.name),
-        }
-    }
 }
 
 #[test]
@@ -236,7 +215,7 @@ fn compile_object_lowers_textual_ir_with_clang() {
 fn link_invokes_the_linker_and_maps_its_exit_code() {
     let _g = lock_env();
     // A stand-in "linker" that ignores its args and exits 0 → link succeeds.
-    let _env = EnvVar::set("OSPREY_WASM_LD", "true");
+    let env = Var::set("OSPREY_WASM_LD", "true");
     let ok = link(
         Path::new("/tmp/o.o"),
         "/tmp/rt.a",
@@ -246,7 +225,7 @@ fn link_invokes_the_linker_and_maps_its_exit_code() {
         &["open".to_owned()],
     );
     // A stand-in that exits non-zero → link reports a CLI failure.
-    std::env::set_var("OSPREY_WASM_LD", "false");
+    env.change("false");
     let err = link(
         Path::new("/tmp/o.o"),
         "/tmp/rt.a",
@@ -267,19 +246,19 @@ fn link_invokes_the_linker_and_maps_its_exit_code() {
 fn run_host_uses_the_configured_runner_and_handles_a_missing_one() {
     let _g = lock_env();
     let wasm = std::env::temp_dir().join("osprey_run_host_unit.wasm");
-    let _ = std::fs::write(&wasm, b"\0asm");
+    drop(std::fs::write(&wasm, b"\0asm"));
     // A present runner that ignores args and exits 0 → success-code path.
-    let _env = EnvVar::set("OSPREY_WASM_RUN", "true");
+    let env = Var::set("OSPREY_WASM_RUN", "true");
     let _ok = run_host(&wasm, &[]);
     // A missing runner → the spawn-error hint path.
-    std::env::set_var("OSPREY_WASM_RUN", "/no/such/runner/osprey_xyz");
+    env.change("/no/such/runner/osprey_xyz");
     let _err = run_host(&wasm, &[]);
 }
 
 #[test]
 fn sysroot_candidates_includes_wasi_sdk_path_when_set() {
     let _g = lock_env();
-    let _env = EnvVar::set("WASI_SDK_PATH", "/opt/osprey-test-wasi-sdk");
+    let _env = Var::set("WASI_SDK_PATH", "/opt/osprey-test-wasi-sdk");
     let cands = sysroot_candidates();
     assert!(
         cands
@@ -293,10 +272,10 @@ fn sysroot_candidates_includes_wasi_sdk_path_when_set() {
 #[test]
 fn build_fails_cleanly_when_the_sysroot_override_is_bogus() {
     let _g = lock_env();
-    let _env = EnvVar::set("OSPREY_WASI_SYSROOT", "/no/such/wasi/sysroot/xyz");
+    let _env = Var::set("OSPREY_WASI_SYSROOT", "/no/such/wasi/sysroot/xyz");
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let out = std::env::temp_dir().join("osprey_build_err_unit.wasm");
-    let res = build("unit.osp", &program, &out);
+    let res = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
     assert!(res.is_err(), "a bogus sysroot override must fail the build");
 }
 
@@ -321,17 +300,23 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
     if let Some(a) = &archive {
         std::fs::write(a, b"").expect("write stub archive");
     }
-    let _sysroot = EnvVar::set("OSPREY_WASI_SYSROOT", &sysroot);
-    let _tools = ["OSPREY_WASM_CC", "OSPREY_WASM_LD", "OSPREY_WASM_RUN"]
-        .map(|name| EnvVar::set(name, "true"));
+    let _sysroot = Var::set("OSPREY_WASI_SYSROOT", &sysroot);
+    let _tools =
+        ["OSPREY_WASM_CC", "OSPREY_WASM_LD", "OSPREY_WASM_RUN"].map(|name| Var::set(name, "true"));
 
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let out = std::env::temp_dir().join("osprey_full_driver_unit.wasm");
-    let built = build("unit.osp", &program, &out);
-    let _ran = run("unit.osp", &program, DEFAULT_MEMORY, &[]);
+    let built = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
+    let _ran = run(
+        crate::target::row("wasm32"),
+        "unit.osp",
+        &program,
+        "arc",
+        &[],
+    );
 
     if let Some(a) = &archive {
-        let _ = std::fs::remove_file(a);
+        drop(std::fs::remove_file(a));
     }
     assert!(built.is_ok(), "stubbed toolchain drives a clean build");
 }
@@ -367,7 +352,7 @@ fn build_and_run_end_to_end_when_toolchain_present() {
                    }\n";
     let program = osprey_syntax::parse_program(src).program;
     let out = std::env::temp_dir().join(format!("osprey_wasm_e2e_{}.wasm", std::process::id()));
-    build("e2e.osp", &program, &out).expect("wasm build");
+    build(crate::target::row("wasm32"), "e2e.osp", &program, &out).expect("wasm build");
     let bytes = std::fs::read(&out).expect("read wasm");
     assert!(bytes.starts_with(b"\0asm"), "wasm magic header");
     assert_wasm_stdout("wasm-smoke.mjs", &out, "product=42, overflow=true");
@@ -379,7 +364,13 @@ fn build_and_run_end_to_end_when_toolchain_present() {
 fn build_browser_globals_fixture() {
     let program = osprey_syntax::parse_program(GLOBAL_WEB_SOURCE).program;
     let out = std::env::temp_dir().join(format!("osprey_web_globals_{}.wasm", std::process::id()));
-    build("web-globals.osp", &program, &out).expect("browser globals build");
+    build(
+        crate::target::row("wasm32"),
+        "web-globals.osp",
+        &program,
+        &out,
+    )
+    .expect("browser globals build");
     let script = "import {readFileSync} from 'node:fs';\n\
             import {runModule} from './src/osprey/examples/wasm/wasi-shim.mjs';\n\
             const e = await runModule(readFileSync(process.argv[1]), s => process.stdout.write(s));\n\
@@ -430,7 +421,7 @@ fn build_web_abi_fixture() {
     assert_ne!(actual, WEB_DISPATCH);
     let web_out =
         std::env::temp_dir().join(format!("osprey_wasm_web_e2e_{}.wasm", std::process::id()));
-    build("web-e2e.osp", &web, &web_out).expect("web ABI wasm build");
+    build(crate::target::row("wasm32"), "web-e2e.osp", &web, &web_out).expect("web ABI wasm build");
     let web_bytes = std::fs::read(&web_out).expect("read web wasm");
     assert_web_abi_names(&web_bytes);
 }

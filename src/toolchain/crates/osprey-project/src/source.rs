@@ -12,11 +12,12 @@ pub fn project_root(file: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// A Python file opts in with its source marker or the enclosing manifest.
+/// A Python or TypeScript file (`flavor` is `"python"` or `"typescript"`)
+/// opts in with its source marker or the enclosing manifest.
 #[must_use]
-pub fn python_source(path: &Path) -> bool {
+pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
     std::fs::read_to_string(path)
-        .is_ok_and(|text| osprey_syntax::flavor_marker(&text) == Some("python"))
+        .is_ok_and(|text| osprey_syntax::flavor_marker(&text) == Some(flavor))
         || project_root(path).is_some_and(|root| {
             crate::discover(&root).is_ok_and(|(config, _)| config.contains_source(&root, path))
         })
@@ -501,7 +502,10 @@ mod tests {
     fn python_source_membership_requires_an_explicit_manifest_selection(
     ) -> Result<(), Vec<ProjectError>> {
         let root = Path::new("workspace");
-        let config = ProjectConfig::parse("[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n", &root.join("osprey.toml"))?;
+        let config = ProjectConfig::parse(
+            "[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n",
+            &root.join("osprey.toml"),
+        )?;
         for (relative, selected) in [
             ("src/model.py", true),
             ("src/main.py", true),

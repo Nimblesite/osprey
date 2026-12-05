@@ -217,7 +217,7 @@ static HttpResponse *live_handler(char *method, char *path, char *headers,
   (void)body;
   assert(strcmp(method, "GET") == 0);
   assert(strcmp(path, "/ping") == 0);
-  return live_response(200, "X-Test: yes\r\n", "pong");
+  return live_response(200, "X-Test: yes\r\nX-Dup: first\r\nX-Dup: second\r\n", "pong");
 }
 
 #define LIVE_PORT test_port(0)
@@ -247,6 +247,21 @@ void test_live_loopback_exchange(void) {
   check_response(handle, 200, "pong", "X-Test", "yes");
   char *missing = http_response_header(handle, (char *)(uintptr_t) "X-Absent");
   assert(missing == NULL && "an absent header must not be invented");
+  // [HTTP-RESPONSE-HANDLE] "httpResponseBody returns a copy": two reads are two
+  // buffers, and what the caller does to one never reaches the other.
+  char *first = http_response_body(handle);
+  char *second = http_response_body(handle);
+  assert(first != NULL && second != NULL && first != second);
+  first[0] = 'P';
+  assert(strcmp(second, "pong") == 0 && strcmp(first, "Pong") == 0);
+  osp_release(first);
+  osp_release(second);
+  // Header lookup is by whole name, in any case, and the first line wins.
+  assert(http_response_header(handle, (char *)(uintptr_t) "X-Test ") == NULL);
+  assert(http_response_header(handle, (char *)(uintptr_t) "X-Test:") == NULL);
+  char *dup = http_response_header(handle, (char *)(uintptr_t) "x-DUP");
+  assert(dup != NULL && strcmp(dup, "first") == 0 && "the first of repeated lines is the value");
+  free(dup);
   assert(http_response_free(handle) == 0);
   assert(http_response_free(handle) == -1); // double free rejected
   assert(http_response_body(handle) == NULL);
@@ -263,11 +278,13 @@ static char g_post_seen_method[8];
 
 static HttpResponse *post_handler(char *method, char *path, char *headers,
                                   char *body) {
-  (void)path;
   (void)headers;
   snprintf(g_post_seen_method, sizeof(g_post_seen_method), "%s", method);
   snprintf(g_post_seen_body, sizeof(g_post_seen_body), "%s", body ? body : "");
-  return live_response(201, "X-Echo: posted\r\n", "created");
+  // [HTTP-RESPONSE-HANDLE] "including non-success HTTP responses; the caller
+  // inspects the status before interpreting the body": /fail answers 500.
+  bool failing = strcmp(path, "/fail") == 0;
+  return live_response(failing ? 500 : 201, "X-Echo: posted\r\n", failing ? "boom" : "created");
 }
 
 #define POST_PORT test_port(6)
@@ -289,6 +306,13 @@ void test_post_response_loopback(void) {
   assert(strcmp(g_post_seen_method, "POST") == 0);
   assert(strcmp(g_post_seen_body, "payload-42") == 0);
   check_response(handle, 201, "created", "X-Echo", "posted");
+  assert(http_response_free(handle) == 0);
+  // A POST the server refuses still answers a handle, with its status to read first.
+  handle = http_post_response(client_id, (char *)(uintptr_t) "/fail",
+                              (char *)(uintptr_t) "", (char *)(uintptr_t) "");
+  assert(handle >= 1 && "a non-success POST is a response, not a transport failure");
+  check_response(handle, 500, "boom", "X-Echo", "posted");
+  assert(strcmp(g_post_seen_body, "") == 0 && "an empty POST body arrives empty");
   assert(http_response_free(handle) == 0);
   http_close_client(client_id);
   http_stop_server(server_id);

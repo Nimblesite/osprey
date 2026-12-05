@@ -10,7 +10,59 @@ void *g_finalized;
 static void *g_finalized_data;
 
 // --- allocation --------------------------------------------------------------
+// Writes the header's reference count the way the registry does (white box).
+static void set_rc(void *body, int32_t rc) {
+  memcpy((char *)body - HDR_RC_OFF, &rc, sizeof rc);
+}
+
+// [GC-ARC-PERCEUS] Every request size from 0 to a large body hands back a
+// 16-byte-aligned body whose header records rc 1, the exact size and the RAW
+// kind, and the live counter follows it exactly; a negative size clamps to a
+// 0-byte body, while a size past the uint32 body ceiling is refused with NULL
+// and no drift, through the tagged and the libc-shaped entry points alike.
+static void check_size_table(void) {
+  static const int64_t sizes[] = {0, 1, 8, 15, 16, 17, 31, 32, 33, 64, 1000, 4096, 4097, 65536, 1 << 20};
+  static const int64_t clamped[] = {-1, -8, INT64_MIN};
+  static const int64_t refused[] = {(int64_t)UINT32_MAX + 1, INT64_C(1) << 40, INT64_MAX};
+  static const size_t libc_refused[] = {(size_t)UINT32_MAX + 1, SIZE_MAX - 1, SIZE_MAX, (size_t)1 << 40};
+  size_t before = osp_arc_live_objects();
+  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    void *p = osp_alloc_tagged(sizes[i], OSP_MEM_RAW);
+    CHECK(p != NULL && (uintptr_t)p % 16 == 0);
+    CHECK(rc_of(p) == 1 && size_of(p) == (uint32_t)sizes[i] && meta_of(p) == OSP_MEM_RAW);
+    CHECK(osp_arc_live_objects() == before + 1);
+    osp_release(p);
+    CHECK(osp_arc_live_objects() == before);
+  }
+  for (size_t i = 0; i < sizeof clamped / sizeof clamped[0]; i++) {
+    void *p = osp_alloc_tagged(clamped[i], OSP_MEM_RAW);
+    CHECK(p != NULL && size_of(p) == 0);
+    osp_release(p);
+  }
+  for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++)
+    CHECK(osp_alloc_tagged(refused[i], OSP_MEM_RAW) == NULL && osp_arc_live_objects() == before);
+  for (size_t i = 0; i < sizeof libc_refused / sizeof libc_refused[0]; i++)
+    CHECK(osp_arc_malloc(libc_refused[i]) == NULL && osp_arc_calloc(libc_refused[i], 1) == NULL);
+  CHECK(osp_arc_live_objects() == before);
+}
+
+// [GC-ARC-PERCEUS] A body the drop walk reads as pointers starts zeroed,
+// whatever its kind or subtype, so an unstored child slot drops as NULL.
+static void check_zeroed_kinds(void) {
+  static const int64_t kinds[] = {
+      OSP_MEM_LAYOUT(OSP_MEM_WORD(0)), OSP_MEM_LAYOUT(OSP_MEM_WORD(8)), OSP_MEM_LIST_HDR_PTR,
+      OSP_MEM_LIST_HDR_SCALAR, OSP_MEM_PTR_ARRAY, OSP_MEM_LAYOUT_DIRECT(OSP_MEM_WORD(0)),
+      OSP_MEM_LIST_HDR_EXTERN, OSP_MEM_STRING};
+  for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+    unsigned char *p = mk(48, kinds[i]);
+    for (size_t b = 0; b < 48; b++) CHECK(p[b] == 0);
+    osp_release(p); // every child slot NULL: a clean drop
+  }
+}
+
 void t_alloc_and_tags(void) {
+  check_size_table();
+  check_zeroed_kinds();
   void *p = osp_alloc(64);
   CHECK(p != NULL && ((uintptr_t)p % W) == 0);
   CHECK(rc_of(p) == 1 && size_of(p) == 64u && meta_of(p) == OSP_MEM_RAW);
@@ -36,6 +88,19 @@ void t_retain_release(void) {
   osp_release(p); CHECK(rc_of(p) == 1 && rc_of(w) == 2);
   osp_release(p); // rc 1 -> 0: reclaimed, and walks its layout
   survived(w);
+  // [GC-ARC-PERCEUS] sole ownership is rc 1 under the SAME layout word; a
+  // retain_body dup reads the header with no probe, like retain does.
+  void *s = witness();
+  CHECK(osp_mem_sole_owner(s, OSP_MEM_RAW) == 1);
+  CHECK(osp_mem_sole_owner(s, OSP_MEM_PTR_ARRAY) == 0);
+  osp_retain(s); CHECK(osp_mem_sole_owner(s, OSP_MEM_RAW) == 0);
+  osp_release(s); CHECK(osp_mem_sole_owner(s, OSP_MEM_RAW) == 1);
+  osp_retain_body(s); CHECK(rc_of(s) == 2 && osp_mem_sole_owner(s, OSP_MEM_RAW) == 0);
+  osp_release(s); CHECK(rc_of(s) == 1);
+  osp_release_unique(s); // rc 1 -> 0 through the unique path as well
+  void *fixed = witness(); osp_mem_immortal(fixed);
+  CHECK(osp_mem_sole_owner(fixed, OSP_MEM_RAW) == 0); // immortals are never sole
+  osp_retain_body(NULL);
 }
 
 void t_release_unique_collect(void) {
@@ -109,6 +174,15 @@ void t_immortal(void) {
   osp_arc_free(p);
   CHECK(rc_of(p) == -1 && load(p, 0) == w && rc_of(w) == 2);
   osp_release(w); // p keeps its own reference to w forever, by design
+  // [GC-ARC-PERCEUS] the count saturates: the retain that would pass INT32_MAX
+  // makes the block immortal instead, and every later dup, drop or free skips it.
+  void *sat = mk(W, OSP_MEM_RAW);
+  set_rc(sat, INT32_MAX - 1);
+  osp_retain(sat); CHECK(rc_of(sat) == INT32_MAX && osp_mem_sole_owner(sat, OSP_MEM_RAW) == 0);
+  osp_retain(sat); CHECK(rc_of(sat) == -1);
+  for (int i = 0; i < 100; i++) { osp_retain(sat); osp_release(sat); osp_release_unique(sat); }
+  CHECK(rc_of(sat) == -1);
+  set_rc(sat, 1); osp_release(sat); // mortal again, so the exit report stays clean
 }
 
 void t_set_layout(void) {
@@ -222,7 +296,19 @@ void t_list_hdr_edges(void) {
   CHECK(frame[0] == 7 && frame[1] == 8);
 }
 
-static void note_finalized(void *body) { g_finalized = body; g_finalized_data = load(body, 1); }
+// [MEM-BACKENDS-FINALIZERS] one tracker per subtype, each recording the body
+// it saw and the data word it read there.
+static void *g_fiber_finalized, *g_channel_finalized, *g_fiber_replacement, *g_seen_data;
+static void note_finalized(void *body) { g_finalized = body; g_finalized_data = g_seen_data = load(body, 1); }
+static void note_fiber_finalized(void *body) { g_fiber_finalized = body; g_seen_data = load(body, 1); }
+static void note_channel_finalized(void *body) { g_channel_finalized = body; g_seen_data = load(body, 1); }
+static void note_fiber_replacement(void *body) { g_fiber_replacement = body; g_seen_data = load(body, 1); }
+// The tracker a body of `kind` must have passed through.
+static void *seen_by(int64_t kind) {
+  if (kind == OSP_MEM_FIBER_HANDLE) return g_fiber_finalized;
+  if (kind == OSP_MEM_CHANNEL_HANDLE) return g_channel_finalized;
+  return g_finalized;
+}
 
 void t_list_hdr_extern(void) {
   void *w = witness(), *hdr = mk(4 * W, OSP_MEM_LIST_HDR_EXTERN);
@@ -237,6 +323,45 @@ void t_list_hdr_extern(void) {
   w = witness(); put_i64(plain, 0, 0); put(plain, 1, w); osp_retain(w);
   osp_release(plain); survived(w);
   CHECK(g_finalized == NULL);
+  // [MEM-BACKENDS-FINALIZERS] one finalizer per subtype: the GPU, fiber and
+  // channel subtypes (bits 8..15) never replace the plain header's or each
+  // other's, each body passes through its own with its words intact, and its
+  // data is released after it. Re-registering a subtype replaces only it.
+  CHECK(OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_LIST_HDR_EXTERN) == 0);
+  CHECK(OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_GPU_BUFFER) == 1);
+  CHECK(OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_FIBER_HANDLE) == 2);
+  CHECK(OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_CHANNEL_HANDLE) == 3);
+  CHECK((OSP_MEM_GPU_BUFFER & 0xFF) == OSP_MEM_LIST_HDR_EXTERN);
+  CHECK((OSP_MEM_FIBER_HANDLE & 0xFF) == OSP_MEM_LIST_HDR_EXTERN);
+  CHECK((OSP_MEM_CHANNEL_HANDLE & 0xFF) == OSP_MEM_LIST_HDR_EXTERN);
+  static const int64_t kinds[] = {OSP_MEM_LIST_HDR_EXTERN, OSP_MEM_FIBER_HANDLE, OSP_MEM_CHANNEL_HANDLE};
+  osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, note_finalized);
+  osp_mem_set_finalizer(OSP_MEM_FIBER_HANDLE, note_fiber_finalized);
+  osp_mem_set_finalizer(OSP_MEM_CHANNEL_HANDLE, note_channel_finalized);
+  for (size_t i = 0; i < 3; i++) {
+    void *kid = witness(), *handle = mk(4 * W, kinds[i]);
+    put_i64(handle, 0, 1); put(handle, 1, kid); osp_retain(kid);
+    g_finalized = g_fiber_finalized = g_channel_finalized = NULL;
+    osp_release(handle);
+    CHECK(seen_by(kinds[i]) == handle && g_seen_data == kid);
+    survived(kid);
+  }
+  osp_mem_set_finalizer(OSP_MEM_FIBER_HANDLE, note_fiber_replacement);
+  void *held = witness(), *fiber = mk(4 * W, OSP_MEM_FIBER_HANDLE);
+  put_i64(fiber, 0, 1); put(fiber, 1, held); osp_retain(held);
+  g_fiber_finalized = g_fiber_replacement = g_finalized = NULL;
+  osp_release(fiber);
+  CHECK(g_fiber_replacement == fiber && g_fiber_finalized == NULL && g_seen_data == held);
+  survived(held);
+  void *again = witness(), *plain2 = mk(4 * W, OSP_MEM_LIST_HDR_EXTERN);
+  put_i64(plain2, 0, 1); put(plain2, 1, again); osp_retain(again);
+  osp_release(plain2);
+  CHECK(g_finalized == plain2); // the plain header's finalizer is untouched by all that
+  survived(again);
+  osp_mem_set_finalizer(OSP_MEM_FIBER_HANDLE, NULL);
+  osp_mem_set_finalizer(OSP_MEM_CHANNEL_HANDLE, NULL);
+  osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, NULL);
+  g_finalized = g_fiber_finalized = g_channel_finalized = g_fiber_replacement = NULL;
 }
 
 // --- worklist: depth and width -----------------------------------------------
@@ -308,7 +433,8 @@ void t_mask_direct(void) {
   // An immortal child (rc < 0 — an interned nullary singleton) survives a
   // direct drop untouched.
   void *imm = mk(W, OSP_MEM_RAW); osp_mem_immortal(imm);
-  void *p = mk(W, ((int64_t)(uint64_t)OSP_MEM_WORD(0) << 8) | OSP_MEM_MASK_DIRECT);
+  // The second mask slot is outside the one-word body and must never be read.
+  void *p = mk(W, direct);
   put(p, 0, imm);
   osp_release(p); CHECK(rc_of(imm) == -1);
 }

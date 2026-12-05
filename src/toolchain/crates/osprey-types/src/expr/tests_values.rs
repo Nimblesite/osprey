@@ -80,13 +80,17 @@ fn pipe_and_update_ast_nodes() {
     // Only the deliberate pipe arity mismatch and the update are expected.
     let errs = check_program(&prog);
     assert!(
-        errs.iter().all(|e| e.message.contains("arity")
-            || e.message.contains("field 'x' on non-struct type int")),
+        errs.iter().all(|e| e
+            .message
+            .contains("This call passes 2 arguments, but the function takes 1. Pass exactly 1.")
+            || e.message
+                .contains("`int` is not a record, so it has no field `x`")),
         "unexpected errors: {errs:?}"
     );
     assert!(
-        errs.iter()
-            .any(|e| e.message.contains("non-struct type int")),
+        errs.iter().any(|e| e
+            .message
+            .contains("`int` is not a record, so it has no field")),
         "an update on an int must be rejected: {errs:?}"
     );
 }
@@ -103,35 +107,35 @@ fn record_update_is_checked_in_every_direction() {
                          let p = Point { x: 1, y: 2 }\n";
     bad_with(
         &format!("{DECLS}let q = p {{ z: 5 }}\n"),
-        "record type `Point` has no field `z`",
+        "The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.",
     );
     bad_with(
         &format!("{DECLS}let q = p {{ x: \"s\" }}\n"),
-        "cannot unify int with string",
+        "The types `int` and `string` do not match",
     );
     bad_with(
         &format!("{DECLS}fn bump(r) = r {{ v: 9 }}\nlet q = bump(Label {{ v: \"a\" }})\n"),
-        "cannot unify string with int",
+        "The types `string` and `int` do not match",
     );
     bad_with(
         &format!("{DECLS}fn setZ(r) = r {{ z: 1 }}\nlet q = setZ(p)\n"),
-        "record type `Point` has no field `z`",
+        "The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.",
     );
     bad_with(
         &format!("{DECLS}let b = Box {{ held: 1 }}\nlet q = b {{ held: \"s\" }}\n"),
-        "cannot unify int with string",
+        "The types `int` and `string` do not match",
     );
     bad_with(
         &format!("{DECLS}let n = 2\nlet q = n {{ x: 1 }}\n"),
-        "cannot access field 'x' on non-struct type int",
+        "`int` is not a record, so it has no field `x`. Read `x` from a record value instead.",
     );
     bad_with(
         &format!("{DECLS}let s = Circle {{ r: 1 }}\nlet q = s {{ r: 2 }}\n"),
-        "cannot access field 'r' on non-struct type Shape",
+        "`Shape` is not a record, so it has no field `r`. Read `r` from a record value instead.",
     );
     bad_with(
         &format!("{DECLS}fn f(x: any) = x {{ v: 1 }}\n"),
-        "cannot update field `v` on an erased `any`",
+        "Osprey cannot update field `v` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.",
     );
 }
 
@@ -158,7 +162,7 @@ fn record_update_through_a_generic_function_keeps_assignment_rules() {
          fn setX(r, v) = r { x: v }\n\
          let fine = setX(Point { x: 1, y: 2 }, 3)\n\
          let wrong = setX(Point { x: 1, y: 2 }, \"s\")\n",
-        "cannot unify int with string",
+        "The types `int` and `string` do not match",
     );
 }
 
@@ -297,7 +301,7 @@ fn natural_arithmetic_infers_plain_numbers() {
     assert!(
         errors.iter().any(|e| e
             .message
-            .contains("cannot unify int with Result<int, string>")),
+            .contains("The types `int` and `Result<int, string>` do not match")),
         "{errors:?}"
     );
 }
@@ -397,7 +401,10 @@ fn calling_a_non_identifier_and_a_non_function() {
           let r = (fn(x) => x + 1)(41)\n\
         }\n");
     // Calling a non-function value is an error (`apply_fn` non-function arm).
-    bad_with("let x = 5\nlet r = x(1)\n", "cannot call");
+    bad_with(
+        "let x = 5\nlet r = x(1)\n",
+        "is not a function, so it cannot be called",
+    );
 }
 
 #[test]

@@ -21,7 +21,30 @@ PRE_TOKENIZER = "pre_tokenizer.pretokenizers[0]"
 """The JSON path of the one pre-tokenizer the Qwen tokenizer.json declares."""
 
 def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
-    """The tokenizer a `tokenizer.json` document declares."""
+    """The tokenizer a `tokenizer.json` document declares.
+
+    A document that declares a different pipeline is refused with every differing
+    fact; the example shows the first one.
+
+    # Examples
+    ```osprey
+    def describe_load(result):
+        match result:
+            case Success(value=tok):
+                return f"loaded {len(tok.model.entries)} entries"
+            case Error(message=m):
+                return take(m, unwrap_or(indexOf(m, ";"), len(m)))
+
+    def show():
+        print(f"{describe_load(load_qwen_tokenizer(\"{}\"))}\\n{describe_load(load_qwen_tokenizer(\"not json\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    tokenizer.json declares a pipeline this port does not implement: normalizer.type is null, want "NFC"
+    tokenizer.json is not JSON: jsonDecode: byte 0: unexpected character
+    ```
+    """
     match jsonDecode(text):
         case Success(value=doc):
             return load_document(doc)

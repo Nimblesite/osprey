@@ -229,7 +229,7 @@ osprey first-flight.osp --check
 The check fails because `mission` has no binding. The book keeps this mistake in `examples/chapter-01/failscompilation/unknown-name.osp`. Checking that file from `docs/book` with the verified compiler produces:
 
 ```text
-examples/chapter-01/failscompilation/unknown-name.osp: unknown identifier `mission`
+examples/chapter-01/failscompilation/unknown-name.osp: `mission` is not defined here. Check its spelling, or define or import it before this line.
 ```
 
 This diagnostic supplies the file and the unresolved name. It does not supply a line or column for this example. Find `mission` in the source, then look for the binding that the call should use. If you checked your own copy, its path appears in the message instead.

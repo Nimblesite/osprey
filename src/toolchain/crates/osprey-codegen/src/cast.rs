@@ -213,7 +213,12 @@ fn erase_list_elements(cg: &mut Codegen, value: Value, want: &ParamSig) -> Resul
     crate::iter::each_list_elem(cg, &source, |cg, _, element| {
         let adapted = coerce_semantic_param(cg, element, &element_sig)?;
         let boxed = erase_result(cg, adapted);
-        let _ = crate::iter::push_built(cg, &builder, boxed, "list erasure")?;
+        drop(crate::iter::push_built(
+            cg,
+            &builder,
+            boxed,
+            "list erasure",
+        )?);
         Ok(())
     })?;
     let owner = semantic_owner(cg, want);

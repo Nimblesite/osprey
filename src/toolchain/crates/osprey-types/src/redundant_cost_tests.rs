@@ -22,13 +22,42 @@ const SPACED_SENTINEL: &str = "annotation_spaced_cost_sentinel";
 static SPACED_CALLS: AtomicUsize = AtomicUsize::new(0);
 const BLAME_SENTINEL: &str = "annotation_blame_sentinel";
 static BLAME_CALLS: AtomicUsize = AtomicUsize::new(0);
+const WORK_SENTINEL: &str = "annotation_statement_work_sentinel";
+static WORK: AtomicUsize = AtomicUsize::new(0);
+pub(super) const MODULE_WORK_SENTINEL: &str = "annotation_module_work_sentinel";
+pub(super) static MODULE_FN_WORK: AtomicUsize = AtomicUsize::new(0);
+pub(super) const FOREIGN_WORK_SENTINEL: &str = "annotation_foreign_work_sentinel";
+pub(super) static FOREIGN_WORK: AtomicUsize = AtomicUsize::new(0);
+const BASELINE_WORK_SENTINEL: &str = "annotation_baseline_work_sentinel";
+static BASELINE_WORK: AtomicUsize = AtomicUsize::new(0);
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 type CostExample = (String, usize, Vec<usize>);
 const GREETING: &str = "(name: string) -> string = \"hi \" + name";
 
+std::thread_local! {
+    /// Set while a cut's one baseline solve runs: overhead, not a proof.
+    pub(super) static CUT_BASELINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub(super) fn record(program: &Program) -> ProofGuard {
-    count_calls(program);
+    if !CUT_BASELINE.with(std::cell::Cell::get) {
+        count_calls(program);
+    }
+    // A type declaration, which every cut keeps, so cut proofs count too.
+    if contains_marker(program, WORK_SENTINEL) {
+        let _previous = WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
+    }
+    if contains_marker(program, MODULE_WORK_SENTINEL) {
+        let _prev =
+            MODULE_FN_WORK.fetch_add(count_functions(&program.statements), Ordering::Relaxed);
+    }
+    if contains_marker(program, FOREIGN_WORK_SENTINEL) {
+        let _prev = FOREIGN_WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
+    }
+    if contains_marker(program, BASELINE_WORK_SENTINEL) {
+        let _prev = BASELINE_WORK.fetch_add(program.statements.len(), Ordering::Relaxed);
+    }
     let tracked = contains_marker(program, PARALLEL_SENTINEL);
     if tracked {
         let active = ACTIVE.fetch_add(1, Ordering::SeqCst) + 1;
@@ -62,17 +91,34 @@ impl Drop for ProofGuard {
     }
 }
 
+/// Sentinels are type declarations, which every cut proof keeps, so a proof
+/// over part of the program counts as well as one over all of it (#467).
+fn count_functions(statements: &[Stmt]) -> usize {
+    statements
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Function { .. } => 1,
+            Stmt::Namespace { body, .. } => count_functions(body),
+            Stmt::Module { body, .. } => body
+                .iter()
+                .map(|item| count_functions(std::slice::from_ref(item.declaration.as_ref())))
+                .sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
 fn contains_marker(program: &Program, marker: &str) -> bool {
     program
         .statements
         .iter()
-        .any(|statement| matches!(statement, Stmt::Function { name, .. } if name == marker))
+        .any(|statement| matches!(statement, Stmt::Type { name, .. } if name == marker))
 }
 
 #[test]
 fn mutually_pinning_annotations_solve_each_candidate_once() -> Result<(), String> {
     let program = program(&format!(
-        "fn {MEMO_SENTINEL}() = 0\nfn pin(x: int) -> int = x\n"
+        "type {MEMO_SENTINEL} = {{ value: int }}\nfn pin(x: int) -> int = x\n"
     ));
     let written = sites(&program);
     assert_eq!(written.len(), 2);
@@ -99,7 +145,9 @@ fn program(source: &str) -> Program {
 #[test]
 fn dense_mutually_pinning_sites_bound_full_typechecker_work() -> Result<(), String> {
     for (source, site_count, expected) in cost_examples().map_err(|error| error.to_string())? {
-        let program = program(&format!("fn {DENSE_SENTINEL}() = 0\n{source}"));
+        let program = program(&format!(
+            "type {DENSE_SENTINEL} = {{ value: int }}\n{source}"
+        ));
         assert_eq!(sites(&program).len(), site_count);
         assert_cost_windows(&program, &expected)?;
     }
@@ -240,7 +288,7 @@ fn memoized_verdicts_do_not_cross_programs() {
 #[test]
 fn concurrent_identical_erasures_share_one_full_proof() -> Result<(), String> {
     let program = program(&format!(
-        "fn {FLIGHT_SENTINEL}() = 0\nfn pin(x: int) -> int = x\n"
+        "type {FLIGHT_SENTINEL} = {{ value: int }}\nfn pin(x: int) -> int = x\n"
     ));
     let baseline = super::published(&program).ok_or("fixture must typecheck")?;
     let written = sites(&program);
@@ -268,7 +316,7 @@ fn concurrent_erasure(proofs: &super::proofs::Proofs<'_>, written: &[Site]) {
 fn fixture_with(count: usize, marker: &str) -> Result<Program, fmt::Error> {
     let greetings = definitions(count, "greeting", GREETING)?;
     let source = format!(
-        "{}\nfn {marker}() = 0\n{greetings}",
+        "{}\ntype {marker} = {{ value: int }}\n{greetings}",
         crate::redundant_window_tests::MIXED
     );
     Ok(program(&source))
@@ -368,7 +416,7 @@ fn isolated_load_bearing_sites_do_not_force_every_annotation_through_a_full_solv
 #[test]
 fn spaced_necessary_annotations_keep_independent_proofs_batched() -> Result<(), fmt::Error> {
     for position in [0, 7, 15] {
-        let mut source = format!("fn {SPACED_SENTINEL}() = 0\n");
+        let mut source = format!("type {SPACED_SENTINEL} = {{ value: int }}\n");
         for group in 0..8 {
             for item in 0..16 {
                 if item == position {
@@ -395,7 +443,7 @@ fn spaced_necessary_annotations_keep_independent_proofs_batched() -> Result<(), 
 fn proof_work_follows_the_annotations_at_fault_not_the_annotations_written(
 ) -> Result<(), fmt::Error> {
     let safe = definitions(32, "safe", "() -> string = \"hi\"")?;
-    let all_safe = program(&format!("fn {BLAME_SENTINEL}() = 0\n{safe}"));
+    let all_safe = program(&format!("type {BLAME_SENTINEL} = {{ value: int }}\n{safe}"));
     let expected: Vec<_> = (0..32).collect();
     let calls = directed_search(&BLAME_CALLS, &all_safe, 32, &expected);
     assert_eq!(
@@ -403,7 +451,7 @@ fn proof_work_follows_the_annotations_at_fault_not_the_annotations_written(
         "joint success needs one trial, followed by the unchanged final oracle"
     );
     for required in [1, 2, 4, 8, 16, 32] {
-        let mut source = format!("fn {BLAME_SENTINEL}() = 0\n");
+        let mut source = format!("type {BLAME_SENTINEL} = {{ value: int }}\n");
         for group in 0..required {
             writeln!(source, "fn required{group}(x: int) = 0")?;
             for item in 0..3 {
@@ -422,11 +470,56 @@ fn proof_work_follows_the_annotations_at_fault_not_the_annotations_written(
 fn assert_dense_prefix_cost(required: usize) -> Result<(), fmt::Error> {
     let necessary = definitions(required, "required", "(x: int) = 0")?;
     let independent = definitions(128, "independent", "() -> string = \"hi\"")?;
-    let source = format!("fn {SPACED_SENTINEL}() = 0\n{necessary}{independent}");
+    let source = format!("type {SPACED_SENTINEL} = {{ value: int }}\n{necessary}{independent}");
     let program = program(&source);
     let expected: Vec<_> = (required..required + 128).collect();
     let calls = directed_search(&SPACED_CALLS, &program, required + 128, &expected);
     let search = format!("dense prefix {required}");
     assert_proof_budget(required + 128, calls, 64, &search);
+    Ok(())
+}
+
+/// #467: every proof re-inferred the whole program, so proving N annotation
+/// sites cost N whole-program solves and Perception's 4,295-statement studio
+/// took minutes and gigabytes in the editor and under `--warnings-as-errors`.
+/// A proof re-infers only the binding group its annotations sit in, so the
+/// statements inferred across the whole search stay a small multiple of the
+/// program, however many annotations it carries.
+#[test]
+fn proving_annotations_reinfers_their_binding_group_not_the_whole_program() -> Result<(), fmt::Error>
+{
+    for count in [16, 64, 128] {
+        let pins = definitions(count, "pin", "(x: int) -> int = x")?;
+        let program = program(&format!("type {WORK_SENTINEL} = {{ value: int }}\n{pins}"));
+        let statements = program.statements.len();
+        WORK.store(0, Ordering::Relaxed);
+        let found = all_site_removals(&program).len();
+        let work = WORK.load(Ordering::Relaxed);
+        eprintln!("{count} functions: {work} statements inferred for {statements}");
+        assert_eq!(
+            found, count,
+            "one of each function's two annotations is redundant"
+        );
+        assert!(
+            work <= 16 * statements,
+            "{count} functions: {work} statements inferred, over 16 x {statements}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn checked_program_reuses_baseline_without_repeating_solve() -> Result<(), String> {
+    let source = format!("type {BASELINE_WORK_SENTINEL} = {{ value: int }}\nfn keep(x: int) = 0\n");
+    let program = program(&source);
+    let checked = crate::check_and_publish(&program, &[]).map_err(|e| format!("{e:?}"))?;
+    BASELINE_WORK.store(0, Ordering::Relaxed);
+    let with_checked = checked.redundant_annotation_sites(|_| true, &|_| false);
+    let work_checked = BASELINE_WORK.load(Ordering::Relaxed);
+    BASELINE_WORK.store(0, Ordering::Relaxed);
+    let fresh = all_site_removals(&program);
+    let work_fresh = BASELINE_WORK.load(Ordering::Relaxed);
+    assert_eq!(with_checked, fresh);
+    assert!(work_checked < work_fresh, "{work_checked} vs {work_fresh}");
     Ok(())
 }

@@ -43,7 +43,7 @@ impl Analyzer<'_> {
             Stmt::Expr { value, .. } => (None, value),
             _ => return,
         };
-        let _ = self.flow_callable_assignments(value, scope, env);
+        drop(self.flow_callable_assignments(value, scope, env));
         if let Stmt::Let { name, .. } = statement {
             let _ = env.shadowed.insert(name.clone());
         }
@@ -63,9 +63,9 @@ impl Analyzer<'_> {
         env: &mut CallableEnv,
     ) {
         if let Some(provenance) = self.value(value, scope, env) {
-            let _ = env.values.insert(name.to_owned(), provenance);
+            drop(env.values.insert(name.to_owned(), provenance));
         } else {
-            let _ = env.values.remove(name);
+            drop(env.values.remove(name));
         }
     }
 

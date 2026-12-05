@@ -110,7 +110,7 @@ fn ensure_comparator(cg: &mut Codegen, ty: &Type) -> Result<String> {
         return Ok(name.clone());
     }
     let name = format!("{SEQ_FN}{}", slug(&key));
-    let _ = cg.seq_fns.insert(key, name.clone());
+    drop(cg.seq_fns.insert(key, name.clone()));
     let saved = cg.enter_nested_fn();
     let body = compare_body(cg, ty, "%a", "%b").map(|eq| format!("ret i1 {eq}"));
     let params = [(LType::I64, "a".into()), (LType::I64, "b".into())];

@@ -109,10 +109,7 @@ pub(super) fn gpu_kernel_verdict(
             .map(requirement_name)
             .chain(row.runtime_builtins)
             .collect();
-        return Some(format!(
-            "kernel body is not stage-legal; it requires dynamic effects: {}",
-            performed.join(", ")
-        ));
+        return Some(osprey_ast::kernel_runtime_effects(&performed));
     }
     if row.unresolved_dynamic_call || !row.parameter_uses.is_empty() {
         return Some(String::from(

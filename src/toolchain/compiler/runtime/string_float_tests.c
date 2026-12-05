@@ -216,3 +216,83 @@ void test_float_to_string_matches_reference(void) {
         }
     }
 }
+
+/* ---------- spec matrices [TYPE-NUMERIC-PRINT] ---------- */
+
+/* [TYPE-NUMERIC-PRINT] "the shortest decimal that reads back as the same
+   value at that width, with the .0 marker rule of float": a binary32 value
+   spells with binary32 digits (toFloat32(0.1) is "0.1", never the widened
+   binary64 digits), the layout turns exponential below 1e-4 and from 1e10,
+   and digits past the shortest are zeros (1234567936 spells 1234568000). */
+void test_float32_string_matrix(void) {
+    static const struct { float in; const char *want; } rows[] = {
+        {0.2f, "0.2"}, {0.3f, "0.3"}, {1.0f / 3.0f, "0.33333334"}, {2.0f / 3.0f, "0.6666667"},
+        {1.4e-45f, "1e-45"}, {3.4028235e38f, "3.4028235e+38"}, {1.17549435e-38f, "1.1754944e-38"},
+        {16777216.0f, "16777216.0"}, {1e10f, "1e+10"}, {1e-10f, "1e-10"}, {123456.789f, "123456.79"},
+        {0.0001f, "0.0001"}, {1e-5f, "1e-05"}, {65504.0f, "65504.0"}, {100.0f, "100.0"}, {-0.5f, "-0.5"},
+        {1.5f, "1.5"}, {9999999.0f, "9999999.0"}, {0.001f, "0.001"}, {7.0f, "7.0"}, {1e7f, "10000000.0"},
+        {1e9f, "1000000000.0"}, {1e-7f, "1e-07"}, {1234567936.0f, "1234568000.0"}, {0.0f, "0.0"},
+        {-0.0f, "-0.0"}, {1e-40f, "1e-40"}, {1.0000001f, "1.0000001"}, {1.23e-5f, "1.23e-05"},
+        {100000000.0f, "100000000.0"}, {2.5e-39f, "2.5e-39"}, {0.30000001192092896f, "0.3"},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+        expect_float32_string(rows[i].in, rows[i].want);
+}
+
+/* [TYPE-NUMERIC-PRINT] [TYPE-NUMERIC-SIZED] binary16: the spec's own example
+   toFloat16(1.0) / 3.0 spells 0.3333; digits past the shortest are zeros,
+   not the exact value's (14336 spells 14340); whole values keep ".0"; the
+   smallest normal and the subnormals spell in exponential form. */
+void test_float16_string_matrix(void) {
+    static const struct { uint16_t bits; const char *want; } rows[] = {
+        {0x0000, "0.0"}, {0x8000, "-0.0"}, {0x3C00, "1.0"}, {0xBC00, "-1.0"}, {0x3C01, "1.001"},
+        {0x3C02, "1.002"}, {0x3555, "0.3333"}, {0x0400, "6.104e-05"}, {0x03FF, "6.1e-05"},
+        {0x0001, "6e-08"}, {0x5000, "32.0"}, {0x6400, "1024.0"}, {0x7B00, "57340.0"}, {0x7300, "14340.0"},
+        {0x7A00, "49150.0"}, {0x4200, "3.0"}, {0x4248, "3.14"}, {0x2AAA, "0.05206"}, {0x0200, "3.05e-05"},
+        {0x0100, "1.526e-05"}, {0x3BFF, "0.9995"}, {0x3BFE, "0.999"}, {0x4B00, "14.0"}, {0x5F00, "448.0"},
+        {0x6E00, "6144.0"}, {0x3F80, "1.875"}, {0x3F7E, "1.873"}, {0x3F81, "1.876"}, {0xFBFF, "-65500.0"},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+        expect_float16_string(rows[i].bits, rows[i].want);
+}
+
+/* [TYPE-NUMERIC-PRINT] the ".0" marker rule of float at every width: a whole
+   finite value spells with ".0"; a spelling that already carries a decimal
+   point or an exponent does not; the exponential layout starts at 1e10 for
+   float and binary32, and never for binary16 (65504 is its largest). */
+void test_float_marker_matrix(void) {
+    static const struct { double in; const char *want; } rows[] = {
+        {3.0, "3.0"}, {-2.0, "-2.0"}, {0.0, "0.0"}, {-0.0, "-0.0"}, {1e6, "1000000.0"},
+        {123456789.0, "123456789.0"}, {1e15, "1e+15"}, {1e16, "1e+16"}, {1e20, "1e+20"}, {0.5, "0.5"},
+        {100000.0, "100000.0"}, {1e10, "1e+10"}, {1e-5, "1e-05"}, {2.5e-8, "2.5e-08"}, {100.0, "100.0"},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        char *s = osp_float_to_string(rows[i].in);
+        assert(s != NULL && strcmp(s, rows[i].want) == 0);
+        release_test_buffer(s);
+    }
+    expect_float32_string(100.0f, "100.0");
+    expect_float32_string(1e6f, "1000000.0");
+    expect_float32_string(1e9f, "1000000000.0");
+    expect_float16_string(0x4200, "3.0");
+    expect_float16_string(0x7BFF, "65500.0");
+    expect_float16_string(0x6E00, "6144.0");
+}
+
+/* [TYPE-NUMERIC-PRINT] NaN and the infinities print the same at every width
+   and never take the ".0" marker; a NaN's sign is not spelled. */
+void test_float_special_spellings(void) {
+    static const char *const names[] = {"nan", "nan", "inf", "-inf"};
+    const double wide[] = {NAN, -NAN, INFINITY, -INFINITY};
+    const uint16_t half[] = {0x7E00, 0xFE00, 0x7C00, 0xFC00};
+    for (size_t i = 0; i < 4; i++) {
+        char *a = osp_float_to_string(wide[i]), *b = osp_float32_to_string((float)wide[i]);
+        char *c = osp_float16_to_string(half[i]);
+        assert(a != NULL && b != NULL && c != NULL);
+        assert(strcmp(a, names[i]) == 0 && strcmp(b, names[i]) == 0 && strcmp(c, names[i]) == 0);
+        assert(strstr(a, ".0") == NULL && strstr(b, ".0") == NULL && strstr(c, ".0") == NULL);
+        release_test_buffer(a);
+        release_test_buffer(b);
+        release_test_buffer(c);
+    }
+}

@@ -21,9 +21,15 @@ const recursiveModule = (entry) => `module Survey {
 print(Survey::run(4))
 `;
 const project = '[project]\nname = "gate-fixture"\nsource_roots = ["src"]\ndefault_namespace = "app"\nentry = "main.osp"\n';
+// [LINT-LEVELS] A `warn` finding fails the gate like a `deny` one; only `info` passes.
+const twoPrints = 'print("a")\nprint("b")\n';
+const unexampled = 'namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n';
 const fixtures = {
   'app/osprey.toml': project, 'app/src/main.osp': good, 'app/scratch/stray.osp': red,
-  'loose/good.osp': good, 'loose/bad.osp': red,
+  'loose/good.osp': good, 'loose/bad.osp': red, 'loose/warned.osp': twoPrints,
+  'info/osprey.toml': project + '\n[lints]\nconsecutive-print = "info"\n', 'info/src/main.osp': twoPrints,
+  'pkg/osprey.toml': project + '\n[package]\nname = "@fixture/pkg"\n\n[lints]\nunexampled-export = "deny"\n', 'pkg/src/main.osp': unexampled,
+  'pkg-default/osprey.toml': project + '\n[package]\nname = "@fixture/default"\n', 'pkg-default/src/main.osp': unexampled,
   'loose/live-cycle.osp': recursiveModule('first(n)'),
   'loose/dead-cycle.osp': recursiveModule('n'),
   'pyflavor/script.py': '#!/usr/bin/env python3\n# Licensed MIT.\n# osprey: flavor=python\n' + red,
@@ -34,7 +40,7 @@ const fixtures = {
   'discipline/osprey.toml': '[package]\nname = "@fixture/discipline"\n\n[discipline]\nname = "fixture"\nchecker = "checker"\n',
   'discipline/checker/osprey.toml': project, 'discipline/checker/src/main.osp': good,
 };
-const failures = ['app/scratch/stray.osp', 'loose/bad.osp', 'loose/dead-cycle.osp', 'pyflavor/script.py', 'pyflavor/slash.py'];
+const failures = ['app/scratch/stray.osp', 'loose/bad.osp', 'loose/warned.osp', 'pkg', 'pkg-default', 'loose/dead-cycle.osp', 'pyflavor/script.py', 'pyflavor/slash.py'];
 
 function put(relative, body) {
   const file = path.join(root, relative);
@@ -62,9 +68,15 @@ function check(failGraph, expected, total) {
   for (const file of fs.readdirSync(logs).filter(file => file.endsWith('.log'))) {
     assert(!/^define /m.test(fs.readFileSync(path.join(logs, file), 'utf8')), 'successful LLVM output accumulated in ' + file);
   }
-  assert.match(stdout, /loose\/bad\.osp:1:[0-9]+: type mismatch:/, 'the failure report includes compiler diagnostics');
+  assert.match(stdout, /loose\/bad\.osp:1:[0-9]+: The types `string` and `int` do not match\. Change one side so both have the same type\./, 'the failure report includes the compiler diagnostic and its suggested fix');
+  assert.match(stdout, /FAIL loose\/warned\.osp\n\s+loose\/warned\.osp\n\s+1:0  warning: 2 `print` calls run in a row\. Join them into one `print` that uses string interpolation\./, 'a warning fails the gate');
+  if (!failGraph) assert(!/FAIL info$/m.test(stdout), 'an info finding passes the gate');
+  if (!failGraph) {
+    assert.match(stdout, /FAIL pkg\n[\s\S]*?error: The exported function `Api::answer` has no example./, 'a deny lint fails --llvm');
+    assert.match(stdout, /FAIL pkg-default\n[\s\S]*?warning: The exported function `Api::answer` has no example./, 'the default warn fails the gate too');
+  }
   for (const name of ['first', 'second']) {
-    assert(stdout.includes(`private function \`Survey::${name}\` is never used; delete it`), stdout);
+    assert(stdout.includes(`The private function \`Survey::${name}\` is never used. Delete it.`), stdout);
   }
   assert(!fs.existsSync(path.join(root, 'target/release/osprey')), 'all jobs must use the supplied compiler');
 }
@@ -77,8 +89,8 @@ try {
   put('scripts/ci/check-programs.py', fs.readFileSync(path.resolve(repo, values.script)));
   put('compiler-wrapper.sh', '#!/bin/sh\nprintf "%s\\n" "$*" >> "$WRAPPER_LOG"\nif [ "$FAIL_GRAPH" = 1 ] && [ "$2" = --source-graph ]; then exit 1; fi\nexec "$REAL_COMPILER" "$@"\n');
   fs.chmodSync(path.join(root, 'compiler-wrapper.sh'), 0o755);
-  check('', failures, 9);
-  check('1', ['app', 'discipline/checker', ...failures.slice(1)], 8);
+  check('', failures, 13);
+  check('1', ['app', 'discipline/checker', 'info', ...failures.slice(1)], 12);
   console.log('check-programs gate regression: OK');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

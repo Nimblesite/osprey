@@ -41,12 +41,23 @@ struct Candidates {
 /// ambiguous names and generic applications are left alone.
 #[must_use]
 pub fn redundant_callbacks(program: &Program) -> Vec<TypeWarning> {
+    redundant_callbacks_with_types(program, None)
+}
+
+pub(crate) fn redundant_callbacks_with_types(
+    program: &Program,
+    baseline_types: Option<&crate::info::ProgramTypes>,
+) -> Vec<TypeWarning> {
     let sites = candidates(program);
     if sites.is_empty() {
         return Vec::new();
     }
-    let Some(baseline) = published(program) else {
-        return Vec::new();
+    let baseline = match baseline_types {
+        Some(types) => crate::redundant::snapshot_ref(types),
+        None => match published(program) {
+            Some(snapshot) => snapshot,
+            None => return Vec::new(),
+        },
     };
     let mut removed = Vec::new();
     sites
@@ -75,7 +86,7 @@ fn warning(site: Site) -> TypeWarning {
     let name = osprey_ast::symbol::demangle(&site.name).unwrap_or(site.name);
     TypeWarning {
         message: format!(
-            "redundant callback wrapper: pass `{name}` directly; it already takes no arguments"
+            "This callback only wraps `{name}`, which already takes no arguments. Pass `{name}` directly."
         ),
         position: Some(site.position),
         rule: REDUNDANT_CALLBACK,
@@ -314,11 +325,11 @@ fn rewrite(program: &Program, removed: &[Position]) -> Program {
 }
 
 fn rewrite_expression(expression: &mut Expr, removed: &[Position]) {
-    if let Some(site) = site(expression) {
-        if removed.contains(&site.position) {
-            *expression = Expr::Identifier(site.name);
-            return;
-        }
+    if let Some(site) = site(expression)
+        && removed.contains(&site.position)
+    {
+        *expression = Expr::Identifier(site.name);
+        return;
     }
     osprey_ast::mutate::children_mut(expression, &mut |child| rewrite_expression(child, removed));
 }

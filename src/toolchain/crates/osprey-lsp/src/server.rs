@@ -238,11 +238,11 @@ fn apply_changes(vfs: &Vfs, doc: &DocumentUri, params: &Value) {
         return;
     }
     let edits: Vec<_> = changes.into_iter().filter_map(Result::ok).collect();
-    if !edits.is_empty() {
-        if let Err(error) = vfs.change(doc, &edits, version) {
-            // Lost edits would desync diagnostics from the buffer; surface it.
-            eprintln!("osprey lsp: didChange edit rejected: {error}");
-        }
+    if !edits.is_empty()
+        && let Err(error) = vfs.change(doc, &edits, version)
+    {
+        // Lost edits would desync diagnostics from the buffer; surface it.
+        eprintln!("osprey lsp: didChange edit rejected: {error}");
     }
 }
 
@@ -389,7 +389,7 @@ fn positional(
 fn register<F, Fut>(dispatcher: &Dispatcher, engine: &OspreyEngine, method: &str, handler: F)
 where
     F: Fn(OspreyEngine, Value, CancellationToken) -> Fut + Send + Sync + Clone + 'static,
-    Fut: std::future::Future<Output = Option<HandlerResult>> + Send + 'static,
+    Fut: Future<Output = Option<HandlerResult>> + Send + 'static,
 {
     let engine = engine.clone();
     dispatcher.register(method, move |params, cancel| {
@@ -481,7 +481,7 @@ impl DiagnosticsSink for LspSink {
     async fn publish(&self, batch: DiagnosticsBatch) {
         let params = wire::publish_diagnostics(batch.uri.as_str(), &batch.diagnostics);
         let message = Message::notification("textDocument/publishDiagnostics", params);
-        let _ = self.writer.write_message(&message).await;
+        drop(self.writer.write_message(&message).await);
     }
 }
 

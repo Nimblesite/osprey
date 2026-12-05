@@ -50,20 +50,20 @@ pub(crate) fn hover(
     // before the generic lookups. A `test` that names no case falls through, so
     // a user binding called `test` keeps its own hover. Implements
     // [TESTING-DOC-HOVER].
-    if word == TEST_CALLEE {
-        if let Some(hov) = crate::testing::test_case_hover(&program, line.saturating_add(1)) {
-            return Some(hov);
-        }
+    if word == TEST_CALLEE
+        && let Some(hov) = crate::testing::test_case_hover(&program, line.saturating_add(1))
+    {
+        return Some(hov);
     }
     let symbols = collect_all_symbols(&program);
     let doc = project.typed(text, &program);
     // A `[Symbol]` intra-doc link under the cursor resolves to the referenced
     // element's own hover — the whole dotted target (`Effect.op`), not just the
     // sub-word the cursor happens to sit on ([DOC-LINK]).
-    if let Some(target) = doc_link_target(text, line, character) {
-        if let Some(hov) = resolve_link(&symbols, &target, &doc, flavor) {
-            return Some(hov);
-        }
+    if let Some(target) = doc_link_target(text, line, character)
+        && let Some(hov) = resolve_link(&symbols, &target, &doc, flavor)
+    {
+        return Some(hov);
     }
     if let Some(hov) =
         crate::effects::operation_hover(&program, text, siblings, line, character, enc, flavor)
@@ -306,10 +306,9 @@ impl AstVisitor for FunctionDoc {
             position: Some(position),
             ..
         } = statement
+            && *position == self.position
         {
-            if *position == self.position {
-                self.doc = Some(doc.clone());
-            }
+            self.doc = Some(doc.clone());
         }
     }
 }

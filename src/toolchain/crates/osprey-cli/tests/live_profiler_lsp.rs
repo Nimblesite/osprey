@@ -146,13 +146,13 @@ fn with_server_deadline(
     let (sender, receiver) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         let reply = run(&mut server);
-        let _ = sender.send(reply);
+        drop(sender.send(reply));
     });
     let reply = receiver.recv_timeout(deadline);
     if matches!(reply, Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
         terminate_server(pid);
     }
-    let _ = worker.join();
+    drop(worker.join());
     reply
 }
 
@@ -240,7 +240,7 @@ fn flooded_session(server: &mut Server) -> Value {
 #[test]
 fn analysis_backlog_overload_refuses_requests_and_keeps_the_session() {
     let mut server = Server::start_in(&std::env::temp_dir());
-    let _ = server.request(1, "initialize", &json!({ "capabilities": {} }));
+    drop(server.request(1, "initialize", &json!({ "capabilities": {} })));
     let result = with_server_deadline(server, Duration::from_secs(10), flooded_session)
         .expect("a flooded server answers every request promptly");
     assert_eq!(
@@ -266,7 +266,7 @@ fn analysis_backlog_overload_refuses_requests_and_keeps_the_session() {
 #[test]
 fn shutdown_remains_responsive_while_an_open_document_is_analyzed() {
     let mut server = Server::start_in(&std::env::temp_dir());
-    let _ = server.request(1, "initialize", &json!({ "capabilities": {} }));
+    drop(server.request(1, "initialize", &json!({ "capabilities": {} })));
     let source = busy_document_source(1500);
     server.send(
         &json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
@@ -394,7 +394,7 @@ fn refused_for_nesting(diagnostics: &[Value]) -> bool {
         && only
             .get("message")
             .and_then(Value::as_str)
-            .is_some_and(|text| text.contains("nesting limit"))
+            .is_some_and(|text| text.contains("nested too deeply"))
 }
 
 /// [FAILURE-EXPLICIT]: the deepest source the syntax guard accepts fits the

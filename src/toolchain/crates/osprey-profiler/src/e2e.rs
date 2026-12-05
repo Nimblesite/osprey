@@ -29,16 +29,18 @@ fn fixture_json() -> String {
 /// 4200; leaf 5300 → 4300.
 fn fixture_symbolizer() -> FixedSymbolizer {
     let mut sym = FixedSymbolizer::default();
-    let _ = sym
-        .map
-        .insert(4100, vec![SymFrame::new("fib", "/abs/fib.osp", 5)]);
-    let _ = sym
-        .map
-        .insert(4200, vec![SymFrame::new("main", "/abs/fib.osp", 2)]);
-    let _ = sym.map.insert(
+    drop(
+        sym.map
+            .insert(4100, vec![SymFrame::new("fib", "/abs/fib.osp", 5)]),
+    );
+    drop(
+        sym.map
+            .insert(4200, vec![SymFrame::new("main", "/abs/fib.osp", 2)]),
+    );
+    drop(sym.map.insert(
         4300,
         vec![SymFrame::new("fiber_thread_func", "/rt/fiber.c", 33)],
-    );
+    ));
     sym
 }
 
@@ -142,7 +144,7 @@ fn pipeline_writes_all_four_exports_and_reports() {
         .report
         .contains("fibers: main 100% on-cpu · fiber-2 waiting"));
     assert!(outcome.report.contains("note: only 3 on-CPU samples"));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -158,7 +160,7 @@ fn process_profile_uses_the_real_symbolizer_without_failing() {
     let outcome = process_profile(&opts).unwrap();
     assert!(outcome.report.contains("samples @ 1000Hz"));
     assert!(outcome.speedscope_path.is_file() && outcome.summary_path.is_file());
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -170,7 +172,7 @@ fn missing_raw_file_is_an_io_error_with_path_context() {
     assert!(matches!(err, ProfileError::Io { .. }));
     assert!(err.to_string().contains("nope.json"));
     assert!(std::error::Error::source(&err).is_some());
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -182,7 +184,7 @@ fn unwritable_out_dir_is_an_io_error() {
     let err = process_with(&opts, &fixture_symbolizer()).unwrap_err();
     assert!(matches!(err, ProfileError::Io { .. }), "{err}");
     assert!(err.to_string().contains("blocked"));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]

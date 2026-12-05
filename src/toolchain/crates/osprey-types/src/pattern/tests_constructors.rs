@@ -25,12 +25,12 @@ fn positional_constructor_destructures_fields() {
         // A value no arm reaches is shown as a pattern.
         (
             "  Node(Leaf, _) => 1\n  Node(Node(_, _), Leaf) => 2\n  Leaf => 0\n",
-            "non-exhaustive match: no arm matches `Node(Node(_, _), Node(_, _))`",
+            "This match has no arm for `Node(Node(_, _), Node(_, _))`. Add an arm for it, or a `_` arm.",
         ),
         // An arm the earlier arms already cover is unreachable.
         (
             "  Node(_, _) => 1\n  Node(Leaf, Leaf) => 2\n  Leaf => 0\n",
-            "unreachable match arm: earlier arms cover every value `Node(Leaf, Leaf)` matches",
+            "This match arm can never run because earlier arms already cover every value `Node(Leaf, Leaf)` matches. Remove it.",
         ),
     ] {
         let errs = check(&format!("{tree}{arms}}}\n"));
@@ -86,7 +86,7 @@ fn non_exhaustive_union_reports_missing_variants() {
     );
     assert!(errs
         .iter()
-        .any(|e| e.message.contains("non-exhaustive") && e.message.contains("Blue")));
+        .any(|e| e.message.contains("has no arm for") && e.message.contains("Blue")));
 }
 
 /// `describe` matching `arms` over a union with a positional, a named and
@@ -116,7 +116,7 @@ fn bare_payload_variant_arm_leaves_the_others_missing() {
     // into codegen's `unreachable`.
     bad_with(
         &describe_shape("Circle => \"circle\"\n"),
-        "non-exhaustive match on `Shape`: missing Square, Dot",
+        "This match on `Shape` has no arm for Square, Dot. Add the missing arms, or a `_` arm.",
     );
 }
 
@@ -124,7 +124,7 @@ fn bare_payload_variant_arm_leaves_the_others_missing() {
 fn bare_payload_variant_arm_repeated_is_unreachable() {
     bad_with(
         &describe_shape("Circle => \"circle\"\nCircle => \"again\"\n_ => \"other\"\n"),
-        "unreachable match arm: variant `Circle` is already matched by an earlier arm",
+        "This match arm can never run because an earlier arm already matches `Circle`. Remove it.",
     );
 }
 
@@ -134,7 +134,10 @@ fn bare_payload_variant_arm_ties_the_scrutinee_to_its_union() {
     // `bitcast i8* 7 to i64*`.
     let src =
         describe_shape("Circle => \"circle\"\n_ => \"other\"\n") + "let wrong = describe(7)\n";
-    bad_with(&src, "type mismatch: cannot unify Shape with int");
+    bad_with(
+        &src,
+        "The types `Shape` and `int` do not match. Change one side so both have the same type.",
+    );
 }
 
 #[test]
@@ -268,7 +271,10 @@ fn result_is_not_a_boolean_condition_and_bool_matches_stay_exhaustive() {
         .iter()
         .any(|e| e.message.contains("Result") && e.message.contains("bool")));
 
-    bad_with("let x = match true { true => 1 }\n", "non-exhaustive");
+    bad_with(
+        "let x = match true { true => 1 }\n",
+        "This match on `bool` must cover both",
+    );
 }
 
 #[test]
@@ -318,7 +324,7 @@ fn arm_after_a_catch_all_is_unreachable() {
            _ => \"?\"\n\
            Green => \"g\"\n\
          }\n",
-        "unreachable",
+        "can never run",
     );
 }
 
@@ -335,7 +341,7 @@ fn duplicate_variant_arm_is_unreachable() {
     );
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("unreachable") && e.message.contains("Red")),
+            .any(|e| e.message.contains("can never run") && e.message.contains("Red")),
         "expected a duplicate-variant unreachable error: {errs:?}"
     );
 }

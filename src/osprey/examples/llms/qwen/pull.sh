@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pull the pinned Qwen3.8-27B GGUF into ~/.cache/osprey-llm/gguf (plan 0049's
+# Pull the pinned Qwen3.8-27B GGUF into ~/.cache/osprey-llm/gguf (the local coding model plan's
 # "osprey-llm pull"): the download resumes from an existing .part and is only
 # renamed .gguf once its SHA-256 matches Hugging Face's LFS metadata. Every
 # message goes to stderr; only the final path goes to stdout, so

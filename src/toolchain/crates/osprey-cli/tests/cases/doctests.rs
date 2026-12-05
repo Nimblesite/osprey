@@ -70,7 +70,7 @@ fn doctests_typecheck_examples_without_output_fences() {
         "let checked: int = echo(\"wrong\")",
     );
     let result = doc_tests("documentation_type_error", &text);
-    assert_doc_tests_rejected(&result, &["cannot unify"], "1 passed, 1 failed");
+    assert_doc_tests_rejected(&result, &["do not match"], "1 passed, 1 failed");
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn doctests_reject_invalid_source_even_without_examples() {
     assert_rejected(
         "documentation_invalid",
         "let bad: int = \"wrong\"",
-        &["cannot unify"],
+        &["do not match"],
     );
 }
 

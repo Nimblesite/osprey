@@ -115,10 +115,10 @@ fn child_exit_code_maps_codes_and_signals() {
 fn report_type_errors_counts_zero_for_valid_and_more_for_ill_typed() {
     let ok = osprey_syntax::parse_program("let x = 1\nprint(x)\n").program;
     let ok = CompilationInput::script("ok.osp", String::new(), ok);
-    assert_eq!(report_type_errors(&ok, Warnings::Report), 0);
+    assert_eq!(report_type_errors(&ok, Warnings::Report, "gc"), 0);
     let bad = osprey_syntax::parse_program("let y = 1 + \"oops\" - true\n").program;
     let bad = CompilationInput::script("bad.osp", String::new(), bad);
-    assert!(report_type_errors(&bad, Warnings::Report) > 0);
+    assert!(report_type_errors(&bad, Warnings::Report, "gc") > 0);
 }
 
 fn temp_source(name: &str, body: &str) -> String {
@@ -131,28 +131,31 @@ fn temp_source(name: &str, body: &str) -> String {
 fn run_drives_check_symbols_and_llvm_modes_in_process() {
     let path = temp_source("ok", "let greeting = \"hi\"\nprint(greeting)\n");
     for mode in ["--check", "--symbols", "--llvm", "--ast"] {
-        // ExitCode is opaque; this drives run -> dispatch coverage and must
-        // not panic for a well-formed program.
-        let _ = run(&cli(path.clone(), mode, Policy::allow_all()));
+        // A well-formed program succeeds in every inspection mode.
+        assert_eq!(
+            run(&cli(path.clone(), mode, Policy::allow_all())),
+            ExitCode::SUCCESS,
+            "{mode}"
+        );
     }
 }
 
 #[test]
 fn run_reports_missing_file_and_parse_errors() {
-    let _ = run(&cli(
+    let missing = run(&cli(
         "/no/such/osprey/file.osp",
         "--check",
         Policy::allow_all(),
     ));
+    assert_ne!(missing, ExitCode::SUCCESS, "a missing file fails");
     let path = temp_source("broken", "fn = = =\n");
-    let _ = run(&cli(path, "--check", Policy::allow_all())); // parse-error branch
+    let broken = run(&cli(path, "--check", Policy::allow_all()));
+    assert_ne!(broken, ExitCode::SUCCESS, "a parse error fails");
 }
 
 #[test]
 fn load_input_reports_project_and_module_assembly_errors() {
-    let missing = std::env::temp_dir()
-        .join(format!("osprey_cli_missing_{}", std::process::id()))
-        .join("osprey.toml");
+    let missing = testkit::scratch_path("cli_missing").join("osprey.toml");
     assert!(load_input(&cli(
         missing.display().to_string(),
         "--check",
@@ -176,7 +179,12 @@ fn load_input_reports_project_and_module_assembly_errors() {
 #[test]
 fn run_rejects_sandbox_violation_before_codegen() {
     let path = temp_source("fs", "let c = readFile(\"x.txt\")\n");
-    let _ = run(&cli(path, "--llvm", Policy::sandbox())); // sandbox-violation branch
+    let refused = run(&cli(path, "--llvm", Policy::sandbox()));
+    assert_ne!(
+        refused,
+        ExitCode::SUCCESS,
+        "the sandbox refuses file access"
+    );
 }
 
 #[test]
@@ -191,7 +199,7 @@ fn report_type_errors_prints_positioned_diagnostics() {
     // exercising the `Some(position)` diagnostic arm.
     let bad = osprey_syntax::parse_program("print(missingVariable)\n").program;
     let bad = CompilationInput::script("bad.osp", String::new(), bad);
-    assert!(report_type_errors(&bad, Warnings::Report) > 0);
+    assert!(report_type_errors(&bad, Warnings::Report, "gc") > 0);
 }
 
 #[test]
@@ -208,7 +216,7 @@ fn link_flag_helpers_return_a_nonempty_flag_set() {
     // at least the `-lssl -lcrypto` fallback, and the runtime-lib search walks
     // its whole candidate list (returning None here is fine — the body ran).
     assert!(openssl_flags().iter().any(|f| f == "-lssl"));
-    let _ = find_runtime_lib("libosprey_runtime_definitely_absent.a");
+    drop(find_runtime_lib("libosprey_runtime_definitely_absent.a"));
 }
 
 #[test]
@@ -238,7 +246,7 @@ fn compile_ir_and_debug_helpers_switch_on_the_build_kind() {
     );
 }
 
-/// The optimisation oracle (plan 0055): the emitted module after the same
+/// The optimisation oracle (the targets plan): the emitted module after the same
 /// clang driver and `-O2` the compiler uses, so a test can assert what LLVM
 /// did with Osprey's IR without timing anything.
 fn optimised_ir(src: &str) -> String {
@@ -325,7 +333,7 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
     );
 }
 
-/// Plan 0055 (generated-code performance): only the outlined cold fault functions reach the handler
+/// The targets plan (generated-code performance): only the outlined cold fault functions reach the handler
 /// stack, so a checked operation adds one rarely taken branch to a hot function.
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
@@ -360,15 +368,14 @@ fn profile_run_writes_exports_where_output_points() {
          fn count(n: int) -> int = match n {\n    0 => 0\n    _ => count(dec(n))\n}\n\
          print(\"${count(500)}\")\n",
     );
-    let dir = std::env::temp_dir().join(format!("osprey_prof_exports_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("create export dir");
+    let dir = testkit::scratch_dir("prof_exports").expect("create export dir");
     let mut c = cli(path, "--run", Policy::allow_all());
     c.profile = true;
     c.output = Some(dir.join("prof_e2e").display().to_string());
     let (out_dir, stem) = profile_export_target(&c);
     assert_eq!(out_dir, dir);
     assert_eq!(stem, "prof_e2e");
-    let _ = run(&c);
+    assert_eq!(run(&c), ExitCode::SUCCESS, "the profiled run succeeds");
     for export in [
         "prof_e2e.speedscope.json",
         "prof_e2e.cpuprofile",
@@ -381,7 +388,7 @@ fn profile_run_writes_exports_where_output_points() {
             dir.display()
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 #[test]
@@ -434,16 +441,17 @@ fn wasm_target_rejects_debug_then_dispatches_to_the_backend() {
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
     let input = CompilationInput::script("p.osp", String::new(), program);
     let mut c = cli("p.osp", "--compile", Policy::allow_all());
-    c.target = "wasm32".to_string();
+    c.target = target::row("wasm32");
     // --debug + --target=wasm32 is rejected before any toolchain work.
     c.debug = true;
-    let _ = compile_program_to_disk(&c, &input);
-    let _ = run_program(&c, &input);
+    assert_ne!(compile_program_to_disk(&c, &input), ExitCode::SUCCESS);
+    assert_ne!(run_program(&c, &input), ExitCode::SUCCESS);
     // Without --debug the wasm build/run driver is dispatched (it fails
     // cleanly without the wasm toolchain, but the dispatch lines execute).
     c.debug = false;
-    let _ = compile_program_to_disk(&c, &input);
-    let _ = run_program(&c, &input);
+    // Success depends on whether this host has the wasm toolchain.
+    let _compiled = compile_program_to_disk(&c, &input);
+    let _ran = run_program(&c, &input);
 }
 
 /// [IOS-TARGET-MACOS] A library target never runs on its own: `--run` names
@@ -462,7 +470,7 @@ fn library_targets_refuse_to_run_without_their_host() {
     ] {
         for mode in ["--run", "--compile"] {
             let mut c = cli("p.osp", mode, Policy::allow_all());
-            c.target = target.to_string();
+            c.target = target::row(target);
             assert_eq!(
                 run_program(&c, &input),
                 ExitCode::FAILURE,
@@ -478,8 +486,8 @@ fn debug_build_rejects_an_unwritable_artifact_path() -> Result<(), String> {
     let source = "print(42)\n";
     let program = osprey_syntax::parse_program(source).program;
     let input = CompilationInput::script("debug-write.osp", source.into(), program);
-    let dir = std::env::temp_dir().join(format!("osprey-debug-write-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = testkit::scratch_path("debug_write");
+    drop(std::fs::remove_dir_all(&dir));
     let output = dir.join("absent/output");
     let cli = parse_args(&args(&[
         "debug-write.osp",

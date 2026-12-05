@@ -157,7 +157,7 @@ From the `docs/book` directory, check the stored rejection example:
 The development compiler used to verify this chapter rejects it with this exact message:
 
 ```text
-examples/chapter-03/failscompilation/type-mismatch.osp: type mismatch: cannot unify string with bool
+examples/chapter-03/failscompilation/type-mismatch.osp: The types `string` and `bool` do not match. Change one side so both have the same type.
 ```
 
 This diagnostic gives the file and the conflicting types. It does not include a line or column for this example. If you use a different file path, that path will appear instead. Do not look for a location or an “expected” label that the message did not supply.

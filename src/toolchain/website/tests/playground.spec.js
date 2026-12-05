@@ -1,15 +1,15 @@
 const { test, expect } = require('@playwright/test');
-const { execFileSync } = require('node:child_process');
 const { writeFile } = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
+const { scaledTimeout, runOsprey } = require('./helpers');
 
 const sample = path.resolve(__dirname, '../../../osprey/tests/effects/install/install.test');
 const pythonOutput = readFileSync(`${sample}.osp.expectedoutput`, 'utf8');
 
 async function openPlayground(page) {
   await page.goto('/playground/');
-  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: 30000 });
+  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: scaledTimeout(30_000) });
   await page.locator('#flavor-py').click();
   await expect(page.locator('#flavor-py')).toHaveAttribute('aria-pressed', 'true');
 }
@@ -21,7 +21,7 @@ test('Python playground opens on the install sample, compiles and runs it', asyn
     const file = testInfo.outputPath('playground.py');
     await writeFile(file, code);
     const run = route.request().url().endsWith('/run');
-    const result = execFileSync(path.resolve('../../../target/release/osprey'), [file, '--sandbox', run ? '--run' : '--ast', '--quiet'], { encoding: 'utf8', timeout: 20000 });
+    const result = runOsprey([file, '--sandbox', run ? '--run' : '--ast', '--quiet'], { timeoutMs: 20_000 });
     if (run) expect(result).toBe(pythonOutput);
     await route.fulfill({ json: { success: true, programOutput: run ? result : '', compilerOutput: '' } });
   });
@@ -60,7 +60,7 @@ test('all syntax flavor controls fit the mobile playground', async ({ page }) =>
 test('the playground is online, and a refused request reports only the connection failure', async ({ page }) => {
   await page.route('**/api/*', (route) => route.abort('connectionrefused'));
   await page.goto('/playground/');
-  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: 30000 });
+  await expect(page.locator('#status-text')).toHaveText('Ready', { timeout: scaledTimeout(30_000) });
   await expect(page.locator('#playground-outage')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/offline|CVE-/i);
   for (const action of ['Compile', 'Run']) {

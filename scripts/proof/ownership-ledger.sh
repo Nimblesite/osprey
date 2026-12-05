@@ -37,6 +37,7 @@ given_is_gone propext, Quot.sound, Classical.choice
 moved_once propext, Quot.sound
 join_needs_one_owner propext
 borrow_keeps_owner none
+retained_text_lower_bound none
 read_needs_live propext
 one_owner_always propext, Quot.sound
 part_outlives_holder propext

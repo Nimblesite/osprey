@@ -1,1 +1,1 @@
-codegen: unsupported construct: a `map`/`filter` pipeline leaving the function that built it (collect it with `toList`, or consume it with `forEach` or `fold`, first)
+Osprey cannot compile this code yet: a `map`/`filter` pipeline leaving the function that built it (collect it with `toList`, or consume it with `forEach` or `fold`, first). Rewrite it in a form the compiler supports, and report it as a compiler gap.

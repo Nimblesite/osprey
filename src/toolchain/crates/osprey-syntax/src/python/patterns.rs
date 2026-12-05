@@ -107,7 +107,9 @@ impl Lowerer<'_> {
                 if fields.contains(&field) {
                     return Err(Self::error(
                         inner,
-                        format!("duplicate pattern field `{field}`"),
+                        format!(
+                            "The pattern names the field `{field}` more than once. Keep only one."
+                        ),
                     ));
                 }
                 fields.push(field);
@@ -134,7 +136,7 @@ impl Lowerer<'_> {
         let field = Self::first(node)?;
         let binder = node
             .child(node.child_count().saturating_sub(1))
-            .ok_or_else(|| Self::error(node, "missing pattern binder"))?;
+            .ok_or_else(|| Self::error(node, crate::missing_node("identifier")))?;
         let pattern = if self.text(binder) == "_" {
             Pattern::Wildcard
         } else if matches!(binder.kind(), "identifier" | "dotted_name") {
@@ -142,7 +144,7 @@ impl Lowerer<'_> {
         } else {
             return Err(Self::error(
                 binder,
-                "bind a variant field before matching a nested pattern",
+                "A nested pattern cannot match a variant field directly. Bind the field to a name first.",
             ));
         };
         Ok((self.text(field).to_owned(), pattern))
@@ -171,7 +173,7 @@ impl Lowerer<'_> {
         if contains_return(node) && !returns(node) {
             return Err(Self::error(
                 node,
-                "return must terminate every branch of a tail suite",
+                "Every path through this function must end at a `return`, with nothing after it. Move or remove this code.",
             ));
         }
         Ok(())

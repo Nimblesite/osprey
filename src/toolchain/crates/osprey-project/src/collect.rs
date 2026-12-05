@@ -156,7 +156,7 @@ impl Collector<'_> {
                     .entry(key.clone())
                     .or_insert_with(|| statement.clone());
                 if !mutable {
-                    let _ = self.graph.constants.insert(
+                    drop(self.graph.constants.insert(
                         key,
                         ConstantInfo {
                             value: value.clone(),
@@ -165,7 +165,7 @@ impl Collector<'_> {
                             module: owner.to_vec(),
                             position: *position,
                         },
-                    );
+                    ));
                 }
             }
             Stmt::Function { name, position, .. } => {

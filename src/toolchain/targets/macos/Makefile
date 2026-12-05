@@ -8,7 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: examples graphics qwen-server qwen-server-quick qwen-client signal-flow
+.PHONY: examples graphics qwen-server qwen-server-quick qwen-client
 
 ## examples: Build the Mac runtime, the compiler and the three graphics scenes, each a Swift host linked to the Mac slice. Requires an Apple silicon
 ##           Mac with Xcode. [IOS-TARGET-MACOS]
@@ -38,11 +38,5 @@ qwen-server-quick:
 ##              ollama command: type a message, /bye to leave. Needs the ollama CLI (brew install ollama).
 qwen-client:
 	$(MAKE) -C $(ROOT) _qwen-client
-
-## signal-flow: Open the signal-flow editor, a UI machine with the four canvas
-##              skins of src/osprey/packages/signal_flow. [UI-MACHINE-FLOW]
-signal-flow: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/packages/signal_flow/app/run.sh
 
 endif

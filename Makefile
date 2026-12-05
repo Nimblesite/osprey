@@ -124,6 +124,14 @@ typescript-conformance:
 typescript-lint: build
 	cd scripts/typescript && npm ci --no-audit --no-fund && node lint.mjs
 
+## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
+##   AST (src/toolchain/schemas/ast.td) and the target row (src/toolchain/schemas/target.td). Expect
+##   no output; `make _check_programs` fails when a committed model differs from the generated one.
+##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
+models:
+	$(call RUST_MODEL,src/toolchain/schemas/ast.td) > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
+
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
 	@echo "==> Formatting$(if $(CHECK), (check mode),)..."
@@ -183,7 +191,7 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs
 
-_runtime_wasm _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
+_runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
 ## preflight: Every check the PR workflows run (each run: step and the emulator script, read from ci.yml and the workflows it calls), each run even after one fails, coverage gates last; prints a PASS/FAIL/SKIP table (also target/preflight/summary.md) and fails if any check failed. ONLY=<regex> runs a subset.
 .PHONY: preflight

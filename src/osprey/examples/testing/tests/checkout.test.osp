@@ -1,0 +1,35 @@
+/// A stub: approves every charge with the same receipt.
+fn approved(work) = {
+    handle Payments {
+        charge _card _cents => Success { value: "r-42" }
+    }
+    work()
+}
+
+/// A stub: declines every charge, as a bank does for an expired card.
+fn declined(work) = {
+    handle Payments {
+        charge _card _cents => Error { message: "card expired" }
+    }
+    work()
+}
+
+test("an approved card gets a receipt", fn() => {
+    expect(approved(fn() => checkout("4242", 1999)), "paid, receipt r-42")
+})
+
+test("a declined card says why", fn() => {
+    expect(declined(fn() => checkout("4000", 1999)), "declined: card expired")
+})
+
+test("an empty order never reaches the bank", exactly(fn() => {
+    mut charges = 0
+    handle Payments {
+        charge _card _cents => {
+            charges = charges + 1
+            Success { value: "r-42" }
+        }
+    }
+    expect(checkout("4242", 0), "nothing to pay")
+    expect(charges, 0)
+}))

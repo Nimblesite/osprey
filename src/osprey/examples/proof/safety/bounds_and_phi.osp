@@ -1,0 +1,14 @@
+// [IR-LEAN-BOUNDS-PHI] Bounds-checked list access and conditional ARC phi-join
+// fixture verified via ir_lean and Osprey's proof kernel.
+fn safeGet(xs: List<int>, i) = listGet(xs, i)
+
+fn safeIf(xs, x, cond) -> List<int> =
+  if cond { listAppend(xs, x) } else { xs }
+
+fn main() = {
+  let ys = safeIf([10, 20, 30], 40, true)
+  match safeGet(ys, 0) {
+    Success { value } => value
+    _ => 0
+  }
+}

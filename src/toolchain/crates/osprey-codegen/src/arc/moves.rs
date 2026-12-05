@@ -158,6 +158,20 @@ fn place_reads(cg: &mut Codegen, read: &BTreeSet<String>, at: Option<Position>) 
     }
 }
 
+/// Lower `body` with no statement of the caller able to give up a binding:
+/// an inlined generic body reads its parameters as the caller's values, so
+/// the caller's last read, the call itself, is not theirs. A closure built
+/// in `evs(response)`'s inlined body took `response` as `evs(response)`'s
+/// last use, and the body read its fields after the closure freed it.
+pub(crate) fn sealed<T>(cg: &mut Codegen, body: impl FnOnce(&mut Codegen) -> T) -> T {
+    let movable = std::mem::take(&mut cg.arc.movable);
+    let enclosing = std::mem::take(&mut cg.arc.enclosing);
+    let out = body(cg);
+    cg.arc.movable = movable;
+    cg.arc.enclosing = enclosing;
+    out
+}
+
 /// The statement is lowered: the enclosing one resumes. What it could move is
 /// kept for the function's return, which follows its body's tail.
 pub(crate) fn end(cg: &mut Codegen) {

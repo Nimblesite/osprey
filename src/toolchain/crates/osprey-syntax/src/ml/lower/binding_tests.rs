@@ -101,8 +101,8 @@ fn an_ml_binding_after_a_documented_statement_keeps_its_own_doc() {
 #[test]
 fn an_ml_doc_with_sections_lowers_every_recognised_field() {
     let s = ml_one_stmt(
-            "(** Summary line.\n\n    # Parameters\n    - left: the first addend\n\n    # Since\n    0.3 *)\nprintLine \"hi\"\n",
-        );
+        "(** Summary line.\n\n    # Parameters\n    - left: the first addend\n\n    # Since\n    0.3 *)\nprintLine \"hi\"\n",
+    );
     let doc = stmt_doc(&s).expect("doc attached");
     assert_eq!(doc.summary, "Summary line.");
     assert_eq!(

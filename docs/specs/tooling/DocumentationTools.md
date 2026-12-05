@@ -24,6 +24,12 @@ private module helpers. Application entry statements and `main` are not run
 automatically; an example may call a documented `main` explicitly.
 Bindings from one example never become visible to another.
 
+`OSPREY_TEST_JOBS` accepts a positive integer and limits the CLI's doctest
+workers. The corpus runs its files and projects one at a time, each with that
+many doctest workers. `OSPREY_DOCTEST_SHARD=part/parts` runs every
+`parts`-th documented declaration from the `part`-th, so CI splits the examples
+of every file and project over jobs that each fit their timeout.
+
 Every example is type-checked, including declarations it does not call. An
 example without an output fence is compile-only. A runnable example compiles
 through the ordinary native or `wasm32` backend, must exit successfully, and
@@ -223,7 +229,7 @@ values fail with a usage error instead of silently generating a different result
 
 ## Tutorial videos
 
-The videos in the [tutorials section](../../../src/toolchain/website/src/docs/tutorials/index.md) teach Osprey. The website enforces these rules in [`lib/videos.mjs`](../../../src/toolchain/website/lib/videos.mjs) and [`tests/videos.spec.js`](../../../src/toolchain/website/tests/videos.spec.js); [plan 0058](../../plans/0058-documentation-examples.md) tracks the work left.
+The videos in the [tutorials section](../../../src/toolchain/website/src/docs/tutorials/index.md) teach Osprey. The website enforces these rules in [`lib/videos.mjs`](../../../src/toolchain/website/lib/videos.mjs) and [`tests/videos.spec.js`](../../../src/toolchain/website/tests/videos.spec.js); [the checked examples plan](../../plans/checked-examples-and-video-tutorials.md) tracks the work left.
 
 ### `[DOC-TUTORIAL-VIDEO-KIND]` Tutorials and introductions are different kinds
 

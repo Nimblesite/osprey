@@ -41,7 +41,7 @@ impl Sweep {
                 "window/workDoneProgress/create",
                 create,
             );
-            let _ = context.writer.write_message(&request).await;
+            drop(context.writer.write_message(&request).await);
         }
         self.total = Some(left);
         self.shown = 0;
@@ -70,7 +70,7 @@ impl Sweep {
 
 async fn progress(context: &Context, value: Value) {
     let message = Message::notification("$/progress", json!({ "token": TOKEN, "value": value }));
-    let _ = context.writer.write_message(&message).await;
+    drop(context.writer.write_message(&message).await);
 }
 
 fn files(left: usize) -> String {

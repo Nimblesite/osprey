@@ -62,8 +62,8 @@ fn wait(child: &mut Child, timeout: Duration) -> Result<ExitStatus, String> {
             Ok(Some(status)) => return Ok(status),
             Ok(None) if started.elapsed() < timeout => std::thread::sleep(Duration::from_millis(5)),
             result => {
-                let _ = child.kill();
-                let _ = child.wait();
+                drop(child.kill());
+                drop(child.wait());
                 return Err(result.err().map_or_else(
                     || format!("execution timed out after {} ms", timeout.as_millis()),
                     |error| error.to_string(),

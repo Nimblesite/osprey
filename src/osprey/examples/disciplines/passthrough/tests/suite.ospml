@@ -40,7 +40,7 @@ module Tests
     firstDiagnostic (stderr, expected) = expect (described (first (Checks::diagnostics (scratch, stderr))), expected)
 
     diagnostics () =
-        firstDiagnostic (scratchLine, "check 5 25 type mismatch: cannot unify string with int")
+        firstDiagnostic (scratchLine, "check 5 25 The types `string` and `int` do not match. Change one side so both have the same type.")
         firstDiagnostic ("error: the module is ill-formed\n", "check -1 -1 error: the module is ill-formed")
         expect (listLength (Checks::diagnostics (scratch, "\n  \n")), 0)
     acceptedReply () = expect (Replies::accepted (sampleSignature, Erased(flavor = "ml", source = "namespace a\n")), acceptedExpected)
@@ -79,7 +79,7 @@ module Tests
 
     unmarked = "namespace Count\n\nmodule Ops\n    export twice x = x\n"
     scratch = "/tmp/x.ospml"
-    scratchLine = "/tmp/x.ospml:5:25: type mismatch: cannot unify string with int\n"
+    scratchLine = "/tmp/x.ospml:5:25: The types `string` and `int` do not match. Change one side so both have the same type.\n"
     sampleSignature = "signature M\n    twice : (int) -> int\n"
     acceptedExpected = "{\"version\":2,\"result\":\"accepted\",\"signature\":\"signature M\\n    twice : (int) -> int\\n\",\"erased\":{\"flavor\":\"ml\",\"source\":\"namespace a\\n\"},\"diagnostics\":[]}"
     (** The exact protocol JSON lines the replies under test must spell, built by the same `rejectedLine` the checker answers with. *)

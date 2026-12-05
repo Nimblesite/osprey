@@ -83,7 +83,7 @@ const DARK_BACKGROUNDS = ["rgb(12, 19, 37)", "rgb(7, 13, 31)", "rgb(25, 31, 50)"
 
 for (const pg of PAGES) {
   test.describe(`page: ${pg.name}`, () => {
-    test(`loads cleanly with no errors (${pg.path})`, async ({ page }) => {
+    test(`loads cleanly with dark theme, chrome, logo and highlighted code (${pg.path})`, async ({ page }) => {
       const problems = collectProblems(page, pg.name);
       const resp = await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       expect(resp.status(), "HTTP status").toBeLessThan(400);
@@ -96,13 +96,9 @@ for (const pg of PAGES) {
       expect(problems.pageErrors, "uncaught page errors").toEqual([]);
       expect(problems.consoleErrors, "console errors").toEqual([]);
       expect(problems.failedRequests, "failed requests").toEqual([]);
-    });
 
-    test(`has dark theme + header + footer (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       expect(DARK_BACKGROUNDS, `body background was ${bg}`).toContain(bg);
-
       await expect(page.locator(".site-header")).toBeVisible();
       // The theme toggle must stay hidden — the design is dark-only.
       await expect(page.locator(".theme-toggle")).toBeHidden();
@@ -110,10 +106,7 @@ for (const pg of PAGES) {
       if (pg.kind !== "app" && !pg.fullscreen) {
         await expect(page.locator(".site-footer")).toBeVisible();
       }
-    });
 
-    test(`logo image resolves (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       const bgImage = await page.evaluate(() =>
         getComputedStyle(document.querySelector(".logo"), "::before").backgroundImage
       );
@@ -121,10 +114,7 @@ for (const pg of PAGES) {
       expect(match, "logo ::before background-image url").toBeTruthy();
       const res = await page.request.get(match[1]);
       expect(res.status(), "logo request status").toBe(200);
-    });
 
-    test(`Osprey code paints its tokens (${pg.path})`, async ({ page }) => {
-      await page.goto(pg.path, { waitUntil: "domcontentloaded" });
       for (const block of await page.locator(OSPREY_BLOCKS).all()) {
         await expect(block.locator(".token").first()).toBeAttached();
         expect(await paintedColours(block.or(block.locator(".token"))), await block.textContent()).toBeGreaterThan(1);
@@ -171,7 +161,7 @@ for (const width of [1280, 1440, 1920]) {
     const centers = await prose.evaluateAll(proseOffsets);
     expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
     const tables = page.locator(".comparison-table table");
-    await expect(tables).toHaveCount(4);
+    await expect(tables).toHaveCount(5);
     await expect(page.locator(".bench-card")).toHaveCount(0);
     const relative = tables.first();
     for (const header of ["Osprey backend", "Geometric mean", "Median", "Geometric SD", "Cases"]) {
@@ -193,12 +183,16 @@ for (const width of [1280, 1440, 1920]) {
     expect(await cpu.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
     await expect(cpu.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
     await expect(cpu.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
-    const runs = tables.nth(3);
+    const live = tables.nth(3);
+    await expect(live.locator("thead")).toContainText("Osprey (ownership)");
+    await expect(live.locator("tbody tr")).toHaveCount(24);
+    const runs = tables.nth(4);
     await expect(runs.locator("thead")).toContainText("Toolchains");
-    await expect(runs.locator("tbody tr")).toHaveCount(6);
+    const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
+    await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
     await expect(runs).toContainText("Apple M4 Max");
     const overflow = await tables.evaluateAll((elements) => elements.map((element) => Math.max(0, element.scrollWidth - element.clientWidth)));
-    expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0]);
+    expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
     for (const table of await tables.all()) {
       const bounds = await table.locator("th:last-child").boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -350,19 +344,11 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }
   });
 }
 
-test("Python GPU documentation preserves the current fallible tensor contract", async ({ page }) => {
-  await page.goto("/docs/python/flavor/");
-  const snippets = await page.locator('code.language-python').allTextContents();
-  const source = snippets.join("\n");
-  expect(source).toContain("-> Result[B, str]");
-  expect(source).toContain("return answered(gpuMatMul(a, b, rows, inner, cols))");
-  expect(source).not.toContain("or_abort");
-});
-
-test("backend guide handles product failures without the removed abort helpers", async ({ page }) => {
-  await page.goto("/docs/cpu-or-gpu/");
-  const code = (await page.locator('pre code').allTextContents()).join("\n");
-  expect(code).toContain("Result<B, string>");
+test("AI section handles product failures without the removed abort helpers", async ({ page }) => {
+  expect((await page.request.get("/docs/cpu-or-gpu/")).status()).toBe(404);
+  await page.goto("/docs/apps/");
+  const code = (await page.locator('#ai-and-machine-learning ~ div pre code, #ai-and-machine-learning ~ pre code').allTextContents()).join("\n");
+  expect(code).toContain("    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:");
   expect(code).toContain("answered(gpuMatMul(a, b, rows, inner, cols))");
   expect(code).not.toContain("orAbort");
   await expect(page.locator("article")).toContainText("device-kernel faults");
@@ -383,7 +369,8 @@ test("long authored guides retain a useful image or inline video per 500 prose w
     const words = markdown.parse(prose, {}).filter(token => token.type === "inline")
       .flatMap(token => token.children || []).filter(token => ["text", "code_inline"].includes(token.type))
       .reduce((count, token) => count + (token.content.match(/\b[\w]+(?:['’-][\w]+)*\b/g) || []).length, 0);
-    if (words < 500) continue;
+    // Pages for AI agents carry no images or videos; the For AI test asserts that.
+    if (words < 500 || /^audience:\s*ai$/m.test(source)) continue;
     const route = source.match(/^permalink:\s*["']?([^\s"']+)/m)?.[1]
       || `/${file.replace(/^src\/toolchain\/website\/src\//, "").replace(/(?:index)?\.md$/, "")}${file.endsWith("index.md") ? "" : "/"}`;
     await page.goto(route);
@@ -400,14 +387,31 @@ test("long authored guides retain a useful image or inline video per 500 prose w
   }
 });
 
-test("Python flavor guide shows valid Python that Osprey rejects, the ported packages and the local LLM work", async ({ page }, testInfo) => {
+// [FLAVOR-BOUNDARY] The Flavors page explains the concept first, then shows one program in every
+// flavor; each block compiles natively and prints the same line.
+test("Flavors page explains flavors, runs one program in all four, and shows Python's rejections and ports", async ({ page }, testInfo) => {
   const { execFileSync } = require("node:child_process");
-  const fs = require("node:fs");
-  const path = require("node:path");
   const { executeExample, exampleResult } = require("./helpers");
-  await page.goto("/docs/python/flavor/");
-  await expect(page.locator("h2#how-python-flavor-differs-from-python")).toHaveCount(1);
-  await expect(page.locator("h2", { hasText: "leaves out" })).toHaveCount(0);
+  await page.goto("/docs/flavors/");
+  const headings = await page.locator(".prose h2").allTextContents();
+  expect(headings[0]).toBe("What a flavor is");
+  for (const heading of ["One program, four flavors", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Converting between flavors"]) expect(headings).toContain(heading);
+  const intro = page.locator(".prose p").first();
+  for (const phrase of ["syntax flavor", "Default", "ML", "Python", "TypeScript", "Dart"]) await expect(intro).toContainText(phrase);
+  // Each flavor's Square arm; dropping it must fail with the same shared diagnostic.
+  const shapes = [
+    ["language-osprey", "shapes.osp", "type Shape = Circle", "    Square { side } => side * side\n"],
+    ["language-osprey-ml", "shapes.ospml", "type Shape =", "        Square side => side * side\n"],
+    ["language-python", "shapes.py", "@union", "        case Square(side=side):\n            return side * side\n"],
+    ["language-ts", "shapes.ts", 'kind: "circle"', '    case "square":\n      return shape.side * shape.side;\n'],
+  ];
+  for (const [language, name, marker, arm] of shapes) {
+    const source = await page.locator(`pre > code.${language}`, { hasText: marker }).first().textContent();
+    expect(await executeExample(source, testInfo.outputPath(`shapes/${name}`)), name).toBe("area: 9.0\n");
+    expect(source, `${name} has its Square arm`).toContain(arm);
+    const rejected = await exampleResult(source.replace(arm, ""), testInfo.outputPath(`missing/${name}`));
+    expect(rejected, `${name} without Square`).toContain("This match on `Shape` has no arm for Square. Add the missing arms, or a `_` arm.");
+  }
   // Valid CPython that Osprey refuses: a list with no single element type.
   const source = await page.locator("pre > code.language-python", { hasText: 'row = [42, "Ada", 3.5]' }).textContent();
   const file = testInfo.outputPath("row.py");
@@ -415,24 +419,97 @@ test("Python flavor guide shows valid Python that Osprey rejects, the ported pac
   fs.writeFileSync(file, source);
   expect(execFileSync("python3", [file], { encoding: "utf8" })).toBe("Ada scored 3.5\n");
   const rejected = await exampleResult(source, testInfo.outputPath("osprey/row.py"));
-  expect(rejected).toContain("3:6: type mismatch: cannot unify int with string");
-  expect(rejected).toContain("3:6: type mismatch: cannot unify int with float");
+  expect(rejected).toContain("3:6: The types `int` and `string` do not match. Change one side so both have the same type.");
+  expect(rejected).toContain("3:6: The types `int` and `float` do not match. Change one side so both have the same type.");
   const fixed = await page.locator("pre > code.language-python", { hasText: "class Row:" }).textContent();
   expect(await executeExample(fixed, testInfo.outputPath("fixed/row.py"))).toBe("Ada scored 3.5\n");
+  const account = await page.locator("pre > code.language-python", { hasText: "class Account:" }).textContent();
+  expect(await executeExample(account, testInfo.outputPath("account/account.py"))).toBe("log: Alice withdraws 30\nlog: Alice withdraws 300\nAlice now has 70\ndeclined: Alice has only 100\n");
   await expect(page.locator('img[src="/assets/images/guides/python-flavor-static-types.png"]')).toHaveCount(1);
   // Imports reach Osprey's ports of Python packages; the quoted import is real.
   const text = await page.locator(".prose").innerText();
-  expect(text).not.toContain("are unavailable");
-  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "jinja2", "pydantic_ai", "fastapi"]) {
+  for (const name of ["numpy", "torch", "transformers", "scipy", "sklearn", "tokenizers", "tiktoken", "safetensors", "faiss", "einops", "jinja2", "pydantic_ai", "fastapi", "express"]) {
     expect(text, name).toContain(`@osprey/${name}`);
     expect(fs.existsSync(path.resolve(__dirname, `../../../osprey/packages/${name}/src`)), name).toBe(true);
   }
   const imports = await page.locator("pre > code.language-python", { hasText: "from numpy import Array, Errors, Host" }).textContent();
   const port = fs.readFileSync(path.resolve(__dirname, "../../../osprey/examples/python/ports/vector-search/main.py"), "utf8");
   for (const line of imports.trim().split("\n")) expect(port).toContain(line);
-  // The LLM section states Qwen and the Ollama-compatible server, and keeps GPT-2.
-  await expect(page.locator("h2#local-llms-in-python-flavor")).toHaveCount(1);
-  for (const phrase of ["Qwen3.8-27B", "Ollama", "/api/chat", "/v1/chat/completions", "GPT-2", "plan 0049"]) expect(text).toContain(phrase);
+  // The LLM section keeps GPT-2 and names the in-progress Qwen model and server.
+  await expect(page.locator("#local-llms")).toHaveCount(1);
+  for (const phrase of ["GPT-2", "Qwen3.8-27B", "Ollama-compatible server", "local coding model plan"]) expect(text).toContain(phrase);
+  await expect(page.locator('.prose a[href="/docs/tutorials/express-typescript/"]')).toHaveCount(1);
+  for (const old of ["/docs/python/flavor/", "/docs/typescript/flavor/"]) expect((await page.request.get(old)).status(), old).toBe(404);
+});
+
+// The agents' page states directives, maps every repository of the platform, and lists only commands
+// and flags the compiler's own usage text knows.
+test("For AI page maps the platform and lists only real compiler commands", async ({ page }) => {
+  const { spawnSync } = require("node:child_process");
+  await page.goto("/docs/for-ai/");
+  const prose = page.locator(".prose");
+  const headings = await prose.locator("h2").allTextContents();
+  expect(headings.slice(0, 2)).toEqual(["Directives", "The platform"]);
+  for (const heading of ["Install", "Commands", "Projects", "Arithmetic policy", "Python flavor: rejected constructs", "Index", "Report failures"]) expect(headings).toContain(heading);
+  expect(await prose.locator("h2#directives + ol > li").count()).toBeGreaterThanOrEqual(10);
+  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception"]) {
+    await expect(prose.locator(`a[href="https://github.com/Nimblesite/${repo}"]`), repo).toHaveCount(1);
+  }
+  for (const phrase of ["Vigil", "Osprey Native", "Osprey Packages", "Perception", "depend on the compiler"]) await expect(prose).toContainText(phrase);
+  const usage = spawnSync(path.resolve(__dirname, "../../../../target/release/osprey"), [], { encoding: "utf8" });
+  const known = `${usage.stdout}${usage.stderr}`;
+  expect(known).toContain("usage: osprey");
+  const commands = await prose.locator("h2#commands + table tbody tr td:first-child code").allTextContents();
+  expect(commands.length).toBeGreaterThanOrEqual(15);
+  for (const command of commands.filter((c) => c.startsWith("osprey "))) {
+    for (const flag of command.match(/--[a-z-]+/g) || []) expect(known, `${command}: ${flag}`).toContain(flag);
+    const sub = command.split(" ")[1];
+    if (!sub.includes(".") && !sub.startsWith("-") && !sub.startsWith("<")) expect(known, `${command}: ${sub}`).toContain(`osprey ${sub}`);
+  }
+  await expect(page.locator("article img, article video, article iframe")).toHaveCount(0);
+  for (const href of ["https://ospreynative.dev/", "https://packages.ospreylang.dev/", "https://perceptionsynth.studio/"]) await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
+  expect((await page.request.get("/docs/python/for-ai/")).status()).toBe(404);
+  for (const href of ["/docs/flavors/", "/docs/python/interop/", "/docs/effects/", "/docs/functions/", "/spec/", "/status/", "/llms.txt"]) {
+    await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
+});
+
+// The Testing guide quotes the example project and prints exactly what running it prints, passing
+// and broken; the broken copy flips one comparison so the spy test must catch the charge.
+test("Testing guide shows the example suite's real passing, failing, filtered and coverage output", async ({ page }) => {
+  const { spawnSync } = require("node:child_process");
+  const osprey = path.resolve(__dirname, "../../../../target/release/osprey");
+  const example = path.resolve(__dirname, "../../../osprey/examples/testing");
+  const run = (dir, ...args) => spawnSync(osprey, ["test", dir, ...args], { encoding: "utf8" });
+  const tap = (out) => out.split("\n").filter((line) => /^(ok|not ok|1\.\.|# (tests|suites|expect))/.test(line)).join("\n");
+  await page.goto("/docs/testing/");
+  const blocks = (await page.locator(".prose pre code").allTextContents()).map((block) => block.trim());
+  const passing = run(path.join(example, "tests"));
+  expect(passing.status).toBe(0);
+  expect(blocks).toContain(tap(passing.stdout));
+  const broken = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "osprey-testing-"));
+  fs.cpSync(example, broken, { recursive: true });
+  const source = path.join(broken, "src/checkout.osp");
+  fs.writeFileSync(source, fs.readFileSync(source, "utf8").replace("cents <= 0", "cents < 0"));
+  const failing = run(path.join(broken, "tests"));
+  fs.rmSync(broken, { recursive: true, force: true });
+  expect(failing.status).toBe(1);
+  expect(blocks).toContain(tap(failing.stdout));
+  const filtered = run(path.join(example, "tests"), "--filter", "a declined card says why");
+  expect(tap(filtered.stdout)).toBe("ok 1 - a declined card says why\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n# suites: 1 passed, 0 failed");
+  const coverage = run(path.join(example, "tests"), "--coverage").stdout;
+  for (const row of ["100.0% (5/5 lines)", "84.6% (11/13 lines)", "# coverage total: 88.9% (16/18 lines)"]) {
+    expect(coverage, row).toContain(row);
+    await expect(page.locator(".prose")).toContainText(row);
+  }
+  for (const file of ["src/checkout.osp", "tests/checkout.test.osp"]) {
+    expect(blocks.some((block) => block === fs.readFileSync(path.join(example, file), "utf8").trim()), file).toBe(true);
+  }
+  for (const name of ["expect", "check", "expectTrue", "expectAll", "expectError"]) await expect(page.locator(".prose table")).toContainText(name);
+  for (const href of ["/docs/effects/", "/docs/hunt/", "/docs/proofs/formal-verification/", "/spec/0027-testingframework/"]) {
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
 });
 
 test("Python interop guide's Codon comparison matches the recorded benchmark results", async ({ page }) => {

@@ -14,19 +14,19 @@ function or(found, fallback) {
   }
 }
 
-function atOr<T>(items: T[], index: int, fallback: T): T {
+function atOr<T>(items, index, fallback): T {
   return or(listGet(items, index), fallback);
 }
 
-function bucketAt<T>(buckets: Map<string, T[]>, key: string, index: int, fallback: T): T {
+function bucketAt<T>(buckets, key, index, fallback): T {
   return or(listGet(or(mapGet(buckets, key), [fallback]), index), fallback);
 }
 
-function nestedAt<T>(matrix: T[][], row: int, column: int, fallback: T): T {
+function nestedAt<T>(matrix, row, column, fallback): T {
   return or(listGet(or(listGet(matrix, row), [fallback]), column), fallback);
 }
 
-function chooseByList<T, U>(items: T[], present: U, empty: U): U {
+function chooseByList<T, U>(items, present, empty): U {
   return isEmpty(items) ? empty : present;
 }
 
@@ -39,14 +39,16 @@ function helloSmokeCase() {
   const numbers = [2, 3, 5, 8];
   const numberBuckets = mapSet(mapSet(new Map<string, int[]>(), "small", numbers), "large", [13, 21, 34]);
 
+  // The greeting the legacy line carried, kept as its own text to compare against.
+  const expectedGreeting = "Hello from the ML flavor";
   // Reconstruct both complete legacy lines byte-for-byte as string values.
   checkAll("hello legacy rendered lines", [
-    greeting === "Hello from the ML flavor",
+    greeting === expectedGreeting,
     `2 + 3 = ${2 + 3}` === "2 + 3 = 5",
   ]);
   // Split the two dynamic constituents from their rendered presentation.
   checkAll("hello legacy constituent values", [
-    greeting === "Hello from the ML flavor",
+    greeting === expectedGreeting,
     2 + 3 === 5,
   ]);
   // Confirm useful boundaries of the greeting rather than only whole equality.

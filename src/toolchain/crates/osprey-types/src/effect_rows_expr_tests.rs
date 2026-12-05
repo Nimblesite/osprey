@@ -14,7 +14,7 @@ use osprey_ast::{Expr, FieldAssignment, Program, Stmt};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 /// Fragments every "this escaped to the entry point" diagnostic carries.
-const UNHANDLED_RING: &[&str] = &["unhandled effect operations at program entry", "Alarm.ring"];
+const UNHANDLED_RING: &[&str] = &["at program entry. Put the code that performs", "Alarm.ring"];
 
 /// The `Alarm` effect every fixture declares — see the module docs for why.
 const ALARM: &str = "effect Alarm { ring: fn() -> int }\n";
@@ -47,7 +47,9 @@ fn both_pipe_shapes_carry_the_callee_row_to_the_call_site() {
     // argument; a call on the right prepends it to the written arguments.
     assert_rejected_with(&format!("{WOKEN}let woken = 1 |> wake\n"), UNHANDLED_RING);
     assert_rejected_with(
-        &format!("{ALARM}fn wake(n, m) = wrapAdd(wrapAdd(n, m), perform Alarm.ring())\nlet woken = 1 |> wake(2)\n"),
+        &format!(
+            "{ALARM}fn wake(n, m) = wrapAdd(wrapAdd(n, m), perform Alarm.ring())\nlet woken = 1 |> wake(2)\n"
+        ),
         UNHANDLED_RING,
     );
 }
@@ -136,8 +138,10 @@ fn a_namespaced_declaration_is_indexed_and_checked_against_its_declared_row() {
     // row contract has to be resolved through the qualified name to be checked
     // at all.
     assert_rejected_with(
-        &format!("{BELLS}effect Clock {{ now: fn() -> int }}\nfn peal() -> int !Clock = perform Alarm.ring()\n"),
-        &["outside its declared row", "Alarm.ring"],
+        &format!(
+            "{BELLS}effect Clock {{ now: fn() -> int }}\nfn peal() -> int !Clock = perform Alarm.ring()\n"
+        ),
+        &["which its declared effects do not include. Add them to its declared effects", "Alarm.ring"],
     );
     assert_accepted(&format!(
         "{BELLS}fn peal() -> int !Alarm = perform Alarm.ring()\n"
@@ -161,7 +165,9 @@ fn a_channel_payload_keeps_the_provenance_of_what_was_sent() {
     // What comes back out of `recv` is what went in through `send`: a callable
     // sent down a channel and invoked on the far side is still a KNOWN callee.
     assert_rejected_with(
-        &format!("{ARMED}match Channel(1) {{\nSuccess {{ value: channel }} => {{\nsend(channel, ring)\nlet received = recv(channel)\nprint(toString(received()))\n}}\nError {{ message }} => print(message)\n}}\n"),
+        &format!(
+            "{ARMED}match Channel(1) {{\nSuccess {{ value: channel }} => {{\nsend(channel, ring)\nlet received = recv(channel)\nprint(toString(received()))\n}}\nError {{ message }} => print(message)\n}}\n"
+        ),
         &["Alarm.ring"],
     );
 }
@@ -179,7 +185,7 @@ fn an_element_mapped_into_one_callback_and_invoked_in_another_fails_closed() {
          fn ring() = perform Alarm.ring()\n\
          let armed = map(range(0, 3), |n| => ring)\n\
          let done = forEach(armed, |armedRing| => armedRing())\n",
-        &["unhandled effect operations at program entry: Alarm.ring"],
+        &["Nothing handles `Alarm.ring` at program entry"],
     );
 }
 
@@ -194,7 +200,7 @@ fn an_indexed_element_of_an_unprovable_list_still_fails_closed() {
                  Error(_) => 0\n\
              }}\n"
         ),
-        &["effect provenance cannot be proven"],
+        &["whose effects cannot be tracked"],
     );
 }
 
@@ -383,7 +389,10 @@ fn a_qualified_path_resolves_to_the_declaration_it_names() {
              fn apply(callback) = callback()\n\
              fn drive() -> int !Clock = apply(bells::ring)\n"
         ),
-        &["outside its declared row", "Alarm.ring"],
+        &[
+            "which its declared effects do not include. Add them to its declared effects",
+            "Alarm.ring",
+        ],
     );
 }
 
@@ -409,7 +418,7 @@ fn invoking_what_an_idle_channel_yields_fails_closed() {
         &format!(
             "{ALARM}let idle = Channel()\nlet received = recv(idle)\nlet answer = received()\n"
         ),
-        &["effect provenance cannot be proven"],
+        &["whose effects cannot be tracked"],
     );
 }
 

@@ -35,7 +35,9 @@ fn parse_import_selection(parser: &mut Parser<'_>, aliased: bool) -> MlImportSel
         return MlImportSelection::Whole;
     }
     if aliased {
-        parser.error("an aliased whole import cannot also select members");
+        parser.error(
+            "An import with `as` cannot also list members. Remove the alias or the member list.",
+        );
     }
     import_selection(parser)
 }
@@ -54,7 +56,9 @@ fn wildcard_import(parser: &mut Parser<'_>) -> MlImportSelection {
     parser.advance();
     parser.skip_separators();
     if !parser.at_block_end() {
-        parser.error("wildcard import '*' must be the only selected member");
+        parser.error(
+            "A `*` import must be the only member listed. Remove the other members or the `*`.",
+        );
         parser.recover();
     }
     let _ = parser.eat(&TokKind::Dedent);
@@ -171,7 +175,7 @@ fn signature_item(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
             "write 'type T' for an abstract ML signature type; 'opaque' is redundant",
         ),
         other => {
-            parser.error(format!("unexpected token {other:?} in signature"));
+            parser.error(format!("Osprey did not expect {} in this signature. Remove it, or check the code just before it.", crate::ml::token::described(other)));
             None
         }
     }
@@ -190,7 +194,7 @@ fn signature_value(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
     let name = parser.ident()?;
     let type_params = parser.signature_type_params();
     if !parser.eat(&TokKind::Colon) {
-        parser.error("expected ':' in signature value");
+        parser.error(crate::missing(":", " in this signature value"));
     }
     let ty = parser.ty();
     let (effects, effect_tail, effect_row_present) = parser.effect_row();
@@ -236,7 +240,7 @@ fn signature_module(parser: &mut Parser<'_>) -> Option<MlSignatureItem> {
     parser.advance();
     let name = parser.ident()?;
     if !parser.eat(&TokKind::Colon) {
-        parser.error("expected ':' in nested module signature item");
+        parser.error(crate::missing(":", " in this nested module signature item"));
     }
     let signature = symbol_path(parser)?;
     Some(MlSignatureItem::Module {
@@ -306,7 +310,10 @@ fn namespace_name(parser: &mut Parser<'_>) -> Option<MlNamespaceName> {
             Some(MlNamespaceName::Quoted(name))
         }
         other => {
-            parser.error(format!("expected namespace name, found {other:?}"));
+            parser.error(format!(
+                "A namespace name is missing here, found {}. Write a name or a quoted string.",
+                crate::ml::token::described(&other)
+            ));
             None
         }
     }
@@ -330,7 +337,7 @@ fn path_segments(parser: &mut Parser<'_>, segments: &mut Vec<String>) {
         if let Some(segment) = parser.ident() {
             segments.push(segment);
         } else {
-            parser.error("expected path segment after '::'");
+            parser.error("A name is missing after `::`. Add it, or check the code just before it.");
             break;
         }
     }

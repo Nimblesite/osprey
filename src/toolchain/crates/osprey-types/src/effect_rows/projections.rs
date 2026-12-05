@@ -550,7 +550,7 @@ fn absence_proof_ignores_opaque_suffixes() {
 fn borrowed_payload_and_missing_projection_clone_budgets() {
     super::identity_tests::with_empty_analyzer(|analyzer| {
         let mut value = projection_container(&Value::unknown_value());
-        let _ = value.fields.remove("value");
+        drop(value.fields.remove("value"));
         for step in [
             Projection::Element,
             Projection::SuccessValue,
@@ -567,9 +567,11 @@ fn borrowed_payload_and_missing_projection_clone_budgets() {
             assert_eq!(clones, 0, "terminal absence check cloned {projection:?}");
         }
         value.result_payload = None;
-        let _ = value
-            .fields
-            .insert("value".to_owned(), Value::unknown_value());
+        drop(
+            value
+                .fields
+                .insert("value".to_owned(), Value::unknown_value()),
+        );
         assert_projection_budget(&analyzer, &value, Projection::SuccessValue, 1);
     });
 }
