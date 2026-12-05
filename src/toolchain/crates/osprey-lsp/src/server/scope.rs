@@ -23,6 +23,8 @@ pub(crate) struct Scope {
     analysis: Value,
     open: BTreeSet<String>,
     published: BTreeSet<String>,
+    /// Sources outside the sweep that own another file's load errors (#475).
+    owners: BTreeSet<String>,
     /// Edited documents (checked with their siblings) and those siblings,
     /// checked before the sweep.
     urgent: VecDeque<(String, bool)>,
@@ -158,12 +160,31 @@ impl Scope {
             return BTreeSet::new();
         }
         let mut documents = self.open.clone();
+        documents.extend(
+            self.owners
+                .iter()
+                .filter(|uri| file_path(uri).is_some_and(|path| path.is_file()))
+                .cloned(),
+        );
         for root in self.roots() {
             let unignored = unignored(&root);
             discover(&root, unignored.as_ref(), &mut documents);
         }
         documents.retain(|uri| !self.excludes(uri));
         documents
+    }
+
+    /// Publish the sources that own a project's load errors where they are,
+    /// since the files they block no longer repeat them [LSP-DIAGNOSTICS].
+    pub(crate) fn adopt(&mut self, owners: &[PathBuf]) {
+        for uri in owners
+            .iter()
+            .filter_map(|owner| crate::workspace::uri_of(owner))
+        {
+            if !self.published.contains(&uri) && self.owners.insert(uri.clone()) {
+                self.queue_now(&uri, false);
+            }
+        }
     }
 
     pub(super) fn remember(&mut self, uri: &str) {

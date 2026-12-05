@@ -82,15 +82,16 @@ impl OspreyEngine {
             // reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
             Query::Diagnostics(uri) => Report::Diagnostics(match self.diagnostic_text(&uri) {
                 Ok(text) => {
-                    diagnostics::analyze_cached(
+                    let analysis = diagnostics::analyze_cached(
                         &text,
                         uri.as_str(),
                         enc,
                         Some(&self.vfs),
                         &self.project_cache,
                         self.vfs.text(&uri).is_some(),
-                    )
-                    .diagnostics
+                    );
+                    crate::server::scope::lock(self).adopt(&analysis.owners);
+                    analysis.diagnostics
                 }
                 Err(error) => vec![lspkit_server::Diagnostic::new(
                     lspkit_server::Severity::Error,
