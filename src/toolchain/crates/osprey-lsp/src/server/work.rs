@@ -234,6 +234,11 @@ impl Context {
                 self.wake.notified().await;
                 continue;
             };
+            // Announce progress before publishing any diagnostic from this
+            // sweep, so a client observing publishDiagnostics already sees
+            // the sweep in flight even if the sweeper woke before `run`
+            // reached `sweep.show()` (#471).
+            self.sweep.lock().await.show(&self).await;
             let uri = doc.as_str().to_string();
             let batch = super::diagnosed(&self.engine, doc.clone()).await;
             if siblings {
