@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Runs unattended for a set number of hours, looping choose-work-item (easy or hard) to pick, fix, test and commit one item after another, then triggers a release of everything it finished. Use when the user says "factory", "run the factory", "work for N hours", or "grind through issues".
+description: Runs unattended for a set number of hours, looping choose-work-item (easy or hard) to pick, fix, test and commit one item after another, synchronized with every other factory agent on Too Many Cooks, then all agents switch to one release together. Use when the user says "factory", "run the factory", "work for N hours", or "grind through issues".
 argument-hint: "<hours> easy | hard"
 ---
 
@@ -9,45 +9,55 @@ argument-hint: "<hours> easy | hard"
 `/factory 4 hard` or `/factory 2 easy`. Missing hours → 2; missing mode → `hard`.
 
 ```
-one branch → set deadline → loop { /choose-work-item <mode> → do it → check once → commit → push } until deadline
-            → finish or park the current item → /release
+one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
+            → barrier: every agent reports DONE → captain runs /release from ci-prep, the rest assist
 ```
 
-🛑 **Never stop early, never ask.** A failed item is parked and the loop moves on. Only the deadline ends the loop.
+🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
+🛑 **Sync is mandatory.** Every factory agent works to the SAME deadline and no one starts the release until all are DONE. TMC is the only source of that truth: ❌ private deadlines, ❌ releasing alone.
 
-## 0. One branch first
+## 0. One branch
 
-🛑 **No loop starts until all work sits on a SINGLE branch.** Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `choose-work-item` once here; each loop turn then reuses that branch.
+Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `choose-work-item` once; every loop turn reuses that branch.
 
-## 1. Start
+## 1. Join the factory on TMC
 
-```sh
-mkdir -p target/factory
-echo $(( $(date +%s) + <hours> * 3600 )) > target/factory/deadline
-```
-
-Register on Too Many Cooks and message every agent: "Factory running until <time>, mode <mode>."
+1. `register` as `Factory<Mode><N>`; `plan update` goal "Factory until <HH:MM>".
+2. `lock query factory:deadline`.
+   - **Held** → its `reason` is the deadline epoch: adopt it, even if it differs from your `<hours>`. Its holder is **captain**.
+   - **Free** → `lock acquire factory:deadline` with reason `<now + hours*3600>`. You are captain.
+3. `echo <epoch> > target/factory/deadline`, then broadcast (`*`): "FACTORY JOIN <name> mode <mode>, deadline <HH:MM>."
+4. Captain keeps `factory:deadline` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY CAPTAIN <name>".
 
 ## 2. Loop
 
 Each turn:
 
-1. **Check the clock:** `[ $(date +%s) -lt $(cat target/factory/deadline) ]`. Past it → step 3.
-2. **`/choose-work-item <mode>`**. Nothing left in this mode → switch to the other mode for the rest of the run.
-3. **Do it.** Bugs through `/fix-bug` (failing test first). While working, run only that item's own test or repro. 🛑 ❌ suites, lints, `make ci` or check loops mid-item: they slow everything down.
-4. **Check once, when the item is done:** one run of the suites and lints for the areas it touched. Fix what is red, rerun only what failed, commit. ❌ weakened, skipped or deleted tests. The full `make ci` runs once, in `/release`.
-5. **Push:** follow [CI-PUSH-LOCK]: the `PUSH-<branch>` lock holder pushes; if that isn't you, send the SHAs to the holder.
-6. **Record:** append one line per item to `target/factory/log.md`: item, commit SHA, outcome (`done`, `parked: <why>`).
+1. **Sync:** read TMC messages. Past the deadline in `target/factory/deadline` → step 3.
+2. **Choose:** `/choose-work-item <mode>` (it skips items other agents locked or claimed). Mode exhausted → switch modes.
+3. **Do it.** Bugs through `/fix-bug`. Run only the item's own test or repro mid-item: ❌ suites, lints, `make ci`.
+4. **Check once when done:** suites and lints for the touched areas; fix red, rerun only failures, commit. ❌ weakened, skipped or deleted tests.
+5. **Push** per [CI-PUSH-LOCK]; not the `PUSH-<branch>` holder → send it your SHAs.
+6. **Log:** one line in `target/factory/log.md`: item, SHA, `done` or `parked: <why>`.
 
-An item that won't finish within about two hours, or that needs a decision only the user can make: commit what passes, save the rest as a patch under `target/parked/`, comment the state on the issue, unclaim it, and move on. If you are physically blocked, iMessage the user and keep going on other items.
+Park an item that won't finish in ~2 hours or needs a user decision: commit what passes, patch the rest to `target/parked/`, comment its state on the issue, unclaim it. Physically blocked → iMessage the user, keep going.
 
-## 3. Wrap up and release
+## 3. Barrier, then release
 
-1. Finish the current item if it is within ~30 minutes of done; otherwise park it.
-2. Release your TMC locks and claims on unfinished items (`gh issue edit <n> --remove-assignee @me`, drop `(in progress)` from plan items).
-3. Nothing committed this run → no release; report that.
-4. Otherwise run **`/release`** and follow it to a live, verified release. The release is outside the time budget.
+All agents, at the deadline:
+
+1. Finish the current item if within ~30 minutes; otherwise park it. Never start a new item.
+2. Release your file locks and claims (`gh issue edit <n> --remove-assignee @me`, drop `(in progress)` from plans).
+3. Send the captain "FACTORY DONE <name> <last SHA>", or "FACTORY DONE <name> none".
+
+Captain:
+
+4. Wait until every agent that sent JOIN has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
+5. Nothing committed by anyone → no release; broadcast "FACTORY END no release".
+6. Otherwise broadcast "FACTORY RELEASE starting at ci-prep, I am release captain", release `factory:deadline`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
+
+Everyone else: stay registered and take the release captain's assignments per [`/release`](../release/SKILL.md) until it broadcasts the tag. ❌ pushes, ❌ new items.
 
 ## Report
 
-Two sentences: items done and parked (from `target/factory/log.md`), and the release tag and URL.
+Two sentences: items done and parked by all agents (TMC DONE messages and `target/factory/log.md`), and the release tag and URL.
