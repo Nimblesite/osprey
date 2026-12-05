@@ -60,13 +60,16 @@ _vsix_clean:
 # bundles no client, registry server or package workspace, and the extension reads them from
 # osprey.packages.frontendPath, osprey.packages.appPath and osprey.packages.localRegistry.serverPath.
 # The targets below build them with osprey-packages' own Makefile in `make downstream`'s checkout
-# (target/downstream/osprey-packages), with this compiler, for the extension's CI tests only, which
+# (target/downstream/osprey-packages), with this compiler and scripts/ci/package-sources.sh's sources
+# for the @osprey packages not yet pinned, for the extension's CI tests only, which
 # `_vsix_bundle_packages` stages beside the bundled compiler.
 PACKAGES_CHECKOUT := target/downstream/osprey-packages
 .PHONY: _downstream_packages
 _downstream_packages: $(BIN) | _runtime_wasm
 	@test -f $(PACKAGES_CHECKOUT)/Makefile || { echo "The package manager is not checked out: run make downstream" >&2; exit 1; }
-	$(MAKE) -C $(PACKAGES_CHECKOUT) build BIN=$(abspath $(BIN))
+	$(MAKE) -C $(PACKAGES_CHECKOUT) _registry-package-sources BIN=$(abspath $(BIN))
+	bash scripts/ci/package-sources.sh $(PACKAGES_CHECKOUT)
+	$(MAKE) -C $(PACKAGES_CHECKOUT) build BIN=$(abspath $(BIN)) -o _registry-package-sources
 target/osprey-pkg target/osprey-registry target/package-workspace.wasm: _downstream_packages
 	cp $(PACKAGES_CHECKOUT)/$@ $@
 
@@ -86,7 +89,7 @@ target/workbench.wasm: $(BIN) $(WORKBENCH_SOURCES) | _runtime_wasm
 .SECONDEXPANSION:
 LOCAL_REGISTRY_SOURCES = $(shell git ls-files src/osprey/packages)
 target/local-registry.stamp: target/osprey-pkg $$(LOCAL_REGISTRY_SOURCES)
-	$(PACKAGES_CHECKOUT)/scripts/packages/stage-local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
+	bash scripts/ci/local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
 	@touch $@
 
 _vsix_bundle: target/workbench.wasm
