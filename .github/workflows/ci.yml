@@ -173,7 +173,7 @@ jobs:
 
       - name: Build the Zed WASM extension
         run: |
-          rustup target add wasm32-wasip2
+          (cd src/toolchain && rustup target add wasm32-wasip2)
           make -C src/toolchain/zed-extension build
 
       - name: Package the CI test VSIX
