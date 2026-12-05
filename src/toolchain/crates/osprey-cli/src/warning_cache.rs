@@ -91,11 +91,15 @@ fn write_entry(path: &Path, warnings: &[TypeWarning]) {
 }
 
 fn encode_warning(warning: &TypeWarning) -> serde_json::Value {
-    let (line, col) = warning
-        .position
-        .map_or((serde_json::Value::Null, serde_json::Value::Null), |pos| {
-            (serde_json::Value::from(pos.line), serde_json::Value::from(pos.column))
-        });
+    let (line, col) =
+        warning
+            .position
+            .map_or((serde_json::Value::Null, serde_json::Value::Null), |pos| {
+                (
+                    serde_json::Value::from(pos.line),
+                    serde_json::Value::from(pos.column),
+                )
+            });
     serde_json::Value::Array(vec![
         serde_json::Value::from(warning.rule),
         serde_json::Value::from(warning.message.as_str()),
@@ -136,10 +140,8 @@ mod tests {
 
     #[test]
     fn roundtrip_and_disk_cache_hit_skip_recomputation() -> Result<(), String> {
-        let dir = std::env::temp_dir().join(format!(
-            "osprey-warning-cache-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("osprey-warning-cache-test-{}", std::process::id()));
         drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let source = "fn f(x: int) -> int = x\n";
