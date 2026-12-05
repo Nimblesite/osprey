@@ -352,27 +352,6 @@
     ],
     "durationSeconds": 290.544
   },
-  "ui-testing-by-label": {
-    "name": "Testing Osprey apps by label with @osprey/uitest",
-    "description": "A six-minute tutorial. Where a control's role and label come from, how @osprey/native builds the accessibility tree, how @osprey/uitest finds controls by label and drives them with real pointer events, a whole journey from the casting player's tests, and an edit that renames one label and fails three tests.",
-    "kind": "tutorial",
-    "content": "/assets/videos/osprey-ui-testing-by-label.mp4",
-    "poster": "/assets/videos/osprey-ui-testing-by-label-poster.jpg",
-    "posterAlt": "Title card with the Osprey bird and the words An accessibility tree agents can drive",
-    "captions": "/assets/videos/osprey-ui-testing-by-label.en.vtt",
-    "chapters": "/assets/videos/osprey-ui-testing-by-label.chapters.vtt",
-    "width": 1920,
-    "height": 1080,
-    "uploadDate": "2026-11-01T13:40:00+11:00",
-    "tags": [
-      "Osprey",
-      "UI testing",
-      "accessibility",
-      "AI agents",
-      "end-to-end tests"
-    ],
-    "durationSeconds": 401.684
-  },
   "agent-native": {
     "name": "Osprey Agent: a native coding agent in action",
     "description": "Watch the real macOS SwiftUI agent, recorded live: it runs failing calculator tests, fixes the code, verifies the fix and shows the corrected code, with native controls and AOT Osprey application logic.",
