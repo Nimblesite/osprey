@@ -178,3 +178,16 @@ fn value(cg: &mut Codegen, expr: &Expr) -> Result<Callback> {
     let handle = gen_expr(cg, expr)?;
     Ok(Callback::Value(handle.operand, sig))
 }
+
+/// Whether a fold step may be given its accumulator to extend in place: a
+/// step that reads it again after deriving from it, such as
+/// `either (c, listAppend acc x, acc)`, must see the version it was given, so
+/// it only borrows [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING].
+pub(crate) fn takes_accumulator(cg: &Codegen, step: &Callback) -> bool {
+    match step {
+        Callback::Lambda(params, body, ..) | Callback::Closed(_, params, body, ..) => params
+            .first()
+            .is_none_or(|acc| crate::arc::read_at_most_once(cg, body, &acc.name)),
+        _ => true,
+    }
+}
