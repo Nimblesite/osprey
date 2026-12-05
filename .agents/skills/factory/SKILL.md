@@ -18,7 +18,7 @@ one branch → join or set the SHARED deadline on TMC → loop { choose → do �
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
 🛑 **No full suite before the release.** ❌ `make ci`, `make test` or any whole-repo suite or lint run until `/release` starts at `/ci-prep`; it runs there once, for everyone's work. Before that, run only the tests and checks related to your item.
 🛑 **Sync is mandatory.** Every factory agent works to the SAME deadline and no one starts the release until all are DONE. TMC is the only source of that truth: ❌ private deadlines, ❌ releasing alone.
-🛑 **Same checkout only.** A factory is one working tree on one branch. Agents in other repos, worktrees or branches are not part of it: ignore their factory messages, never wait on them, never put them on the roster.
+🛑 **Same factory ID only.** A factory is one working tree on one branch, identified by its factory ID `<F>` (step 1). Any agent with a different factory ID, or none, MUST be EXCLUDED from all factory conversation on TMC: never message it about the factory, never read or answer its factory messages, never wait on it, never put it on the roster.
 
 ## 0. One branch
 
@@ -32,12 +32,12 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
    - **Held** → its `reason` is the deadline epoch: adopt it, even if it differs from your `<hours>`. Its holder is **captain**.
    - **Free** → `lock acquire factory:<F>` with reason `<now + hours*3600>`. You are captain.
 4. `echo <epoch> > target/factory/deadline`.
-5. **Agree before working.** Every factory message starts with `FACTORY[<F>]`; ignore any other `FACTORY[...]` message. Send only to agents named `Factory<F>*` (the captain may broadcast `*`; others filter by the tag). 🛑 ❌ loop until the deadline is acknowledged on both sides:
-   - Captain broadcasts (`*`): "FACTORY[<F>] DEADLINE <epoch> (<HH:MM>), captain <name>". It starts its own loop right away.
+5. **Agree before working.** Every factory message starts with `FACTORY[<F>]`; ignore any other `FACTORY[...]` message. Send factory messages only directly to agents named `Factory<F>*`; ❌ broadcast `*`. Drop any message whose tag is not your `<F>`. 🛑 ❌ loop until the deadline is acknowledged on both sides:
+   - Captain sends each `Factory<F>*` agent: "FACTORY[<F>] DEADLINE <epoch> (<HH:MM>), captain <name>". It starts its own loop right away.
    - Every other agent sends the captain "FACTORY[<F>] ACK <name> <epoch> mode <mode> scope <plan | #n,#n | any>" and waits.
    - Captain checks the epoch: it matches → replies "FACTORY[<F>] AGREED <name>" and adds the agent to the roster in `target/factory/roster`; it doesn't match → resends the DEADLINE message.
    - Agents start the loop only after AGREED. No reply in 10 minutes → query the lock again and resend the ACK. Late joiners do the same; the deadline never moves.
-6. Captain keeps `factory:<F>` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY[<F>] CAPTAIN <name>".
+6. Captain keeps `factory:<F>` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and sends every `Factory<F>*` agent "FACTORY[<F>] CAPTAIN <name>".
 
 ## 2. Loop
 
@@ -63,8 +63,8 @@ All agents, at the deadline:
 Captain:
 
 4. Wait until every agent in the roster has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
-5. Nothing committed by anyone → no release; broadcast "FACTORY[<F>] END no release".
-6. Otherwise broadcast "FACTORY[<F>] RELEASE starting at ci-prep, I am release captain", release `factory:<F>`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
+5. Nothing committed by anyone → no release; send the roster "FACTORY[<F>] END no release".
+6. Otherwise send the roster "FACTORY[<F>] RELEASE starting at ci-prep, I am release captain", release `factory:<F>`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
 
 Everyone else: stay registered and take the release captain's assignments per [`/release`](../release/SKILL.md) until it broadcasts the tag. ❌ pushes, ❌ new items.
 
