@@ -262,6 +262,18 @@ jobs:
               done
             done
           fi
+          # Downstream (osprey-packages) builds only from released assets [REPO-SPLIT-DISTRIBUTION] (#481):
+          # the browser WASI host everywhere, and on Linux/macOS the IR-to-Lean translator with the Lean model it targets.
+          cp src/osprey/examples/wasm/wasi-shim.mjs "dist/$staging/"
+          if [[ "$plat" == linux-* || "$plat" == darwin-* ]]; then
+            tools=src/toolchain/benchmarks/proof/tools
+            model="dist/$staging/proof-tools/lean-model"
+            mkdir -p "$model/LlvmSubset"
+            "target/release/osprey" src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o "dist/$staging/proof-tools/ir_lean"
+            cp "$tools/lean-toolchain" "$tools/LlvmSubset.lean" "$tools/OwnershipLedger.lean" "$model/"
+            cp "$tools"/LlvmSubset/*.lean "$model/LlvmSubset/"
+            "dist/$staging/proof-tools/ir_lean" 2>&1 | grep -q "usage: ir_lean" || { echo "::error::proof-tools/ir_lean does not run"; exit 1; }
+          fi
           tar -czf "dist/$staging.tar.gz" -C dist "$staging"
           # macOS ships shasum (Perl) but not sha256sum; Windows Git Bash ships
           # sha256sum but not shasum; Linux has both. Identical output format
