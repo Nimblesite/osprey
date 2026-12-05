@@ -74,6 +74,31 @@ suite("package workspace project safety", () => {
       fs.rmSync(top, { recursive: true, force: true });
     }
   });
+
+  test("single-folder workspace without root manifest asks which nested project to manage (#479)", async () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "osprey-multi-nested-")));
+    const studio = path.join(top, "src", "studio");
+    const osc = path.join(top, "src", "osc");
+    fs.mkdirSync(studio, { recursive: true });
+    fs.mkdirSync(osc, { recursive: true });
+    const studioManifest = path.join(studio, "osprey.toml");
+    const oscManifest = path.join(osc, "osprey.toml");
+    fs.writeFileSync(studioManifest, '[project]\nname = "studio"\n');
+    fs.writeFileSync(oscManifest, '[project]\nname = "osc"\n');
+    const folder = { name: "perception", index: 0, uri: Uri.file(top) };
+    sinon.stub(workspace, "workspaceFolders").get(() => [folder]);
+    sinon.stub(workspace, "findFiles").resolves([Uri.file(oscManifest), Uri.file(studioManifest)]);
+    const picker = sinon.stub(window, "showQuickPick").resolves({ label: "src/studio", uri: Uri.file(studio) } as never);
+    try {
+      const chosen = await folderFor();
+      assert.strictEqual(picker.callCount, 1, "prompts instead of opening the manifest-less root");
+      assert.strictEqual(chosen?.fsPath, studio);
+      picker.resolves(undefined);
+      assert.strictEqual(await folderFor(), undefined, "cancelling never falls back to a nested project");
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  });
 });
 
 // Every editor surface reads `osprey.packages.registry` through one validator, so a setting the
