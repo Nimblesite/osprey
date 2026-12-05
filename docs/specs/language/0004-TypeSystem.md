@@ -1028,6 +1028,13 @@ let a = ignore(42)
 let b = ignore("text")
 ```
 
+**[TYPE-ANY-ZERO-COST]** A program that does not use `any` pays nothing for
+it. A statically typed value carries no runtime type information: no tag, no
+header word, no hidden type argument and no check. A type is reified only
+where a value is converted to `any`, and that conversion is the only place a
+runtime type tag exists. A change to `any` MUST leave the generated code of
+every program that does not use `any` unchanged.
+
 Erasure keeps the value's row ([TYPE-ROW](#rows-and-record-type-unification--type-row)),
 so an `any` is narrowed back to a usable type by matching its structure — never
 by an unchecked cast:
