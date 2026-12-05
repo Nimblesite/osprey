@@ -85,7 +85,8 @@ fn list(cg: &mut Codegen, l: &Value) -> Result<Value> {
     let bld = crate::collections::list_builder_new_of(cg, "0");
     crate::iter::each_list_elem(cg, l, |cg, _, elem| {
         let text = nested(cg, elem)?;
-        crate::iter::push_built(cg, &bld, text, "toString").map(|_| ())
+        drop(crate::iter::push_built(cg, &bld, text));
+        Ok(())
     })?;
     let texts = crate::collections::list_builder_seal(cg, &bld);
     let sep = cg.string_constant(", ");
