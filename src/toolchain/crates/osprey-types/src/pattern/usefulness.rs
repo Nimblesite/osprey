@@ -41,8 +41,8 @@ const LIST_NIL: &str = "[]";
 const LIST_CONS: &str = "::";
 
 /// Which parts of a scrutinee are erased `any`: the whole value, or the
-/// payload of its `Success` or `Error` side. A checked scalar arm over an
-/// erased part tests a descriptor, so it covers only that scalar
+/// payload of its `Success` or `Error` side. A checked arm over an
+/// erased part tests the value's type tag, so it covers only that type
 /// ([TYPE-ANY-REIFIED], [PATTERN-NESTED]).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Erasure {

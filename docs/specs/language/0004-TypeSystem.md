@@ -404,7 +404,7 @@ Primitive spellings are case-sensitive.
 | `string`         | UTF-8 encoded                                                      |
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
-| `any`            | Erased compatibility value; no runtime type tests                  |
+| `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
 | `Result<T, E>`   | Error-handling sum type (see [Error Handling](0013-ErrorHandling.md)) |
 | `List<T>`        | Immutable sequential collection                                    |
 | `Map<K, V>`      | Immutable key/value collection                                     |
