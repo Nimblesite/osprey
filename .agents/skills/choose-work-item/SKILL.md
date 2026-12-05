@@ -30,6 +30,8 @@ grep -c '^\s*- \[x\]' docs/plans/*.md          # done plan items
 
 Then check Too Many Cooks (`status`): drop anything another agent has locked or named in a recent message.
 
+Candidates also come from the [factory's quality goal](../factory/SKILL.md#-goal-higher-software-quality): dead or duplicate code, lax lints, doc drift, unanswered issue sentiment, slow paths or CI, avoidable spend, stale packages, coverage or mutation gaps, unproved code, UI/UX defects, unclear docs, stale SEO metadata.
+
 ## 2. Filters (both modes)
 
 - **Stabilization mode** ([AGENTS.md](../../../AGENTS.md)): harden what exists. ❌ new features, unless a plan already commits to them and the item finishes that plan.
