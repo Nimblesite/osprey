@@ -132,15 +132,24 @@ static void make_use_and_drop_channels(void) {
   fiber_cleanup_results();
 }
 
-// What `rounds` of `make_many` leave behind per object made, once warm.
-static size_t kept_per_dropped(void (*make_many)(void)) {
-  make_many(); // warm: the collector's pages, the allocator's caches
+// What a window of RECLAIM_ROUNDS rounds of `make_many` leaves behind per object made.
+static size_t kept_over_window(void (*make_many)(void)) {
   size_t before = heap_in_use();
   for (int round = 0; round < RECLAIM_ROUNDS; round++) {
     make_many();
   }
   size_t after = heap_in_use();
   return before != 0 && after > before ? (after - before) / (RECLAIM_ROUNDS * MANY) : 0;
+}
+
+// What `make_many` leaves behind per object made, once warm: the lesser of two
+// consecutive windows. A leak keeps its bytes in every round, so it shows in
+// both; a collection that a still-parked thread skipped once shows in one.
+static size_t kept_per_dropped(void (*make_many)(void)) {
+  make_many(); // warm: the collector's pages, the allocator's caches
+  size_t first = kept_over_window(make_many);
+  size_t second = kept_over_window(make_many);
+  return first < second ? first : second;
 }
 
 // [CONCURRENCY-CHANNEL-LIFETIME]: a channel nothing can name again is freed
