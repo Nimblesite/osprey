@@ -21,21 +21,26 @@ pub(crate) fn load_or_compute(
     foreign: &[(u32, u32)],
     compute: impl FnOnce() -> Vec<TypeWarning>,
 ) -> Vec<TypeWarning> {
-    let Some(path) = cache_path(input, foreign) else {
+    let Some(dir) = cache_directory() else {
         return compute();
     };
+    load_or_compute_in(&dir, input, foreign, compute)
+}
+
+fn load_or_compute_in(
+    dir: &Path,
+    input: &CompilationInput,
+    foreign: &[(u32, u32)],
+    compute: impl FnOnce() -> Vec<TypeWarning>,
+) -> Vec<TypeWarning> {
+    let key = cache_key(input, foreign);
+    let path = dir.join(format!("warnings-{key:016x}.json"));
     if let Some(hit) = read_entry(&path) {
         return hit;
     }
     let warnings = compute();
     write_entry(&path, &warnings);
     warnings
-}
-
-fn cache_path(input: &CompilationInput, foreign: &[(u32, u32)]) -> Option<PathBuf> {
-    let dir = cache_directory()?;
-    let key = cache_key(input, foreign);
-    Some(dir.join(format!("warnings-{key:016x}.json")))
 }
 
 fn cache_directory() -> Option<PathBuf> {
@@ -81,7 +86,7 @@ fn write_entry(path: &Path, warnings: &[TypeWarning]) {
     };
     let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
     if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        drop(std::fs::remove_file(&tmp));
     }
 }
 
@@ -135,18 +140,41 @@ mod tests {
             "osprey-warning-cache-test-{}",
             std::process::id()
         ));
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let path = dir.join("warnings-test.json");
+        let source = "fn f(x: int) -> int = x\n";
+        let parsed = osprey_syntax::parse_program(source);
+        let input = CompilationInput::script("cache_test.osp", source.to_owned(), parsed.program);
         let expected = vec![TypeWarning {
             message: "test message".to_owned(),
-            position: Some(Position { line: 4, column: 2 }),
+            position: Some(Position { line: 1, column: 6 }),
             rule: osprey_types::REDUNDANT_ANNOTATION,
         }];
-        write_entry(&path, &expected);
-        let decoded = read_entry(&path).ok_or("expected cached warning entry")?;
-        assert_eq!(decoded, expected);
-        let _ = std::fs::remove_dir_all(&dir);
+        let mut calls = 0usize;
+        let first = load_or_compute_in(&dir, &input, &[], || {
+            calls += 1;
+            expected.clone()
+        });
+        let second = load_or_compute_in(&dir, &input, &[], || {
+            calls += 1;
+            Vec::new()
+        });
+        assert_eq!(calls, 1, "second lookup must hit cache without recomputing");
+        assert_eq!(first, expected);
+        assert_eq!(second, expected);
+        let edited_source = "fn f(x: int) -> int = x + 1\n";
+        let edited = CompilationInput::script(
+            "cache_test.osp",
+            edited_source.to_owned(),
+            osprey_syntax::parse_program(edited_source).program,
+        );
+        let third = load_or_compute_in(&dir, &edited, &[], || {
+            calls += 1;
+            Vec::new()
+        });
+        assert_eq!(calls, 2, "edited source must miss cache and recompute");
+        assert_eq!(third, []);
+        drop(std::fs::remove_dir_all(&dir));
         Ok(())
     }
 }
