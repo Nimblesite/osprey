@@ -7,7 +7,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 /** Whether a focused `field` keeps its draft over the value `framed` that the frame carries. */
 export type Drafting = (field: Element, framed: string) => boolean;
 
-function syncAttributes(current: Element, next: Element): void {
+export function syncAttributes(current: Element, next: Element): void {
   for (const attribute of Array.from(current.attributes)) {
     if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
   }
