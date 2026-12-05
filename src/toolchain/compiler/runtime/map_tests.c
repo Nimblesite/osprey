@@ -311,6 +311,14 @@ static void fill_residues(int64_t keys[33]) {
     if ((x & 31u) == 0u && x != osprey_map_hash_key(KI, keys[0])) { keys[32] = k; break; }
   }
 }
+/* The level-1 bitmap bit `key` occupies under the root. */
+static uint32_t level1_bit(int64_t key) {
+  return 1u << ((osprey_map_hash_key(KI, key) >> 5) & 31u);
+}
+/* `a` shares root slots 1..31 with `b` by address [GC-ARC-PERCEUS]. */
+static void chk_shares_upper_slots(const OspreyMap *a, const OspreyMap *b) {
+  for (int32_t i = 1; i < 32; i++) CHECK(a->root->children[i] == b->root->children[i]);
+}
 static OspreyMap *full_bitmap_map(const int64_t keys[33], int64_t n) {
   OspreyMap *m = osprey_map_empty(KI);
   for (int64_t i = 0; i < n; i++) m = osprey_map_set_of(m, keys[i], i + 1, 0);
@@ -329,12 +337,12 @@ static void test_hamt_full_bitmap(void) {
   MapSnap s = snap_map(m);
   OspreyMap *wide = osprey_map_set_of(m, keys[32], 33, 0);
   chk_node(wide->root, NODE_INTERNAL, 0xffffffffu, 32u); chk_map(wide, 33);
-  uint32_t lo = 1u << ((osprey_map_hash_key(KI, keys[0]) >> 5) & 31u);
-  uint32_t hi = 1u << ((osprey_map_hash_key(KI, keys[32]) >> 5) & 31u);
+  uint32_t lo = level1_bit(keys[0]);
+  uint32_t hi = level1_bit(keys[32]);
   CHECK(lo != hi);
   chk_node(wide->root->children[0], NODE_INTERNAL, lo | hi, 2u);
   CHECK(wide->root != m->root);
-  for (int32_t i = 1; i < 32; i++) CHECK(wide->root->children[i] == m->root->children[i]);
+  chk_shares_upper_slots(wide, m);
   chk_entry(wide, keys[32], 33); chk_entry(wide, keys[0], 1); chk_unchanged(m, &s);
 }
 /* [BUILTIN-MAP-REMOVE] removing the 33rd key leaves a one-child internal in
@@ -345,7 +353,7 @@ static void test_hamt_full_bitmap_shrink(void) {
   int64_t keys[33];
   fill_residues(keys);
   OspreyMap *m = full_bitmap_map(keys, 32), *wide = osprey_map_set_of(m, keys[32], 33, 0);
-  uint32_t lo = 1u << ((osprey_map_hash_key(KI, keys[0]) >> 5) & 31u);
+  uint32_t lo = level1_bit(keys[0]);
   MapSnap s = snap_map(m), w = snap_map(wide);
   OspreyMap *back = osprey_map_remove(wide, keys[32]);
   chk_node(back->root, NODE_INTERNAL, 0xffffffffu, 32u);
@@ -354,7 +362,7 @@ static void test_hamt_full_bitmap_shrink(void) {
   chk_absent(back, keys[32]);
   CHECK(back->root != wide->root && back->root != m->root);
   CHECK(content_fp(back) == content_fp(m));
-  for (int32_t i = 1; i < 32; i++) CHECK(back->root->children[i] == m->root->children[i]);
+  chk_shares_upper_slots(back, m);
   chk_unchanged(m, &s); chk_unchanged(wide, &w);
 }
 /* [BUILTIN-MAP-REMOVE] [BUILTIN-MAP-SET] removing keys[0] from that shape
@@ -374,7 +382,7 @@ static void test_hamt_root_bit_cleared(void) {
   OspreyMap *again = osprey_map_set_of(gone, keys[0], 1, 0);
   chk_node(again->root, NODE_INTERNAL, 0xffffffffu, 32u); chk_map(again, 32);
   CHECK(map_fp(again) == map_fp(m)); /* a leaf again: exactly m's shape */
-  for (int32_t i = 1; i < 32; i++) CHECK(again->root->children[i] == m->root->children[i]);
+  chk_shares_upper_slots(again, m);
   CHECK(again->root->children[0] != m->root->children[0]);
   chk_leaf(again->root->children[0], keys[0], 1);
 }
