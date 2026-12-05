@@ -29,8 +29,13 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
 2. `lock query factory:deadline`.
    - **Held** → its `reason` is the deadline epoch: adopt it, even if it differs from your `<hours>`. Its holder is **captain**.
    - **Free** → `lock acquire factory:deadline` with reason `<now + hours*3600>`. You are captain.
-3. `echo <epoch> > target/factory/deadline`, then broadcast (`*`): "FACTORY JOIN <name> mode <mode>, scope <plan | #n,#n | any>, deadline <HH:MM>."
-4. Captain keeps `factory:deadline` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY CAPTAIN <name>".
+3. `echo <epoch> > target/factory/deadline`.
+4. **Agree before working.** 🛑 ❌ loop until the deadline is acknowledged on both sides:
+   - Captain broadcasts (`*`): "FACTORY DEADLINE <epoch> (<HH:MM>), captain <name>". It starts its own loop right away.
+   - Every other agent sends the captain "FACTORY ACK <name> <epoch> mode <mode> scope <plan | #n,#n | any>" and waits.
+   - Captain checks the epoch: it matches → replies "FACTORY AGREED <name>" and adds the agent to the roster in `target/factory/roster`; it doesn't match → resends the DEADLINE message.
+   - Agents start the loop only after AGREED. No reply in 10 minutes → query the lock again and resend the ACK. Late joiners do the same; the deadline never moves.
+5. Captain keeps `factory:deadline` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY CAPTAIN <name>".
 
 ## 2. Loop
 
@@ -55,7 +60,7 @@ All agents, at the deadline:
 
 Captain:
 
-4. Wait until every agent that sent JOIN has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
+4. Wait until every agent in the roster has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
 5. Nothing committed by anyone → no release; broadcast "FACTORY END no release".
 6. Otherwise broadcast "FACTORY RELEASE starting at ci-prep, I am release captain", release `factory:deadline`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
 
