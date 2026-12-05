@@ -21,6 +21,7 @@ use osprey_types::numeric::Numeric;
 use osprey_types::{names, Type};
 
 mod constructed;
+pub(crate) use constructed::{built_type, operand_type};
 mod walks;
 use walks::{compare_list, compare_map, compare_union};
 
@@ -68,7 +69,7 @@ fn operand(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
         .as_ref()
         .is_none_or(osprey_types::has_type_var)
     {
-        v.inferred_type = constructed::operand_type(cg, e).or(v.inferred_type);
+        v.inferred_type = operand_type(cg, e).or(v.inferred_type);
     }
     let v = crate::listlit::to_runtime_list(cg, v);
     match v.result_inner {

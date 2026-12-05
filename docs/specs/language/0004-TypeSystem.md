@@ -1018,8 +1018,8 @@ let values     = mapValues(ages)
 
 ## The `any` Type — [TYPE-ANY]
 
-`any` is an erased compatibility type. It unifies with every other type, so an
-`any` parameter accepts values of different static types:
+`any` holds a value of any type. Every type converts to `any`, so an `any`
+parameter accepts values of different static types:
 
 ```osprey
 fn ignore(value: any) -> string = "ignored"
@@ -1028,6 +1028,11 @@ let a = ignore(42)
 let b = ignore("text")
 ```
 
+The conversion is one-way. A value of type `any` is read only through a
+`match`, and every arm that reads it tests the value at run time first. A
+match over `any` is never exhaustive, so it requires a catch-all arm
+([TYPE-MATCH-EXHAUSTIVE](0007-PatternMatching.md#exhaustiveness-and-unreachable-arms-type-match-exhaustive)).
+
 **[TYPE-ANY-ZERO-COST]** A program that does not use `any` pays nothing for
 it. A statically typed value carries no runtime type information: no tag, no
 header word, no hidden type argument and no check. A type is reified only
@@ -1035,9 +1040,93 @@ where a value is converted to `any`, and that conversion is the only place a
 runtime type tag exists. A change to `any` MUST leave the generated code of
 every program that does not use `any` unchanged.
 
-Erasure keeps the value's row ([TYPE-ROW](#rows-and-record-type-unification--type-row)),
-so an `any` is narrowed back to a usable type by matching its structure — never
-by an unchecked cast:
+### Matching on type — [TYPE-ANY-REIFIED]
+
+A value converted to `any` carries a tag naming its exact static type,
+type arguments included. An arm `name: T` over `any` selects the value when
+its type is `T` and binds `name` at type `T`. Every other value declines the
+arm. A literal arm (`0`, `1.5`, `"ab"`, `true`) tests for the literal's type
+and then compares the value.
+
+```osprey
+type Shade = Light | Dark { depth: int }
+type Opt<T> = Some { value: T } | None
+type Point = { x: int, y: int }
+
+fn describe(v: any) = match v {
+    0                    => "zero"
+    n: int               => "int ${n + 1}"
+    s: string            => "string of ${length(s)}"
+    xs: List<int>        => "${length(xs)} ints"
+    ws: List<string>     => "${length(ws)} strings"
+    m: Map<string, int>  => "map of ${length(m)}"
+    c: Shade             => match c {
+        Light          => "light"
+        Dark { depth } => "dark ${depth}"
+    }
+    o: Opt<int>          => match o {
+        Some { value } => "some ${value}"
+        None           => "none"
+    }
+    p: Point             => "point ${p.x},${p.y}"
+    f: (int) -> int      => "function giving ${f(1)}"
+    _                    => "other"
+}
+```
+
+`T` is one of:
+
+| Type | The arm selects |
+|---|---|
+| `int`, `float`, `string`, `bool` | a value of that scalar type |
+| `List<E>` | a list whose element type is `E` |
+| `Map<string, V>` | a map whose value type is `V` |
+| a declared union, with every type argument | a value of that union at those type arguments |
+| a declared record, with every type argument | a record with that record's field names, each field of its declared type |
+| a function type | a function with exactly that signature |
+
+Type arguments nest to any depth: `List<Opt<string>>`,
+`Map<string, List<Point>>` and `Box<(int) -> bool>` are arm types.
+
+The test is on the exact type. `List<int>` does not select a `List<float>`,
+and `Opt<int>` does not select an `Opt<string>`. Two cases have no element or
+payload to disagree with the arm, so they belong to every instantiation:
+
+- An empty list or map whose element type was not determined where it was
+  converted (`List()`, `Map()`) is selected by the first list or map arm.
+- A variant with no payload whose union's type arguments were not determined
+  where it was converted (`None`) is selected by the first arm of that union.
+
+A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
+two declared records with the same field names and field types are the same
+row, so an arm naming either selects both.
+
+These are rejected at compile time, each with its own diagnostic:
+
+- An arm type that is not complete: a generic type without its arguments
+  (`o: Opt`) or a type parameter.
+- An arm type no tag names: `Result<T, E>`, `Fiber<T>`, `Channel<T>`,
+  `Iterator<T>`, `GpuBuffer<T>`, a sized numeric type, a map whose key is not
+  `string`, and `any` itself. For a `Result`, match `Success` and `Error` and
+  test the payload.
+- A variant, constructor or list pattern written directly over `any`
+  (`Light => …`, `[a, b] => …`). Bind the value with its type first, as in
+  `c: Shade`, and match the typed binder.
+- Converting to `any` a generic record whose type arguments are not known at
+  the conversion. Bind it to a name or annotate it first.
+
+Calling a function recovered from `any` is effect-checked like any other
+call: the checker finds the function's effects from the argument each caller
+passes. An argument whose static type is not a function contributes none,
+because the arm that would call it declines it. A caller that passes an `any`
+whose origin the checker cannot follow is rejected, as it is for every
+function value ([EFFECTS-PROVENANCE]). Selecting such a function without
+calling it has no such limit.
+
+### Matching on structure
+
+A structural arm selects any record carrying the named fields, whatever its
+declared name:
 
 ```osprey
 let described = match value {
@@ -1047,69 +1136,41 @@ let described = match value {
 }
 ```
 
-Structural narrowing is the **only** way to read a field of an `any`. An arm
-naming a field the value does not carry does not select, so recovery can never
-read a word that was never a pointer, and a match over `any` is never
-exhaustive — it requires a catch-all
-([TYPE-MATCH-EXHAUSTIVE](0007-PatternMatching.md#exhaustiveness-and-unreachable-arms-type-match-exhaustive)).
+Each bound field is itself `any`, so reading it needs its own match. A
+scalar, list, map, union or function carries no fields, so every structural
+arm declines it. Structural arms select among the declared record rows;
+converting an anonymous record to `any` is rejected
+([TYPE-RECORD-ANON](#anonymous-records--type-record-anon)).
 
-Erasing an `int`, `float` or `bool` keeps a scalar row: those values carry no
-fields, so every field-naming arm declines.
+### Reads that are rejected
 
-**[TYPE-ANY-SCALAR-ARMS]** A literal arm (`0`, `1.5`, `"ab"`, `true`) or an arm
-annotated with a scalar type (`n: int`, `f: float`, `s: string`, `b: bool`)
-over `any` is a checked arm. It tests the box's descriptor first and reads
-the payload only when the descriptor names that scalar. Then the literal is
-compared, or the binder takes the scalar's type. Every other shape declines
-the arm, so it reads nothing it has not proved:
+Every other read of an `any` is a compile error, because nothing tests the
+value first: an annotation that recovers a type (`let n: int = value`), an
+operator (`value == x`, `value + 1`, `!value`), field access (`value.name`)
+and indexing (`value[0]`).
 
-```osprey
-fn label(v: any) = match v {
-    0          => "zero"
-    n: int     => "int ${n + 1}"
-    s: string  => "string of ${length(s)}"
-    { kind, .. } => match kind {
-        "box" => "a box"
-        _     => "other kind"
-    }
-    _          => "other"
-}
-```
-
-A row field bound from an erased record is itself `any`, so its own checked
-match reads a tag stored in it. An annotation naming any other type (a
-record, a union, a list) is still an unchecked read and is rejected. A match
-over `any` still requires its catch-all.
-
-A handle's element is never erased. `Fiber<T>` and `Channel<T>` hand `T` back
-through `await` and `recv` as an unboxed word, so a handle with a concrete
-element passed where `Fiber<any>` or `Channel<any>` is declared is rejected
-(`a fiber or channel with a concrete element cannot be passed as a `Fiber<any>`
-or `Channel<any>``) instead of `await` reading that word as a box. Leave the
-parameter to inference, or write its element type
+A handle's element is never converted. `Fiber<T>` and `Channel<T>` hand `T`
+back through `await` and `recv` unconverted, so a handle with a concrete
+element passed where `Fiber<any>` or `Channel<any>` is declared is rejected.
+Leave the parameter to inference, or write its element type
 (`failscompilation/fiber_any_element.ospo` and its ML twin).
 
-> **Status: implemented.** An erased value is a pointer to a two-word box
-> `{ desc, payload }` whose descriptor names its runtime shape, on every
-> memory backend and both flavors. The one-way rule holds at annotations
-> (`cannot recover … from an erased `any``), and every other read of the raw
-> word is rejected too: operators (`erased() == x`, `x + 1`), field access,
-> indexing, and the pattern forms that carry no runtime test — list and
-> variant arms, and type-annotated arms naming a non-scalar type. Literal and
-> scalar-annotated arms compare the box's descriptor pointer with that
-> scalar's descriptor before reading the payload ([TYPE-ANY-SCALAR-ARMS]). Structural narrowing selects among the
-> DECLARED record rows by descriptor identity, so an erased record made by any
-> constructor with the same field names matches the same arm; a field bound
-> from a narrowing is itself `any` until matched further. `print`/`toString`
-> render through the descriptor to the same text as the typed value
-> ([BUILTIN-PRINT-FORM](../runtime/0012-Built-InFunctions.md#printvalue-printable---unit--builtin-print)):
-> records as their row (`{ x: 1, y: "a" }`), unions by variant, lists by
-> element, a `Result` as `Success(…)`/`Error(…)`, and shapes that are not
-> data — maps, closures, foreign handles — as a kind label such as `<map>`, never
-> the raw word. Erasing an anonymous record is rejected
-> ([TYPE-RECORD-ANON](#anonymous-records--type-record-anon)); a structural arm
-> never selects an erased union, list or map — match the union before erasing
-> it.
+### Printing
+
+`print` and `toString` render an `any` to the same text as the typed value
+([BUILTIN-PRINT-FORM](../runtime/0012-Built-InFunctions.md#printvalue-printable---unit--builtin-print)):
+records as their row (`{ x: 1, y: "a" }`), unions by variant, lists by
+element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
+`<map>` and a function or foreign handle as `<handle>`.
+
+> **Status: implemented** on the GC and ARC memory backends in both flavors.
+> A converted value is a pointer to a two-word box `{ tag, payload }`. The tag
+> is a pointer to a compile-time constant, one per distinct type, so a type
+> arm is one pointer comparison. A record arm also tests each field and
+> builds the record. Pinned by
+> `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
+> (accepted arms) and `failscompilation/any_narrowing_rules.ospo` with its ML
+> twin (rejections).
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 

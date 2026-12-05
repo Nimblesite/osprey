@@ -103,7 +103,7 @@ pub(super) fn capture(
     failed: &str,
 ) -> Result<Vec<Capture>> {
     if value.ty == LType::Any {
-        if let Some(captured) = super::erased::capture_scalar(cg, &value, pattern, failed)? {
+        if let Some(captured) = super::erased::capture_checked(cg, &value, pattern, failed)? {
             return Ok(captured);
         }
     }

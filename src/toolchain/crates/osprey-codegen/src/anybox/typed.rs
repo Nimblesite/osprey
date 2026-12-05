@@ -43,7 +43,7 @@ pub(crate) fn typed_word(cg: &mut Codegen, boxed: &str) -> String {
 }
 
 /// The value `proto` describes, read back from its payload `word`.
-pub(super) fn restore(cg: &mut Codegen, word: &str, proto: &Value) -> Value {
+pub(crate) fn restore(cg: &mut Codegen, word: &str, proto: &Value) -> Value {
     let operand = if proto.result_inner.is_some() {
         cg.emit_reg(format!(
             "inttoptr i64 {word} to {}",

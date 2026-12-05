@@ -1,6 +1,6 @@
 //! `e is T` over an erased `Object`/`Object?` value for the scalar types
 //! ([FLAVOR-DART-RUNTIME-TYPE]). `Object` lowers to `any`, so the test is a
-//! checked scalar arm ([TYPE-ANY-SCALAR-ARMS]): the box's descriptor decides
+//! checked scalar arm ([TYPE-ANY-REIFIED]): the box's descriptor decides
 //! it, and a `Object?` value is first unwrapped from its `Success`. An `if`
 //! whose condition tests a local promotes that local to `T` in the branch the
 //! test guards, as Dart's flow analysis does.

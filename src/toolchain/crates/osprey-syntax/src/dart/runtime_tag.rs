@@ -174,7 +174,7 @@ fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -
 
 /// Rebuilding a tagged class's value from an erased one: the one tagged
 /// class a test names, when every field it declares is a scalar the checked
-/// arms of [TYPE-ANY-SCALAR-ARMS] can read back.
+/// arms of [TYPE-ANY-REIFIED] can read back.
 pub(super) struct TaggedRecovery {
     class: String,
     fields: Vec<(String, &'static str)>,

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod alternatives;
 mod constructors;
-mod erased_scalar;
+mod erased_type;
 mod exhaustive;
 mod joins;
 mod structural;
@@ -165,13 +165,12 @@ impl Checker {
         }
     }
 
-    /// Every pattern that READS a value's shape without a runtime test — a
-    /// variant tag, a list length, a type-annotated binding of a non-scalar
-    /// type — is an unchecked read over an erased `any`: the same recovery
-    /// [TYPE-ANY] rejects at annotations, respelled as a pattern. A structural
-    /// arm carries a row test, and a literal or scalar-annotated arm a
-    /// descriptor test ([TYPE-ANY-SCALAR-ARMS]); everything else is rejected. `Success`/`Error` stay legal:
-    /// auto-wrap binds the erased value whole and reads nothing through it.
+    /// A pattern that READS an erased `any` needs a runtime test. A structural
+    /// arm carries a row test; a literal or type-annotated arm compares the
+    /// value's type tag ([TYPE-ANY-REIFIED]). A list, variant or constructor
+    /// arm carries neither and is rejected: annotate the type and match the
+    /// typed binder. `Success`/`Error` stay legal: auto-wrap binds the erased
+    /// value whole and reads nothing through it.
     fn reject_reading_erased(
         &mut self,
         pattern: &Pattern,
@@ -181,16 +180,11 @@ impl Checker {
         if !self.ctx.expose(disc).is_named(names::ANY) {
             return false;
         }
-        if let Some(scalar) = erased_scalar::checked_scalar(pattern) {
-            if let Pattern::TypeAnnotated { name, .. } = pattern {
-                local.insert(name.clone(), Scheme::mono(scalar));
-            }
-            return true;
+        if let Some(tested) = erased_type::checked_type(pattern) {
+            return self.bind_checked_arm(pattern, tested, local);
         }
         let offending = match pattern {
-            Pattern::Literal(_) => "a literal pattern",
             Pattern::List { .. } => "a list pattern",
-            Pattern::TypeAnnotated { .. } => "a type-annotated binding",
             Pattern::Constructor { name, .. } if !is_result_variant(name) => {
                 "a constructor pattern"
             }
@@ -203,8 +197,20 @@ impl Checker {
             local.insert(binder, Scheme::mono(Type::any()));
         }
         self.errors.push(TypeError::new(format!(
-            "{offending} cannot read an erased `any`: match its structure instead"
+            "{offending} cannot read an erased `any`: bind it with its type, as in `x: T`, and match `x`"
         )));
+        true
+    }
+
+    /// Bind a checked arm's name at the type its tag test proves; an arm
+    /// whose type no tag names is an error.
+    fn bind_checked_arm(&mut self, pattern: &Pattern, tested: Type, local: &mut TypeEnv) -> bool {
+        if let Some(reason) = self.untestable(&tested) {
+            self.errors.push(TypeError::new(reason));
+        }
+        if let Pattern::TypeAnnotated { name, .. } = pattern {
+            local.insert(name.clone(), Scheme::mono(tested));
+        }
         true
     }
 

@@ -113,8 +113,9 @@ let label = match person {
 
 A brace pattern matches a value's row ([TYPE-ROW](0004-TypeSystem.md#rows-and-record-type-unification--type-row))
 and binds each named field. It is the runtime counterpart of structural
-unification, and the only way to discriminate an `any`
-([TYPE-ANY](0004-TypeSystem.md#the-any-type--type-any)):
+unification. Over an `any` it selects by field names; a type-annotated arm
+selects by type
+([TYPE-ANY-REIFIED](0004-TypeSystem.md#matching-on-type--type-any-reified)):
 
 ```osprey
 let described = match value {
@@ -151,13 +152,13 @@ match pair {
 length must match, and `..` does not apply.
 
 Closed `{ f }` and open `{ f, .. }` arms select concrete records statically
-and erased values by runtime shape descriptor, and the tuple spelling `(a, b)`
+and `any` values by their runtime row, and the tuple spelling `(a, b)`
 works the same way over positional rows. A match over `any` requires its
 catch-all, and the `..`-shadowing rule above is enforced. A row slot is a
 pattern ([PATTERN-NESTED](#nested-patterns--pattern-nested)): `{ origin: { x, y }, .. }`
 tests a nested row, `{ name: who }` renames, and `(0, label)` tests a tuple
-slot. A field of an erased `any` row is itself `any`, so its slot binds or
-ignores; matching it takes its own structural match.
+slot. A field bound from an `any` row is itself `any`, so its slot binds,
+ignores, or tests it with a literal or type-annotated pattern.
 
 ## Nested patterns — [PATTERN-NESTED]
 
@@ -274,8 +275,8 @@ every arm after `_` or a lower-case binding; the compiler rejects both. An
 or-pattern counts as one arm per alternative
 ([PATTERN-OR-EXHAUSTIVE](#or-patterns--pattern-or)).
 
-A match over `any` is never exhaustive — its row is not known until run time —
-so it always requires a catch-all
+A match over `any` is never exhaustive, because its type is not known until
+run time, so it always requires a catch-all
 ([TYPE-ANY](0004-TypeSystem.md#the-any-type--type-any)). Among structural arms,
 a `..`-opened arm makes every later arm whose row extends it unreachable, and
 the compiler rejects that shadowing rather than resolving it by arm order

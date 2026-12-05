@@ -120,6 +120,8 @@ fn leaf_metadata(value: &Value) -> Value {
         field_owner: value.field_owner.clone(),
         empty_case: value.empty_case,
         unknown_structure: value.unknown_structure,
+        // A leaf stands for every value below it, and none of those is proved.
+        never_callable: false,
         performed: value.performed.clone(),
         field_names: value.field_names.clone(),
         fields: BTreeMap::new(),

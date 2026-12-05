@@ -82,7 +82,12 @@ fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) 
         })
         .collect();
     let owner = cg.register_layout(format!("{name}#{}", shape.join(",")), layout_of(&vals));
-    Ok(build_tagged_object(cg, owner, &vals))
+    let types: Vec<_> = vals
+        .iter()
+        .map(|(f, v)| (f.clone(), v.semantic_type()))
+        .collect();
+    let built = build_tagged_object(cg, owner, &vals);
+    Ok(construct::typed_by_fields(cg, name, &types, built))
 }
 
 /// The nominal type a field value carries: its owner tag, else the name of its

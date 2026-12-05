@@ -121,7 +121,7 @@ fn side_arms<'a>(arms: &'a [MatchArm], variant: &'a str) -> impl Iterator<Item =
 /// The payload pattern of a `Success`/`Error` arm that tests its payload
 /// ([PATTERN-NESTED]); `None` when the arm takes every payload. Over an
 /// erased payload a scalar-typed slot tests the box's descriptor
-/// ([TYPE-ANY-SCALAR-ARMS]), so it is refutable too.
+/// ([TYPE-ANY-REIFIED]), so it is refutable too.
 fn refutable_payload(arm: &MatchArm, erased: bool) -> Option<&Pattern> {
     match &arm.pattern {
         Pattern::Constructor { sub_patterns, .. } => sub_patterns.first().filter(|slot| {

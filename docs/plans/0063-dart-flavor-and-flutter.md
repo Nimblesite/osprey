@@ -70,7 +70,7 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 | `setState`, `ChangeNotifier`, `State` fields: closures mutating captured state | Rejected: `state mutation is only allowed inside an effect handler arm` | `mut count` mutated in a returned closure |
 | Nullable parameters (`Widget? child`, `VoidCallback? onPressed`, `onPressed: null` disables) | No `T?`/`null`: omitted field → `constructor requires field`; `== null` → type error | `class Button { final void Function()? onPressed; }` |
 | `class MyApp extends StatelessWidget` in another file/package (open hierarchy, `build` override) | Subclasses lower to a sealed sum type only within one file | [FLAVOR-DART-CLASSES] |
-| `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | `any` has no runtime type tests ([TYPE-ANY]) | spec 0004 |
+| `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | Osprey matches an `any` on its exact type ([TYPE-ANY-REIFIED]). The Dart frontend does not yet lower `is List`, `is Map`, `is Function` or type-indexed lookup onto it | spec 0004 |
 
 - [x] Nullable values ([FLAVOR-DART-NULLABLE], 8ccf90982, be60219aa): `T?` lowers to `Result<T, Unit>`; `null`, `??`, `== null`, omitted nullable named parameters, `?.` chains, `c ? x : null` and `T?` returns run under GC and ARC.
 - [x] Null check `e!` ([FLAVOR-DART-NULL-CHECK], 0e6c28442): desugared in the Dart frontend only (no AST or type-system change). `e!` on `null` performs a non-resuming `control` operation `DartError.raise`; the generated `main` prints Dart's `Unhandled exception:` report. A program split across files with `!` outside `main`'s file is untested.

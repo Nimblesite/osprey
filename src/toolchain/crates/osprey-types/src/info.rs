@@ -176,6 +176,21 @@ impl ProgramTypes {
             .collect()
     }
 
+    /// The type a written annotation names, in the one canonical form a
+    /// runtime type tag is keyed by ([TYPE-ANY-REIFIED]).
+    #[must_use]
+    pub fn annotation_type(&self, annotation: &osprey_ast::TypeExpr) -> Type {
+        let written = crate::convert::type_expr_to_type(annotation, &HashMap::new());
+        self.canonical_type(written)
+    }
+
+    /// `ty` in the canonical form a runtime type tag is keyed by: every
+    /// declared record spelled by its fields, at every depth.
+    #[must_use]
+    pub fn canonical_type(&self, ty: Type) -> Type {
+        self.source_binding_type(ty)
+    }
+
     pub(crate) fn source_binding_type(&self, ty: Type) -> Type {
         let ty = self.source_binding_arguments(ty);
         let fields = match &ty {

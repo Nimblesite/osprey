@@ -1,6 +1,6 @@
 //! `e is T` on an `Object`/`Object?` value for the scalar types, with the
 //! tested local promoted to `T` in the `if` branch it guards
-//! ([FLAVOR-DART-RUNTIME-TYPE], [TYPE-ANY-SCALAR-ARMS]): logging's
+//! ([FLAVOR-DART-RUNTIME-TYPE], [TYPE-ANY-REIFIED]): logging's
 //! `if (message is String) { msg = message; }`. A plain class an `is` test
 //! names carries a runtime tag, so a same-shaped untagged record never
 //! passes for it ([FLAVOR-DART-RUNTIME-TAG]).

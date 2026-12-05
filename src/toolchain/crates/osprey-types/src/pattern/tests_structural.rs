@@ -188,36 +188,50 @@ fn tuple_patterns_bind_positional_record_slots() {
 }
 
 #[test]
-fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
-    // Each of these arms reads the erased word with no runtime test — a
-    // non-scalar annotation renames a heap address exactly as finding B did
-    // ([TYPE-ANY]). Literal and scalar-annotated arms test the descriptor
-    // instead, so they are accepted ([TYPE-ANY-SCALAR-ARMS]).
-    for (arm, kind) in [
-        ("c: Color => 2", "a type-annotated binding"),
-        ("[a, b] => 3", "a list pattern"),
+fn only_tested_patterns_read_an_erased_scrutinee() {
+    // A list or variant arm reads the erased word with no runtime test
+    // ([TYPE-ANY]). A literal or type-annotated arm compares the value's
+    // type tag first, so it is accepted for every type a tag names
+    // ([TYPE-ANY-REIFIED]).
+    const DECLS: &str = "type Color = Red | Green\ntype Opt<T> = Some { value: T } | None\n";
+    let arm_errors = |arm: &str| {
+        check(&format!(
+            "{DECLS}fn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
+        ))
+    };
+    for (arm, message) in [
+        ("[a, b] => 3", "a list pattern cannot read an erased `any`"),
+        ("Red => 1", "a variant pattern cannot read an erased `any`"),
+        (
+            "o: Opt => 1",
+            "cannot be selected from an erased `any` by its type",
+        ),
+        (
+            "m: Map<int, int> => 1",
+            "cannot be selected from an erased `any` by its type",
+        ),
+        (
+            "r: Result<int, string> => 1",
+            "cannot be selected from an erased `any` by its type",
+        ),
     ] {
-        let errs = check(&format!(
-            "type Color = Red | Green\nfn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
-        ));
+        let errs = arm_errors(arm);
         assert!(
-            errs.iter()
-                .any(|e| e.message.contains(kind) && e.message.contains("cannot read")),
-            "expected `{kind}` rejection for `{arm}`: {errs:?}"
+            errs.iter().any(|e| e.message.contains(message)),
+            "expected `{message}` for `{arm}`: {errs:?}"
         );
     }
-    bad_with(
-        "type Color = Red | Green\n\
-         fn f(v: any) -> int = match v {\n\
-           Red => 1\n\
-           _ => 0\n\
-         }\n",
-        "a variant pattern cannot read an erased `any`",
-    );
-    ok("fn f(v: any) -> int = match v {\n\
-          0 => 1\n\
-          n: int => n\n\
-          s: string => length(s)\n\
-          _ => 0\n\
-        }\n");
+    for arm in [
+        "0 => 1",
+        "n: int => n",
+        "s: string => length(s)",
+        "c: Color => 2",
+        "o: Opt<int> => 2",
+        "xs: List<Opt<string>> => length(xs)",
+        "m: Map<string, List<int>> => length(m)",
+        "g: (int, string) -> bool => 2",
+    ] {
+        let errs = arm_errors(arm);
+        assert!(errs.is_empty(), "`{arm}` is a checked arm: {errs:?}");
+    }
 }

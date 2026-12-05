@@ -140,6 +140,7 @@ impl Value {
 
     fn union_identity(&mut self, other: &Self) {
         self.unknown_structure |= other.unknown_structure;
+        self.never_callable &= other.never_callable;
         if self.field_owner != other.field_owner {
             self.field_owner = None;
         }

@@ -1,4 +1,4 @@
-a constructor pattern cannot read an erased `any`: match its structure instead
+a constructor pattern cannot read an erased `any`: bind it with its type, as in `x: T`, and match `x`
 a match over `any` is never exhaustive: add a catch-all arm
 unreachable match arm: an earlier `{ x, .. }` arm already covers this row
 structural pattern names `x` more than once; each field may be bound at most once

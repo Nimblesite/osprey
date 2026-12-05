@@ -1,9 +1,9 @@
 
-// Checked scalar arms over an erased value [TYPE-ANY-SCALAR-ARMS].
+// Checked arms over an erased value [TYPE-ANY-REIFIED].
 //
-// A literal arm and a scalar type-annotated arm over `any` test the box's
-// descriptor before they read its payload, so they select exactly the values
-// that carry that scalar and decline every other shape. A heap payload (a
+// A literal arm and a type-annotated arm over `any` test the value's type
+// tag before they read its payload, so they select exactly the values of
+// that type and decline every other value. A heap payload (a
 // runtime-built string) is read back only after its descriptor proves it is a
 // string, and the binder borrows the box's storage.
 
@@ -80,10 +80,15 @@ fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
     maybeText(Error { message: "null" }) == "none: null"
 ])
 
-/// [TYPE-ANY] Matching on type is general: a list, map, union or function
-/// annotation over `any` tests the box's descriptor exactly like a scalar
-/// one, and declines every other shape. Each was rejected at compile time.
+/// [TYPE-ANY-REIFIED] A value converted to `any` carries its exact type, so a
+/// type-annotated arm selects it by that type: a list by its element, a map
+/// by its value, a union by its type arguments, a function by its signature,
+/// a record by its fields. Every other value declines the arm.
 type Shade = Light | Dark { depth: int }
+type Opt<T> = Some { value: T } | None
+type Pt = { x: int, y: int }
+type Named = { name: string, at: Pt }
+type Box<T> = { held: T }
 
 fn shapeName(v: any) = match v {
     xs: List<int>         => "ints ${length(xs)} first ${xs[0] ?: 0}"
@@ -98,18 +103,111 @@ fn shapeName(v: any) = match v {
     _                     => "other"
 }
 
+/// Generics: the type arguments are part of the type the arm tests.
+fn genericName(v: any) = match v {
+    o: Opt<int> => match o {
+        Some { value } => "some int ${value}"
+        None => "no int"
+    }
+    t: Opt<string> => match t {
+        Some { value } => "some text ${value}"
+        None => "no text"
+    }
+    b: Box<int>            => "box int ${b.held}"
+    s: Box<string>         => "box text ${s.held}"
+    l: Box<List<int>>      => "box list ${length(l.held)}"
+    k: Box<Opt<int>>       => match k.held {
+        Some { value } => "box some ${value}"
+        None => "box none"
+    }
+    ps: List<Pt>           => "points ${length(ps)}"
+    nested: List<List<int>> => "rows ${length(nested)}"
+    g: (string) -> int     => "text fn ${g("abc")}"
+    _                      => "other"
+}
+
+/// A record arm tests the row and every field's type, then binds the record.
+fn recordName(v: any) = match v {
+    p: Pt    => "pt ${p.x},${p.y}"
+    n: Named => "named ${n.name} at ${n.at.x},${n.at.y}"
+    _        => "other"
+}
+
+/// The type survives every way into `any`: an argument, an `any` return and
+/// a generic parameter.
+fn asAny(x) -> any = x
+fn listAsAny<T>(xs: List<T>) -> any = xs
+
+fn carriedName(v: any) = match v {
+    xs: List<int>       => "ints ${length(xs)}"
+    ws: List<string>    => "words ${length(ws)}"
+    m: Map<string, int> => "map ${length(m)}"
+    o: Opt<int>         => "opt int"
+    b: Box<string>      => "box text ${b.held}"
+    _                   => "other"
+}
+
+fn carriedCase() = checkAll("a type carried into any by a return or a generic parameter", [
+    carriedName(asAny([1, 2])) == "ints 2",
+    carriedName(listAsAny(["a"])) == "words 1",
+    carriedName(listAsAny([1.5])) == "other",
+    carriedName(asAny(mapSet(Map(), "a", 4))) == "map 1",
+    carriedName(asAny(Some { value: 3 })) == "opt int",
+    carriedName(asAny(Box { held: "s" + "t" })) == "box text st",
+    carriedName(asAny(7)) == "other"
+])
+
+fn optOf(o: Opt<string>) -> Opt<string> = o
+fn inc(x: int) -> int = x + 1
+fn textSize(s: string) -> int = length(s)
+
 fn typeArmsCase() = checkAll("type arms over any", [
     shapeName(listAppend(listAppend(List(), 7), 8)) == "ints 2 first 7",
+    shapeName([4, 5, 6]) == "ints 3 first 4",
     shapeName(listAppend(List(), "w" + "x")) == "words 1",
+    shapeName(List()) == "ints 0 first 0",
     shapeName(mapSet(Map(), "a", 1)) == "map a=1",
+    shapeName(Map()) == "map a=0",
+    shapeName(mapSet(Map(), "a", "text")) == "other",
     shapeName(Light) == "light",
     shapeName(Dark { depth: 3 }) == "dark 3",
     shapeName(|x: int| => x + 1) == "fn 21",
+    shapeName(inc) == "fn 21",
+    shapeName(textSize) == "other",
     shapeName(5) == "int 5",
     shapeName("five") == "other",
-    shapeName(listAppend(List(), 1.5)) == "other"
+    shapeName(listAppend(List(), 1.5)) == "other",
+    shapeName(Pt { x: 1, y: 2 }) == "other"
+])
+
+fn genericArmsCase() = checkAll("generic type arms over any", [
+    genericName(Some { value: 3 }) == "some int 3",
+    genericName(Some { value: "s" + "t" }) == "some text st",
+    genericName(optOf(None)) == "no text",
+    genericName(None) == "no int",
+    genericName(Some { value: 1.5 }) == "other",
+    genericName(Box { held: 5 }) == "box int 5",
+    genericName(Box { held: "s" + "t" }) == "box text st",
+    genericName(Box { held: [1, 2, 3] }) == "box list 3",
+    genericName(Box { held: Some { value: 9 } }) == "box some 9",
+    genericName(Box { held: 1.5 }) == "other",
+    genericName([Pt { x: 1, y: 2 }]) == "points 1",
+    genericName([[1], [2, 3]]) == "rows 2",
+    genericName([1, 2]) == "other",
+    genericName(textSize) == "text fn 3",
+    genericName(inc) == "other"
+])
+
+fn recordArmsCase() = checkAll("record type arms over any", [
+    recordName(Pt { x: 1, y: 2 }) == "pt 1,2",
+    recordName(Named { name: "a" + "b", at: Pt { x: 7, y: 8 } }) == "named ab at 7,8",
+    recordName(Tagged { kind: "box", size: 1 }) == "other",
+    recordName(3) == "other"
 ])
 
 test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))
 
-test("list, map, union and function arms over any test the descriptor", exactly(typeArmsCase))
+test("list, map, union and function arms over any test the type tag", exactly(typeArmsCase))
+test("generic type arms over any test the type arguments", exactly(genericArmsCase))
+test("record type arms over any test the row and every field", exactly(recordArmsCase))
+test("the type survives an any return and a generic parameter", exactly(carriedCase))

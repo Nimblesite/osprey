@@ -43,7 +43,7 @@ const LIST_CONS: &str = "::";
 /// Which parts of a scrutinee are erased `any`: the whole value, or the
 /// payload of its `Success` or `Error` side. A checked scalar arm over an
 /// erased part tests a descriptor, so it covers only that scalar
-/// ([TYPE-ANY-SCALAR-ARMS], [PATTERN-NESTED]).
+/// ([TYPE-ANY-REIFIED], [PATTERN-NESTED]).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Erasure {
     pub(super) whole: bool,
@@ -74,11 +74,9 @@ pub(super) fn nested(pattern: &Pattern, erasure: Erasure) -> bool {
         Pattern::Or(_) => true,
         Pattern::Constructor {
             name, sub_patterns, ..
-        } if is_result_variant(name) && erasure.payload(name).whole => {
-            sub_patterns.iter().any(|slot| {
-                !slot.is_irrefutable() || super::erased_scalar::checked_scalar(slot).is_some()
-            })
-        }
+        } if is_result_variant(name) && erasure.payload(name).whole => sub_patterns
+            .iter()
+            .any(|slot| !slot.is_irrefutable() || super::erased_type::checked_type(slot).is_some()),
         Pattern::Constructor { sub_patterns, .. } => {
             sub_patterns.iter().any(|slot| !slot.is_irrefutable())
         }

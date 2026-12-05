@@ -12,11 +12,15 @@
 //! match-candidate table computable from declarations alone and keeps the
 //! narrowing test a pointer comparison — no name lookup at run time.
 
+mod reified;
 mod render;
+mod rows;
 mod typed;
+pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
 use render::emit_renderer;
 pub(crate) use render::render_handle;
-pub(crate) use typed::{box_typed, typed_word};
+use rows::call_row_boxer;
+pub(crate) use typed::{box_typed, restore, typed_word};
 
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
@@ -70,6 +74,9 @@ pub(crate) enum DescKey {
     /// A shape rendering cannot see into: lists, maps, closures, foreign
     /// handles. `.0` is the placeholder it renders as.
     Opaque(&'static str),
+    /// A map or function: rendered as the label `.0`, identified by the
+    /// canonical spelling `.1` of its exact type ([TYPE-ANY-REIFIED]).
+    Labelled(&'static str, String),
     /// A value kept whole at its static type — a typed `Error` payload
     /// ([`typed`]). `.0` keys its prototype in [`AnyState::typed`].
     Typed(String),
@@ -171,7 +178,7 @@ fn key_kind(key: &DescKey) -> i64 {
         DescKey::Row(_) => ROW,
         DescKey::Union(..) => KIND_UNION,
         DescKey::Result => KIND_RESULT,
-        DescKey::Opaque(_) | DescKey::Typed(_) => KIND_OPAQUE,
+        DescKey::Opaque(_) | DescKey::Labelled(..) | DescKey::Typed(_) => KIND_OPAQUE,
     }
 }
 
@@ -195,6 +202,7 @@ fn key_slug(key: &DescKey, serial: usize) -> String {
         DescKey::Union(owner, Some(_)) => format!("union.{owner}.{serial}"),
         DescKey::Result => "result".to_string(),
         DescKey::Opaque(label) => format!("opaque.{}", label.trim_matches(['<', '>'])),
+        DescKey::Labelled(..) => format!("reified.{serial}"),
         DescKey::Typed(_) => format!("typed.{serial}"),
     }
 }
@@ -355,6 +363,11 @@ fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
 /// renderer cannot truthfully walk becomes a named opaque.
 fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
     let owner = v.osp_ty.clone().unwrap_or_default();
+    // A value whose exact type is known here is erased under that type's
+    // descriptor ([TYPE-ANY-REIFIED]).
+    if let Some(key) = reified::key_of_handle(cg, &v) {
+        return Ok((key, v, true));
+    }
     // A list keeps its element type, so it renders its elements.
     if crate::collections::is_list_owner(&owner) {
         return Ok((typed::key(cg, &v), v, true));
@@ -384,7 +397,14 @@ fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)>
 }
 
 fn union_key(cg: &mut Codegen, owner: String, value: &Value) -> DescKey {
-    let inferred = value.inferred_type.as_ref().map(|ty| {
+    // A union with no type parameters has one descriptor: its name is its
+    // whole type ([TYPE-ANY-REIFIED]).
+    let generic = cg
+        .prog
+        .ctors
+        .values()
+        .any(|ctor| ctor.owner == owner && !ctor.type_params.is_empty());
+    let inferred = value.inferred_type.as_ref().filter(|_| generic).map(|ty| {
         let key = format!("{ty:?}");
         let _ = cg.anys.union_types.insert(key.clone(), ty.clone());
         key
@@ -410,7 +430,7 @@ fn opaque_label(owner: &str) -> &'static str {
     if owner.starts_with("[]") || owner.starts_with(crate::collections::LIST_TAG) {
         "<list>"
     } else if crate::collections::is_map_owner(owner) {
-        "<map>"
+        reified::MAP_LABEL
     } else if owner.starts_with(crate::gpu::GPU_TAG) || owner == "GpuBuffer" {
         "<gpu>"
     } else if owner == crate::collections::LIST_OWNER {
@@ -418,89 +438,4 @@ fn opaque_label(owner: &str) -> &'static str {
     } else {
         "<handle>"
     }
-}
-
-/// Call (emitting on first use) the deep-box function for `owner`'s layout:
-/// `i8* @osp.any.boxrow.<owner>(i8* src)` returns a fresh row block whose
-/// slots hold one child box per field. A function rather than inline code so
-/// a recursive record type terminates at emission time.
-fn call_row_boxer(cg: &mut Codegen, owner: &str, v: &Value) -> Result<Value> {
-    let name = ensure_row_boxer(cg, owner, v)?;
-    Ok(owned_call(cg, LType::Ptr, &name, &v.operand))
-}
-
-fn ensure_row_boxer(cg: &mut Codegen, owner: &str, value: &Value) -> Result<String> {
-    let key = format!("{owner}:{:?}", value.inferred_type);
-    if let Some(name) = cg.anys.boxers.get(&key) {
-        return Ok(name.clone());
-    }
-    let slug: String = owner
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let name = format!("osp.any.boxrow.{slug}.{}", cg.anys.boxers.len());
-    let _ = cg.anys.boxers.insert(key, name.clone());
-    emit_row_boxer(cg, owner, value, &name)?;
-    Ok(name)
-}
-
-fn emit_row_boxer(cg: &mut Codegen, owner: &str, value: &Value, name: &str) -> Result<()> {
-    let (src_ty, fields) = cg
-        .record_layout(owner)
-        .ok_or_else(|| CodegenError::unknown(owner))?;
-    let saved = cg.enter_nested_fn();
-    let payload = boxed_row_payload(cg, owner, value, &src_ty, &fields)?;
-    crate::arc::own(cg, &payload);
-    crate::arc::epilogue(cg, Some(&payload));
-    cg.emit(format!("ret i8* {}", payload.operand));
-    cg.exit_nested_fn(saved, "i8*", name, &[(LType::Ptr, "src".into())]);
-    Ok(())
-}
-
-fn boxed_row_payload(
-    cg: &mut Codegen,
-    owner: &str,
-    value: &Value,
-    src_ty: &str,
-    fields: &[(String, LType)],
-) -> Result<Value> {
-    let row_ty = row_block_ty(fields.len());
-    let meta = cg.struct_meta(&field_metas(fields.len()));
-    let block = cg.malloc_struct_noinit(&row_ty, meta);
-    let src = cg.emit_reg(format!("bitcast i8* %src to {src_ty}*"));
-    for (i, (fname, fty)) in fields.iter().enumerate() {
-        let inferred = crate::aggregate::field_type(cg, value, owner, fname);
-        let child = boxed_field(cg, src_ty, &src, owner, (i, fname, *fty), inferred.as_ref())?;
-        crate::aggregate::store_field(cg, &row_ty, &block, i, LType::Any, &child.operand);
-    }
-    let handle = cg.emit_reg(format!("bitcast {row_ty}* {block} to i8*"));
-    Ok(Value::new(handle, LType::Ptr))
-}
-
-/// Load field `i` of a `{ i64 tag, fields… }` block and box it — the shared
-/// step of deep-boxing a row and rendering a union variant's payload.
-fn boxed_field(
-    cg: &mut Codegen,
-    struct_ty: &str,
-    src: &str,
-    owner: &str,
-    (i, fname, fty): (usize, &str, LType),
-    inferred: Option<&osprey_types::Type>,
-) -> Result<Value> {
-    let loaded = crate::aggregate::load_record_field(cg, owner, struct_ty, src, i, fty);
-    let value =
-        crate::aggregate::restore_field(cg, Value::new(loaded, fty), owner, fname, inferred);
-    box_any(cg, value)
-}
-
-/// The meta fields of a deep-boxed row block: every slot is a managed child
-/// box.
-fn field_metas(fields: usize) -> Vec<crate::meta::MetaField> {
-    vec![crate::meta::MetaField::PtrManaged; fields]
 }

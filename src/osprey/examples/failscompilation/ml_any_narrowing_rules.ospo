@@ -1,7 +1,7 @@
 // osprey: flavor=ml
 // [TYPE-ANY] The ML half of `any_narrowing_rules.ospo`: an erased value is
 // read ONLY through a checked match, in this flavor too: a structural arm
-// tests its row and a literal arm its descriptor ([TYPE-ANY-SCALAR-ARMS]). A
+// tests its row and a literal arm its type tag ([TYPE-ANY-REIFIED]). A
 // variant arm compares the raw word, an operator consumes it, a match with
 // no catch-all pretends the row is known, and an open `{ x, .. }` arm shadows
 // every extension after it. (The annotation-pattern spelling has no ML
