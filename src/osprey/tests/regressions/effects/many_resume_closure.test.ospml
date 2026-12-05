@@ -1,0 +1,20 @@
+(** Combining two resume results that are themselves closures into a third
+    closure must preserve their effect provenance instead of failing as a
+    dynamic callable of unproven provenance ([MULTI-HANDLE-MANY]). *)
+
+effect Choice
+    control many pick : int => int
+
+body () =
+    a = perform Choice.pick 0
+    \z => satAdd z a
+
+main () =
+    combined =
+        handle Choice
+            pick _n =>
+                f = resume 1
+                g = resume 2
+                \z => satAdd (f z) (g z)
+        body ()
+    print "combined=${combined 100}"
