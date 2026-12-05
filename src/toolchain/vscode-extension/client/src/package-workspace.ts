@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { commands, ExtensionContext, Range, Uri, ViewColumn, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
-import { registryFor } from "./local-registry";
+import { logPackageRegistry, registryFor } from "./local-registry";
 import { describeProject, workspaceProjects } from "./module-projects";
 import { registryUrl } from "./package-api";
 import { createRequestExecutor, type CapabilityHost } from "./osprey-ui/capabilities";
@@ -129,6 +129,7 @@ export function hostBridge(context: Pick<ExtensionContext, "extensionPath">): Ca
       await commands.executeCommand(PACKAGE_WORKSPACE_COMMAND);
       return { revealed: true };
     },
+    log: logPackageRegistry,
   };
 }
 

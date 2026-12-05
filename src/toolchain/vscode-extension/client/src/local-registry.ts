@@ -258,9 +258,17 @@ const labels: Record<RegistryState, { text: string; tooltip: string; command: st
   external: { text: "$(package) Registry: on", tooltip: "An Osprey package registry is already answering on the configured origin.", command: START_COMMAND },
 };
 
+let registryLog: ((line: string) => void) | undefined;
+
+/** Writes a line to the `Osprey Package Registry` output channel when registered (#479). */
+export function logPackageRegistry(line: string): void {
+  registryLog?.(line);
+}
+
 /** Registers the start/stop commands, the status-bar action and process cleanup. */
 export function registerLocalRegistry(context: ExtensionContext): LocalRegistry {
   const channel = window.createOutputChannel("Osprey Package Registry");
+  registryLog = (line) => channel.appendLine(line);
   const item = window.createStatusBarItem("osprey.packages.localRegistry", StatusBarAlignment.Left, 0);
   item.name = "Osprey Package Registry";
   const show = (state: RegistryState): void => {
