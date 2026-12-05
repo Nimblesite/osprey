@@ -193,13 +193,17 @@ fn choose_entry(
     None
 }
 
+/// Whether any statement inside `statements` (recursing into namespaces) matches `pred`.
+fn any_in_namespaces(statements: &[Stmt], pred: &impl Fn(&Stmt) -> bool) -> bool {
+    statements.iter().any(|statement| match statement {
+        Stmt::Namespace { body, .. } => any_in_namespaces(body, pred),
+        other => pred(other),
+    })
+}
+
 /// Whether a source declares anything beyond its namespaces and imports.
 fn declares(statements: &[Stmt]) -> bool {
-    statements.iter().any(|statement| match statement {
-        Stmt::Namespace { body, .. } => declares(body),
-        Stmt::Import(_) => false,
-        _ => true,
-    })
+    any_in_namespaces(statements, &|s| !matches!(s, Stmt::Import(_)))
 }
 
 /// The indexes of the sources `selected` picks, in source order.
@@ -241,11 +245,10 @@ fn unique_entry(
 }
 
 fn has_namespace_main(statements: &[Stmt]) -> bool {
-    statements.iter().any(|statement| match statement {
-        Stmt::Function { name, .. } => name == "main",
-        Stmt::Namespace { body, .. } => has_namespace_main(body),
-        _ => false,
-    })
+    any_in_namespaces(
+        statements,
+        &|s| matches!(s, Stmt::Function { name, .. } if name == "main"),
+    )
 }
 
 /// A source declaring `main` AND a top-level executable statement declares TWO
@@ -279,18 +282,17 @@ fn report_entry_conflicts(
 /// — it initialises a binding wherever the entry is — so this is narrower than
 /// [`has_executable`], which only asks whether a source could be an entry.
 fn has_top_level_statement(statements: &[Stmt]) -> bool {
-    statements.iter().any(|statement| match statement {
-        Stmt::Expr { .. } | Stmt::Assignment { .. } => true,
-        Stmt::Namespace { body, .. } => has_top_level_statement(body),
-        _ => false,
+    any_in_namespaces(statements, &|s| {
+        matches!(s, Stmt::Expr { .. } | Stmt::Assignment { .. })
     })
 }
 
 fn has_executable(statements: &[Stmt]) -> bool {
-    statements.iter().any(|statement| match statement {
-        Stmt::Expr { .. } | Stmt::Assignment { .. } | Stmt::Let { mutable: true, .. } => true,
-        Stmt::Namespace { body, .. } => has_executable(body),
-        _ => false,
+    any_in_namespaces(statements, &|s| {
+        matches!(
+            s,
+            Stmt::Expr { .. } | Stmt::Assignment { .. } | Stmt::Let { mutable: true, .. }
+        )
     })
 }
 

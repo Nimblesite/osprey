@@ -158,6 +158,19 @@ impl Driver for Direct {
     }
 }
 
+type TargetSourceFn<M> =
+    fn(&osprey_ast::Program, &str, &Target, &crate::ios_abi::ExportScope) -> Result<(String, M), String>;
+
+/// Emit LLVM IR text through a target backend's `(ir, metadata)` builder.
+fn target_ir<M>(
+    cli: &Cli,
+    input: &CompilationInput,
+    emit: TargetSourceFn<M>,
+) -> Result<String, String> {
+    let (program, path) = (input.backend_program(), input.debug_path());
+    emit(program, path, cli.target, &scope(cli, input)).map(|(ir, _)| ir)
+}
+
 /// An Apple archive built with an Xcode SDK [IOS-TARGET] [IOS-TARGET-MACOS].
 struct Apple;
 
@@ -167,8 +180,7 @@ impl Driver for Apple {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        let (program, path) = (input.backend_program(), input.debug_path());
-        ios::source(program, path, cli.target, &scope(cli, input)).map(|(ir, _)| ir)
+        target_ir(cli, input, ios::source)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
@@ -195,8 +207,7 @@ impl Driver for Android {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        let (program, path) = (input.backend_program(), input.debug_path());
-        android::source(program, path, cli.target, &scope(cli, input)).map(|(ir, _)| ir)
+        target_ir(cli, input, android::source)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
@@ -219,8 +230,7 @@ impl Driver for Desktop {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        let (program, path) = (input.backend_program(), input.debug_path());
-        desktop::source(program, path, cli.target, &scope(cli, input)).map(|(ir, _)| ir)
+        target_ir(cli, input, desktop::source)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
@@ -242,8 +252,7 @@ impl Driver for Python {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        let (program, path) = (input.backend_program(), input.debug_path());
-        python_target::source(program, path, cli.target, &scope(cli, input)).map(|(ir, _)| ir)
+        target_ir(cli, input, python_target::source)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
