@@ -7,11 +7,12 @@
 // moved control fails even on a large screen.
 //
 //   node scripts/mobile/goldens.mjs ACTUAL GOLDEN_FOLDER [--name STEP] [--top FRACTION] [--bottom FRACTION]
+//   node scripts/mobile/goldens.mjs --dir SHOTS_FOLDER GOLDEN_FOLDER [--top FRACTION] [--bottom FRACTION]
 //
 // The golden is `<width>-<step>.png` in GOLDEN_FOLDER (`ready` when no step is named), so a phone of
 // another width fails as missing rather than as different. OSPREY_UPDATE_GOLDENS=1 writes it from
-// ACTUAL for review.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// ACTUAL for review. `--dir` compares every `*.png` (excluding `*-content.png`) in one process.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -210,17 +211,51 @@ function option(argv, flag, fallback) {
   return at >= 0 && at + 1 < argv.length ? argv[at + 1] : fallback;
 }
 
+function writeLine(fd, text) {
+  writeSync(fd, `${text}\n`);
+}
+
+/** Compares every `*.png` shot (excluding `*-content.png`) in `shotsDir` in one process (#456). */
+export function verifyDir(shotsDir, folder, { top = 0.08, bottom = 0.05 } = {}) {
+  const files = readdirSync(shotsDir)
+    .filter((entry) => entry.endsWith(".png") && !entry.endsWith("-content.png"))
+    .sort();
+  check(files.length > 0, `No PNG shots found in ${shotsDir}`);
+  const results = [];
+  for (const file of files) {
+    const name = path.basename(file, ".png");
+    try {
+      results.push({ ok: true, line: verify(path.join(shotsDir, file), folder, { name, top, bottom }) });
+    } catch (problem) {
+      results.push({ ok: false, line: `FAIL: ${name}: ${problem instanceof Error ? problem.message : String(problem)}` });
+    }
+  }
+  return results;
+}
+
 /** The command line: exit 0 with `PASS:`, or 1 with `FAIL:` and the reason. */
 export function main(argv) {
-  const [actual, folder] = argv;
+  const top = Number(option(argv, "--top", "0.08"));
+  const bottom = Number(option(argv, "--bottom", "0.05"));
   try {
+    if (argv[0] === "--dir") {
+      const [, shotsDir, folder] = argv;
+      check(shotsDir !== undefined && folder !== undefined, "usage: goldens.mjs --dir SHOTS_FOLDER GOLDEN_FOLDER [--top FRACTION] [--bottom FRACTION]");
+      let failed = false;
+      for (const entry of verifyDir(shotsDir, folder, { top, bottom })) {
+        writeLine(entry.ok ? 1 : 2, entry.line);
+        if (!entry.ok) failed = true;
+      }
+      return failed ? 1 : 0;
+    }
+    const [actual, folder] = argv;
     check(actual !== undefined && folder !== undefined, "usage: goldens.mjs ACTUAL GOLDEN_FOLDER [--name STEP] [--top FRACTION] [--bottom FRACTION]");
-    console.log(verify(actual, folder, { name: option(argv, "--name", "ready"), top: Number(option(argv, "--top", "0.08")), bottom: Number(option(argv, "--bottom", "0.05")) }));
+    writeLine(1, verify(actual, folder, { name: option(argv, "--name", "ready"), top, bottom }));
     return 0;
   } catch (problem) {
-    console.error(`FAIL: ${problem instanceof Error ? problem.message : String(problem)}`);
+    writeLine(2, `FAIL: ${problem instanceof Error ? problem.message : String(problem)}`);
     return 1;
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

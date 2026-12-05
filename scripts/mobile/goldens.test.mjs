@@ -166,3 +166,27 @@ test("screens compare with Node alone, named steps have their own goldens, and a
   assert.match(refused.stderr, /not a PNG/);
   assert.ok(readFileSync(GOLDEN).length > 0);
 });
+
+test("--dir compares every shot in one process, ignores review crops, and reports failures by step", () => {
+  const { width, height, pixels } = pngPixels(GOLDEN);
+  const shots = mkdtempSync(path.join(tmpdir(), "goldens-shots-"));
+  const goldens = mkdtempSync(path.join(tmpdir(), "goldens-expected-"));
+  const empty = spawnSync(process.execPath, [GOLDENS, "--dir", shots, goldens, "--top", "0", "--bottom", "0"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+  assert.equal(empty.status, 1);
+  assert.match(empty.stderr, /No PNG shots found/);
+  copyFileSync(GOLDEN, path.join(goldens, `${width}-1-home.png`));
+  copyFileSync(GOLDEN, path.join(goldens, `${width}-2-deposit.png`));
+  const encoded = pngEncode(width, height, rgba(pixels), true);
+  writeFileSync(path.join(shots, "1-home.png"), encoded);
+  writeFileSync(path.join(shots, "2-deposit.png"), encoded);
+  writeFileSync(path.join(shots, "stale-content.png"), "ignored");
+  const passed = spawnSync(process.execPath, [GOLDENS, "--dir", shots, goldens, "--top", "0", "--bottom", "0"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /1-home\.png/);
+  assert.match(passed.stdout, /2-deposit\.png/);
+  writeFileSync(path.join(shots, "2-deposit.png"), pngEncode(width, height, moved(pixels, width)));
+  const failed = spawnSync(process.execPath, [GOLDENS, "--dir", shots, goldens, "--top", "0", "--bottom", "0"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /1-home\.png/);
+  assert.match(failed.stderr, /FAIL: 2-deposit:/);
+});
