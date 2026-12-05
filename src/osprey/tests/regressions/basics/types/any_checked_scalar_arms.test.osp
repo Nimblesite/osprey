@@ -341,6 +341,97 @@ fn emptyArmsCase() = checkAll("empty and annotated values over any", [
 ])
 
 test("an empty or annotated value over any matches by its type", exactly(emptyArmsCase))
+/// [TYPE-ANY-REIFIED] A fiber, a channel and a GPU buffer are selected by
+/// their element type and used at it. [TYPE-ANY-FAMILY] `Function` selects a
+/// function of any signature, and an `any` arm selects every value.
+fn handleName(v: any) = match v {
+    f: Fiber<int>         => "fiber ${await(f)}"
+    c: Channel<int>       => match recv(c) {
+        Success { value } => "channel ${value}"
+        Error { message } => "channel closed"
+    }
+    t: Channel<string>    => "text channel"
+    b: GpuBuffer<float>   => "floats ${gpuLength(b)}"
+    i: GpuBuffer<int>     => "ints ${gpuLength(i)}"
+    g: (int) -> int       => "int function ${g(20)}"
+    h: Function           => "function"
+    rest: any             => "other ${rest}"
+}
+
+fn five() -> int = 5
+
+fn channelName(text: bool) = match text {
+    true => match Channel(1) {
+        Success { value } => match send(value, "w") {
+            Success { value: sent } => handleName(value)
+            Error { message } => message
+        }
+        Error { message } => message
+    }
+    false => match Channel(1) {
+        Success { value } => match send(value, 7) {
+            Success { value: sent } => handleName(value)
+            Error { message } => message
+        }
+        Error { message } => message
+    }
+}
+
+fn bufferName(values) = match toGpu(values) {
+    Success { value } => handleName(value)
+    Error { message } => message
+}
+
+fn handleArmsCase() = checkAll("handle, function and any arms over any", [
+    handleName(spawn five()) == "fiber 5",
+    channelName(false) == "channel 7",
+    channelName(true) == "text channel",
+    bufferName([1.5, 2.5]) == "floats 2",
+    bufferName([1, 2, 3]) == "ints 3",
+    handleName(inc) == "int function 21",
+    handleName(textSize) == "function",
+    handleName(|a: int, b: int| => a) == "function",
+    handleName(4) == "other 4",
+    handleName([1]) == "other [1]"
+])
+
+/// [TYPE-ANY-REIFIED] A `Result` converted before its type is known holds a
+/// value of one type argument only, and is selected by that one: a `Success`
+/// by its payload, an `Error` by its message. A map literal carries the type
+/// of its values.
+fn openName(v: any) = match v {
+    r: Result<int, string> => match r {
+        Success { value } => "int ok ${value}"
+        Error { message } => "int error ${message}"
+    }
+    t: Result<string, string> => match t {
+        Success { value } => "text ok ${value}"
+        Error { message } => "text error ${message}"
+    }
+    p: Result<Pt, string> => match p {
+        Success { value } => "point ok ${value.x}"
+        Error { message } => "point error ${message}"
+    }
+    m: Map<string, int>       => "int map ${length(m)}"
+    l: Map<string, List<int>> => "list map ${length(l)}"
+    f: Result                 => "a result"
+    _                         => "other"
+}
+
+fn openResultsCase() = checkAll("untyped Results and map literals over any", [
+    openName(Success { value: 7 }) == "int ok 7",
+    openName(Error { message: "b" + "ad" }) == "int error bad",
+    openName(Success { value: "t" + "x" }) == "text ok tx",
+    openName(Success { value: Pt { x: 3, y: 4 } }) == "point ok 3",
+    openName(Success { value: 1.5 }) == "a result",
+    openName(toGpu([1])) == "a result",
+    openName({ "a": 1, "b": 2 }) == "int map 2",
+    openName({ "k": [1, 2] }) == "list map 1",
+    openName({ "k": 1.5 }) == "other"
+])
+
+test("handle, function and any arms over any select by type", exactly(handleArmsCase))
+test("an untyped Result or a map literal over any matches by what it holds", exactly(openResultsCase))
 test("sized numeric arms over any are their own types", exactly(sizedArmsCase))
 test("Result arms over any test both type arguments", exactly(resultArmsCase))
 test("family arms over any select every instantiation", exactly(familyArmsCase))

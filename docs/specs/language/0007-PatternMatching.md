@@ -98,10 +98,13 @@ let first = match values {
 
 ## Type annotation patterns
 
-`name: Type` binds a value under the written compile-time type. It is not a
-runtime type test: code generation treats the arm as a catch-all. Use it only
-when the scrutinee already has that static type; to discriminate at runtime,
-match the structure instead.
+`name: Type` binds a value under the written type. Over a scrutinee whose
+static type is already `Type` the arm always selects and costs nothing at run
+time. Over an `any` it is a run-time type test: the arm selects a value of
+exactly that type
+([TYPE-ANY-REIFIED](0004-TypeSystem.md#matching-on-type--type-any-reified)),
+or of every instantiation when a generic type is named without its arguments
+([TYPE-ANY-FAMILY](0004-TypeSystem.md#matching-on-a-family--type-any-family)).
 
 ```osprey
 let label = match person {

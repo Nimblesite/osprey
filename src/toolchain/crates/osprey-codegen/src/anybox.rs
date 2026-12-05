@@ -32,6 +32,8 @@ use std::collections::HashMap;
 
 /// The label an erased list of unknown element type renders as.
 const LIST_LABEL: &str = "<list>";
+/// The label an erased GPU buffer renders as.
+const GPU_LABEL: &str = "<gpu>";
 /// LLVM spelling of the box.
 const BOX_TY: &str = "{ i8*, i64 }";
 /// LLVM spelling of a descriptor global.
@@ -178,7 +180,8 @@ fn key_kind(cg: &Codegen, key: &DescKey) -> i64 {
         DescKey::Row(_) => ROW,
         DescKey::Union(owner, _) => family::union_kind(cg, owner),
         DescKey::Result => KIND_RESULT,
-        DescKey::Opaque(label) | DescKey::Labelled(label, _) => family::label_kind(label),
+        DescKey::Opaque(label) => family::label_kind(label),
+        DescKey::Labelled(label, spelled) => family::labelled_kind(label, spelled),
         DescKey::Typed(key) => family::typed_kind(cg, key),
     }
 }
@@ -347,6 +350,7 @@ fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
         if let Some(key) = reified::key_of_result(cg, &v) {
             return Ok((key, v, true));
         }
+        reified::reject_untyped_error(&v)?;
         let boxed = crate::result::repack_to_inner(cg, v, LType::Any)?;
         return Ok((DescKey::Result, boxed, true));
     }
@@ -432,7 +436,7 @@ fn opaque_label(owner: &str) -> &'static str {
     } else if crate::collections::is_map_owner(owner) {
         reified::MAP_LABEL
     } else if owner.starts_with(crate::gpu::GPU_TAG) || owner == "GpuBuffer" {
-        "<gpu>"
+        GPU_LABEL
     } else if owner == crate::collections::LIST_OWNER {
         LIST_LABEL
     } else {

@@ -4,8 +4,10 @@ ok 3 - generic type arms over any test the type arguments
 ok 4 - record type arms over any test the row and every field
 ok 5 - the type survives an any return and a generic parameter
 ok 6 - an empty or annotated value over any matches by its type
-ok 7 - sized numeric arms over any are their own types
-ok 8 - Result arms over any test both type arguments
-ok 9 - family arms over any select every instantiation
-1..9
-# tests=9 passed=9 failed=0 skipped=0
+ok 7 - handle, function and any arms over any select by type
+ok 8 - an untyped Result or a map literal over any matches by what it holds
+ok 9 - sized numeric arms over any are their own types
+ok 10 - Result arms over any test both type arguments
+ok 11 - family arms over any select every instantiation
+1..11
+# tests=11 passed=11 failed=0 skipped=0

@@ -1,7 +1,9 @@
-//! `e is T` over an erased `Object`/`Object?` value for the scalar types
+//! `e is T` over an erased `Object`/`Object?` value
 //! ([FLAVOR-DART-RUNTIME-TYPE]). `Object` lowers to `any`, so the test is a
-//! checked scalar arm ([TYPE-ANY-REIFIED]): the box's descriptor decides
-//! it, and a `Object?` value is first unwrapped from its `Success`. An `if`
+//! type arm: an exact one for a scalar and a collection of scalars
+//! ([TYPE-ANY-REIFIED]), a family one for `List`, `Map` and `Function`
+//! ([TYPE-ANY-FAMILY]). An `Object?` value is first unwrapped from its
+//! `Success`. An `if`
 //! whose condition tests a local promotes that local to `T` in the branch the
 //! test guards, as Dart's flow analysis does.
 
@@ -22,22 +24,49 @@ enum Promotion {
     Family,
 }
 
-/// A scalar test on an erased value.
-#[derive(Clone, Copy)]
+/// A type test on an erased value.
+#[derive(Clone)]
 pub(super) struct ErasedTest {
-    /// The Osprey scalar the descriptor is tested for.
-    scalar: &'static str,
+    /// The Osprey type the arm tests for.
+    tested: TypeExpr,
     /// Whether the value is `Object?`, held in a `Result`.
     nullable: bool,
+    /// Whether the arm proves the whole type, so the tested local can be
+    /// read at it. A family arm proves no type argument.
+    promotes: bool,
 }
 
 impl Lowerer<'_> {
     /// The scalar test `expr is ty` is, when `expr` is statically
     /// `Object`/`dynamic` (nullable or not) and `ty` a non-nullable scalar.
     pub(super) fn erased_scalar_test(&self, expr: &DartExpr, ty: &DartType) -> Option<ErasedTest> {
-        let scalar = scalar_name(ty)?;
+        let (tested, promotes) = self.tested_type(ty)?;
         let nullable = self.erased_source(expr)?;
-        Some(ErasedTest { scalar, nullable })
+        Some(ErasedTest {
+            tested,
+            nullable,
+            promotes,
+        })
+    }
+
+    /// The Osprey type `is ty` tests an erased value for, and whether the
+    /// test proves all of it. Dart's `List` is a list of any element, which
+    /// is the list family; `List<int>` has no subtype but itself, so it is
+    /// exact. A collection of a type that has subtypes is left to the other
+    /// lowerings.
+    fn tested_type(&self, ty: &DartType) -> Option<(TypeExpr, bool)> {
+        if let Some(scalar) = scalar_name(ty) {
+            return Some((TypeExpr::named(scalar), true));
+        }
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
+        };
+        let scalars = |args: &[DartType]| args.iter().all(|arg| scalar_name(arg).is_some());
+        match (name.as_str(), args.as_slice()) {
+            ("List" | "Map" | "Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
+            _ => None,
+        }
     }
 
     /// Whether `expr` is statically `Object?`/`dynamic?` (`Some(true)`) or
@@ -170,7 +199,7 @@ impl Lowerer<'_> {
 
     fn promotion(&self, expr: &DartExpr, ty: &DartType) -> Option<Promotion> {
         if let Some(test) = self.erased_scalar_test(expr, ty) {
-            return Some(Promotion::Scalar(test));
+            return test.promotes.then_some(Promotion::Scalar(test));
         }
         if let Some(recovery) = self.tagged_recovery(expr, ty) {
             return Some(Promotion::Tagged(recovery));
@@ -207,7 +236,7 @@ fn scalar_match(
 ) -> Expr {
     let typed = Pattern::TypeAnnotated {
         name: binder.to_owned(),
-        ty: TypeExpr::named(test.scalar),
+        ty: test.tested,
     };
     let pattern = if test.nullable {
         Pattern::Constructor {

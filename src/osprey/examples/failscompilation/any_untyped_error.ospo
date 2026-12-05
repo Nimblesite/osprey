@@ -1,0 +1,15 @@
+// [TYPE-ANY-REIFIED] A `Result` converted to `any` before its type is known
+// is selected by the payload it holds. An `Error` whose payload is not a
+// string holds nothing that names its error type, so no `Result<T, E>` arm
+// could select it: the conversion is rejected instead of quietly matching
+// nothing. Binding it with its type first, as in
+// `let failed: Result<int, Fault> = Error { message: Fault { code: 4 } }`,
+// converts.
+type Fault = { code: int }
+
+fn describe(v: any) -> string = match v {
+    r: Result<int, Fault> => "fault"
+    _ => "other"
+}
+
+print(describe(Error { message: Fault { code: 4 } }))

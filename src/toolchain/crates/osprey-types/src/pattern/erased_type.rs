@@ -34,7 +34,11 @@ fn literal_scalar(literal: &Expr) -> Option<Type> {
 }
 
 /// The built-in generic types an arm can name without their arguments.
-const FAMILIES: [&str; 3] = [names::LIST, names::MAP, names::RESULT];
+const FAMILIES: [&str; 4] = [names::LIST, names::MAP, names::RESULT, names::FUNCTION];
+/// The handle types that take one type argument. An `Iterator<T>` is not
+/// among them: its type does not say which iterator it is, so a tag cannot
+/// restore one.
+const HANDLES: [&str; 3] = [names::FIBER, names::CHANNEL, names::GPU_BUFFER];
 
 impl Checker {
     /// Why an arm of type `ty` cannot be tested against an erased value's
@@ -63,8 +67,16 @@ impl Checker {
             names::STRING | names::BOOL => args.is_empty(),
             numeric if Numeric::of_name(numeric).is_some() => args.is_empty(),
             names::RESULT => args.len() == 2,
+            // An `any` arm tests nothing: it is the value itself.
+            names::PTR | names::ANY => args.is_empty(),
+            handle if HANDLES.contains(&handle) => args.len() == 1,
             declared => self.declares(declared, args.len()),
         }
+    }
+
+    /// Whether an arm is annotated `any`: it selects every erased value.
+    pub(super) fn selects_every_erased(pattern: &Pattern) -> bool {
+        checked_type(pattern).is_some_and(|ty| ty.is_named(names::ANY))
     }
 
     /// Whether `ty` names a generic type without its type arguments: an arm
@@ -74,9 +86,10 @@ impl Checker {
         let Type::Con { name, args } = ty else {
             return false;
         };
-        let generic = |ctor: &crate::check::CtorInfo| !ctor.type_params.is_empty();
-        let declared = || self.ctors.values().any(|c| c.owner == *name && generic(c));
-        args.is_empty() && (FAMILIES.contains(&name.as_str()) || declared())
+        let owned: Vec<_> = self.ctors.values().filter(|c| c.owner == *name).collect();
+        let generic = owned.iter().any(|ctor| !ctor.type_params.is_empty());
+        let built_in = owned.is_empty() && FAMILIES.contains(&name.as_str());
+        args.is_empty() && (built_in || generic)
     }
 
     /// Whether `name` is a declared union or record taking `arity` type

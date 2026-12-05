@@ -15,6 +15,7 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 mod alternatives;
 mod erased;
 mod erased_record;
+mod erased_result;
 mod list;
 mod literal;
 mod nested;

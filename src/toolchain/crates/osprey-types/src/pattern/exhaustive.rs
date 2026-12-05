@@ -135,7 +135,7 @@ impl Checker {
     fn is_catch_all(&self, pattern: &Pattern, erased: bool) -> bool {
         match pattern {
             Pattern::Wildcard => true,
-            Pattern::TypeAnnotated { .. } => !erased,
+            Pattern::TypeAnnotated { .. } => !erased || Self::selects_every_erased(pattern),
             Pattern::Binding(name) => self.is_variable_binding(name),
             _ => false,
         }
@@ -148,6 +148,7 @@ impl Checker {
         match pattern {
             Pattern::Wildcard => true,
             Pattern::Binding(name) => self.is_variable_binding(name),
+            Pattern::TypeAnnotated { .. } => Self::selects_every_erased(pattern),
             _ => false,
         }
     }

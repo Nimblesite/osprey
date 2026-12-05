@@ -19,6 +19,8 @@ const OPEN_LIST: &str = "List<_>";
 /// The label an erased map and an erased function render as.
 pub(super) const MAP_LABEL: &str = "<map>";
 const FN_LABEL: &str = "<handle>";
+/// The handle types a value with no owner tag can be.
+const HANDLES: [&str; 3] = [names::FIBER, names::CHANNEL, names::PTR];
 
 /// The descriptor a value of the complete type `ty` is erased under, or
 /// `None` when no descriptor names `ty`.
@@ -36,6 +38,8 @@ pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
             }
             names::LIST | names::RESULT => Some(whole_key(cg, spelled, prototype(cg, ty))),
             names::MAP => Some(DescKey::Labelled(MAP_LABEL, spelled)),
+            names::GPU_BUFFER => Some(DescKey::Labelled(super::GPU_LABEL, spelled)),
+            handle if HANDLES.contains(&handle) => Some(DescKey::Labelled(FN_LABEL, spelled)),
             union if cg.union_variants(union).is_some() => Some(union_key(cg, ty, args, spelled)),
             _ => None,
         },
@@ -105,8 +109,24 @@ pub(super) fn key_of_result(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
     let known = v.inferred_type.clone().filter(|ty| !has_type_var(ty))?;
     let ty = cg.prog.canonical_type(known);
     let inner = crate::types::ltype_of(&ty);
-    let fits = ty.is_named(names::RESULT) && v.result_inner == Some(inner);
+    // An `Error` built in place holds no success payload, so its block fits
+    // every success type.
+    let same_block = v.result_inner == Some(inner) || v.result_inner_is_placeholder;
+    let fits = ty.is_named(names::RESULT) && same_block;
     fits.then(|| key_of_type(cg, &ty)).flatten()
+}
+
+/// An `Error` whose payload is not a string and whose `Result` type is not
+/// known here would be selected by no `Result<T, E>` arm: nothing in it
+/// names `E`. Converting it is an error ([TYPE-ANY-REIFIED]).
+pub(super) fn reject_untyped_error(v: &Value) -> Result<()> {
+    let Some(ty) = v.half_known().filter(|ty| ty.is_named(names::RESULT)) else {
+        return Ok(());
+    };
+    Err(CodegenError::invalid(format!(
+        "cannot convert a value of type `{}` to `any`: its type arguments are not all known here; bind it to a name with its type first",
+        osprey_types::render_with_holes(ty)
+    )))
 }
 
 /// The complete type `v` carries: the checker's or the one its construction
@@ -141,6 +161,10 @@ fn tagged_list_type(v: &Value) -> Option<Type> {
 fn agrees(cg: &Codegen, ty: &Type, owner: &str) -> bool {
     match ty {
         Type::Fun { .. } => owner.is_empty(),
+        Type::Con { name, .. } if HANDLES.contains(&name.as_str()) => owner.is_empty(),
+        Type::Con { name, .. } if name == names::GPU_BUFFER => {
+            crate::types::owner_name(&cg.prog, ty).as_deref() == Some(owner)
+        }
         Type::Con { name, .. } if name == names::LIST => crate::collections::is_list_owner(owner),
         Type::Con { name, .. } if name == names::MAP => crate::collections::is_map_owner(owner),
         Type::Con { name, .. } => name == owner && cg.union_variants(owner).is_some(),
@@ -156,7 +180,11 @@ pub(crate) fn prototype(cg: &Codegen, ty: &Type) -> Value {
     let mut proto = Value::new("", crate::types::ltype_of(ty))
         .with_owner(crate::types::owner_name(&cg.prog, ty));
     proto.inferred_type = Some(ty.clone());
-    proto
+    // A fiber or a channel carries its element's layout on the value.
+    match crate::builder::FiberSig::of(&cg.prog, ty) {
+        Some(sig) => sig.restore(proto),
+        None => proto,
+    }
 }
 
 /// The descriptor a value of `ty`'s family carries when its type arguments

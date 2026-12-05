@@ -34,6 +34,7 @@ pub(super) fn gen_erased_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
             }
             pattern if is_checked(pattern) => {
                 super::nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
+                super::erased_result::open_result_arm(cg, arm, disc, &mut phi_in)?;
             }
             pattern => {
                 let unchecked = "unchecked arm over an erased `any`";

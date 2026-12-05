@@ -21,10 +21,11 @@ fn viaVariant() -> int = match erased() {
 }
 
 /// A type-annotated arm compares the value's type tag with the arm's type
-/// ([TYPE-ANY-REIFIED]), so the arm names a type a tag names. A handle is
-/// not data, and a map has string keys only: no tag names either.
+/// ([TYPE-ANY-REIFIED]), so the arm names a type a tag names. An iterator's
+/// type does not say which iterator it is, and a map has string keys only:
+/// no tag names either.
 fn viaOpenAnnotation() -> int = match erased() {
-    c: Channel<int> => 3
+    it: Iterator<int> => 3
     m: Map<int, int> => 4
     _ => 5
 }

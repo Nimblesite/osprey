@@ -91,3 +91,51 @@ const EXPECTED: &str = "string 2 ab\nint 42\nbool false\ndouble 2.5\nother\nstri
 fn scalar_type_tests_on_object_values_check_and_promote() {
     assert_flavored_output("dart_erased_scalar_is", "dart", PROGRAM, EXPECTED);
 }
+
+/// `is List`, `is Map` and `is Function` test the family of an `Object`
+/// ([TYPE-ANY-FAMILY]); a collection of scalars is tested exactly and
+/// promoted ([TYPE-ANY-REIFIED]).
+const COLLECTIONS: &str = r"
+String shape(Object value) {
+  if (value is List<int>) {
+    return 'ints ${value.length}';
+  }
+  if (value is List) {
+    return 'list';
+  }
+  if (value is Map<String, int>) {
+    return 'int map ${value.length}';
+  }
+  if (value is Map) {
+    return 'map';
+  }
+  if (value is Function) {
+    return 'function';
+  }
+  return 'other';
+}
+bool isList(Object? o) => o is List;
+bool notMap(Object o) => o is! Map;
+int twice(int x) => x * 2;
+void main() {
+  print(shape([1, 2, 3]));
+  print(shape(['a']));
+  print(shape({'a': 1}));
+  print(shape({'a': 'b'}));
+  print(shape(twice));
+  print(shape(4));
+  print('${isList([1.5])} ${isList(null)} ${isList(3)} ${notMap({'k': 1})} ${notMap(2)}');
+}";
+
+const COLLECTIONS_EXPECTED: &str =
+    "ints 3\nlist\nint map 1\nmap\nfunction\nother\ntrue false false false true\n";
+
+#[test]
+fn collection_and_function_type_tests_on_object_values() {
+    assert_flavored_output(
+        "dart_erased_collection_is",
+        "dart",
+        COLLECTIONS,
+        COLLECTIONS_EXPECTED,
+    );
+}

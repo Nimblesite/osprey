@@ -1086,6 +1086,9 @@ fn describe(v: any) = match v {
 | a declared union, with every type argument | a value of that union at those type arguments |
 | a declared record, with every type argument | a record with that record's field names, each field of its declared type |
 | a function type | a function with exactly that signature |
+| `Fiber<T>`, `Channel<T>`, `GpuBuffer<T>` | that handle with exactly that element type |
+| `Ptr` | a foreign pointer |
+| `any` | every value: the arm is a catch-all and binds the value unchanged |
 
 Type arguments nest to any depth: `List<Opt<string>>`,
 `Map<string, List<Point>>`, `Result<List<int>, string>` and
@@ -1103,10 +1106,17 @@ belongs to every instantiation:
 - A variant with no payload (`None`) is selected by the first arm of its
   union.
 
+A `Result` written without its type holds a value of one type argument only
+and is selected by that one: `Success { value: 7 }` by every
+`Result<int, E>` arm, `Error { message: "bad" }` by every
+`Result<T, string>` arm. A `Result` whose type is known is selected by both
+arguments.
+
 A value built from such values has a type argument that is unknown further
-in: `Some { value: None }`, `[None]`, `mapSet(Map(), "a", None)`. No arm
-could select it by an exact type, so converting it to `any` is a compile
-error. Write its type first:
+in: `Some { value: None }`, `[None]`, `mapSet(Map(), "a", None)`. An `Error`
+whose payload is not a string, written without its type, names its error
+type nowhere. No arm could select either by an exact type, so converting one
+to `any` is a compile error. Write its type first:
 `let nested: Opt<Opt<int>> = Some { value: None }`.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
@@ -1125,7 +1135,9 @@ calling it has no such limit.
 
 An arm that names a generic type without its type arguments selects every
 instantiation of it: `xs: List` selects every list, `m: Map` every map,
-`r: Result` every `Result`, and `o: Opt` every `Opt<T>`. The arm proves no
+`r: Result` every `Result`, and `o: Opt` every `Opt<T>`. `f: Function`
+selects a function of every signature, unless the program declares a type
+named `Function`. The arm proves no
 type argument, so the name it binds stays `any`; match it again to read it.
 
 ```osprey
@@ -1141,9 +1153,8 @@ fn shape(v: any) = match v {
 }
 ```
 
-A flavor's type predicate over a dynamic value (`x is List`, `list?`) is a
-family arm. There is no family arm for "any function": a function arm names
-its full signature.
+A flavor's type predicate over a dynamic value (`x is List`, `list?`, `fn?`)
+is a family arm.
 
 A generic record named without its arguments selects by its row, like a
 structural arm. A type that takes no arguments is already exact, so `c: Shade`
@@ -1153,9 +1164,11 @@ is a type arm and binds `c` as a `Shade`.
 
 These are rejected at compile time, each with its own diagnostic:
 
-- A handle: `Fiber<T>`, `Channel<T>`, `Iterator<T>`, `GpuBuffer<T>`, `Ptr`
-  and a capability. A handle is not data, and no tag names one.
-- `any` itself, and a type parameter. Bind the value with a plain name.
+- `Iterator<T>`: the type does not say which iterator the value is, so a
+  tag cannot restore one. Collect it into a list first.
+- A handle type without its element (`c: Channel`) and a capability.
+- A type parameter. A statically typed value carries no type argument at run
+  time ([TYPE-ANY-ZERO-COST]), so there is nothing to compare with.
 - A map whose key is not `string`: every map has `string` keys.
 - A variant, constructor or list pattern written directly over `any`
   (`Light => …`, `[a, b] => …`). Bind the value with its type first, as in
@@ -1210,8 +1223,8 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
 > (accepted arms) and, for the rejections,
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
-> `any_half_known_union.ospo`, `any_half_known_list.ospo` and
-> `any_open_generic_record.ospo`.
+> `any_half_known_union.ospo`, `any_half_known_list.ospo`,
+> `any_untyped_error.ospo` and `any_open_generic_record.ospo`.
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 

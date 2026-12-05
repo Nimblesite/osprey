@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 pub(super) const LIST: i64 = 9;
 pub(super) const MAP: i64 = 10;
+pub(super) const FUNCTION: i64 = 11;
 /// The kind of the first declared union; the others follow in name order.
 const FIRST_UNION: i64 = 16;
 
@@ -36,6 +37,9 @@ pub(crate) fn family_of(cg: &Codegen, ty: &Type) -> Option<Family> {
         names::LIST => Some(Family::Kind(LIST)),
         names::MAP => Some(Family::Kind(MAP)),
         names::RESULT => Some(Family::Kind(super::KIND_RESULT)),
+        names::FUNCTION if cg.prog.ctors.values().all(|c| c.owner != *name) => {
+            Some(Family::Kind(FUNCTION))
+        }
         owner if !is_generic(cg, owner) => None,
         owner if cg.union_variants(owner).is_some() => Some(Family::Kind(union_kind(cg, owner))),
         owner => {
@@ -81,6 +85,16 @@ pub(super) fn label_kind(label: &str) -> i64 {
         super::reified::MAP_LABEL => MAP,
         super::LIST_LABEL => LIST,
         _ => super::KIND_OPAQUE,
+    }
+}
+
+/// The kind of a descriptor keyed by its type's spelling: a function type
+/// is spelled from its parameter list.
+pub(super) fn labelled_kind(label: &str, spelled: &str) -> i64 {
+    if spelled.starts_with('(') {
+        FUNCTION
+    } else {
+        label_kind(label)
     }
 }
 
