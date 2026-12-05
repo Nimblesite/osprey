@@ -52,10 +52,11 @@ You MUST follow this exact workflow. Do NOT skip steps. Do NOT fix the bug befor
 - If it fails: go back to Step 5 and adjust the fix
 - **Repeat until the test passes**
 
-## Step 7: Run the Full Test Suite
+## Step 7: Run the Related Tests
 
-- Run ALL tests to make sure nothing else broke: `make test`
-- If other tests fail: fix the regression without breaking the new test
+- Run the tests that cover the code you changed (its crate's or package's tests, the matching language suite), once
+- ❌ `make test`, `make ci` or whole-repo suites: they run once, in `/release` (`/ci-prep`)
+- If related tests fail: fix the regression without breaking the new test
 - Report the final result to the user
 
 ## Rules

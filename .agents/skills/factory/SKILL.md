@@ -16,6 +16,7 @@ one branch → join or set the SHARED deadline on TMC → loop { choose → do �
 ```
 
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
+🛑 **No full suite before the release.** ❌ `make ci`, `make test` or any whole-repo suite or lint run until `/release` starts at `/ci-prep`; it runs there once, for everyone's work. Before that, run only the tests and checks related to your item.
 🛑 **Sync is mandatory.** Every factory agent works to the SAME deadline and no one starts the release until all are DONE. TMC is the only source of that truth: ❌ private deadlines, ❌ releasing alone.
 
 ## 0. One branch
@@ -37,9 +38,9 @@ Each turn:
 
 1. **Sync:** read TMC messages. Past the deadline in `target/factory/deadline` → step 3.
 2. **Choose:** next unclaimed item in the scope, claimed per [choose-work-item step 4](../choose-work-item/SKILL.md#4-claim); no scope or scope exhausted → `/choose-work-item <mode>`. Mode exhausted → switch modes.
-3. **Do it.** Bugs through `/fix-bug`. Run only the item's own test or repro mid-item: ❌ suites, lints, `make ci`.
-4. **Check once when done:** suites and lints for the touched areas; fix red, rerun only failures, commit. ❌ weakened, skipped or deleted tests.
-5. **Push** per [CI-PUSH-LOCK]; not the `PUSH-<branch>` holder → send it your SHAs.
+3. **Do it.** Bugs through `/fix-bug`. Mid-item, run only the item's own test or repro.
+4. **Check once when done:** the tests that cover the code you touched, plus build, format and lint of the touched crate or package. Fix red, rerun only what failed, commit locally. ❌ weakened, skipped or deleted tests.
+5. **Don't push.** Pushing requires `make ci` ([CI-PUSH-LOCK]); commits ship in the release.
 6. **Log:** one line in `target/factory/log.md`: item, SHA, `done` or `parked: <why>`.
 
 Park an item that won't finish in ~2 hours or needs a user decision: commit what passes, patch the rest to `target/parked/`, comment its state on the issue, unclaim it. Physically blocked → iMessage the user, keep going.
