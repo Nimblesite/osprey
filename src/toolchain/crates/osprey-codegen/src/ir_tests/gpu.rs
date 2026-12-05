@@ -121,6 +121,16 @@ fn dense_buffer_allocations_follow_the_inferred_element_width() {
         }
     }
 }
+/// The IR between `body`'s readback check and its first scalar load, which
+/// must come after it ([FAILURE-EXPLICIT]).
+fn readback_window(body: &str) -> &str {
+    let ready = body
+        .find("call i32 @osprey_gpu_readable(")
+        .expect("checked readback");
+    let value = body.find("call i64 @osprey_gpu_get(").expect("scalar read");
+    assert!(ready < value, "{body}");
+    body.get(ready..value).expect("char boundary")
+}
 #[test]
 fn gpu_get_checks_readback_before_loading_a_scalar() {
     // [FAILURE-EXPLICIT] A failed download cannot publish a fabricated value.
@@ -128,12 +138,7 @@ fn gpu_get_checks_readback_before_loading_a_scalar() {
         "fn read() = match toGpu([1.5]) { Success { value } => match gpuGet(value, 0) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\n",
     );
     let body = function_body(&ir, "@read()");
-    let ready = body
-        .find("call i32 @osprey_gpu_readable(")
-        .expect("checked readback");
-    let value = body.find("call i64 @osprey_gpu_get(").expect("scalar read");
-    assert!(ready < value);
-    let between = body.get(ready..value).expect("char boundary");
+    let between = readback_window(&body);
     assert!(between.contains("icmp sle i32"), "{body}");
     assert!(between.contains("br i1"), "{body}");
 }
@@ -144,12 +149,7 @@ fn gpu_materialization_checks_readback_before_loading_any_scalar() {
         "fn read() = match toGpu([1.5]) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\nprint(1)\n",
     );
     let body = function_body(&ir, "@read()");
-    let ready = body
-        .find("call i32 @osprey_gpu_readable(")
-        .expect("checked bulk readback");
-    let value = body.find("call i64 @osprey_gpu_get(").expect("scalar copy");
-    assert!(ready < value, "{body}");
-    let between = body.get(ready..value).expect("char boundary");
+    let between = readback_window(&body);
     assert!(between.contains("select i1"), "{body}");
     assert!(ir.contains("fromGpu: buffer unavailable"), "{body}");
 }
