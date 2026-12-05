@@ -480,8 +480,7 @@ jobs:
   test-canary:
     name: "Tests: app smoke canaries"
     needs: [changes, build]
-    # Off until Osprey Native's main lays graphics and signal_flow: #484 restores it.
-    if: ${{ false && needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1525,8 +1524,9 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
-          # The Canaries part (make _canaries, 15 minutes) is off until Osprey Native's main lays graphics
-          # and signal_flow: #484 restores it.
+          - part: Canaries
+            minutes: 15
+            run: make _canaries
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
