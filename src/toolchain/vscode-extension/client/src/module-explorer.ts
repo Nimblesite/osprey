@@ -232,13 +232,13 @@ export function projectChildren(
   if ("error" in graph) {
     return [stateNode(project, "analysis", "Analysis failed", graph.error), dependencies];
   }
+  const declarations = !graph.ok.sources.length
+    ? [stateNode(project, "none", "No sources", "The compiler found none in this project.", "info")]
+    : graph.ok.declarations.length
+      ? declarationNodes(project, graph.ok.declarations)
+      : [stateNode(project, "empty", "No declarations", "The compiler found none in this project.", "info")];
   return [
-    attach(group("namespaces", "Namespaces", "symbol-namespace"), (self) =>
-      !graph.ok.sources.length
-        ? [stateNode(self, "none", "No sources", "The compiler found none in this project.", "info")]
-        : graph.ok.declarations.length
-          ? declarationNodes(self, graph.ok.declarations)
-          : [stateNode(self, "empty", "No declarations", "The compiler found none in this project.", "info")]),
+    ...declarations,
     ...looseFiles(project, root, graph.ok.sources, graph.ok.declarations),
     dependencies,
   ];
@@ -362,7 +362,16 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     }
     const pending = this.loaded.get(node.projectRoot) ?? this.withLoading(this.load(node));
     this.loaded.set(node.projectRoot, pending);
-    return pending;
+    const rows = await pending;
+    const firstCode = rows.findIndex((child) => child.kind !== undefined);
+    if (firstCode < 0) return rows;
+    let lastCode = firstCode;
+    for (let i = rows.length - 1; i > firstCode; i -= 1) {
+      if (rows[i]?.kind !== undefined) { lastCode = i; break; }
+    }
+    const shown = arrange(rows.slice(firstCode, lastCode + 1), this.sortOrder, this.filterText);
+    const body = shown.length ? shown : [stateNode(node, "no-match", "No matches", this.filterText, "info")];
+    return [...rows.slice(0, firstCode), ...body, ...rows.slice(lastCode + 1)];
   }
 
   private withLoading(work: Promise<ModuleNode[]>): Promise<ModuleNode[]> {
