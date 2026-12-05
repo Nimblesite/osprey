@@ -31,7 +31,7 @@ mod phi;
 mod reads;
 pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
-    sealed as sealed_moves,
+    read_at_most_once, sealed as sealed_moves,
 };
 pub(crate) use ownership::{
     second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,

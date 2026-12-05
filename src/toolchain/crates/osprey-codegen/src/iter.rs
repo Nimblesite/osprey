@@ -270,7 +270,7 @@ pub(crate) fn acc_step(
     // next version takes the old one by move (under counting, the runtime then
     // extends an unshared accumulator in place); whatever it does not take
     // dies with the step [MEM-OWNERSHIP-STATIC-SHARING] [GC-ARC-PERCEUS].
-    let given = acc_val.ty.is_managed_ptr();
+    let given = acc_val.ty.is_managed_ptr() && callback::takes_accumulator(cg, combine);
     if given {
         crate::arc::own(cg, &acc_val);
     }

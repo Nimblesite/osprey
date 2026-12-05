@@ -1022,11 +1022,34 @@ fn boundaryIndexCase() = {
 /// list-literal seed is settled once before the loop ([BUILTIN-ITER-FOLD]).
 fn grownFrom(start, stop, seed, f) = range(start, stop) |> fold(seed, fn(acc, i) => listAppend(acc, f(i)))
 
+/// chosen picks `yes` or `no`, both already evaluated, so a step that passes it
+/// `listAppend(acc, i)` and `acc` reads its accumulator twice.
+fn chosen(flag, yes, no) = match flag {
+    true => yes
+    false => no
+}
+
+/// keptWhere folds the indices `matches` accepts. Its step derives from the
+/// accumulator and reads it again, so it must see the version it was given:
+/// under ARC 0.37.0 extended it in place and kept every later index.
+fn keptWhere(count, matches) = range(0, count) |> fold([], fn(acc, i) => chosen(matches(i), listAppend(acc, i), acc))
+
+/// occurrences counts `name` in `names` by folding over indices that read the list.
+fn occurrences(names, name) = length(range(0, length(names)) |> fold([], fn(found, index) => chosen((listGet(names, index) ?: "") == name, listAppend(found, index), found)))
+
 fn foldSeedCase() = {
     let squares = grownFrom(1, 5, [], fn(i) => i * i)
     let words = grownFrom(0, 3, [], fn(i) => "w${i}")
     let doubled = range(0, 3) |> fold([], fn(acc, i) => listConcat(acc, [i, i]))
     let seeded = grownFrom(3, 6, [1, 2], identity)
+    let names = mapList([1, 2, 3, 4], fn(n) => "n${n}")
+    checkAll("a fold step that reads its accumulator again sees the version it was given", [
+        lengthsHold([keptWhere(4, fn(i) => i == 1), keptWhere(6, fn(i) => i % 2 == 0), keptWhere(5, fn(i) => i > 9), keptWhere(3, fn(i) => i < 9)], [1, 3, 0, 3]),
+        answersHold(sumList, [keptWhere(4, fn(i) => i == 1), keptWhere(6, fn(i) => i % 2 == 0)], [1, 6]),
+        answersHold(fn(name) => occurrences(names, name), ["n1", "n2", "n4", "n9"], [1, 1, 1, 0]),
+        length(filterList(names, fn(name) => occurrences(names, name) != 1)) == 0,
+        joinWords(names) == "n1|n2|n3|n4|"
+    ])
     checkAll("fold over a list-literal seed", [
         lengthsHold([squares, doubled, seeded], [4, 6, 5]),
         answersHold(sumList, [squares, doubled, seeded], [30, 6, 15]),

@@ -103,22 +103,45 @@ APPLE_ARCHIVES = tuple(f"libosprey_runtime_{target}{mode}.a" for target in ("ios
                        for mode in ("_ownership", "_arc"))
 
 
+# Downstream builds only from released assets (#481): the WASI shim everywhere, the proof kit on Linux/macOS.
+LEAN_MODEL = ("lean-toolchain", "LlvmSubset.lean", "OwnershipLedger.lean", "LlvmSubset/Syntax.lean")
+PROOF_KIT = ("wasi-shim.mjs", "proof-tools/ir_lean", *(f"proof-tools/lean-model/{name}" for name in LEAN_MODEL))
+# The stand-in compiler builds a stand-in ir_lean that prints its usage, as the real one does.
+FAKE_OSPREY = """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+mkdir -p "$(dirname "$2")" && printf '#!/bin/sh\\necho "usage: ir_lean <module.mlir> <Namespace>"\\n' > "$2" && chmod +x "$2"
+"""
+
+
+def lay_package_fixture(root, archives, empty_archive, hunt):
+    tools = root/"src/toolchain/benchmarks/proof/tools"
+    for folder in ("target/release", "src/toolchain/compiler/lib", "src/toolchain/compiler/bin",
+                   "src/osprey/examples/wasm", tools/"LlvmSubset"):
+        (root/folder).mkdir(parents=True)
+    (root/"target/release/osprey").write_text(FAKE_OSPREY)
+    (root/"target/release/osprey").chmod(0o755)
+    (root/"src/osprey/examples/wasm/wasi-shim.mjs").write_text("shim")
+    for name in LEAN_MODEL:
+        (tools/name).write_text("-- lean")
+    for name in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
+        (root/"src/toolchain/compiler/lib"/name).write_text("" if name == empty_archive else "archive")
+    for name in hunt:
+        (root/"src/toolchain/compiler/bin"/name).write_text("runtime")
+
+
 def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME):
+    """Runs the Package step in a stand-in tree; returns the run and the tarball's member names."""
     script = step_script(text, "Package")
     for key, value in {"needs.version.outputs.version": "0.0.0-test", "matrix.platform": platform,
                        "runner.os": "macOS" if platform.startswith("darwin") else "Linux"}.items():
         script = script.replace("${{ " + key + " }}", value)
     with tempfile.TemporaryDirectory(prefix="osprey-release-") as directory:
         root = pathlib.Path(directory)
-        for folder in ("target/release", "src/toolchain/compiler/lib", "src/toolchain/compiler/bin"):
-            (root/folder).mkdir(parents=True)
-        (root/"target/release/osprey").write_text("binary")
-        for name in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
-            (root/"src/toolchain/compiler/lib"/name).write_text("" if name == empty_archive else "archive")
-        for name in hunt:
-            (root/"src/toolchain/compiler/bin"/name).write_text("runtime")
-        return subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
-                              capture_output=True, text=True)
+        lay_package_fixture(root, archives, empty_archive, hunt)
+        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
+        tarball = root/f"dist/osprey-0.0.0-test-{platform}.tar.gz"
+        members = tarfile.open(tarball).getnames() if tarball.exists() else []
+        return result, [name.split("/", 1)[-1] for name in members]
 
 
 def package_failures(text):
@@ -131,16 +154,17 @@ def package_failures(text):
     cases.extend((f"Darwin empty {empty}", "darwin-arm64", APPLE_ARCHIVES, False, empty)
                  for empty in APPLE_ARCHIVES)
     for label, platform, archives, expected, *empty in cases:
-        result = package_result(text, platform, archives, *empty)
-        if (result.returncode == 0) != expected:
-            failures.append(f"{label}: unexpected packaging result\n{result.stdout}{result.stderr}")
+        result, members = package_result(text, platform, archives, *empty)
+        missing = [name for name in PROOF_KIT if expected and name not in members]
+        if (result.returncode == 0) != expected or missing:
+            failures.append(f"{label}: unexpected packaging result {missing}\n{result.stdout}{result.stderr}")
         else:
             print(f"  ok   {label}")
     for platform, archives in (("linux-x64", ()), ("darwin-arm64", APPLE_ARCHIVES)):
         for missing in HUNT_RUNTIME:
             label = f"{platform} missing {missing}"
-            result = package_result(text, platform, archives,
-                                    hunt=tuple(name for name in HUNT_RUNTIME if name != missing))
+            result, _ = package_result(text, platform, archives,
+                                       hunt=tuple(name for name in HUNT_RUNTIME if name != missing))
             if result.returncode == 0:
                 failures.append(f"{label}: packaged without Hunt's runtime")
             else:
