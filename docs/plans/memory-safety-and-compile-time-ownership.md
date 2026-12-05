@@ -25,7 +25,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../specs/compiler/0018-MemoryManagement.md#com
 - [ ] In-place update ([MEM-BACKENDS-SHARED]): when a derived collection version's source is at its last use, overwrite it in `src/toolchain/compiler/runtime/list_runtime.c` and `map_runtime.c`, under ownership and ARC alike; two live versions remain refused by [MEM-OWNERSHIP-STATIC-SHARING].
 - [ ] Returned and given values: cover functions that return a parameter or part of one without refusing every caller that reads the argument again; evaluate a borrowing specialization that writes a made value into a caller-supplied owner slot, and record pattern bindings as borrowers so scrutinee reads precede arm reads.
 - [ ] Further provably safe shapes, each with its rule and proof before its refusal is lifted: a record update whose new fields read the base (`box { n: box.n + 1 }`), a parameter whose fields are stored one by one, and an element taken out of an owned list.
-- [ ] Recursive `listPrepend` past one 32-element chunk releases every block. Check: a regression crossing several chunk boundaries exits with nothing live.
+- [x] Recursive `listPrepend` past one 32-element chunk releases every block. Check: a regression crossing several chunk boundaries exits with nothing live. (done: `src/osprey/tests/regressions/ownership/list_prepend_chunks.test.osp` tests 130 ints, 130 strings, and 100 records across 4 chunk boundaries under `ownership_mode` with 0 live objects and 0 shared blocks)
 - [ ] The cross-backend parameter-shadowing miscompile: a parameter named like a top-level function must shadow that function. Check: positive and rejection regressions added before name resolution changes.
 
 ## Continuations, fibers and channels

@@ -1,0 +1,46 @@
+// Regression: recursive listPrepend past multiple 32-element chunk boundaries
+// releases every block under --memory=ownership with zero live or shared blocks.
+
+type Tag = { label: string, index: int }
+
+fn prependInts(n) = match n {
+    0 => []
+    _ => listPrepend(prependInts(satSub(n, 1)), n)
+}
+
+fn prependStrings(n) = match n {
+    0 => []
+    _ => listPrepend(prependStrings(satSub(n, 1)), "s${n}")
+}
+
+fn prependRecords(n) -> List<Tag> = match n {
+    0 => []
+    _ => listPrepend(prependRecords(satSub(n, 1)), Tag { label: "r${n}", index: n })
+}
+
+fn main() = {
+    let ints = prependInts(130)
+    let strings = prependStrings(130)
+    let records = prependRecords(100)
+    let firstInt = match listGet(ints, 0) {
+        Success(v) => v
+        Error(_) => -1
+    }
+    let lastInt = match listGet(ints, 129) {
+        Success(v) => v
+        Error(_) => -1
+    }
+    let firstStr = match listGet(strings, 0) {
+        Success(v) => v
+        Error(_) => ""
+    }
+    let midStr = match listGet(strings, 64) {
+        Success(v) => v
+        Error(_) => ""
+    }
+    let firstRec = match listGet(records, 0) {
+        Success(v) => v.label
+        Error(_) => ""
+    }
+    print("ints=${length(ints)}:${firstInt}:${lastInt}\nstrings=${length(strings)}:${firstStr}:${midStr}\nrecords=${length(records)}:${firstRec}")
+}
