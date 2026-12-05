@@ -66,8 +66,7 @@ jobs:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Nimblesite/osprey-packages/.github/actions/release@e0124c6c9dc0c4a3083b0b233b4644a0bb85d03d # main 2026-12-05
+      - uses: Nimblesite/osprey-packages/.github/actions/release@ab44d6677059606657a857bde37c677b931df8ec # v0.3.0
         with:
           project: src/osprey/packages/${{ matrix.package }}
           breaking: ${{ inputs.breaking }}
-          osprey-pkg-version: v0.2.1
