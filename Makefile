@@ -44,6 +44,15 @@ canaries: build downstream
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
 
+## publish-packages: Sign registry release intents for PACKAGES="graphics json" (directories under
+##   src/osprey/packages) from main through .github/workflows/publish-packages.yml. Expect one
+##   "Publish @osprey/<name>" job per package ending in "status: 0"; each release then waits for two
+##   of three @osprey reviewers. Needs each package bound and granted. [PACKAGE-HOSTED-PUBLISH-CI]
+.PHONY: publish-packages
+publish-packages:
+	@test -n "$(PACKAGES)" || { echo 'usage: make publish-packages PACKAGES="graphics json"'; exit 2; }
+	gh workflow run publish-packages.yml --ref main -f packages="$(PACKAGES)"
+
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit
 audit:

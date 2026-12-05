@@ -1,0 +1,72 @@
+# Publishes ospreylang's Osprey packages (src/osprey/packages/<name>) to the hosted registry
+# [PACKAGE-HOSTED-PUBLISH-CI] [REPO-SPLIT-DISTRIBUTION]: packages ship only through the registry.
+# Each run signs a release intent for the commit it runs on, with a GitHub OIDC token and a
+# Fulcio/Rekor bundle; the registry accepts it only under the package's workflow grant, which
+# names this file, the registry-release environment (deployable from main only) and refs/heads/main. Two of three @osprey reviewers approve before the
+# scanner publishes. Run: gh workflow run publish-packages.yml -f packages="graphics json"
+name: Publish packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Space-separated package directories under src/osprey/packages (e.g. "graphics json")
+        required: true
+        type: string
+      breaking:
+        description: Start a new compatibility epoch for every listed package
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-packages
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: list
+        name: Refuse a package that is not one of ours
+        env:
+          REQUESTED: ${{ inputs.packages }}
+        run: |
+          set -euo pipefail
+          names=()
+          for name in $REQUESTED; do
+            case "$name" in *[!a-z0-9_]*|'') echo "::error::package name '$name' is not a directory name"; exit 1;; esac
+            [ -f "src/osprey/packages/$name/osprey.toml" ] || { echo "::error::src/osprey/packages/$name has no osprey.toml"; exit 1; }
+            names+=("\"$name\"")
+          done
+          [ ${#names[@]} -gt 0 ] || { echo "::error::no packages requested"; exit 1; }
+          echo "packages=[$(IFS=,; echo "${names[*]}")]" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish @osprey/${{ matrix.package }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: registry-release
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Nimblesite/osprey-packages/.github/actions/release@ab44d6677059606657a857bde37c677b931df8ec # v0.3.0
+        with:
+          project: src/osprey/packages/${{ matrix.package }}
+          breaking: ${{ inputs.breaking }}
