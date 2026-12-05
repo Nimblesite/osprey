@@ -19,7 +19,7 @@ suite("native shared symbol assets", () => {
     assert.deepStrictEqual(paths, ["icons/moon.svg", "icons/sun.svg"]);
     assert.strictEqual(symbols.get("sun.max"), "approved:icons/sun.svg");
     const html = renderWorkspace({ regions: new Map([["root", { revision: 1, node: { kind: "icon", symbol: "unknown" } }]]), symbols });
-    assert.ok(html.includes("codicon-info"));
+    assert.ok(html.includes('class="codicon codicon-error osp-symbol-unknown"') && !html.includes("codicon-info"), html);
     assert.ok(!html.includes("unknown"), "unknown semantic names must not become visible text");
   });
 
