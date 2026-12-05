@@ -21,7 +21,7 @@ use osprey_types::numeric::Numeric;
 use osprey_types::{names, Type};
 
 mod constructed;
-pub(crate) use constructed::{built_type, operand_type};
+pub(crate) use constructed::{built_type, open_type, operand_type};
 mod walks;
 use walks::{compare_list, compare_map, compare_union};
 

@@ -11,12 +11,15 @@
 //! [ERR-PAYLOAD].
 
 mod holds;
+mod typed;
 use crate::arc::Held;
 use crate::builder::Codegen;
 use crate::cast::coerce_to;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
+pub(crate) use typed::typed_result;
+use typed::{typed_branch, typed_error_payload};
 
 /// A literal `null` `i8*` — the errmsg slot of a Success (or message-less Error).
 pub(crate) const NO_MSG: &str = "null";
@@ -70,53 +73,6 @@ pub(crate) fn load_error_payload(cg: &mut Codegen, v: &Value) -> Value {
         Some(ty) => typed_error_payload(cg, v, &ty),
         None => load_error_text(cg, v, true),
     }
-}
-
-/// The payload word of a typed Error read back as `ty`; zero on every other
-/// discriminant, whose slot holds no box.
-fn typed_error_payload(cg: &mut Codegen, v: &Value, ty: &osprey_types::Type) -> Value {
-    let slot = load_errmsg(cg, v);
-    if crate::types::ltype_of(ty) == LType::Any {
-        let mut erased = Value::new(slot.operand, LType::Any);
-        erased.inferred_type = Some(ty.clone());
-        return erased;
-    }
-    let (typed, plain, end) = typed_branch(cg, v);
-    cg.start_block(&typed);
-    let word = crate::anybox::typed_word(cg, &slot.operand);
-    let from_typed = cg.snapshot_to(&end);
-    cg.start_block(&plain);
-    let from_plain = cg.snapshot_to(&end);
-    cg.start_block(&end);
-    let word = cg.emit_reg(format!(
-        "phi i64 [ {word}, %{from_typed} ], [ 0, %{from_plain} ]"
-    ));
-    value_of_word(cg, &word, ty)
-}
-
-/// Branch on whether `v` is a typed Error: `(typed, plain, end)` labels.
-fn typed_branch(cg: &mut Codegen, v: &Value) -> (String, String, String) {
-    let disc = load_disc(cg, v);
-    let typed = cg.emit_reg(format!("icmp eq i8 {disc}, {TYPED_ERROR}"));
-    cg.diamond(&typed)
-}
-
-/// A machine word read as a value of the checked type `ty`.
-fn value_of_word(cg: &mut Codegen, word: &str, ty: &osprey_types::Type) -> Value {
-    let mut value = if ty.is_named(osprey_types::names::RESULT) {
-        let block = cg.emit_reg(format!(
-            "inttoptr i64 {word} to {}",
-            crate::llty::result_pointer()
-        ));
-        let mut nested = Value::result(block, crate::types::ltype_of(ty));
-        nested.payload_owner = crate::types::result_payload_owner(&cg.prog, ty);
-        nested
-    } else {
-        let owner = crate::types::owner_name(&cg.prog, ty);
-        crate::conv::unbox_from_i64(cg, word, crate::types::ltype_of(ty)).with_owner(owner)
-    };
-    value.inferred_type = Some(ty.clone());
-    value
 }
 
 /// The error payload as text: the stored string, or a typed payload rendered

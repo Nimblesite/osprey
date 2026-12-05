@@ -75,8 +75,15 @@ pub(super) fn typed_by_fields(
         let slot = types.iter().find(|(name, _)| name == field);
         slot.and_then(|(_, ty)| ty.clone())
     };
-    let built = crate::structural_equals::built_type(cg, name, written);
-    made.reified = built.filter(|ty| !osprey_types::has_type_var(ty));
+    let complete = |field: &str| written(field).filter(|ty| !osprey_types::has_type_var(ty));
+    let built = |written: &dyn Fn(&str) -> Option<Type>| {
+        crate::structural_equals::built_type(cg, name, written)
+    };
+    // The fields of known type decide the type; only when they leave a
+    // parameter open do the half-known ones say what is missing.
+    let open = || crate::structural_equals::open_type(cg, name);
+    let half_known = || built(&written).or_else(open);
+    made.reified = built(&complete).or_else(half_known);
     made
 }
 
@@ -190,7 +197,9 @@ fn constructor_field(
         .find(|f| f.name == field)
         .ok_or_else(|| CodegenError::invalid(format!("missing field `{field}` for `{owner}`")))?;
     let stored = super::settled_field_value(cg, &assignment.value, owner, field, None)?;
-    let written = stored.semantic_type();
+    let written = stored
+        .semantic_type()
+        .or_else(|| stored.half_known().cloned());
     Ok((storage_value(cg, stored, ty)?, written))
 }
 

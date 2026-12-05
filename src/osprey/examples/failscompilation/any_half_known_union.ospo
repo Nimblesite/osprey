@@ -1,0 +1,14 @@
+// [TYPE-ANY-REIFIED] A value converted to `any` carries its exact type. In
+// `Some { value: None }` nothing says what the inner `None` is a missing
+// value of, so the value has no exact type and no arm could select it by
+// one: the conversion is rejected instead of quietly matching nothing.
+// Binding it with its type first, as in
+// `let nested: Opt<Opt<int>> = Some { value: None }`, converts.
+type Opt<T> = Some { value: T } | None
+
+fn describe(v: any) -> string = match v {
+    o: Opt<Opt<int>> => "nested"
+    _ => "other"
+}
+
+print(describe(Some { value: None }))

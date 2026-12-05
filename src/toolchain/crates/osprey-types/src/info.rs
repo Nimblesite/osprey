@@ -180,8 +180,14 @@ impl ProgramTypes {
     /// runtime type tag is keyed by ([TYPE-ANY-REIFIED]).
     #[must_use]
     pub fn annotation_type(&self, annotation: &osprey_ast::TypeExpr) -> Type {
-        let written = crate::convert::type_expr_to_type(annotation, &HashMap::new());
-        self.canonical_type(written)
+        self.canonical_type(Self::written_type(annotation))
+    }
+
+    /// The type an annotation names, exactly as it is written: a generic
+    /// type keeps the arguments it was given, even none ([TYPE-ANY-FAMILY]).
+    #[must_use]
+    pub fn written_type(annotation: &osprey_ast::TypeExpr) -> Type {
+        crate::convert::type_expr_to_type(annotation, &HashMap::new())
     }
 
     /// `ty` in the canonical form a runtime type tag is keyed by: every

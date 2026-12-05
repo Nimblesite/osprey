@@ -52,6 +52,20 @@ pub(crate) fn built_type(
     Some(Type::con(layout.owner.clone(), args?))
 }
 
+/// The owner type of the constructor `name` with every type parameter left
+/// open, when no field of the constructor holds a value of one: the type of
+/// `None` before anything fixes `T`.
+pub(crate) fn open_type(cg: &Codegen, name: &str) -> Option<Type> {
+    let layout = cg.prog.ctors.get(name)?;
+    let holds_parameter = layout
+        .fields
+        .iter()
+        .any(|(_, ty)| osprey_types::has_type_var(ty));
+    let parameters = 0..layout.type_params.len();
+    let open = parameters.filter_map(|index| u32::try_from(index).ok().map(Type::Var));
+    (!holds_parameter).then(|| Type::con(layout.owner.clone(), open.collect()))
+}
+
 fn written_type(cg: &Codegen, fields: &[FieldAssignment], field: &str) -> Option<Type> {
     let written = fields.iter().find(|assignment| assignment.name == field)?;
     operand_type(cg, &written.value)

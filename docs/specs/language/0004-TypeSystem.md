@@ -1078,42 +1078,40 @@ fn describe(v: any) = match v {
 
 | Type | The arm selects |
 |---|---|
-| `int`, `float`, `string`, `bool` | a value of that scalar type |
+| `string`, `bool` | a value of that type |
+| `int`, `float` and every sized numeric type | a value of exactly that numeric type |
 | `List<E>` | a list whose element type is `E` |
 | `Map<string, V>` | a map whose value type is `V` |
+| `Result<T, E>` | a `Result` of exactly those two types |
 | a declared union, with every type argument | a value of that union at those type arguments |
 | a declared record, with every type argument | a record with that record's field names, each field of its declared type |
 | a function type | a function with exactly that signature |
 
 Type arguments nest to any depth: `List<Opt<string>>`,
-`Map<string, List<Point>>` and `Box<(int) -> bool>` are arm types.
+`Map<string, List<Point>>`, `Result<List<int>, string>` and
+`Box<(int) -> bool>` are arm types.
 
 The test is on the exact type. `List<int>` does not select a `List<float>`,
-and `Opt<int>` does not select an `Opt<string>`. Two cases have no element or
-payload to disagree with the arm, so they belong to every instantiation:
+`Opt<int>` does not select an `Opt<string>`, and `int` does not select an
+`int32`.
 
-- An empty list or map whose element type was not determined where it was
-  converted (`List()`, `Map()`) is selected by the first list or map arm.
-- A variant with no payload whose union's type arguments were not determined
-  where it was converted (`None`) is selected by the first arm of that union.
+A value holds no payload of a type argument that nothing determined, so it
+belongs to every instantiation:
+
+- An empty list or map (`[]`, `List()`, `Map()`) is selected by the first
+  list or map arm.
+- A variant with no payload (`None`) is selected by the first arm of its
+  union.
+
+A value built from such values has a type argument that is unknown further
+in: `Some { value: None }`, `[None]`, `mapSet(Map(), "a", None)`. No arm
+could select it by an exact type, so converting it to `any` is a compile
+error. Write its type first:
+`let nested: Opt<Opt<int>> = Some { value: None }`.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
 row, so an arm naming either selects both.
-
-These are rejected at compile time, each with its own diagnostic:
-
-- An arm type that is not complete: a generic type without its arguments
-  (`o: Opt`) or a type parameter.
-- An arm type no tag names: `Result<T, E>`, `Fiber<T>`, `Channel<T>`,
-  `Iterator<T>`, `GpuBuffer<T>`, a sized numeric type, a map whose key is not
-  `string`, and `any` itself. For a `Result`, match `Success` and `Error` and
-  test the payload.
-- A variant, constructor or list pattern written directly over `any`
-  (`Light => …`, `[a, b] => …`). Bind the value with its type first, as in
-  `c: Shade`, and match the typed binder.
-- Converting to `any` a generic record whose type arguments are not known at
-  the conversion. Bind it to a name or annotate it first.
 
 Calling a function recovered from `any` is effect-checked like any other
 call: the checker finds the function's effects from the argument each caller
@@ -1122,6 +1120,46 @@ because the arm that would call it declines it. A caller that passes an `any`
 whose origin the checker cannot follow is rejected, as it is for every
 function value ([EFFECTS-PROVENANCE]). Selecting such a function without
 calling it has no such limit.
+
+### Matching on a family — [TYPE-ANY-FAMILY]
+
+An arm that names a generic type without its type arguments selects every
+instantiation of it: `xs: List` selects every list, `m: Map` every map,
+`r: Result` every `Result`, and `o: Opt` every `Opt<T>`. The arm proves no
+type argument, so the name it binds stays `any`; match it again to read it.
+
+```osprey
+fn shape(v: any) = match v {
+    xs: List => match xs {
+        ints: List<int> => "${length(ints)} ints"
+        _               => "a list"
+    }
+    m: Map    => "a map"
+    o: Opt    => "an option"
+    r: Result => "a result"
+    _         => "other"
+}
+```
+
+A flavor's type predicate over a dynamic value (`x is List`, `list?`) is a
+family arm. There is no family arm for "any function": a function arm names
+its full signature.
+
+A generic record named without its arguments selects by its row, like a
+structural arm. A type that takes no arguments is already exact, so `c: Shade`
+is a type arm and binds `c` as a `Shade`.
+
+### What a type arm cannot name
+
+These are rejected at compile time, each with its own diagnostic:
+
+- A handle: `Fiber<T>`, `Channel<T>`, `Iterator<T>`, `GpuBuffer<T>`, `Ptr`
+  and a capability. A handle is not data, and no tag names one.
+- `any` itself, and a type parameter. Bind the value with a plain name.
+- A map whose key is not `string`: every map has `string` keys.
+- A variant, constructor or list pattern written directly over `any`
+  (`Light => …`, `[a, b] => …`). Bind the value with its type first, as in
+  `c: Shade`, and match the typed binder.
 
 ### Matching on structure
 
@@ -1137,7 +1175,7 @@ let described = match value {
 ```
 
 Each bound field is itself `any`, so reading it needs its own match. A
-scalar, list, map, union or function carries no fields, so every structural
+scalar, list, map, union, `Result` or function carries no fields, so every structural
 arm declines it. Structural arms select among the declared record rows;
 converting an anonymous record to `any` is rejected
 ([TYPE-RECORD-ANON](#anonymous-records--type-record-anon)).
@@ -1166,11 +1204,14 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > **Status: implemented** on the GC and ARC memory backends in both flavors.
 > A converted value is a pointer to a two-word box `{ tag, payload }`. The tag
 > is a pointer to a compile-time constant, one per distinct type, so a type
-> arm is one pointer comparison. A record arm also tests each field and
-> builds the record. Pinned by
+> arm is one pointer comparison. A family arm compares the family word the
+> constant holds. A record arm also tests each field and builds the record.
+> Pinned by
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
-> (accepted arms) and `failscompilation/any_narrowing_rules.ospo` with its ML
-> twin (rejections).
+> (accepted arms) and, for the rejections,
+> `failscompilation/any_narrowing_rules.ospo` with its ML twin,
+> `any_half_known_union.ospo`, `any_half_known_list.ospo` and
+> `any_open_generic_record.ospo`.
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 

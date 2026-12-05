@@ -21,13 +21,11 @@ fn viaVariant() -> int = match erased() {
 }
 
 /// A type-annotated arm compares the value's type tag with the arm's type
-/// ([TYPE-ANY-REIFIED]), so the arm names a type a tag names in full. A
-/// generic union without its arguments and a `Result` are not such types.
-type Opt<T> = Some { value: T } | None
-
+/// ([TYPE-ANY-REIFIED]), so the arm names a type a tag names. A handle is
+/// not data, and a map has string keys only: no tag names either.
 fn viaOpenAnnotation() -> int = match erased() {
-    o: Opt => 3
-    r: Result<int, string> => 4
+    c: Channel<int> => 3
+    m: Map<int, int> => 4
     _ => 5
 }
 

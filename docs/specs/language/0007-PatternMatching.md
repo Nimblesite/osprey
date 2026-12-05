@@ -114,8 +114,10 @@ let label = match person {
 A brace pattern matches a value's row ([TYPE-ROW](0004-TypeSystem.md#rows-and-record-type-unification--type-row))
 and binds each named field. It is the runtime counterpart of structural
 unification. Over an `any` it selects by field names; a type-annotated arm
-selects by type
-([TYPE-ANY-REIFIED](0004-TypeSystem.md#matching-on-type--type-any-reified)):
+selects by exact type
+([TYPE-ANY-REIFIED](0004-TypeSystem.md#matching-on-type--type-any-reified))
+or, with a generic type named without its arguments, by family
+([TYPE-ANY-FAMILY](0004-TypeSystem.md#matching-on-a-family--type-any-family)):
 
 ```osprey
 let described = match value {

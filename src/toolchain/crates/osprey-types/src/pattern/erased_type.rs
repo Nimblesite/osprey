@@ -7,6 +7,7 @@
 
 use crate::check::Checker;
 use crate::convert::type_expr_to_type;
+use crate::numeric::Numeric;
 use crate::ty::{has_type_var, names, Type};
 use osprey_ast::{Expr, Pattern};
 use std::collections::HashMap;
@@ -32,7 +33,8 @@ fn literal_scalar(literal: &Expr) -> Option<Type> {
     Some(Type::con(name, vec![]))
 }
 
-const SCALARS: [&str; 4] = [names::INT, names::FLOAT, names::STRING, names::BOOL];
+/// The built-in generic types an arm can name without their arguments.
+const FAMILIES: [&str; 3] = [names::LIST, names::MAP, names::RESULT];
 
 impl Checker {
     /// Why an arm of type `ty` cannot be tested against an erased value's
@@ -58,12 +60,23 @@ impl Checker {
         match name {
             names::LIST => args.len() == 1,
             names::MAP => args.first().is_some_and(|key| key.is_named(names::STRING)),
-            scalar if SCALARS.contains(&scalar) => args.is_empty(),
-            // An erased `Result` keeps its payload erased, so no tag names
-            // its type arguments: match `Success`/`Error` and test the payload.
-            names::RESULT => false,
+            names::STRING | names::BOOL => args.is_empty(),
+            numeric if Numeric::of_name(numeric).is_some() => args.is_empty(),
+            names::RESULT => args.len() == 2,
             declared => self.declares(declared, args.len()),
         }
+    }
+
+    /// Whether `ty` names a generic type without its type arguments: an arm
+    /// of that type tests the family and keeps the value erased
+    /// ([TYPE-ANY-FAMILY]).
+    pub(super) fn is_family(&self, ty: &Type) -> bool {
+        let Type::Con { name, args } = ty else {
+            return false;
+        };
+        let generic = |ctor: &crate::check::CtorInfo| !ctor.type_params.is_empty();
+        let declared = || self.ctors.values().any(|c| c.owner == *name && generic(c));
+        args.is_empty() && (FAMILIES.contains(&name.as_str()) || declared())
     }
 
     /// Whether `name` is a declared union or record taking `arity` type

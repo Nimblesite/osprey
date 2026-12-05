@@ -7,7 +7,9 @@
 use super::DescKey;
 use crate::builder::Codegen;
 use crate::collections::{LIST_OWNER, LIST_TAG};
+use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
+use osprey_types::numeric::Numeric;
 use osprey_types::{has_type_var, names, Type};
 
 /// The key of a list whose element type is not known where it is erased. Only
@@ -29,7 +31,10 @@ pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
             names::FLOAT => Some(DescKey::Float),
             names::STRING => Some(DescKey::Str),
             names::BOOL => Some(DescKey::Bool),
-            names::LIST => Some(list_key(cg, spelled, prototype(cg, ty))),
+            sized if args.is_empty() && Numeric::of_name(sized).is_some() => {
+                Numeric::of_name(sized).map(DescKey::Sized)
+            }
+            names::LIST | names::RESULT => Some(whole_key(cg, spelled, prototype(cg, ty))),
             names::MAP => Some(DescKey::Labelled(MAP_LABEL, spelled)),
             union if cg.union_variants(union).is_some() => Some(union_key(cg, ty, args, spelled)),
             _ => None,
@@ -38,7 +43,9 @@ pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
     }
 }
 
-fn list_key(cg: &mut Codegen, spelled: String, proto: Value) -> DescKey {
+/// The key of a value kept whole under its type's spelling, restored to
+/// `proto`.
+fn whole_key(cg: &mut Codegen, spelled: String, proto: Value) -> DescKey {
     let _ = cg.anys.typed.insert(spelled.clone(), proto);
     DescKey::Typed(spelled)
 }
@@ -57,16 +64,49 @@ fn union_key(cg: &mut Codegen, ty: &Type, args: &[Type], spelled: String) -> Des
 }
 
 /// The descriptor of the handle `v` when its exact type is known here.
-pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
+pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Result<Option<DescKey>> {
     let owner = v.osp_ty.as_deref().unwrap_or_default();
     if let Some(ty) = exact_type(cg, v, owner) {
-        return key_of_type(cg, &ty);
+        return Ok(key_of_type(cg, &ty));
     }
-    if owner == LIST_OWNER {
+    reject_half_known(v)?;
+    // A list whose element type is unknown is empty: the open list.
+    let unknown_element = crate::collections::is_list_owner(owner) && v.half_known().is_some();
+    if owner == LIST_OWNER || unknown_element {
         let open = Value::handle("", LIST_OWNER);
-        return Some(list_key(cg, OPEN_LIST.to_string(), open));
+        return Ok(Some(whole_key(cg, OPEN_LIST.to_string(), open)));
     }
-    None
+    Ok(None)
+}
+
+/// A type argument that is unknown at the top level leaves a value no
+/// payload of that type: it is an empty collection or a variant without one,
+/// and its family's open descriptor names it. An unknown argument further in
+/// (`Some { value: None }`, `[None]`) leaves a value no arm could select by
+/// its type, so converting it is an error ([TYPE-ANY-REIFIED]).
+fn reject_half_known(v: &Value) -> Result<()> {
+    let Some(ty @ Type::Con { args, .. }) = v.half_known() else {
+        return Ok(());
+    };
+    let buried = |arg: &Type| !matches!(arg, Type::Var(_)) && has_type_var(arg);
+    if args.iter().any(buried) {
+        return Err(CodegenError::invalid(format!(
+            "cannot convert a value of type `{}` to `any`: its type arguments are not all known here; bind it to a name with its type first",
+            osprey_types::render_with_holes(ty)
+        )));
+    }
+    Ok(())
+}
+
+/// The descriptor of a `Result` whose exact type is known here, with the
+/// value its block holds at that type. `None` leaves the Result to be erased
+/// with its payload.
+pub(super) fn key_of_result(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
+    let known = v.inferred_type.clone().filter(|ty| !has_type_var(ty))?;
+    let ty = cg.prog.canonical_type(known);
+    let inner = crate::types::ltype_of(&ty);
+    let fits = ty.is_named(names::RESULT) && v.result_inner == Some(inner);
+    fits.then(|| key_of_type(cg, &ty)).flatten()
 }
 
 /// The complete type `v` carries: the checker's or the one its construction
@@ -76,9 +116,11 @@ pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
 /// that type names no descriptor.
 fn exact_type(cg: &Codegen, v: &Value, owner: &str) -> Option<Type> {
     let inferred = v.inferred_type.clone().filter(|ty| !has_type_var(ty));
-    let known = inferred.into_iter().chain(v.reified.clone());
+    let known = inferred.into_iter().chain(v.exact().cloned());
     let checked = known.map(|ty| cg.prog.canonical_type(ty));
-    let mut candidates = checked.chain(tagged_list_type(v));
+    // An element tag on a half-known list is a placeholder, not its type.
+    let tagged = tagged_list_type(v).filter(|_| v.half_known().is_none());
+    let mut candidates = checked.chain(tagged);
     candidates.find(|ty| agrees(cg, ty, owner))
 }
 
@@ -108,6 +150,9 @@ fn agrees(cg: &Codegen, ty: &Type, owner: &str) -> bool {
 
 /// The value a payload word of type `ty` restores to, without its operand.
 pub(crate) fn prototype(cg: &Codegen, ty: &Type) -> Value {
+    if ty.is_named(names::RESULT) {
+        return crate::result::typed_result(cg, String::new(), ty);
+    }
     let mut proto = Value::new("", crate::types::ltype_of(ty))
         .with_owner(crate::types::owner_name(&cg.prog, ty));
     proto.inferred_type = Some(ty.clone());
@@ -134,7 +179,7 @@ pub(crate) fn open_key(cg: &mut Codegen, ty: &Type) -> Option<Open> {
     match name.as_str() {
         names::LIST => {
             let open = Value::handle("", LIST_OWNER);
-            let key = list_key(cg, OPEN_LIST.to_string(), open);
+            let key = whole_key(cg, OPEN_LIST.to_string(), open);
             Some(Open::Empty(key, "osprey_list_length"))
         }
         names::MAP => Some(Open::Empty(DescKey::Opaque(MAP_LABEL), "osprey_map_length")),
@@ -166,6 +211,7 @@ pub(crate) fn scalar_ltype(key: &DescKey) -> Option<LType> {
         DescKey::Float => Some(LType::F64),
         DescKey::Str => Some(LType::Str),
         DescKey::Bool => Some(LType::I1),
+        DescKey::Sized(numeric) => Some(LType::Num(*numeric)),
         _ => None,
     }
 }

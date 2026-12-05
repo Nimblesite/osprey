@@ -211,3 +211,136 @@ test("list, map, union and function arms over any test the type tag", exactly(ty
 test("generic type arms over any test the type arguments", exactly(genericArmsCase))
 test("record type arms over any test the row and every field", exactly(recordArmsCase))
 test("the type survives an any return and a generic parameter", exactly(carriedCase))
+
+/// [TYPE-ANY-REIFIED] A sized numeric is its own type: `int32` is not `int`
+/// and `float32` is not `float`, erased or not.
+fn sizedName(v: any) = match v {
+    a: int32   => "int32 ${a}"
+    b: uint8   => "uint8 ${b}"
+    h: float32 => "float32 ${h}"
+    n: int     => "int ${n}"
+    d: float   => "float ${d}"
+    _          => "other"
+}
+
+let narrowInt: int32 = 7
+let highByte: uint8 = 255
+let half32: float32 = 0.5
+let shortInt: int16 = 3
+
+fn sizedArmsCase() = checkAll("sized numeric arms over any", [
+    sizedName(narrowInt) == "int32 7",
+    sizedName(highByte) == "uint8 255",
+    sizedName(half32) == "float32 0.5",
+    sizedName(7) == "int 7",
+    sizedName(0.5) == "float 0.5",
+    sizedName(shortInt) == "other"
+])
+
+/// [TYPE-ANY-REIFIED] A `Result` is erased under its exact type, so an arm
+/// names both type arguments and then matches the Result as usual.
+fn parsed(ok: bool) -> Result<int, string> = match ok {
+    true => Success { value: 41 }
+    false => Error { message: "bad" }
+}
+fn worded(ok: bool) -> Result<string, string> = match ok {
+    true => Success { value: "w" + "x" }
+    false => Error { message: "none" }
+}
+
+fn resultName(v: any) = match v {
+    r: Result<int, string> => match r {
+        Success { value } => "int ok ${value + 1}"
+        Error { message } => "int error ${message}"
+    }
+    t: Result<string, string> => match t {
+        Success { value } => "text ok ${value}"
+        Error { message } => "text error ${message}"
+    }
+    l: Result<List<int>, string> => match l {
+        Success { value } => "list ok ${length(value)}"
+        Error { message } => "list error ${message}"
+    }
+    _ => "other"
+}
+
+fn listed() -> Result<List<int>, string> = Success { value: [1, 2, 3] }
+
+fn resultArmsCase() = checkAll("Result arms over any", [
+    resultName(parsed(true)) == "int ok 42",
+    resultName(parsed(false)) == "int error bad",
+    resultName(worded(true)) == "text ok wx",
+    resultName(worded(false)) == "text error none",
+    resultName(listed()) == "list ok 3",
+    resultName(asAny(parsed(true))) == "int ok 42",
+    resultName(5) == "other",
+    resultName([1]) == "other"
+])
+
+/// [TYPE-ANY-FAMILY] A generic type named without its arguments selects
+/// every instantiation. It proves no type arguments, so the name it binds
+/// stays `any` and is matched again to read it.
+fn familyName(v: any) = match v {
+    xs: List => match xs {
+        ints: List<int> => "a list of ${length(ints)} ints"
+        _ => "a list"
+    }
+    m: Map    => "a map"
+    o: Opt    => "an opt"
+    b: Box    => "a box"
+    r: Result => "a result"
+    _         => "other"
+}
+
+fn familyArmsCase() = checkAll("family arms over any", [
+    familyName([1, 2]) == "a list of 2 ints",
+    familyName(["a"]) == "a list",
+    familyName([[1.5]]) == "a list",
+    familyName(List()) == "a list of 0 ints",
+    familyName(mapSet(Map(), "a", 1)) == "a map",
+    familyName(mapSet(Map(), "a", "b")) == "a map",
+    familyName(Map()) == "a map",
+    familyName(Some { value: 1 }) == "an opt",
+    familyName(Some { value: "s" }) == "an opt",
+    familyName(None) == "an opt",
+    familyName(Box { held: 1 }) == "a box",
+    familyName(Box { held: [1] }) == "a box",
+    familyName(parsed(true)) == "a result",
+    familyName(worded(false)) == "a result",
+    familyName(Light) == "other",
+    familyName(Pt { x: 1, y: 2 }) == "other",
+    familyName(3) == "other",
+    familyName(inc) == "other"
+])
+
+/// [TYPE-ANY-REIFIED] An empty list and a variant without a payload hold no
+/// value of their unknown type argument, so they match the first arm of
+/// their type. A value whose type is written keeps exactly that type.
+fn emptyName(v: any) = match v {
+    ws: List<string>       => "words ${length(ws)}"
+    xs: List<int>          => "ints ${length(xs)}"
+    oo: Opt<Opt<int>>      => "nested option"
+    os: List<Opt<int>>     => "options ${length(os)}"
+    o: Opt<string>         => "text option"
+    _                      => "other"
+}
+
+let noInts: List<int> = []
+let nestedNone: Opt<Opt<int>> = Some { value: None }
+let noneList: List<Opt<int>> = [None, None]
+
+fn emptyArmsCase() = checkAll("empty and annotated values over any", [
+    emptyName([]) == "words 0",
+    emptyName(List()) == "words 0",
+    emptyName(noInts) == "ints 0",
+    emptyName(None) == "nested option",
+    emptyName(nestedNone) == "nested option",
+    emptyName(noneList) == "options 2",
+    emptyName(["a"]) == "words 1",
+    emptyName([1.5]) == "other"
+])
+
+test("an empty or annotated value over any matches by its type", exactly(emptyArmsCase))
+test("sized numeric arms over any are their own types", exactly(sizedArmsCase))
+test("Result arms over any test both type arguments", exactly(resultArmsCase))
+test("family arms over any select every instantiation", exactly(familyArmsCase))

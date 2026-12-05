@@ -12,10 +12,12 @@
 //! match-candidate table computable from declarations alone and keeps the
 //! narrowing test a pointer comparison — no name lookup at run time.
 
+mod family;
 mod reified;
 mod render;
 mod rows;
 mod typed;
+pub(crate) use family::{family_of, load_kind, Family};
 pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
 use render::emit_renderer;
 pub(crate) use render::render_handle;
@@ -28,6 +30,8 @@ use crate::llty::{comma_join, LType, Value};
 use osprey_types::numeric::Numeric;
 use std::collections::HashMap;
 
+/// The label an erased list of unknown element type renders as.
+const LIST_LABEL: &str = "<list>";
 /// LLVM spelling of the box.
 const BOX_TY: &str = "{ i8*, i64 }";
 /// LLVM spelling of a descriptor global.
@@ -48,8 +52,7 @@ const ROW: i64 = 4;
 const KIND_UNION: i64 = 5;
 const KIND_RESULT: i64 = 6;
 const KIND_OPAQUE: i64 = 7;
-const KIND_FLOAT32: i64 = 8;
-const KIND_FLOAT16: i64 = 9;
+const KIND_SIZED: i64 = 8;
 
 /// The identity of a descriptor. One global per key; two erasure sites with
 /// the same key share it, which is what descriptor-pointer narrowing relies
@@ -59,11 +62,9 @@ pub(crate) enum DescKey {
     Int,
     Bool,
     Float,
-    /// A `float32` erased whole: its binary32 bits in the payload word,
-    /// rendered at its own width [TYPE-NUMERIC-WORD].
-    Float32,
-    /// A `float16`: its `i16` bits in the payload word.
-    Float16,
+    /// A sized numeric erased whole: its bits in the payload word, rendered
+    /// at its own width [TYPE-NUMERIC-WORD].
+    Sized(Numeric),
     Str,
     /// Field names in layout order — the ONLY identity a row has once erased.
     Row(Vec<String>),
@@ -161,24 +162,24 @@ pub(crate) fn descriptor(cg: &mut Codegen, key: &DescKey) -> Result<String> {
     let _ = cg.anys.descs.insert(key.clone(), name.clone());
     cg.add_global(format!(
         "@{name} = private constant {DESC_TY} {{ i64 {}, i8* bitcast ({RENDER_SIG}* @{render} to i8*) }}",
-        key_kind(key)
+        key_kind(cg, key)
     ));
     emit_renderer(cg, key, &render)?;
     Ok(name)
 }
 
-fn key_kind(key: &DescKey) -> i64 {
+fn key_kind(cg: &Codegen, key: &DescKey) -> i64 {
     match key {
         DescKey::Int => KIND_INT,
         DescKey::Bool => KIND_BOOL,
         DescKey::Float => KIND_FLOAT,
-        DescKey::Float32 => KIND_FLOAT32,
-        DescKey::Float16 => KIND_FLOAT16,
+        DescKey::Sized(_) => KIND_SIZED,
         DescKey::Str => KIND_STRING,
         DescKey::Row(_) => ROW,
-        DescKey::Union(..) => KIND_UNION,
+        DescKey::Union(owner, _) => family::union_kind(cg, owner),
         DescKey::Result => KIND_RESULT,
-        DescKey::Opaque(_) | DescKey::Labelled(..) | DescKey::Typed(_) => KIND_OPAQUE,
+        DescKey::Opaque(label) | DescKey::Labelled(label, _) => family::label_kind(label),
+        DescKey::Typed(key) => family::typed_kind(cg, key),
     }
 }
 
@@ -191,8 +192,7 @@ fn key_slug(key: &DescKey, serial: usize) -> String {
         DescKey::Int => "int".into(),
         DescKey::Bool => "bool".into(),
         DescKey::Float => "float".into(),
-        DescKey::Float32 => "float32".into(),
-        DescKey::Float16 => "float16".into(),
+        DescKey::Sized(numeric) => numeric.name().into(),
         DescKey::Str => "string".into(),
         DescKey::Row(names) => {
             let names: Vec<String> = names.iter().map(|name| llvm_name_part(name)).collect();
@@ -342,12 +342,16 @@ fn build_box(cg: &mut Codegen, desc: &str, payload: Value, managed: bool) -> Val
 /// crossing into `any`. Rows are deep-boxed here; a `Result` keeps its block.
 fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
     if v.result_inner.is_some() {
+        // A Result whose exact type is known is erased whole under it
+        // ([TYPE-ANY-REIFIED]).
+        if let Some(key) = reified::key_of_result(cg, &v) {
+            return Ok((key, v, true));
+        }
         let boxed = crate::result::repack_to_inner(cg, v, LType::Any)?;
         return Ok((DescKey::Result, boxed, true));
     }
     Ok(match v.ty {
-        LType::Num(Numeric::FLOAT32) => (DescKey::Float32, v, false),
-        LType::Num(Numeric::FLOAT16) => (DescKey::Float16, v, false),
+        LType::Num(n) if n.is_sized() => (DescKey::Sized(n), v, false),
         LType::Num(n) if n.is_float() => (DescKey::Float, v, false),
         LType::Num(_) => (DescKey::Int, v, false),
         LType::I1 => (DescKey::Bool, v, false),
@@ -365,7 +369,7 @@ fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)>
     let owner = v.osp_ty.clone().unwrap_or_default();
     // A value whose exact type is known here is erased under that type's
     // descriptor ([TYPE-ANY-REIFIED]).
-    if let Some(key) = reified::key_of_handle(cg, &v) {
+    if let Some(key) = reified::key_of_handle(cg, &v)? {
         return Ok((key, v, true));
     }
     // A list keeps its element type, so it renders its elements.
@@ -399,11 +403,7 @@ fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)>
 fn union_key(cg: &mut Codegen, owner: String, value: &Value) -> DescKey {
     // A union with no type parameters has one descriptor: its name is its
     // whole type ([TYPE-ANY-REIFIED]).
-    let generic = cg
-        .prog
-        .ctors
-        .values()
-        .any(|ctor| ctor.owner == owner && !ctor.type_params.is_empty());
+    let generic = family::is_generic(cg, &owner);
     let inferred = value.inferred_type.as_ref().filter(|_| generic).map(|ty| {
         let key = format!("{ty:?}");
         let _ = cg.anys.union_types.insert(key.clone(), ty.clone());
@@ -428,13 +428,13 @@ fn is_opaque_owner(owner: &str) -> bool {
 /// value without pretending to know its contents — never the raw word.
 fn opaque_label(owner: &str) -> &'static str {
     if owner.starts_with("[]") || owner.starts_with(crate::collections::LIST_TAG) {
-        "<list>"
+        LIST_LABEL
     } else if crate::collections::is_map_owner(owner) {
         reified::MAP_LABEL
     } else if owner.starts_with(crate::gpu::GPU_TAG) || owner == "GpuBuffer" {
         "<gpu>"
     } else if owner == crate::collections::LIST_OWNER {
-        "<list>"
+        LIST_LABEL
     } else {
         "<handle>"
     }

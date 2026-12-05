@@ -73,8 +73,12 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
     let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
     cg.expression_type = enclosing;
     let mut value = value?;
-    if let Some(ty) = inferred.filter(|ty| !osprey_types::has_type_var(ty)) {
-        value.inferred_type = Some(ty);
+    match inferred {
+        Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
+        // A half-known type matters only where the value becomes an `any`
+        // ([TYPE-ANY-REIFIED]).
+        Some(ty) if value.reified.is_none() => value.reified = Some(ty),
+        _ => {}
     }
     Ok(value)
 }

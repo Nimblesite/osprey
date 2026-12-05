@@ -203,13 +203,16 @@ impl Checker {
     }
 
     /// Bind a checked arm's name at the type its tag test proves; an arm
-    /// whose type no tag names is an error.
+    /// whose type no tag names is an error. A family arm proves no type
+    /// arguments, so its name stays `any` ([TYPE-ANY-FAMILY]).
     fn bind_checked_arm(&mut self, pattern: &Pattern, tested: Type, local: &mut TypeEnv) -> bool {
-        if let Some(reason) = self.untestable(&tested) {
+        let family = self.is_family(&tested);
+        if let Some(reason) = self.untestable(&tested).filter(|_| !family) {
             self.errors.push(TypeError::new(reason));
         }
         if let Pattern::TypeAnnotated { name, .. } = pattern {
-            local.insert(name.clone(), Scheme::mono(tested));
+            let bound = if family { Type::any() } else { tested };
+            local.insert(name.clone(), Scheme::mono(bound));
         }
         true
     }

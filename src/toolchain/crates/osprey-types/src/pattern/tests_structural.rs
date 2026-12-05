@@ -192,7 +192,7 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
     // A list or variant arm reads the erased word with no runtime test
     // ([TYPE-ANY]). A literal or type-annotated arm compares the value's
     // type tag first, so it is accepted for every type a tag names
-    // ([TYPE-ANY-REIFIED]).
+    // ([TYPE-ANY-REIFIED]). A handle is not data and no tag names it.
     const DECLS: &str = "type Color = Red | Green\ntype Opt<T> = Some { value: T } | None\n";
     let arm_errors = |arm: &str| {
         check(&format!(
@@ -203,7 +203,7 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
         ("[a, b] => 3", "a list pattern cannot read an erased `any`"),
         ("Red => 1", "a variant pattern cannot read an erased `any`"),
         (
-            "o: Opt => 1",
+            "c: Channel<int> => 1",
             "cannot be selected from an erased `any` by its type",
         ),
         (
@@ -211,7 +211,7 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
             "cannot be selected from an erased `any` by its type",
         ),
         (
-            "r: Result<int, string> => 1",
+            "a: any => 1",
             "cannot be selected from an erased `any` by its type",
         ),
     ] {
@@ -230,6 +230,13 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
         "xs: List<Opt<string>> => length(xs)",
         "m: Map<string, List<int>> => length(m)",
         "g: (int, string) -> bool => 2",
+        "w: int32 => 2",
+        "r: Result<int, string> => 2",
+        // A generic type without its arguments tests the family
+        // ([TYPE-ANY-FAMILY]).
+        "o: Opt => 2",
+        "xs: List => 2",
+        "r: Result => 2",
     ] {
         let errs = arm_errors(arm);
         assert!(errs.is_empty(), "`{arm}` is a checked arm: {errs:?}");

@@ -18,7 +18,7 @@ pub(super) fn call_row_boxer(cg: &mut Codegen, owner: &str, v: &Value) -> Result
 /// published none for it: the boxer reads each field at that type.
 fn typed(cg: &Codegen, v: &Value) -> Value {
     let mut typed = v.clone();
-    let built = v.reified.clone().map(|ty| cg.prog.canonical_type(ty));
+    let built = v.exact().cloned().map(|ty| cg.prog.canonical_type(ty));
     typed.inferred_type = typed.inferred_type.or(built);
     typed
 }

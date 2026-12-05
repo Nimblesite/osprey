@@ -3,7 +3,6 @@ use super::{
     call_renderer, classify, comma_join, desc_operand, descriptor, ensure_to_string, owned_call,
     row_block_ty, typed, Codegen, DescKey, LType, Result, Value, TO_STRING_FN,
 };
-use osprey_types::numeric::Numeric;
 
 /// Synchronous rendering borrows its payload until the call returns.
 pub(crate) fn render_handle(cg: &mut Codegen, v: Value, recursive: bool) -> Result<Value> {
@@ -56,16 +55,11 @@ fn render_body(cg: &mut Codegen, key: &DescKey) -> Result<Value> {
             let d = crate::conv::unbox_from_i64(cg, "%payload", LType::F64);
             crate::runtime::to_string_value(cg, d)
         }
-        // A sized float's bits sit zero-extended in the payload word and
-        // render through its own shortest-spelling function
-        // [TYPE-NUMERIC-PRINT].
-        DescKey::Float32 => {
-            let f = crate::conv::unbox_from_i64(cg, "%payload", LType::Num(Numeric::FLOAT32));
-            crate::runtime::to_string_value(cg, f)
-        }
-        DescKey::Float16 => {
-            let h = crate::conv::unbox_from_i64(cg, "%payload", LType::Num(Numeric::FLOAT16));
-            crate::runtime::to_string_value(cg, h)
+        // A sized numeric's bits sit in the payload word and render at its
+        // own width [TYPE-NUMERIC-PRINT].
+        DescKey::Sized(numeric) => {
+            let sized = crate::conv::unbox_from_i64(cg, "%payload", LType::Num(*numeric));
+            crate::runtime::to_string_value(cg, sized)
         }
         DescKey::Str => {
             let text = crate::conv::unbox_from_i64(cg, "%payload", LType::Str);

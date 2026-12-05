@@ -6,7 +6,7 @@
 //! that type. No arm ever reads a payload its descriptor has not proved.
 use super::nested::{guard, Capture};
 use super::{close_chain, emit_arm, finish_phi, literal::gen_eq, match_state};
-use crate::anybox::{candidate_rows, desc_operand, descriptor, open_box, DescKey, Open};
+use crate::anybox::{candidate_rows, desc_operand, descriptor, open_box, DescKey, Family, Open};
 use crate::builder::Codegen;
 use crate::error::CodegenError;
 use crate::error::Result;
@@ -78,8 +78,38 @@ fn is_checked(pattern: &Pattern) -> bool {
 /// The box's payload at the arm's type, reached only once its descriptor has
 /// proved that type.
 fn tested_value(cg: &mut Codegen, boxed: &Value, pattern: &Pattern, failed: &str) -> Result<Value> {
+    if let Some(family) = arm_family(cg, pattern) {
+        guard_family(cg, boxed, &family, failed)?;
+        return Ok(boxed.clone());
+    }
     let ty = arm_type(cg, pattern)?;
     cast(cg, boxed, &ty, failed)
+}
+
+/// The family an arm tests, when its annotation names a generic type without
+/// its type arguments.
+fn arm_family(cg: &Codegen, pattern: &Pattern) -> Option<Family> {
+    let Pattern::TypeAnnotated { ty, .. } = pattern else {
+        return None;
+    };
+    let written = osprey_types::ProgramTypes::written_type(ty);
+    crate::anybox::family_of(cg, &written)
+}
+
+/// Jump to `failed` unless the box holds a value of `family`
+/// ([TYPE-ANY-FAMILY]). The value stays erased: its type arguments are not
+/// tested.
+fn guard_family(cg: &mut Codegen, boxed: &Value, family: &Family, failed: &str) -> Result<()> {
+    let (desc_ptr, _) = open_box(cg, boxed);
+    let proved = match family {
+        Family::Kind(kind) => {
+            let found = crate::anybox::load_kind(cg, &desc_ptr);
+            cg.emit_reg(format!("icmp eq i64 {found}, {kind}"))
+        }
+        Family::Row(names) => desc_is(cg, &desc_ptr, &DescKey::Row(names.clone()))?,
+    };
+    guard(cg, &proved, failed);
+    Ok(())
 }
 
 /// The value of type `ty` a box holds, jumping to `failed` when it holds
