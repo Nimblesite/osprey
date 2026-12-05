@@ -160,14 +160,12 @@ pub(super) fn gen_resuming_handler(
         "i8*, i64 (i8*)*, i8*, i8*",
         &[&coro, &format!("@{body_fn}"), &env, &snap],
     );
+    // The region's end (free the continuation, drop the env and with it the
+    // captures) is a finalizer, so it also runs when an outer region abandons
+    // this thread mid-dispatch (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
+    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
-
-    cg.call_void("__osprey_coro_free", "i8*", &[&coro]);
-    // The coro region ended: drop its env (mask releases the captures)
-    // [GC-ARC-PERCEUS].
-    if env != "null" {
-        crate::arc::release_operand(cg, &env);
-    }
+    cg.call_void("__osprey_finalizer_finish", "", &[]);
     let out = answer.restore(cg, &boxed);
     // The body fn escape-retained its answer at the boxing site: own it here.
     crate::arc::own(cg, &out);
