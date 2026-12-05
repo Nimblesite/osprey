@@ -485,3 +485,33 @@ fn doc_tests_on(target: &str) -> super::Out {
         &["--doctests", &format!("--target={target}")],
     )
 }
+
+#[test]
+fn doctests_keep_project_entry_mut_cell_when_another_module_reuses_the_name() {
+    let root = temp_dir("documentation_entry_mut_cell");
+    std::fs::write(
+        root.join("osprey.toml"),
+        "[project]\nname = \"demo\"\nentry = \"entry.ospml\"\n",
+    )
+    .expect("write osprey.toml");
+    std::fs::write(
+        root.join("entry.ospml"),
+        "namespace app\neffect Keep\n    keep : int => Unit\nmut held = 0\n\
+         (** Updates the entry cell.\n# Examples\n```osprey\nprint \"${bump 4}\"\n```\n\
+         ```output\n4\n```\n*)\n\
+         bump n =\n    handle Keep\n        keep value => held := value\n    \
+         perform Keep.keep n\n    held\n",
+    )
+    .expect("write entry.ospml");
+    std::fs::write(
+        root.join("dials.ospml"),
+        "namespace daw\nmodule Dials\n    \
+         (** Returns the held dial value.\n# Examples\n```osprey\nprint \"${Dials::held 1}\"\n```\n\
+         ```output\n2\n```\n*)\n    export held x = satAdd (x, 1)\n",
+    )
+    .expect("write dials.ospml");
+    let check = run_file(&root, &["--check"]);
+    assert_eq!(check.code, Some(0), "check failed: {}", check.stderr);
+    let result = run_file(&root, &["--doctests"]);
+    assert_doc_tests(&result, "2 passed, 0 failed");
+}
