@@ -10,6 +10,15 @@ argument-hint: "easy | hard"
 
 🛑 **Choose, don't ask.** Pick one item, claim it, report it in one line. ❌ shortlists for the user.
 
+## 0. One branch first
+
+🛑 **All work goes on a SINGLE feature branch, merged before you choose.** Skip only if a factory run did this already this session.
+
+1. **Find loose work:** `git status --short`, `git stash list`, `git branch --no-merged HEAD`, `git branch -r --no-merged HEAD`, and open PRs from `gh pr list --author @me`.
+2. **Pick the branch:** the current feature branch; on `main`, create one (`git switch -c <topic>`).
+3. **Merge it all in:** commit uncommitted files (explicit paths; another agent's files only after its TMC owner commits them or ignores a 10-minute deadline), `git stash pop` each stash and commit it, `git merge` each unmerged branch. Resolve conflicts by keeping both changes' intent; build after each merge.
+4. **Push and prune:** push under [CI-PUSH-LOCK], then delete every branch now merged into it, local and remote (`git branch -d`, `git push origin --delete`), and close their superseded PRs with a comment naming the branch that carries them.
+
 ## 1. Gather candidates
 
 ```sh

@@ -9,11 +9,15 @@ argument-hint: "<hours> easy | hard"
 `/factory 4 hard` or `/factory 2 easy`. Missing hours → 2; missing mode → `hard`.
 
 ```
-set deadline → loop { /choose-work-item <mode> → do it → test → commit → push } until deadline
+one branch → set deadline → loop { /choose-work-item <mode> → do it → test → commit → push } until deadline
             → finish or park the current item → /release
 ```
 
 🛑 **Never stop early, never ask.** A failed item is parked and the loop moves on. Only the deadline ends the loop.
+
+## 0. One branch first
+
+🛑 **No loop starts until all work sits on a SINGLE branch.** Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `choose-work-item` once here; each loop turn then reuses that branch.
 
 ## 1. Start
 
