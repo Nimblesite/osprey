@@ -80,4 +80,36 @@ fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
     maybeText(Error { message: "null" }) == "none: null"
 ])
 
+/// [TYPE-ANY] Matching on type is general: a list, map, union or function
+/// annotation over `any` tests the box's descriptor exactly like a scalar
+/// one, and declines every other shape. Each was rejected at compile time.
+type Shade = Light | Dark { depth: int }
+
+fn shapeName(v: any) = match v {
+    xs: List<int>         => "ints ${length(xs)} first ${xs[0] ?: 0}"
+    ws: List<string>      => "words ${length(ws)}"
+    m: Map<string, int>   => "map a=${m["a"] ?: 0}"
+    c: Shade              => match c {
+        Light => "light"
+        Dark { depth } => "dark ${depth}"
+    }
+    f: (int) -> int       => "fn ${f(20)}"
+    n: int                => "int ${n}"
+    _                     => "other"
+}
+
+fn typeArmsCase() = checkAll("type arms over any", [
+    shapeName(listAppend(listAppend(List(), 7), 8)) == "ints 2 first 7",
+    shapeName(listAppend(List(), "w" + "x")) == "words 1",
+    shapeName(mapSet(Map(), "a", 1)) == "map a=1",
+    shapeName(Light) == "light",
+    shapeName(Dark { depth: 3 }) == "dark 3",
+    shapeName(|x: int| => x + 1) == "fn 21",
+    shapeName(5) == "int 5",
+    shapeName("five") == "other",
+    shapeName(listAppend(List(), 1.5)) == "other"
+])
+
 test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))
+
+test("list, map, union and function arms over any test the descriptor", exactly(typeArmsCase))
