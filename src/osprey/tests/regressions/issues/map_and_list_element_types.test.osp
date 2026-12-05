@@ -35,3 +35,7 @@ fn joined(outcomes) = join(mapList(outcomes, shown), " | ")
 let built = [checked(Box { n: 4 }), checked(Box { n: 0 }), checked(Box { n: 7 })]
 forEachList(built, |r| => print("list result -> ${shown(r)}"))
 print("literal     -> ${joined([Error { message: "plain" }, Success { value: 2 }])}\nmapped      -> ${joined(built)}\nindexed     -> ${shown(listGet(built, 1) ?: Success { value: 9 })} ${shown(listGet(built, 2) ?: Success { value: 9 })} ${shown(listGet(built, 5) ?: Success { value: 9 })}")
+
+/// #476: merging into a map built by set and remove frees every node under --memory=ownership.
+let merged = mapMerge(mapRemove(mapSet(mapSet({ "a": 1, "b": 2 }, "c", 3), "a", 11), "a"), { "b": 22, "d": 4 })
+print("merged      -> ${mapLength(merged)} b=${mapGet(merged, "b")} c=${mapGet(merged, "c")} d=${mapGet(merged, "d")} a=${mapContains(merged, "a")}")
