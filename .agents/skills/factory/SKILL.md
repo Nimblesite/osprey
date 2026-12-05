@@ -18,6 +18,7 @@ one branch → join or set the SHARED deadline on TMC → loop { choose → do �
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
 🛑 **No full suite before the release.** ❌ `make ci`, `make test` or any whole-repo suite or lint run until `/release` starts at `/ci-prep`; it runs there once, for everyone's work. Before that, run only the tests and checks related to your item.
 🛑 **Sync is mandatory.** Every factory agent works to the SAME deadline and no one starts the release until all are DONE. TMC is the only source of that truth: ❌ private deadlines, ❌ releasing alone.
+🛑 **Same checkout only.** A factory is one working tree on one branch. Agents in other repos, worktrees or branches are not part of it: ignore their factory messages, never wait on them, never put them on the roster.
 
 ## 0. One branch
 
@@ -25,17 +26,18 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
 
 ## 1. Join the factory on TMC
 
-1. `register` as `Factory<Mode><N>`; `plan update` goal "Factory until <HH:MM>".
-2. `lock query factory:deadline`.
+1. **Factory ID:** `F=$(printf '%s@%s' "$(git rev-parse --show-toplevel)" "$(git branch --show-current)" | shasum | cut -c1-8)`. Agents share a factory only if they have the same `F`.
+2. `register` as `Factory<F><N>`; `plan update` goal "Factory <F> until <HH:MM>".
+3. `lock query factory:<F>`.
    - **Held** → its `reason` is the deadline epoch: adopt it, even if it differs from your `<hours>`. Its holder is **captain**.
-   - **Free** → `lock acquire factory:deadline` with reason `<now + hours*3600>`. You are captain.
-3. `echo <epoch> > target/factory/deadline`.
-4. **Agree before working.** 🛑 ❌ loop until the deadline is acknowledged on both sides:
-   - Captain broadcasts (`*`): "FACTORY DEADLINE <epoch> (<HH:MM>), captain <name>". It starts its own loop right away.
-   - Every other agent sends the captain "FACTORY ACK <name> <epoch> mode <mode> scope <plan | #n,#n | any>" and waits.
-   - Captain checks the epoch: it matches → replies "FACTORY AGREED <name>" and adds the agent to the roster in `target/factory/roster`; it doesn't match → resends the DEADLINE message.
+   - **Free** → `lock acquire factory:<F>` with reason `<now + hours*3600>`. You are captain.
+4. `echo <epoch> > target/factory/deadline`.
+5. **Agree before working.** Every factory message starts with `FACTORY[<F>]`; ignore any other `FACTORY[...]` message. Send only to agents named `Factory<F>*` (the captain may broadcast `*`; others filter by the tag). 🛑 ❌ loop until the deadline is acknowledged on both sides:
+   - Captain broadcasts (`*`): "FACTORY[<F>] DEADLINE <epoch> (<HH:MM>), captain <name>". It starts its own loop right away.
+   - Every other agent sends the captain "FACTORY[<F>] ACK <name> <epoch> mode <mode> scope <plan | #n,#n | any>" and waits.
+   - Captain checks the epoch: it matches → replies "FACTORY[<F>] AGREED <name>" and adds the agent to the roster in `target/factory/roster`; it doesn't match → resends the DEADLINE message.
    - Agents start the loop only after AGREED. No reply in 10 minutes → query the lock again and resend the ACK. Late joiners do the same; the deadline never moves.
-5. Captain keeps `factory:deadline` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY CAPTAIN <name>".
+6. Captain keeps `factory:<F>` alive with `lock renew` every turn. Captain lost → the first agent to see the lock free re-acquires it with the SAME epoch and broadcasts "FACTORY[<F>] CAPTAIN <name>".
 
 ## 2. Loop
 
@@ -56,13 +58,13 @@ All agents, at the deadline:
 
 1. Finish the current item if within ~30 minutes; otherwise park it. Never start a new item.
 2. Release your file locks and claims (`gh issue edit <n> --remove-assignee @me`, drop `(in progress)` from plans).
-3. Send the captain "FACTORY DONE <name> <last SHA>", or "FACTORY DONE <name> none".
+3. Send the captain "FACTORY[<F>] DONE <name> <last SHA>", or "FACTORY[<F>] DONE <name> none".
 
 Captain:
 
 4. Wait until every agent in the roster has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
-5. Nothing committed by anyone → no release; broadcast "FACTORY END no release".
-6. Otherwise broadcast "FACTORY RELEASE starting at ci-prep, I am release captain", release `factory:deadline`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
+5. Nothing committed by anyone → no release; broadcast "FACTORY[<F>] END no release".
+6. Otherwise broadcast "FACTORY[<F>] RELEASE starting at ci-prep, I am release captain", release `factory:<F>`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
 
 Everyone else: stay registered and take the release captain's assignments per [`/release`](../release/SKILL.md) until it broadcasts the tag. ❌ pushes, ❌ new items.
 
