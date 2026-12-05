@@ -71,8 +71,14 @@ function assertProofGraph(proof) {
   // coverage job runs only after all of them (its cross-check reads their runs),
   // on the prebuilt tools, and can never be skipped or soft-failed.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
-  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean))
-  assert.deepEqual([...split].sort(), gates.map((gate) => `_test_gate_${gate}`).sort(), 'each gate runs in exactly one part')
+  // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
+  // gate still replays on every backend exactly once.
+  const backends = ['gc', 'arc', 'wasm']
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean)
+    .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
+  assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
+    'each gate runs on each backend in exactly one part')
+  assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
   assert.match(proof, /path: target\/proof\/\*\/emitted\/\n\s+if-no-files-found: error/)
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
   const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-c-runtime:'))

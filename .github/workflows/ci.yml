@@ -768,9 +768,10 @@ jobs:
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
-    # take as long as the rest together, so they run beside it in five parts
+    # take as long as the rest together, so they run beside it in seven parts
     # weighed by measured replay time (ARC runtime alone is half the theorems;
-    # growWhen and safeGet replay for minutes on each backend).
+    # growWhen and safeGet replay for minutes on each backend, so bounds
+    # runs one row per kernel backend).
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -783,8 +784,15 @@ jobs:
             gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean
           - part: emitted IR (ownership, ARC codegen)
             gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
-          - part: emitted IR (bounds)
+          - part: emitted IR (bounds, gc)
             gates: _test_gate_bounds-phi-ir-lean
+            backends: gc
+          - part: emitted IR (bounds, arc)
+            gates: _test_gate_bounds-phi-ir-lean
+            backends: arc
+          - part: emitted IR (bounds, wasm)
+            gates: _test_gate_bounds-phi-ir-lean
+            backends: wasm
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean
     steps:
@@ -901,6 +909,8 @@ jobs:
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         if: ${{ matrix.gates }}
+        env:
+          PROOF_BACKENDS: ${{ matrix.backends }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
