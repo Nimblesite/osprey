@@ -101,11 +101,16 @@ impl Scope {
         Some((DocumentUri::new(next), siblings))
     }
 
-    /// Finished checking `uri`: whether its diagnostics are still in scope,
-    /// since a refresh may have dropped it while it was being checked.
-    pub(super) fn swept(&mut self, uri: &str) -> bool {
-        self.in_flight = self.in_flight.saturating_sub(1);
+    /// Whether `uri` is still in scope for publishing its swept diagnostics,
+    /// without marking the sweep finished yet so `sweep_left()` stays non-zero
+    /// until `publishDiagnostics` has been written to the wire (#471).
+    pub(super) fn still_swept(&self, uri: &str) -> bool {
         self.covers(uri) && self.published.contains(uri)
+    }
+
+    /// Mark one swept document complete after its diagnostics have been published.
+    pub(super) fn finish_swept(&mut self) {
+        self.in_flight = self.in_flight.saturating_sub(1);
     }
 
     pub(super) fn configure(&mut self, settings: &Value) {

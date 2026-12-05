@@ -245,11 +245,12 @@ impl Context {
                 // Analysing `doc` loads its projects, so siblings are known now.
                 super::scope::queue_siblings(&self.engine, &doc);
             }
-            if super::scope::lock(&self.engine).swept(&uri)
+            if super::scope::lock(&self.engine).still_swept(&uri)
                 && let Some(batch) = batch
             {
                 self.bus.publish(batch).await;
             }
+            super::scope::lock(&self.engine).finish_swept();
             self.sweep.lock().await.show(&self).await;
         }
     }
