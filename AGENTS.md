@@ -11,6 +11,7 @@
 
 ## Workflow
 - ❌ subagents, linked worktrees, git hooks (delete them). Primary checkout only; git = commit/push
+- Don't run tests/checks after small changes; run them after large batches of work only
 - 🐍 **Prefer Python flavor Osprey over CPython.** Write scripts (generators, analysis, one-liners) as a `.py` file starting with `# osprey: flavor=python` and run it with **`osprey`**; its math goes in Lean ([MATH-CODE]). CPython (`python3`) is allowed where Osprey cannot do the job, such as a package oracle that runs the original library in a throwaway virtualenv
 - **Coordinated pushes ([CI-PUSH-LOCK], [docs/plans/ci-reliability.md](docs/plans/ci-reliability.md)).** The agent holding the TMC lock `PUSH-<branch>` runs `make ci`, verifies the stamp matches the exact commit and checks GitHub for queued or running CI before using `git push`. Other agents commit and message the lock holder, who owns the run to green
 - **Offload legwork (repetitive, simple work) to pi agents**, 🚫 ONLY legal models: `zai/glm-5.4` and `kimi-coding/k3.1-pro`; ❌ every other model or family; out of credit → tell user, take the other; register each pi on TMC, delete its identity when it exits; you own their output: review and fix it
