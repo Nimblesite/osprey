@@ -195,6 +195,7 @@ button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwar
 .osp-tone-good { color: var(--osp-good); }
 .osp-tone-caution { color: var(--osp-caution); }
 .osp-tone-danger { color: var(--osp-danger); }
+.osp-symbol-unknown { color: var(--osp-danger) !important; }
 .codicon { flex: 0 0 auto; }
 .osp-icon { display: inline-flex; color: var(--osp-muted); font-size: var(--osp-frame-text-size, 32px); }
 .osp-icon > :is(.osp-symbol, .codicon) { font-size: inherit; }
