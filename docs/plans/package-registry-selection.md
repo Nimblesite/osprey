@@ -14,9 +14,9 @@ Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='packa
 
 ## 2. Override levels [EDITOR-PACKAGE-REGISTRY-OVERRIDE]
 
-- [ ] The resolver returns the origin and the level that chose it (`workspaceFolderValue`, `workspaceValue`, `globalValue`, default), from `inspect`.
-- [ ] Tests: each level wins over the one below it. In the two-project fixture, a folder override changes only that project.
-- [ ] An invalid value at each level is refused with a message naming the level. There is no fallback.
+- [x] The resolver returns the origin and the level that chose it (`workspaceFolderValue`, `workspaceValue`, `globalValue`, default), from `inspect`.
+- [x] Tests: each level wins over the one below it. In the two-project fixture, a folder override changes only that project.
+- [x] An invalid value at each level is refused with a message naming the level. There is no fallback.
 - [ ] The Manage Packages header shows the registry and its level.
 
 ## 3. Stacked registries [EDITOR-PACKAGE-REGISTRY-STACK]
