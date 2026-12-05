@@ -435,11 +435,7 @@ fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
 /// Store a freshly produced element in the list under construction. Answers
 /// its element type, which tags the built list
 /// ([`crate::collections::LIST_TAG`]).
-pub(crate) fn push_built(
-    cg: &mut Codegen,
-    bld: &str,
-    elem: Value,
-) -> Option<String> {
+pub(crate) fn push_built(cg: &mut Codegen, bld: &str, elem: Value) -> Option<String> {
     let spelling = crate::llty::elem_spelling(&elem);
     // A Result element is stored as its own block, as a list literal stores it.
     let elem = crate::cast::erase_result(cg, elem);
