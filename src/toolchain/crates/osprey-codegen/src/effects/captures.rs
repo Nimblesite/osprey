@@ -39,7 +39,12 @@ impl ArmCap {
 /// `cell_vars = {mutable bindings} ∩ {names a handler arm references freely}`.
 /// Implements [EFFECTS-HANDLER-STATE].
 pub(crate) fn captured_mut_vars(body: &Expr) -> HashSet<String> {
-    let (mut muts, mut captured) = (BTreeSet::new(), BTreeSet::new());
+    let mut muts = BTreeSet::new();
+    collect_muts_expr(body, &mut muts);
+    if muts.is_empty() {
+        return HashSet::new();
+    }
+    let mut captured = BTreeSet::new();
     scan_expr(body, &mut muts, &mut captured);
     muts.intersection(&captured).cloned().collect()
 }
@@ -47,40 +52,86 @@ pub(crate) fn captured_mut_vars(body: &Expr) -> HashSet<String> {
 /// As [`captured_mut_vars`] but over the trailing top-level statements that
 /// synthesize `main` when there is no user `main`.
 pub(crate) fn captured_mut_vars_in_stmts(stmts: &[&Stmt]) -> HashSet<String> {
-    let (mut muts, mut captured) = (BTreeSet::new(), BTreeSet::new());
+    let mut muts = BTreeSet::new();
+    for s in stmts {
+        collect_muts_stmt(s, &mut muts);
+    }
+    if muts.is_empty() {
+        return HashSet::new();
+    }
+    let mut captured = BTreeSet::new();
     for s in stmts {
         scan_stmt(s, &mut muts, &mut captured);
     }
     muts.intersection(&captured).cloned().collect()
 }
 
+/// Linear pre-pass: when a function has no `mut` bindings or assignments,
+/// `captured_mut_vars` is empty without running nested `free_names` walks
+/// over deep multi-shot lambda chains ([MULTI-HANDLE-MANY]).
+fn collect_muts_expr(e: &Expr, muts: &mut BTreeSet<String>) {
+    osprey_ast::with_stack(|| {
+        if matches!(e, Expr::TypeApply { .. }) {
+            return;
+        }
+        AstNode::Expression(e).for_each_child(|child| match child {
+            AstNode::Statement(statement) => collect_muts_stmt(statement, muts),
+            AstNode::Expression(expression) => collect_muts_expr(expression, muts),
+        });
+    });
+}
+
+fn collect_muts_stmt(s: &Stmt, muts: &mut BTreeSet<String>) {
+    match s {
+        Stmt::Let {
+            name,
+            value,
+            mutable,
+            ..
+        } => {
+            if *mutable {
+                let _ = muts.insert(name.clone());
+            }
+            collect_muts_expr(value, muts);
+        }
+        Stmt::Assignment { name, value, .. } => {
+            let _ = muts.insert(name.clone());
+            collect_muts_expr(value, muts);
+        }
+        Stmt::Expr { value, .. } => collect_muts_expr(value, muts),
+        _ => {}
+    }
+}
+
 // Capture rules stay local; structural child enumeration is shared with the
 // other AST passes so new expression variants have one traversal table.
 pub(super) fn scan_expr(e: &Expr, muts: &mut BTreeSet<String>, captured: &mut BTreeSet<String>) {
-    match e {
-        Expr::Handler { arms, finally, .. } => {
-            for arm in arms {
-                captured.extend(arm_free_idents(arm));
+    osprey_ast::with_stack(|| {
+        match e {
+            Expr::Handler { arms, finally, .. } => {
+                for arm in arms {
+                    captured.extend(arm_free_idents(arm));
+                }
+                // A `finally` clause is its own function: what it names is captured.
+                if let Some(cleanup) = finally {
+                    free_idents(cleanup, captured);
+                }
             }
-            // A `finally` clause is its own function: what it names is captured.
-            if let Some(cleanup) = finally {
-                free_idents(cleanup, captured);
+            Expr::Lambda {
+                parameters, body, ..
+            } => {
+                captured.extend(crate::closure::free_names(parameters, body));
             }
+            _ => {}
         }
-        Expr::Lambda {
-            parameters, body, ..
-        } => {
-            captured.extend(crate::closure::free_names(parameters, body));
+        // Preserve this collector's existing exclusion of specialized operands.
+        if matches!(e, Expr::TypeApply { .. }) {
+            return;
         }
-        _ => {}
-    }
-    // Preserve this collector's existing exclusion of specialized operands.
-    if matches!(e, Expr::TypeApply { .. }) {
-        return;
-    }
-    AstNode::Expression(e).for_each_child(|child| match child {
-        AstNode::Statement(statement) => scan_stmt(statement, muts, captured),
-        AstNode::Expression(expression) => scan_expr(expression, muts, captured),
+        AstNode::Expression(e).for_each_child(|child| match child {
+            AstNode::Statement(statement) => scan_stmt(statement, muts, captured),
+            AstNode::Expression(expression) => scan_expr(expression, muts, captured),
+        });
     });
 }
 

@@ -7,26 +7,70 @@
 //! are subtracted; everything else referenced is free.
 
 use crate::{AstNode, Expr, MatchArm, Pattern, Stmt};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+
+/// Scope stack with O(1) membership lookup so deep lambda/let chains stay
+/// linear instead of scanning bound names at every identifier ([MULTI-HANDLE-MANY]).
+#[derive(Default)]
+struct Bound {
+    counts: HashMap<String, usize>,
+    stack: Vec<String>,
+}
+
+impl Bound {
+    fn len(&self) -> usize {
+        self.stack.len()
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.counts.contains_key(name)
+    }
+
+    fn push(&mut self, name: String) {
+        *self.counts.entry(name.clone()).or_insert(0) += 1;
+        self.stack.push(name);
+    }
+
+    fn extend(&mut self, names: Vec<String>) {
+        for name in names {
+            self.push(name);
+        }
+    }
+
+    fn truncate(&mut self, depth: usize) {
+        while self.stack.len() > depth {
+            let Some(name) = self.stack.pop() else {
+                break;
+            };
+            if let Some(count) = self.counts.get_mut(&name) {
+                if *count <= 1 {
+                    let _ = self.counts.remove(&name);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+    }
+}
 
 /// Collect the free identifiers of `e` into `out` (sorted, deduplicated).
 pub fn free_idents(e: &Expr, out: &mut BTreeSet<String>) {
-    let mut bound: Vec<String> = Vec::new();
+    let mut bound = Bound::default();
     walk(e, &mut bound, out);
 }
 
-fn note(name: &str, bound: &[String], out: &mut BTreeSet<String>) {
-    if !bound.iter().any(|b| b == name) {
+fn note(name: &str, bound: &Bound, out: &mut BTreeSet<String>) {
+    if !bound.contains(name) {
         let _ = out.insert(name.to_string());
     }
 }
 
 /// Run `f` with `names` pushed onto the bound stack, restoring it after.
 fn scoped(
-    bound: &mut Vec<String>,
+    bound: &mut Bound,
     names: Vec<String>,
     out: &mut BTreeSet<String>,
-    f: impl FnOnce(&mut Vec<String>, &mut BTreeSet<String>),
+    f: impl FnOnce(&mut Bound, &mut BTreeSet<String>),
 ) {
     let depth = bound.len();
     bound.extend(names);
@@ -34,8 +78,8 @@ fn scoped(
     bound.truncate(depth);
 }
 
-fn walk(e: &Expr, bound: &mut Vec<String>, out: &mut BTreeSet<String>) {
-    match e {
+fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
+    crate::with_stack(|| match e {
         Expr::Identifier(name) => note(name, bound, out),
         Expr::Path(path) => note(&path.to_string(), bound, out),
         Expr::Lambda {
@@ -91,11 +135,11 @@ fn walk(e: &Expr, bound: &mut Vec<String>, out: &mut BTreeSet<String>) {
             }
         }
         _ => walk_children(e, bound, out),
-    }
+    });
 }
 
 /// Walk every expression child of `e` under the current bindings.
-fn walk_children(e: &Expr, bound: &mut Vec<String>, out: &mut BTreeSet<String>) {
+fn walk_children(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
     AstNode::Expression(e).for_each_child(|child| {
         if let AstNode::Expression(expression) = child {
             walk(expression, bound, out);
@@ -110,7 +154,7 @@ pub fn free_idents_of_stmts<S: std::borrow::Borrow<Stmt>>(
     value: Option<&Expr>,
     out: &mut BTreeSet<String>,
 ) {
-    let mut bound: Vec<String> = Vec::new();
+    let mut bound = Bound::default();
     walk_block(statements, value, &mut bound, out);
 }
 
@@ -119,7 +163,7 @@ pub fn free_idents_of_stmts<S: std::borrow::Borrow<Stmt>>(
 fn walk_block<S: std::borrow::Borrow<Stmt>>(
     statements: &[S],
     value: Option<&Expr>,
-    bound: &mut Vec<String>,
+    bound: &mut Bound,
     out: &mut BTreeSet<String>,
 ) {
     let depth = bound.len();
@@ -147,7 +191,7 @@ fn walk_block<S: std::borrow::Borrow<Stmt>>(
     bound.truncate(depth);
 }
 
-fn walk_arms(arms: &[MatchArm], bound: &mut Vec<String>, out: &mut BTreeSet<String>) {
+fn walk_arms(arms: &[MatchArm], bound: &mut Bound, out: &mut BTreeSet<String>) {
     for arm in arms {
         let names = pattern_bindings(&arm.pattern);
         scoped(bound, names, out, |b, o| walk(&arm.body, b, o));
@@ -195,7 +239,7 @@ pub fn pattern_bindings(p: &Pattern) -> Vec<String> {
 /// collection node, threading `bound`/`out` through [`crate::walk_each`].
 fn walk_slice<T>(
     items: &[T],
-    bound: &mut Vec<String>,
+    bound: &mut Bound,
     out: &mut BTreeSet<String>,
     pick: impl Fn(&T) -> &Expr,
 ) {
