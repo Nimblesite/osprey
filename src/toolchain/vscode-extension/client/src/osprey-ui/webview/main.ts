@@ -29,9 +29,9 @@ const client: Client = {
       client.posted += 1;
       vscode.postMessage({ type: "event", kind: 0, ordinal, words, seq: client.posted });
     },
-    event: (event) => {
+    event: (event, draft) => {
       client.posted += 1;
-      vscode.postMessage({ ...event, seq: client.posted });
+      vscode.postMessage(draft === true ? { ...event, seq: client.posted, draft: true } : { ...event, seq: client.posted });
     },
     external: (url) => vscode.postMessage({ type: "external", url }),
   },

@@ -80,9 +80,11 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
     deps.send({ type: "fatal", message });
   };
 
-  const enqueue = (call: () => Promise<FrameResult>, expected: number): Promise<void> => {
-    queued += 1;
-    if (queued === 1) deps.send({ type: "busy", active: true });
+  const enqueue = (call: () => Promise<FrameResult>, expected: number, draft = false): Promise<void> => {
+    if (!draft) {
+      queued += 1;
+      if (queued === 1) deps.send({ type: "busy", active: true });
+    }
     const step = async (): Promise<void> => {
       if (!current(expected)) return;
       const result = await call();
@@ -90,8 +92,10 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
       publish(result, expected);
     };
     chain = chain.then(step, step).catch(fail).finally(() => {
-      queued -= 1;
-      if (queued === 0 && !disposed) deps.send({ type: "busy", active: false });
+      if (!draft) {
+        queued -= 1;
+        if (queued === 0 && !disposed) deps.send({ type: "busy", active: false });
+      }
     });
     return chain;
   };
@@ -185,11 +189,12 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
       return;
     }
     const seq = record(raw) && integer(raw.seq) ? raw.seq : answered;
+    const draft = record(raw) && raw.draft === true;
     void enqueue(async () => {
       const result = await deps.runtime.event(parsed);
       answered = seq;
       return result;
-    }, generation);
+    }, generation, draft);
   };
 
   const appearance = (dark: boolean): void => {
