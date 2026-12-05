@@ -185,6 +185,10 @@ function extent(view: DataView, offset: number): number {
   return value;
 }
 
+function viewText(row: DataView, at: number, offsetField: number, lengthField: number, run: Uint8Array): string {
+  return textAt(run, whole(row, at + offsetField), whole(row, at + lengthField));
+}
+
 /** One told row ([NATIVE-SHM-NODES]): its name is its hint, a field's value is its words, its
  * whole number (its `colour`, which is not a colour here) or its real, and its weight says
  * which type it is: 0 text, 1 whole number, 2 real, 3 flag, 4 a negative real. */
@@ -194,8 +198,8 @@ function toldRow(kind: Kind, row: DataView, at: number, index: number, run: Uint
   return {
     kind,
     action: null,
-    words: textAt(run, whole(row, at + VIEW_ROW.textOffset), whole(row, at + VIEW_ROW.textLength)),
-    hint: textAt(run, whole(row, at + VIEW_ROW.hintOffset), whole(row, at + VIEW_ROW.hintLength)),
+    words: viewText(row, at, VIEW_ROW.textOffset, VIEW_ROW.textLength, run),
+    hint: viewText(row, at, VIEW_ROW.hintOffset, VIEW_ROW.hintLength, run),
     look: { ink: 0, fill: 0, size: extent(row, at + VIEW_ROW.size), padding: 0, spacing: 0, radius: 0, weight },
     fit: { width: 0, height: 0, grow: 0, flags: 0, border: 0 },
     value: whole(row, at + VIEW_ROW.colour),
@@ -216,8 +220,8 @@ function control(row: DataView, at: number, index: number, run: Uint8Array): Con
   return {
     kind,
     action: action >= 0 ? action : null,
-    words: textAt(run, whole(row, at + VIEW_ROW.textOffset), whole(row, at + VIEW_ROW.textLength)),
-    hint: textAt(run, whole(row, at + VIEW_ROW.hintOffset), whole(row, at + VIEW_ROW.hintLength)),
+    words: viewText(row, at, VIEW_ROW.textOffset, VIEW_ROW.textLength, run),
+    hint: viewText(row, at, VIEW_ROW.hintOffset, VIEW_ROW.hintLength, run),
     look: {
       ink: colour(row, at + VIEW_ROW.colour),
       fill: colour(row, at + VIEW_ROW.background),
@@ -316,20 +320,32 @@ class Cursor {
   }
 }
 
+function sceneInt(row: SceneRow, field: number): number {
+  return whole(row.view, row.at + field);
+}
+
+function sceneFlag(row: SceneRow, bit = 1): boolean {
+  return (sceneInt(row, SCENE_SHAPE.colour) & bit) !== 0;
+}
+
+function sceneColour(row: SceneRow): number {
+  return colour(row.view, row.at + SCENE_SHAPE.colour);
+}
+
 function f(row: SceneRow, at: number): number {
   return row.view.getFloat64(row.at + SCENE_SHAPE.x + at * 8, true);
 }
 
 function finite(row: SceneRow): void {
   for (let at = 0; at < 5; at += 1) {
-    if (!Number.isFinite(row.view.getFloat64(row.at + SCENE_SHAPE.x + at * 8, true))) throw new Error("a number that is not finite");
+    if (!Number.isFinite(f(row, at))) throw new Error("a number that is not finite");
   }
 }
 
 function tint(rows: Cursor): Tint {
   const row = rows.take(11);
   const channels = [f(row, 0), f(row, 1), f(row, 2), f(row, 3)] as const;
-  const index = whole(row.view, row.at + SCENE_SHAPE.index);
+  const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { space: "rgb", channels };
   if (index === 1) return { space: "hsl", channels };
   throw new Error("an unknown tint");
@@ -338,7 +354,7 @@ function tint(rows: Cursor): Tint {
 function step(rows: Cursor): Step {
   const row = rows.take(8);
   const at = (x: number, y: number): Point => ({ x: f(row, x), y: f(row, y) });
-  const index = whole(row.view, row.at + SCENE_SHAPE.index);
+  const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { step: "move", to: at(0, 1) };
   if (index === 1) return { step: "line", to: at(0, 1) };
   if (index === 2) return { step: "curve", to: at(0, 1), control: at(2, 3) };
@@ -347,12 +363,10 @@ function step(rows: Cursor): Step {
     return { step: "cubic", to: at(0, 1), first: at(2, 3), second: { x: f(row, 4), y: f(last, 0) } };
   }
   if (index === 4) {
-    const colourValue = whole(row.view, row.at + SCENE_SHAPE.colour);
-    return { step: "arc", radii: at(0, 1), rotation: f(row, 2), large: (colourValue & 1) !== 0, sweep: (colourValue & 2) !== 0, to: at(3, 4) };
+    return { step: "arc", radii: at(0, 1), rotation: f(row, 2), large: sceneFlag(row, 1), sweep: sceneFlag(row, 2), to: at(3, 4) };
   }
   if (index === 5) {
-    const depth = whole(row.view, row.at + SCENE_SHAPE.depth);
-    return { step: "polygon", corners: rows.points(depth), closed: (whole(row.view, row.at + SCENE_SHAPE.colour) & 1) !== 0 };
+    return { step: "polygon", corners: rows.points(sceneInt(row, SCENE_SHAPE.depth)), closed: sceneFlag(row) };
   }
   if (index === 6) return { step: "close" };
   throw new Error("an unknown path step");
@@ -360,29 +374,27 @@ function step(rows: Cursor): Step {
 
 function outline(rows: Cursor): Outline {
   const row = rows.take(9);
-  const index = whole(row.view, row.at + SCENE_SHAPE.index);
+  const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { outline: "fill" };
   if (index === 1) {
-    const depth = whole(row.view, row.at + SCENE_SHAPE.depth);
-    return { outline: "stroke", width: f(row, 0), bevel: (whole(row.view, row.at + SCENE_SHAPE.colour) & 1) !== 0,
-      dashes: rows.points(depth).map((point) => point.x) };
+    return { outline: "stroke", width: f(row, 0), bevel: sceneFlag(row),
+      dashes: rows.points(sceneInt(row, SCENE_SHAPE.depth)).map((point) => point.x) };
   }
   throw new Error("an unknown outline");
 }
 
 function paint(rows: Cursor): Paint {
   const row = rows.take(10);
-  const index = whole(row.view, row.at + SCENE_SHAPE.index);
+  const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { paint: "solid", tint: tint(rows) };
   if (index === 1) {
-    const angle = f(row, 0);
-    return { paint: "linear", angle, from: [tint(rows), f(row, 1)], to: [tint(rows), f(row, 2)], oklab: (whole(row.view, row.at + SCENE_SHAPE.colour) & 1) !== 0 };
+    return { paint: "linear", angle: f(row, 0), from: [tint(rows), f(row, 1)], to: [tint(rows), f(row, 2)], oklab: sceneFlag(row) };
   }
   throw new Error("an unknown paint");
 }
 
 function path(rows: Cursor, head: SceneRow): Shape {
-  const count = whole(head.view, head.at + SCENE_SHAPE.index);
+  const count = sceneInt(head, SCENE_SHAPE.index);
   if (count < 0 || count > 0x7fffffff) throw new Error("a scene count that runs past its rows");
   const steps: Step[] = [];
   for (let at = 0; at < count; at += 1) steps.push(step(rows));
@@ -394,33 +406,41 @@ function path(rows: Cursor, head: SceneRow): Shape {
     outline: outline(rows),
     paint: paint(rows),
     transform: moved.x !== 0 || moved.y !== 0 || scale !== 1 ? { x: moved.x, y: moved.y, scale } : null,
-    depth: whole(head.view, head.at + SCENE_SHAPE.depth),
+    depth: sceneInt(head, SCENE_SHAPE.depth),
   };
 }
 
+function boxFields(head: SceneRow): { x: number; y: number; w: number; h: number; angle: number } {
+  return { x: f(head, 0), y: f(head, 1), w: f(head, 2), h: f(head, 3), angle: f(head, 4) };
+}
+
+function textShapeFields(rows: Cursor, head: SceneRow, depth: number): { text: string; x: number; y: number; size: number; colour: number; depth: number } {
+  return { text: rows.text(head), x: f(head, 0), y: f(head, 1), size: f(head, 2), colour: sceneColour(head), depth };
+}
+
 function shape(rows: Cursor, head: SceneRow): Shape {
-  const code = whole(head.view, head.at);
-  const depth = whole(head.view, head.at + SCENE_SHAPE.depth);
+  const code = sceneInt(head, 0);
+  const depth = sceneInt(head, SCENE_SHAPE.depth);
   switch (code) {
     case 0:
-      return { shape: "rect", x: f(head, 0), y: f(head, 1), w: f(head, 2), h: f(head, 3), angle: f(head, 4), colour: colour(head.view, head.at + SCENE_SHAPE.colour), depth };
+      return { shape: "rect", ...boxFields(head), colour: sceneColour(head), depth };
     case 1:
-      return { shape: "disc", x: f(head, 0), y: f(head, 1), radius: f(head, 2), colour: colour(head.view, head.at + SCENE_SHAPE.colour), depth };
+      return { shape: "disc", x: f(head, 0), y: f(head, 1), radius: f(head, 2), colour: sceneColour(head), depth };
     case 2:
-      return { shape: "strip", points: rows.points(whole(head.view, head.at + SCENE_SHAPE.index)), colour: colour(head.view, head.at + SCENE_SHAPE.colour), stroke: f(head, 2), depth };
+      return { shape: "strip", points: rows.points(sceneInt(head, SCENE_SHAPE.index)), colour: sceneColour(head), stroke: f(head, 2), depth };
     case 3: {
-      const atlas = whole(head.view, head.at + SCENE_SHAPE.index);
+      const atlas = sceneInt(head, SCENE_SHAPE.index);
       if (atlas < 0) throw new Error("a sprite index below zero");
-      return { shape: "sprite", atlas, x: f(head, 0), y: f(head, 1), w: f(head, 2), h: f(head, 3), angle: f(head, 4), tint: colour(head.view, head.at + SCENE_SHAPE.colour), depth };
+      return { shape: "sprite", atlas, ...boxFields(head), tint: sceneColour(head), depth };
     }
     case 4:
-      return { shape: "glyphs", text: rows.text(head), x: f(head, 0), y: f(head, 1), size: f(head, 2), colour: colour(head.view, head.at + SCENE_SHAPE.colour), depth };
+      return { shape: "glyphs", ...textShapeFields(rows, head, depth) };
     case 5:
       return path(rows, head);
     case 6: {
-      const anchor = whole(head.view, head.at + SCENE_SHAPE.index);
+      const anchor = sceneInt(head, SCENE_SHAPE.index);
       if (anchor < 0 || anchor > 2) throw new Error("an unknown lettering anchor");
-      return { shape: "lettering", text: rows.text(head), x: f(head, 0), y: f(head, 1), size: f(head, 2), colour: colour(head.view, head.at + SCENE_SHAPE.colour), depth, anchor, weight: f(head, 3) };
+      return { shape: "lettering", ...textShapeFields(rows, head, depth), anchor, weight: f(head, 3) };
     }
     default:
       throw new Error(`an unknown scene code ${code}`);
@@ -429,7 +449,7 @@ function shape(rows: Cursor, head: SceneRow): Shape {
 
 function element(rows: Cursor, head: SceneRow): Access | null {
   const range = rows.take(POINT);
-  const index = whole(head.view, head.at + SCENE_SHAPE.index);
+  const index = sceneInt(head, SCENE_SHAPE.index);
   const role = index === 0 || index === 2 ? "button" : index === 1 ? "slider" : index === 3 ? "menuitem" : index === 4 ? null : undefined;
   if (role === undefined) throw new Error("an unknown accessible role");
   const label = rows.text(head);
@@ -444,7 +464,7 @@ function element(rows: Cursor, head: SceneRow): Access | null {
     value: f(head, 4),
     min: f(range, 0),
     max: f(range, 1),
-    selected: role === "menuitem" && (whole(head.view, head.at + SCENE_SHAPE.colour) & 1) !== 0,
+    selected: role === "menuitem" && sceneFlag(head),
   };
 }
 
