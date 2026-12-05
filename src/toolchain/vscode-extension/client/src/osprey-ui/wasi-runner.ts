@@ -4,6 +4,7 @@
 
 import * as path from "node:path";
 import { Worker } from "node:worker_threads";
+import { record } from "./nodes";
 
 /** One call's runs, copied out of the application's linear memory. */
 export interface NativeRuns {
@@ -63,20 +64,16 @@ export interface NativeRuntime {
 
 const CALL_TIMEOUT = 60000;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isBuffer(value: unknown): value is ArrayBuffer {
   return value instanceof ArrayBuffer;
 }
 
 function resultOf(reply: unknown): FrameResult {
-  if (!isRecord(reply)) throw new Error("The application worker answered with no result");
+  if (!record(reply)) throw new Error("The application worker answered with no result");
   if (typeof reply.error === "string") throw new Error(reply.error);
   const result = reply.result;
-  if (!isRecord(result) || typeof result.status !== "number" || typeof result.revision !== "number"
-    || !isRecord(result.runs)) {
+  if (!record(result) || typeof result.status !== "number" || typeof result.revision !== "number"
+    || !record(result.runs)) {
     throw new Error("The application worker answered with a malformed result");
   }
   const runs = result.runs;
@@ -109,7 +106,7 @@ export function startNativeRuntime(module: WebAssembly.Module, signal?: AbortSig
     void worker.terminate();
   };
   worker.on("message", (reply: unknown) => {
-    if (!isRecord(reply) || typeof reply.id !== "number") return;
+    if (!record(reply) || typeof reply.id !== "number") return;
     const entry = pending.get(reply.id);
     if (entry === undefined) return;
     pending.delete(reply.id);

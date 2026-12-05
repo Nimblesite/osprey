@@ -4,7 +4,7 @@
 // returns as event kind 8 and draws the application's next frame.
 
 import { diagnostics, readAsks, requests, sliceWrites, type Ask, type Completion } from "./asks";
-import { RegionStore, sourcesOf, toldFrame, type Regions, type ToldFrame } from "./nodes";
+import { naturalInteger, record, RegionStore, sourcesOf, toldFrame, type Regions, type ToldFrame } from "./nodes";
 import { readFrame, type Shown } from "./webview/rows";
 import { EVENT, type HostMessage } from "./webview/events";
 import type { FrameResult, NativeRuntime, NativeTouch, OpenOptions } from "./wasi-runner";
@@ -29,20 +29,12 @@ export interface WorkspaceSession {
   dispose(): void;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function integer(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 /** A webview event as the typed host call; an unknown or malformed event is ignored. Completions,
  * phases, frame ticks and appearance changes are the host's alone: the webview cannot forge them. */
 export function parseTouch(raw: unknown): NativeTouch | undefined {
-  if (!record(raw) || raw.type !== "event" || !integer(raw.kind) || raw.kind > EVENT.lasso) return undefined;
+  if (!record(raw) || raw.type !== "event" || !naturalInteger(raw.kind) || raw.kind > EVENT.lasso) return undefined;
   const ordinal = raw.ordinal === undefined ? 0 : raw.ordinal;
-  if (!integer(ordinal)) return undefined;
+  if (!naturalInteger(ordinal)) return undefined;
   const words = raw.words === undefined ? "" : raw.words;
   const detail = raw.detail === undefined ? "" : raw.detail;
   const x = raw.x === undefined ? 0 : raw.x;
@@ -188,7 +180,7 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
       deps.send({ type: "busy", active: queued > 0 });
       return;
     }
-    const seq = record(raw) && integer(raw.seq) ? raw.seq : answered;
+    const seq = record(raw) && naturalInteger(raw.seq) ? raw.seq : answered;
     const draft = record(raw) && raw.draft === true;
     void enqueue(async () => {
       const result = await deps.runtime.event(parsed);
