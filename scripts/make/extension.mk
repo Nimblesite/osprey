@@ -89,7 +89,7 @@ target/workbench.wasm: $(BIN) $(WORKBENCH_SOURCES) | _runtime_wasm
 .SECONDEXPANSION:
 LOCAL_REGISTRY_SOURCES = $(shell git ls-files src/osprey/packages)
 target/local-registry.stamp: target/osprey-pkg $$(LOCAL_REGISTRY_SOURCES)
-	$(PACKAGES_CHECKOUT)/scripts/packages/stage-local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
+	bash scripts/ci/local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
 	@touch $@
 
 _vsix_bundle: target/workbench.wasm
