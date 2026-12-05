@@ -1021,7 +1021,7 @@ foldSeedCase () =
         lengthsHold ([keptWhere (4, \i => i == 1), keptWhere (6, \i => i % 2 == 0), keptWhere (5, \i => i > 9), keptWhere (3, \i => i < 9)], [1, 3, 0, 3]),
         answersHold (sumList, [keptWhere (4, \i => i == 1), keptWhere (6, \i => i % 2 == 0)], [1, 6]),
         answersHold (\name => occurrences (names, name), ["n1", "n2", "n4", "n9"], [1, 1, 1, 0]),
-        filterList (names, \name => occurrences (names, name) != 1) |> length == 0,
+        length (filterList (names, \name => occurrences (names, name) != 1)) == 0,
         joinWords names == "n1|n2|n3|n4|"
     ]
     checkAll "fold over a list-literal seed" [
