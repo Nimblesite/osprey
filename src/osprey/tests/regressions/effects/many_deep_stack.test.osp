@@ -1,0 +1,31 @@
+/// Deep multi-shot continuations must trampoline through `Many__Jump` so
+/// neither non-tail recursion past depth 8,000 nor deep tail recursion
+/// overflows the native thread stack ([MULTI-HANDLE-MANY]).
+
+effect Choice { control many pick: fn(int) -> int }
+
+fn walkNonTail(n) = match n {
+    0 => 0
+    _ => satAdd(perform Choice.pick(1), walkNonTail(satSub(n, 1)))
+}
+
+fn walkTail(n, acc) = match n {
+    0 => acc
+    _ => walkTail(satSub(n, 1), satAdd(acc, perform Choice.pick(1)))
+}
+
+fn main() = {
+    let nonTail = {
+        handle Choice {
+            pick x => resume(x)
+        }
+        walkNonTail(10000)
+    }
+    let tail = {
+        handle Choice {
+            pick x => resume(x)
+        }
+        walkTail(20000, 0)
+    }
+    print("nonTail=${nonTail} tail=${tail}")
+}

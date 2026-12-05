@@ -62,9 +62,11 @@ fn __manyAnswer(arm, again, drop) = {
         }
         thunk()
     }
-    __manyFinally(
-        __manyReinstall(install, fn() => arm(fn(x) => __manySettling(again, x))),
-        fn() => install(fn() => __manyDropUnsettled(drop)))
+    let outcome = __manyReinstall(install, fn() => arm(fn(x) => __manySettling(again, x)))
+    match settled {
+        true => outcome
+        false => __manyFinally(outcome, fn() => install(fn() => __manyDropUnsettled(drop)))
+    }
 }
 
 fn __manyFoldList(items, seed, step) = match items {
@@ -84,7 +86,12 @@ fn __manyFilterList(items, keep) = __manyFoldList(items, [], fn(kept, item) =>
 fn __manyForEachList(items, step) = __manyFoldList(items, __manyUnit(), fn(done, item) =>
     __manyBind(step(item), fn(ignored) => Many__Done { value: done }))
 
-fn __manyRun(step) = match step {
+fn __manyForce(step) = match step {
+    Many__Jump { thunk } => __manyForce(thunk())
+    _ => step
+}
+
+fn __manyRun(step) = match __manyForce(step) {
     Many__Done { value } => value
     _ => perform Many__Open.request()
 }
@@ -170,8 +177,9 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
     forwarding(
         &mut out,
         "__manyBind(step, next)",
-        "step",
+        "__manyForce(step)",
         "next(value)",
+        "Many__Jump { thunk: fn() => __manyBind(next_thunk(), next) }",
         &all,
         |request| request.rebuilt("fn(x) => __manyBind(k(x), next)", "drop"),
     );
@@ -180,6 +188,7 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
         "__manyFinally(step, fin)",
         "step",
         "{\n        let ignored = fin()\n        Many__Done { value: value }\n    }",
+        "Many__Jump { thunk: fn() => __manyFinally(next_thunk(), fin) }",
         &all,
         |request| {
             request.rebuilt(
@@ -193,6 +202,7 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
         "__manyReinstall(install, thunk)",
         "install(thunk)",
         "Many__Done { value: value }",
+        "Many__Jump { thunk: next_thunk }",
         &all,
         |request| request.rebuilt("fn(x) => __manyReinstall(install, fn() => k(x))", "drop"),
     );
@@ -204,7 +214,9 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
 }
 
 fn step_type(out: &mut String, table: &Table<'_>, facts: &Facts) {
-    out.push_str("\ntype Many__Step<a> = Many__Done { value: a }\n");
+    out.push_str(
+        "\ntype Many__Step<a> = Many__Done { value: a }\n    | Many__Jump { thunk: fn() -> Many__Step<a> }\n",
+    );
     for (name, effect) in captured(table, facts) {
         for op in &effect.ops {
             let request = Request::of(name, op);
@@ -228,11 +240,13 @@ fn forwarding(
     signature: &str,
     scrutinee: &str,
     finished: &str,
+    jumped: &str,
     all: &[(String, Request)],
     rewrap: impl Fn(&Request) -> String,
 ) {
     writeln!(out, "\nfn {signature} = match {scrutinee} {{").unwrap_or_default();
     writeln!(out, "    Many__Done {{ value }} => {finished}").unwrap_or_default();
+    writeln!(out, "    Many__Jump {{ thunk: next_thunk }} => {jumped}").unwrap_or_default();
     for (_, request) in all {
         writeln!(out, "    {} => {}", request.pattern(), rewrap(request)).unwrap_or_default();
     }
@@ -260,14 +274,15 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
         .map(|op| format!("arm_{}", op.name))
         .collect();
     let handle = handle_name(name);
-    let again = format!("{handle}(k(x), ret, {})", arms.join(", "));
+    let again = format!("Many__Jump {{ thunk: fn() => {handle}(k(x), ret, {}) }}", arms.join(", "));
     writeln!(
         out,
-        "\nfn {handle}(step, ret, {}) = match step {{",
+        "\nfn {handle}(step, ret, {}) = match __manyForce(step) {{",
         arms.join(", ")
     )
     .unwrap_or_default();
     out.push_str("    Many__Done { value } => ret(value)\n");
+    out.push_str("    Many__Jump { thunk } => Many__Jump { thunk: thunk }\n");
     for (owner, request) in all {
         let own = effect
             .ops
