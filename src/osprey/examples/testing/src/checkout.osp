@@ -5,7 +5,7 @@ effect Payments {
 }
 
 /// The message a shopper sees after checkout.
-fn checkout(card: string, cents: int) -> string = match cents <= 0 {
+fn checkout(card, cents) = match cents <= 0 {
     true => "nothing to pay"
     false => match perform Payments.charge(card, cents) {
         Success { value } => "paid, receipt ${value}"

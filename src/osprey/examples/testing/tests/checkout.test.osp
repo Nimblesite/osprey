@@ -1,5 +1,5 @@
 /// A stub: approves every charge with the same receipt.
-fn approved(work: fn() -> string) -> string = {
+fn approved(work) = {
     handle Payments {
         charge _card _cents => Success { value: "r-42" }
     }
@@ -7,7 +7,7 @@ fn approved(work: fn() -> string) -> string = {
 }
 
 /// A stub: declines every charge, as a bank does for an expired card.
-fn declined(work: fn() -> string) -> string = {
+fn declined(work) = {
     handle Payments {
         charge _card _cents => Error { message: "card expired" }
     }
