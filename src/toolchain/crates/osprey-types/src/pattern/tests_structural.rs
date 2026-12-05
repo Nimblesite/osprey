@@ -204,10 +204,6 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
         ("[a, b] => 3", "a list pattern cannot read an erased `any`"),
         ("Red => 1", "a variant pattern cannot read an erased `any`"),
         (
-            "it: Iterator<int> => 1",
-            "cannot be selected from an erased `any` by its type",
-        ),
-        (
             "m: Map<int, int> => 1",
             "cannot be selected from an erased `any` by its type",
         ),
@@ -240,6 +236,7 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
         "r: Result => 2",
         "f: Function => 2",
         "c: Channel<int> => 2",
+        "it: Iterator<int> => 2",
         "b: GpuBuffer<float> => 2",
     ] {
         let errs = arm_errors(arm);

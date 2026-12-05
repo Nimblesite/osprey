@@ -8,6 +8,7 @@ use super::DescKey;
 use crate::builder::Codegen;
 use crate::collections::{LIST_OWNER, LIST_TAG};
 use crate::error::{CodegenError, Result};
+use crate::iter::RANGE_OWNER;
 use crate::llty::{LType, Value};
 use osprey_types::numeric::Numeric;
 use osprey_types::{has_type_var, names, Type};
@@ -25,7 +26,7 @@ const HANDLES: [&str; 3] = [names::FIBER, names::CHANNEL, names::PTR];
 /// The descriptor a value of the complete type `ty` is erased under, or
 /// `None` when no descriptor names `ty`.
 pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
-    let spelled = spelling(ty)?;
+    let spelled = spelled(ty, None)?;
     match ty {
         Type::Fun { .. } => Some(DescKey::Labelled(FN_LABEL, spelled)),
         Type::Con { name, args } => match name.as_str() {
@@ -38,6 +39,7 @@ pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
             }
             names::LIST | names::RESULT => Some(whole_key(cg, spelled, prototype(cg, ty))),
             names::MAP => Some(DescKey::Labelled(MAP_LABEL, spelled)),
+            names::ITERATOR => Some(DescKey::Labelled(FN_LABEL, spelled)),
             names::GPU_BUFFER => Some(DescKey::Labelled(super::GPU_LABEL, spelled)),
             handle if HANDLES.contains(&handle) => Some(DescKey::Labelled(FN_LABEL, spelled)),
             union if cg.union_variants(union).is_some() => Some(union_key(cg, ty, args, spelled)),
@@ -49,7 +51,7 @@ pub(crate) fn key_of_type(cg: &mut Codegen, ty: &Type) -> Option<DescKey> {
 
 /// The key of a value kept whole under its type's spelling, restored to
 /// `proto`.
-fn whole_key(cg: &mut Codegen, spelled: String, proto: Value) -> DescKey {
+pub(super) fn whole_key(cg: &mut Codegen, spelled: String, proto: Value) -> DescKey {
     let _ = cg.anys.typed.insert(spelled.clone(), proto);
     DescKey::Typed(spelled)
 }
@@ -68,38 +70,30 @@ fn union_key(cg: &mut Codegen, ty: &Type, args: &[Type], spelled: String) -> Des
 }
 
 /// The descriptor of the handle `v` when its exact type is known here.
-pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Result<Option<DescKey>> {
+pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
     let owner = v.osp_ty.as_deref().unwrap_or_default();
-    if let Some(ty) = exact_type(cg, v, owner) {
-        return Ok(key_of_type(cg, &ty));
+    // The only iterator that is a value is an integer range: a `map` or
+    // `filter` pipeline never leaves the function that built it.
+    if owner == RANGE_OWNER {
+        let range = Type::con(names::ITERATOR, vec![Type::con(names::INT, Vec::new())]);
+        return key_of_type(cg, &range);
     }
-    reject_half_known(v)?;
+    if let Some(ty) = exact_type(cg, v, owner) {
+        return key_of_type(cg, &ty);
+    }
+    // A type argument unknown below the top level leaves a hole no value
+    // fills: the value is erased under its type with the hole left open.
+    if let Some(ty) = v.half_known().filter(|ty| super::holed::is_buried(ty)) {
+        let ty = cg.prog.canonical_type(ty.clone());
+        return super::holed::key(cg, &ty);
+    }
     // A list whose element type is unknown is empty: the open list.
     let unknown_element = crate::collections::is_list_owner(owner) && v.half_known().is_some();
     if owner == LIST_OWNER || unknown_element {
         let open = Value::handle("", LIST_OWNER);
-        return Ok(Some(whole_key(cg, OPEN_LIST.to_string(), open)));
+        return Some(whole_key(cg, OPEN_LIST.to_string(), open));
     }
-    Ok(None)
-}
-
-/// A type argument that is unknown at the top level leaves a value no
-/// payload of that type: it is an empty collection or a variant without one,
-/// and its family's open descriptor names it. An unknown argument further in
-/// (`Some { value: None }`, `[None]`) leaves a value no arm could select by
-/// its type, so converting it is an error ([TYPE-ANY-REIFIED]).
-fn reject_half_known(v: &Value) -> Result<()> {
-    let Some(ty @ Type::Con { args, .. }) = v.half_known() else {
-        return Ok(());
-    };
-    let buried = |arg: &Type| !matches!(arg, Type::Var(_)) && has_type_var(arg);
-    if args.iter().any(buried) {
-        return Err(CodegenError::invalid(format!(
-            "cannot convert a value of type `{}` to `any`: its type arguments are not all known here; bind it to a name with its type first",
-            osprey_types::render_with_holes(ty)
-        )));
-    }
-    Ok(())
+    None
 }
 
 /// The descriptor of a `Result` whose exact type is known here, with the
@@ -177,8 +171,11 @@ pub(crate) fn prototype(cg: &Codegen, ty: &Type) -> Value {
     if ty.is_named(names::RESULT) {
         return crate::result::typed_result(cg, String::new(), ty);
     }
-    let mut proto = Value::new("", crate::types::ltype_of(ty))
-        .with_owner(crate::types::owner_name(&cg.prog, ty));
+    let range = ty
+        .is_named(names::ITERATOR)
+        .then(|| RANGE_OWNER.to_string());
+    let owner = range.or_else(|| crate::types::owner_name(&cg.prog, ty));
+    let mut proto = Value::new("", crate::types::ltype_of(ty)).with_owner(owner);
     proto.inferred_type = Some(ty.clone());
     // A fiber or a channel carries its element's layout on the value.
     match crate::builder::FiberSig::of(&cg.prog, ty) {
@@ -244,12 +241,15 @@ pub(crate) fn scalar_ltype(key: &DescKey) -> Option<LType> {
     }
 }
 
-/// The canonical spelling of a complete type: one string per type, naming
-/// every declared record so two records with the same fields stay apart.
-fn spelling(ty: &Type) -> Option<String> {
+/// The canonical spelling of a type: one string per type, naming every
+/// declared record so two records with the same fields stay apart. A type
+/// variable is spelled `hole`; without one only a complete type has a
+/// spelling.
+pub(super) fn spelled(ty: &Type, hole: Option<&str>) -> Option<String> {
+    let spelling = |ty: &Type| spelled(ty, hole);
     let all = |types: &[Type]| -> Option<Vec<String>> { types.iter().map(spelling).collect() };
     Some(match ty {
-        Type::Var(_) => return None,
+        Type::Var(_) => return hole.map(str::to_string),
         Type::Con { name, args } if args.is_empty() => name.clone(),
         Type::Con { name, args } => format!("{name}<{}>", all(args)?.join(", ")),
         Type::Fun { params, ret } => format!("({}) -> {}", all(params)?.join(", "), spelling(ret)?),

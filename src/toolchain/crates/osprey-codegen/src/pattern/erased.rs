@@ -125,12 +125,23 @@ pub(super) fn cast(cg: &mut Codegen, boxed: &Value, ty: &Type, failed: &str) -> 
     let untagged = || CodegenError::invalid(format!("no type tag names the arm type `{ty}`"));
     let key = crate::anybox::key_of_type(cg, ty).ok_or_else(untagged)?;
     let (desc_ptr, payload) = open_box(cg, boxed);
-    let proved = desc_is(cg, &desc_ptr, &key)?;
+    let proved = proved_by(cg, &desc_ptr, &key, ty)?;
     match crate::anybox::open_key(cg, ty) {
         Some(open) => guard_or_open(cg, (&desc_ptr, &proved), &payload, &open, failed)?,
         None => guard(cg, &proved, failed),
     }
     Ok(payload_value(cg, &key, &payload, ty))
+}
+
+/// `desc_ptr` is the descriptor of `key`, or of a partly known type that
+/// `ty` fills ([TYPE-ANY-REIFIED]).
+fn proved_by(cg: &mut Codegen, desc_ptr: &str, key: &DescKey, ty: &Type) -> Result<String> {
+    let mut proved = desc_is(cg, desc_ptr, key)?;
+    for open in crate::anybox::filled_by(cg, ty)? {
+        let is = desc_is(cg, desc_ptr, &open)?;
+        proved = cg.emit_reg(format!("or i1 {proved}, {is}"));
+    }
+    Ok(proved)
 }
 
 /// The payload word read at the type its descriptor proved.
@@ -208,11 +219,27 @@ fn desc_is(cg: &mut Codegen, desc_ptr: &str, key: &DescKey) -> Result<String> {
 /// The type a checked arm tests the box for.
 fn arm_type(cg: &Codegen, pattern: &Pattern) -> Result<Type> {
     match pattern {
-        Pattern::TypeAnnotated { ty, .. } => Ok(cg.prog.annotation_type(ty)),
+        Pattern::TypeAnnotated { ty, .. } => annotated_type(cg, ty),
         _ => literal_type(pattern)
             .map(|name| Type::con(name, Vec::new()))
             .ok_or_else(|| CodegenError::invalid("unchecked arm over an erased `any`")),
     }
+}
+
+/// The type an annotation names. One that names a type parameter reads the
+/// type the call in force gave it ([TYPE-ANY-REIFIED]).
+fn annotated_type(cg: &Codegen, annotation: &osprey_ast::TypeExpr) -> Result<Type> {
+    let function = cg.source_function.as_deref();
+    let Some(applied) = cg.prog.arm_type(function, annotation) else {
+        return Ok(cg.prog.annotation_type(annotation));
+    };
+    if osprey_types::has_type_var(applied) {
+        return Err(CodegenError::invalid(format!(
+            "the arm type `{}` names a type parameter no call has given a type here",
+            osprey_types::render_with_holes(applied)
+        )));
+    }
+    Ok(cg.prog.canonical_type(applied.clone()))
 }
 
 fn literal_type(pattern: &Pattern) -> Option<&'static str> {

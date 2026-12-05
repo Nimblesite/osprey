@@ -25,7 +25,7 @@ fn viaVariant() -> int = match erased() {
 /// type does not say which iterator it is, and a map has string keys only:
 /// no tag names either.
 fn viaOpenAnnotation() -> int = match erased() {
-    it: Iterator<int> => 3
+    it: Channel => 3
     m: Map<int, int> => 4
     _ => 5
 }

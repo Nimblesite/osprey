@@ -96,6 +96,7 @@ pub(crate) fn specialize_values(
     body: &Expr,
     values: Vec<Value>,
 ) -> Result<Value> {
+    let values = crate::anybox::erased_arguments(cg, parameters, values)?;
     let values = kept_values(cg, name, values);
     let key = format!(
         "{}{}",

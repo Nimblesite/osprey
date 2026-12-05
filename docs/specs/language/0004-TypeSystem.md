@@ -1087,6 +1087,8 @@ fn describe(v: any) = match v {
 | a declared record, with every type argument | a record with that record's field names, each field of its declared type |
 | a function type | a function with exactly that signature |
 | `Fiber<T>`, `Channel<T>`, `GpuBuffer<T>` | that handle with exactly that element type |
+| `Iterator<int>` | a range. It is the only iterator that is a value: a `map` or `filter` pipeline never leaves the function that built it ([BUILTIN-ITER-FUSION]) |
+| a type parameter of the enclosing function, alone or as a type argument | the type each call gives it |
 | `Ptr` | a foreign pointer |
 | `any` | every value: the arm is a catch-all and binds the value unchanged |
 
@@ -1098,13 +1100,35 @@ The test is on the exact type. `List<int>` does not select a `List<float>`,
 `Opt<int>` does not select an `Opt<string>`, and `int` does not select an
 `int32`.
 
+An arm that names a type parameter tests the type the call gives it. A
+generic function is specialized for each call, so the arm compares with a
+constant like every other arm and the caller passes nothing extra
+([TYPE-ANY-ZERO-COST]):
+
+```osprey
+fn isA<T>(v: any, like: T) = match v {
+    x: T        => "the type"
+    xs: List<T> => "a list of it"
+    _           => "another"
+}
+
+isA(5, 1)        // "the type"
+isA(5, "s")      // "another"
+isA([1, 2], 1)   // "a list of it"
+```
+
 A value holds no payload of a type argument that nothing determined, so it
-belongs to every instantiation:
+is a value of every type that fills that argument. The first arm whose type
+does selects it:
 
 - An empty list or map (`[]`, `List()`, `Map()`) is selected by the first
   list or map arm.
 - A variant with no payload (`None`) is selected by the first arm of its
   union.
+- The same holds at any depth: `Some { value: None }` is selected by the
+  first `Opt<Opt<T>>` arm, `[None]` by the first `List<Opt<T>>` arm, and
+  `mapSet(Map(), "a", None)` by the first `Map<string, Opt<T>>` arm. An
+  `Opt<int>` arm selects none of them.
 
 A `Result` written without its type holds a value of one type argument only
 and is selected by that one: `Success { value: 7 }` by every
@@ -1112,12 +1136,10 @@ and is selected by that one: `Success { value: 7 }` by every
 `Result<T, string>` arm. A `Result` whose type is known is selected by both
 arguments.
 
-A value built from such values has a type argument that is unknown further
-in: `Some { value: None }`, `[None]`, `mapSet(Map(), "a", None)`. An `Error`
-whose payload is not a string, written without its type, names its error
-type nowhere. No arm could select either by an exact type, so converting one
-to `any` is a compile error. Write its type first:
-`let nested: Opt<Opt<int>> = Some { value: None }`.
+An `Error` whose payload is not a string, written without its type, holds a
+value of an error type that nothing names. No arm could select it by an
+exact type, so converting it to `any` is a compile error. Write its type
+first: `let failed: Result<int, Fault> = Error { message: fault }`.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1164,11 +1186,9 @@ is a type arm and binds `c` as a `Shade`.
 
 These are rejected at compile time, each with its own diagnostic:
 
-- `Iterator<T>`: the type does not say which iterator the value is, so a
-  tag cannot restore one. Collect it into a list first.
 - A handle type without its element (`c: Channel`) and a capability.
-- A type parameter. A statically typed value carries no type argument at run
-  time ([TYPE-ANY-ZERO-COST]), so there is nothing to compare with.
+- A name that is neither a declared type nor a type parameter of the
+  enclosing function.
 - A map whose key is not `string`: every map has `string` keys.
 - A variant, constructor or list pattern written directly over `any`
   (`Light => …`, `[a, b] => …`). Bind the value with its type first, as in
@@ -1223,8 +1243,8 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
 > (accepted arms) and, for the rejections,
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
-> `any_half_known_union.ospo`, `any_half_known_list.ospo`,
-> `any_untyped_error.ospo` and `any_open_generic_record.ospo`.
+> `any_type_parameter_arm.ospo`, `any_untyped_error.ospo` and
+> `any_open_generic_record.ospo`.
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
 

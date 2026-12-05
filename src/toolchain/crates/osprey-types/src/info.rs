@@ -114,6 +114,10 @@ pub struct ProgramTypes {
     /// The backend reads it when the literal itself cannot supply an element
     /// representation — i.e. when it is empty.
     pub(crate) lists: SiteTable,
+    /// A type arm that names a type parameter → the type it tests, keyed by
+    /// its annotation. Specializing a generic call makes it complete
+    /// ([TYPE-ANY-REIFIED]).
+    pub(crate) arms: SiteTable,
     /// `perform` site position `(line, column)` → the operation signature and
     /// effect type arguments instantiated at that site, so the backend can
     /// box/unbox erased generic operation slots against the site's concrete
@@ -281,6 +285,7 @@ impl ProgramTypes {
         for table in [&mut result.lambdas, &mut result.lets, &mut result.lists] {
             table.specialize(function, &substitute);
         }
+        result.arms.specialize(function, &substitute);
         shared::specialize_sites(&mut result.performs, bindings);
         shared::specialize_sites(&mut result.handler_ops, bindings);
         result.applications = self.applications.specialized(bindings);

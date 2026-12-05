@@ -150,6 +150,7 @@ pub(super) fn publish_program(
         source_lets,
         binders: Arc::new(checker.binder_tys.resolved(|ty| checker.ctx.apply(ty))),
         lists,
+        arms: resolve_positioned(&mut checker.ctx, &checker.arm_tys),
         performs: performs.into(),
         handler_ops: handler_ops.into(),
         capabilities: published_capabilities(&checker).into(),

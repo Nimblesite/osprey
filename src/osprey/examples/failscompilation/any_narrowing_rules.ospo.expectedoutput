@@ -1,5 +1,5 @@
 a variant pattern cannot read an erased `any`: bind it with its type, as in `x: T`, and match `x`
-a value of type `Iterator<int>` cannot be selected from an erased `any` by its type
+a value of type `Channel` cannot be selected from an erased `any` by its type
 a value of type `Map<int, int>` cannot be selected from an erased `any` by its type
 a match over `any` is never exhaustive: add a catch-all arm
 unreachable match arm: an earlier `{ x, .. }` arm already covers this row

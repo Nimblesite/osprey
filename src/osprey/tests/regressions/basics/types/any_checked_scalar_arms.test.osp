@@ -435,3 +435,100 @@ test("an untyped Result or a map literal over any matches by what it holds", exa
 test("sized numeric arms over any are their own types", exactly(sizedArmsCase))
 test("Result arms over any test both type arguments", exactly(resultArmsCase))
 test("family arms over any select every instantiation", exactly(familyArmsCase))
+
+/// [TYPE-ANY-REIFIED] An arm that names a type parameter tests the type each
+/// call gives it.
+fn isA<T>(v: any, like: T) -> string = match v {
+    x: T       => "the type"
+    xs: List<T> => "a list of it"
+    o: Opt<T>  => "an option of it"
+    _          => "another"
+}
+
+/// A generic function's `any` parameter is erased like any other: its arms
+/// test the argument instead of trusting the type it was written at.
+fn intOrNot<T>(v: any, like: T) -> string = match v {
+    n: int => "int ${n}"
+    _      => "not int"
+}
+
+/// A recursive generic function is emitted once per type: its `any`
+/// parameter is erased and its arm tests the type of that instantiation.
+fn isAfter<T>(v: any, like: T, again: bool) -> string = match again {
+    true  => isAfter(v, like, false)
+    false => match v {
+        x: T => "the type"
+        _    => "another"
+    }
+}
+
+fn isInside<T>(v: any, like: T) -> string = (|u: any| => match u {
+    x: T => "the type"
+    _    => "another"
+})(v)
+
+fn typeParameterCase() = checkAll("type parameter arms over any", [
+    isAfter(5, 1, true) == "the type",
+    isAfter(5, "s", true) == "another",
+    isAfter("a" + "b", "s", true) == "the type",
+    isInside(5, 1) == "the type",
+    isInside(5, "s") == "another",
+    intOrNot("s", 1) == "not int",
+    intOrNot(2.5, 1) == "not int",
+    intOrNot(4, "s") == "int 4",
+    isA(5, 1) == "the type",
+    isA(5, "s") == "another",
+    isA("a" + "b", "s") == "the type",
+    isA([1, 2], 1) == "a list of it",
+    isA([1, 2], [0]) == "the type",
+    isA(["x"], 1) == "another",
+    isA(optOf(Some { value: "q" }), "s") == "an option of it",
+    isA(optOf(Some { value: "q" }), 1) == "another",
+    isA(Pt { x: 1, y: 2 }, Pt { x: 0, y: 0 }) == "the type"
+])
+
+/// [TYPE-ANY-REIFIED] A value with a type argument nothing fixed is of every
+/// type that fills it: the first arm whose type does selects it.
+fn partName(v: any) = match v {
+    o: Opt<int> => "option of int"
+    n: Opt<Opt<string>> => match n {
+        Some { value } => match value {
+            Some { value } => "some some ${value}"
+            None => "some none"
+        }
+        None => "none"
+    }
+    xs: List<Opt<int>> => "options ${length(xs)}"
+    m: Map<string, Opt<int>> => "option map ${length(m)}"
+    _ => "other"
+}
+
+fn nestedText() -> Opt<Opt<string>> = Some { value: Some { value: "z" } }
+
+fn partlyKnownCase() = checkAll("partly known values over any", [
+    partName(Some { value: None }) == "some none",
+    partName(nestedText()) == "some some z",
+    partName([None, None]) == "options 2",
+    partName(mapSet(Map(), "a", None)) == "option map 1",
+    partName(Some { value: Some { value: None } }) == "other",
+    "${forward(Some { value: None })}" == "Some { value: None }"
+])
+
+/// [TYPE-ANY-REIFIED] A range is the iterator that is a value.
+fn iteratorName(v: any) = match v {
+    s: Iterator<string> => "strings"
+    it: Iterator<int>   => "ints ${toList(it)}"
+    _                   => "other"
+}
+
+fn rangeAsAny(n: int) -> any = range(0, n)
+
+fn iteratorCase() = checkAll("iterator arms over any", [
+    iteratorName(rangeAsAny(3)) == "ints [0, 1, 2]",
+    iteratorName(range(1, 3)) == "ints [1, 2]",
+    iteratorName([1, 2]) == "other"
+])
+
+test("an arm naming a type parameter tests the type the call gives it", exactly(typeParameterCase))
+test("a value with an unfixed type argument matches the first type that fills it", exactly(partlyKnownCase))
+test("an iterator arm over any selects a range", exactly(iteratorCase))

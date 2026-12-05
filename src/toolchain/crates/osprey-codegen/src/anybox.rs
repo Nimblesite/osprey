@@ -13,11 +13,13 @@
 //! narrowing test a pointer comparison — no name lookup at run time.
 
 mod family;
+mod holed;
 mod reified;
 mod render;
 mod rows;
 mod typed;
 pub(crate) use family::{family_of, load_kind, Family};
+pub(crate) use holed::filled_by;
 pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
 use render::emit_renderer;
 pub(crate) use render::render_handle;
@@ -27,6 +29,7 @@ pub(crate) use typed::{box_typed, restore, typed_word};
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{comma_join, LType, Value};
+use osprey_ast::Parameter;
 use osprey_types::numeric::Numeric;
 use std::collections::HashMap;
 
@@ -301,6 +304,30 @@ pub(crate) fn open_box(cg: &mut Codegen, v: &Value) -> (String, String) {
 /// Box a value into its erased representation, transferring a freshly-owned
 /// payload into the box (Perceus constructor transfer) or retaining a
 /// borrowed one — the balance §6 proved a word-keyed rule can never strike.
+/// An argument bound to a parameter written `any` is erased there, as it is
+/// at a call: a generic body that kept it at its own type would run a type
+/// arm over it without a test ([TYPE-ANY-REIFIED]). A parameter only inferred
+/// to be `any` is left alone ([TYPE-ANY-ZERO-COST]).
+pub(crate) fn erased_argument(cg: &mut Codegen, v: Value, parameter: &Parameter) -> Result<Value> {
+    let written = parameter.ty.as_ref();
+    let erased = written.is_some_and(|ty| ty.name == osprey_types::names::ANY);
+    if erased && v.ty != LType::Any {
+        return box_any(cg, v);
+    }
+    Ok(v)
+}
+
+/// The arguments of a call, each one bound to a parameter written `any`
+/// erased.
+pub(crate) fn erased_arguments(
+    cg: &mut Codegen,
+    parameters: &[Parameter],
+    args: Vec<Value>,
+) -> Result<Vec<Value>> {
+    let erase = |(v, parameter)| erased_argument(cg, v, parameter);
+    args.into_iter().zip(parameters).map(erase).collect()
+}
+
 pub(crate) fn box_any(cg: &mut Codegen, v: Value) -> Result<Value> {
     if v.ty == LType::Any {
         return Ok(v);
@@ -373,7 +400,7 @@ fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)>
     let owner = v.osp_ty.clone().unwrap_or_default();
     // A value whose exact type is known here is erased under that type's
     // descriptor ([TYPE-ANY-REIFIED]).
-    if let Some(key) = reified::key_of_handle(cg, &v)? {
+    if let Some(key) = reified::key_of_handle(cg, &v) {
         return Ok((key, v, true));
     }
     // A list keeps its element type, so it renders its elements.

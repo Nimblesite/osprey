@@ -309,6 +309,7 @@ fn lower_inline_arg(
         relaid_placeholder(cg, v, declared)?
     };
     let v = string_word(cg, v, declared)?;
+    let mut v = crate::anybox::erased_argument(cg, v, p)?;
     // The value an inlined body pattern-matches must know its own INSTANCE of
     // a generic union: the literal alone carries only the erased layout, so a
     // `Tree<string>` destructured inside `all@string` bound its payload as the
@@ -316,7 +317,6 @@ fn lower_inline_arg(
     // parameter type — resolved per call site by the checker's application —
     // is that instance; an emitted function's parameters get the same through
     // [`crate::monofn`]'s `ParamSig`.
-    let mut v = v;
     v.inferred_type = v.inferred_type.or_else(|| declared.cloned());
     let function_type = v
         .inferred_type

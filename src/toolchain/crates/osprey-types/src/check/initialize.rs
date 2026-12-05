@@ -22,6 +22,7 @@ impl Checker {
             binder_tys: crate::binders::Binders::default(),
             let_tys: Vec::new(),
             list_tys: Vec::new(),
+            arm_tys: Vec::new(),
             instantiations: HashMap::new(),
             methods: HashMap::new(),
             resolved_deferred_methods: HashMap::new(),

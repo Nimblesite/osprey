@@ -8,7 +8,7 @@
 use crate::check::Checker;
 use crate::convert::type_expr_to_type;
 use crate::numeric::Numeric;
-use crate::ty::{has_type_var, names, Type};
+use crate::ty::{names, Type};
 use osprey_ast::{Expr, Pattern};
 use std::collections::HashMap;
 
@@ -35,17 +35,23 @@ fn literal_scalar(literal: &Expr) -> Option<Type> {
 
 /// The built-in generic types an arm can name without their arguments.
 const FAMILIES: [&str; 4] = [names::LIST, names::MAP, names::RESULT, names::FUNCTION];
-/// The handle types that take one type argument. An `Iterator<T>` is not
-/// among them: its type does not say which iterator it is, so a tag cannot
-/// restore one.
-const HANDLES: [&str; 3] = [names::FIBER, names::CHANNEL, names::GPU_BUFFER];
+/// The handle types that take one type argument.
+const HANDLES: [&str; 4] = [
+    names::FIBER,
+    names::CHANNEL,
+    names::GPU_BUFFER,
+    names::ITERATOR,
+];
 
 impl Checker {
     /// Why an arm of type `ty` cannot be tested against an erased value's
     /// tag, or `None` when it can: the type must be complete, and its head
     /// must be one a tag names.
     pub(super) fn untestable(&self, ty: &Type) -> Option<String> {
-        if has_type_var(ty) {
+        if matches!(ty, Type::Var(_)) && self.names_parameters(ty) {
+            return None;
+        }
+        if !self.names_parameters(ty) {
             return Some(format!(
                 "`{ty}` is not a complete type: an arm over an erased `any` names every type argument"
             ));
@@ -74,6 +80,26 @@ impl Checker {
         }
     }
 
+    /// The type an arm tests, with the enclosing function's type parameters
+    /// in scope: `x: T` tests the type `T` stands for at each call.
+    pub(super) fn arm_tested(&self, pattern: &Pattern) -> Option<Type> {
+        match pattern {
+            Pattern::TypeAnnotated { ty, .. } => {
+                Some(type_expr_to_type(ty, &self.current_fn_typarams))
+            }
+            _ => checked_type(pattern),
+        }
+    }
+
+    /// Whether every type variable in `ty` is a type parameter of the
+    /// enclosing function: a call supplies each one.
+    fn names_parameters(&self, ty: &Type) -> bool {
+        let params: Vec<&Type> = self.current_fn_typarams.values().collect();
+        let mut open = std::collections::BTreeSet::new();
+        self.ctx.free_vars_where(ty, &|_| true, &mut open);
+        open.iter().all(|var| params.contains(&&Type::Var(*var)))
+    }
+
     /// Whether an arm is annotated `any`: it selects every erased value.
     pub(super) fn selects_every_erased(pattern: &Pattern) -> bool {
         checked_type(pattern).is_some_and(|ty| ty.is_named(names::ANY))
@@ -99,5 +125,18 @@ impl Checker {
         owners
             .into_iter()
             .any(|ctor| ctor.type_params.len() == arity)
+    }
+}
+
+impl crate::info::ProgramTypes {
+    /// The type a type arm naming a type parameter tests inside `function`,
+    /// under the specialization in force ([TYPE-ANY-REIFIED]).
+    #[must_use]
+    pub fn arm_type(
+        &self,
+        function: Option<&str>,
+        annotation: &osprey_ast::TypeExpr,
+    ) -> Option<&Type> {
+        self.arms.get(function, annotation.position)
     }
 }

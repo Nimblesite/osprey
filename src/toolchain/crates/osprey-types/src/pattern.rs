@@ -11,7 +11,7 @@ use crate::check::Checker;
 use crate::convert::type_expr_to_type;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
-use crate::ty::{names, Scheme, Type};
+use crate::ty::{has_type_var, names, Scheme, Type};
 use osprey_ast::{Expr, MatchArm, Pattern};
 use std::collections::{BTreeMap, HashMap};
 
@@ -180,7 +180,7 @@ impl Checker {
         if !self.ctx.expose(disc).is_named(names::ANY) {
             return false;
         }
-        if let Some(tested) = erased_type::checked_type(pattern) {
+        if let Some(tested) = self.arm_tested(pattern) {
             return self.bind_checked_arm(pattern, tested, local);
         }
         let offending = match pattern {
@@ -210,7 +210,11 @@ impl Checker {
         if let Some(reason) = self.untestable(&tested).filter(|_| !family) {
             self.errors.push(TypeError::new(reason));
         }
-        if let Pattern::TypeAnnotated { name, .. } = pattern {
+        if let Pattern::TypeAnnotated { name, ty } = pattern {
+            if let Some(at) = ty.position.filter(|_| has_type_var(&tested)) {
+                self.arm_tys
+                    .push(((self.current_fn.clone(), at), tested.clone()));
+            }
             let bound = if family { Type::any() } else { tested };
             local.insert(name.clone(), Scheme::mono(bound));
         }
