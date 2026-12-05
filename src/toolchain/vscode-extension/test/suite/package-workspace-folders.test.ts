@@ -8,7 +8,7 @@ import * as path from "path";
 import * as sinon from "sinon";
 import { commands, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
-import { registryFor } from "../../client/src/local-registry";
+import { OFFICIAL_REGISTRY, registryFor } from "../../client/src/local-registry";
 import { activateWithServer } from "./profiler-kit";
 import { withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
@@ -134,7 +134,13 @@ suite("package registry setting", () => {
   });
 
   test("the default registry is the official hosted one, never a local server", async () => {
-    const official = "https://packages-api.ospreylang.dev";
+    // One origin for the setting, the resolver and the words that describe them, so they cannot drift.
+    const official = OFFICIAL_REGISTRY;
+    assert.strictEqual(official, "https://packages-api.ospreylang.dev");
+    const extensionRoot = path.resolve(__dirname, "..", "..", "..");
+    for (const page of ["README.md", "../website/src/docs/package-manager.md"]) {
+      assert.ok(fs.readFileSync(path.join(extensionRoot, page), "utf8").includes(official), `${page} names the official registry`);
+    }
     const setting = workspace.getConfiguration("osprey").inspect<string>("packages.registry");
     assert.strictEqual(setting?.defaultValue, official, "an untouched setting points at the official registry");
     await withRegistrySetting("", async () => {
