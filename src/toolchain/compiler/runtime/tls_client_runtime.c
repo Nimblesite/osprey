@@ -18,6 +18,7 @@
 #include "http_shared.h"
 #include "memory_hooks.h"
 #include "socket_safety.h"
+#include "tls_io.h"
 
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -104,7 +105,7 @@ static int64_t tls_free_slot(void) {
 
 static void tls_release(TlsSession *session) {
   if (session->ssl) {
-    SSL_shutdown(session->ssl);
+    osp_tls_shutdown(session->ssl);
     SSL_free(session->ssl);
   }
   if (session->ctx) {
@@ -194,7 +195,7 @@ static char *bytes_hex(const unsigned char *bytes, size_t length) {
 static int64_t ssl_write_all(SSL *ssl, const unsigned char *bytes, size_t length) {
   size_t done = 0;
   while (done < length) {
-    int n = SSL_write(ssl, bytes + done, (int)(length - done));
+    int n = osp_tls_write(ssl, bytes + done, (int)(length - done));
     if (n <= 0) {
       return -3;
     }
@@ -261,7 +262,7 @@ static int64_t fill_pending(TlsSession *session, int64_t count) {
   while (session->pending_len < count) {
     int want = (int)(count - session->pending_len);
     osp_socket_error_clear();
-    int n = SSL_read(session->ssl, session->pending + session->pending_len, want);
+    int n = osp_tls_read(session->ssl, session->pending + session->pending_len, want);
     int saved = osp_socket_error();
     if (n <= 0) {
       return read_outcome(session->ssl, n, saved);

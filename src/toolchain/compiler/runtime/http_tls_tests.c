@@ -9,6 +9,7 @@
 #include "socket_safety.h"
 
 #include <assert.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -340,6 +341,31 @@ static void tls_expect_truncation_refused(EVP_PKEY *key, X509 *leaf) {
   osp_io_error_clear();
 }
 
+// An https:// origin that hangs up while a body is being sent is an error for the
+// caller, not a SIGPIPE that kills the process. OpenSSL writes the socket with
+// write(), which MSG_NOSIGNAL never reaches, so Linux needs its own guard (#351)
+// [HTTP-STATUS-CLIENT].
+static void tls_expect_peer_gone_during_body(EVP_PKEY *ca_key, X509 *ca) {
+  void (*previous)(int) = signal(SIGPIPE, SIG_DFL);
+  size_t size = 16 * 1024 * 1024;
+  char *body = malloc(size + 1);
+  assert(body != NULL);
+  memset(body, 'x', size);
+  body[size] = '\0';
+  TlsLeaf pair = tls_leaf_issue(ca_key, ca, "loopback", "IP:127.0.0.1");
+  TlsOrigin origin;
+  tls_origin_start(&origin, pair.cert, pair.key, NULL);
+  origin.abrupt = true; // read only once the request head has arrived
+  int64_t client_id = tls_client("127.0.0.1");
+  assert(http_post(client_id, (char *)(uintptr_t) "/gone", body, (char *)(uintptr_t) "") < 0);
+  tls_origin_stop(&origin);
+  assert(http_close_client(client_id) == 0);
+  free(body);
+  X509_free(pair.cert);
+  EVP_PKEY_free(pair.key);
+  signal(SIGPIPE, previous);
+}
+
 static int64_t tls_bounded_exchange(EVP_PKEY *key, X509 *leaf, const char *reply,
                                     int64_t timeout_ms, bool hold_open, unsigned drip_us) {
   TlsOrigin origin;
@@ -447,6 +473,7 @@ void test_client_tls_peer_verification(void) {
                     "dns-ok");
   tls_expect_framing_enforced(ca_key, ca);
   tls_expect_close_mid_request(ca_key, ca);
+  tls_expect_peer_gone_during_body(ca_key, ca);
 
   X509_free(ca);
   EVP_PKEY_free(ca_key);
