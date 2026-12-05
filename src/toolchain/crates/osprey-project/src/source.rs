@@ -27,13 +27,31 @@ pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
 pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
     let mut paths = Vec::new();
     for source_root in &config.source_roots {
-        DISCOVERY.visit(&root.join(source_root), &mut paths, &ProjectError::io)?;
+        let path = root.join(source_root);
+        if !path.exists() {
+            return Err(missing_source_root(root, source_root));
+        }
+        DISCOVERY.visit(&path, &mut paths, &ProjectError::io)?;
     }
     paths.extend(opt_in_sources(root, config)?);
     validate_flavor(config, &paths)?;
     paths.sort();
     paths.dedup();
     Ok(paths)
+}
+
+/// A source root the manifest at `root` lists but the disk lacks: the manifest's error, naming the
+/// root as written [PROJECT-SOURCES].
+fn missing_source_root(root: &Path, source_root: &Path) -> ProjectError {
+    ProjectError {
+        message: format!(
+            "The source root `{}` in osprey.toml does not exist. Remove it from `source_roots`, or create it.",
+            source_root.display()
+        ),
+        path: Some(root.join("osprey.toml")),
+        line: None,
+        column: None,
+    }
 }
 
 /// The rules a source-tree walk applies: which files it collects and which
