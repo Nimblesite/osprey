@@ -768,8 +768,9 @@ jobs:
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
-    # take as long as the rest together, so they run beside it in three parts
-    # weighed by theorem count (ARC runtime alone is half of them).
+    # take as long as the rest together, so they run beside it in five parts
+    # weighed by measured replay time (ARC runtime alone is half the theorems;
+    # growWhen and safeGet replay for minutes on each backend).
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -780,8 +781,12 @@ jobs:
             gates: _test_gate_arc-ir-lean
           - part: emitted IR (ownership runtime, safety)
             gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean
-          - part: emitted IR (ownership, ARC codegen, bounds, fiber)
-            gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean _test_gate_bounds-phi-ir-lean _test_gate_fiber-ir-lean
+          - part: emitted IR (ownership, ARC codegen)
+            gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
+          - part: emitted IR (bounds)
+            gates: _test_gate_bounds-phi-ir-lean
+          - part: emitted IR (fiber)
+            gates: _test_gate_fiber-ir-lean
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
