@@ -246,8 +246,16 @@ impl<'a> Lowerer<'a> {
         }
         super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
-        let mut statements =
-            header.module_contribution(statements, |name| !name.starts_with('_'), None);
+        let mut statements = header.module_contribution(
+            statements,
+            |name| {
+                !name.starts_with('_')
+                    || name.ends_with("_Store")
+                    || name.ends_with("_Cell")
+                    || name.ends_with("_State")
+            },
+            None,
+        );
         if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
             statements.extend(library_main_forwarder());
         }
@@ -340,6 +348,11 @@ impl<'a> Lowerer<'a> {
                             .local_top_getters
                             .insert(format!("{}_{}", class.name, field.name));
                     }
+                }
+                for method in class.methods.iter().filter(|m| m.is_static && m.is_getter) {
+                    let _ = self
+                        .local_top_getters
+                        .insert(format!("{}_{}", class.name, method.name));
                 }
                 self.register_ctor(class);
             }

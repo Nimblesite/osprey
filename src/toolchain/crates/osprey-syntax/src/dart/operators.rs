@@ -146,8 +146,41 @@ impl Lowerer<'_> {
         if matches!(left, DartExpr::Null) || matches!(right, DartExpr::Null) {
             return None;
         }
+        if matches!(left, DartExpr::Ident(n) if n == "super") {
+            let rhs = self.lower_expr(right);
+            let eq = super::lower_forms::positional_call(
+                "identical",
+                vec![Expr::Identifier("this".to_owned()), rhs],
+            );
+            return Some(if operator == "!=" {
+                Expr::Unary {
+                    op: "!".to_owned(),
+                    operand: Box::new(eq),
+                }
+            } else {
+                eq
+            });
+        }
         let left_ty = self.expression_type_hint(left);
         let right_ty = self.expression_type_hint(right);
+        let is_float_ty = |t: &Option<DartType>| {
+            t.as_ref().is_some_and(|ty| {
+                matches!(ty, DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
+            })
+        };
+        let is_int_lit = |e: &DartExpr| matches!(e, DartExpr::Int(_));
+        if (is_float_ty(&left_ty) && is_int_lit(right))
+            || (is_float_ty(&right_ty) && is_int_lit(left))
+        {
+            let l_expr = self.lower_numeric_arg(left, true);
+            let r_expr = self.lower_numeric_arg(right, true);
+            return Some(Expr::Binary {
+                op: operator.to_owned(),
+                left: Box::new(l_expr),
+                right: Box::new(r_expr),
+                position: None,
+            });
+        }
         let left_null = matches!(left_ty, Some(DartType::Nullable(_)));
         let right_null = matches!(right_ty, Some(DartType::Nullable(_)));
         if left_null || right_null {

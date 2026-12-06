@@ -46,7 +46,7 @@ pub(super) fn method_closes_row(method: &super::ast::DartFn, type_params: &[Stri
 }
 
 /// Whether a field of type `ty` gets the closed row `![]`.
-fn closes_row(ty: &DartType, type_params: &[String]) -> bool {
+pub(super) fn closes_row(ty: &DartType, type_params: &[String]) -> bool {
     let DartType::Function { params, .. } = ty else {
         return false;
     };
@@ -84,7 +84,7 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
 }
 
 fn is_dart_runtime_effect(name: &str) -> bool {
-    !name.starts_with('_')
+    !name.starts_with("__")
         && (name == "DartThrow"
             || name == "Arith"
             || name.ends_with("_Store")

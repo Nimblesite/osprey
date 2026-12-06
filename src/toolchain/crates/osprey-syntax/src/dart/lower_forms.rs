@@ -1135,6 +1135,53 @@ impl Lowerer<'_> {
 
     /// A name: a `State` field read, an implicit `this.` field, a class used
     /// as a type literal (its name), or a plain identifier.
+    fn instance_method_tear_off(&self, name: &str) -> Option<Expr> {
+        let class = self.class_scope?;
+        let method = class
+            .methods
+            .iter()
+            .find(|m| !m.is_static && !m.is_getter && !m.is_setter && m.name == name)?;
+        if self.state_effect.is_some() {
+            let fn_name = if self.multi_state_file {
+                format!("{}_{name}", class.name)
+            } else {
+                name.to_owned()
+            };
+            return Some(Expr::Identifier(fn_name));
+        }
+        let fn_name = if let Some(dispatch) = self.self_dispatch.as_ref()
+            && dispatch.has_method(name)
+        {
+            format!("{}_{name}", dispatch.class())
+        } else if self
+            .project
+            .is_some_and(|p| p.scopes_members(&class.name) || p.vtable_family(&class.name).is_some())
+        {
+            format!("{}_{name}", class.name)
+        } else {
+            name.to_owned()
+        };
+        let parameters: Vec<Parameter> = method
+            .params
+            .iter()
+            .map(|p| self.lower_param(p))
+            .collect();
+        let mut arguments = vec![Expr::Identifier("this".to_owned())];
+        for p in &method.params {
+            arguments.push(Expr::Identifier(p.name.clone()));
+        }
+        Some(Expr::Lambda {
+            parameters,
+            return_type: None,
+            body: Box::new(Expr::Call {
+                function: Box::new(Expr::Identifier(fn_name)),
+                arguments,
+                named_arguments: Vec::new(),
+            }),
+            position: Some(method.pos),
+        })
+    }
+
     fn subclass_getter_read(&self, name: &str) -> Option<Expr> {
         let dispatch = self.self_dispatch.as_ref()?;
         if dispatch.is_plain() {
@@ -1181,6 +1228,16 @@ impl Lowerer<'_> {
             && let Some(class) = self.class_scope
         {
             Expr::Str(class.name.clone())
+        } else if name == "context" && self.state_effect.is_some() {
+            Expr::Call {
+                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                    "flutter",
+                    "Widgets",
+                    "stateDefaultContext",
+                ]))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
         } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.state_effect.is_some()
@@ -1243,6 +1300,15 @@ impl Lowerer<'_> {
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             }
+        } else if let Some(class) = self.class_scope.filter(|class| {
+            class
+                .methods
+                .iter()
+                .any(|m| m.is_static && !m.is_getter && m.name == name)
+        }) {
+            Expr::Identifier(format!("{}_{name}", class.name))
+        } else if let Some(tear_off) = self.instance_method_tear_off(name) {
+            tear_off
         } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
             Expr::Str(name.to_owned())
         } else if self.local_top_getters.contains(name)

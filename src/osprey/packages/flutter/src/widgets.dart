@@ -417,7 +417,14 @@ abstract class BuildContext {
     final _ = typeName;
     return null;
   }
+  Object? findAncestorStateOfType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
 }
+
+/// Default `BuildContext` for `State.context` outside `build`.
+BuildContext stateDefaultContext() => Element(ThemeData.light(), const Size(390.0, 844.0));
 
 /// Instantiation of a `Widget` at a location in the tree, ported from
 /// `packages/flutter/lib/src/widgets/framework.dart`.
@@ -435,6 +442,10 @@ void registerForRestoration(Object property, String restorationId) {
 /// `packages/flutter/lib/src/widgets/restoration_properties.dart`.
 abstract class RestorableProperty<T> {
   const RestorableProperty();
+  T get value => createDefaultValue();
+  set value(T newValue) {
+    final _ = newValue;
+  }
   T createDefaultValue();
   T fromPrimitives(Object? data);
   void initWithValue(T value);

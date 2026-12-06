@@ -184,7 +184,7 @@ impl Lowerer<'_> {
     }
 
     fn lower_vtable_base(&mut self, class: &DartClass, vbase: &VtableBase) -> Vec<Stmt> {
-        let mut fields = fields_to_type_fields(&vbase.fields, self.project);
+        let mut fields = fields_to_type_fields(&vbase.fields, &class.type_params, self.project);
         if vbase.nominal_runtime_type {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
@@ -284,6 +284,7 @@ impl Lowerer<'_> {
             &receiver.name,
             record_fields,
             &type_params,
+            &class.type_params,
             class.pos,
             Some(index),
         ));
@@ -314,6 +315,9 @@ impl Lowerer<'_> {
                 .cloned()
                 .map(|method| super::generic_hierarchy::specialize_method(method, base, &instance))
                 .collect();
+            if index.family_slots(root).iter().any(|s| s.is_callable()) {
+                self.raises_null_check = true;
+            }
             let family = FamilyRecord {
                 root: root_type,
                 slots: index.slot_assignments(&class.name, root),
@@ -349,7 +353,14 @@ impl Lowerer<'_> {
         let receiver = TypeExpr::named(format!("{}_Fields", class.name));
         let mut out = vec![
             type_alias_stmt(&class.name, TypeExpr::named("Widget"), &[], class.pos),
-            fields_record_stmt(&receiver.name, &fields, &[], class.pos, Some(index)),
+            fields_record_stmt(
+                &receiver.name,
+                &fields,
+                &[],
+                &class.type_params,
+                class.pos,
+                Some(index),
+            ),
         ];
         self.emit_subclass_methods(class, &receiver, &[], &fields, &methods, &mut out);
         let ctor = match kind {
@@ -554,6 +565,7 @@ fn fields_record_stmt(
     fields_name: &str,
     fields: &[DartField],
     type_params: &[TypeParam],
+    dart_type_params: &[String],
     pos: Position,
     project: Option<&ProjectIndex>,
 ) -> Stmt {
@@ -562,7 +574,7 @@ fn fields_record_stmt(
         type_params: type_params.to_vec(),
         variants: vec![TypeVariant {
             name: fields_name.to_owned(),
-            fields: fields_to_type_fields(fields, project),
+            fields: fields_to_type_fields(fields, dart_type_params, project),
         }],
         alias: None,
         validation_func: None,
@@ -572,7 +584,11 @@ fn fields_record_stmt(
     }
 }
 
-fn fields_to_type_fields(fields: &[DartField], project: Option<&ProjectIndex>) -> Vec<TypeField> {
+fn fields_to_type_fields(
+    fields: &[DartField],
+    _type_params: &[String],
+    project: Option<&ProjectIndex>,
+) -> Vec<TypeField> {
     fields
         .iter()
         .map(|f| TypeField {

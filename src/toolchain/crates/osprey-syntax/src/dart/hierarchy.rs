@@ -249,6 +249,11 @@ impl ProjectIndex {
                                     .insert(format!("{}_{}", class.name, field.name));
                             }
                         }
+                        for method in class.methods.iter().filter(|m| m.is_static && m.is_getter) {
+                            let _ = self
+                                .top_getters
+                                .insert(format!("{}_{}", class.name, method.name));
+                        }
                     }
                     DartDecl::Typedef {
                         name,

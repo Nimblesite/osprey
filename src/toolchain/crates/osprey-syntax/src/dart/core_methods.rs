@@ -38,6 +38,9 @@ impl Lowerer<'_> {
             ("List" | "Iterable" | "Set", "iterator") if self.project.is_some() => Some(
                 positional_call("dartIterator", vec![self.lower_expr(target)]),
             ),
+            ("List" | "Iterable" | "Set", "nonNulls") if self.project.is_some() => Some(
+                positional_call("dartListNonNulls", vec![self.lower_expr(target)]),
+            ),
             ("Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey", "currentContext" | "currentState") => {
                 drop(self.lower_expr(target));
                 Some(nullable::null_expr())
@@ -157,6 +160,31 @@ impl Lowerer<'_> {
         }
         if field == "cast" && args.is_empty() {
             return Some(self.lower_expr(target));
+        }
+        if field == "listen" {
+            drop(self.lower_expr(target));
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(Expr::TypeConstructor {
+                name: "StreamSubscription".to_owned(),
+                type_args: Vec::new(),
+                fields: vec![FieldAssignment {
+                    name: "active".to_owned(),
+                    value: Expr::Bool(true),
+                }],
+            });
+        }
+        if field == "cancel" && args.is_empty() {
+            drop(self.lower_expr(target));
+            return Some(unit_expr(pos));
+        }
+        if field == "complete" || field == "completeError" {
+            drop(self.lower_expr(target));
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(unit_expr(pos));
         }
         if field == "convert" && args.len() == 1 {
             drop(self.lower_expr(target));

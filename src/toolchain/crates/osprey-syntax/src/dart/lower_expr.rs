@@ -188,7 +188,14 @@ impl Lowerer<'_> {
                         expr,
                         DartExpr::Call { callee, .. }
                             if matches!(callee.as_ref(), DartExpr::Ident(n) if n == "runZonedGuarded")
-                                || matches!(callee.as_ref(), DartExpr::Field { field, .. } if field == "remove")
+                                || matches!(
+                                    callee.as_ref(),
+                                    DartExpr::Field { field, .. }
+                                        if matches!(
+                                            field.as_str(),
+                                            "remove" | "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
+                                        )
+                                )
                     );
                 let val = if is_discarded_result {
                     Expr::Match {
@@ -1349,6 +1356,7 @@ impl Lowerer<'_> {
                 "dependOnInheritedWidgetOfExactType"
                     | "getElementForInheritedWidgetOfExactType"
                     | "findAncestorWidgetOfExactType"
+                    | "findAncestorStateOfType"
             ) && args.is_empty()
             {
                 let type_name = type_args
@@ -1416,9 +1424,7 @@ impl Lowerer<'_> {
             if let Some(expr) = self.lower_state_receiver_call(target, field, args, pos) {
                 return expr;
             }
-            if type_args.is_empty()
-                && let Some(expr) = self.lower_member_slot_call(target, field, args, pos)
-            {
+            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
                 return expr;
             }
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);

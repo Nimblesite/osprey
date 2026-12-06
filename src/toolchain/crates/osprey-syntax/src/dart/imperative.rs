@@ -254,23 +254,30 @@ impl Lowerer<'_> {
         Some(shape)
     }
 
-    /// Whether a function-level `if` or `switch` assigns no outer local: its
-    /// returns lower as plain branches, and `break` or `continue` cannot
-    /// leave it outside a loop.
-    fn assigns_nothing(&self, stmt: &DartStmt) -> bool {
+    /// Whether a function-level `if` or `switch` needs no join: it assigns no
+    /// outer local, and either never returns or is a one-armed `if` whose
+    /// `then` branch always exits (handled by `lower_if_stmt`'s `rest_is_else`).
+    fn plain_at_function_level(&self, stmt: &DartStmt) -> bool {
         let shape = match stmt {
             DartStmt::If {
                 then_branch,
                 else_branch,
                 ..
-            } => self.branch_shape(&[then_branch, else_branch.as_deref().unwrap_or(&[])]),
+            } => {
+                let s = self.branch_shape(&[then_branch, else_branch.as_deref().unwrap_or(&[])]);
+                if !s.carried.is_empty() {
+                    return false;
+                }
+                return !s.ret
+                    || (else_branch.is_none() && super::try_lower::always_exits(then_branch));
+            }
             DartStmt::Switch { cases, .. } => {
                 let bodies: Vec<&[DartStmt]> = cases.iter().map(|c| c.body.as_slice()).collect();
                 self.branch_shape(&bodies)
             }
             _ => return false,
         };
-        shape.carried.is_empty()
+        shape.carried.is_empty() && !shape.ret
     }
 
     fn lower_switch_region(
@@ -306,7 +313,7 @@ impl Lowerer<'_> {
         out_stmts: &mut Vec<Stmt>,
         pos: Position,
     ) -> Joined {
-        if !matches!(stmt, DartStmt::Loop(_)) && self.assigns_nothing(stmt) {
+        if !matches!(stmt, DartStmt::Loop(_)) && self.plain_at_function_level(stmt) {
             return Joined::Plain;
         }
         let Some(shape) = self.push_join(stmt, out_stmts) else {

@@ -186,6 +186,7 @@ module Core {
     export type Exception = Exception { message: string }
     export type AssertionError = AssertionError { message: Result<string, Unit> }
     export type FlutterError = FlutterError { message: string }
+    export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
     export type pragma = pragma { name: string }
     export fn FlutterError_reportError(details: any) -> Unit = {
@@ -313,6 +314,12 @@ module Core {
             false => listReverse(dartListTake(listReverse(items), total - n))
         }
     }
+    export fn dartListNonNulls<T>(items: List<Result<T, Unit>>) -> List<T> = {
+        foldList(items, [], fn(acc, item) => match item {
+            Success { value: v } => listAppend(acc, v)
+            Error { message: _ } => acc
+        })
+    }
 }
 "##;
 
@@ -356,6 +363,7 @@ impl Lowerer<'_> {
             return None;
         }
         match name {
+            "Object" => Some(Expr::Integer(0)),
             "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
                 for arg in args {
                     drop(self.lower_expr(&arg.value));
@@ -739,7 +747,7 @@ impl Lowerer<'_> {
                 let generator = args.get(1).map(|a| self.lower_expr(&a.value))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
-            ("List", "from" | "of" | "unmodifiable") => {
+            ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {
                 let src = args
                     .first()
                     .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));

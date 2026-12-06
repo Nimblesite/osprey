@@ -827,7 +827,7 @@ fn listenable_notifier_ctor_fn(
     for slot in project.family_slots("Listenable") {
         fields.push(FieldAssignment {
             name: slot.name(),
-            value: super::nullable::null_expr(),
+            value: slot.empty_value(),
         });
     }
     for method in &vbase.methods {

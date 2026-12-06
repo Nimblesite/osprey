@@ -56,33 +56,28 @@ impl MemberSlot {
         matches!(&self.member, SlotMember::Field(field) if matches!(field.ty, Some(DartType::Nullable(_))))
     }
 
-    /// The slot's record field: the member's type, made nullable, with
-    /// every family member it names written as its family root, which the
-    /// member's own name aliases.
+    pub(super) fn is_callable(&self) -> bool {
+        matches!(self.member, SlotMember::Method(_) | SlotMember::CellGetter(_))
+    }
+
     pub(super) fn type_field(&self, index: &ProjectIndex, root: &str) -> TypeField {
         let ty = match &self.member {
             SlotMember::Method(method) => {
-                let mut method = method.clone();
-                for param in &mut method.params {
+                let mut resolved = method.clone();
+                for param in &mut resolved.params {
                     param.ty = param
                         .ty
                         .as_ref()
                         .map(|ty| index.resolve_slot_type(root, ty, 0));
                 }
-                method.return_type = method
+                resolved.return_type = resolved
                     .return_type
                     .as_ref()
                     .map(|ty| index.resolve_slot_type(root, ty, 0));
-                format!(
-                    "Result<{}, Unit>",
-                    super::hierarchy_lower::method_fn_type_string(&method)
-                )
+                super::hierarchy_lower::method_fn_type_string(&resolved)
             }
             SlotMember::CellGetter(_) => {
-                format!(
-                    "Result<fn() -> {}, Unit>",
-                    self.field_type_string(index, root)
-                )
+                format!("fn() -> {}", self.field_type_string(index, root))
             }
             SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index, root),
             SlotMember::Field(_) => {
@@ -111,9 +106,9 @@ impl MemberSlot {
     /// The slot's value in a constructed `class` that has the member.
     fn filled_value(&self, class: &str) -> Expr {
         match &self.member {
-            SlotMember::Method(method) => super::imperative::returned(
-                super::hierarchy_lower::method_closure_expr(class, method, None),
-            ),
+            SlotMember::Method(method) => {
+                super::hierarchy_lower::method_closure_expr(class, method, None)
+            }
             SlotMember::CellGetter(field) => {
                 let cells_cls = super::cells::cells_class_name(class);
                 let getter = super::mutable_store::accessor(
@@ -131,12 +126,12 @@ impl MemberSlot {
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
                 };
-                super::imperative::returned(Expr::Lambda {
+                Expr::Lambda {
                     parameters: Vec::new(),
                     return_type: None,
                     body: Box::new(body),
                     position: None,
-                })
+                }
             }
             SlotMember::Field(field) => {
                 let own = Expr::FieldAccess {
@@ -149,6 +144,48 @@ impl MemberSlot {
                     super::imperative::returned(own)
                 }
             }
+        }
+    }
+
+    pub(super) fn empty_value(&self) -> Expr {
+        match &self.member {
+            SlotMember::Method(method) => {
+                let parameters = method
+                    .params
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| osprey_ast::Parameter {
+                        name: format!("_p{i}"),
+                        ty: None,
+                        inline_constraint: false,
+                    })
+                    .collect();
+                Expr::Lambda {
+                    parameters,
+                    return_type: None,
+                    body: Box::new(Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                            super::nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    }),
+                    position: None,
+                }
+            }
+            SlotMember::CellGetter(_) => Expr::Lambda {
+                parameters: Vec::new(),
+                return_type: None,
+                body: Box::new(Expr::Call {
+                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                        super::nullable::UNFILLED_PATH,
+                    ))),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }),
+                position: None,
+            },
+            SlotMember::Field(_) => super::nullable::null_expr(),
         }
     }
 }
@@ -364,7 +401,7 @@ impl ProjectIndex {
                 let value = if filled {
                     slot.filled_value(class)
                 } else {
-                    super::nullable::null_expr()
+                    slot.empty_value()
                 };
                 FieldAssignment {
                     name: slot.name(),
@@ -398,11 +435,18 @@ impl Lowerer<'_> {
             target: Box::new(self.lower_expr(target)),
             field: slot.name(),
         };
+        if getter {
+            return Some(Expr::Call {
+                function: Box::new(read),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            });
+        }
         if nullable {
             return Some(read);
         }
         self.raises_null_check = true;
-        Some(filled(read, getter.then(Vec::new)))
+        Some(filled(read, None))
     }
 
     /// `target.method(args)` through its slot, when `target` is a family
@@ -432,12 +476,15 @@ impl Lowerer<'_> {
         if !named.is_empty() {
             return None;
         }
-        self.raises_null_check = true;
         let read = Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
             field: slot,
         };
-        Some(filled(read, Some(arguments)))
+        Some(Expr::Call {
+            function: Box::new(read),
+            arguments,
+            named_arguments: Vec::new(),
+        })
     }
 
     /// Whether `x is ty` narrows a family value `x` to a member of its
