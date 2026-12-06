@@ -315,11 +315,21 @@ impl Lowerer<'_> {
             if let Some(mut stmt) = self.lower_function(method, None) {
                 if let Stmt::Function {
                     name,
+                    parameters,
                     body,
                     position,
                     ..
                 } = &mut stmt
                 {
+                    if let (Some(wt), Some(wt_fields)) = (widget_ty, widget_record_ty)
+                        && wt != wt_fields
+                    {
+                        for param in parameters.iter_mut() {
+                            if param.ty.as_ref().is_some_and(|t| t.name == wt && t.generic_params.is_empty()) {
+                                param.ty = Some(TypeExpr::named(wt_fields));
+                            }
+                        }
+                    }
                     if method.is_static || self.multi_state_file {
                         *name = format!("{}_{name}", class.name);
                     }

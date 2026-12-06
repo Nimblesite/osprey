@@ -863,7 +863,60 @@ impl Lowerer<'_> {
             return self.lower_member_assign(&field, op, value, apos, out_stmts);
         }
         let rhs_hint = self.expression_type_hint(value);
-        let rhs = self.lower_expr(value);
+        let rhs = if op == Some("??")
+            && matches!(value, DartExpr::Ident(n) if n == "defaultCompare")
+        {
+            let a_ident = Expr::Identifier("__dart#ca".to_owned());
+            let b_ident = Expr::Identifier("__dart#cb".to_owned());
+            let body = Expr::Block {
+                statements: vec![
+                    Stmt::Let {
+                        name: "__dart#ca1".to_owned(),
+                        mutable: false,
+                        ty: Some(osprey_ast::TypeExpr::named("any")),
+                        value: a_ident,
+                        doc: None,
+                        position: Some(apos),
+                    },
+                    Stmt::Let {
+                        name: "__dart#cb1".to_owned(),
+                        mutable: false,
+                        ty: Some(osprey_ast::TypeExpr::named("any")),
+                        value: b_ident,
+                        doc: None,
+                        position: Some(apos),
+                    },
+                ],
+                value: Some(Box::new(Expr::Call {
+                    function: Box::new(Expr::Identifier("defaultCompare".to_owned())),
+                    arguments: vec![
+                        super::imperative::returned(Expr::Identifier("__dart#ca1".to_owned())),
+                        super::imperative::returned(Expr::Identifier("__dart#cb1".to_owned())),
+                    ],
+                    named_arguments: Vec::new(),
+                })),
+                position: Some(apos),
+            };
+            Expr::Lambda {
+                parameters: vec![
+                    osprey_ast::Parameter {
+                        name: "__dart#ca".to_owned(),
+                        ty: None,
+                        inline_constraint: false,
+                    },
+                    osprey_ast::Parameter {
+                        name: "__dart#cb".to_owned(),
+                        ty: None,
+                        inline_constraint: false,
+                    },
+                ],
+                return_type: None,
+                body: Box::new(body),
+                position: Some(apos),
+            }
+        } else {
+            self.lower_expr(value)
+        };
         let bound = match op {
             Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
             Some(bin_op) => Expr::Binary {

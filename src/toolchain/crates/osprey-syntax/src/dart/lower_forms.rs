@@ -716,6 +716,24 @@ impl Lowerer<'_> {
                 apply_compound_op(bin_op, current, val, pos)
             }
         };
+        if self.project.is_some() {
+            let call = positional_call(
+                "dartListSet",
+                vec![list_ident, idx_ident, next_expr],
+            );
+            return Expr::Block {
+                statements: vec![Stmt::Let {
+                    name: idx_binder.to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: index,
+                    doc: None,
+                    position: Some(pos),
+                }],
+                value: Some(Box::new(call)),
+                position: Some(pos),
+            };
+        }
         self.synth_seq = self.synth_seq.saturating_add(1);
         let helper = format!("__dart#lset_{}", self.synth_seq);
         let xs_param = Expr::Identifier("__dart#xs".to_owned());
@@ -797,7 +815,7 @@ impl Lowerer<'_> {
         );
         let helper_fn = Stmt::Function {
             name: helper.clone(),
-            type_params: Vec::new(),
+            type_params: super::lower::lower_type_params(&self.type_scope),
             parameters: vec![
                 Parameter {
                     name: "__dart#xs".to_owned(),

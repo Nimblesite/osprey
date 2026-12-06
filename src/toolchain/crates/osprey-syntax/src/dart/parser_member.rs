@@ -58,6 +58,7 @@ impl Parser {
             let ty = self.try_parse_type_before_ident();
             return self.parse_field_list(
                 modifiers.is_static,
+                true,
                 ty.as_ref(),
                 None,
                 &mut members.fields,
@@ -214,6 +215,7 @@ impl Parser {
         }
         self.parse_field_list(
             is_static,
+            false,
             return_type.as_ref(),
             Some(name),
             &mut members.fields,
@@ -231,6 +233,7 @@ impl Parser {
     fn parse_field_list(
         &mut self,
         is_static: bool,
+        is_final: bool,
         ty: Option<&DartType>,
         first: Option<String>,
         fields: &mut Vec<DartField>,
@@ -252,6 +255,7 @@ impl Parser {
             });
             fields.push(DartField {
                 is_static,
+                is_final,
                 name,
                 ty,
                 init,

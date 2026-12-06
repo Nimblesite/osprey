@@ -210,7 +210,13 @@ module Core {
     }
     fn dartUnfilled<T>() -> T = dartUnfilled()
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
-    export type Completer<T> = Completer { future: Result<T, Unit>, isCompleted: bool }
+    export type Completer<T> = Completer { future: T, isCompleted: bool }
+    export type Comparator<T> = fn(T, T) -> int
+    export fn dartCompareTo(a: any, b: any) -> int = {
+        let _a = a
+        let _b = b
+        0
+    }
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
@@ -320,6 +326,20 @@ module Core {
             Error { message: _ } => acc
         })
     }
+    fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
+        match i == listLength(xs) {
+            true => acc
+            false => match i == idx {
+                true => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, next))
+                false => match listGet(xs, i) {
+                    Success { value: v } => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, v))
+                    Error { message: _ } => acc
+                }
+            }
+        }
+    }
+    export fn dartListSet<T>(xs: List<T>, idx: int, next: T) -> List<T> =
+        dartListSetStep(xs, idx, next, 0, [])
 }
 "##;
 
@@ -515,14 +535,19 @@ impl Lowerer<'_> {
                 Some(val)
             }
             "Completer" => {
-                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                let targs: Vec<_> = if type_args.is_empty() {
+                    vec![osprey_ast::TypeExpr::named("any")]
+                } else {
+                    type_args.iter().map(|t| self.lower_type(t)).collect()
+                };
+                let future = self.ctor_default_for_type(type_args.first(), pos);
                 Some(Expr::TypeConstructor {
                     name: "Completer".to_owned(),
                     type_args: targs,
                     fields: vec![
                         FieldAssignment {
                             name: "future".to_owned(),
-                            value: nullable::null_expr(),
+                            value: future,
                         },
                         FieldAssignment {
                             name: "isCompleted".to_owned(),

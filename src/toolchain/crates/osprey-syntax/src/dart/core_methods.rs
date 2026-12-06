@@ -186,6 +186,47 @@ impl Lowerer<'_> {
             }
             return Some(unit_expr(pos));
         }
+        if field == "compareTo" && self.project.is_some() {
+            let lhs = self.lower_expr(target);
+            let rhs = args
+                .first()
+                .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+            return Some(positional_call("dartCompareTo", vec![lhs, rhs]));
+        }
+        if field == "encodeMethodCall" && self.project.is_some() {
+            drop(self.lower_expr(target));
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(Expr::TypeConstructor {
+                name: "ByteData".to_owned(),
+                type_args: Vec::new(),
+                fields: vec![FieldAssignment {
+                    name: "lengthInBytes".to_owned(),
+                    value: Expr::Integer(0),
+                }],
+            });
+        }
+        if field == "indexWhere" && self.project.is_some() {
+            let list = self.lower_expr(target);
+            if let Some(pred) = args.first().map(|a| self.lower_expr(&a.value)) {
+                return Some(positional_call("dartListIndexOfBy", vec![list, pred]));
+            }
+        }
+        if field == "firstWhereOrNull" && self.project.is_some() {
+            let list = self.lower_expr(target);
+            if let Some(pred) = args.first().map(|a| self.lower_expr(&a.value)) {
+                let filtered = positional_call("filterList", vec![list, pred]);
+                return Some(positional_call("dartListFirstOrNull", vec![filtered]));
+            }
+        }
+        if field == "replaceFirst" && args.len() >= 2 && self.expression_type_hint(target).is_none()
+        {
+            let s = self.lower_expr(target);
+            let from = self.lower_expr(&args[0].value);
+            let to = self.lower_expr(&args[1].value);
+            return Some(positional_call("replace", vec![s, from, to]));
+        }
         if field == "convert" && args.len() == 1 {
             drop(self.lower_expr(target));
             return Some(self.lower_expr(&args[0].value));

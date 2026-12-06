@@ -576,6 +576,7 @@ impl<'a> Lowerer<'a> {
             .iter()
             .map(|(field, ty)| super::ast::DartField {
                 is_static: false,
+                is_final: true,
                 name: field.clone(),
                 ty: Some(ty.clone()),
                 init: None,

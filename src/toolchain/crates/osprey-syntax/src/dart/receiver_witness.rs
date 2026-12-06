@@ -46,6 +46,7 @@ impl ProjectIndex {
             .enumerate()
             .map(|(slot, _)| DartField {
                 is_static: false,
+                is_final: true,
                 name: witness_field(slot),
                 ty: Some(named_type("bool", &[], class.pos)),
                 init: None,

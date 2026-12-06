@@ -102,7 +102,8 @@ pub(super) fn collect_mutable_classes(
             if is_list_field(field) && mutated_list_fields.contains(&field.name) {
                 let _ = mutable_classes.insert(name.clone());
             }
-            if mutated_assign_fields.contains(&field.name)
+            if !field.is_final
+                && mutated_assign_fields.contains(&field.name)
                 && !class
                     .methods
                     .iter()

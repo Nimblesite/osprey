@@ -886,11 +886,34 @@ pub(super) fn method_closure_expr(
     for (idx, p) in method.params.iter().enumerate() {
         let mut arg = Expr::Identifier(p.name.clone());
         let base_nullable = matches!(p.ty.as_ref(), Some(DartType::Nullable(_)));
-        let impl_nullable = impl_method
+        let impl_param_ty = impl_method
             .and_then(|m| m.params.get(idx))
-            .is_some_and(|ip| matches!(ip.ty.as_ref(), Some(DartType::Nullable(_))));
+            .and_then(|ip| ip.ty.as_ref());
+        let impl_nullable = matches!(impl_param_ty, Some(DartType::Nullable(_)));
         if impl_nullable && !base_nullable {
-            arg = super::imperative::returned(arg);
+            let impl_inner_erased = matches!(
+                impl_param_ty,
+                Some(DartType::Nullable(inner))
+                    if matches!(inner.as_ref(), DartType::Named { name, args, .. }
+                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
+            );
+            if impl_inner_erased {
+                let up = format!("__dart#up{idx}");
+                arg = Expr::Block {
+                    statements: vec![Stmt::Let {
+                        name: up.clone(),
+                        mutable: false,
+                        ty: Some(TypeExpr::named("any")),
+                        value: arg,
+                        doc: None,
+                        position: Some(method.pos),
+                    }],
+                    value: Some(Box::new(super::imperative::returned(Expr::Identifier(up)))),
+                    position: Some(method.pos),
+                };
+            } else {
+                arg = super::imperative::returned(arg);
+            }
         }
         arguments.push(arg);
     }
