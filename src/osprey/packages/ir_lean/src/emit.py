@@ -12,7 +12,7 @@ function `⟨[]⟩`, which faults when run, with the reason beside it.
 from ir_lean import Ops, Types
 from xdsl import Ir, Parser
 
-__all__ = ["lean_module", "coverage", "Fn"]
+__all__ = ["lean_module", "coverage"]
 
 
 class Fn:

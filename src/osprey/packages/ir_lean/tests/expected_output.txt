@@ -9,5 +9,7 @@ ok 8 - calls to defined functions, modelled externs, pointers and declared funct
 ok 9 - every terminator translates with its arguments; malformed blocks and names are refused
 ok 10 - function selection, signature names and coverage rows
 ok 11 - the translator's parts and unreadable input
-1..11
-# tests=11 passed=11 failed=0 skipped=0
+ok 12 - collect converts in order and stops at the first failure
+ok 13 - the real xDSL reader sees the same functions, counts, signatures and declarations
+1..13
+# tests=13 passed=13 failed=0 skipped=0

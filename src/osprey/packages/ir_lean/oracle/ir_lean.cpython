@@ -1,0 +1,125 @@
+"""CPython oracle for @osprey/ir-lean: what the real xDSL reader sees in the modules the
+suite translates.
+
+Writes src/osprey/packages/ir_lean/tests/expected.py, which the suite compares the
+translator's coverage rows and declared-extern names against ([PORT-TEST-ORACLE],
+spec 0043, [PROOF-COVERAGE-IR]). The translator itself is original Osprey; what the
+oracle pins is the reading it rests on, through xDSL at the commit
+src/osprey/packages/xdsl/NOTICE.md names (efd7a0e7):
+`python -I src/osprey/packages/testing/oracle/oracle.cpython ir_lean`.
+
+For each module, every `llvm.func` with a body is one row, `count<TAB>symbol<TAB>signature`:
+- `count` is the operations in its body that are instructions, leaving out the
+  `llvm.mlir.*` materialisations of constants and addresses, which are operands;
+- `signature` is the symbol and its entry block's parameter types, an integer as `i<width>`,
+  a pointer as `ptr` and anything else as `other`.
+Every bodyless `llvm.func` is one declared name. The module is read with LLVM and DLTI types
+and attributes registered but their operations left unregistered, as the port reads it.
+"""
+import xdsl
+from xdsl.context import Context
+from xdsl.dialects import builtin, llvm
+from xdsl.dialects.builtin import Builtin, UnregisteredOp
+from xdsl.dialects.dlti import DLTI
+from xdsl.dialects.llvm import LLVM
+from xdsl.ir import Dialect
+from xdsl.parser import Parser
+
+from expected_module import write
+
+
+def func(name, sig, args, body):
+    """One `llvm.func` whose entry block takes `args` and runs `body`."""
+    return ('"llvm.func"() <{function_type = !llvm.func<' + sig + '>, sym_name = "' + name + '"}> ({ ^bb0('
+            + args + "): " + body + " }) : () -> ()")
+
+
+def declare(name, sig):
+    """A bodyless `llvm.func` declaration of `name`."""
+    return ('"llvm.func"() <{function_type = !llvm.func<' + sig + '>, linkage = #llvm.linkage<external>, sym_name = "'
+            + name + '", sym_visibility = "private"}> ({ }) : () -> ()')
+
+
+def module(funcs):
+    return '"builtin.module"() ({ ' + " ".join(funcs) + " }) : () -> ()"
+
+
+ADD = '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 '
+RET = '"llvm.return"(%0) : (i64) -> ()'
+CONST = '%k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 '
+MODULES = [
+    module([func("add", "i64 (i64, i64)", "%a: i64, %b: i64", ADD + RET)]),
+    module([
+        func("good", "i64 (i64, i64)", "%a: i64, %b: i64", ADD + CONST + RET),
+        func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.udiv"(%a, %a) : (i64, i64) -> i64 ' + RET),
+        func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()'),
+    ]),
+    module([
+        declare("ext", "i64 (i64)"),
+        func("branch", "i64 (i1, i64, i64)", "%c: i1, %a: i64, %b: i64",
+             '"llvm.cond_br"(%c, %a, %b)[^bb1, ^bb2] <{operandSegmentSizes = array<i32: 1, 1, 1>}> : (i1, i64, i64) -> () '
+             '^bb1(%x: i64): "llvm.return"(%x) : (i64) -> () ^bb2(%y: i64): "llvm.return"(%y) : (i64) -> ()'),
+        declare("other_ext", "ptr (ptr)"),
+        func("load", "i64 (ptr)", "%p: !llvm.ptr",
+             '%z = "llvm.mlir.zero"() : () -> i64 %0 = "llvm.load"(%p) <{ordering = 0 : i64}> : (!llvm.ptr) -> i64 ' + RET),
+    ]),
+    module([
+        func("void", "void ()", "", '"llvm.return"() : () -> ()'),
+        func("narrow", "i32 (i8, i16, i32)", "%a: i8, %b: i16, %c: i32", '"llvm.return"(%c) : (i32) -> ()'),
+    ]),
+]
+
+
+def context():
+    """Builtin, plus LLVM and DLTI types and attributes without their operations."""
+    ctx = Context(allow_unregistered=True)
+    ctx.load_dialect(Builtin)
+    for dialect in (LLVM, DLTI):
+        ctx.load_dialect(Dialect(dialect.name, [], list(dialect.attributes)))
+    return ctx
+
+
+def name_of(op):
+    return op.op_name.data if isinstance(op, UnregisteredOp) else op.name
+
+
+def symbol(op):
+    return op.properties["sym_name"].data
+
+
+def spelled(attr):
+    if isinstance(attr, builtin.IntegerType):
+        return f"i{attr.width.data}"
+    if isinstance(attr, llvm.LLVMPointerType):
+        return "ptr"
+    return "other"
+
+
+def blocks(op):
+    return [block for region in op.regions for block in region.blocks]
+
+
+def row(op):
+    found = blocks(op)
+    count = sum(1 for block in found for inner in block.ops if not name_of(inner).startswith("llvm.mlir."))
+    types = ",".join(spelled(arg.type) for arg in found[0].args)
+    return f"{count}\t{symbol(op)}\t{symbol(op)}({types})"
+
+
+def funcs(source):
+    top = Parser(context(), source).parse_module()
+    return [op for op in top.body.block.ops if name_of(op) == "llvm.func"]
+
+
+def build():
+    read = [funcs(source) for source in MODULES]
+    return {
+        "MODULES": MODULES,
+        "ROWS": ["\n".join(row(op) for op in ops if blocks(op) and blocks(op)[0].ops) for ops in read],
+        "DECLARED": [",".join(symbol(op) for op in ops if not (blocks(op) and blocks(op)[0].ops)) for ops in read],
+    }
+
+
+def main():
+    write("ir_lean", "Function rows and declared names as the real xDSL reader reads the suite's modules.",
+          {"xdsl": xdsl.__version__}, build())

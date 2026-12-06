@@ -8,6 +8,7 @@ compiler's own IR, and each expectation is what the translator prints for it;
 the IR to Lean proof gates (`scripts/proof/*-ir-lean.sh`) check that output
 against Osprey's proof kernel."""
 from ir_lean import Emit, Ops, Types
+from ir_lean_expected import Expected
 from xdsl import Ir
 
 HEADER = ["import ", "/-!", "namespace ", "open ", "end "]
@@ -254,6 +255,63 @@ def module_cases():
     return expect(translated(module([func("good", part(PAIR, 0), part(PAIR, 1), '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 ' + RET), func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.udiv"(%a, %a) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> ()'), func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()')]), ["good", "bad"], False, True), "IR-LEAN-COVERAGE\t2\t1\tgood\tgood(i64,i64) | IR-LEAN-COVERAGE\t2\t0\tbad\tbad(i64) | IR-LEAN-COVERAGE\t1\t0\tskipped\tskipped(other)")
 
 
+def at(items, i):
+    """Item `i` of `items`, or empty text."""
+    return unwrap_or(listGet(items, i), "")
+
+
+def read_row(row):
+    """A coverage row as the oracle spells it: instruction count, symbol and signature."""
+    cells = unwrap_or(split(row, "\t"), [])
+    return at(cells, 1) + "\t" + at(cells, 3) + "\t" + at(cells, 4)
+
+
+def rows(source):
+    """Every defined function's row, as the translator reads `source`."""
+    match Emit.coverage(source, [], False):
+        case Success(value=text):
+            return join(mapList(unwrap_or(split(text, "\n"), []), read_row), "\n")
+        case Error(message=message):
+            return f"error {message}"
+
+
+def symbol_line(line):
+    """The symbol a `def «symbol» : Nat` line names, or empty text for any other line."""
+    return at(unwrap_or(split(at(unwrap_or(split(line, "«"), []), 1), "»"), []), 0) if startsWith(line, "def «") else ""
+
+
+def declared_names(source):
+    """The declared externs the translator numbers after the module's defined functions."""
+    match Emit.lean_module(source, "T", [], True):
+        case Success(value=text):
+            named = mapList(unwrap_or(split(text, "\n"), []), symbol_line)
+            return join(filterList(named, lambda name: name != "" and not contains(name, "(") and not contains(rows(source), "\t" + name + "\t")), ",")
+        case Error(message=message):
+            return f"error {message}"
+
+
+def oracle_cases():
+    """Every module the oracle read: the same functions, instruction counts, signatures and declarations."""
+    indices = toList(range(0, len(Expected.MODULES)))
+    forEachList(indices, lambda i: expect(rows(at(Expected.MODULES, i)), at(Expected.ROWS, i)))
+    return forEachList(indices, lambda i: expect(declared_names(at(Expected.MODULES, i)), at(Expected.DECLARED, i)))
+
+
+def letters():
+    """Three items for `collect` to convert."""
+    return ["a", "b", "c"]
+
+
+def collect_cases():
+    """`collect` converts every item in order from its start index and stops at the first failure."""
+    bang = lambda s: Success(value=s + "!")
+    expect(shown(andThen(Types.collect(letters(), bang, 0, []), lambda texts: Success(value=join(texts, " ")))), "a! b! c!")
+    expect(shown(andThen(Types.collect(letters(), bang, 1, ["x"]), lambda texts: Success(value=join(texts, " ")))), "x b! c!")
+    expect(shown(andThen(Types.collect([], bang, 0, []), lambda texts: Success(value=join(texts, " ")))), "")
+    refuse = lambda s: Error(message="no " + s) if s == "b" else Success(value=s)
+    return expect(shown(andThen(Types.collect(letters(), refuse, 0, []), lambda texts: Success(value=join(texts, " ")))), "error no b")
+
+
 def main():
     test("binary operations translate as the proof gates check them, one outside the subset refused", binary_cases)
     test("every cast translates with its source and target types", cast_cases)
@@ -265,4 +323,6 @@ def main():
     test("calls to defined functions, modelled externs, pointers and declared functions translate", call_cases)
     test("every terminator translates with its arguments; malformed blocks and names are refused", terminator_cases)
     test("function selection, signature names and coverage rows", module_cases)
-    return test("the translator's parts and unreadable input", direct_cases)
+    test("the translator's parts and unreadable input", direct_cases)
+    test("collect converts in order and stops at the first failure", collect_cases)
+    return test("the real xDSL reader sees the same functions, counts, signatures and declarations", oracle_cases)
