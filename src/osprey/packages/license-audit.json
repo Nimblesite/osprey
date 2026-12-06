@@ -24,6 +24,34 @@
       "review": "API/behavioral reference; no substantive shared implementation block identified in the recorded comparison.",
       "source_notices": {}
     },
+    "flutter": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [
+        {
+          "component": "flutter",
+          "repository": "https://github.com/flutter/flutter",
+          "reference": "main"
+        }
+      ],
+      "review": "Original Dart-flavor Osprey port of foundational Flutter widget/layout APIs; no third-party implementation or data.",
+      "source_notices": {}
+    },
+    "flutter_test": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [
+        {
+          "component": "flutter",
+          "repository": "https://github.com/flutter/flutter",
+          "reference": "main"
+        }
+      ],
+      "review": "Original Dart-flavor Osprey port of Flutter widget testing APIs; no third-party implementation or data.",
+      "source_notices": {}
+    },
     "fs": {
       "license": "MIT",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",

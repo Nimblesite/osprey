@@ -91,6 +91,7 @@ mod annotation_edits;
 mod annotation_edits_tests;
 mod binding_ranges;
 pub(crate) mod closing_runs;
+mod dart;
 mod default;
 mod desugar;
 mod docparse;
@@ -182,6 +183,9 @@ pub enum Flavor {
     /// TypeScript 7 concrete syntax with the same Osprey types, effects and
     /// runtime, and no JavaScript engine. Implements [FLAVOR-TS-BOUNDARY].
     TypeScript,
+    /// Dart 3 concrete syntax with the same Osprey types, effects and runtime,
+    /// and no Dart VM.
+    Dart,
 }
 
 impl std::fmt::Display for Flavor {
@@ -193,6 +197,7 @@ impl std::fmt::Display for Flavor {
             Flavor::Ml => "ml",
             Flavor::Python => "python",
             Flavor::TypeScript => "typescript",
+            Flavor::Dart => "dart",
         })
     }
 }
@@ -200,7 +205,7 @@ impl std::fmt::Display for Flavor {
 impl std::str::FromStr for Flavor {
     type Err = String;
 
-    /// Parse a flavor name (`default` | `ml` | `python` | `typescript`). Unknown names are an error so a
+    /// Parse a flavor name (`default` | `ml` | `python` | `typescript` | `dart`). Unknown names are an error so a
     /// typo fails loudly instead of silently selecting the Default frontend.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
@@ -208,8 +213,9 @@ impl std::str::FromStr for Flavor {
             "ml" => Ok(Flavor::Ml),
             "python" => Ok(Flavor::Python),
             "typescript" => Ok(Flavor::TypeScript),
+            "dart" => Ok(Flavor::Dart),
             other => Err(format!(
-                "unknown flavor '{other}' (available: default, ml, python, typescript)"
+                "unknown flavor '{other}' (available: default, ml, python, typescript, dart)"
             )),
         }
     }
@@ -248,7 +254,31 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
         Flavor::Ml => ml::parse_ml(source),
         Flavor::Python => python::parse(source),
         Flavor::TypeScript => typescript::parse(source),
+        Flavor::Dart => dart::parse(source),
     }
+}
+
+/// Parse and lower a batch of Dart source files with shared project-wide
+/// class hierarchy, constructor signatures, and widget subclass resolution
+/// ([FLAVOR-DART-SUBCLASS]).
+#[must_use]
+pub fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
+    dart::parse_project(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>()).files
+}
+
+pub use dart::library::DartLibrary;
+pub use dart::DartLibraryBatch;
+
+/// Lower project sources with their Dart package library identities.
+#[must_use]
+pub fn parse_dart_libraries(sources: &[(&str, Option<DartLibrary<'_>>)]) -> Vec<Parsed> {
+    parse_dart_library_batch(sources).files
+}
+
+/// Lower Dart libraries and return the joined source text for library owners.
+#[must_use]
+pub fn parse_dart_library_batch(sources: &[(&str, Option<DartLibrary<'_>>)]) -> DartLibraryBatch {
+    dart::parse_project(sources)
 }
 
 /// The value of a leading `// osprey: flavor=<name>` marker (`# osprey:
@@ -306,6 +336,7 @@ pub(crate) fn flavor_from_extension(path: &str) -> Option<Flavor> {
         Some("osp") => Some(Flavor::Default),
         Some("py") => Some(Flavor::Python),
         Some("ts") if !path.ends_with(".d.ts") => Some(Flavor::TypeScript),
+        Some("dart") => Some(Flavor::Dart),
         _ => None,
     }
 }

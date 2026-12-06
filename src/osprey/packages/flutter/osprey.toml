@@ -1,0 +1,14 @@
+[project]
+name = "flutter"
+source_roots = ["src"]
+dart_sources = ["src/foundation.dart", "src/painting.dart", "src/widgets.dart", "src/rendering.dart", "src/material.dart"]
+default_namespace = "flutter"
+
+[package]
+name = "@osprey/flutter"
+license = "MIT"
+summary = "Foundational Flutter framework port in Dart flavor Osprey"
+keywords = ["ui", "flutter", "dart"]
+
+[modules]
+allow_wildcard_imports = true

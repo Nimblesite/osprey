@@ -14,6 +14,7 @@ pub(crate) const fn fragment_binding(flavor: Flavor) -> &'static str {
         Flavor::Default => "let __frag__ = ",
         Flavor::Ml | Flavor::Python => "__frag__ = ",
         Flavor::TypeScript => "const __frag__ = ",
+        Flavor::Dart => "final __frag__ = ",
     }
 }
 
@@ -72,7 +73,7 @@ fn line_start(text: &str, line: usize) -> Option<usize> {
 #[must_use]
 pub fn column_byte(text: &str, column: usize, flavor: Flavor) -> Option<usize> {
     match flavor {
-        Flavor::Default | Flavor::Python | Flavor::TypeScript => {
+        Flavor::Default | Flavor::Python | Flavor::TypeScript | Flavor::Dart => {
             text.is_char_boundary(column).then_some(column)
         }
         Flavor::Ml => text
@@ -87,7 +88,7 @@ pub fn column_byte(text: &str, column: usize, flavor: Flavor) -> Option<usize> {
 /// ML flavor, which counts characters.
 fn column_width(flavor: Flavor, text: &str) -> usize {
     match flavor {
-        Flavor::Default | Flavor::Python | Flavor::TypeScript => text.len(),
+        Flavor::Default | Flavor::Python | Flavor::TypeScript | Flavor::Dart => text.len(),
         Flavor::Ml => text.chars().count(),
     }
 }

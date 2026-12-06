@@ -1,0 +1,271 @@
+//! Dart operator declarations mapped to ordinary Osprey instance methods
+//! named `operator X`, and the `<` and `==` families' dispatch to them.
+use super::ast::{DartClass, DartExpr, DartFn, DartType};
+use super::hierarchy::ProjectIndex;
+use super::lower::Lowerer;
+use super::parser::Parser;
+use super::token::TokenKind;
+use osprey_ast::Expr;
+
+const INDEX_GET: &str = "__dart.indexGet";
+const INDEX_SET: &str = "__dart.indexSet";
+pub(super) const EQUALITY: &str = "operator ==";
+
+/// The overridable operators as the token after `operator` and the name of
+/// the method they become.
+const OPERATORS: &[(TokenKind, &str)] = &[
+    (TokenKind::Plus, "+"),
+    (TokenKind::Minus, "-"),
+    (TokenKind::Star, "*"),
+    (TokenKind::Slash, "/"),
+    (TokenKind::TildeSlash, "~/"),
+    (TokenKind::Percent, "%"),
+    (TokenKind::Lt, "<"),
+    (TokenKind::LtEq, "<="),
+    (TokenKind::Gt, ">"),
+    (TokenKind::GtEq, ">="),
+    (TokenKind::EqEq, "=="),
+    (TokenKind::Amp, "&"),
+    (TokenKind::Pipe, "|"),
+    (TokenKind::Caret, "^"),
+    (TokenKind::Tilde, "~"),
+];
+
+/// The method a comparison becomes when its receiver's class declares it.
+fn ordering_method(operator: &str) -> Option<&'static str> {
+    Some(match operator {
+        "<" => "operator <",
+        "<=" => "operator <=",
+        ">" => "operator >",
+        ">=" => "operator >=",
+        _ => return None,
+    })
+}
+
+impl Parser {
+    /// `operator X(…)`: the method name of an operator declaration, or `None`
+    /// when no operator follows `operator`. Unary minus is `operator unary-`
+    /// and index access `operator []` / `operator []=`.
+    pub(super) fn parse_operator_name(&mut self) -> Option<String> {
+        if !self.at_word("operator") {
+            return None;
+        }
+        let (width, operator) = match self.peek_at(1)? {
+            TokenKind::Minus if self.peek_at(2) == Some(&TokenKind::LParen) => (2, "unary-"),
+            TokenKind::LBracket if self.peek_at(2) == Some(&TokenKind::RBracket) => {
+                if self.peek_at(3) == Some(&TokenKind::Eq) {
+                    (4, "[]=")
+                } else {
+                    (3, "[]")
+                }
+            }
+            token => (2, OPERATORS.iter().find(|(k, _)| k == token)?.1),
+        };
+        self.idx += width;
+        Some(match operator {
+            "[]" => INDEX_GET.to_owned(),
+            "[]=" => INDEX_SET.to_owned(),
+            _ => format!("operator {operator}"),
+        })
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn lower_index_operator(
+        &mut self,
+        receiver: &DartExpr,
+        index: &DartExpr,
+        value: Option<&DartExpr>,
+    ) -> Option<Expr> {
+        let operator = if value.is_some() {
+            INDEX_SET
+        } else {
+            INDEX_GET
+        };
+        let method = self.index_operator_name(receiver, operator)?;
+        let target = Box::new(self.lower_expr(receiver));
+        let arguments = std::iter::once(index)
+            .chain(value)
+            .map(|operand| self.lower_expr(operand))
+            .collect();
+        Some(Expr::MethodCall {
+            target,
+            method,
+            arguments,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    fn index_operator_name(&self, receiver: &DartExpr, method: &str) -> Option<String> {
+        let project = self.project?;
+        let declared = self.expression_type_hint(receiver);
+        let class = match &declared {
+            Some(DartType::Named { name, .. }) => Some(name.as_str()),
+            None if matches!(receiver, DartExpr::Field { .. }) => receiver_class(project, receiver),
+            Some(_) | None => None,
+        }?;
+        let (owner, _) = project
+            .instantiated_ancestors(class)
+            .into_iter()
+            .rev()
+            .find(|(owner, _)| {
+                owner
+                    .methods
+                    .iter()
+                    .any(|candidate| !candidate.is_static && candidate.name == method)
+            })?;
+        if project.vtable_bases.contains_key(class) || project.vtable_root_of(class).is_some() {
+            return Some(method.to_owned());
+        }
+        scoped_index_operator(&owner.name, method)
+    }
+
+    /// A method of `owner` lowered as its [`receiver_typed_equality`] override.
+    pub(super) fn receiver_typed_equality(
+        &self,
+        owner: Option<&str>,
+        method: &DartFn,
+    ) -> Option<DartFn> {
+        let project = self.project?;
+        let (_, class) = project.classes.get(owner?)?;
+        receiver_typed_equality(project, class, method)
+    }
+
+    /// `a == b` / `a != b` where both operands are the same class and it
+    /// declares a [`receiver_typed_equality`] override.
+    pub(super) fn lower_equality_operator(
+        &mut self,
+        operator: &str,
+        left: &DartExpr,
+        right: &DartExpr,
+    ) -> Option<Expr> {
+        if operator != "==" && operator != "!=" {
+            return None;
+        }
+        let project = self.project?;
+        let Some(DartType::Named { name, args, .. }) = self.expression_type_hint(left) else {
+            return None;
+        };
+        let Some(DartType::Named {
+            name: other,
+            args: other_args,
+            ..
+        }) = self.expression_type_hint(right)
+        else {
+            return None;
+        };
+        let (_, class) = project.classes.get(&name)?;
+        let overrides = class
+            .methods
+            .iter()
+            .any(|method| receiver_typed_equality(project, class, method).is_some());
+        if !overrides || other != name || !args.is_empty() || !other_args.is_empty() {
+            return None;
+        }
+        let call = Expr::MethodCall {
+            target: Box::new(self.lower_expr(left)),
+            method: self.receiver_member(left, EQUALITY),
+            arguments: vec![self.lower_expr(right)],
+            named_arguments: Vec::new(),
+        };
+        Some(if operator == "!=" {
+            Expr::Unary {
+                op: "!".to_owned(),
+                operand: Box::new(call),
+            }
+        } else {
+            call
+        })
+    }
+
+    pub(super) fn lower_ordering_operator(
+        &mut self,
+        operator: &str,
+        left: &DartExpr,
+        right: &DartExpr,
+    ) -> Option<Expr> {
+        let method = ordering_method(operator)?;
+        let project = self.project?;
+        let (_, class) = project.classes.get(receiver_class(project, left)?)?;
+        if !class
+            .methods
+            .iter()
+            .any(|method_decl| method_decl.name == method)
+        {
+            return None;
+        }
+        let method = self.receiver_member(left, method);
+        Some(Expr::MethodCall {
+            target: Box::new(self.lower_expr(left)),
+            method,
+            arguments: vec![self.lower_expr(right)],
+            named_arguments: Vec::new(),
+        })
+    }
+}
+
+/// [FLAVOR-DART-EQUALITY] `operator ==(Object other)` on a non-generic class
+/// outside a vtable family, with `other` typed as the class itself. Equality
+/// dispatch reaches it only with an operand of that class, so `other is C`
+/// and `other.field` are decided against the class, never an erased `any`.
+pub(super) fn receiver_typed_equality(
+    project: &ProjectIndex,
+    class: &DartClass,
+    method: &DartFn,
+) -> Option<DartFn> {
+    if method.name != EQUALITY
+        || method.is_static
+        || !class.type_params.is_empty()
+        || project.vtable_family(&class.name).is_some()
+    {
+        return None;
+    }
+    let [param] = method.params.as_slice() else {
+        return None;
+    };
+    let erased = match &param.ty {
+        None => true,
+        Some(DartType::Named { name, args, .. }) => name == "Object" && args.is_empty(),
+        Some(_) => false,
+    };
+    if !erased || param.is_named || param.is_optional {
+        return None;
+    }
+    let mut typed = method.clone();
+    typed.params[0].ty = Some(DartType::Named {
+        name: class.name.clone(),
+        args: Vec::new(),
+        pos: method.pos,
+    });
+    Some(typed)
+}
+
+pub(super) fn scoped_index_operator(class: &str, method: &str) -> Option<String> {
+    matches!(method, INDEX_GET | INDEX_SET).then(|| format!("{class}_{method}"))
+}
+
+fn receiver_class<'a>(project: &'a ProjectIndex, expr: &'a DartExpr) -> Option<&'a str> {
+    match expr {
+        DartExpr::Call { callee, .. } => match callee.as_ref() {
+            DartExpr::Ident(name) if project.classes.contains_key(name) => Some(name),
+            _ => None,
+        },
+        DartExpr::Field { target, field } => {
+            let DartExpr::Ident(owner) = target.as_ref() else {
+                return None;
+            };
+            let (_, class) = project.classes.get(owner)?;
+            let declared = class
+                .fields
+                .iter()
+                .find(|f| f.is_static && f.name == *field)?
+                .ty
+                .as_ref()?;
+            let DartType::Named { name, .. } = declared else {
+                return None;
+            };
+            Some(name)
+        }
+        _ => None,
+    }
+}

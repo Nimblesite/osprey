@@ -59,9 +59,13 @@ impl Lowerer<'_> {
                     return crate::desugar::labelled_ctor_pattern(name, self.row_slots(pat));
                 }
                 if let Some(ty) = pat.child_by_field_name("type") {
+                    // Positioned so an arm naming a type parameter can be
+                    // read under each call's types ([TYPE-ANY-REIFIED]).
+                    let mut annotation = self.lower_type(ty);
+                    annotation.position = Some(self.pos(ty));
                     return Pattern::TypeAnnotated {
                         name,
-                        ty: self.lower_type(ty),
+                        ty: annotation,
                     };
                 }
                 let subs = self.map_of_kind(pat, "pattern", Self::lower_pattern);

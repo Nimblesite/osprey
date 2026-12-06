@@ -74,11 +74,25 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
         cg.expression_type = enclosing;
         let mut value = value?;
-        if let Some(ty) = inferred.filter(|ty| !osprey_types::has_type_var(ty)) {
-            value.inferred_type = Some(ty);
+        match inferred {
+            Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
+            // A half-known type matters only where the value becomes an `any`
+            // ([TYPE-ANY-REIFIED]).
+            Some(ty) if value.reified.is_none() => value.reified = Some(ty),
+            _ => {}
         }
         Ok(value)
     })
+}
+
+/// A spawned fiber, typed for a conversion to `any` by what it runs
+/// ([TYPE-ANY-REIFIED]).
+fn spawned(cg: &mut Codegen, body: &Expr) -> Result<Value> {
+    let element = static_type(cg, body);
+    let mut fiber = crate::fiber::gen_spawn(cg, body)?;
+    fiber.reified =
+        element.map(|element| osprey_types::Type::con(osprey_types::names::FIBER, vec![element]));
+    Ok(fiber)
 }
 
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
@@ -127,7 +141,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::List(elements, position) => crate::listlit::gen_list(cg, elements, *position),
         Expr::Map(entries) => crate::collections::gen_map_literal(cg, entries),
         Expr::Index { target, index } => crate::listlit::gen_index(cg, target, index),
-        Expr::Spawn(e) => crate::fiber::gen_spawn(cg, e),
+        Expr::Spawn(e) => spawned(cg, e),
         Expr::Await(e) => crate::fiber::gen_await(cg, e),
         Expr::Yield(e) => crate::fiber::gen_yield(cg, e.as_deref()),
         Expr::Send { channel, value } => crate::fiber::gen_send(cg, channel, value),

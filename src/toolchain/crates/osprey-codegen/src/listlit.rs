@@ -137,7 +137,11 @@ pub(crate) fn gen_list(
         // lambda over it as taking a string (#466).
         let Some(spelling) = elem.as_deref().filter(|_| cg.ownership.on) else {
             let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
-            return Ok(crate::collections::derived_list(cg, obj, elem.as_deref()));
+            let mut v = crate::collections::derived_list(cg, obj, elem.as_deref());
+            // A `[]` whose element is still open becomes an `any` by its
+            // partial type ([TYPE-ANY-REIFIED]).
+            v.reified = elem.is_none().then(open_list_type);
+            return Ok(v);
         };
         // No data block, no elements: nothing for the drop walk to release.
         let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
@@ -192,6 +196,8 @@ pub(crate) fn gen_list(
     // A handle element (nested list / record) carries its own owner so access can
     // recover it; scalars carry none.
     let elem_owner = first.osp_ty.clone();
+    // A list of half-known elements is half-known itself ([TYPE-ANY-REIFIED]).
+    let half_known = vals.iter().find_map(|v| v.half_known().cloned());
     let n = elements.len();
     let data = cg.heap_alloc(&(n * 8).to_string());
     let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
@@ -237,12 +243,21 @@ pub(crate) fn gen_list(
         "getelementptr {LIST_STRUCT}, {LIST_STRUCT}* {obj}, i32 0, i32 1"
     ));
     cg.emit(format!("store i8* {data}, i8** {dp}"));
-    let v = Value::handle(obj, lit_owner(&Value::new("", elem).with_owner(elem_owner)));
+    let mut v = Value::handle(obj, lit_owner(&Value::new("", elem).with_owner(elem_owner)));
+    v.reified =
+        half_known.map(|elem| osprey_types::Type::con(osprey_types::names::LIST, vec![elem]));
     crate::arc::own(cg, &v);
     if lent {
         crate::arc::mark_lent(cg, &v);
     }
     Ok(v)
+}
+
+/// The type of an empty literal whose element nothing fixes: a list of every
+/// element type ([TYPE-ANY-REIFIED]).
+fn open_list_type() -> osprey_types::Type {
+    let element = osprey_types::Type::Var(0);
+    osprey_types::Type::con(osprey_types::names::LIST, vec![element])
 }
 
 /// Rebuild a flat list-literal handle as a runtime `OspreyList`, or return the
@@ -299,6 +314,7 @@ pub(crate) fn to_runtime_list(cg: &mut Codegen, v: Value) -> Value {
     }
     crate::arc::versions::release_source(cg, &literal);
     sealed.inferred_type.clone_from(&v.inferred_type);
+    sealed.reified.clone_from(&v.reified);
     sealed.with_owner(Some(crate::collections::list_owner(
         crate::llty::elem_of_tag(&v, LIST_LIT).as_deref(),
     )))

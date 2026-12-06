@@ -1,0 +1,534 @@
+
+// Checked arms over an erased value [TYPE-ANY-REIFIED].
+//
+// A literal arm and a type-annotated arm over `any` test the value's type
+// tag before they read its payload, so they select exactly the values of
+// that type and decline every other value. A heap payload (a
+// runtime-built string) is read back only after its descriptor proves it is a
+// string, and the binder borrows the box's storage.
+
+type Tagged = { kind: string, size: int }
+
+fn forward(x) -> any = x
+
+fn scalarName(v: any) = match v {
+    0          => "zero"
+    "ab"       => "the ab string"
+    true       => "yes"
+    n: int     => "int ${n + 1}"
+    s: string  => "string ${s} of ${length(s)}"
+    b: bool    => "bool ${b}"
+    f: float   => "float ${f * 2.0}"
+    { kind, .. } => "row"
+    _          => "other"
+}
+
+/// A row field bound from an erased record is itself `any`; its own checked
+/// match recovers the scalar inside, which is how a nominal tag is read.
+fn kindLabel(v: any) = match v {
+    { kind, .. } => match kind {
+        "box" => "a box"
+        k: string => "kind ${k}"
+        _ => "untyped kind"
+    }
+    _ => "no kind"
+}
+
+/// [PATTERN-OR] Each checked alternative tests the descriptor on its own path.
+fn smallOrText(v: any) = match v {
+    0 | 1 => "small"
+    s: string | s: string => "text ${s}"
+    _ => "other"
+}
+
+/// [PATTERN-NESTED] A `Success` payload slot over `any` is a checked arm too: an
+/// erased value held in a `Result` (Dart's `Object?`) is tested at its
+/// descriptor before its payload is read, and a declined slot falls through.
+fn maybeText(v: Result<any, string>) = match v {
+    Success { value: s: string } => "text ${s} of ${length(s)}"
+    Success { value: n: int } => "int ${n * 2}"
+    Success { value: 1.5 } => "one and a half"
+    Success { value: _ } => "other value"
+    Error { message } => "none: ${message}"
+}
+
+fn erase(x) -> Result<any, string> = Success { value: x }
+
+fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
+    scalarName(0) == "zero",
+    scalarName(41) == "int 42",
+    scalarName(forward("a" + "b")) == "the ab string",
+    scalarName("dyn" + "amic") == "string dynamic of 7",
+    scalarName(true) == "yes",
+    scalarName(1 > 2) == "bool false",
+    scalarName(1.25) == "float 2.5",
+    scalarName(Tagged { kind: "box", size: 1 }) == "row",
+    scalarName(listAppend(List(), 1)) == "other",
+    kindLabel(Tagged { kind: "box", size: 2 }) == "a box",
+    kindLabel(Tagged { kind: "cr" + "ate", size: 3 }) == "kind crate",
+    kindLabel("box") == "no kind",
+    kindLabel(7) == "no kind",
+    smallOrText(1) == "small",
+    smallOrText(9) == "other",
+    smallOrText("x" + "y") == "text xy",
+    smallOrText(true) == "other",
+    maybeText(erase("a" + "bc")) == "text abc of 3",
+    maybeText(erase(21)) == "int 42",
+    maybeText(erase(1.5)) == "one and a half",
+    maybeText(erase(2.5)) == "other value",
+    maybeText(erase(Tagged { kind: "box", size: 1 })) == "other value",
+    maybeText(Error { message: "null" }) == "none: null"
+])
+
+/// [TYPE-ANY-REIFIED] A value converted to `any` carries its exact type, so a
+/// type-annotated arm selects it by that type: a list by its element, a map
+/// by its value, a union by its type arguments, a function by its signature,
+/// a record by its fields. Every other value declines the arm.
+type Shade = Light | Dark { depth: int }
+type Opt<T> = Some { value: T } | None
+type Pt = { x: int, y: int }
+type Named = { name: string, at: Pt }
+type Box<T> = { held: T }
+
+fn shapeName(v: any) = match v {
+    xs: List<int>         => "ints ${length(xs)} first ${xs[0] ?: 0}"
+    ws: List<string>      => "words ${length(ws)}"
+    m: Map<string, int>   => "map a=${m["a"] ?: 0}"
+    c: Shade              => match c {
+        Light => "light"
+        Dark { depth } => "dark ${depth}"
+    }
+    f: (int) -> int       => "fn ${f(20)}"
+    n: int                => "int ${n}"
+    _                     => "other"
+}
+
+/// Generics: the type arguments are part of the type the arm tests.
+fn genericName(v: any) = match v {
+    o: Opt<int> => match o {
+        Some { value } => "some int ${value}"
+        None => "no int"
+    }
+    t: Opt<string> => match t {
+        Some { value } => "some text ${value}"
+        None => "no text"
+    }
+    b: Box<int>            => "box int ${b.held}"
+    s: Box<string>         => "box text ${s.held}"
+    l: Box<List<int>>      => "box list ${length(l.held)}"
+    k: Box<Opt<int>>       => match k.held {
+        Some { value } => "box some ${value}"
+        None => "box none"
+    }
+    ps: List<Pt>           => "points ${length(ps)}"
+    nested: List<List<int>> => "rows ${length(nested)}"
+    g: (string) -> int     => "text fn ${g("abc")}"
+    _                      => "other"
+}
+
+/// A record arm tests the row and every field's type, then binds the record.
+fn recordName(v: any) = match v {
+    p: Pt    => "pt ${p.x},${p.y}"
+    n: Named => "named ${n.name} at ${n.at.x},${n.at.y}"
+    _        => "other"
+}
+
+/// The type survives every way into `any`: an argument, an `any` return and
+/// a generic parameter.
+fn asAny(x) -> any = x
+fn listAsAny<T>(xs: List<T>) -> any = xs
+
+fn carriedName(v: any) = match v {
+    xs: List<int>       => "ints ${length(xs)}"
+    ws: List<string>    => "words ${length(ws)}"
+    m: Map<string, int> => "map ${length(m)}"
+    o: Opt<int>         => "opt int"
+    b: Box<string>      => "box text ${b.held}"
+    _                   => "other"
+}
+
+fn carriedCase() = checkAll("a type carried into any by a return or a generic parameter", [
+    carriedName(asAny([1, 2])) == "ints 2",
+    carriedName(listAsAny(["a"])) == "words 1",
+    carriedName(listAsAny([1.5])) == "other",
+    carriedName(asAny(mapSet(Map(), "a", 4))) == "map 1",
+    carriedName(asAny(Some { value: 3 })) == "opt int",
+    carriedName(asAny(Box { held: "s" + "t" })) == "box text st",
+    carriedName(asAny(7)) == "other"
+])
+
+fn optOf(o: Opt<string>) -> Opt<string> = o
+fn inc(x: int) -> int = x + 1
+fn textSize(s: string) -> int = length(s)
+
+fn typeArmsCase() = checkAll("type arms over any", [
+    shapeName(listAppend(listAppend(List(), 7), 8)) == "ints 2 first 7",
+    shapeName([4, 5, 6]) == "ints 3 first 4",
+    shapeName(listAppend(List(), "w" + "x")) == "words 1",
+    shapeName(List()) == "ints 0 first 0",
+    shapeName(mapSet(Map(), "a", 1)) == "map a=1",
+    shapeName(Map()) == "map a=0",
+    shapeName(mapSet(Map(), "a", "text")) == "other",
+    shapeName(Light) == "light",
+    shapeName(Dark { depth: 3 }) == "dark 3",
+    shapeName(|x: int| => x + 1) == "fn 21",
+    shapeName(inc) == "fn 21",
+    shapeName(textSize) == "other",
+    shapeName(5) == "int 5",
+    shapeName("five") == "other",
+    shapeName(listAppend(List(), 1.5)) == "other",
+    shapeName(Pt { x: 1, y: 2 }) == "other"
+])
+
+fn genericArmsCase() = checkAll("generic type arms over any", [
+    genericName(Some { value: 3 }) == "some int 3",
+    genericName(Some { value: "s" + "t" }) == "some text st",
+    genericName(optOf(None)) == "no text",
+    genericName(None) == "no int",
+    genericName(Some { value: 1.5 }) == "other",
+    genericName(Box { held: 5 }) == "box int 5",
+    genericName(Box { held: "s" + "t" }) == "box text st",
+    genericName(Box { held: [1, 2, 3] }) == "box list 3",
+    genericName(Box { held: Some { value: 9 } }) == "box some 9",
+    genericName(Box { held: 1.5 }) == "other",
+    genericName([Pt { x: 1, y: 2 }]) == "points 1",
+    genericName([[1], [2, 3]]) == "rows 2",
+    genericName([1, 2]) == "other",
+    genericName(textSize) == "text fn 3",
+    genericName(inc) == "other"
+])
+
+fn recordArmsCase() = checkAll("record type arms over any", [
+    recordName(Pt { x: 1, y: 2 }) == "pt 1,2",
+    recordName(Named { name: "a" + "b", at: Pt { x: 7, y: 8 } }) == "named ab at 7,8",
+    recordName(Tagged { kind: "box", size: 1 }) == "other",
+    recordName(3) == "other"
+])
+
+test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))
+
+test("list, map, union and function arms over any test the type tag", exactly(typeArmsCase))
+test("generic type arms over any test the type arguments", exactly(genericArmsCase))
+test("record type arms over any test the row and every field", exactly(recordArmsCase))
+test("the type survives an any return and a generic parameter", exactly(carriedCase))
+
+/// [TYPE-ANY-REIFIED] A sized numeric is its own type: `int32` is not `int`
+/// and `float32` is not `float`, erased or not.
+fn sizedName(v: any) = match v {
+    a: int32   => "int32 ${a}"
+    b: uint8   => "uint8 ${b}"
+    h: float32 => "float32 ${h}"
+    n: int     => "int ${n}"
+    d: float   => "float ${d}"
+    _          => "other"
+}
+
+let narrowInt: int32 = 7
+let highByte: uint8 = 255
+let half32: float32 = 0.5
+let shortInt: int16 = 3
+
+fn sizedArmsCase() = checkAll("sized numeric arms over any", [
+    sizedName(narrowInt) == "int32 7",
+    sizedName(highByte) == "uint8 255",
+    sizedName(half32) == "float32 0.5",
+    sizedName(7) == "int 7",
+    sizedName(0.5) == "float 0.5",
+    sizedName(shortInt) == "other"
+])
+
+/// [TYPE-ANY-REIFIED] A `Result` is erased under its exact type, so an arm
+/// names both type arguments and then matches the Result as usual.
+fn parsed(ok: bool) -> Result<int, string> = match ok {
+    true => Success { value: 41 }
+    false => Error { message: "bad" }
+}
+fn worded(ok: bool) -> Result<string, string> = match ok {
+    true => Success { value: "w" + "x" }
+    false => Error { message: "none" }
+}
+
+fn resultName(v: any) = match v {
+    r: Result<int, string> => match r {
+        Success { value } => "int ok ${value + 1}"
+        Error { message } => "int error ${message}"
+    }
+    t: Result<string, string> => match t {
+        Success { value } => "text ok ${value}"
+        Error { message } => "text error ${message}"
+    }
+    l: Result<List<int>, string> => match l {
+        Success { value } => "list ok ${length(value)}"
+        Error { message } => "list error ${message}"
+    }
+    _ => "other"
+}
+
+fn listed() -> Result<List<int>, string> = Success { value: [1, 2, 3] }
+
+fn resultArmsCase() = checkAll("Result arms over any", [
+    resultName(parsed(true)) == "int ok 42",
+    resultName(parsed(false)) == "int error bad",
+    resultName(worded(true)) == "text ok wx",
+    resultName(worded(false)) == "text error none",
+    resultName(listed()) == "list ok 3",
+    resultName(asAny(parsed(true))) == "int ok 42",
+    resultName(5) == "other",
+    resultName([1]) == "other"
+])
+
+/// [TYPE-ANY-FAMILY] A generic type named without its arguments selects
+/// every instantiation. It proves no type arguments, so the name it binds
+/// stays `any` and is matched again to read it.
+fn familyName(v: any) = match v {
+    xs: List => match xs {
+        ints: List<int> => "a list of ${length(ints)} ints"
+        _ => "a list"
+    }
+    m: Map    => "a map"
+    o: Opt    => "an opt"
+    b: Box    => "a box"
+    r: Result => "a result"
+    _         => "other"
+}
+
+fn familyArmsCase() = checkAll("family arms over any", [
+    familyName([1, 2]) == "a list of 2 ints",
+    familyName(["a"]) == "a list",
+    familyName([[1.5]]) == "a list",
+    familyName(List()) == "a list of 0 ints",
+    familyName(mapSet(Map(), "a", 1)) == "a map",
+    familyName(mapSet(Map(), "a", "b")) == "a map",
+    familyName(Map()) == "a map",
+    familyName(Some { value: 1 }) == "an opt",
+    familyName(Some { value: "s" }) == "an opt",
+    familyName(None) == "an opt",
+    familyName(Box { held: 1 }) == "a box",
+    familyName(Box { held: [1] }) == "a box",
+    familyName(parsed(true)) == "a result",
+    familyName(worded(false)) == "a result",
+    familyName(Light) == "other",
+    familyName(Pt { x: 1, y: 2 }) == "other",
+    familyName(3) == "other",
+    familyName(inc) == "other"
+])
+
+/// [TYPE-ANY-REIFIED] An empty list and a variant without a payload hold no
+/// value of their unknown type argument, so they match the first arm of
+/// their type. A value whose type is written keeps exactly that type.
+fn emptyName(v: any) = match v {
+    ws: List<string>       => "words ${length(ws)}"
+    xs: List<int>          => "ints ${length(xs)}"
+    oo: Opt<Opt<int>>      => "nested option"
+    os: List<Opt<int>>     => "options ${length(os)}"
+    o: Opt<string>         => "text option"
+    _                      => "other"
+}
+
+let noInts: List<int> = []
+let nestedNone: Opt<Opt<int>> = Some { value: None }
+let noneList: List<Opt<int>> = [None, None]
+
+fn emptyArmsCase() = checkAll("empty and annotated values over any", [
+    emptyName([]) == "words 0",
+    emptyName(List()) == "words 0",
+    emptyName(noInts) == "ints 0",
+    emptyName(None) == "nested option",
+    emptyName(nestedNone) == "nested option",
+    emptyName(noneList) == "options 2",
+    emptyName(["a"]) == "words 1",
+    emptyName([1.5]) == "other"
+])
+
+test("an empty or annotated value over any matches by its type", exactly(emptyArmsCase))
+/// [TYPE-ANY-REIFIED] A fiber, a channel and a GPU buffer are selected by
+/// their element type and used at it. [TYPE-ANY-FAMILY] `Function` selects a
+/// function of any signature, and an `any` arm selects every value.
+fn handleName(v: any) = match v {
+    f: Fiber<int>         => "fiber ${await(f)}"
+    c: Channel<int>       => match recv(c) {
+        Success { value } => "channel ${value}"
+        Error { message } => "channel closed"
+    }
+    t: Channel<string>    => "text channel"
+    b: GpuBuffer<float>   => "floats ${gpuLength(b)}"
+    i: GpuBuffer<int>     => "ints ${gpuLength(i)}"
+    g: (int) -> int       => "int function ${g(20)}"
+    h: Function           => "function"
+    rest: any             => "other ${rest}"
+}
+
+fn five() -> int = 5
+
+fn channelName(text: bool) = match text {
+    true => match Channel(1) {
+        Success { value } => match send(value, "w") {
+            Success { value: sent } => handleName(value)
+            Error { message } => message
+        }
+        Error { message } => message
+    }
+    false => match Channel(1) {
+        Success { value } => match send(value, 7) {
+            Success { value: sent } => handleName(value)
+            Error { message } => message
+        }
+        Error { message } => message
+    }
+}
+
+fn bufferName(values) = match toGpu(values) {
+    Success { value } => handleName(value)
+    Error { message } => message
+}
+
+fn handleArmsCase() = checkAll("handle, function and any arms over any", [
+    handleName(spawn five()) == "fiber 5",
+    channelName(false) == "channel 7",
+    channelName(true) == "text channel",
+    bufferName([1.5, 2.5]) == "floats 2",
+    bufferName([1, 2, 3]) == "ints 3",
+    handleName(inc) == "int function 21",
+    handleName(textSize) == "function",
+    handleName(|a: int, b: int| => a) == "function",
+    handleName(4) == "other 4",
+    handleName([1]) == "other [1]"
+])
+
+/// [TYPE-ANY-REIFIED] A `Result` converted before its type is known holds a
+/// value of one type argument only, and is selected by that one: a `Success`
+/// by its payload, an `Error` by its message. A map literal carries the type
+/// of its values.
+fn openName(v: any) = match v {
+    r: Result<int, string> => match r {
+        Success { value } => "int ok ${value}"
+        Error { message } => "int error ${message}"
+    }
+    t: Result<string, string> => match t {
+        Success { value } => "text ok ${value}"
+        Error { message } => "text error ${message}"
+    }
+    p: Result<Pt, string> => match p {
+        Success { value } => "point ok ${value.x}"
+        Error { message } => "point error ${message}"
+    }
+    m: Map<string, int>       => "int map ${length(m)}"
+    l: Map<string, List<int>> => "list map ${length(l)}"
+    f: Result                 => "a result"
+    _                         => "other"
+}
+
+fn openResultsCase() = checkAll("untyped Results and map literals over any", [
+    openName(Success { value: 7 }) == "int ok 7",
+    openName(Error { message: "b" + "ad" }) == "int error bad",
+    openName(Success { value: "t" + "x" }) == "text ok tx",
+    openName(Success { value: Pt { x: 3, y: 4 } }) == "point ok 3",
+    openName(Success { value: 1.5 }) == "a result",
+    openName(toGpu([1])) == "a result",
+    openName({ "a": 1, "b": 2 }) == "int map 2",
+    openName({ "k": [1, 2] }) == "list map 1",
+    openName({ "k": 1.5 }) == "other"
+])
+
+test("handle, function and any arms over any select by type", exactly(handleArmsCase))
+test("an untyped Result or a map literal over any matches by what it holds", exactly(openResultsCase))
+test("sized numeric arms over any are their own types", exactly(sizedArmsCase))
+test("Result arms over any test both type arguments", exactly(resultArmsCase))
+test("family arms over any select every instantiation", exactly(familyArmsCase))
+
+/// [TYPE-ANY-REIFIED] An arm that names a type parameter tests the type each
+/// call gives it.
+fn isA<T>(v: any, like: T) -> string = match v {
+    x: T       => "the type"
+    xs: List<T> => "a list of it"
+    o: Opt<T>  => "an option of it"
+    _          => "another"
+}
+
+/// A generic function's `any` parameter is erased like any other: its arms
+/// test the argument instead of trusting the type it was written at.
+fn intOrNot<T>(v: any, like: T) -> string = match v {
+    n: int => "int ${n}"
+    _      => "not int"
+}
+
+/// A recursive generic function is emitted once per type: its `any`
+/// parameter is erased and its arm tests the type of that instantiation.
+fn isAfter<T>(v: any, like: T, again: bool) -> string = match again {
+    true  => isAfter(v, like, false)
+    false => match v {
+        x: T => "the type"
+        _    => "another"
+    }
+}
+
+fn isInside<T>(v: any, like: T) -> string = (|u: any| => match u {
+    x: T => "the type"
+    _    => "another"
+})(v)
+
+fn typeParameterCase() = checkAll("type parameter arms over any", [
+    isAfter(5, 1, true) == "the type",
+    isAfter(5, "s", true) == "another",
+    isAfter("a" + "b", "s", true) == "the type",
+    isInside(5, 1) == "the type",
+    isInside(5, "s") == "another",
+    intOrNot("s", 1) == "not int",
+    intOrNot(2.5, 1) == "not int",
+    intOrNot(4, "s") == "int 4",
+    isA(5, 1) == "the type",
+    isA(5, "s") == "another",
+    isA("a" + "b", "s") == "the type",
+    isA([1, 2], 1) == "a list of it",
+    isA([1, 2], [0]) == "the type",
+    isA(["x"], 1) == "another",
+    isA(optOf(Some { value: "q" }), "s") == "an option of it",
+    isA(optOf(Some { value: "q" }), 1) == "another",
+    isA(Pt { x: 1, y: 2 }, Pt { x: 0, y: 0 }) == "the type"
+])
+
+/// [TYPE-ANY-REIFIED] A value with a type argument nothing fixed is of every
+/// type that fills it: the first arm whose type does selects it.
+fn partName(v: any) = match v {
+    o: Opt<int> => "option of int"
+    n: Opt<Opt<string>> => match n {
+        Some { value } => match value {
+            Some { value } => "some some ${value}"
+            None => "some none"
+        }
+        None => "none"
+    }
+    xs: List<Opt<int>> => "options ${length(xs)}"
+    m: Map<string, Opt<int>> => "option map ${length(m)}"
+    _ => "other"
+}
+
+fn nestedText() -> Opt<Opt<string>> = Some { value: Some { value: "z" } }
+
+fn partlyKnownCase() = checkAll("partly known values over any", [
+    partName(Some { value: None }) == "some none",
+    partName(nestedText()) == "some some z",
+    partName([None, None]) == "options 2",
+    partName(mapSet(Map(), "a", None)) == "option map 1",
+    partName(Some { value: Some { value: None } }) == "other",
+    "${forward(Some { value: None })}" == "Some { value: None }"
+])
+
+/// [TYPE-ANY-REIFIED] A range is the iterator that is a value.
+fn iteratorName(v: any) = match v {
+    s: Iterator<string> => "strings"
+    it: Iterator<int>   => "ints ${toList(it)}"
+    _                   => "other"
+}
+
+fn rangeAsAny(n: int) -> any = range(0, n)
+
+fn iteratorCase() = checkAll("iterator arms over any", [
+    iteratorName(rangeAsAny(3)) == "ints [0, 1, 2]",
+    iteratorName(range(1, 3)) == "ints [1, 2]",
+    iteratorName([1, 2]) == "other"
+])
+
+test("an arm naming a type parameter tests the type the call gives it", exactly(typeParameterCase))
+test("a value with an unfixed type argument matches the first type that fills it", exactly(partlyKnownCase))
+test("an iterator arm over any selects a range", exactly(iteratorCase))

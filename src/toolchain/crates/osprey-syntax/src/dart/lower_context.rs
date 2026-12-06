@@ -1,0 +1,250 @@
+//! Declared Dart types used to resolve contextual enum shorthand.
+use super::ast::{DartExpr, DartField, DartParam, DartType};
+use super::lower::{enum_variant_name, Lowerer};
+use osprey_ast::Expr;
+use std::collections::BTreeMap;
+
+impl Lowerer<'_> {
+    pub(super) fn install_field_types(
+        &mut self,
+        fields: &[DartField],
+    ) -> BTreeMap<String, DartType> {
+        let types = fields
+            .iter()
+            .filter(|field| !field.is_static)
+            .filter_map(|field| Some((field.name.clone(), field.ty.clone()?)))
+            .collect();
+        std::mem::replace(&mut self.field_types, types)
+    }
+
+    pub(super) fn install_parameter_types(
+        &mut self,
+        params: &[DartParam],
+    ) -> BTreeMap<String, Option<DartType>> {
+        let previous = self.bindings.clone();
+        self.bindings.extend(
+            params
+                .iter()
+                .map(|param| (param.name.clone(), param.ty.clone())),
+        );
+        previous
+    }
+
+    pub(super) fn enum_context(&self, expr: &DartExpr) -> Option<String> {
+        let DartType::Named { name, .. } = self.declared_expression_type(expr)? else {
+            return None;
+        };
+        Some(name.clone())
+    }
+
+    pub(super) fn declared_expression_type<'b>(
+        &'b self,
+        expr: &'b DartExpr,
+    ) -> Option<&'b DartType> {
+        match expr {
+            DartExpr::Ident(name) => match self.bindings.get(name) {
+                Some(ty) => ty.as_ref(),
+                None => self
+                    .field_types
+                    .get(name)
+                    .or_else(|| self.project.and_then(|p| p.top_var_types.get(name))),
+            },
+            DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(name) if name == "this") => {
+                self.field_types.get(field)
+            }
+            DartExpr::List(_, _, ty) => ty.as_ref(),
+            DartExpr::CascadeReceiver(_) => {
+                self.bindings.get(self.cascade_receiver.as_ref()?)?.as_ref()
+            }
+            DartExpr::Index { target, .. } => self.list_element_type(target),
+            _ => None,
+        }
+    }
+
+    pub(super) fn list_element_type<'b>(
+        &'b self,
+        expression: &'b DartExpr,
+    ) -> Option<&'b DartType> {
+        let DartType::Named { name, args, .. } = self.declared_expression_type(expression)? else {
+            return None;
+        };
+        (name == "List").then_some(args.first()).flatten()
+    }
+
+    pub(super) fn expression_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
+        if let Some(ty) = self.declared_expression_type(expression) {
+            return Some(ty.clone());
+        }
+        match expression {
+            DartExpr::Cast { ty, .. } => Some(ty.clone()),
+            DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
+                self.map_type_hint(expression)
+            }
+            DartExpr::NullCheck(value, _) => match self.expression_type_hint(value)? {
+                DartType::Nullable(inner) => Some(*inner),
+                existing => Some(existing),
+            },
+            DartExpr::Field { target, field } => {
+                let owner = self.expression_type_hint(target)?;
+                if matches!(field.as_str(), "first" | "last") {
+                    if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
+                        return Some(elem.clone());
+                    }
+                }
+                self.project?.instance_member_type(&owner, field)
+            }
+            DartExpr::Call { callee, .. } => {
+                if let DartExpr::Ident(name) = callee.as_ref() {
+                    if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
+                        return Some(ret.clone());
+                    }
+                }
+                if let DartExpr::Field { target, field } = callee.as_ref() {
+                    if let Some(owner) = self.expression_type_hint(target) {
+                        if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
+                            if field == "firstWhere" {
+                                return Some(elem.clone());
+                            }
+                            if matches!(field.as_str(), "where" | "toList") {
+                                return Some(owner);
+                            }
+                        }
+                    }
+                }
+                self.constructor_type(expression)
+            }
+            DartExpr::NullAware {
+                target,
+                binder,
+                rest,
+            } => self.null_aware_member_type(target, binder, rest),
+            DartExpr::List(_, pos, Some(elem)) => Some(DartType::Named {
+                name: "List".to_owned(),
+                args: vec![elem.clone()],
+                pos: *pos,
+            }),
+            DartExpr::List(items, pos, None) => items.first().and_then(|first| match first {
+                DartExpr::Spread { value, .. } => self.expression_type_hint(value),
+                other => self
+                    .expression_type_hint(other)
+                    .map(|elem| DartType::Named {
+                        name: "List".to_owned(),
+                        args: vec![elem],
+                        pos: *pos,
+                    }),
+            }),
+            DartExpr::Int(_) => Some(DartType::Named {
+                name: "int".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Float(_) => Some(DartType::Named {
+                name: "double".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Bool(_) => Some(DartType::Named {
+                name: "bool".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(DartType::Named {
+                name: "String".to_owned(),
+                args: Vec::new(),
+                pos: osprey_ast::Position { line: 1, column: 1 },
+            }),
+            DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
+            // Unary minus and `~` keep their numeric operand's type.
+            DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
+                self.expression_type_hint(operand)
+            }
+            _ => self.constructor_type(expression),
+        }
+    }
+
+    fn null_aware_member_type(
+        &self,
+        target: &DartExpr,
+        binder: &str,
+        rest: &DartExpr,
+    ) -> Option<DartType> {
+        let DartExpr::Field {
+            target: bound,
+            field,
+        } = rest
+        else {
+            return None;
+        };
+        if !matches!(bound.as_ref(), DartExpr::Ident(name) if name == binder) {
+            return None;
+        }
+        let DartType::Nullable(owner) = self.expression_type_hint(target)? else {
+            return None;
+        };
+        let ty = self.project?.instance_member_type(&owner, field)?;
+        Some(match ty {
+            DartType::Nullable(_) => ty,
+            ty => DartType::Nullable(Box::new(ty)),
+        })
+    }
+
+    fn constructor_type(&self, expression: &DartExpr) -> Option<DartType> {
+        let DartExpr::Call {
+            callee,
+            type_args,
+            pos,
+            ..
+        } = expression
+        else {
+            return None;
+        };
+        let (owner, member) = constructor_target(callee)?;
+        if self.bindings.contains_key(owner) {
+            return None;
+        }
+        let (_, class) = self.project?.classes.get(owner)?;
+        let declared = member.is_none()
+            || class
+                .constructors
+                .iter()
+                .any(|ctor| ctor.named.as_deref() == member);
+        (declared && class.type_params.len() == type_args.len()).then(|| DartType::Named {
+            name: owner.to_owned(),
+            args: type_args.clone(),
+            pos: *pos,
+        })
+    }
+
+    pub(super) fn enum_has_member(&self, class: &str, member: &str) -> bool {
+        self.project
+            .and_then(|index| index.enum_members.get(class))
+            .is_some_and(|members| members.contains(member))
+    }
+
+    pub(super) fn lower_typed_value(&mut self, value: &DartExpr, ty: Option<&DartType>) -> Expr {
+        if let Some(expr) = ty.and_then(|ty| self.contextual_witness_constructor(value, ty)) {
+            return expr;
+        }
+        if let (DartExpr::DotShorthand { member, .. }, Some(DartType::Named { name, .. })) =
+            (value, ty)
+        {
+            if self.enum_has_member(name, member) {
+                return Expr::Identifier(enum_variant_name(name, member));
+            }
+        }
+        self.lower_expr(value)
+    }
+}
+
+fn constructor_target(callee: &DartExpr) -> Option<(&str, Option<&str>)> {
+    match callee {
+        DartExpr::Ident(owner) => Some((owner, None)),
+        DartExpr::Field { target, field } => {
+            let DartExpr::Ident(owner) = target.as_ref() else {
+                return None;
+            };
+            Some((owner, Some(field)))
+        }
+        _ => None,
+    }
+}

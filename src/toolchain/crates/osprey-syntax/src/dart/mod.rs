@@ -1,0 +1,202 @@
+//! Dart 3 syntax tree → canonical Osprey AST, with no Dart VM.
+use crate::{Flavor, Parsed};
+use osprey_ast::Program;
+
+mod assign_hoist;
+mod ast;
+mod barrels;
+mod cells;
+mod collection_lists;
+mod collection_maps;
+mod dart_arith;
+mod enum_fields;
+mod extensions;
+mod field_rows;
+mod fresh_cascade;
+mod generic_hierarchy;
+mod hierarchy;
+mod hierarchy_lower;
+mod imperative;
+mod index_writes;
+mod inherit_concrete;
+mod lexer;
+pub(crate) mod library;
+mod library_parts;
+mod loop_lower;
+mod lower;
+mod lower_context;
+mod lower_enum;
+mod lower_erased_test;
+mod lower_expr;
+mod lower_factory;
+mod lower_forms;
+mod lower_init;
+mod lower_runtime_type;
+mod member_slots;
+mod mutable_store;
+mod nullable;
+mod operators;
+mod parser;
+mod parser_decl;
+mod parser_expr;
+mod parser_member;
+mod parser_ops;
+mod parser_pattern;
+mod parser_stmt;
+mod plain_methods;
+mod reachability;
+mod receiver_witness;
+mod record_patterns;
+mod runtime_tag;
+mod sealed;
+mod state;
+mod stdlib_methods;
+mod super_calls;
+mod super_params;
+mod token;
+mod try_lower;
+
+pub(crate) fn parse(source: &str) -> Parsed {
+    parse_project(&[(source, None)])
+        .files
+        .into_iter()
+        .next()
+        .unwrap_or(Parsed {
+            program: Program::default(),
+            errors: Vec::new(),
+            flavor: Flavor::Dart,
+        })
+}
+
+/// Parsed Dart programs and the logical source text of libraries with parts.
+#[derive(Debug)]
+pub struct DartLibraryBatch {
+    /// One result for each input file.
+    pub files: Vec<Parsed>,
+    /// Logical owner source text, indexed by the owner input's position.
+    pub joined: std::collections::BTreeMap<usize, String>,
+}
+
+pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLibraryBatch {
+    let mut parsed_files = Vec::with_capacity(sources.len());
+    let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
+    for (source, _) in sources {
+        let (file, errors) = parse_source(source);
+        parsed_files.push(file);
+        pre_errors.push(errors);
+    }
+    let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
+    let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
+    let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    reachability::prune(&mut parsed_files, &all_libraries);
+    inherit_concrete::copy_inherited_methods(&mut parsed_files);
+    let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
+        .iter()
+        .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
+        .collect();
+    let libraries: Vec<_> = parsed_files
+        .iter()
+        .zip(sources)
+        .filter_map(|(file, (_, library))| file.as_ref().map(|_| *library))
+        .collect();
+    let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
+    let mut throws = false;
+    let mut lowered: Vec<_> = parsed_files
+        .into_iter()
+        .zip(pre_errors)
+        .zip(sources)
+        .map(|((entry, mut errors), (_, library))| match entry {
+            Some((file, comments)) => {
+                let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
+                errors.extend(lowered.errors);
+                throws |= lowered.throws;
+                Parsed {
+                    program: lowered.program,
+                    errors,
+                    flavor: Flavor::Dart,
+                }
+            }
+            None => Parsed {
+                program: Program::default(),
+                errors,
+                flavor: Flavor::Dart,
+            },
+        })
+        .collect();
+    library_parts::remap_diagnostics(&groups, sources, &mut lowered);
+    mutable_store::install_store_handlers(&mut lowered, sources, &index);
+    if throws {
+        nullable::install_throw_effect(&mut lowered, sources);
+    }
+    DartLibraryBatch {
+        files: lowered,
+        joined,
+    }
+}
+
+fn parse_source(source: &str) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
+    if let Some(position) = exceeds_nesting(source) {
+        return (None, vec![crate::nesting_error(position)]);
+    }
+    let lexed = lexer::lex(source);
+    let mut errors = lexed.errors;
+    let parsed = parser::parse_tokens(lexed.tokens);
+    errors.extend(parsed.errors);
+    (
+        errors.is_empty().then_some((parsed.file, lexed.comments)),
+        errors,
+    )
+}
+
+fn join_parts(
+    sources: &library_parts::SourceInputs<'_>,
+    groups: &library_parts::PartGroups,
+    files: &mut [library_parts::SyntaxFile],
+    errors: &mut [Vec<crate::SyntaxError>],
+) -> std::collections::BTreeMap<usize, String> {
+    let mut joined = std::collections::BTreeMap::new();
+    for (&owner, parts) in groups {
+        let Some((source, _)) = sources.get(owner) else {
+            continue;
+        };
+        let mut text = source.to_string();
+        for &part in parts {
+            if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
+                text.push('\n');
+                text.push_str(source);
+                *file = None;
+            }
+        }
+        let (file, diagnostics) = parse_source(&text);
+        if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
+            *slot = file;
+            owner_errors.extend(diagnostics);
+        }
+        drop(joined.insert(owner, text));
+    }
+    joined
+}
+fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {
+    let mut depth: usize = 0;
+    let mut line: u32 = 1;
+    let mut col: u32 = 0;
+    for byte in source.bytes() {
+        match byte {
+            b'\n' => {
+                line = line.saturating_add(1);
+                col = 0;
+                continue;
+            }
+            b'(' | b'{' | b'[' => {
+                depth += 1;
+                if depth > crate::MAX_SYNTAX_DEPTH {
+                    return Some(osprey_ast::Position { line, column: col });
+                }
+            }
+            b')' | b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        col = col.saturating_add(1);
+    }
+    None
+}

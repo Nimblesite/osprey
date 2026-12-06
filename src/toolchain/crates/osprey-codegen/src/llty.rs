@@ -263,6 +263,11 @@ pub struct Value {
     pub(crate) osp_ty: Option<String>,
     /// The semantic type survives equal-layout generic record instantiations.
     pub(crate) inferred_type: Option<osprey_types::Type>,
+    /// The type of a generic value as the place that built it knows it: its
+    /// exact type, or a half-known one while a type argument is still
+    /// unknown. Only a conversion to `any` reads it, so a program without
+    /// `any` compiles as if it were absent ([TYPE-ANY-ZERO-COST]).
+    pub(crate) reified: Option<osprey_types::Type>,
     /// When `Some(inner)`, this value is a `Result<inner, _>` carried as a
     /// pointer to a heap block `{ i64 payload_bits, i8 disc, i8* errmsg }` (disc 0 = Success). Match,
     /// `?:`, pattern matching and Result rendering read this to
@@ -303,6 +308,7 @@ impl Value {
             ty,
             osp_ty: None,
             inferred_type: None,
+            reified: None,
             result_inner: None,
             result_inner_is_placeholder: false,
             payload_owner: None,
@@ -382,6 +388,37 @@ impl Value {
             }
             _ => None,
         }
+    }
+
+    /// The exact type this value was built at ([TYPE-ANY-REIFIED]).
+    pub(crate) fn exact(&self) -> Option<&osprey_types::Type> {
+        let built = self.reified.as_ref();
+        built.filter(|ty| !osprey_types::has_type_var(ty))
+    }
+
+    /// The type this value was built at while a type argument in it is
+    /// still unknown.
+    pub(crate) fn half_known(&self) -> Option<&osprey_types::Type> {
+        let built = self.reified.as_ref();
+        built.filter(|ty| osprey_types::has_type_var(ty))
+    }
+
+    /// The complete Osprey type this value is known to have: the checker's,
+    /// else the scalar its LLVM type spells.
+    pub(crate) fn semantic_type(&self) -> Option<osprey_types::Type> {
+        use osprey_types::{names, Type};
+        let complete = |ty: &Type| !osprey_types::has_type_var(ty);
+        let known = self.inferred_type.clone().filter(complete);
+        let known = known.or_else(|| self.exact().cloned());
+        let scalar = |name: &str| Some(Type::con(name, Vec::new()));
+        known.or_else(|| match self.ty {
+            _ if self.result_inner.is_some() => None,
+            LType::Num(numeric) => scalar(numeric.name()),
+            LType::Str => scalar(names::STRING),
+            LType::I1 => scalar(names::BOOL),
+            LType::Any => scalar(names::ANY),
+            LType::Ptr => None,
+        })
     }
 
     /// The LLVM type spelling this value travels as — the precise Result block

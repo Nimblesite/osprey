@@ -136,7 +136,7 @@ struct OptIn {
     listed: fn(&ProjectConfig) -> &[PathBuf],
 }
 
-const OPT_IN: [OptIn; 2] = [
+const OPT_IN: [OptIn; 3] = [
     OptIn {
         label: "Python",
         extension: "py",
@@ -148,6 +148,12 @@ const OPT_IN: [OptIn; 2] = [
         extension: "ts",
         flavor: osprey_syntax::Flavor::TypeScript,
         listed: |config| &config.typescript_sources,
+    },
+    OptIn {
+        label: "Dart",
+        extension: "dart",
+        flavor: osprey_syntax::Flavor::Dart,
+        listed: |config| &config.dart_sources,
     },
 ];
 
@@ -512,6 +518,32 @@ mod tests {
         assert_eq!(
             parsed.ok().map(|config| config.typescript_sources),
             Some(vec![PathBuf::from("src/routes.ts")])
+        );
+        std::fs::remove_dir_all(root)
+    }
+
+    /// [FLAVOR-DART-SELECT]: `.dart` is opt-in via `[project].dart_sources`.
+    #[test]
+    fn dart_sources_are_opt_in() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("osprey_dart_sources_{}", std::process::id()));
+        std::fs::create_dir_all(root.join("src"))?;
+        for path in ["src/main.dart", "src/widgets.dart", "src/ignored.dart"] {
+            std::fs::write(root.join(path), "void main() {}")?;
+        }
+        let mut config = ProjectConfig::for_root(&root);
+        config.dart_sources = vec!["src/widgets.dart".into()];
+        config.entry = Some("src/main.dart".into());
+        let found = discover(&root, &config).map(|paths| {
+            let mut names: Vec<_> = paths
+                .iter()
+                .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
+                .collect();
+            names.sort();
+            names
+        });
+        assert_eq!(
+            found.ok(),
+            Some(vec!["main.dart".to_owned(), "widgets.dart".to_owned()])
         );
         std::fs::remove_dir_all(root)
     }

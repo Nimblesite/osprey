@@ -204,6 +204,9 @@ pub(crate) struct Checker {
     /// representation from, so this table is its only source of one. Resolved
     /// and published by [`infer_program`].
     pub(crate) list_tys: Vec<(Site, Type)>,
+    /// Each type arm over an erased `any` that names a type parameter, keyed
+    /// by its annotation ([TYPE-ANY-REIFIED]).
+    pub(crate) arm_tys: Vec<(Site, Type)>,
     /// Fresh substitutions at value uses, retained for the effect proof.
     pub(crate) instantiations: HashMap<usize, HashMap<VarId, Type>>,
     /// Dotted call identity: a field name, or receiver-first function dispatch.

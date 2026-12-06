@@ -29,6 +29,7 @@ pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
             &prefix,
             &sibling.typescript_sources,
         );
+        extend(&mut config.dart_sources, &prefix, &sibling.dart_sources);
         pending.extend(sibling.dependencies);
     }
 }
