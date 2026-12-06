@@ -66,17 +66,17 @@ class MethodChannel {
   const MethodChannel(this.name);
   T? invokeMethod<T>(String method, [Object? arguments]) {
     final _ = method;
-    final _ = arguments;
+    final _ = arguments != null;
     return null;
   }
   List<T>? invokeListMethod<T>(String method, [Object? arguments]) {
     final _ = method;
-    final _ = arguments;
+    final _ = arguments != null;
     return null;
   }
   Map<K, V>? invokeMapMethod<K, V>(String method, [Object? arguments]) {
     final _ = method;
-    final _ = arguments;
+    final _ = arguments != null;
     return null;
   }
 }
@@ -98,9 +98,9 @@ class SystemNavigator {
     Object? state,
     bool replace = false,
   }) {
-    final _ = location;
-    final _ = uri;
-    final _ = state;
+    final _ = location != null;
+    final _ = uri != null;
+    final _ = state != null;
     final _ = replace;
   }
 }

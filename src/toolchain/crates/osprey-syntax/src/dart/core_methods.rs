@@ -242,6 +242,7 @@ impl Lowerer<'_> {
             "List" | "Iterable" | "Set" => {
                 self.lower_list_extra_call(target, field, args, elem_ty.as_ref(), pos)
             }
+            "String" => self.lower_string_call(target, field, args, pos),
             "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
                 self.lower_map_call(target, field, args, pos)
             }
@@ -399,6 +400,189 @@ impl Lowerer<'_> {
                     Some(unit_expr(pos))
                 }
             }
+            _ => None,
+        }
+    }
+
+    fn lower_string_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        let pos_args: Vec<&DartExpr> = args
+            .iter()
+            .filter(|a| a.name.is_none())
+            .map(|a| &a.value)
+            .collect();
+        match field {
+            "substring" => match pos_args.as_slice() {
+                [start] => {
+                    let s = self.lower_expr(target);
+                    let st = self.lower_expr(start);
+                    let binder = "__dart#sub";
+                    let sub = positional_call(
+                        "substring",
+                        vec![
+                            Expr::Identifier(binder.to_owned()),
+                            st,
+                            positional_call("length", vec![Expr::Identifier(binder.to_owned())]),
+                        ],
+                    );
+                    Some(Expr::Block {
+                        statements: vec![Stmt::Let {
+                            name: binder.to_owned(),
+                            mutable: false,
+                            ty: None,
+                            value: s,
+                            doc: None,
+                            position: Some(pos),
+                        }],
+                        value: Some(Box::new(crate::desugar::result_default(
+                            sub,
+                            Expr::Str(String::new()),
+                        ))),
+                        position: Some(pos),
+                    })
+                }
+                [start, end] => {
+                    let sub = positional_call(
+                        "substring",
+                        vec![
+                            self.lower_expr(target),
+                            self.lower_expr(start),
+                            self.lower_expr(end),
+                        ],
+                    );
+                    Some(crate::desugar::result_default(
+                        sub,
+                        Expr::Str(String::new()),
+                    ))
+                }
+                _ => None,
+            },
+            "indexOf" => match pos_args.as_slice() {
+                [pat] => Some(crate::desugar::result_default(
+                    positional_call(
+                        "indexOf",
+                        vec![self.lower_expr(target), self.lower_expr(pat)],
+                    ),
+                    Expr::Integer(-1),
+                )),
+                [pat, start] => {
+                    let s = self.lower_expr(target);
+                    let p = self.lower_expr(pat);
+                    let st = self.lower_expr(start);
+                    let s_name = "__dart#idx_s";
+                    let st_name = "__dart#idx_st";
+                    let tail = crate::desugar::result_default(
+                        positional_call(
+                            "substring",
+                            vec![
+                                Expr::Identifier(s_name.to_owned()),
+                                Expr::Identifier(st_name.to_owned()),
+                                positional_call(
+                                    "length",
+                                    vec![Expr::Identifier(s_name.to_owned())],
+                                ),
+                            ],
+                        ),
+                        Expr::Str(String::new()),
+                    );
+                    let found = Expr::Match {
+                        value: Box::new(positional_call("indexOf", vec![tail, p])),
+                        arms: vec![
+                            MatchArm {
+                                pattern: Pattern::Constructor {
+                                    name: "Success".to_owned(),
+                                    fields: vec!["value".to_owned()],
+                                    sub_patterns: Vec::new(),
+                                },
+                                body: Expr::Binary {
+                                    op: "+".to_owned(),
+                                    left: Box::new(Expr::Identifier("value".to_owned())),
+                                    right: Box::new(Expr::Identifier(st_name.to_owned())),
+                                    position: Some(pos),
+                                },
+                            },
+                            MatchArm {
+                                pattern: Pattern::Wildcard,
+                                body: Expr::Integer(-1),
+                            },
+                        ],
+                    };
+                    Some(Expr::Block {
+                        statements: vec![
+                            Stmt::Let {
+                                name: s_name.to_owned(),
+                                mutable: false,
+                                ty: None,
+                                value: s,
+                                doc: None,
+                                position: Some(pos),
+                            },
+                            Stmt::Let {
+                                name: st_name.to_owned(),
+                                mutable: false,
+                                ty: None,
+                                value: st,
+                                doc: None,
+                                position: Some(pos),
+                            },
+                        ],
+                        value: Some(Box::new(found)),
+                        position: Some(pos),
+                    })
+                }
+                _ => None,
+            },
+            "split" => pos_args.first().map(|sep| {
+                crate::desugar::result_default(
+                    positional_call(
+                        "split",
+                        vec![self.lower_expr(target), self.lower_expr(sep)],
+                    ),
+                    Expr::List(Vec::new(), Some(pos)),
+                )
+            }),
+            "startsWith" if pos_args.len() == 2 => {
+                let s = self.lower_expr(target);
+                let pat = self.lower_expr(pos_args[0]);
+                let idx = self.lower_expr(pos_args[1]);
+                let binder = "__dart#sw";
+                let tail = crate::desugar::result_default(
+                    positional_call(
+                        "substring",
+                        vec![
+                            Expr::Identifier(binder.to_owned()),
+                            idx,
+                            positional_call("length", vec![Expr::Identifier(binder.to_owned())]),
+                        ],
+                    ),
+                    Expr::Str(String::new()),
+                );
+                Some(Expr::Block {
+                    statements: vec![Stmt::Let {
+                        name: binder.to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: s,
+                        doc: None,
+                        position: Some(pos),
+                    }],
+                    value: Some(Box::new(positional_call("startsWith", vec![tail, pat]))),
+                    position: Some(pos),
+                })
+            }
+            "replaceAll" if pos_args.len() == 2 => Some(positional_call(
+                "replace",
+                vec![
+                    self.lower_expr(target),
+                    self.lower_expr(pos_args[0]),
+                    self.lower_expr(pos_args[1]),
+                ],
+            )),
             _ => None,
         }
     }

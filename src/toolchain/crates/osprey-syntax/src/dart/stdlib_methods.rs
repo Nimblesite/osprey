@@ -29,6 +29,44 @@ impl Lowerer<'_> {
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
             return size_member(field, size, self.lower_expr(target));
         }
+        if matches!(
+            DartType::non_nullable(&ty),
+            DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num")
+        ) {
+            match field {
+                "isNaN" => {
+                    let v = self.lower_expr(target);
+                    return Some(Expr::Binary {
+                        op: "!=".to_owned(),
+                        left: Box::new(v.clone()),
+                        right: Box::new(v),
+                        position: None,
+                    });
+                }
+                "isFinite" => {
+                    let v = self.lower_expr(target);
+                    return Some(Expr::Binary {
+                        op: "==".to_owned(),
+                        left: Box::new(v.clone()),
+                        right: Box::new(v),
+                        position: None,
+                    });
+                }
+                "isInfinite" => {
+                    drop(self.lower_expr(target));
+                    return Some(Expr::Bool(false));
+                }
+                "isNegative" => {
+                    return Some(Expr::Binary {
+                        op: "<".to_owned(),
+                        left: Box::new(self.lower_expr(target)),
+                        right: Box::new(Expr::Float(0.0)),
+                        position: None,
+                    });
+                }
+                _ => {}
+            }
+        }
         if is_list_type(&ty) {
             match field {
                 "first" => {

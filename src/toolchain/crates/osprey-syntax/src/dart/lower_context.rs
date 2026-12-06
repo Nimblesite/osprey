@@ -59,6 +59,12 @@ impl Lowerer<'_> {
                                 .iter()
                                 .find(|m| !m.is_static && m.is_getter && m.name == *name)
                                 .and_then(|m| m.return_type.as_ref())
+                                .or_else(|| {
+                                    cls.fields
+                                        .iter()
+                                        .find(|f| f.is_static && f.name == *name)
+                                        .and_then(|f| f.ty.as_ref())
+                                })
                         })
                     })
                     .or_else(|| self.project.and_then(|p| p.top_var_types.get(name))),
@@ -99,6 +105,26 @@ impl Lowerer<'_> {
                 existing => Some(existing),
             },
             DartExpr::Field { target, field } => {
+                if let DartExpr::Ident(owner) = target.as_ref()
+                    && let Some((_, cls)) = self.project.and_then(|p| p.classes.get(owner))
+                {
+                    if let Some(ty) = cls
+                        .fields
+                        .iter()
+                        .find(|f| f.is_static && f.name == *field)
+                        .and_then(|f| f.ty.as_ref())
+                    {
+                        return Some(ty.clone());
+                    }
+                    if let Some(ty) = cls
+                        .methods
+                        .iter()
+                        .find(|m| m.is_static && m.is_getter && m.name == *field)
+                        .and_then(|m| m.return_type.as_ref())
+                    {
+                        return Some(ty.clone());
+                    }
+                }
                 let owner = self.expression_type_hint(target)?;
                 if matches!(field.as_str(), "first" | "last")
                     && let Some(elem) = super::stdlib_methods::list_element_of(&owner)

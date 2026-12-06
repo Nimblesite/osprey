@@ -32,6 +32,8 @@ pub(super) struct MemberSlot {
 #[derive(Debug, Clone)]
 enum SlotMember {
     Field(DartField),
+    /// A mutable cell field, exposed as a 0-arg getter closure over `__self.__dart#cells`.
+    CellGetter(DartField),
     /// A method or getter, held as a closure over the receiver.
     Method(DartFn),
 }
@@ -43,7 +45,7 @@ impl MemberSlot {
 
     fn member_name(&self) -> &str {
         match &self.member {
-            SlotMember::Field(field) => &field.name,
+            SlotMember::Field(field) | SlotMember::CellGetter(field) => &field.name,
             SlotMember::Method(method) => &method.name,
         }
     }
@@ -76,6 +78,12 @@ impl MemberSlot {
                     super::hierarchy_lower::method_fn_type_string(&method)
                 )
             }
+            SlotMember::CellGetter(_) => {
+                format!(
+                    "Result<fn() -> {}, Unit>",
+                    self.field_type_string(index, root)
+                )
+            }
             SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index, root),
             SlotMember::Field(_) => {
                 format!("Result<{}, Unit>", self.field_type_string(index, root))
@@ -92,7 +100,7 @@ impl MemberSlot {
 
 impl MemberSlot {
     fn field_type_string(&self, index: &ProjectIndex, root: &str) -> String {
-        let SlotMember::Field(field) = &self.member else {
+        let (SlotMember::Field(field) | SlotMember::CellGetter(field)) = &self.member else {
             return "Unit".to_owned();
         };
         let ty = field.ty.clone().unwrap_or_else(|| named("Object"));
@@ -106,6 +114,30 @@ impl MemberSlot {
             SlotMember::Method(method) => super::imperative::returned(
                 super::hierarchy_lower::method_closure_expr(class, method),
             ),
+            SlotMember::CellGetter(field) => {
+                let cells_cls = super::cells::cells_class_name(class);
+                let getter = super::mutable_store::accessor(
+                    &cells_cls,
+                    super::mutable_store::GET,
+                    &field.name,
+                );
+                let handle = Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__self".to_owned())),
+                    field: super::cells::CELLS_FIELD.to_owned(),
+                };
+                let body = Expr::MethodCall {
+                    target: Box::new(handle),
+                    method: getter,
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                };
+                super::imperative::returned(Expr::Lambda {
+                    parameters: Vec::new(),
+                    return_type: None,
+                    body: Box::new(body),
+                    position: None,
+                })
+            }
             SlotMember::Field(field) => {
                 let own = Expr::FieldAccess {
                     target: Box::new(Expr::Identifier("__self".to_owned())),
@@ -133,6 +165,20 @@ fn named(name: &str) -> DartType {
     }
 }
 
+fn mentions_type_param(ty: &DartType, tparams: &[String]) -> bool {
+    match ty {
+        DartType::Named { name, args, .. } => {
+            tparams.iter().any(|p| p == name)
+                || args.iter().any(|a| mentions_type_param(a, tparams))
+        }
+        DartType::Function { params, ret, .. } => {
+            params.iter().any(|p| mentions_type_param(p, tparams))
+                || mentions_type_param(ret, tparams)
+        }
+        DartType::Nullable(inner) => mentions_type_param(inner, tparams),
+    }
+}
+
 impl ProjectIndex {
     /// The slots of each vtable family, by root. A field some member's
     /// methods assign lives in a cell store, not the record, so it gets no
@@ -147,34 +193,47 @@ impl ProjectIndex {
             let Some(base) = self.vtable_bases.get(&root) else {
                 continue;
             };
-            if !class.type_params.is_empty() {
-                continue;
-            }
             let own_cells = self.cells.get(name);
-            let fields = class.fields.iter().filter(|field| {
-                !field.is_static
-                    && field.ty.is_some()
-                    && !own_cells.is_some_and(|cells| cells.contains(&field.name))
-                    && !base.fields.iter().any(|shared| shared.name == field.name)
-            });
-            let methods = class.methods.iter().filter(|method| {
-                !method.is_static
-                    && !method.is_setter
-                    && method.type_params.is_empty()
-                    && method.body.is_some()
-                    && !method.name.starts_with("operator")
-                    && !base.methods.iter().any(|shared| shared.name == method.name)
-                    && !self.inherits_method(name, &method.name)
-            });
+            let tparams = &class.type_params;
             let entry = slots.entry(root).or_default();
-            entry.extend(fields.map(|field| MemberSlot {
-                owner: name.clone(),
-                member: SlotMember::Field(self.sealed_widened_field(field.clone())),
-            }));
-            entry.extend(methods.map(|method| MemberSlot {
-                owner: name.clone(),
-                member: SlotMember::Method(self.sealed_widened_method(method.clone())),
-            }));
+            for field in &class.fields {
+                if field.is_static || base.fields.iter().any(|shared| shared.name == field.name) {
+                    continue;
+                }
+                let Some(ty) = field.ty.as_ref() else {
+                    continue;
+                };
+                if !tparams.is_empty() && mentions_type_param(ty, tparams) {
+                    continue;
+                }
+                let widened = self.sealed_widened_field(field.clone());
+                if own_cells.is_some_and(|cells| cells.contains(&field.name)) {
+                    entry.push(MemberSlot {
+                        owner: name.clone(),
+                        member: SlotMember::CellGetter(widened),
+                    });
+                } else {
+                    entry.push(MemberSlot {
+                        owner: name.clone(),
+                        member: SlotMember::Field(widened),
+                    });
+                }
+            }
+            if tparams.is_empty() {
+                let methods = class.methods.iter().filter(|method| {
+                    !method.is_static
+                        && !method.is_setter
+                        && method.type_params.is_empty()
+                        && method.body.is_some()
+                        && !method.name.starts_with("operator")
+                        && !base.methods.iter().any(|shared| shared.name == method.name)
+                        && !self.inherits_method(name, &method.name)
+                });
+                entry.extend(methods.map(|method| MemberSlot {
+                    owner: name.clone(),
+                    member: SlotMember::Method(self.sealed_widened_method(method.clone())),
+                }));
+            }
         }
         self.member_slots = slots;
     }
@@ -332,7 +391,7 @@ impl Lowerer<'_> {
         };
         let slot = self.project?.member_slot(&name, field)?;
         let (getter, nullable) = (
-            matches!(slot.member, SlotMember::Method(_)),
+            matches!(slot.member, SlotMember::Method(_) | SlotMember::CellGetter(_)),
             slot.holds_nullable(),
         );
         let read = Expr::FieldAccess {

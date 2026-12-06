@@ -498,8 +498,18 @@ impl Lowerer<'_> {
     /// `target?.rest` ([FLAVOR-DART-NULLABLE]).
     fn lower_null_aware(&mut self, target: &DartExpr, binder: &str, rest: &DartExpr) -> Expr {
         self.lifts_nullable = true;
+        let inner_ty = self.expression_type_hint(target).map(|ty| match ty {
+            super::ast::DartType::Nullable(inner) => *inner,
+            other => other,
+        });
         let target = self.lower_expr(target);
-        nullable::null_aware(target, binder, self.lower_expr(rest))
+        let prev = self.bindings.insert(binder.to_owned(), inner_ty);
+        let lowered_rest = self.lower_expr(rest);
+        match prev {
+            Some(old) => drop(self.bindings.insert(binder.to_owned(), old)),
+            None => drop(self.bindings.remove(binder)),
+        }
+        nullable::null_aware(target, binder, lowered_rest)
     }
 
     pub(super) fn narrow_sealed_var(

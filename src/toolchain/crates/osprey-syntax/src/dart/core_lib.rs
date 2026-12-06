@@ -216,7 +216,7 @@ module Core {
     export type Codec<S, T> = Codec { id: int }
     export type Converter<S, T> = Converter { id: int }
 
-    export fn Zone_current() -> Zone = Zone { id: 0 }
+    export let Zone_current: Zone = Zone { id: 0 }
     export fn RangeError_checkValidRange(start: int, end: Result<int, Unit>, len: int) -> int = {
         match end {
             Success { value: e } => e
