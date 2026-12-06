@@ -1,7 +1,7 @@
 [project]
 name = "ir_lean"
-source_roots = ["src", "../xdsl/src"]
-python_sources = ["../xdsl/src/lexer.py", "../xdsl/src/ir.py", "../xdsl/src/attrs.py", "../xdsl/src/parser.py", "src/types.py", "src/ops.py", "src/emit.py"]
+source_roots = ["src"]
+python_sources = ["src/types.py", "src/ops.py", "src/emit.py"]
 default_namespace = "ir_lean"
 
 [package]
