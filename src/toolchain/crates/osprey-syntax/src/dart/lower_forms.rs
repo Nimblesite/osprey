@@ -291,6 +291,9 @@ impl Lowerer<'_> {
         value: &DartExpr,
         pos: Position,
     ) -> Option<Expr> {
+        if let Some(expr) = self.lower_static_cell_assign(target, op, value, false, pos) {
+            return Some(expr);
+        }
         match op {
             None => self
                 .lower_mutable_field_assign(target, value)
@@ -470,7 +473,9 @@ impl Lowerer<'_> {
             return None;
         };
         match name.as_str() {
-            "Map" => Some((LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))),
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
+                Some((LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t))))
+            }
             "List" | "Float64List" | "Float32List" | "Int32List" | "Uint32List" | "Uint8List"
             | "Uint16List" | "Int64List" => Some((
                 LocalIndexKind::List,

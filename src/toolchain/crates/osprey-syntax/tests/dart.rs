@@ -164,7 +164,7 @@ fn dart_rejects_unterminated_string_and_deep_nesting() {
     assert!(nested
         .errors
         .iter()
-        .any(|e| e.message.contains("nesting limit")));
+        .any(|e| e.message.contains("nested too deeply")));
 }
 
 /// Every Dart file under `dir`, with its path relative to `dir`.

@@ -250,6 +250,26 @@ impl Lowerer<'_> {
         let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
         let prev_effect = self.state_effect.replace(eff_name);
         let prev_types = self.install_field_types(&class.fields);
+        if let Some(wt) = widget_ty {
+            drop(self.field_types.insert(
+                "widget".to_owned(),
+                DartType::Named {
+                    name: wt.to_owned(),
+                    args: Vec::new(),
+                    pos: class.pos,
+                },
+            ));
+            if self.project.is_some_and(|p| p.classes.contains_key("BuildContext")) {
+                drop(self.field_types.insert(
+                    "context".to_owned(),
+                    DartType::Named {
+                        name: "BuildContext".to_owned(),
+                        args: Vec::new(),
+                        pos: class.pos,
+                    },
+                ));
+            }
+        }
         // The fields live in the effect handler, so no `==` dispatch reaches
         // an equality override ([FLAVOR-DART-EQUALITY]).
         for method in class

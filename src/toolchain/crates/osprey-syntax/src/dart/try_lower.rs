@@ -7,12 +7,12 @@
 //! every other way out. Body and clauses are joined regions
 //! ([FLAVOR-DART-IMPERATIVE]), so locals they assign and `return`, `break`
 //! or `continue` inside them leave exactly as in Dart.
-use super::ast::{DartCatch, DartExpr, DartStmt, DartTry};
+use super::ast::{DartCatch, DartExpr, DartStmt, DartTry, DartType};
 use super::imperative::Shape;
 use super::lower::Lowerer;
 use super::lower_expr::finish_block;
 use super::nullable::{raise_string, THROW_EFFECT};
-use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt};
+use osprey_ast::{Expr, HandlerArm, MatchArm, Pattern, Position, Stage, Stmt};
 
 /// Handler sites, above the uncaught-exception handler's.
 const TRY_HANDLER_COLUMN: u32 = 300_000;
@@ -24,20 +24,15 @@ const CAUGHT: &str = "__dart#caught";
 const PENDING: &str = "__dart#pending";
 
 impl Lowerer<'_> {
-    /// `t` as its outcome under `shape`; a clause lowering cannot express yet
-    /// is reported once, as itself.
+    /// `t` as its outcome under `shape`.
     pub(super) fn lower_try(&mut self, t: &DartTry, shape: &Shape) -> Expr {
         self.raises_null_check = true;
-        if let Some(problem) = unsupported(t) {
-            return self.unlowered(problem, t.pos);
-        }
         let body = self.lower_region(&t.body, shape, t.pos);
-        let caught = match t.catches.first() {
-            Some(clause) => {
-                let arm = self.catch_arm(clause, shape, t.pos);
-                handler(arm, body, site(t.pos, 0))
-            }
-            None => body,
+        let caught = if t.catches.is_empty() {
+            body
+        } else {
+            let arm = self.catch_clauses(&t.catches, shape, t.pos);
+            handler(arm, body, site(t.pos, 0))
         };
         match &t.finally {
             Some(cleanup) => {
@@ -60,22 +55,100 @@ impl Lowerer<'_> {
         }
     }
 
-    fn catch_arm(&mut self, clause: &DartCatch, shape: &Shape, pos: Position) -> HandlerArm {
+    fn catch_clauses(&mut self, clauses: &[DartCatch], shape: &Shape, pos: Position) -> HandlerArm {
+        let mut fallback = raise_string(Expr::Identifier(CAUGHT.to_owned()));
+        for clause in clauses.iter().rev() {
+            fallback = self.lower_catch_clause(clause, shape, fallback, pos);
+        }
+        arm(CAUGHT, fallback)
+    }
+
+    fn lower_catch_clause(
+        &mut self,
+        clause: &DartCatch,
+        shape: &Shape,
+        fallback: Expr,
+        pos: Position,
+    ) -> Expr {
+        let saved = self.bindings.clone();
         let binder = clause
             .exception
             .clone()
             .unwrap_or_else(|| CAUGHT.to_owned());
-        let saved = self.bindings.clone();
-        // The thrown value is erased: `raise` takes `any`.
-        drop(
-            self.bindings
-                .insert(binder.clone(), Some(erased_object(pos))),
-        );
-        self.catching.push(binder.clone());
+        let bound_ty = clause
+            .on
+            .as_ref()
+            .filter(|ty| !catches_everything(ty))
+            .cloned()
+            .unwrap_or_else(|| erased_object(pos));
+        drop(self.bindings.insert(binder.clone(), Some(bound_ty)));
+        if let Some(stack) = &clause.stack {
+            drop(self.bindings.insert(stack.clone(), Some(string_type(pos))));
+        }
+        self.catching.push(CAUGHT.to_owned());
         let body = self.lower_region(&clause.body, shape, pos);
         drop(self.catching.pop());
         self.bindings = saved;
-        arm(&binder, body)
+        let mut prefix = Vec::new();
+        if clause.exception.is_some() {
+            prefix.push(let_binding(&binder, Expr::Identifier(CAUGHT.to_owned()), pos));
+        }
+        if let Some(stack) = &clause.stack {
+            prefix.push(let_binding(stack, Expr::Str(String::new()), pos));
+        }
+        let matched = finish_block(prefix, Some(body), pos);
+        match clause.on.as_ref().filter(|ty| !catches_everything(ty)) {
+            None => matched,
+            Some(ty) => self.match_caught_type(ty, matched, fallback, pos),
+        }
+    }
+
+    fn match_caught_type(
+        &mut self,
+        ty: &DartType,
+        matched: Expr,
+        fallback: Expr,
+        pos: Position,
+    ) -> Expr {
+        let is_known_class = matches!(ty, DartType::Named { name, .. }
+            if self.project.is_some_and(|p| p.classes.contains_key(name)));
+        let is_scalar = super::lower_erased_test::scalar_name(ty).is_some();
+        if is_known_class || is_scalar {
+            let pattern = Pattern::TypeAnnotated {
+                name: CAUGHT.to_owned(),
+                ty: self.lower_type(ty),
+            };
+            return Expr::Match {
+                value: Box::new(Expr::Identifier(CAUGHT.to_owned())),
+                arms: vec![
+                    MatchArm {
+                        pattern,
+                        body: matched,
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: fallback,
+                    },
+                ],
+            };
+        }
+        // Unmodeled SDK exception type (e.g. `JsonUnsupportedObjectError`):
+        // match by its type name when thrown as a string, otherwise rethrow.
+        let _ = pos;
+        let name = self.type_string(ty);
+        Expr::Match {
+            value: Box::new(Expr::Identifier(CAUGHT.to_owned())),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Literal(Box::new(Expr::Str(name))),
+                    body: matched,
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: fallback,
+                },
+            ],
+        }
     }
 
     /// `rethrow;`: the innermost `catch`'s exception thrown again.
@@ -90,35 +163,35 @@ impl Lowerer<'_> {
     }
 }
 
-/// What this `try` needs that lowering cannot express yet.
-fn unsupported(t: &DartTry) -> Option<&'static str> {
-    let [clause] = t.catches.as_slice() else {
-        return (!t.catches.is_empty())
-            .then_some("several `catch` clauses (needs [FLAVOR-DART-RUNTIME-TYPE])");
-    };
-    if clause.on.as_ref().is_some_and(|ty| !catches_everything(ty)) {
-        return Some("`on` clauses that test the thrown type (needs [FLAVOR-DART-RUNTIME-TYPE])");
+fn let_binding(name: &str, value: Expr, pos: Position) -> Stmt {
+    Stmt::Let {
+        name: name.to_owned(),
+        mutable: false,
+        ty: None,
+        value,
+        doc: None,
+        position: Some(pos),
     }
-    if clause
-        .stack
-        .as_ref()
-        .is_some_and(|stack| super::fresh_cascade::reads_name(&clause.body, stack))
-    {
-        return Some("`catch` stack traces");
-    }
-    None
 }
 
-fn erased_object(pos: Position) -> super::ast::DartType {
-    super::ast::DartType::Named {
+fn string_type(pos: Position) -> DartType {
+    DartType::Named {
+        name: "String".to_owned(),
+        args: Vec::new(),
+        pos,
+    }
+}
+
+fn erased_object(pos: Position) -> DartType {
+    DartType::Named {
         name: "Object".to_owned(),
         args: Vec::new(),
         pos,
     }
 }
 
-fn catches_everything(ty: &super::ast::DartType) -> bool {
-    matches!(ty, super::ast::DartType::Named { name, args, .. }
+fn catches_everything(ty: &DartType) -> bool {
+    matches!(ty, DartType::Named { name, args, .. }
         if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
 }
 

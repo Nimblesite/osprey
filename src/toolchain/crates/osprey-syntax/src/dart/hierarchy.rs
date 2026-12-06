@@ -60,6 +60,8 @@ pub(super) struct ProjectIndex {
     pub(super) top_getters: BTreeSet<String>,
     /// Concrete classes backed by an algebraic-effect mutable store (`C_Store`).
     pub(super) mutable_classes: BTreeSet<String>,
+    /// Mutated static fields `(Class, field)` backed by single-slot effects.
+    pub(super) mutable_statics: BTreeSet<(String, String)>,
     /// Defining library namespace for each class (`Author` -> mangled `author.dart` namespace).
     pub(super) class_namespaces: BTreeMap<String, String>,
     /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
@@ -124,6 +126,7 @@ impl ProjectIndex {
             &index.classes,
             &index.vtable_bases,
         );
+        index.mutable_statics = super::static_cells::collect_mutable_statics(files, &index.classes);
         index.cells = super::cells::collect_cells(&index);
         let stores = index
             .cells
@@ -496,7 +499,10 @@ impl ProjectIndex {
         let mut root = None;
         while let Some(base_name) = cur {
             let (base_file, base) = self.classes.get(&base_name)?;
-            if (base.is_abstract && !base.is_sealed) || (base.is_sealed && *base_file != sub_file) {
+            if (base.is_abstract && !base.is_sealed)
+                || (base.is_sealed && *base_file != sub_file)
+                || (root.is_some() && !super::inherit_concrete::is_inheritable(base))
+            {
                 root = Some(base.name.clone());
             }
             cur = superclass_name(base);
@@ -528,7 +534,10 @@ impl ProjectIndex {
             return None;
         }
         let stateless = is_stateless_widget_sub(self, &class.name);
-        if !stateless && self.vtable_root_of(&class.name).is_none() {
+        if !stateless
+            && self.vtable_root_of(&class.name).is_none()
+            && !self.vtable_bases.contains_key(&class.name)
+        {
             return None;
         }
         let fields = self.inherited_fields(&class.name);

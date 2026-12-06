@@ -728,7 +728,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       widget: widget,
       kind: 'MaterialApp',
       size: Size(width: constraints.maxWidth, height: constraints.maxHeight),
-      children: [_layoutOptional(h, BuildContext(theme: th ?? ctx.theme, viewportSize: ctx.viewportSize), constraints)],
+      children: [_layoutOptional(h, Element(th ?? ctx.theme, ctx.viewportSize), constraints)],
     ),
     _ => switch (unwrapMaterial(widget)) {
       Success(value: final mp) => _wrapMaterial(widget, mp, ctx, constraints),
@@ -767,6 +767,14 @@ RenderNode _layoutLinearProgress(
     color: bgColor,
     children: [bar],
   );
+}
+
+/// Root of the render tree bound to a `FlutterView`, ported from
+/// `packages/flutter/lib/src/rendering/view.dart`.
+class RenderView {
+  final Object? flutterView;
+  bool automaticSystemUiAdjustment;
+  RenderView({this.flutterView, this.automaticSystemUiAdjustment = true});
 }
 
 /// Paint a `RenderNode` tree into a flat list of `DrawOp` canvas commands.

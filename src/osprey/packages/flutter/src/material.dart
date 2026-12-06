@@ -45,7 +45,7 @@ MountedApp runApp(Widget app) => runAppWithSize(app, Size(width: 800.0, height: 
 
 /// Mount `app` into a viewport of `viewportSize`.
 MountedApp runAppWithSize(Widget app, Size viewportSize) {
-  final ctx = BuildContext(theme: ThemeData.light(), viewportSize: viewportSize);
+  final ctx = Element(ThemeData.light(), viewportSize);
   final constraints = BoxConstraints.tight(viewportSize);
   final root = layoutWidget(app, ctx, constraints);
   return MountedApp(app: app, viewportSize: viewportSize, root: root, frameCount: 1);
@@ -53,7 +53,7 @@ MountedApp runAppWithSize(Widget app, Size viewportSize) {
 
 /// Rebuild a mounted `MountedApp` frame.
 MountedApp rebuildApp(MountedApp mounted) {
-  final ctx = BuildContext(theme: ThemeData.light(), viewportSize: mounted.viewportSize);
+  final ctx = Element(ThemeData.light(), mounted.viewportSize);
   final constraints = BoxConstraints.tight(mounted.viewportSize);
   final root = layoutWidget(mounted.app, ctx, constraints);
   return MountedApp(

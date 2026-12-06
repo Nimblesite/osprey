@@ -779,6 +779,10 @@ impl<'a> Lowerer<'a> {
         field: &super::ast::DartField,
         out: &mut Vec<Stmt>,
     ) {
+        if self.is_mutable_static(class_name, &field.name) {
+            self.lower_mutable_static_field(class_name, field, out);
+            return;
+        }
         let Some(init) = &field.init else {
             return;
         };
@@ -958,7 +962,7 @@ fn map_primitive(name: &str) -> &str {
     match name {
         "int" => "int",
         "double" | "num" => "float",
-        "String" => "string",
+        "String" | "Symbol" | "StackTrace" => "string",
         "bool" => "bool",
         "void" => "Unit",
         "Set" => "List",

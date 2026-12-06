@@ -45,6 +45,16 @@ impl ProjectIndex {
             return Err("vtable casts without a runtime type witness");
         }
         self.nominal_runtime_members(target)
+            .or_else(|| {
+                top_or_shadowed_generic(self, target, shadowed).then(|| {
+                    let erased = DartType::Named {
+                        name: target_name.clone(),
+                        args: Vec::new(),
+                        pos: Position::default(),
+                    };
+                    self.nominal_runtime_members(&erased)
+                })?
+            })
             .map(Some)
             .ok_or("vtable casts without a runtime type witness")
     }
@@ -62,7 +72,8 @@ impl ProjectIndex {
         if !matches!(target, DartType::Named { .. })
             || self.vtable_family(name).as_deref() != Some(root)
             || !closed_avoiding(self, source, shadowed)
-            || !closed_avoiding(self, target, shadowed)
+            || (!closed_avoiding(self, target, shadowed)
+                && !top_or_shadowed_generic(self, target, shadowed))
         {
             return false;
         }
@@ -129,11 +140,13 @@ impl ProjectIndex {
     }
 
     fn compute_nominal_members(&self, expected: &DartType) -> Option<Vec<String>> {
-        let DartType::Named { name, .. } = expected else {
+        let DartType::Named { name, args, .. } = expected else {
             return None;
         };
-        let _ = self.classes.get(name)?;
-        if !is_closed(self, expected) {
+        let (_, target_cls) = self.classes.get(name)?;
+        let raw_or_top = (args.is_empty() && !target_cls.type_params.is_empty())
+            || (!args.is_empty() && args.iter().all(is_top_type));
+        if !raw_or_top && !is_closed(self, expected) {
             return None;
         }
         let mut has_projection = self.has_nominal_runtime_type(name);
@@ -145,6 +158,10 @@ impl ProjectIndex {
                 continue;
             };
             has_projection = true;
+            if raw_or_top {
+                members.push(class.name.clone());
+                continue;
+            }
             if !is_closed(self, &actual) {
                 return None;
             }
@@ -154,6 +171,36 @@ impl ProjectIndex {
         }
         has_projection.then_some(members)
     }
+}
+
+fn is_top_type(ty: &DartType) -> bool {
+    match ty {
+        DartType::Named { name, args, .. } => {
+            args.is_empty() && matches!(name.as_str(), "dynamic" | "void")
+        }
+        DartType::Nullable(inner) => {
+            matches!(inner.as_ref(), DartType::Named { name, args, .. } if args.is_empty() && name == "Object")
+        }
+        DartType::Function { .. } => false,
+    }
+}
+
+fn top_or_shadowed_generic(index: &ProjectIndex, ty: &DartType, shadowed: &[&String]) -> bool {
+    let DartType::Named { name, args, .. } = DartType::non_nullable(ty) else {
+        return false;
+    };
+    let Some((_, cls)) = index.classes.get(name) else {
+        return false;
+    };
+    if cls.type_params.is_empty() {
+        return false;
+    }
+    args.is_empty()
+        || (args.len() == cls.type_params.len()
+            && args.iter().all(|arg| {
+                is_top_type(arg)
+                    || matches!(arg, DartType::Named { name: p, args: a, .. } if a.is_empty() && shadowed.contains(&p))
+            }))
 }
 
 pub(super) fn is_closed(index: &ProjectIndex, ty: &DartType) -> bool {

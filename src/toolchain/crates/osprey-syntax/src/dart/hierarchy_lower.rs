@@ -131,6 +131,12 @@ impl Lowerer<'_> {
             doc: None,
             position: Some(class.pos),
         }];
+        if !class.is_abstract
+            && !class.is_sealed
+            && let Some(index) = self.project
+        {
+            self.emit_vtable_concrete_body(class, &class.name, index, false, &mut out);
+        }
         self.lower_class_static_members(class, &mut out);
         out
     }
@@ -141,6 +147,20 @@ impl Lowerer<'_> {
         root: &str,
         index: &ProjectIndex,
     ) -> Vec<Stmt> {
+        let mut out = Vec::new();
+        self.emit_vtable_concrete_body(class, root, index, true, &mut out);
+        self.lower_class_static_members(class, &mut out);
+        out
+    }
+
+    fn emit_vtable_concrete_body(
+        &mut self,
+        class: &DartClass,
+        root: &str,
+        index: &ProjectIndex,
+        emit_alias: bool,
+        out: &mut Vec<Stmt>,
+    ) {
         let mut fields = index.inherited_fields(&class.name);
         fields.extend(index.receiver_witness_fields(class));
         let methods = index.inherited_methods(&class.name);
@@ -160,15 +180,25 @@ impl Lowerer<'_> {
                 ),
                 position: class.pos,
             });
-            return Vec::new();
+            return;
         };
         let root_type = dart_lower_type(&instance);
         let cells = super::cells::Cells::of(index, class, &fields);
         let record_fields = cells.as_ref().map_or(&fields, |cells| &cells.record_fields);
-        let mut out = vec![
-            type_alias_stmt(&class.name, root_type.clone(), &type_params, class.pos),
-            fields_record_stmt(&receiver.name, record_fields, &type_params, class.pos),
-        ];
+        if emit_alias {
+            out.push(type_alias_stmt(
+                &class.name,
+                root_type.clone(),
+                &type_params,
+                class.pos,
+            ));
+        }
+        out.push(fields_record_stmt(
+            &receiver.name,
+            record_fields,
+            &type_params,
+            class.pos,
+        ));
         if let Some(cells) = &cells {
             out.extend(self.lower_mutable_class(&cells.class));
         }
@@ -185,7 +215,7 @@ impl Lowerer<'_> {
                 .filter(|(ancestor, _)| ancestor.name != class.name)
                 .flat_map(|(ancestor, _)| ancestor.type_params.iter().cloned()),
         );
-        self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, &mut out);
+        self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, out);
         self.type_scope.truncate(scope);
         self.vtable_receiver_type = previous;
         self.current_mutable = previous_owner;
@@ -210,8 +240,6 @@ impl Lowerer<'_> {
                 &signatures,
             ));
         }
-        self.lower_class_static_members(class, &mut out);
-        out
     }
 
     fn lower_stateless_subclass(&mut self, class: &DartClass, index: &ProjectIndex) -> Vec<Stmt> {

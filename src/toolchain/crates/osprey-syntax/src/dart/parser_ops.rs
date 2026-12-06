@@ -72,15 +72,11 @@ impl Parser {
 
     /// `#name`, or `None` when no symbol literal is next.
     pub(super) fn try_parse_symbol(&mut self) -> Option<DartExpr> {
-        let TokenKind::Symbol(_) = self.peek() else {
+        let TokenKind::Symbol(name) = self.peek().clone() else {
             return None;
         };
-        let pos = self.pos();
         self.bump();
-        Some(DartExpr::Unlowered {
-            construct: "symbol literals",
-            pos,
-        })
+        Some(DartExpr::Str(name))
     }
 
     /// `<T>[…]`, `<K, V>{…}` or `<T>{…}` after the opening `<`, else `None`

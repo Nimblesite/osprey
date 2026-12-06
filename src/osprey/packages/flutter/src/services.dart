@@ -34,3 +34,22 @@ class SystemUiOverlayStyle {
     this.statusBarIconBrightness,
   });
 }
+
+/// Thrown to indicate that a platform interaction failed in the platform
+/// plugin, ported from `packages/flutter/lib/src/services/message_codec.dart`.
+class PlatformException {
+  final String code;
+  final String? message;
+  final Object? details;
+  final String? stacktrace;
+
+  PlatformException({
+    required this.code,
+    this.message,
+    this.details,
+    this.stacktrace,
+  });
+
+  @override
+  String toString() => 'PlatformException($code, $message, $details, $stacktrace)';
+}

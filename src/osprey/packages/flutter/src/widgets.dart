@@ -134,17 +134,35 @@ class Navigator {
   }
 }
 
+/// Data that might be useful in constructing a `Route`, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+class RouteSettings {
+  final String? name;
+  final Object? arguments;
+  const RouteSettings({this.name, this.arguments});
+}
+
 /// Abstract route in a `Navigator`, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
 abstract class Route<T> {
-  final Object? settings;
-  const Route({this.settings});
+  final RouteSettings settings;
+  const Route({this.settings = const RouteSettings()});
 }
 
 /// Modal route that replaces the entire screen, ported from
 /// `packages/flutter/lib/src/widgets/pages.dart`.
 abstract class PageRoute<T> extends Route<T> {
   const PageRoute({super.settings});
+}
+
+/// Modal route that blocks interaction with previous routes, ported from
+/// `packages/flutter/lib/src/widgets/routes.dart`.
+abstract class ModalRoute<T> extends PageRoute<T> {
+  const ModalRoute({super.settings});
+  static ModalRoute<Object?>? of(BuildContext context) {
+    final _ = context;
+    return null;
+  }
 }
 
 /// Material adaptive page route, ported from
@@ -156,12 +174,10 @@ class MaterialPageRoute<T> extends PageRoute<T> {
 
 /// Describes the configuration of a `Route`, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
-abstract class Page<T> {
+abstract class Page<T> extends RouteSettings {
   final Key? key;
-  final String? name;
-  final Object? arguments;
   final String? restorationId;
-  const Page({this.key, this.name, this.arguments, this.restorationId});
+  const Page({this.key, super.name, super.arguments, this.restorationId});
   Route<T> createRoute(BuildContext context);
 }
 
@@ -278,11 +294,27 @@ void showDialog({
   final _ = builder(context);
 }
 
-/// Inherited build context passed to widget `build` methods.
-class BuildContext {
+/// Inherited build context passed to widget `build` methods, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+abstract class BuildContext {
   final ThemeData theme;
   final Size viewportSize;
   const BuildContext(this.theme, this.viewportSize);
+}
+
+/// Instantiation of a `Widget` at a location in the tree, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+class Element extends BuildContext {
+  const Element(super.theme, super.viewportSize);
+}
+
+/// Base class for restorable state properties, ported from
+/// `packages/flutter/lib/src/widgets/restoration_properties.dart`.
+abstract class RestorableProperty<T> extends ChangeNotifier {
+  T createDefaultValue();
+  T fromPrimitives(Object? data);
+  void initWithValue(T value);
+  Object? toPrimitives();
 }
 
 /// Theme lookup matching Flutter's `Theme.of(context)`.
@@ -638,7 +670,7 @@ class ListView extends Widget {
     required int itemCount,
     required Widget Function(BuildContext, int) itemBuilder,
   }) {
-    final ctx = BuildContext(theme: ThemeData.light(), viewportSize: Size(width: 800.0, height: 600.0));
+    final ctx = Element(ThemeData.light(), Size(width: 800.0, height: 600.0));
     return ListView(
       children: [for (int i = 0; i < itemCount; i++) itemBuilder(ctx, i)],
     );

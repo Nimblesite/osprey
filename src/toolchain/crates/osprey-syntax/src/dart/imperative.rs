@@ -97,6 +97,30 @@ impl Lowerer<'_> {
             if let Some(exit) = self.region_exit(stmt, shape) {
                 return finish_block(std::mem::take(prefix), Some(exit), pos);
             }
+            if let DartStmt::If {
+                cond,
+                then_branch,
+                else_branch: None,
+                pos: ipos,
+            } = stmt
+                && !rest.is_empty()
+                && super::try_lower::always_exits(then_branch)
+            {
+                let promoted = self.lower_promoting_if(
+                    cond,
+                    then_branch,
+                    rest,
+                    *ipos,
+                    |this, branch| this.lower_region(branch, shape, *ipos),
+                );
+                let value = promoted.unwrap_or_else(|| {
+                    let condition = self.lower_expr(cond);
+                    let then = self.lower_region(then_branch, shape, *ipos);
+                    let otherwise = self.lower_region(rest, shape, *ipos);
+                    crate::desugar::bool_match(condition, then, otherwise)
+                });
+                return finish_block(std::mem::take(prefix), Some(value), *ipos);
+            }
             if let DartStmt::Block(inner, _) = stmt
                 && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
             {

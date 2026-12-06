@@ -93,11 +93,26 @@ impl Lowerer<'_> {
                 }
                 self.project?.instance_member_type(&owner, field)
             }
-            DartExpr::Call { callee, .. } => {
-                if let DartExpr::Ident(name) = callee.as_ref()
-                    && let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name))
-                {
-                    return Some(ret.clone());
+            DartExpr::Call {
+                callee,
+                type_args,
+                pos,
+                ..
+            } => {
+                if let DartExpr::Ident(name) = callee.as_ref() {
+                    if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
+                        return Some(ret.clone());
+                    }
+                    if matches!(
+                        name.as_str(),
+                        "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                    ) {
+                        return Some(DartType::Named {
+                            name: name.clone(),
+                            args: type_args.clone(),
+                            pos: *pos,
+                        });
+                    }
                 }
                 if let DartExpr::Field { target, field } = callee.as_ref()
                     && let Some(owner) = self.expression_type_hint(target)

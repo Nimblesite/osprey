@@ -147,6 +147,35 @@ class Future {
   }
 }
 
+/// Base node for Flutter diagnostics trees, ported from
+/// `packages/flutter/lib/src/foundation/diagnostics.dart`.
+abstract class DiagnosticsNode {
+  final String? name;
+  const DiagnosticsNode({this.name});
+}
+
+/// Typed property node for `DiagnosticPropertiesBuilder`.
+class DiagnosticsProperty<T> extends DiagnosticsNode {
+  final T? value;
+  const DiagnosticsProperty(String? name, this.value) : super(name: name);
+}
+
+/// Collector for `Diagnosticable.debugFillProperties`.
+class DiagnosticPropertiesBuilder {
+  const DiagnosticPropertiesBuilder();
+  void add(DiagnosticsNode property) {
+    final _ = property;
+  }
+}
+
+/// Mixin providing diagnostic tree metadata, ported from
+/// `packages/flutter/lib/src/foundation/diagnostics.dart`.
+mixin Diagnosticable {
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
 /// Diagnostic label string for a `DiagnosticLevel`.
 String diagnosticLevelName(DiagnosticLevel level) {
   return switch (level) {

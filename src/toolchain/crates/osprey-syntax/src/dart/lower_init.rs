@@ -170,16 +170,17 @@ impl Lowerer<'_> {
             .iter()
             .filter(|field| !field.is_static)
             .map(|field| {
-                let value = if field.init.is_some() {
-                    self.unlowered(
-                        "declaration defaults combined with constructor initializers",
-                        ctor.pos,
-                    )
-                } else {
-                    values.remove(&field.name).unwrap_or_else(|| {
-                        self.unlowered("a field missing its constructor initializer", ctor.pos)
+                let value = values
+                    .remove(&field.name)
+                    .or_else(|| {
+                        field
+                            .init
+                            .as_ref()
+                            .map(|init| self.lower_typed_value(init, field.ty.as_ref()))
                     })
-                };
+                    .unwrap_or_else(|| {
+                        self.unlowered("a field missing its constructor initializer", ctor.pos)
+                    });
                 FieldAssignment {
                     name: field.name.clone(),
                     value,

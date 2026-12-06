@@ -402,7 +402,7 @@ fn perform_op(effect: &str, operation: &str, arguments: Vec<Expr>, pos: Position
     }
 }
 
-fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> EffectOperation {
+pub(super) fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> EffectOperation {
     let param_tys: Vec<&str> = params.iter().map(|(_, ty)| *ty).collect();
     let ty = format!("fn({}) -> {ret}", param_tys.join(", "));
     let parameters = params
@@ -1235,7 +1235,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn next_synth_pos(&mut self, base: Position) -> Position {
+    pub(super) fn next_synth_pos(&mut self, base: Position) -> Position {
         self.synth_seq = self.synth_seq.saturating_add(1);
         Position {
             line: base.line.max(1),
@@ -1251,7 +1251,7 @@ pub(super) fn install_store_handlers(
     sources: &[(&str, Option<DartLibrary<'_>>)],
     index: &ProjectIndex,
 ) {
-    if index.mutable_classes.is_empty() {
+    if index.mutable_classes.is_empty() && index.mutable_statics.is_empty() {
         return;
     }
     let Some(entry) = find_entry_index(outputs, sources) else {
@@ -1264,6 +1264,12 @@ pub(super) fn install_store_handlers(
         };
         for class_name in &index.mutable_classes {
             let runner = store_runner_name(class_name);
+            if has_runner_fn(&output.program.statements, &runner) {
+                runners.push((library.map(DartLibrary::namespace), runner));
+            }
+        }
+        for (class_name, field_name) in &index.mutable_statics {
+            let runner = super::static_cells::static_cell_runner(class_name, field_name);
             if has_runner_fn(&output.program.statements, &runner) {
                 runners.push((library.map(DartLibrary::namespace), runner));
             }

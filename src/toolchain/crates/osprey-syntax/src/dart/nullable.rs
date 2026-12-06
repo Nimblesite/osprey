@@ -205,8 +205,15 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_null_check(&mut self, inner: &DartExpr, pos: Position) -> Expr {
+        let hint = self.expression_type_hint(inner);
+        if let Some(ref ty) = hint
+            && !matches!(ty, DartType::Nullable(_))
+            && !matches!(ty, DartType::Named { name, args, .. } if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
+        {
+            return self.lower_expr(inner);
+        }
         self.raises_null_check = true;
-        let ty = match self.expression_type_hint(inner) {
+        let ty = match hint {
             Some(DartType::Nullable(ty)) => Some((self.lower_type(&ty), pos)),
             _ => None,
         };

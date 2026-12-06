@@ -616,15 +616,11 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         if let Some(params) = self.try_parse_lambda_params() {
-            if self.eat_body_modifier() {
-                drop(self.parse_optional_fn_body());
-                return DartExpr::Unlowered {
-                    construct: "generator functions",
-                    pos,
-                };
-            }
-            if self.eat(&TokenKind::Arrow) {
+            let generator = self.eat_body_modifier();
+            let prev_gen = std::mem::replace(&mut self.in_generator, generator);
+            if !generator && self.eat(&TokenKind::Arrow) {
                 let expr = self.parse_expr();
+                self.in_generator = prev_gen;
                 return DartExpr::Lambda {
                     params,
                     body: Box::new(DartFnBody::Expr(expr)),
@@ -633,12 +629,19 @@ impl Parser {
             }
             if self.peek() == &TokenKind::LBrace {
                 let stmts = self.parse_block();
+                self.in_generator = prev_gen;
+                let stmts = if generator {
+                    super::parser::wrap_generator_stmts(stmts, pos)
+                } else {
+                    stmts
+                };
                 return DartExpr::Lambda {
                     params,
                     body: Box::new(DartFnBody::Block(stmts, pos)),
                     pos,
                 };
             }
+            self.in_generator = prev_gen;
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);

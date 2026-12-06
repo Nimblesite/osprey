@@ -20,28 +20,27 @@ impl Parser {
     /// A statement introduced by a keyword this module owns, if one is next.
     pub(super) fn try_parse_control_stmt(&mut self) -> Option<DartStmt> {
         let pos = self.pos();
-        let construct = match self.peek() {
-            TokenKind::For => return Some(self.parse_for(pos)),
+        match self.peek() {
+            TokenKind::For => Some(self.parse_for(pos)),
             _ if self.at_word("await") && self.peek_at(1) == Some(&TokenKind::For) => {
-                return Some(self.parse_for(pos));
+                Some(self.parse_for(pos))
             }
             _ if self.at_word("yield") && self.peek_at(1).is_some_and(|t| t != &TokenKind::Eq) => {
-                self.parse_yield()
+                Some(self.parse_yield(pos))
             }
-            TokenKind::While => return Some(self.parse_while(pos)),
-            TokenKind::Break => return Some(self.parse_break_or_continue(pos)),
-            _ if self.at_word("do") => return Some(self.parse_do(pos)),
-            _ if self.at_word("try") => return Some(self.parse_try(pos)),
-            _ if self.at_word("continue") => return Some(self.parse_break_or_continue(pos)),
+            TokenKind::While => Some(self.parse_while(pos)),
+            TokenKind::Break => Some(self.parse_break_or_continue(pos)),
+            _ if self.at_word("do") => Some(self.parse_do(pos)),
+            _ if self.at_word("try") => Some(self.parse_try(pos)),
+            _ if self.at_word("continue") => Some(self.parse_break_or_continue(pos)),
             _ if self.at_word("rethrow") => {
                 self.bump();
                 self.expect(&TokenKind::Semi, "`;`");
-                return Some(DartStmt::Rethrow(pos));
+                Some(DartStmt::Rethrow(pos))
             }
-            _ if self.at_word("assert") => return Some(self.parse_assert(pos)),
-            _ => return None,
-        };
-        Some(DartStmt::Unlowered { construct, pos })
+            _ if self.at_word("assert") => Some(self.parse_assert(pos)),
+            _ => None,
+        }
     }
 
     fn parse_for(&mut self, pos: Position) -> DartStmt {
@@ -368,13 +367,55 @@ impl Parser {
         }
     }
 
-    /// `yield e;` / `yield* e;` in a generator body.
-    fn parse_yield(&mut self) -> &'static str {
+    /// `yield e;` / `yield* e;` in a generator body: desugars to appending to
+    /// [`super::parser::YIELD_ACC`].
+    fn parse_yield(&mut self, pos: Position) -> DartStmt {
         self.bump();
-        let _ = self.eat(&TokenKind::Star);
-        drop(self.parse_expr());
+        let star = self.eat(&TokenKind::Star);
+        let expr = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");
-        "`yield`"
+        if !self.in_generator {
+            return DartStmt::Unlowered {
+                construct: "`yield`",
+                pos,
+            };
+        }
+        let acc = super::parser::YIELD_ACC.to_owned();
+        if star {
+            const ITEM: &str = "__dart#yield_item";
+            let append = yield_append(&acc, DartExpr::Ident(ITEM.to_owned()), pos);
+            return DartStmt::ForIn(DartForIn {
+                variable: plain_param(ITEM.to_owned(), None),
+                iterable: expr,
+                index: None,
+                body: vec![append],
+                pos,
+            });
+        }
+        super::assign_hoist::hoist_leading_assign(expr, pos, |value| yield_append(&acc, value, pos))
+    }
+}
+
+fn yield_append(acc: &str, value: DartExpr, pos: Position) -> DartStmt {
+    DartStmt::Assign {
+        name: acc.to_owned(),
+        op: None,
+        value: DartExpr::Call {
+            callee: Box::new(DartExpr::Ident("listAppend".to_owned())),
+            type_args: Vec::new(),
+            args: vec![
+                super::ast::DartArg {
+                    name: None,
+                    value: DartExpr::Ident(acc.to_owned()),
+                },
+                super::ast::DartArg {
+                    name: None,
+                    value,
+                },
+            ],
+            pos,
+        },
+        pos,
     }
 }
 

@@ -194,7 +194,8 @@ impl Lowerer<'_> {
         rest: &[DartStmt],
         out_stmts: &mut Vec<Stmt>,
     ) -> Option<Expr> {
-        let rest_is_else = else_branch.is_none() && !is_last && ends_in_return(then_branch);
+        let rest_is_else =
+            else_branch.is_none() && !is_last && super::try_lower::always_exits(then_branch);
         let else_stmts = else_branch.unwrap_or(if rest_is_else { rest } else { &[] });
         if let Some(matched) =
             self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
@@ -215,7 +216,7 @@ impl Lowerer<'_> {
         let t = self.lower_stmts_tail(then_branch, ipos);
         let e = if let Some(el) = else_branch {
             self.lower_stmts_tail(el, ipos)
-        } else if !is_last && ends_in_return(then_branch) {
+        } else if !is_last && super::try_lower::always_exits(then_branch) {
             let tail = self.lower_stmts_tail(rest, ipos);
             return Some(finish_block(
                 std::mem::take(out_stmts),
@@ -320,6 +321,9 @@ impl Lowerer<'_> {
                     };
                 }
             }
+        }
+        if let Some(expr) = self.lower_static_cell_assign(target, op, value, postfix, pos) {
+            return expr;
         }
         self.unlowered("assignment expressions", pos)
     }
@@ -665,6 +669,9 @@ impl Lowerer<'_> {
                 || self.static_modules.contains(name)
                 || is_upper(name))
         {
+            if let Some(expr) = self.lower_static_cell_read(name, field) {
+                return expr;
+            }
             return self.lower_static_member_reference(name, field);
         }
         if let Some(expr) = self.lower_member_slot_read(target, field) {
@@ -1190,10 +1197,6 @@ pub(super) fn unit_expr() -> Expr {
         value: None,
         position: None,
     }
-}
-
-fn ends_in_return(stmts: &[DartStmt]) -> bool {
-    matches!(stmts.last(), Some(DartStmt::Return(..)))
 }
 
 fn is_upper(name: &str) -> bool {

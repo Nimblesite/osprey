@@ -35,7 +35,7 @@ for p in pkgs:
     sources += found
 host = '../../scripts/mobile/flutter_host/main.ospml'
 roots = [host, '.', 'lib', f'{pk}/flutter/src', '../../../osprey-native/src/osprey/packages/native/src',
-         f'{pk}/graphics/src', f'{pk}/json/src'] + [f'{pk}/{p}/lib' for p in pkgs]
+         '../../../osprey-native/src/osprey/packages/graphics/src', f'{pk}/json/src'] + [f'{pk}/{p}/lib' for p in pkgs]
 open('osprey.toml', 'w').write(
     '[project]\nname = "bookstore"\nsource_roots = ' + json.dumps(roots)
     + '\ndart_sources = ' + json.dumps(sources)

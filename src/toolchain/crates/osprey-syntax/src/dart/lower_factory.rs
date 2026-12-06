@@ -193,10 +193,10 @@ fn redirecting_factory(
     class: &DartClass,
     ctor: &DartCtor,
 ) -> Result<DartFn, &'static str> {
-    let named = ctor
-        .named
-        .as_ref()
-        .ok_or("unnamed redirecting factories are unsupported")?;
+    let fn_name = match ctor.named.as_deref() {
+        Some(named) => format!("{}_{named}", class.name),
+        None => class.name.clone(),
+    };
     let (mut body, mut params) = prepare_redirect(index, ctor)?;
     forward_witnesses(index, ctor, &mut body, &mut params);
     let type_args = class
@@ -208,7 +208,7 @@ fn redirecting_factory(
         is_static: true,
         is_getter: false,
         is_setter: false,
-        name: format!("{}_{named}", class.name),
+        name: fn_name,
         type_params: class.type_params.clone(),
         params,
         return_type: Some(named_type(&class.name, type_args, ctor)),

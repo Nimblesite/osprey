@@ -50,6 +50,7 @@ mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod state;
+mod static_cells;
 mod stdlib_methods;
 mod super_calls;
 mod super_params;
