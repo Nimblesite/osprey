@@ -61,6 +61,7 @@ pub(crate) const HTTP_FNS: &[&str] = &[
     "httpPostResponse",
     "httpResponseStatus",
     "httpResponseBody",
+    "httpResponseBodyBytes",
     "httpResponseHeader",
     "httpResponseFree",
 ];
@@ -78,6 +79,7 @@ const FS_FNS: &[&str] = &[
     "readFileBytes",
     "fileSize",
     "writeFile",
+    "writeFileBytes",
     "loadTensor",
     "gpuLoadTensor",
     "gpuLoad",
@@ -194,13 +196,13 @@ mod tests {
         policy.fs = false;
         let v = violations(
             &prog(
-                "let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\n",
+                "let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet wb = writeFileBytes(\"b.bin\", [0, 255])\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\n",
             ),
             policy,
         );
         assert_eq!(
             v.len(),
-            11,
+            12,
             "every builtin that reads or writes a file is gated: {v:?}"
         );
         assert!(v.iter().all(|m| m.contains("--no-fs")));
@@ -209,6 +211,7 @@ mod tests {
             "readFileBytes",
             "fileSize",
             "writeFile",
+            "writeFileBytes",
             "loadTensor",
             "gpuLoadTensor",
             "gpuLoad",

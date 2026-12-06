@@ -78,6 +78,67 @@ void test_client_chunked_response(void) {
   http_close_client(client_id);
 }
 
+static void assert_bytes_list(OspreyList *bytes, const unsigned char *expected,
+                              size_t expected_len) {
+  assert(bytes != NULL);
+  assert(osprey_list_length(bytes) == (int64_t)expected_len);
+  for (size_t i = 0; i < expected_len; i++) {
+    assert(osprey_list_get(bytes, (int64_t)i) == (int64_t)expected[i]);
+  }
+}
+
+// Binary HTTP response bodies (NUL, 0xFF, PNG magic, chunked and empty) arrive
+// byte-exact as List<int> 0..=255 and survive http_response_free (#490).
+void test_client_binary_response_body_bytes(void) {
+  static const unsigned char payload[] = {
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF, 0x00, 0x42};
+  char reply[128];
+  int head_len = snprintf(reply, sizeof(reply),
+                          "HTTP/1.1 200 OK\r\nContent-Length: %zu\r\n\r\n",
+                          sizeof(payload));
+  assert(head_len > 0 && (size_t)head_len + sizeof(payload) <= sizeof(reply));
+  memcpy(reply + head_len, payload, sizeof(payload));
+
+  ScriptedOrigin origin;
+  origin_start_bytes(&origin, reply, (size_t)head_len + sizeof(payload));
+  int64_t client_id;
+  int64_t handle = scripted_get(&origin, "/asset.png", &client_id);
+  assert(handle >= 1);
+  assert(http_response_status(handle) == 200);
+  OspreyList *bytes = http_response_body_bytes(handle);
+  assert(http_response_free(handle) == 0);
+  assert(http_response_body_bytes(handle) == NULL);
+  assert_bytes_list(bytes, payload, sizeof(payload));
+  osp_release(bytes);
+  http_close_client(client_id);
+
+  // Chunked binary body containing embedded NUL and 0xFF.
+  static const char chunked[] =
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+      "4\r\n\x00\xFF\x80\x01\r\n0\r\n\r\n";
+  static const unsigned char chunked_expected[] = {0x00, 0xFF, 0x80, 0x01};
+  origin_start_bytes(&origin, chunked, sizeof(chunked) - 1);
+  handle = scripted_get(&origin, "/chunked.bin", &client_id);
+  assert(handle >= 1);
+  bytes = http_response_body_bytes(handle);
+  assert(http_response_free(handle) == 0);
+  assert_bytes_list(bytes, chunked_expected, sizeof(chunked_expected));
+  osp_release(bytes);
+  http_close_client(client_id);
+
+  // Empty binary body returns a non-NULL empty list.
+  static const char empty[] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+  origin_start_bytes(&origin, empty, sizeof(empty) - 1);
+  handle = scripted_get(&origin, "/empty.bin", &client_id);
+  assert(handle >= 1);
+  bytes = http_response_body_bytes(handle);
+  assert(http_response_free(handle) == 0);
+  assert_bytes_list(bytes, NULL, 0);
+  osp_release(bytes);
+  http_close_client(client_id);
+}
+
 // HTTP/1.0 status lines parse; anything that is not a status line is -8, and a
 // server that closes without writing is -7 [HTTP-STATUS-CLIENT].
 void test_client_status_line_handling(void) {

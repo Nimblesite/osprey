@@ -114,8 +114,8 @@ fn element_word(
 
 /// A fresh list handle tagged with the element type of the list it derives
 /// from (`listReverse`, `filterList`), or with the element it stores
-/// (`listAppend`).
-fn derived_list(cg: &mut Codegen, operand: String, elem: Option<&str>) -> Value {
+/// (`listAppend`, a list literal).
+pub(crate) fn derived_list(cg: &mut Codegen, operand: String, elem: Option<&str>) -> Value {
     own_handle(cg, Value::handle(operand, list_owner(elem)))
 }
 

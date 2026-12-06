@@ -24,10 +24,10 @@ pub(super) fn project_diagnostics(
     let file = file_path(uri)?;
     let snapshot = match snapshot? {
         Ok(snapshot) => snapshot,
-        Err(errors) => return Some(project_load_errors(source, &file, &errors, encoding).into()),
+        Err(errors) => return Some(load_failure(source, &file, &errors, encoding)),
     };
     if !snapshot.errors.is_empty() {
-        return Some(project_load_errors(source, &file, &snapshot.errors, encoding).into());
+        return Some(load_failure(source, &file, &snapshot.errors, encoding));
     }
     let config = snapshot.config;
     let sources = snapshot.files;
@@ -129,41 +129,87 @@ pub(super) fn assembled_type_errors(
     analysis
 }
 
+/// A project that failed to load: this file's share of the errors, and the
+/// other sources that own the rest.
+fn load_failure(
+    source: &str,
+    file: &Path,
+    errors: &[ProjectError],
+    encoding: PositionEncoding,
+) -> Analysis {
+    let mut analysis: Analysis = project_load_errors(source, file, errors, encoding).into();
+    analysis.owners = errors
+        .iter()
+        .filter(|error| reported_by_sibling(file, error))
+        .filter_map(|error| error.path.clone())
+        .collect();
+    analysis.owners.dedup();
+    analysis
+}
+
 /// Loading failures in closed siblings or the manifest must not clear the
 /// open file's diagnostics and make an unanalyzable project appear healthy.
+/// A failure in another source is that source's to report: the server
+/// publishes every owner [`load_failure`] names, so this file stays quiet
+/// (#475). A manifest failure is one notice here, never a copy per error
+/// [LSP-DIAGNOSTICS].
 pub(super) fn project_load_errors(
     source: &str,
     file: &Path,
     errors: &[ProjectError],
     encoding: PositionEncoding,
 ) -> Vec<Diagnostic> {
-    errors
+    let (own, foreign): (Vec<_>, Vec<_>) = errors
         .iter()
-        .flat_map(|error| {
-            if error
+        .filter(|error| !reported_by_sibling(file, error))
+        .cloned()
+        .partition(|error| {
+            error
                 .path
                 .as_ref()
                 .is_none_or(|owner| same_path(owner, file))
-            {
-                return project_errors(source, file, std::slice::from_ref(error), encoding);
-            }
-            let owner = error
-                .path
-                .as_ref()
-                .map_or_else(String::new, |path| path.display().to_string());
-            let line = error
-                .line
-                .map_or_else(String::new, |line| format!(":{line}"));
-            let message = format!("cannot analyze project: {owner}{line}: {}", error.message);
-            vec![diagnostic(
-                source,
-                Position { line: 1, column: 0 },
-                &message,
-                "project-error",
-                encoding,
-            )]
-        })
-        .collect()
+        });
+    let mut diagnostics = project_errors(source, file, &own, encoding);
+    diagnostics.extend(foreign.first().map(|first| {
+        let message = foreign_notice(first, foreign.len());
+        diagnostic(
+            source,
+            Position { line: 1, column: 0 },
+            &message,
+            "project-error",
+            encoding,
+        )
+    }));
+    diagnostics
+}
+
+/// Whether `error` belongs to another source file, which reports it on its own lines.
+fn reported_by_sibling(file: &Path, error: &ProjectError) -> bool {
+    error.path.as_deref().is_some_and(|owner| {
+        !same_path(owner, file)
+            && owner.file_name() != Some(std::ffi::OsStr::new("osprey.toml"))
+            && owner.is_file()
+    })
+}
+
+/// One notice for the errors this file's project has elsewhere: the first, and how many.
+fn foreign_notice(first: &ProjectError, count: usize) -> String {
+    let owner = first
+        .path
+        .as_ref()
+        .map_or_else(String::new, |path| path.display().to_string());
+    let line = first
+        .line
+        .map_or_else(String::new, |line| format!(":{line}"));
+    let more = if count > 1 {
+        format!(" ({count} errors)")
+    } else {
+        String::new()
+    };
+    format!(
+        "This project cannot be analyzed until {owner}{line} is fixed{more}: {}. Fix it there.",
+        first.message.trim_end_matches('.')
+    )
 }
 
 pub(super) fn project_errors(

@@ -158,6 +158,11 @@ const PACKAGES = {
     authors: "NIMBLESITE PTY LTD, Australia",
     relationship: "original",
   },
+  ir_lean: {
+    project: "Osprey (LLVM IR to Lean translator)",
+    authors: "NIMBLESITE PTY LTD, Australia",
+    relationship: "original",
+  },
   json: {
     project: "Osprey (JSON codec)",
     authors: "NIMBLESITE PTY LTD, Australia",

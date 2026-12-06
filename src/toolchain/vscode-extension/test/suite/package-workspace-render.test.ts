@@ -290,8 +290,26 @@ suite("package workspace component renderer", () => {
       { kind: "icon", symbol: "not-a-symbol" },
     ] }) });
     assert.ok(html.includes("codicon codicon-package"), html);
-    assert.ok(html.includes("codicon codicon-info"), html);
     assert.ok(!html.includes("not-a-symbol"), html);
+  });
+
+  test("an unknown symbol draws a visible placeholder an application's tests can find, never a decoy icon (#477)", () => {
+    // The package editor once named SF-style symbols the map lacks; each drew as the info mark.
+    const unknown = ["shippingbox", "checkmark.circle", "questionmark.folder", "xmark", "trash", "<img src=x>", "info "];
+    for (const name of unknown) {
+      const html = renderWorkspace({ regions: regions({ kind: "stack", axis: "vertical", children: [
+        { kind: "icon", symbol: name },
+        { kind: "badge", label: "Installed", symbol: name, tone: "good" },
+        { kind: "button", label: "Remove", symbol: name, role: "plain", enabled: true, event: 1 },
+      ] }) });
+      assert.strictEqual(html.split('class="codicon codicon-error osp-symbol-unknown"').length - 1, 3, `${name}: ${html}`);
+      assert.ok(html.includes('title="Unknown symbol"'), html);
+      assert.ok(!html.includes("codicon-info"), `${name} drew the info decoy: ${html}`);
+      assert.ok(!html.includes(name), `${name} reached the markup: ${html}`);
+    }
+    const known = renderWorkspace({ regions: regions({ kind: "icon", symbol: "info" }) });
+    assert.ok(known.includes("codicon codicon-info") && !known.includes("osp-symbol-unknown"), known);
+    assert.strictEqual(renderWorkspace({ regions: regions({ kind: "icon", symbol: "" }) }).includes("osp-symbol-unknown"), false);
   });
 
   test("every framework symbol draws its own Codicon and a pair shows its label and value", () => {

@@ -71,3 +71,40 @@ fn a_canonical_root_lists_its_sources_in_the_order_a_written_root_does() -> std:
     assert_eq!(again, expected, "a second discovery is the same");
     std::fs::remove_dir_all(&root)
 }
+
+/// A source root the manifest lists but the disk lacks is the manifest's error: it names the
+/// root as written and says how to fix it, in plain words, never a bare OS error
+/// [PROJECT-SOURCES]. A sibling checkout that lacks another repository's folder hit this
+/// with "level.ospml: No such file or directory (os error 2)" on every file of the project.
+#[test]
+fn a_missing_source_root_is_named_in_the_manifest_with_its_remedy() -> std::io::Result<()> {
+    for (name, missing) in [
+        ("missing_file", "../kernel/src/level.ospml"),
+        ("missing_folder", "../absent"),
+        ("missing_nested", "gone/src"),
+    ] {
+        let root = fixture(name)?;
+        let manifest = format!("[project]\nname = \"app\"\nsource_roots = [\".\", \"{missing}\"]\nentry = \"main.osp\"\n");
+        std::fs::write(root.join("app/osprey.toml"), manifest)?;
+        let errors = discover(&root.join("app")).err().unwrap_or_default();
+        let [error] = errors.as_slice() else {
+            return Err(std::io::Error::other(format!(
+                "{name}: one error expected, got {errors:?}"
+            )));
+        };
+        let expected = format!("The source root `{missing}` in osprey.toml does not exist. Remove it from `source_roots`, or create it.");
+        assert_eq!(error.message, expected, "{name}");
+        assert_eq!(
+            error.path.as_deref().and_then(Path::file_name),
+            Some(std::ffi::OsStr::new("osprey.toml")),
+            "{name}: {error:?}"
+        );
+        assert!(
+            !error.message.contains("os error"),
+            "{name}: {}",
+            error.message
+        );
+        std::fs::remove_dir_all(&root)?;
+    }
+    Ok(())
+}

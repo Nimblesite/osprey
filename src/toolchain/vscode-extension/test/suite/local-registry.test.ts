@@ -8,9 +8,9 @@ import * as fs from "fs";
 import * as http from "http";
 import * as os from "os";
 import * as path from "path";
-import { commands, ConfigurationTarget, extensions, workspace } from "vscode";
+import { commands, ConfigurationTarget, extensions } from "vscode";
 import { shipwrightPlatform } from "../../client/src/client-config";
-import { freePort } from "./real-registry-kit";
+import { freePort, withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
 import {
   failureOf,
@@ -22,6 +22,7 @@ import {
   serverConfig,
   ServerProcess,
   spawnServer,
+  registryFor,
   START_ACTION,
   START_COMMAND,
   STOP_COMMAND,
@@ -197,6 +198,30 @@ suite("local package registry", () => {
     assert.strictEqual(r.starts.length, 0);
   });
 
+  test("the start prompt appears only for a loopback origin the user configured, never for the default", async () => {
+    // [EDITOR-PACKAGE-REGISTRY-DEFAULT] The resolver is the real one, reading the real setting.
+    const probed: string[] = [];
+    const resolved = (r: Recorded): Recorded => {
+      r.deps = { ...r.deps, registry: registryFor, healthy: async (origin) => { probed.push(origin); return false; } };
+      return r;
+    };
+    await withRegistrySetting("", async () => {
+      const r = resolved(recorded({ answer: START_ACTION }));
+      assert.strictEqual(await new LocalRegistry(r.deps).ensureRunning(), true, "the official registry is usable as is");
+      assert.deepStrictEqual([r.asked, r.starts, probed], [[], [], []], "the default never prompts, starts or probes");
+    }, ConfigurationTarget.Global);
+    for (const origin of ["http://127.0.0.1:8787", "http://localhost:9911", "http://[::1]:8788"]) {
+      await withRegistrySetting(origin, async () => {
+        const r = resolved(recorded());
+        assert.strictEqual(await new LocalRegistry(r.deps).ensureRunning(), false, `${origin}: declined`);
+        assert.strictEqual(r.asked.length, 1, `${origin} asks once`);
+        assert.ok(r.asked[0]?.includes("is not running. Start the local registry?"), r.asked[0]);
+        assert.strictEqual(r.starts.length, 0);
+      }, ConfigurationTarget.Global);
+    }
+    assert.deepStrictEqual(probed, ["http://127.0.0.1:8787", "http://localhost:9911", "http://[::1]:8788"]);
+  });
+
   test("a running or remote registry is used without asking", async () => {
     for (const r of [recorded({ health: [true] }), recorded({ registry: "https://packages.example" })]) {
       assert.strictEqual(await new LocalRegistry(r.deps).ensureRunning(), true);
@@ -298,21 +323,20 @@ suite("local package registry server", () => {
   test("the start and stop commands run the bundled server for the configured origin", async function () {
     this.timeout(120_000);
     await extensions.getExtension("nimblesite.osprey")?.activate();
-    const config = workspace.getConfiguration("osprey");
-    const before = config.inspect<string>("packages.registry")?.globalValue;
     const origin = `http://127.0.0.1:${await freePort()}`;
-    await config.update("packages.registry", origin, ConfigurationTarget.Global);
-    try {
-      assert.strictEqual(await commands.executeCommand(START_COMMAND), true);
-      assert.strictEqual(await healthCheck(origin), true);
-      await commands.executeCommand(STOP_COMMAND);
-      await assertStopped(origin);
-      await config.update("packages.registry", "https://packages.example", ConfigurationTarget.Global);
-      assert.strictEqual(await commands.executeCommand(START_COMMAND), false);
-    } finally {
-      await commands.executeCommand(STOP_COMMAND);
-      await config.update("packages.registry", before, ConfigurationTarget.Global);
-    }
+    await withRegistrySetting(origin, async () => {
+      try {
+        assert.strictEqual(await commands.executeCommand(START_COMMAND), true);
+        assert.strictEqual(await healthCheck(origin), true);
+        await commands.executeCommand(STOP_COMMAND);
+        await assertStopped(origin);
+        await withRegistrySetting("https://packages.example", async () => {
+          assert.strictEqual(await commands.executeCommand(START_COMMAND), false);
+        }, ConfigurationTarget.Global);
+      } finally {
+        await commands.executeCommand(STOP_COMMAND);
+      }
+    }, ConfigurationTarget.Global);
   });
 });
 

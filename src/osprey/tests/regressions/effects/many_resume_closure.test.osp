@@ -1,0 +1,22 @@
+/// Combining two resume results that are themselves closures into a third
+/// closure must preserve their effect provenance instead of failing as a
+/// dynamic callable of unproven provenance ([MULTI-HANDLE-MANY]).
+
+effect Choice { control many pick: fn(int) -> int }
+
+fn body() = {
+    let a = perform Choice.pick(0)
+    fn(z) => satAdd(z, a)
+}
+
+let combined = {
+    handle Choice {
+        pick _n => {
+            let f = resume(1)
+            let g = resume(2)
+            fn(z) => satAdd(f(z), g(z))
+        }
+    }
+    body()
+}
+print("combined=${combined(100)}")

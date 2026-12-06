@@ -6,9 +6,9 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
-import { commands, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
+import { commands, ConfigurationTarget, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
-import { registryFor } from "../../client/src/local-registry";
+import { OFFICIAL_REGISTRY, registryFor, resolveRegistry } from "../../client/src/local-registry";
 import { activateWithServer } from "./profiler-kit";
 import { withRegistrySetting } from "./real-registry-kit";
 import { present } from "./osprey-test-env";
@@ -74,6 +74,31 @@ suite("package workspace project safety", () => {
       fs.rmSync(top, { recursive: true, force: true });
     }
   });
+
+  test("single-folder workspace without root manifest asks which nested project to manage (#479)", async () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "osprey-multi-nested-")));
+    const studio = path.join(top, "src", "studio");
+    const osc = path.join(top, "src", "osc");
+    fs.mkdirSync(studio, { recursive: true });
+    fs.mkdirSync(osc, { recursive: true });
+    const studioManifest = path.join(studio, "osprey.toml");
+    const oscManifest = path.join(osc, "osprey.toml");
+    fs.writeFileSync(studioManifest, '[project]\nname = "studio"\n');
+    fs.writeFileSync(oscManifest, '[project]\nname = "osc"\n');
+    const folder = { name: "perception", index: 0, uri: Uri.file(top) };
+    sinon.stub(workspace, "workspaceFolders").get(() => [folder]);
+    sinon.stub(workspace, "findFiles").resolves([Uri.file(oscManifest), Uri.file(studioManifest)]);
+    const picker = sinon.stub(window, "showQuickPick").resolves({ label: "src/studio", uri: Uri.file(studio) } as never);
+    try {
+      const chosen = await folderFor();
+      assert.strictEqual(picker.callCount, 1, "prompts instead of opening the manifest-less root");
+      assert.strictEqual(chosen?.fsPath, studio);
+      picker.resolves(undefined);
+      assert.strictEqual(await folderFor(), undefined, "cancelling never falls back to a nested project");
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
+  });
 });
 
 // Every editor surface reads `osprey.packages.registry` through one validator, so a setting the
@@ -123,7 +148,7 @@ suite("package registry setting", () => {
     for (const origin of REFUSED_REGISTRIES) {
       const opened = await openWithRegistry(origin, folder);
       assert.strictEqual(opened.panel, undefined, `${origin} opens no package manager`);
-      assert.deepStrictEqual(opened.errors, ["Osprey Packages: Package registry must be an HTTPS origin (HTTP is allowed only on loopback)."], origin);
+      assert.deepStrictEqual(opened.errors, ["Osprey Packages: Invalid osprey.packages.registry at workspaceValue: Package registry must be an HTTPS origin (HTTP is allowed only on loopback)."], origin);
     }
     await withHealthyLoopback(async (port) => {
       for (const origin of [`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`, "https://localhost:1"]) {
@@ -134,7 +159,13 @@ suite("package registry setting", () => {
   });
 
   test("the default registry is the official hosted one, never a local server", async () => {
-    const official = "https://packages-api.ospreylang.dev";
+    // One origin for the setting, the resolver and the words that describe them, so they cannot drift.
+    const official = OFFICIAL_REGISTRY;
+    assert.strictEqual(official, "https://packages-api.ospreylang.dev");
+    const extensionRoot = path.resolve(__dirname, "..", "..", "..");
+    for (const page of ["README.md", "../website/src/docs/package-manager.md"]) {
+      assert.ok(fs.readFileSync(path.join(extensionRoot, page), "utf8").includes(official), `${page} names the official registry`);
+    }
     const setting = workspace.getConfiguration("osprey").inspect<string>("packages.registry");
     assert.strictEqual(setting?.defaultValue, official, "an untouched setting points at the official registry");
     await withRegistrySetting("", async () => {
@@ -161,5 +192,50 @@ suite("package registry setting", () => {
     assert.deepStrictEqual([opened.panel, opened.prompts], [undefined, []], "nothing opens or is offered");
     assert.deepStrictEqual(opened.errors, ["Open a workspace folder before managing Osprey packages."]);
     assert.strictEqual(picker.callCount, 0, "there is nothing to choose from");
+  });
+
+  test("registry override levels follow folder > workspace > global > default and refuse invalid values at each level without fallback", async () => {
+    const folders = workspace.workspaceFolders;
+    assert.ok(folders && folders.length >= 2, "two-project fixture has at least two workspace folders");
+    const [first, second] = folders;
+    const rootCfg = (): ReturnType<typeof workspace.getConfiguration> => workspace.getConfiguration("osprey");
+    const firstCfg = (): ReturnType<typeof workspace.getConfiguration> => workspace.getConfiguration("osprey", first.uri);
+    const prev = firstCfg().inspect<string>("packages.registry");
+    try {
+      await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
+      await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
+      await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Global);
+      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
+      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
+
+      await rootCfg().update("packages.registry", "https://global.example", ConfigurationTarget.Global);
+      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://global.example", level: "globalValue" });
+      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://global.example", level: "globalValue" });
+
+      await rootCfg().update("packages.registry", "https://workspace.example", ConfigurationTarget.Workspace);
+      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+
+      await firstCfg().update("packages.registry", "https://folder.example", ConfigurationTarget.WorkspaceFolder);
+      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://folder.example", level: "workspaceFolderValue" });
+      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+
+      // Invalid values at each level must be refused with the level name and never fall back.
+      await firstCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.WorkspaceFolder);
+      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceFolderValue:/);
+      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+
+      await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
+      await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Workspace);
+      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at workspaceValue:/);
+
+      await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
+      await rootCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.Global);
+      assert.throws(() => resolveRegistry(first.uri), /Invalid osprey\.packages\.registry at globalValue:/);
+    } finally {
+      await firstCfg().update("packages.registry", prev?.workspaceFolderValue, ConfigurationTarget.WorkspaceFolder);
+      await rootCfg().update("packages.registry", prev?.workspaceValue, ConfigurationTarget.Workspace);
+      await rootCfg().update("packages.registry", prev?.globalValue, ConfigurationTarget.Global);
+    }
   });
 });

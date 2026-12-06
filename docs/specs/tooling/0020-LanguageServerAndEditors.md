@@ -562,7 +562,9 @@ find-implementations, find-references, completion, and signature help resolve
 against every source file linked by the manifest. A source root two projects
 share (`source_roots = ["../model", "."]` in each) has no manifest of its
 own, so a file in it belongs to all of them: the server finds those projects
-among the child directories of the file's ancestors. Editor features answer
+among every manifest in the enclosing repository, however deep (an app at
+`examples/agent` that lists `../../hosts/kit/app`), and outside a repository
+among the child directories of the file's nearest four ancestors. Editor features answer
 from the union of their sources, so a reference search from the shared file
 reaches every program that includes it. Diagnostics assemble the file with
 the nearest of those projects alone, listing each file once under its

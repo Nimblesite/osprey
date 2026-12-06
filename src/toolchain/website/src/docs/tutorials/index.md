@@ -30,12 +30,6 @@ Serve the Express README example as a native binary, then measure it against Exp
 
 {% videoCard "express-typescript", "/docs/tutorials/express-typescript/" %}
 
-## Test a native app by label
-
-Find controls by role and label, the way a screen reader or an AI agent does, and press them with no window or browser.
-
-{% videoCard "ui-testing-by-label", "/docs/tutorials/ui-testing-by-label/" %}
-
 ## Test real code with fake services
 
 Test a checkout without a bank: stub and spy handlers answer its payments, a one-character bug fails the spy, then one case by name and line coverage.

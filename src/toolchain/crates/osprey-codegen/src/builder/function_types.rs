@@ -14,18 +14,36 @@ impl Codegen {
         }
     }
 
+    /// Whether `name` is bound in the current lexical scope (parameter, `let`,
+    /// cell slot, lambda def, or inline alias) and therefore shadows any
+    /// top-level function of the same name.
+    pub(crate) fn is_local_binding(&self, name: &str) -> bool {
+        self.lookup(name).is_some()
+            || self.cell_slots.contains_key(name)
+            || self.fn_ptr_locals.contains_key(name)
+            || self.lambda_def(name).is_some()
+            || self.call_aliases.contains_key(name)
+    }
+
     /// The function type of the value a call to `f` returns, when `f` is a
     /// top-level function or a function-typed local that returns a function.
     pub(crate) fn call_result_fn_type(&self, f: &str) -> Option<Type> {
-        let ret = match self.prog.return_type(f) {
-            Some(ret) => ret.clone(),
-            // Not a top-level name: whatever function value `f` denotes here —
-            // a local, a module global, or an inlining alias — its return type
-            // is the arrow one application peels off ([`identifier_fn_type`]).
-            None => match self.identifier_fn_type(f)? {
+        let ret = if self.is_local_binding(f) {
+            match self.identifier_fn_type(f)? {
                 Type::Fun { ret, .. } => *ret,
                 _ => return None,
-            },
+            }
+        } else {
+            match self.prog.return_type(f) {
+                Some(ret) => ret.clone(),
+                // Not a top-level name: whatever function value `f` denotes here —
+                // a local, a module global, or an inlining alias — its return type
+                // is the arrow one application peels off ([`identifier_fn_type`]).
+                None => match self.identifier_fn_type(f)? {
+                    Type::Fun { ret, .. } => *ret,
+                    _ => return None,
+                },
+            }
         };
         matches!(ret, Type::Fun { .. }).then_some(ret)
     }

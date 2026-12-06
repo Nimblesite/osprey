@@ -60,6 +60,12 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         "match readFileBytes(\"model.gguf\", 0, 4) {\n    Success { value } => print(\"${listLength(value)} bytes\")\n    Error { message } => print(message)\n}"
     ),
     builtin_doc!(
+        "writeFileBytes",
+        "Writes a `List<int>` of bytes 0 to 255 to a binary file, replacing any file there; NUL is an ordinary byte. An element outside 0 to 255 is refused before the file is touched. Returns `Result<int, string>` with the number of bytes written.",
+        ["path" => "Path to the file", "bytes" => "Bytes to write, each 0 to 255"],
+        "match writeFileBytes(\"logo.png\", [137, 80, 78, 71]) {\n    Success { value } => print(\"${value} bytes written\")\n    Error { message } => print(message)\n}"
+    ),
+    builtin_doc!(
         "listDir",
         "Lists one directory's entries as full child paths; directories carry a trailing `/`, and `.` and `..` never appear. Returns `Result<List<string>, string>`.",
         ["path" => "Path to the directory"],
@@ -127,6 +133,12 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     builtin_doc!(
         "httpResponseBody",
         "Returns a copy of the response body as `Result<string, string>`. An invalid or released handle returns Error; the copied body survives httpResponseFree.",
+        ["responseID" => "Handle returned by httpGetResponse"],
+        http_response_example!(),
+    ),
+    builtin_doc!(
+        "httpResponseBodyBytes",
+        "Returns a copy of the response body as `Result<List<int>, string>` of bytes 0 to 255, so a binary body arrives exactly, NUL included. An invalid or released handle returns Error.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),

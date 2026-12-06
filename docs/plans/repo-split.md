@@ -95,7 +95,7 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [x] Both split repos build, test and gate coverage keyless: Perception reads no private repository
 - [x] Make both repos public
 - [x] Nothing but CI tests depends on the split repos: releases and the VSIX ship no package manager, and the website links instead of copying
-- [ ] Merge `repo-split` (PR #439) on green CI
+- [x] Merge `repo-split` (PR #439) on green CI
 - [ ] Bump each split repo's `osprey-version` to the first release without the moved files, so its workspace stops carrying ospreylang's old copies; Perception then names `Nimblesite/osprey-packages` in `requires` again for `bytes.osp` and `sha256.osp`, read keyless now that it is public
 - [x] Give each split repo the three CI phases, with its own `coverage-thresholds.json` and coverage gate (osprey-packages 91.1%, Perception 85.4%, merged by `scripts/coverage.mjs` over the repo's own files)
 - [x] Run `_check_programs` over each split repo's programs in its own CI (the Build job narrows the index to the repo's `paths`)
@@ -107,8 +107,8 @@ These were **removed from ospreylang CI** and run only in their own repo: `build
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
 - [x] Strip Osprey Native's app journeys from ospreylang CI: only a handful run on Linux, macOS and Windows (the canaries, macOS Tally, WinUI Storage and Tally); the Android host job leaves
 - [ ] Osprey Native's CI runs the journeys ospreylang dropped: iOS Inbox, Tally and Talon Bank, the Workbench memory soak, the Osprey Agent UI, the Android host (Inbox, Tally, Talon Bank and lint), and WinUI Signal Flow, Casting, Studio, Agent and the probe
-- [ ] Merge `native-split` (PR #454) on green CI
-- [ ] Website leftovers from the split review. Delete `/docs/tutorials/ui-testing-by-label/` (it teaches `@osprey/native`, `uitest` and the casting tests, which all moved to osprey-native, and its `uitest` link 404s), along with its `videos.json` entry, its card in `docs/tutorials/index.md` and the tests that pin it. Shrink `blog/2026-11-01-accessibility-tree-ai-agents-ui-testing.md` to a pointer at ospreynative.dev. Re-point the `src/osprey/packages/manager/...` paths in `docs/algebraic-effects.md:22,26,116,230` at osprey-packages. Acceptance: the website link check finds no ospreylang path that is gone.
+- [x] Merge `native-split` (PR #454) on green CI
+- [x] Website leftovers from the split review. Delete `/docs/tutorials/ui-testing-by-label/` (it teaches `@osprey/native`, `uitest` and the casting tests, which all moved to osprey-native, and its `uitest` link 404s), along with its `videos.json` entry, its card in `docs/tutorials/index.md` and the tests that pin it. Shrink `blog/2026-11-01-accessibility-tree-ai-agents-ui-testing.md` to a pointer at ospreynative.dev. Re-point the `src/osprey/packages/manager/...` paths in `docs/algebraic-effects.md:22,26,116,230` at osprey-packages. Acceptance: the website link check finds no ospreylang path that is gone.
 - [x] Move the proof workbench, `@osprey/signal_flow`, `uitest`, `vscode` and `graphics`, the CMS editor, specs 0051 and 0052, the workbench designs and their tools to osprey-native ([REPO-SPLIT-NATIVE-APPS]): its `ui-suites` runs their suites, the workbench builds, the goal-fault regression and the proof-asset tests; the VSIX ships no workbench, `scripts/ci/native-source.sh` is deleted and ci.yml's UI-suite job and Workbench Apple part leave
 - [ ] Perception reads `signal_flow`, `graphics` and `uitest` from osprey-native (`scripts/osprey-packages.sh` fetches them from ospreylang's tag today) before its `osprey-version` passes the release that drops them
 - [ ] Make every example depend on a released `@osprey/native`

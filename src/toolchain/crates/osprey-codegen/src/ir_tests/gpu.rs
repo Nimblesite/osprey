@@ -122,36 +122,37 @@ fn dense_buffer_allocations_follow_the_inferred_element_width() {
     }
 }
 #[test]
-fn gpu_get_checks_readback_before_loading_a_scalar() {
-    // [FAILURE-EXPLICIT] A failed download cannot publish a fabricated value.
-    let ir = module(
-        "fn read() = match toGpu([1.5]) { Success { value } => match gpuGet(value, 0) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\n",
-    );
-    let body = function_body(&ir, "@read()");
-    let ready = body
-        .find("call i32 @osprey_gpu_readable(")
-        .expect("checked readback");
-    let value = body.find("call i64 @osprey_gpu_get(").expect("scalar read");
-    assert!(ready < value);
-    let between = body.get(ready..value).expect("char boundary");
-    assert!(between.contains("icmp sle i32"), "{body}");
-    assert!(between.contains("br i1"), "{body}");
-}
-#[test]
-fn gpu_materialization_checks_readback_before_loading_any_scalar() {
-    // [FAILURE-EXPLICIT] Bulk readback must carry the same reason as gpuGet.
-    let ir = module(
-        "fn read() = match toGpu([1.5]) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\nprint(1)\n",
-    );
-    let body = function_body(&ir, "@read()");
-    let ready = body
-        .find("call i32 @osprey_gpu_readable(")
-        .expect("checked bulk readback");
-    let value = body.find("call i64 @osprey_gpu_get(").expect("scalar copy");
-    assert!(ready < value, "{body}");
-    let between = body.get(ready..value).expect("char boundary");
-    assert!(between.contains("select i1"), "{body}");
-    assert!(ir.contains("fromGpu: buffer unavailable"), "{body}");
+fn gpu_reads_check_readback_before_loading_a_scalar() {
+    // [FAILURE-EXPLICIT] A failed download cannot publish a fabricated value,
+    // and bulk readback (`fromGpu`) carries the same reason as `gpuGet`.
+    let cases: [(&str, &[&str], &[&str]); 2] = [
+        (
+            "fn read() = match toGpu([1.5]) { Success { value } => match gpuGet(value, 0) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\n",
+            &["icmp sle i32", "br i1"],
+            &[],
+        ),
+        (
+            "fn read() = match toGpu([1.5]) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\nprint(1)\n",
+            &["select i1"],
+            &["fromGpu: buffer unavailable"],
+        ),
+    ];
+    for (source, guards, module_texts) in cases {
+        let ir = module(source);
+        let body = function_body(&ir, "@read()");
+        let ready = body
+            .find("call i32 @osprey_gpu_readable(")
+            .expect("checked readback");
+        let value = body.find("call i64 @osprey_gpu_get(").expect("scalar read");
+        assert!(ready < value, "{body}");
+        let between = body.get(ready..value).expect("char boundary");
+        for guard in guards {
+            assert!(between.contains(guard), "{guard}: {body}");
+        }
+        for text in module_texts {
+            assert!(ir.contains(text), "{text}: {body}");
+        }
+    }
 }
 #[test]
 fn an_immediately_called_lambda_keeps_its_device_capture() {

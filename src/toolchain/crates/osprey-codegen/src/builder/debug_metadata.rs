@@ -155,11 +155,29 @@ impl DebugState {
         previous
     }
 
-    pub(super) fn location_id(&mut self) -> Option<usize> {
+    /// A fresh metadata id at the current scope and position, with that
+    /// position's file and line; `None` outside a scope or a position.
+    fn located(&mut self) -> Option<Located> {
         let scope = self.current_scope?;
         let position = self.current_position?;
-        let id = self.alloc_id();
         let (file, line) = self.source_line(position.line);
+        Some(Located {
+            id: self.alloc_id(),
+            scope,
+            position,
+            file,
+            line,
+        })
+    }
+
+    pub(super) fn location_id(&mut self) -> Option<usize> {
+        let Located {
+            id,
+            scope,
+            position,
+            file,
+            line,
+        } = self.located()?;
         let scope = if self.scope_files.get(&scope) == Some(&file) {
             scope
         } else if let Some(known) = self.file_scopes.get(&(scope, file)) {
@@ -188,10 +206,13 @@ impl DebugState {
         type_id: usize,
         argument: Option<usize>,
     ) -> Option<usize> {
-        let scope = self.current_scope?;
-        let position = self.current_position?;
-        let id = self.alloc_id();
-        let (file, line) = self.source_line(position.line);
+        let Located {
+            id,
+            scope,
+            file,
+            line,
+            ..
+        } = self.located()?;
         let name = metadata_escape(name);
         let argument = argument.map_or_else(String::new, |index| format!("arg: {index}, "));
         self.dynamic.push((
@@ -294,4 +315,13 @@ impl DebugState {
         self.next_id += 1;
         id
     }
+}
+
+/// What [`DebugState::located`] answers for one new metadata node.
+struct Located {
+    id: usize,
+    scope: usize,
+    position: Position,
+    file: usize,
+    line: u32,
 }

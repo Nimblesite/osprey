@@ -1,11 +1,12 @@
 {
-  "all": 0.33,
-  "ir": 1.52,
+  "all": 0.35,
+  "ir": 1.69,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeAdd",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeMul",
+    "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeSquare",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeSub",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: foeName",
     "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc) :: pairUp",

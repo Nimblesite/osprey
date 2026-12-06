@@ -49,6 +49,7 @@ mod test_skips;
 #[path = "../../testkit.rs"]
 mod testkit;
 mod toolchain;
+mod warning_cache;
 mod warnings;
 #[cfg(test)]
 use osprey_syntax::Flavor;

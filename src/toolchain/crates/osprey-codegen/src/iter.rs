@@ -410,7 +410,7 @@ fn list_builder(cg: &mut Codegen, args: &[Expr], filter: bool) -> Result<Value> 
             return Ok(());
         }
         let mapped = invoke(cg, &f, vec![elem])?;
-        out_elem = push_built(cg, &bld, mapped, "mapList")?;
+        out_elem = push_built(cg, &bld, mapped);
         Ok(())
     })?;
     // What `filterList` keeps has one owner: the source gives way to the result.
@@ -435,24 +435,16 @@ fn seal_built(cg: &mut Codegen, bld: &str, out_elem: Option<&str>) -> Value {
 /// Store a freshly produced element in the list under construction. Answers
 /// its element type, which tags the built list
 /// ([`crate::collections::LIST_TAG`]).
-pub(crate) fn push_built(
-    cg: &mut Codegen,
-    bld: &str,
-    elem: Value,
-    builtin: &str,
-) -> Result<Option<String>> {
-    if elem.result_inner.is_some() {
-        return Err(CodegenError::unsupported(format!(
-            "{builtin} cannot store an unhandled Result element; handle it in the callback"
-        )));
-    }
+pub(crate) fn push_built(cg: &mut Codegen, bld: &str, elem: Value) -> Option<String> {
     let spelling = crate::llty::elem_spelling(&elem);
+    // A Result element is stored as its own block, as a list literal stores it.
+    let elem = crate::cast::erase_result(cg, elem);
     // The builder owns its element after the iteration ends [GC-ARC-PERCEUS].
     let managed = crate::collections::managed_flag(&elem);
     crate::arc::transfer_or_retain(cg, &elem);
     let boxed = box_to_i64(cg, elem);
     crate::collections::list_builder_push(cg, bld, &boxed.operand, managed);
-    Ok(spelling)
+    spelling
 }
 
 /// `toList(iterator)` — run the fused pipeline once and keep every surviving
@@ -466,11 +458,11 @@ fn build_range(cg: &mut Codegen, range: &Value, mapper: Option<&Callback>) -> Re
     let bld = crate::collections::list_builder_new_of(cg, "0");
     let mut out_elem = None;
     each_range_elem(cg, range, |cg, elem| {
-        let (value, builtin) = match mapper {
-            Some(f) => (invoke(cg, f, vec![elem])?, "mapList"),
-            None => (elem, "toList"),
+        let value = match mapper {
+            Some(f) => invoke(cg, f, vec![elem])?,
+            None => elem,
         };
-        out_elem = push_built(cg, &bld, value, builtin)?;
+        out_elem = push_built(cg, &bld, value);
         Ok(())
     })?;
     Ok(seal_built(cg, &bld, out_elem.as_deref()))

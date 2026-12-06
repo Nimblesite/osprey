@@ -23,10 +23,26 @@ audit name age score email =
     r = validate name age score email
     "${r} ${count}"
 
+(** #466: a lambda over [] whose parameter reaches a module function's float
+    parameter compiles once --check accepts it, and so does a non-empty list. *)
+type Quad =
+    b0 : float
+    b1 : float
+
+module Maths
+    normalised (b0, b1, a0) = Quad(b0 = floatDiv (b0, a0), b1 = floatDiv (b1, a0))
+
+    export pass (w, al) = normalised (1.0 - al, -2.0 * cos w, 1.0 + al)
+
+turned w xs = mapList (xs, \x => Maths::pass (w, x))
+
+turnedNone w = mapList ([], \x => Maths::pass (w, x))
+
 work () =
     handle Arith
         overflow _ _ _ w => w
         divideByZero _ _ => 0.0
         remainderByZero _ => 0
-    print (audit "" (0 - 1) 200 "nope")
+    quads = turned 0.0 [1.0, 3.0]
+    print "${audit "" (0 - 1) 200 "nope"}\n${length (turned 1.0 [])} ${length (turnedNone 1.0)} ${length quads} ${(listGet quads 1 ?: Quad(b0 = 0.0, b1 = 0.0)).b0}"
 work ()

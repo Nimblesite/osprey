@@ -304,6 +304,11 @@ static void math_doubles_are_accurate(void) {
   hunt_check(expf(-103.0f) == 0x1p-149f && expf(-104.0f) == 0.0f, "expf subnormal and underflow");
   hunt_check(expf(89.0f) == INFINITY && expf(INFINITY) == INFINITY, "expf overflow and positive infinity");
   hunt_check(expf(-INFINITY) == 0.0f && isnan(expf(NAN)), "expf negative infinity and nan");
+  hunt_check(exp2(0.0) == 1.0 && exp2(15.0) == 32768.0 && exp2(-10.0) == 0.0009765625, "exp2 exact integer powers");
+  hunt_check(close_to(exp2(0.5), 1.4142135623730951), "exp2 fractional");
+  hunt_check(exp2(1025.0) == INFINITY && exp2(INFINITY) == INFINITY, "exp2 overflow and positive infinity");
+  hunt_check(exp2(-1076.0) == 0.0 && exp2(-INFINITY) == 0.0 && isnan(exp2(NAN)), "exp2 underflow and nan");
+  hunt_check(exp2f(0.0f) == 1.0f && exp2f(10.0f) == 1024.0f && isnan(exp2f(NAN)), "exp2f basic and nan");
   hunt_check(close_to(log(10.0), 2.302585092994046), "log");
   hunt_check(close_to(tanh(0.5), 0.46211715726000974), "tanh");
   hunt_check(close_to(pow(2.0, 10.0), 1024.0) && close_to(pow(2.0, 0.5), 1.4142135623730951), "pow");

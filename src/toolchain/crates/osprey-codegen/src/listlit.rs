@@ -116,9 +116,7 @@ fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
         "i8*, i64, i32",
         &["null", &word.operand, "0"],
     );
-    let v = Value::handle(obj, crate::collections::list_owner(elem.as_deref()));
-    crate::arc::own(cg, &v);
-    v
+    crate::collections::derived_list(cg, obj, elem.as_deref())
 }
 
 /// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
@@ -133,22 +131,21 @@ pub(crate) fn gen_list(
 ) -> Result<Value> {
     let sized = sized_elem(cg, position);
     if elements.is_empty() {
-        if !cg.ownership.on {
-            let elem = inferred_elem(cg, position);
+        let elem = inferred_elem(cg, position);
+        // A still-polymorphic `[]` stays a runtime list under every memory
+        // model: a flat block needs a spelling, and guessing `i8*` typed a
+        // lambda over it as taking a string (#466).
+        let Some(spelling) = elem.as_deref().filter(|_| cg.ownership.on) else {
             let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
-            let v = Value::handle(obj, crate::collections::list_owner(elem.as_deref()));
-            crate::arc::own(cg, &v);
-            return Ok(v);
-        }
+            return Ok(crate::collections::derived_list(cg, obj, elem.as_deref()));
+        };
         // No data block, no elements: nothing for the drop walk to release.
         let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, "0");
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 1, LType::Str, "null");
         // An empty literal has no element to read a spelling off, so inference
-        // supplies one; `i8*` is the historical fallback when even that is
-        // still polymorphic.
-        let elem = inferred_elem(cg, position).unwrap_or_else(|| LType::Str.as_str().to_string());
-        let v = Value::handle(obj, lit_owner_of(&elem));
+        // supplies one.
+        let v = Value::handle(obj, lit_owner_of(spelling));
         crate::arc::own(cg, &v);
         return Ok(v);
     }

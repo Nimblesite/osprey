@@ -123,6 +123,69 @@ fn haltedLabels(n) = {
 
 print("halted: ${toString(haltedLabels(4))} finished: ${toString(haltedLabels(2))} first: ${toString(haltedLabels(3))}")
 
+effect Boom {
+    control raise: fn(string) -> Unit
+}
+
+effect Loose {
+    control drop: fn(any) -> Unit
+}
+
+/// An arm that performs into an outer region, as a rethrow or `finally` does,
+/// is abandoned with that region, and the operands it was handed are released
+/// all the same (#470). [EFFECTS-OPERATION-MAILBOX] [GC-ARC-PERCEUS]
+fn risky(n) = match n > 2 {
+    true => {
+        perform Boom.raise("too big: ${n}")
+        "never"
+    }
+    false => "ok ${n}"
+}
+
+fn rethrown(n) = {
+    handle Boom {
+        raise e => {
+            perform Boom.raise("rethrown ${e}")
+            "never"
+        }
+    }
+    risky(n)
+}
+
+fn caught(n) = {
+    handle Boom {
+        raise e => "caught ${e}"
+    }
+    rethrown(n)
+}
+
+fn looseRisky(n) = match n > 2 {
+    true => {
+        perform Loose.drop("loose ${n}")
+        "never"
+    }
+    false => "kept ${n}"
+}
+
+fn looseRethrown(n) = {
+    handle Loose {
+        drop v => {
+            perform Loose.drop(v)
+            "never"
+        }
+    }
+    looseRisky(n)
+}
+
+fn looseCaught(n) = {
+    handle Loose {
+        drop _ => "dropped"
+    }
+    looseRethrown(n)
+}
+
+print("rethrow: ${caught(5)}, ${caught(1)}, ${looseCaught(7)}, ${looseCaught(2)}")
+
 // Verifies both continuation policies and their exact operation counts.
 
 test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [

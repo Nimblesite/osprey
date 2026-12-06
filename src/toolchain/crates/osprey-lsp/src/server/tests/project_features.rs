@@ -296,7 +296,13 @@ async fn watched_invalid_project_inputs_report_their_source() -> Fallible {
     let mut h = Harness::start_with_progress().await;
     drop(h.open_at(&uri, ready).await);
     let helper = fixture.write("helper", "fn helper(\n")?;
-    assert_watch_mentions(&mut h, &helper, 2, &["project-error", "helper.osp"]).await;
+    // #475: the broken sibling reports its own error, even outside any sweep,
+    // and the open file never repeats it.
+    let reports = format!("{:?}", watch_event(&mut h, &helper, 2).await);
+    for needle in ["syntax-error", "helper.osp"] {
+        assert!(reports.contains(needle), "missing {needle}: {reports}");
+    }
+    assert!(!reports.contains("cannot be analyzed"), "{reports}");
     let manifest = fixture.root.join("osprey.toml");
     std::fs::write(&manifest, "[project]\nsource_roots = invalid\n")?;
     let manifest_uri = path_uri(&manifest)?;

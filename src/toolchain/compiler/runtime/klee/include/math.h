@@ -21,6 +21,8 @@ double sqrt(double x);
 float sqrtf(float x);
 double exp(double x);
 float expf(float x);
+double exp2(double x);
+float exp2f(float x);
 double log(double x);
 float logf(float x);
 double log10(double x);

@@ -390,6 +390,8 @@ fn tensors(e: &mut TypeEnv) {
         vec![s(), i(), i()],
         res(Type::list(i())),
     );
+    // [BUILTIN-FILE-WRITE-BYTES] Binary files from bytes; `writeFile` is text.
+    mono(e, "writeFileBytes", vec![s(), Type::list(i())], res(i()));
     // [BUILTIN-FILE-SIZE] The length a reader of bytes needs before it starts.
     mono(e, "fileSize", vec![s()], res(i()));
     // [BUILTIN-FILE-LISTDIR] One directory's entries; directories end in '/'.

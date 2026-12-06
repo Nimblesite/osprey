@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Prove Osprey's emitted checked-arithmetic
-# LLVM IR (`safeAdd`, `safeSub`, `safeMul`) via ir_lean and Osprey's proof kernel:
+# LLVM IR (`safeAdd`, `safeSub`, `safeMul`, `safeSquare`) via ir_lean and Osprey's proof kernel:
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
 # Every theorem is replayed across gc, arc and wasm32, and three LLVM IR mutants
 # (inverted overflow branch, wrong sub intrinsic, wrong mul intrinsic) must each
@@ -25,7 +25,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul > "$dir/EmittedSafetyMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare > "$dir/EmittedSafetyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
     return 1
@@ -36,7 +36,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedSafetyChecks.olean" EmittedSafetyChecks.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 3 of ' "$out/emitted/EmittedSafetyMod.lean"
+grep -m1 'Translated 4 of ' "$out/emitted/EmittedSafetyMod.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -47,10 +47,11 @@ export_and_replay() {
 
 for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
             safeSub_in_range safeSub_overflow \
-            safeMul_in_range safeMul_overflow; do
+            safeMul_in_range safeMul_overflow \
+            safeSquare_in_range safeSquare_overflow; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeAdd_ledger safeSub_ledger safeMul_ledger; do
+for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
@@ -80,4 +81,4 @@ reject invert-overflow 's/br i1 %r1, label %L0, label %L1/br i1 %r1, label %L1, 
 # 2. Wrong sub intrinsic (uses sadd instead of ssub).
 reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeSub_in_range
 # 3. Wrong mul intrinsic (uses sadd instead of smul).
-reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow
+reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow

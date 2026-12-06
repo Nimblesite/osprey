@@ -45,12 +45,19 @@ static void baton_wait(pthread_cond_t *cond, pthread_mutex_t *lock) {
 // mailbox releases exactly the managed slots, so an operand cannot outlive the
 // perform that sent it (a dangling read after `resume` returns) nor survive it
 // (a leak, #185). Implements [EFFECTS-OPERATION-MAILBOX].
-typedef struct {
+typedef struct OpMailbox {
     int64_t op_id;
     int64_t *words;
     uint8_t *kinds;
     int64_t count;
+    struct OpMailbox *held_next; // the next older mailbox this thread holds
 } OpMailbox;
+
+// The mailboxes this thread's dispatchers have taken and not yet retired,
+// newest first. An arm that performs into an outer region, as a rethrow or a
+// `finally` does, never returns to its dispatcher when that region abandons,
+// so the thread's exit retires them instead (#470). [EFFECTS-OPERATION-MAILBOX]
+static __thread OpMailbox *held_mail = NULL;
 
 typedef struct OspreyCoro {
     pthread_mutex_t lock;
@@ -112,6 +119,7 @@ static OpMailbox *mailbox_new(int64_t op_id, const int64_t *args, const uint8_t 
     mail->count = count > 0 ? count : 0;
     mail->words = NULL;
     mail->kinds = NULL;
+    mail->held_next = NULL;
     if (mail->count == 0) {
         return mail;
     }
@@ -251,6 +259,15 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     finish_wait(coro);
 }
 
+// Every mailbox this thread holds, retired as its dispatchers would have.
+static void held_mail_retire_all(void) {
+    while (held_mail != NULL) {
+        OpMailbox *mail = held_mail;
+        held_mail = mail->held_next;
+        mailbox_free(mail);
+    }
+}
+
 // The dropped continuation still owns its activations: finalize them inner to
 // outer on this body thread, then end it. A finalizer that performs into the
 // aborting region re-enters here and continues with the ones still pending.
@@ -258,6 +275,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
 static void abandon_body(void) {
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
+    held_mail_retire_all();
     osprey_list_builders_discard();
     pthread_exit(NULL);
 }
@@ -325,6 +343,10 @@ void *__osprey_coro_take_args(void *raw) {
     OpMailbox *mail = coro->mail;
     coro->mail = NULL;
     pthread_mutex_unlock(&coro->lock);
+    if (mail != NULL) {
+        mail->held_next = held_mail;
+        held_mail = mail;
+    }
     return mail;
 }
 
@@ -353,7 +375,18 @@ int64_t __osprey_coro_mail_arg(void *raw, int64_t index) {
     return mail->words[index];
 }
 
-void __osprey_coro_mail_free(void *raw) { mailbox_free((OpMailbox *)raw); }
+// Retire a mailbox a dispatcher took, dropping it from this thread's holdings.
+void __osprey_coro_mail_free(void *raw) {
+    OpMailbox *mail = (OpMailbox *)raw;
+    OpMailbox **link = &held_mail;
+    while (*link != NULL && *link != mail) {
+        link = &(*link)->held_next;
+    }
+    if (*link == mail && mail != NULL) {
+        *link = mail->held_next;
+    }
+    mailbox_free(mail);
+}
 
 int64_t __osprey_coro_resume(void *raw, int64_t value) {
     OspreyCoro *coro = (OspreyCoro *)raw;
@@ -449,4 +482,28 @@ void __osprey_coro_free(void *raw) {
     pthread_cond_destroy(&coro->cond);
     pthread_mutex_destroy(&coro->lock);
     free(coro);
+}
+
+// A resuming region's own end: its continuation and the env its arms share.
+typedef struct {
+    void *coro;
+    void *env;
+} RegionEnd;
+
+static void region_end(void *raw) {
+    RegionEnd end = *(RegionEnd *)raw;
+    free(raw);
+    __osprey_coro_free(end.coro);
+    osp_release(end.env);
+}
+
+// Registers the region's end as a finalizer, so it runs once whichever way the
+// region ends: after its dispatcher answers, or while unwinding a thread an
+// outer region abandons, as when an arm performs into that region and its
+// handler drops the continuation (#470) [EFFECTS-FINALIZATION] [MULTI-COST-ABORT].
+void __osprey_coro_region_guard(void *coro, void *env) {
+    RegionEnd *end = (RegionEnd *)checked_malloc(sizeof(RegionEnd), "effect region end");
+    end->coro = coro;
+    end->env = env;
+    __osprey_finalizer_push(region_end, end);
 }

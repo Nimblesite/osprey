@@ -149,6 +149,11 @@ impl Analyzer<'_> {
         if let Some((summary, value)) = self.known_call_model(expression, scope, env) {
             return (summary, Some(value));
         }
+        if matches!(expression, Expr::Block { .. }) {
+            let mut local = env.clone();
+            let (summary, raw) = self.lambda_body_model(expression, scope, &mut local);
+            return (summary, self.value_with_raw(expression, env, || raw));
+        }
         (
             self.expression(expression, scope, env),
             self.value(expression, scope, env),

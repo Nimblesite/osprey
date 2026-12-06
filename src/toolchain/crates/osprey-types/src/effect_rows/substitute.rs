@@ -1,4 +1,5 @@
 //! Effect row substitute.
+use super::projections::PathProjection;
 use super::{
     map_parameter_use_values, map_projection_values, shift_value_levels, Analyzer, Callable,
     Summary, Value,
@@ -18,25 +19,19 @@ impl Analyzer<'_> {
             });
             if use_.level == target_level {
                 let argument = arguments.get(use_.index).and_then(Option::as_ref);
-                if argument.is_some_and(|value| {
-                    if target_level == 0 {
-                        self.projection_absent(value, &use_.projection)
-                    } else {
-                        self.projection_absent_before_lift(value, &use_.projection)
-                    }
+                // Walk the projection path once: proving structural absence and
+                // resolving lifted caller provenance share the same traversal,
+                // avoiding 2^D re-evaluation of nested `Returned` steps.
+                // Lift only the callback into the callee's levels: shifting the
+                // invoked summary instead re-attributes a returned closure's
+                // own parameter to its maker's caller ([EFFECTS-PROVENANCE]).
+                let callback = match argument.map_or(PathProjection::Missing, |value| {
+                    self.resolve_lifted_path(value, &use_.projection, target_level)
                 }) {
-                    continue;
-                }
-                // The callback is caller provenance, but the arguments this
-                // use passes it already belong to the callee. Lift only the
-                // callback into the callee's levels: shifting the invoked
-                // summary instead re-attributes a returned closure's own
-                // parameter to its maker's caller, so `one(f) = fn(w) => f(w)`
-                // left `w` undischargeable at the entry. [EFFECTS-PROVENANCE]
-                let callback = argument.and_then(|value| {
-                    self.project_lifted_path(value, &use_.projection, target_level)?
-                        .callable
-                });
+                    PathProjection::Absent => continue,
+                    PathProjection::Found(projected) => projected.callable,
+                    PathProjection::Missing => None,
+                };
                 if let Some(callback) = callback {
                     let invoked = self.invoke_with_arguments(callback, use_.arguments);
                     summary.union(self.validate_callback_scopes(invoked, &use_.scopes));
@@ -109,31 +104,30 @@ impl Analyzer<'_> {
                     index,
                     projection,
                 } if level == target_level => {
-                    if arguments
+                    match arguments
                         .get(index)
                         .and_then(Option::as_ref)
-                        .is_some_and(|argument| self.projection_absent(argument, &projection))
-                    {
-                        return value;
-                    }
-                    if let Some(mut replacement) = arguments
-                        .get(index)
-                        .and_then(Option::as_ref)
-                        .and_then(|argument| self.project_borrowed_path(argument, &projection))
-                    {
-                        shift_value_levels(&mut replacement, target_level, 0);
-                        value.union_replacement(replacement);
-                    } else if index >= arguments.len() {
-                        // Only an absent argument keeps the original binder.
-                        // A supplied opaque value or failed projection must
-                        // never be resolved through an unrelated caller slot.
-                        value.callable = Some(Callable::Parameter {
-                            level,
-                            index,
-                            projection,
-                        });
-                    } else {
-                        value.callable = Some(Callable::Unknown);
+                        .map_or(PathProjection::Missing, |argument| {
+                            self.resolve_borrowed_path(argument, &projection)
+                        }) {
+                        PathProjection::Absent => return value,
+                        PathProjection::Found(mut replacement) => {
+                            shift_value_levels(&mut replacement, target_level, 0);
+                            value.union_replacement(*replacement);
+                        }
+                        PathProjection::Missing if index >= arguments.len() => {
+                            // Only an absent argument keeps the original binder.
+                            // A supplied opaque value or failed projection must
+                            // never be resolved through an unrelated caller slot.
+                            value.callable = Some(Callable::Parameter {
+                                level,
+                                index,
+                                projection,
+                            });
+                        }
+                        PathProjection::Missing => {
+                            value.callable = Some(Callable::Unknown);
+                        }
                     }
                 }
                 Callable::Parameter {

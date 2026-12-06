@@ -19,11 +19,11 @@ tags: [algebraic-effects, handlers, applications, testing]
 
 ## A real example: the package manager's file system
 
-The Osprey package manager does all its file work through the `Files` effect in [`packages/manager/core/host/host.osp`](https://packages.ospreylang.dev/). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
+The Osprey package manager does all its file work through the `Files` effect in [`src/manager/core/host/host.osp`](https://github.com/Nimblesite/osprey-packages/blob/main/src/manager/core/host/host.osp). The program below trims that effect to two operations and uses it for one job from the manager's install transaction: update the manifest, write the lock file, and put the old manifest back if the lock write fails.
 
 ```osprey
 // The file-system effect from the package manager's host boundary
-// (src/osprey/packages/manager/core/host/host.osp), trimmed to two operations.
+// (osprey-packages: src/manager/core/host/host.osp), trimmed to two operations.
 effect Files {
     read: fn(string) -> Result<string, string>
     write: fn(string, string) -> Result<int, string>
@@ -113,7 +113,7 @@ The package manager's CLI tests never touch a real disk, process or terminal. Re
 `osprey-pkg doctor` performs `Host::Files.write` and `Host::Process.run` just as it does in production. The nested calls install one test handler per effect (`Files`, `Process`, `Tree`, `Web`) around it. In an osprey-packages workspace (its `make workspace`), run the suite with:
 
 ```sh
-osprey test src/osprey/packages/manager/cli/tests --memory=gc
+osprey test src/manager/cli/tests --memory=gc
 ```
 
 ```text
@@ -227,7 +227,7 @@ Each test double is a small class with one method per operation. `install` is or
 
 ```osprey-ml
 // The file-system effect from the package manager's host boundary
-// (src/osprey/packages/manager/core/host/host.osp), trimmed to two operations.
+// (osprey-packages: src/manager/core/host/host.osp), trimmed to two operations.
 effect Files
     read : string => Result<string, string>
     write : (string, string) => Result<int, string>

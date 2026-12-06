@@ -393,6 +393,40 @@ fn reports_non_exhaustive_bool_match() {
         .any(|e| e.message.contains("This match on `bool` must cover both")));
 }
 
+/// [TYPE-MATCH-EXHAUSTIVE] A value that reaches no arm is a checked error, never
+/// a run-time trap (exit 133) or invalid IR. Scalars with open domains need a
+/// catch-all, and an armless `match` — what ML layout makes of arms written
+/// inside `${…}` (#457) — covers nothing.
+#[test]
+fn a_match_some_value_reaches_no_arm_of_is_rejected() {
+    let open = "does not cover every value. Add a `_` arm";
+    for (ty, arm) in [("int", "1"), ("float", "1.5"), ("string", "\"a\"")] {
+        bad_with(
+            &format!("fn f(x: {ty}) -> int = match x {{ {arm} => 1 }}\n"),
+            &format!("This match on `{ty}` {open}"),
+        );
+        rejects_with(
+            Flavor::Ml,
+            format!("f x = match x\n    {arm} => 1\n\nr = f {arm}\n"),
+            format!("`{ty}` {open}"),
+        );
+        ok(&format!(
+            "fn f(x: {ty}) -> int = match x {{ {arm} => 1\n _ => 0 }}\n"
+        ));
+        ok(&format!(
+            "fn f(x: {ty}) -> int = match x {{ {arm} => 1\n other => 0 }}\n"
+        ));
+    }
+    let empty = "This match has no arms, so no value can reach one. Add its arms";
+    bad_with("fn f(x: int) -> string = match x { }\n", empty);
+    bad_with(
+        "type P = { a: int }\nfn f(p: P) -> int = match p { }\n",
+        empty,
+    );
+    rejects_with(Flavor::Ml, "f x = match x\n", empty);
+    rejects_with(Flavor::Ml, "r = mapList ([1, 2], \\x => match x)\n", empty);
+}
+
 #[test]
 fn reports_unknown_identifier() {
     let errs = bad("let x = totallyUndefinedThing\n");

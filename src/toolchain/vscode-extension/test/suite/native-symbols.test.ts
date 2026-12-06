@@ -18,9 +18,9 @@ suite("native shared symbol assets", () => {
     const symbols = resolveSymbols('{"moon":"icons/moon.svg","sun.max":"icons/sun.svg"}', path => { paths.push(path); return `approved:${path}`; });
     assert.deepStrictEqual(paths, ["icons/moon.svg", "icons/sun.svg"]);
     assert.strictEqual(symbols.get("sun.max"), "approved:icons/sun.svg");
-    const html = renderWorkspace({ regions: new Map([["root", { revision: 1, node: { kind: "icon", symbol: "unknown" } }]]), symbols });
-    assert.ok(html.includes("codicon-info"));
-    assert.ok(!html.includes("unknown"), "unknown semantic names must not become visible text");
+    const html = renderWorkspace({ regions: new Map([["root", { revision: 1, node: { kind: "icon", symbol: "zz-unlisted-glyph" } }]]), symbols });
+    assert.ok(html.includes('class="codicon codicon-error osp-symbol-unknown"') && !html.includes("codicon-info"), html);
+    assert.ok(!html.includes("zz-unlisted-glyph"), "unknown semantic names must not become visible text");
   });
 
   test("invalid inventories keys and unapproved paths fail before resolving a file", () => {

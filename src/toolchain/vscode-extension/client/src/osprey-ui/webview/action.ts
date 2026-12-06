@@ -19,12 +19,7 @@ interface ActionHooks {
   updateBusy(): void;
 }
 
-function copyAttributes(current: Element, next: Element): void {
-  for (const attribute of Array.from(current.attributes)) {
-    if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
-  }
-  for (const attribute of Array.from(next.attributes)) current.setAttribute(attribute.name, attribute.value);
-}
+import { syncAttributes } from "./morph.js";
 
 /** The pressed node's path below `root`, or null when it is no longer inside it. */
 function heldPath(root: Element, pressed: Element): number[] | null {
@@ -56,7 +51,7 @@ function patchBranch(current: Node, next: Node, state: ActionState): void {
     state.pendingPatch = next instanceof HTMLButtonElement ? next : null;
     return;
   }
-  if (current instanceof Element && next instanceof Element) copyAttributes(current, next);
+  if (current instanceof Element && next instanceof Element) syncAttributes(current, next);
   const children = Array.from(current.childNodes);
   const replacements = Array.from(next.childNodes);
   children.forEach((child, index) => {
@@ -87,7 +82,7 @@ function release(state: ActionState, hooks: ActionHooks): void {
   state.cancelled = null;
   state.pendingPatch = null;
   if (button !== null && next !== null && button.isConnected) {
-    copyAttributes(button, next);
+    syncAttributes(button, next);
     button.replaceChildren(...Array.from(next.childNodes));
   }
   hooks.updateBusy();

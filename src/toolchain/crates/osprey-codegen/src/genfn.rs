@@ -19,6 +19,9 @@ pub(crate) fn try_inline(
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
 ) -> Result<Option<Value>> {
+    if cg.is_local_binding(name) {
+        return Ok(None);
+    }
     if cg.inlining.contains(name) {
         return recursive_inline(cg, name, args, named, rest);
     }

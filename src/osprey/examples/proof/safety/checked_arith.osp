@@ -2,11 +2,15 @@
 fn safeAdd(a, b) = checkedAdd(a, b)
 fn safeSub(a, b) = checkedSub(a, b)
 fn safeMul(a, b) = checkedMul(a, b)
+fn safeSquare(a) = checkedMul(a, a)
 
 fn main() = match safeAdd(1, 2) {
   Success { value } => match safeSub(value, 1) {
     Success { value: v2 } => match safeMul(v2, 3) {
-      Success { value: v3 } => v3
+      Success { value: v3 } => match safeSquare(v3) {
+        Success { value: v4 } => v4
+        Error { message: _ } => 0
+      }
       Error { message: _ } => 0
     }
     Error { message: _ } => 0

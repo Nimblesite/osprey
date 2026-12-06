@@ -16,7 +16,18 @@ from xdsl import Ir
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
 EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get"]
-"""The runtime entry points `LlvmSubset.Ext` models. The two lists change together."""
+"""The runtime entry points `LlvmSubset.Ext` models. The two lists change together.
+
+# Examples
+```osprey
+from ir_lean import Ops
+
+print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
+```
+```output
+12 osp_alloc
+```
+"""
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
 BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl"]
@@ -162,7 +173,11 @@ def icmp(scope: Types.Scope, op: Ir.Operation):
     """`llvm.icmp` with the dialect's predicate number."""
     match Ir.int_attr(op.properties, "predicate"):
         case Success(value=number):
-            return andThen(nth(PREDICATES, number), lambda pred: two(scope, op, lambda d: f".icmp {d} .{pred}"))
+            match listGet(PREDICATES, number):
+                case Success(value=pred):
+                    return two(scope, op, lambda d: f".icmp {d} .{pred}")
+                case Error():
+                    return Error(message=f"an icmp whose predicate {number} is outside the subset")
         case Error():
             return Error(message="an icmp without a predicate")
 
@@ -236,12 +251,47 @@ def memory(scope, op):
 
 
 def instr(scope, op) -> Result[str, str]:
-    """One non-terminator operation as a Lean `Instr`."""
+    """One non-terminator operation as a Lean `Instr`.
+
+    # Examples
+    ```osprey
+    from ir_lean import Ops, Types
+    from xdsl import Ir
+
+    def show():
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        match Ops.instr(scope, Ir.Operation(name="llvm.add", results=["%0"], operands=["%a", "%b"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64), Ir.IntegerType(width=64)], result_types=[Ir.IntegerType(width=64)], line=1)):
+            case Success(value=text):
+                print(text)
+            case Error(message=m):
+                print(m)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    .bin 2 .add (.int 64) 0 1
+    ```
+    """
     return routed(scope, op, ["llvm.mlir.constant", "llvm.mlir.zero", "llvm.mlir.addressof", "llvm.call", "llvm.icmp", "llvm.select", "llvm.atomicrmw"], [constant, zero, addressof, call, icmp, select, atomicrmw], memory)
 
 
 def is_term(op):
-    """Whether `op` ends a block."""
+    """Whether `op` ends a block.
+
+    # Examples
+    ```osprey
+    from ir_lean import Ops
+    from xdsl import Ir
+
+    def show():
+        print(f"{Ops.is_term(Ir.Operation(name="llvm.return", results=[], operands=[], successors=[], properties=[], attributes=[], regions=[], operand_types=[], result_types=[], line=1))} {Ops.is_term(Ir.Operation(name="llvm.add", results=["%0"], operands=["%a", "%b"], successors=[], properties=[], attributes=[], regions=[], operand_types=[], result_types=[], line=1))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false
+    ```
+    """
     return op.name == "llvm.return" or op.name == "llvm.br" or op.name == "llvm.cond_br" or op.name == "llvm.switch" or op.name == "llvm.unreachable"
 
 
@@ -283,7 +333,33 @@ def switch_term(scope, op):
 
 
 def term(scope, op) -> Result[str, str]:
-    """A terminator as a Lean `Term`."""
+    """A terminator as a Lean `Term`.
+
+    # Examples
+    ```osprey
+    from ir_lean import Ops, Types
+    from xdsl import Ir
+
+    def show():
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        match Ops.term(scope, Ir.Operation(name="llvm.return", results=[], operands=["%0"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64)], result_types=[], line=1)):
+            case Success(value=text):
+                print(text)
+            case Error(message=m):
+                print(m)
+        match Ops.term(scope, Ir.Operation(name="llvm.br", results=[], operands=["%a"], successors=["^bb1"], properties=[], attributes=[], regions=[], operand_types=[], result_types=[], line=1)):
+            case Success(value=text):
+                print(text)
+            case Error(message=m):
+                print(m)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    .ret (some 2)
+    .br 0 [0]
+    ```
+    """
     if op.name == "llvm.return" and isEmpty(op.operands):
         return Success(value=".ret none")
     elif op.name == "llvm.return":

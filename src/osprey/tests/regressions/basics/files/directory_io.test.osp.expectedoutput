@@ -19,3 +19,20 @@ listDir refused: true
 listDir refused: true
 makeDir refused: true
 makeDir refused: true
+wrote 7 raw bytes to <root>/blob.bin
+read <root>/blob.bin: [0, 255, 10, 13, 128, 0, 65]
+wrote 2 raw bytes to <root>/blob.bin
+read <root>/blob.bin: [1, 2]
+wrote 0 raw bytes to <root>/none.bin
+read <root>/none.bin: []
+writeFileBytes refused: true true
+writeFileBytes refused: true true
+kindOf refused: true
+writeFileBytes refused: true false
+writeFileBytes refused: true false
+wrote 6 raw bytes to <root>/direct.bin
+read <root>/direct.bin: [137, 80, 78, 71, 0, 255]
+wrote 4 raw bytes to <root>/direct.bin
+read <root>/direct.bin: [0, 128, 255, 0]
+writeFileBytes refused: true true
+read <root>/direct.bin: [0, 128, 255, 0]

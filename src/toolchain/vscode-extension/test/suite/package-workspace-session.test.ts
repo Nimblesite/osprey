@@ -171,4 +171,23 @@ suite("native session", () => {
     assert.strictEqual(parseTouch({ type: "event", kind: 12 }), undefined);
     assert.strictEqual(parseTouch({ type: "event", kind: 0, ordinal: 1.5 }), undefined);
   });
+
+  test("draft field edits stay ordered without pausing controls while a press queues behind them (#491)", async () => {
+    const { session, events, sent } = harness();
+    await session.start(open);
+    sent.length = 0;
+    session.message({ type: "event", kind: 0, ordinal: 3, words: "50", seq: 1, draft: true });
+    await settle();
+    await settle();
+    assert.deepStrictEqual(sent.filter((message) => message.type === "busy"), []);
+    session.message({ type: "event", kind: 0, ordinal: 3, words: "500", seq: 2, draft: true });
+    session.message({ type: "event", kind: 0, ordinal: 7, words: "", seq: 3 });
+    await settle();
+    await settle();
+    assert.deepStrictEqual(events.map((event) => [event.ordinal, event.words]), [[3, "50"], [3, "500"], [7, ""]]);
+    assert.deepStrictEqual(
+      sent.filter((message) => message.type === "busy").map((message) => message.active),
+      [true, false],
+    );
+  });
 });

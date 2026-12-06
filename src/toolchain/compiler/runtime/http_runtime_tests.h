@@ -1,6 +1,7 @@
 #ifndef HTTP_RUNTIME_TESTS_H
 #define HTTP_RUNTIME_TESTS_H
 
+#include "collection_runtime.h"
 #include "memory_hooks.h"
 #include "string_runtime.h"
 #include "http_shared.h"
@@ -30,6 +31,7 @@ extern int64_t http_post_response(int64_t client_id, char *path, char *body,
                                   char *headers);
 extern int64_t http_response_status(int64_t handle);
 extern char *http_response_body(int64_t handle);
+extern OspreyList *http_response_body_bytes(int64_t handle);
 extern char *http_response_header(int64_t handle, char *name);
 extern int64_t http_response_free(int64_t handle);
 
@@ -111,6 +113,7 @@ void test_post_response_loopback(void);
 void test_client_handle_bounds(void);
 void test_client_handle_exhaustion(void);
 void test_client_chunked_response(void);
+void test_client_binary_response_body_bytes(void);
 void test_client_status_line_handling(void);
 void test_client_methods_and_body(void);
 void test_client_large_request_body(void);

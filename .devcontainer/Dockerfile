@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y \
 
 # hyperfine — statistical CPU-time benchmarking tool used by `make -C src/toolchain/benchmarks bench`.
 # Not in Debian bookworm apt; pull the release .deb for the build architecture.
-ARG HYPERFINE_VERSION=1.19.0
+ARG HYPERFINE_VERSION=2.0.0
 RUN arch="$(dpkg --print-architecture)" \
     && curl -fsSL -o /tmp/hyperfine.deb \
       "https://github.com/sharkdp/hyperfine/releases/download/v${HYPERFINE_VERSION}/hyperfine_${HYPERFINE_VERSION}_${arch}.deb" \

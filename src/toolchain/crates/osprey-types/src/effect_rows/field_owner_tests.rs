@@ -380,12 +380,14 @@ pub(in crate::effect_rows) fn measured_value_visits<T>(
 
 #[test]
 fn nested_callback_values_do_not_revisit_the_same_leaf_exponentially() {
-    let samples = [2, 4, 6, 8].map(nested_callback_sample);
-    for (depth, visits) in samples {
-        assert!(
-            visits <= depth + 1,
-            "depth {depth} revisited one leaf {visits} times"
-        );
+    for body in [nested_callback_body, block_wrapped_callback_body] {
+        for depth in [2, 4, 6, 8, 12] {
+            let visits = nested_callback_visits(&body(depth, "leaf"));
+            assert!(
+                visits <= depth + 1,
+                "depth {depth} revisited one leaf {visits} times"
+            );
+        }
     }
 }
 
@@ -395,15 +397,18 @@ pub(in crate::effect_rows) fn nested_callback_body(depth: usize, leaf: &str) -> 
     })
 }
 
-fn nested_callback_sample(depth: usize) -> (usize, usize) {
-    let body = nested_callback_body(depth, "leaf");
+fn block_wrapped_callback_body(depth: usize, leaf: &str) -> String {
+    (0..depth).fold(leaf.to_owned(), |inner, _| {
+        format!("(fn(work)=>work())(fn()=>{{ {inner} }})")
+    })
+}
+
+fn nested_callback_visits(body: &str) -> usize {
     let source = format!("let leaf=7\nfn main()={body}\nlet answer=main()\n");
     crate::effect_rows_tests::assert_accepted(&source);
-    let visits = fixture_function_values(&source, |_, body| pure_callback_visits(body))
+    fixture_function_values(&source, |_, body| pure_callback_visits(body))
         .into_iter()
-        .sum();
-    eprintln!("nested callback depth {depth}: leaf visits={visits}");
-    (depth, visits)
+        .sum()
 }
 
 fn pure_callback_visits(body: &Expr) -> usize {
@@ -441,6 +446,12 @@ fn seed_callback_scalar_types(expression: &Expr, instances: &Instances) {
             seed_callback_arguments(function, arguments, instances);
         }
         Expr::Lambda { body, .. } => seed_callback_scalar_types(body, instances),
+        Expr::Block {
+            value: Some(value), ..
+        } => {
+            record_callback_scalar_type(expression, instances);
+            seed_callback_scalar_types(value, instances);
+        }
         Expr::Identifier(name) if name == "leaf" => {
             record_callback_scalar_type(expression, instances);
         }
@@ -467,6 +478,9 @@ pub(in crate::effect_rows) fn nested_callback_leaf(expression: &Expr) -> &Expr {
     match expression {
         Expr::Call { arguments, .. } => arguments.first().map_or(expression, nested_callback_leaf),
         Expr::Lambda { body, .. } => nested_callback_leaf(body),
+        Expr::Block {
+            value: Some(value), ..
+        } => nested_callback_leaf(value),
         _ => expression,
     }
 }

@@ -175,6 +175,14 @@
       "review": "API/behavioral reference; no substantive shared implementation block identified in the recorded comparison. The fixtures in tests/expected.py are GGUF files written by the upstream GGUFWriter, not copied data.",
       "source_notices": {}
     },
+    "ir_lean": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [],
+      "review": "Original Osprey IR to Lean translator; no third-party implementation or data.",
+      "source_notices": {}
+    },
     "jinja2": {
       "license": "MIT AND Apache-2.0",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",

@@ -203,6 +203,28 @@ int osprey_map_iter_next(OspreyMapIter *it, int64_t *out_key,
 
 void osprey_map_iter_free(OspreyMapIter *it) { free(it); }
 
+/* Puts every entry of `m` into `bld`. Each entry is BORROWED from `m` and put
+ * TRANSFERS, so both are dup'd first. */
+static void builder_put_all(OspreyMapBuilder *bld, OspreyMap *m, int km, int vm) {
+  OspreyMapIter *it = osprey_map_iter_new(m);
+  int64_t k;
+  int64_t v;
+  while (osprey_map_iter_next(it, &k, &v)) {
+    if (km) {
+      osp_retain((void *)(uintptr_t)k);
+    }
+    if (vm) {
+      osp_retain((void *)(uintptr_t)v);
+    }
+    osprey_map_builder_put_of(bld, k, v, vm);
+  }
+  osprey_map_iter_free(it);
+}
+
+/* A fresh map holding `a`'s entries, then `b`'s over them. Deriving version
+ * after version from `a` while it is still alive would make each untouched
+ * node of `a` taken twice, a second owner under --memory=ownership (#476);
+ * the builder takes each entry once and owns every node it mints. */
 OspreyMap *osprey_map_merge(OspreyMap *a, OspreyMap *b) {
   if (a == NULL || a->length == 0) {
     osp_retain(b); /* alias return: +1 to the caller (see remove) */
@@ -212,30 +234,12 @@ OspreyMap *osprey_map_merge(OspreyMap *a, OspreyMap *b) {
     osp_retain(a);
     return a;
   }
-  OspreyMap *out = a;
-  OspreyMapIter *it = osprey_map_iter_new(b);
   int km = osprey_map_key_managed(a);
   int vm = osprey_map_value_managed(a);
-  int64_t k;
-  int64_t v;
-  while (osprey_map_iter_next(it, &k, &v)) {
-    /* The entry is BORROWED from `b` and set TRANSFERS, so dup both first. */
-    if (km) {
-      osp_retain((void *)(uintptr_t)k);
-    }
-    if (vm) {
-      osp_retain((void *)(uintptr_t)v);
-    }
-    OspreyMap *next = osprey_map_set_of(out, k, v, vm);
-    /* Intermediate headers are unaliased transients: drop each precisely
-     * (no-op under default/gc) [GC-ARC-PERCEUS]. */
-    if (out != a) {
-      osp_release(out);
-    }
-    out = next;
-  }
-  osprey_map_iter_free(it);
-  return out;
+  OspreyMapBuilder *bld = osprey_map_builder_new(a->key_type);
+  builder_put_all(bld, a, km, vm);
+  builder_put_all(bld, b, km, vm);
+  return osprey_map_builder_seal(bld);
 }
 
 /* ============ Builder ============ */

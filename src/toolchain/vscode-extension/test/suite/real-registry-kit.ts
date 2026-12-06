@@ -158,13 +158,15 @@ export async function tamperingHop(registry: RealRegistry, rewrite: () => ((body
 }
 
 /** Points the workspace at `origin` while `run` drives it. */
-export async function withRegistrySetting(origin: string, run: () => Promise<void>): Promise<void> {
+export async function withRegistrySetting(origin: string, run: () => Promise<void>,
+  target: ConfigurationTarget.Workspace | ConfigurationTarget.Global = ConfigurationTarget.Workspace): Promise<void> {
   const config = workspace.getConfiguration("osprey");
-  const before = config.inspect<string>("packages.registry")?.workspaceValue;
+  const setting = config.inspect<string>("packages.registry");
+  const before = target === ConfigurationTarget.Global ? setting?.globalValue : setting?.workspaceValue;
   try {
-    await config.update("packages.registry", origin, ConfigurationTarget.Workspace);
+    await config.update("packages.registry", origin, target);
     await run();
   } finally {
-    await config.update("packages.registry", before, ConfigurationTarget.Workspace);
+    await config.update("packages.registry", before, target);
   }
 }

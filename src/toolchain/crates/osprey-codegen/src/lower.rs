@@ -126,6 +126,15 @@ fn solve_fresh(
     program: &Program,
     options: &CodegenOptions,
 ) -> Result<(Program, osprey_types::ProgramTypes)> {
+    // Reuse the single proved solve from `check_and_publish` (which elaborates
+    // the lowered residual without re-running effect-row inference over
+    // CPS-lowered `Many__Jump` trampolines). Fall back only when coverage
+    // instruments the lowered AST or a legacy test compiles an unchecked source.
+    if !options.coverage
+        && let Ok(checked) = osprey_types::check_and_publish(program, &[])
+    {
+        return Ok(checked.into_parts());
+    }
     let mut lowered = lower_static_program(program)?;
     if options.coverage {
         // Source counters must not hide pure closure selection from staging.

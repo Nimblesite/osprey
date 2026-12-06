@@ -26,6 +26,54 @@ static inline bool osp_socket_configure_no_sigpipe(int socket_fd) {
 #endif
 }
 
+// OpenSSL writes its socket with write(), which MSG_NOSIGNAL never reaches, so
+// where no SO_NOSIGPIPE marks the socket a peer that hung up raises SIGPIPE and
+// kills the process. The guard blocks SIGPIPE on this thread around one OpenSSL
+// call and discards the one that call raised, leaving one already pending alone
+// (#351) [HTTP-STATUS-CLIENT].
+#if !defined(_WIN32) && !defined(SO_NOSIGPIPE)
+#include <pthread.h>
+#include <signal.h>
+#include <time.h>
+typedef struct {
+  sigset_t previous;
+  bool was_pending;
+} OspPipeGuard;
+
+static inline bool osp_pipe_pending(void) {
+  sigset_t pending;
+  return sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE) == 1;
+}
+
+static inline OspPipeGuard osp_pipe_guard_begin(void) {
+  OspPipeGuard guard = {.was_pending = osp_pipe_pending()};
+  sigset_t pipe_only;
+  sigemptyset(&pipe_only);
+  sigaddset(&pipe_only, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &pipe_only, &guard.previous);
+  return guard;
+}
+
+static inline void osp_pipe_guard_end(const OspPipeGuard *guard) {
+  if (!guard->was_pending && osp_pipe_pending()) {
+    sigset_t pipe_only;
+    sigemptyset(&pipe_only);
+    sigaddset(&pipe_only, SIGPIPE);
+    const struct timespec now = {0, 0};
+    (void)sigtimedwait(&pipe_only, NULL, &now);
+  }
+  pthread_sigmask(SIG_SETMASK, &guard->previous, NULL);
+}
+#else
+typedef struct {
+  bool unused;
+} OspPipeGuard;
+
+static inline OspPipeGuard osp_pipe_guard_begin(void) { return (OspPipeGuard){false}; }
+
+static inline void osp_pipe_guard_end(const OspPipeGuard *guard) { (void)guard; }
+#endif
+
 static inline int osp_socket_send(int socket_fd, const char *data, size_t length) {
 #if !defined(MSG_NOSIGNAL) && !defined(_WIN32)
   if (!osp_socket_configure_no_sigpipe(socket_fd)) {

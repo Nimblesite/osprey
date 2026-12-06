@@ -1,5 +1,6 @@
 /- [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Theorems about the LLVM IR the Osprey
-   compiler emits for `checkedAdd`, `checkedSub`, and `checkedMul`
+   compiler emits for `checkedAdd`, `checkedSub`, `checkedMul` and a squaring
+   `checkedMul(a, a)`
    (`src/osprey/examples/proof/safety/checked_arith.osp`).
 
    `EmittedSafetyMod` is generated on every run by `scripts/proof/safety-ir-lean.sh`
@@ -22,8 +23,8 @@ structure ResultSeen where
   liveHeap : Nat
   deriving DecidableEq, Repr
 
-def observeResult (fnIdx : Nat) (a b : Int) : Option ResultSeen :=
-  match runFn EmittedSafetyMod.module 8 fnIdx [.int a, .int b] St.empty with
+def observeArgs (fnIdx : Nat) (args : List Val) : Option ResultSeen :=
+  match runFn EmittedSafetyMod.module 8 fnIdx args St.empty with
   | .ok (.ptr blkIdx 0, after) => do
     let blk ← after.mem[blkIdx]?
     let tag := blk.cells.lookup 8
@@ -35,6 +36,9 @@ def observeResult (fnIdx : Nat) (a b : Int) : Option ResultSeen :=
     let liveHeap := (after.mem.filter fun b => b.heap && b.live).length
     return ⟨tag, value, hasMsg, liveHeap⟩
   | _ => none
+
+def observeResult (fnIdx : Nat) (a b : Int) : Option ResultSeen :=
+  observeArgs fnIdx [.int a, .int b]
 
 /-! ### `checkedAdd` -/
 
@@ -90,5 +94,22 @@ theorem safeMul_ledger (a b : Int) (r : St) (v : Val)
     Good r ∧ OwnershipLedger.Safe (view r.mem) :=
   run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeMul(i64,i64)»
     [.int a, .int b] St.empty r v St.empty_good done
+
+/-! ### `checkedMul(a, a)`: squaring never wraps silently -/
+
+theorem safeSquare_in_range :
+    observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int (-3037000499)]
+      = some ⟨some (.int 0), some (.int 9223372030926249001), false, 1⟩ := by kernel_rfl
+
+theorem safeSquare_overflow :
+    observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int 3037000500]
+      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+
+theorem safeSquare_ledger (a : Int) (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
+        [.int a] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
+    [.int a] St.empty r v St.empty_good done
 
 end EmittedSafetyChecks

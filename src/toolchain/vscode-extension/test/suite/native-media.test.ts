@@ -20,7 +20,8 @@ suite("native semantic symbols", () => {
       assert.ok(codiconStyle().includes(`.codicon-${glyph}:before`), glyph);
     }
     assert.strictEqual(symbolIcon(""), "");
-    assert.ok(symbolIcon("untrusted-unknown-symbol").includes("codicon-info"));
+    assert.ok(symbolIcon("untrusted-unknown-symbol").includes('class="codicon codicon-error osp-symbol-unknown"'));
+    assert.ok(!symbolIcon("untrusted-unknown-symbol").includes("codicon-info"));
   });
 });
 

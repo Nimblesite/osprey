@@ -13,6 +13,9 @@ use crate::model::{Span, TextChange};
 pub(crate) struct Analysis {
     pub(crate) diagnostics: Vec<Diagnostic>,
     pub(crate) fixes: Vec<Fix>,
+    /// Other sources whose load errors block this file: reported on their own
+    /// lines, so the server publishes them too (#475).
+    pub(crate) owners: Vec<std::path::PathBuf>,
 }
 
 #[derive(Debug)]
@@ -27,6 +30,7 @@ impl From<Vec<Diagnostic>> for Analysis {
         Self {
             diagnostics,
             fixes: Vec::new(),
+            owners: Vec::new(),
         }
     }
 }

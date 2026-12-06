@@ -9,14 +9,14 @@ Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='packa
 - [x] Failing test first: an untouched setting's `defaultValue` and a cleared setting's resolved registry are both `https://packages-api.ospreylang.dev`. A cleared setting opens Manage Packages with no local-registry prompt. Pinned in `package-workspace-folders.test.ts` (passes).
 - [x] `package.json`: the `osprey.packages.registry` default becomes `https://packages-api.ospreylang.dev`, matching `osprey-pkg`'s `defaultRegistry`.
 - [x] `client/src/local-registry.ts`: `registryFor` falls back to the official origin. The local origin stays only as the remedy that the Start Local Registry command names.
-- [ ] `local-registry.test.ts`: the start prompt appears only for a loopback origin the user configured, never for the default.
-- [ ] One constant for the official origin, shared by the setting test, the resolver and the docs page (`src/toolchain/website/src/docs/package-manager.md`), so they cannot drift.
+- [x] `local-registry.test.ts`: the start prompt appears only for a loopback origin the user configured, never for the default.
+- [x] One constant for the official origin, shared by the setting test, the resolver and the docs page (`src/toolchain/website/src/docs/package-manager.md`), so they cannot drift.
 
 ## 2. Override levels [EDITOR-PACKAGE-REGISTRY-OVERRIDE]
 
-- [ ] The resolver returns the origin and the level that chose it (`workspaceFolderValue`, `workspaceValue`, `globalValue`, default), from `inspect`.
-- [ ] Tests: each level wins over the one below it. In the two-project fixture, a folder override changes only that project.
-- [ ] An invalid value at each level is refused with a message naming the level. There is no fallback.
+- [x] The resolver returns the origin and the level that chose it (`workspaceFolderValue`, `workspaceValue`, `globalValue`, default), from `inspect`.
+- [x] Tests: each level wins over the one below it. In the two-project fixture, a folder override changes only that project.
+- [x] An invalid value at each level is refused with a message naming the level. There is no fallback.
 - [ ] The Manage Packages header shows the registry and its level.
 
 ## 3. Stacked registries [EDITOR-PACKAGE-REGISTRY-STACK]

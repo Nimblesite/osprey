@@ -5,7 +5,17 @@ use super::{
     Callable, ParameterUse, Projection, Requirement, Requirements, Summary, Value,
 };
 
+/// Outcome of walking a projection path in a single pass, combining absence
+/// proving with value resolution so `Returned`/`Method` steps are never
+/// evaluated twice.
+pub(super) enum PathProjection {
+    Absent,
+    Missing,
+    Found(Box<Value>),
+}
+
 impl Analyzer<'_> {
+    #[cfg(test)]
     pub(super) fn projection_absent(&self, value: &Value, path: &[Projection]) -> bool {
         // Only structural steps can prove absence. Leave opaque suffixes for
         // the real projection, which will evaluate them in their call scope.
@@ -15,7 +25,8 @@ impl Analyzer<'_> {
             .is_some_and(|prefix| self.projection_absent_before_lift(value, prefix))
     }
 
-    pub(super) fn projection_absent_before_lift(&self, value: &Value, path: &[Projection]) -> bool {
+    #[cfg(test)]
+    fn projection_absent_before_lift(&self, value: &Value, path: &[Projection]) -> bool {
         let Some((projection, remaining)) = path.split_first() else {
             return false;
         };
@@ -36,6 +47,76 @@ impl Analyzer<'_> {
         }
     }
 
+    pub(super) fn resolve_borrowed_path(
+        &self,
+        value: &Value,
+        path: &[Projection],
+    ) -> PathProjection {
+        self.resolve_lifted_path(value, path, 0)
+    }
+
+    pub(super) fn resolve_lifted_path(
+        &self,
+        value: &Value,
+        path: &[Projection],
+        levels: usize,
+    ) -> PathProjection {
+        self.resolve_lifted_path_with(value, path, levels, true)
+    }
+
+    fn resolve_lifted_path_with(
+        &self,
+        value: &Value,
+        path: &[Projection],
+        levels: usize,
+        mut can_prove_absent: bool,
+    ) -> PathProjection {
+        let mut selected = value;
+        let mut remaining = path;
+        while let Some((projection, rest)) = remaining.split_first() {
+            if can_prove_absent && selected.proves_projection_absent(projection) {
+                return PathProjection::Absent;
+            }
+            if selected.unknown_structure {
+                can_prove_absent = false;
+            }
+            match borrowed_structural_child(selected, projection) {
+                ProjectionChild::Borrowed(child) => selected = child,
+                ProjectionChild::Missing => return PathProjection::Missing,
+                ProjectionChild::Owned if levels == 0 => {
+                    return self.project_borrowed_fallback_checked(
+                        selected,
+                        remaining,
+                        can_prove_absent,
+                    );
+                }
+                ProjectionChild::Owned => {
+                    let mut lifted = selected.clone();
+                    shift_value_levels(&mut lifted, levels, 0);
+                    return self.project_path_checked(lifted, remaining, can_prove_absent);
+                }
+            }
+            remaining = rest;
+        }
+        let mut lifted = selected.clone();
+        shift_value_levels(&mut lifted, levels, 0);
+        PathProjection::Found(Box::new(lifted))
+    }
+
+    #[cfg(test)]
+    pub(super) fn project_lifted_path(
+        &self,
+        value: &Value,
+        path: &[Projection],
+        levels: usize,
+    ) -> Option<Value> {
+        match self.resolve_lifted_path_with(value, path, levels, false) {
+            PathProjection::Found(value) => Some(*value),
+            PathProjection::Absent | PathProjection::Missing => None,
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn project_borrowed_path(
         &self,
         value: &Value,
@@ -44,66 +125,76 @@ impl Analyzer<'_> {
         self.project_lifted_path(value, path, 0)
     }
 
-    pub(super) fn project_lifted_path(
+    fn project_borrowed_fallback_checked(
         &self,
         value: &Value,
         path: &[Projection],
-        levels: usize,
-    ) -> Option<Value> {
-        let mut selected = value;
-        let mut remaining = path;
-        while let Some((projection, rest)) = remaining.split_first() {
-            match borrowed_structural_child(selected, projection) {
-                ProjectionChild::Borrowed(child) => selected = child,
-                ProjectionChild::Missing => return None,
-                ProjectionChild::Owned if levels == 0 => {
-                    return self.project_borrowed_fallback(selected, remaining);
-                }
-                ProjectionChild::Owned => {
-                    // Invoking an opaque projection must see the lifted caller provenance.
-                    let mut lifted = value.clone();
-                    shift_value_levels(&mut lifted, levels, 0);
-                    return self.project_path(lifted, path);
-                }
-            }
-            remaining = rest;
-        }
-        let mut lifted = selected.clone();
-        shift_value_levels(&mut lifted, levels, 0);
-        Some(lifted)
-    }
-
-    fn project_borrowed_fallback(&self, value: &Value, path: &[Projection]) -> Option<Value> {
+        can_prove_absent: bool,
+    ) -> PathProjection {
         match path.split_first() {
             Some((Projection::Field(field), remaining)) => self
                 .project_borrowed_field(value, field)
-                .and_then(|projected| self.project_path(projected, remaining)),
+                .map_or(PathProjection::Missing, |projected| {
+                    self.project_path_checked(projected, remaining, can_prove_absent)
+                }),
             Some((Projection::Returned(arguments), remaining)) => value
                 .callable
                 .as_ref()
                 .and_then(|callable| self.project_borrowed_return(callable, arguments))
-                .and_then(|projected| self.project_path(projected, remaining)),
-            _ => self.project_path(value.clone(), path),
+                .map_or(PathProjection::Missing, |projected| {
+                    self.project_path_checked(projected, remaining, can_prove_absent)
+                }),
+            _ => self.project_path_checked(value.clone(), path, can_prove_absent),
         }
     }
 
+    #[cfg(test)]
+    fn project_borrowed_fallback(&self, value: &Value, path: &[Projection]) -> Option<Value> {
+        match self.project_borrowed_fallback_checked(value, path, false) {
+            PathProjection::Found(value) => Some(*value),
+            PathProjection::Absent | PathProjection::Missing => None,
+        }
+    }
+
+    fn project_step(&self, value: Value, projection: &Projection) -> Option<Value> {
+        match projection {
+            Projection::Field(field) => self.project_owned_field(value, field),
+            Projection::Method(method) => self.project_method(value, *method.clone()),
+            Projection::Returned(arguments) => self.project_call_return(value, *arguments.clone()),
+            Projection::Handled(answers) => Some(Self::resolve_handled_value(value, answers)),
+            Projection::StaticEscape(boundary) => Some(self.resolve_static_escape(value, boundary)),
+            Projection::Element => project_element(value),
+            Projection::SuccessValue => project_success_value(value),
+            Projection::FiberValue => project_fiber_value(value),
+            Projection::Deep => Some(project_deep(&value)),
+        }
+    }
+
+    fn project_path_checked(
+        &self,
+        mut value: Value,
+        path: &[Projection],
+        mut can_prove_absent: bool,
+    ) -> PathProjection {
+        for projection in path {
+            if can_prove_absent && value.proves_projection_absent(projection) {
+                return PathProjection::Absent;
+            }
+            if value.unknown_structure {
+                can_prove_absent = false;
+            }
+            let Some(next) = self.project_step(value, projection) else {
+                return PathProjection::Missing;
+            };
+            value = next;
+        }
+        PathProjection::Found(Box::new(value))
+    }
+
+    #[cfg(test)]
     pub(super) fn project_path(&self, mut value: Value, path: &[Projection]) -> Option<Value> {
         for projection in path {
-            value = match projection {
-                Projection::Field(field) => self.project_owned_field(value, field),
-                Projection::Method(method) => self.project_method(value, *method.clone()),
-                Projection::Returned(arguments) => {
-                    self.project_call_return(value, *arguments.clone())
-                }
-                Projection::Handled(answers) => Some(Self::resolve_handled_value(value, answers)),
-                Projection::StaticEscape(boundary) => {
-                    Some(self.resolve_static_escape(value, boundary))
-                }
-                Projection::Element => project_element(value),
-                Projection::SuccessValue => project_success_value(value),
-                Projection::FiberValue => project_fiber_value(value),
-                Projection::Deep => Some(project_deep(&value)),
-            }?;
+            value = self.project_step(value, projection)?;
         }
         Some(value)
     }

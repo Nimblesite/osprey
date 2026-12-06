@@ -130,6 +130,18 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> (Summary, Option<Value>) {
+        if let Expr::Block {
+            statements, value, ..
+        } = body
+        {
+            let mut summary = self.statements(statements, scope, env);
+            let returned = value.as_deref().and_then(|tail| {
+                let (tail_summary, tail_value) = self.lambda_body_model(tail, scope, env);
+                summary.union(tail_summary);
+                tail_value
+            });
+            return (self.finish_expression_summary(body, summary), returned);
+        }
         if let Some((summary, returned)) = self.known_call_model(body, scope, env) {
             return (summary, Some(returned));
         }
