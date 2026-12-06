@@ -1,0 +1,28 @@
+(** #279 with an accumulator: a generic helper that recurses from inside the
+    lambda it passes to `fold`, threading the result list through the fold
+    instead of concatenating per child as the basics twin does, keeps the
+    `List<Shape<T>>` element owner tag for strings and floats, at three depths
+    and for empty groups.
+    Implements [TYPE-UNION-REC], [BUILTIN-LIST-GET], [TYPE-GENERICS-FN]. *)
+namespace shapes
+
+type Shape T =
+    Solo
+        value : T
+    Group
+        members : List<Shape<T>>
+
+module Collect
+    export values<T> : Shape<T> -> List<T>
+    values shape = gather ([], shape)
+
+    gather (acc, shape) = match shape
+        Solo value => listConcat acc [value]
+        Group members => range (0, length members) |> fold acc (\(sofar, at) => gather (sofar, listGet members at ?: Group(members = [])))
+
+words = Collect::values (Group(members = [Solo(value = "a"), Group(members = [Solo(value = "b"), Group(members = [Solo(value = "c")])]), Group(members = [])]))
+empty : List<string>
+empty = Collect::values (Group(members = [Group(members = []), Group(members = [])]))
+deep = Collect::values (Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)]))
+
+print "words ${length words}: ${listGet words 0 ?: "?"}${listGet words 1 ?: "?"}${listGet words 2 ?: "?"} | empty ${length empty} | deep ${length deep}: ${listGet deep 0 ?: 0.0} ${listGet deep 1 ?: 0.0}"

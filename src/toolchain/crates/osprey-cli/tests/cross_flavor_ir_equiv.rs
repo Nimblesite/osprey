@@ -48,6 +48,7 @@ use osprey_syntax::{parse_program_with_flavor, Flavor};
 /// program genuinely has no Default-flavor spelling.
 const ML_ONLY_STEMS: &[&str] = &[
     // Reproductions of bugs reported in ML syntax, kept as reported.
+    "generic_recursion_through_fold.test",
     "signal_refresh_call_argument.test",
     "signal_refresh_field_on_call.test",
     "shared_field_name_generic_records.test",
