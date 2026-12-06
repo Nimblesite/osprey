@@ -173,7 +173,10 @@ suite("native shared panel lifecycle", () => {
     const folder = { name: "fixture", index: 0, uri: Uri.file(root) };
     sinon.stub(workspace, "getWorkspaceFolder").returns(folder);
     let origin = "https://one.example";
-    sinon.stub(workspace, "getConfiguration").returns({ get: (key: string) => key === "packages.registry" ? origin : "" } as WorkspaceConfiguration);
+    sinon.stub(workspace, "getConfiguration").returns({
+      get: (key: string) => key === "packages.registry" ? origin : "",
+      inspect: (key: string) => key === "packages.registry" ? { key, workspaceValue: origin } : undefined,
+    } as unknown as WorkspaceConfiguration);
     const register = sinon.stub(host, "registerNativePanel").returns({ dispose: () => undefined });
     registerPackageWorkspace(context());
     const prepare = (register.firstCall.args[1] as host.NativePanelOptions).prepare;
