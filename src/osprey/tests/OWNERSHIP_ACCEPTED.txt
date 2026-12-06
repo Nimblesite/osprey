@@ -138,4 +138,6 @@ regressions/issues/later_generic_callee_generalized.test.osp
 regressions/issues/map_and_list_element_types.test.osp
 regressions/issues/reperform_reaches_outer_handler.test.ospml
 regressions/issues/unannotated_record_string_payload.test.ts
+regressions/ownership/list_prepend_chunks.test.osp
+regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp
