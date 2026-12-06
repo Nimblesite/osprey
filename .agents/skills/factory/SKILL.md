@@ -12,7 +12,7 @@ argument-hint: "<hours> easy | hard [docs/plans/<file>.md | #<n> #<n> ...]"
 
 ```
 one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
-            → barrier: every agent reports DONE → captain runs /release from ci-prep, the rest assist
+            → deadline: finish up, document what's left, DONE → captain runs /release
 ```
 
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
@@ -61,22 +61,10 @@ Each turn:
 
 Park an item that won't finish in ~2 hours or needs a user decision: commit what passes, patch the rest to `target/parked/`, comment its state on the issue, unclaim it. Physically blocked → iMessage the user, keep going.
 
-## 3. Barrier, then release
+## 3. Deadline
 
-All agents, at the deadline:
+At the deadline, finish what you're doing and write what's left into its plan checklist or GitHub issue, then send the captain "FACTORY[<F>] DONE <name> <last SHA | none>".
 
-1. Finish the current item if within ~30 minutes; otherwise park it. Never start a new item.
-2. Release your file locks and claims (`gh issue edit <n> --remove-assignee @me`, drop `(in progress)` from plans). Kill your stray processes and delete your temporary files.
-3. Send the captain "FACTORY[<F>] DONE <name> <last SHA>", or "FACTORY[<F>] DONE <name> none".
+## 4. Release
 
-Captain:
-
-4. Wait until every agent in the roster has sent DONE. An agent silent 45 minutes past the deadline: one direct message, then 15 more minutes, then mark it `absent` in the log and proceed without its unpushed work.
-5. Nothing committed by anyone → no release; send the roster "FACTORY[<F>] END no release".
-6. Otherwise send the roster "FACTORY[<F>] RELEASE starting at ci-prep, I am release captain", release `factory:<F>`, and run **`/release`** from step 1 (`/ci-prep`) to a live, verified release. The release is outside the time budget.
-
-Everyone else: stay registered and take the release captain's assignments per [`/release`](../release/SKILL.md) until it broadcasts the tag. ❌ pushes, ❌ new items.
-
-## Report
-
-Two sentences: items done and parked by all agents (TMC DONE messages and `target/factory/log.md`), and the release tag and URL.
+When every agent is DONE, the captain runs [`/release`](../release/SKILL.md).
