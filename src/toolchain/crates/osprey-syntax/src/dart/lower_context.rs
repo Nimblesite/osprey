@@ -292,7 +292,42 @@ impl Lowerer<'_> {
         {
             return Expr::Identifier(enum_variant_name(name, member));
         }
+        if let (DartExpr::Lambda { params, body, pos }, Some(expected)) = (value, ty)
+            && let Some(expected_params) = self.resolve_fn_param_types(expected)
+        {
+            let typed_params: Vec<DartParam> = params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    if p.ty.is_some() {
+                        p.clone()
+                    } else {
+                        let mut p = p.clone();
+                        p.ty = expected_params.get(i).cloned();
+                        p
+                    }
+                })
+                .collect();
+            return self.lower_lambda_expr(&typed_params, body, *pos);
+        }
         self.lower_expr(value)
+    }
+
+    fn resolve_fn_param_types(&self, ty: &DartType) -> Option<Vec<DartType>> {
+        let mut cur = DartType::non_nullable(ty);
+        let mut depth = 0;
+        while depth < 4 {
+            match cur {
+                DartType::Function { params, .. } => return Some(params.clone()),
+                DartType::Named { name, .. } => {
+                    let target = self.project?.typedefs.get(name)?;
+                    cur = DartType::non_nullable(target);
+                    depth += 1;
+                }
+                DartType::Nullable(inner) => cur = inner,
+            }
+        }
+        None
     }
 }
 

@@ -685,15 +685,20 @@ impl<'a> Lowerer<'a> {
         owner_type: &str,
         out: &mut Vec<Stmt>,
     ) {
-        // Named constructors & factory constructors become `ClassName_ctorName` functions.
+        // Named constructors & factory constructors become `ClassName_ctorName` (or `ClassName_new`).
         for ctor in &class.constructors {
-            let Some(named) = &ctor.named else {
-                continue;
-            };
-            if ctor.body.is_none() && ctor.initializers.is_empty() {
-                continue;
+            if let Some(named) = &ctor.named {
+                if ctor.body.is_none() && ctor.initializers.is_empty() {
+                    continue;
+                }
+                out.push(self.lower_named_ctor(class, owner_type, ctor, named));
+            } else if ctor.is_factory
+                && ctor.body.is_some()
+                && ctor.redirect.is_none()
+                && !self.is_mutable_class(&class.name)
+            {
+                out.push(self.lower_named_ctor(class, owner_type, ctor, "new"));
             }
-            out.push(self.lower_named_ctor(class, owner_type, ctor, named));
         }
         for field in class.fields.iter().filter(|f| f.is_static) {
             self.lower_static_field(&class.name, field, out);
@@ -795,7 +800,16 @@ impl<'a> Lowerer<'a> {
         for p in &func.params {
             parameters.push(self.lower_param(p));
         }
-        let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
+        let is_never_return = func.type_params.is_empty()
+            && matches!(
+                func.return_type.as_ref(),
+                Some(DartType::Named { name, args, .. }) if name == "Never" && args.is_empty()
+            );
+        let return_type = if is_never_return {
+            Some(TypeExpr::named("__dart_never"))
+        } else {
+            func.return_type.as_ref().map(|t| self.lower_type(t))
+        };
         let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
         let previous = self.install_parameter_types(&func.params);
         let scope = self.type_scope.len();
@@ -804,9 +818,13 @@ impl<'a> Lowerer<'a> {
         self.type_scope.truncate(scope);
         self.bindings = previous;
         let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
+        let mut type_params = lower_type_params(&func.type_params);
+        if is_never_return {
+            type_params.extend(lower_type_params(&["__dart_never".to_owned()]));
+        }
         Some(Stmt::Function {
             name: func.name.clone(),
-            type_params: lower_type_params(&func.type_params),
+            type_params,
             parameters,
             return_type,
             effects: Vec::new(),

@@ -33,7 +33,7 @@ pub(super) struct VtableBase {
 /// Signature metadata for a static method or named/factory constructor.
 #[derive(Debug, Clone)]
 pub(super) struct StaticCallSig {
-    pub(super) params: Vec<(String, bool, Option<DartExpr>)>,
+    pub(super) params: Vec<(String, bool, Option<DartExpr>, Option<DartType>)>,
 }
 
 /// Shared project-wide class metadata collected across all `.dart` files.
@@ -91,6 +91,10 @@ pub(super) struct ProjectIndex {
     /// Each set of record field names to the record typedefs declaring
     /// exactly those fields ([FLAVOR-DART-RECORDS]).
     pub(super) record_typedefs: BTreeMap<BTreeSet<String>, Vec<String>>,
+    /// Function/type aliases declared via `typedef Name = Target;`.
+    pub(super) typedefs: BTreeMap<String, DartType>,
+    /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
+    pub(super) factory_ctors: BTreeSet<String>,
 }
 
 impl ProjectIndex {
@@ -231,6 +235,14 @@ impl ProjectIndex {
                                     .insert(format!("{}_{}", class.name, field.name));
                             }
                         }
+                    }
+                    DartDecl::Typedef {
+                        name,
+                        target,
+                        record: None,
+                        ..
+                    } => {
+                        drop(self.typedefs.insert(name.clone(), target.clone()));
                     }
                     _ => {}
                 }
@@ -418,6 +430,14 @@ impl ProjectIndex {
                         .as_ref()
                         .map_or(ctor.params.as_slice(), |(_, params)| params);
                     drop(self.static_sigs.insert(key, params_to_static_sig(params)));
+                } else if ctor.is_factory
+                    && ctor.body.is_some()
+                    && ctor.redirect.is_none()
+                    && !self.mutable_classes.contains(&cls.name)
+                {
+                    let key = format!("{}_new", cls.name);
+                    let _ = self.factory_ctors.insert(cls.name.clone());
+                    drop(self.static_sigs.insert(key, params_to_static_sig(&ctor.params)));
                 }
             }
         }
@@ -805,7 +825,7 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
                     && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
                 .then_some(DartExpr::Null)
             });
-            (p.name.clone(), is_double, default)
+            (p.name.clone(), is_double, default, p.ty.clone())
         })
         .collect();
     StaticCallSig { params: entries }

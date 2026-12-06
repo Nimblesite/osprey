@@ -1039,6 +1039,19 @@ impl Lowerer<'_> {
             Expr::Identifier(name.to_owned())
         } else if let Some(read) = self.lower_state_read(name) {
             read
+        } else if self.state_effect.is_some()
+            && self.multi_state_file
+            && let Some(class) = self.class_scope
+            && class
+                .methods
+                .iter()
+                .any(|m| !m.is_static && m.is_getter && m.name == name && m.body.is_some())
+        {
+            Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
         } else if self.current_fields.contains(name) {
             if let Some((owner, class)) = self.own_mutable_field(name, false) {
                 Expr::MethodCall {

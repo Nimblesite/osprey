@@ -326,9 +326,18 @@ abstract class BuildContext {
   final bool mounted;
   final Widget? widget;
   const BuildContext(this.theme, this.viewportSize, {this.mounted = true, this.widget});
-  T? dependOnInheritedWidgetOfExactType<T>() => null;
-  Element? getElementForInheritedWidgetOfExactType<T>() => null;
-  T? findAncestorWidgetOfExactType<T>() => null;
+  Widget? dependOnInheritedWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+  Element? getElementForInheritedWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+  Widget? findAncestorWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
 }
 
 /// Instantiation of a `Widget` at a location in the tree, ported from

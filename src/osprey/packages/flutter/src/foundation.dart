@@ -86,8 +86,8 @@ class GlobalKey extends Key {
 
 /// A key that takes its identity from the object used as its value.
 class GlobalObjectKey extends Key {
-  final Object value;
-  const GlobalObjectKey(this.value);
+  final int id;
+  const GlobalObjectKey(Object value) : id = 0;
 }
 
 /// Construct a semantic string key.
@@ -103,7 +103,7 @@ String keyLabel(Key key) {
     NoKey(unused: _) => '',
     UniqueKey(id: _) => '',
     GlobalKey(debugLabel: final lbl) => lbl ?? '',
-    GlobalObjectKey(value: _) => '',
+    GlobalObjectKey(id: _) => '',
   };
 }
 
@@ -117,6 +117,20 @@ abstract class Listenable {
   const Listenable();
   void addListener(void Function() listener);
   void removeListener(void Function() listener);
+}
+
+/// An interface for subclasses of `Listenable` that expose a `value`, ported
+/// from `packages/flutter/lib/src/foundation/change_notifier.dart`.
+abstract class ValueListenable<T> extends Listenable {
+  const ValueListenable();
+  T get value;
+}
+
+/// A `ChangeNotifier` that holds a single value, ported from
+/// `packages/flutter/lib/src/foundation/change_notifier.dart`.
+class ValueNotifier<T> extends ChangeNotifier {
+  T value;
+  ValueNotifier(this.value);
 }
 
 /// A class that can be extended or mixed in that provides a change notification

@@ -202,6 +202,7 @@ module Core {
     export fn RangeError_checkNotNegative(value: int) -> int = value
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
     export fn identical(a: any, b: any) -> bool = false
+    export fn identityHashCode(a: any) -> int = 0
     export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
         let res = foldList(items, [0, -1], fn(acc, item) => {
             let idx = listGet(acc, 0) ?: 0

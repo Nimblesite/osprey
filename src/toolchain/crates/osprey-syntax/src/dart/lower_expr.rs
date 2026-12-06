@@ -368,6 +368,15 @@ impl Lowerer<'_> {
     }
 
     /// A function literal, lowered with its parameters in scope.
+    pub(super) fn lower_lambda_expr(
+        &mut self,
+        params: &[super::ast::DartParam],
+        body: &super::ast::DartFnBody,
+        pos: Position,
+    ) -> Expr {
+        self.lower_lambda(params, body, pos)
+    }
+
     fn lower_lambda(
         &mut self,
         params: &[super::ast::DartParam],
@@ -907,25 +916,30 @@ impl Lowerer<'_> {
             std::collections::BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
-            let (pname, is_double) = if let Some(n) = &arg.name {
-                let dbl = sig
-                    .params
-                    .iter()
-                    .find(|(pn, _, _)| pn == n)
-                    .is_some_and(|(_, d, _)| *d);
-                (n.clone(), dbl)
-            } else if let Some((pn, dbl, _)) = sig.params.get(pos_idx) {
+            let (pname, is_double, param_ty) = if let Some(n) = &arg.name {
+                let found = sig.params.iter().find(|(pn, _, _, _)| pn == n);
+                (
+                    n.clone(),
+                    found.is_some_and(|(_, d, _, _)| *d),
+                    found.and_then(|(_, _, _, t)| t.clone()),
+                )
+            } else if let Some((pn, dbl, _, ty)) = sig.params.get(pos_idx) {
                 pos_idx += 1;
-                (pn.clone(), *dbl)
+                (pn.clone(), *dbl, ty.clone())
             } else {
                 pos_idx += 1;
-                (format!("_{pos_idx}"), false)
+                (format!("_{pos_idx}"), false, None)
             };
-            let val = bind(self.lower_numeric_arg(&arg.value, is_double));
+            let raw = if is_double {
+                self.lower_numeric_arg(&arg.value, true)
+            } else {
+                self.lower_typed_value(&arg.value, param_ty.as_ref())
+            };
+            let val = bind(raw);
             drop(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(sig.params.len());
-        for (pname, is_double, default) in &sig.params {
+        for (pname, is_double, default, _) in &sig.params {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {
@@ -1076,6 +1090,27 @@ impl Lowerer<'_> {
             if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
                 return expr;
             }
+            if matches!(
+                field.as_str(),
+                "dependOnInheritedWidgetOfExactType"
+                    | "getElementForInheritedWidgetOfExactType"
+                    | "findAncestorWidgetOfExactType"
+            ) && args.is_empty()
+            {
+                let type_name = type_args
+                    .first()
+                    .and_then(|t| match super::ast::DartType::non_nullable(t) {
+                        super::ast::DartType::Named { name, .. } => Some(name.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                return Expr::MethodCall {
+                    target: Box::new(self.lower_expr(target)),
+                    method: self.receiver_member(target, field),
+                    arguments: vec![Expr::Str(type_name)],
+                    named_arguments: Vec::new(),
+                };
+            }
             if let DartExpr::Ident(name) = target.as_ref() {
                 if name == "super"
                     && let Some(expr) = self.lower_state_super_call(field, pos)
@@ -1091,8 +1126,22 @@ impl Lowerer<'_> {
                     let key = format!("{name}_{field}");
                     let (pos_args, named_args) = self.lower_static_call_args(&key, args);
                     let mut func = Expr::Identifier(key);
-                    if !type_args.is_empty() {
-                        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                    let expected_targs = self
+                        .project
+                        .and_then(|p| p.classes.get(name))
+                        .and_then(|(_, cls)| {
+                            cls.methods
+                                .iter()
+                                .find(|m| m.is_static && m.name == *field)
+                                .map(|m| m.type_params.len())
+                        });
+                    let limit = expected_targs.unwrap_or(type_args.len());
+                    if limit > 0 && !type_args.is_empty() {
+                        let targs = type_args
+                            .iter()
+                            .take(limit)
+                            .map(|t| self.lower_type(t))
+                            .collect();
                         func = Expr::TypeApply {
                             function: Box::new(func),
                             type_args: targs,
@@ -1124,6 +1173,23 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if self.state_effect.is_some()
+                && self.multi_state_file
+                && !self.bindings.contains_key(name)
+                && let Some(class) = self.class_scope
+                && class
+                    .methods
+                    .iter()
+                    .any(|m| !m.is_static && m.name == *name && m.body.is_some())
+            {
+                let key = format!("{}#{name}", class.name);
+                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+                return Expr::Call {
+                    function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
             if !self.bindings.contains_key(name)
                 && let Some(class) = self.class_scope
                 && class
@@ -1144,6 +1210,18 @@ impl Lowerer<'_> {
                 }
                 return Expr::Call {
                     function: Box::new(func),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
+            if self
+                .project
+                .is_some_and(|p| p.factory_ctors.contains(name))
+            {
+                let key = format!("{name}_new");
+                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+                return Expr::Call {
+                    function: Box::new(Expr::Identifier(key)),
                     arguments: pos_args,
                     named_arguments: named_args,
                 };

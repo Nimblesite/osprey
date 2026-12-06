@@ -6,6 +6,14 @@ impl<'a> Index<'a> {
         let mut index = Self {
             operations: osprey_ast::OperationTable::collect(program),
             effects: HashMap::from([(osprey_ast::ARITH_EFFECT.to_owned(), 0)]),
+            effect_operations: HashMap::from([(
+                osprey_ast::ARITH_EFFECT.to_owned(),
+                vec![
+                    "overflow".to_owned(),
+                    "divideByZero".to_owned(),
+                    "remainderByZero".to_owned(),
+                ],
+            )]),
             ..Self::default()
         };
         index.collect_stmts(&program.statements, &[]);

@@ -190,7 +190,9 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
             && (ctor.body.is_some() || ctor.redirect.is_some())
         {
             let _ = out.insert(format!("{}_{named}", class.name));
-        } else if ctor.named.is_none() && ctor.redirect.is_some() {
+        } else if ctor.named.is_none()
+            && (ctor.redirect.is_some() || (ctor.is_factory && ctor.body.is_some()))
+        {
             let _ = out.insert(format!("{}_new", class.name));
         }
     }
