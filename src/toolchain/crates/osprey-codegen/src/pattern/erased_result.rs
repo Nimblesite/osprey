@@ -4,44 +4,54 @@
 //! Such a `Result` (`Error { message: "x" }` passed straight to an `any`)
 //! keeps its payload erased. It holds a value of only one of its two type
 //! arguments, so the arm selects it by that one: a `Success` whose payload
-//! is a `T`, an `Error` whose message is a string when `E` is `string`. The
-//! arm is emitted a second time for this shape, after its exact test.
-use super::erased::{cast, guard_desc};
-use super::nested::{bind, guard, Capture};
+//! is a `T`, an `Error` whose message is a string when `E` is `string`.
+use super::erased::{cast, guard_desc, payload_value};
+use super::nested::guard;
 use crate::anybox::{open_box, DescKey};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use crate::result::{load_disc, map_payload, TYPED_ERROR};
-use osprey_ast::{MatchArm, Pattern};
 use osprey_types::{names, Type};
 
-/// The name and `Result` type of a `name: Result<T, E>` arm.
-fn result_arm(cg: &Codegen, pattern: &Pattern) -> Option<(String, Type)> {
-    let Pattern::TypeAnnotated { name, ty } = pattern else {
-        return None;
-    };
-    let ty = cg.prog.annotation_type(ty);
-    let complete =
-        matches!(&ty, Type::Con { name, args } if name == names::RESULT && args.len() == 2);
-    complete.then(|| (name.clone(), ty))
+/// Whether `ty` is a complete `Result<T, E>`.
+pub(super) fn is_result(ty: &Type) -> bool {
+    matches!(ty, Type::Con { name, args } if name == names::RESULT && args.len() == 2)
 }
 
-/// Emit `arm` once more for a `Result` erased with its payload, when it is a
-/// `Result`-typed arm.
-pub(super) fn open_result_arm(
+/// The `Result` of type `ty` a box holds: its payload when the descriptor
+/// `proved` it exactly, else one rebuilt from a `Result` erased with its
+/// payload. Every checked capture comes here, so a nested or or-pattern arm
+/// selects an open `Result` exactly as a top-level arm does.
+pub(super) fn exact_or_open(
     cg: &mut Codegen,
-    arm: &MatchArm,
     boxed: &Value,
-    phi_in: &mut Vec<(Value, String)>,
-) -> Result<()> {
-    let Some((name, ty)) = result_arm(cg, &arm.pattern) else {
-        return Ok(());
-    };
-    let next = cg.fresh_label();
-    let whole = cast_open(cg, boxed, &ty, &next)?;
-    let captured = vec![Capture::Value(name, whole)];
-    super::finish_checked_arm(cg, arm, phi_in, &next, false, |cg| bind(cg, captured))
+    (proved, payload, key): (&str, &str, &DescKey),
+    ty: &Type,
+    failed: &str,
+) -> Result<Value> {
+    let exact = cg.fresh_label();
+    let open = cg.fresh_label();
+    let join = cg.fresh_label();
+    cg.emit(format!("br i1 {proved}, label %{exact}, label %{open}"));
+    cg.start_block(&exact);
+    let held = payload_value(cg, key, payload, ty);
+    let from_exact = cg.cur_block().to_string();
+    cg.emit(format!("br label %{join}"));
+    cg.start_block(&open);
+    let rebuilt = cast_open(cg, boxed, ty, failed)?;
+    let from_open = cg.cur_block().to_string();
+    cg.emit(format!("br label %{join}"));
+    cg.start_block(&join);
+    let merged = cg.emit_reg(format!(
+        "phi {} [ {}, %{from_exact} ], [ {}, %{from_open} ]",
+        held.llvm_ty(),
+        held.operand,
+        rebuilt.operand
+    ));
+    let mut whole = held;
+    whole.operand = merged;
+    Ok(whole)
 }
 
 /// The `Result` of type `ty` built from one erased with its payload, jumping

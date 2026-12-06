@@ -13,5 +13,6 @@ ok 12 - an arm naming a type parameter tests the type the call gives it
 ok 13 - a value with an unfixed type argument matches the first type that fills it
 ok 14 - an iterator arm over any selects a range
 ok 15 - a later literal entry fixes the hole an earlier one left open
-1..15
-# tests=15 passed=15 failed=0 skipped=0
+ok 16 - a nested arm selects a Result erased before its type was known
+1..16
+# tests=16 passed=16 failed=0 skipped=0

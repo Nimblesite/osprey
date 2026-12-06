@@ -547,6 +547,44 @@ fn fixedLaterCase() = checkAll("a later entry fixes an open hole", [
     fixedLater([None]) == "text list 1"
 ])
 
+/// [TYPE-ANY-REIFIED] A `Result` erased before its type was known is selected
+/// by its payload in a nested arm exactly as in a top-level one.
+fn eraseInner(x: any) -> Result<any, string> = Success { value: x }
+
+fn nestedOpen(v: Result<any, string>) = match v {
+    Success { value: r: Result<int, string> } => match r {
+        Success { value } => "int ${value + 1}"
+        Error { message } => "int error ${message}"
+    }
+    Success { value: r: Result<string, string> } => match r {
+        Success { value } => "text ${value}"
+        Error { message } => "text error ${message}"
+    }
+    Success { value: _ } => "missed"
+    Error { message } => "outer ${message}"
+}
+
+fn topOpen(v: any) = match v {
+    r: Result<int, string> => match r {
+        Success { value } => "top int ${value}"
+        Error { message } => "top error ${message}"
+    }
+    _ => "top other"
+}
+
+fn nestedOpenCase() = checkAll("an open Result in a nested arm", [
+    nestedOpen(eraseInner(Success { value: 1 })) == "int 2",
+    nestedOpen(eraseInner(Success { value: "hi" })) == "text hi",
+    nestedOpen(eraseInner(Error { message: "lost" })) == "int error lost",
+    nestedOpen(eraseInner(Success { value: true })) == "missed",
+    nestedOpen(eraseInner(7)) == "missed",
+    nestedOpen(Error { message: "gone" }) == "outer gone",
+    topOpen(Success { value: 4 }) == "top int 4",
+    topOpen(Error { message: "no" }) == "top error no",
+    topOpen(Success { value: "s" }) == "top other",
+    topOpen(3) == "top other"
+])
+
 /// [TYPE-ANY-REIFIED] A range is the iterator that is a value.
 fn iteratorName(v: any) = match v {
     s: Iterator<string> => "strings"
@@ -566,3 +604,4 @@ test("an arm naming a type parameter tests the type the call gives it", exactly(
 test("a value with an unfixed type argument matches the first type that fills it", exactly(partlyKnownCase))
 test("an iterator arm over any selects a range", exactly(iteratorCase))
 test("a later literal entry fixes the hole an earlier one left open", exactly(fixedLaterCase))
+test("a nested arm selects a Result erased before its type was known", exactly(nestedOpenCase))

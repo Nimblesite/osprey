@@ -34,7 +34,6 @@ pub(super) fn gen_erased_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
             }
             pattern if is_checked(pattern) => {
                 super::nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
-                super::erased_result::open_result_arm(cg, arm, disc, &mut phi_in)?;
             }
             pattern => {
                 let unchecked = "unchecked arm over an erased `any`";
@@ -126,6 +125,10 @@ pub(super) fn cast(cg: &mut Codegen, boxed: &Value, ty: &Type, failed: &str) -> 
     let key = crate::anybox::key_of_type(cg, ty).ok_or_else(untagged)?;
     let (desc_ptr, payload) = open_box(cg, boxed);
     let proved = proved_by(cg, &desc_ptr, &key, ty)?;
+    if super::erased_result::is_result(ty) {
+        let exact = (proved.as_str(), payload.as_str(), &key);
+        return super::erased_result::exact_or_open(cg, boxed, exact, ty, failed);
+    }
     match crate::anybox::open_key(cg, ty) {
         Some(open) => guard_or_open(cg, (&desc_ptr, &proved), &payload, &open, failed)?,
         None => guard(cg, &proved, failed),
@@ -145,7 +148,7 @@ fn proved_by(cg: &mut Codegen, desc_ptr: &str, key: &DescKey, ty: &Type) -> Resu
 }
 
 /// The payload word read at the type its descriptor proved.
-fn payload_value(cg: &mut Codegen, key: &DescKey, payload: &str, ty: &Type) -> Value {
+pub(super) fn payload_value(cg: &mut Codegen, key: &DescKey, payload: &str, ty: &Type) -> Value {
     if let Some(scalar) = crate::anybox::scalar_ltype(key) {
         return crate::conv::unbox_from_i64(cg, payload, scalar);
     }
