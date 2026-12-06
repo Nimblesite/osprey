@@ -310,7 +310,7 @@ impl Lowerer<'_> {
                 root: root_type,
                 slots: index.slot_assignments(&class.name, root),
             };
-            out.push(vtable_ctor_fn(
+            let (from_fields, ctor) = vtable_ctor_fns(
                 class,
                 family,
                 &receiver,
@@ -318,7 +318,9 @@ impl Lowerer<'_> {
                 cells.as_ref(),
                 vbase,
                 &signatures,
-            ));
+            );
+            out.push(from_fields);
+            out.push(ctor);
         }
     }
 
@@ -597,7 +599,7 @@ struct FamilyRecord {
     slots: Vec<FieldAssignment>,
 }
 
-fn vtable_ctor_fn(
+fn vtable_ctor_fns(
     class: &DartClass,
     FamilyRecord { root, slots }: FamilyRecord,
     receiver: &TypeExpr,
@@ -605,7 +607,7 @@ fn vtable_ctor_fn(
     cells: Option<&super::cells::Cells>,
     vbase: &VtableBase,
     methods: &[DartFn],
-) -> Stmt {
+) -> (Stmt, Stmt) {
     let mut ctor_fields: Vec<FieldAssignment> = vbase
         .fields
         .iter()
@@ -629,6 +631,28 @@ fn vtable_ctor_fn(
             value: method_closure_expr(&class.name, method),
         });
     }
+    let from_fields_name = format!("{}_from_fields", class.name);
+    let tparams = lower_type_params(&class.type_params);
+    let from_fields_fn = Stmt::Function {
+        name: from_fields_name.clone(),
+        type_params: tparams.clone(),
+        parameters: vec![Parameter {
+            name: "__self".to_owned(),
+            ty: Some(receiver.clone()),
+            inline_constraint: false,
+        }],
+        return_type: Some(root.clone()),
+        effects: Vec::new(),
+        effect_tail: None,
+        effect_row_present: false,
+        body: Expr::TypeConstructor {
+            name: root.name.clone(),
+            type_args: root.generic_params.clone(),
+            fields: ctor_fields,
+        },
+        doc: None,
+        position: Some(class.pos),
+    };
     let mut record: Vec<FieldAssignment> = cells
         .map_or(fields, |cells| cells.record_fields.as_slice())
         .iter()
@@ -639,21 +663,15 @@ fn vtable_ctor_fn(
     let body = build_self_then_return(
         receiver,
         record,
-        Expr::TypeConstructor {
-            name: root.name.clone(),
-            type_args: root.generic_params.clone(),
-            fields: ctor_fields,
+        Expr::Call {
+            function: Box::new(Expr::Identifier(from_fields_name)),
+            arguments: vec![Expr::Identifier("__self".to_owned())],
+            named_arguments: Vec::new(),
         },
         class.pos,
     );
-    ctor_fn_stmt(
-        &class.name,
-        fields,
-        root,
-        body,
-        lower_type_params(&class.type_params),
-        class.pos,
-    )
+    let ctor_fn = ctor_fn_stmt(&class.name, fields, root, body, tparams, class.pos);
+    (from_fields_fn, ctor_fn)
 }
 
 struct CompanionState {

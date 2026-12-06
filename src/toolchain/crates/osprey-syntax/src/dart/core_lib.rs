@@ -192,6 +192,8 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
+    export fn runZonedGuarded<R>(body: fn() -> R, onError: fn(any, string) -> Unit) -> Result<R, Unit> =
+        Success { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {

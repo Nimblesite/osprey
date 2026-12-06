@@ -1039,6 +1039,26 @@ impl Lowerer<'_> {
                 clr_write_pos,
                 field.pos,
             ));
+        } else if matches!(
+            field_ty.as_ref().map(DartType::non_nullable),
+            Some(DartType::Named { name, .. })
+                if matches!(name.as_str(), "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap")
+        ) {
+            let clr_read_pos = self.next_synth_pos(field.pos);
+            let clr_write_pos = self.next_synth_pos(field.pos);
+            out.push(Self::build_update_fn(
+                class,
+                accessor(&class.name, "dartClear", &field.name),
+                None,
+                &field.name,
+                &Expr::Map(Vec::new()),
+                all_fields,
+                eff,
+                fields_name,
+                clr_read_pos,
+                clr_write_pos,
+                field.pos,
+            ));
         }
     }
 

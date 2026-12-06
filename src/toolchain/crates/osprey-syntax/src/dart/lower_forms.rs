@@ -1077,6 +1077,18 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_ident(&mut self, name: &str) -> Expr {
+        if name == "this"
+            && let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| !d.is_plain())
+            && self
+                .project
+                .is_some_and(|p| p.vtable_root_of(dispatch.class()).is_some())
+        {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{}_from_fields", dispatch.class()))),
+                arguments: vec![Expr::Identifier("this".to_owned())],
+                named_arguments: Vec::new(),
+            };
+        }
         if self.bindings.contains_key(name) {
             Expr::Identifier(name.to_owned())
         } else if let Some(read) = self.lower_state_read(name) {
@@ -1142,9 +1154,38 @@ impl Lowerer<'_> {
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             }
+        } else if self.class_scope.is_none()
+            && let Some(Some(DartType::Named { name: on_name, .. })) = self.bindings.get("this")
+            && let Some(ext_expr) = self.lower_extension_bare_ident(on_name.clone(), name)
+        {
+            ext_expr
         } else {
             Expr::Identifier(name.to_owned())
         }
+    }
+
+    fn lower_extension_bare_ident(&mut self, on_name: String, name: &str) -> Option<Expr> {
+        if matches!(
+            name,
+            "length" | "isEmpty" | "isNotEmpty" | "first" | "last" | "single" | "iterator" | "reversed"
+        ) {
+            return self.lower_stdlib_field(&DartExpr::Ident("this".to_owned()), name);
+        }
+        let project = self.project?;
+        let matches: Vec<&str> = project
+            .extensions
+            .iter()
+            .filter(|e| e.is_getter && e.member == name && (e.on == on_name || (e.on == "Iterable" && on_name == "List")))
+            .map(|e| e.function.as_str())
+            .collect();
+        if let [only] = matches.as_slice() {
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier((*only).to_owned())),
+                arguments: vec![Expr::Identifier("this".to_owned())],
+                named_arguments: Vec::new(),
+            });
+        }
+        None
     }
 
     /// `switch (scrutinee) { pattern => body, … }` as an expression.

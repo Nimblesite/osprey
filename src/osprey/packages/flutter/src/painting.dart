@@ -302,6 +302,8 @@ class Rect {
   final double bottom;
   const Rect(this.left, this.top, this.right, this.bottom);
   bool get isFinite => true;
+  double get width => right - left;
+  double get height => bottom - top;
   factory Rect.fromLTWH(double left, double top, double width, double height) =>
       Rect(left: left, top: top, right: left + width, bottom: top + height);
   factory Rect.fromLTRB(double left, double top, double right, double bottom) =>

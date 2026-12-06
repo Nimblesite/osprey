@@ -171,6 +171,7 @@ impl Lowerer<'_> {
     pub(super) fn lower_self_call(
         &mut self,
         callee: &DartExpr,
+        type_args: &[super::ast::DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -179,8 +180,28 @@ impl Lowerer<'_> {
         let (mut arguments, named_arguments) =
             self.lower_static_call_args_with(&key, args, |value| value);
         arguments.insert(0, Expr::Identifier("this".to_owned()));
+        let mut func = Expr::Identifier(function);
+        if !type_args.is_empty() {
+            let limit = self
+                .project
+                .and_then(|p| p.classes.get(&definer))
+                .and_then(|(_, c)| c.methods.iter().find(|m| !m.is_static && m.name == method))
+                .map_or(0, |m| m.type_params.len());
+            if limit > 0 {
+                let targs = type_args
+                    .iter()
+                    .take(limit)
+                    .map(|t| self.lower_type(t))
+                    .collect();
+                func = Expr::TypeApply {
+                    function: Box::new(func),
+                    type_args: targs,
+                    position: Some(pos),
+                };
+            }
+        }
         Some(Expr::Call {
-            function: Box::new(Expr::Identifier(function)),
+            function: Box::new(func),
             arguments,
             named_arguments,
         })

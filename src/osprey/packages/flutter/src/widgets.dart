@@ -175,10 +175,10 @@ class NavigatorState {
   }
   bool canPop() => false;
   void pop([Object? result]) {
-    final _ = result;
+    final _ = result != null;
   }
   bool maybePop([Object? result]) {
-    final _ = result;
+    final _ = result != null;
     return false;
   }
 }
@@ -350,6 +350,7 @@ class WidgetsFlutterBinding {
 /// Widgets framework binding singleton, ported from
 /// `packages/flutter/lib/src/widgets/binding.dart`.
 class WidgetsBinding {
+  const WidgetsBinding();
   static final WidgetsBinding instance = WidgetsBinding();
   PlatformDispatcher get platformDispatcher => const PlatformDispatcher();
   List<Object> get renderViews => const <Object>[];

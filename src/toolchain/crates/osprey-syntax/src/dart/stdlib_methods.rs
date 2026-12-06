@@ -20,11 +20,32 @@ impl Lowerer<'_> {
             };
         }
         let Some(ty) = self.expression_type_hint(target) else {
-            if field == "hashCode" {
-                drop(self.lower_expr(target));
-                return Some(Expr::Integer(0));
-            }
-            return None;
+            return match field {
+                "hashCode" => {
+                    drop(self.lower_expr(target));
+                    Some(Expr::Integer(0))
+                }
+                "isNaN" => {
+                    let v = self.lower_expr(target);
+                    Some(Expr::Binary {
+                        op: "!=".to_owned(),
+                        left: Box::new(v.clone()),
+                        right: Box::new(v),
+                        position: None,
+                    })
+                }
+                "isInfinite" => {
+                    drop(self.lower_expr(target));
+                    Some(Expr::Bool(false))
+                }
+                "isNegative" => Some(Expr::Binary {
+                    op: "<".to_owned(),
+                    left: Box::new(self.lower_expr(target)),
+                    right: Box::new(Expr::Float(0.0)),
+                    position: None,
+                }),
+                _ => None,
+            };
         };
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
             return size_member(field, size, self.lower_expr(target));

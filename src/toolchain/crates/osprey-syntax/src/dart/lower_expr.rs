@@ -755,15 +755,25 @@ impl Lowerer<'_> {
             && !self.receiver_has_instance_field(target, field)
             && self.receiver_allows_getter_call(target, field)
         {
+            let recv = if matches!(target, DartExpr::Ident(n) if n == "this") {
+                Expr::Identifier("this".to_owned())
+            } else {
+                self.lower_expr(target)
+            };
             return Expr::MethodCall {
-                target: Box::new(self.lower_expr(target)),
+                target: Box::new(recv),
                 method: self.receiver_member(target, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             };
         }
+        let recv = if matches!(target, DartExpr::Ident(n) if n == "this") {
+            Expr::Identifier("this".to_owned())
+        } else {
+            self.lower_expr(target)
+        };
         Expr::FieldAccess {
-            target: Box::new(self.lower_expr(target)),
+            target: Box::new(recv),
             field: self.receiver_member(target, field),
         }
     }
@@ -1091,9 +1101,7 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
             return call;
         }
-        if type_args.is_empty()
-            && let Some(call) = self.lower_self_call(callee, args, pos)
-        {
+        if let Some(call) = self.lower_self_call(callee, type_args, args, pos) {
             return call;
         }
         if let DartExpr::Field { target, field } = callee {
