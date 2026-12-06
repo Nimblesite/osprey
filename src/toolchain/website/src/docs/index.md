@@ -15,7 +15,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 ## Write it your way: flavors
 
-One language, four syntaxes: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**, with Dart on the way. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
+One language, written in the syntax you know. Today: **Default** (braces), **ML** (indentation), **Python** and **TypeScript**. Dart is next, more flavors are on the way, and soon you will be able to bring your own syntax or invent one. Write in the syntax you know, use packages ported from your language's ecosystem (NumPy, PyTorch, Transformers, Express), and mix flavors in one project. **[Flavors →](/docs/flavors/)**
 
 ## Build applications
 
@@ -43,7 +43,7 @@ One language, four syntaxes: **Default** (braces), **ML** (indentation), **Pytho
 
 Osprey checks proofs with its own kernel and compares its answers with Lean.
 
-- **[Formal verification](/docs/proofs/formal-verification/)** · **[Proof films](/docs/proofs/)** · **[Proof Workbench](/docs/proof-workbench/)** · **[Mathlib port](/docs/mathlib-port/)**
+- **[Formal verification](/docs/proofs/formal-verification/)** · **[Dependent types](/docs/proofs/dependent-types/)** · **[Kernel, Workbench and Mathlib](/docs/proofs/)**
 
 ## Reference
 

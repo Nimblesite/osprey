@@ -296,6 +296,30 @@ test.describe("blog search and social metadata", () => {
       "SemVer Is All Lies. Please Stop",
     ]);
   });
+
+  test("repo-split article leads /blog/ with LCP priority, WebP art, social cards and Mermaid diagram [REPO-SPLIT]", async ({ page }) => {
+    const slug = "/blog/2026-12-06-splitting-osprey-into-four-repositories/";
+    const heroPng = "https://www.ospreylang.dev/assets/images/blog/splitting-osprey-repos.png";
+    await page.goto("/blog/", { waitUntil: "domcontentloaded" });
+    const cards = page.locator(".blog-posts .card");
+    await expect(cards.first().locator(".card-title a")).toHaveAttribute("href", slug);
+    await expect(cards.first().locator(".card-media img")).toHaveAttribute("loading", "eager");
+    await expect(cards.first().locator(".card-media img")).toHaveAttribute("fetchpriority", "high");
+    const laterImg = cards.locator(".card-media img").nth(1);
+    await expect(laterImg).toHaveAttribute("loading", "lazy");
+
+    await cards.first().locator(".card-title a").click();
+    await expect(page).toHaveURL(new RegExp(`${slug}$`));
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator(".prose-hero")).toHaveAttribute("fetchpriority", "high");
+    await expect.poll(() => page.locator(".prose-hero").evaluate((el) => new URL(el.currentSrc).pathname))
+      .toBe("/assets/images/blog/splitting-osprey-repos.webp");
+    await expect(page.locator("figure.diagram pre.mermaid svg")).toBeVisible();
+    for (const url of ["https://ospreynative.dev/", "https://packages.ospreylang.dev/", "https://perceptionsynth.studio/"]) {
+      await expect(page.locator(`article.prose a[href="${url}"]`).first()).toBeVisible();
+    }
+  });
 });
 
 // Diagrams. Prose uses ```mermaid (rendered in the browser from the vendored

@@ -2,7 +2,7 @@
 mlTwins: manual
 layout: page
 title: "Flavors: write Osprey in the syntax you know"
-description: "Osprey has four syntax flavors: Default, ML, Python and TypeScript. Each is the same language with the same compiler, types and effects. Pick your syntax and use packages ported from your language's ecosystem."
+description: "Write Osprey in the syntax you know: Default, ML, Python or TypeScript today, with more on the way and your own syntax soon. Each is the same language with the same compiler, types and effects. Pick your syntax and use packages ported from your language's ecosystem."
 permalink: /docs/flavors/
 tags: [flavors, python, typescript, ml]
 ---
@@ -11,7 +11,7 @@ tags: [flavors, python, typescript, ml]
 
 ## What a flavor is
 
-A **syntax flavor**, or flavor, is a way to write Osprey. There are four today: **Default**, **ML**, **Python** and **TypeScript**. A **Dart** flavor, aimed at Flutter developers, is on the way.
+A **syntax flavor**, or flavor, is a way to write Osprey. Today you can write **Default**, **ML**, **Python** or **TypeScript**. The set is open: a **Dart** flavor, aimed at Flutter developers, is next, more are on the way, and soon you will be able to bring your own syntax or invent one.
 
 Every flavor is the same language. The compiler parses each one into the same syntax tree, then checks and builds it the same way. So:
 
@@ -22,7 +22,7 @@ Every flavor is the same language. The compiler parses each one into the same sy
 
 A flavor is **not** the original language's runtime. `osprey` compiles a Python-flavor file to a native binary; CPython never runs it. Node.js never runs a TypeScript-flavor file. Code that depends on that runtime, such as exceptions, `null` or mutable objects, does not compile. To call real CPython code, use [Python interop](/docs/python/interop/).
 
-## One program, four flavors
+## One program, every flavor
 
 Each file below compiles with `osprey <file> --run` and prints `area: 9.0`.
 
@@ -105,11 +105,11 @@ function main() {
 }
 ```
 
-{{ capture("/assets/images/guides/flavors-one-program.png", "The same Shape program in shapes.osp, shapes.ospml, shapes.py and shapes.ts; the terminal runs each with osprey --run and every one prints area: 9.0.", "One program in four flavors, compiled by the same compiler: each prints area: 9.0.", 1440, 920) }}
+{{ capture("/assets/images/guides/flavors-one-program.png", "The same Shape program in shapes.osp, shapes.ospml, shapes.py and shapes.ts; the terminal runs each with osprey --run and every one prints area: 9.0.", "One program in every flavor, compiled by the same compiler: each prints area: 9.0.", 1440, 920) }}
 
-In every flavor, drop a case from the `match` or `switch` and the program does not compile. The error is the same in all four:
+In every flavor, drop a case from the `match` or `switch` and the program does not compile. The error is the same in every flavor:
 
-{{ capture("/assets/images/guides/flavors-missing-arm.png", "The Python and TypeScript files with the Square case removed; the terminal shows all four flavors failing with: This match on Shape has no arm for Square. Add the missing arms, or a _ arm. Each exits with status 1.", "Remove the Square case and every flavor fails with the same message.", 1440, 920) }}
+{{ capture("/assets/images/guides/flavors-missing-arm.png", "The Python and TypeScript files with the Square case removed; the terminal shows every flavor failing with: This match on Shape has no arm for Square. Add the missing arms, or a _ arm. Each exits with status 1.", "Remove the Square case and every flavor fails with the same message.", 1440, 920) }}
 
 ## Choose a flavor
 

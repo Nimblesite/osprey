@@ -135,16 +135,12 @@
           "url": "/docs/proofs/formal-verification/"
         },
         {
-          "text": "Proof films",
+          "text": "Dependent types",
+          "url": "/docs/proofs/dependent-types/"
+        },
+        {
+          "text": "Kernel, Workbench and Mathlib",
           "url": "/docs/proofs/"
-        },
-        {
-          "text": "Proof Workbench",
-          "url": "/docs/proof-workbench/"
-        },
-        {
-          "text": "Mathlib port",
-          "url": "/docs/mathlib-port/"
         }
       ]
     },

@@ -112,6 +112,7 @@
   "functions/httppostresponse.md",
   "functions/httpput.md",
   "functions/httpresponsebody.md",
+  "functions/httpresponsebodybytes.md",
   "functions/httpresponsefree.md",
   "functions/httpresponseheader.md",
   "functions/httpresponsestatus.md",
@@ -250,5 +251,6 @@
   "functions/wrapmul.md",
   "functions/wrapsub.md",
   "functions/writefile.md",
+  "functions/writefilebytes.md",
   "functions/yield.md"
 ]

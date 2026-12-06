@@ -57,7 +57,7 @@ layout: layouts/base.njk
 {% if imageWebp %}    <picture class="prose-picture">
       <source srcset="{{ imageWebp }}" type="image/webp">
 {% endif %}
-    <img class="prose-hero" src="{{ image }}" alt="{{ imageAlt | default(title) }}" width="1600" height="840" loading="eager">
+    <img class="prose-hero" src="{{ image }}" alt="{{ imageAlt | default(title) }}" width="1600" height="840" loading="eager" fetchpriority="high">
 {% if imageWebp %}    </picture>
 {% endif %}
 {% endif %}
