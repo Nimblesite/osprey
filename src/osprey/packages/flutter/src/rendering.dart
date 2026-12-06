@@ -728,7 +728,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
     HeroControllerScope(controller: _, child: final ch) => _wrapChild(widget, 'HeroControllerScope', layoutWidget(ch, ctx, constraints)),
     PopScope(canPop: _, child: final ch) => _wrapChild(widget, 'PopScope', layoutWidget(ch, ctx, constraints)),
-    Semantics(container: _, explicitChildNodes: _, link: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
+    Semantics(container: _, explicitChildNodes: _, scopesRoute: _, link: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
     TickerMode(enabled: _, child: final ch) => _wrapChild(widget, 'TickerMode', layoutWidget(ch, ctx, constraints)),
     Offstage(offstage: final off, child: final ch) => off ? _emptyNode(constraints) : _layoutOptional(ch, ctx, constraints),
     IndexedStack(index: final idx, children: final chs) => switch (idx) {

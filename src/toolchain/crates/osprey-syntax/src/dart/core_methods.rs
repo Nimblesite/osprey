@@ -162,11 +162,78 @@ impl Lowerer<'_> {
             drop(self.lower_expr(target));
             return Some(self.lower_expr(&args[0].value));
         }
+        if matches!(field, "encode" | "decode") && args.len() == 1 {
+            drop(self.lower_expr(target));
+            return Some(self.lower_expr(&args[0].value));
+        }
         if field == "moveNext" && args.is_empty() {
             drop(self.lower_expr(target));
             return Some(Expr::Bool(false));
         }
-        let ty = self.expression_type_hint(target)?;
+        if matches!(field, "trimLeft" | "trimRight") && args.is_empty() {
+            return Some(positional_call("trim", vec![self.lower_expr(target)]));
+        }
+        if field == "replaceFirst" && args.len() == 2 {
+            return Some(positional_call(
+                "replace",
+                vec![
+                    self.lower_expr(target),
+                    self.lower_expr(&args[0].value),
+                    self.lower_expr(&args[1].value),
+                ],
+            ));
+        }
+        if field == "replaceFirstMapped" && args.len() >= 2 {
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(self.lower_expr(target));
+        }
+        if field == "lastIndexOf" && args.len() >= 1 && self.project.is_some() {
+            let is_str = self.expression_type_hint(target).is_some_and(|t| {
+                matches!(DartType::non_nullable(&t), DartType::Named { name, .. } if name == "String")
+            });
+            if is_str {
+                let s = self.lower_expr(target);
+                let pat = self.lower_expr(&args[0].value);
+                for extra in args.iter().skip(1) {
+                    drop(self.lower_expr(&extra.value));
+                }
+                return Some(Expr::Match {
+                    value: Box::new(positional_call("indexOf", vec![s, pat])),
+                    arms: vec![
+                        MatchArm {
+                            pattern: Pattern::Constructor {
+                                name: "Success".to_owned(),
+                                fields: vec!["value".to_owned()],
+                                sub_patterns: Vec::new(),
+                            },
+                            body: Expr::Identifier("value".to_owned()),
+                        },
+                        MatchArm {
+                            pattern: Pattern::Wildcard,
+                            body: Expr::Integer(-1),
+                        },
+                    ],
+                });
+            }
+        }
+        let Some(ty) = self.expression_type_hint(target) else {
+            return match field {
+                "where" if args.len() == 1 => Some(positional_call(
+                    "filterList",
+                    vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
+                )),
+                "addAll" | "insert" | "removeWhere" | "add" | "clear" => {
+                    drop(self.lower_expr(target));
+                    for arg in args {
+                        drop(self.lower_expr(&arg.value));
+                    }
+                    Some(unit_expr(pos))
+                }
+                _ => None,
+            };
+        };
         let DartType::Named { name, args: ty_args, .. } = DartType::non_nullable(&ty) else {
             return None;
         };

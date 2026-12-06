@@ -86,8 +86,14 @@ class GlobalKey extends Key {
 
 /// A key that takes its identity from the object used as its value.
 class GlobalObjectKey extends Key {
-  final int id;
-  const GlobalObjectKey(Object value) : id = 0;
+  final Object value;
+  const GlobalObjectKey(this.value);
+}
+
+/// A key that takes its identity from the object used as its value (local).
+class ObjectKey extends Key {
+  final Object? value;
+  const ObjectKey(this.value);
 }
 
 /// Construct a semantic string key.
@@ -103,9 +109,13 @@ String keyLabel(Key key) {
     NoKey(unused: _) => '',
     UniqueKey(id: _) => '',
     GlobalKey(debugLabel: final lbl) => lbl ?? '',
-    GlobalObjectKey(id: _) => '',
+    GlobalObjectKey(value: _) => '',
+    ObjectKey(value: _) => '',
   };
 }
+
+/// The current target platform.
+const TargetPlatform defaultTargetPlatform = TargetPlatform.iOS;
 
 /// A constant that is true if the application was compiled to run on the web,
 /// ported from `packages/flutter/lib/src/foundation/constants.dart`.

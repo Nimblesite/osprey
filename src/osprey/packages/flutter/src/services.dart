@@ -33,6 +33,11 @@ class SystemUiOverlayStyle {
     this.statusBarBrightness,
     this.statusBarIconBrightness,
   });
+
+  static const SystemUiOverlayStyle light =
+      SystemUiOverlayStyle(statusBarBrightness: Brightness.dark);
+  static const SystemUiOverlayStyle dark =
+      SystemUiOverlayStyle(statusBarBrightness: Brightness.light);
 }
 
 /// Thrown to indicate that a platform interaction failed in the platform
@@ -97,5 +102,28 @@ class SystemNavigator {
     final _ = uri;
     final _ = state;
     final _ = replace;
+  }
+}
+
+/// Controls specific aspects of the operating system's graphical interface.
+class SystemChrome {
+  static void setSystemUIOverlayStyle(SystemUiOverlayStyle style) {
+    final _ = style;
+  }
+}
+
+/// Method call descriptor for platform channels.
+class MethodCall {
+  final String method;
+  final Object? arguments;
+  const MethodCall(this.method, [this.arguments]);
+}
+
+/// JSON method codec for platform channels.
+class JSONMethodCodec {
+  const JSONMethodCodec();
+  Object? encodeMethodCall(MethodCall call) {
+    final _ = call;
+    return null;
   }
 }

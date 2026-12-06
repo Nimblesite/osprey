@@ -186,9 +186,21 @@ module Core {
     export type Exception = Exception { message: string }
     export type AssertionError = AssertionError { message: Result<string, Unit> }
     export type FlutterError = FlutterError { message: string }
-    export type Iterator<T> = Iterator { items: List<T>, index: int, current: Result<T, Unit> }
-    export fn dartIterator<T>(items: List<T>) -> Iterator<T> =
-        Iterator { items: items, index: -1, current: dartListFirstOrNull(items) }
+    export fn FlutterError_reportError(details: any) -> Unit = {
+        let _d = details
+    }
+    export let StackTrace_empty: string = ""
+    export let StackTrace_current: string = ""
+    export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
+    export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
+    export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
+        let cur = match listGet(items, 0) {
+            Success { value: v } => v
+            Error { message: _ } => dartUnfilled()
+        }
+        Iterator { items: items, index: -1, current: cur }
+    }
+    fn dartUnfilled<T>() -> T = dartUnfilled()
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
     export type Completer<T> = Completer { future: Result<T, Unit>, isCompleted: bool }
     export type Stream<T> = Stream { items: List<T> }
@@ -335,6 +347,12 @@ impl Lowerer<'_> {
                     drop(self.lower_expr(&arg.value));
                 }
                 Some(Expr::Map(Vec::new()))
+            }
+            "UnmodifiableMapView" => {
+                let inner = args
+                    .first()
+                    .map_or_else(|| Expr::Map(Vec::new()), |a| self.lower_expr(&a.value));
+                Some(inner)
             }
             "Random" => {
                 let seed = args

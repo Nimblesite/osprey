@@ -135,7 +135,13 @@ class TextStyle {
   final double fontSize;
   final int color;
   final int weight;
-  const TextStyle(this.fontSize, this.color, this.weight);
+  final FontWeight? fontWeight;
+  const TextStyle({
+    this.fontSize = 14.0,
+    this.color = 0xFF000000,
+    this.weight = 400,
+    this.fontWeight,
+  });
 }
 
 /// Default body text style (14.0, black, w400).

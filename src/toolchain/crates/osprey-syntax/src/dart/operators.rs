@@ -443,7 +443,16 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let method = ordering_method(operator)?;
         let project = self.project?;
-        let (_, class) = project.classes.get(receiver_class(project, left)?)?;
+        let hint_name = self.expression_type_hint(left).and_then(|ty| {
+            match DartType::non_nullable(&ty) {
+                DartType::Named { name, .. } => Some(name.clone()),
+                _ => None,
+            }
+        });
+        let owner_name = hint_name
+            .as_deref()
+            .or_else(|| receiver_class(project, left))?;
+        let (_, class) = project.classes.get(owner_name)?;
         if !class
             .methods
             .iter()

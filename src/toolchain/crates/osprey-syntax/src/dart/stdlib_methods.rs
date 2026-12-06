@@ -30,22 +30,22 @@ impl Lowerer<'_> {
             return size_member(field, size, self.lower_expr(target));
         }
         if is_list_type(&ty) {
-            return match field {
+            match field {
                 "first" => {
                     self.raises_null_check = true;
                     let list = self.lower_expr(target);
-                    Some(unwrap_list_element(
+                    return Some(unwrap_list_element(
                         positional_call("listGet", vec![list, Expr::Integer(0)]),
                         "Bad state: No element",
-                    ))
+                    ));
                 }
                 "last" => {
                     self.raises_null_check = true;
                     let list = self.lower_expr(target);
-                    Some(last_list_element(list))
+                    return Some(last_list_element(list));
                 }
-                _ => None,
-            };
+                _ => {}
+            }
         }
         if field == "hashCode" {
             if let Some(expr) = scalar_hash_code(&ty, self.lower_expr(target)) {

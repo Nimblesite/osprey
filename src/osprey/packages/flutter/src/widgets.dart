@@ -69,13 +69,13 @@ class TextTheme {
   final TextStyle bodySmall;
   final TextStyle labelLarge;
   const TextTheme({
-    this.headlineMedium = const TextStyle(28.0, 0xFF1C1B1F, 400),
-    this.titleLarge = const TextStyle(22.0, 0xFF1C1B1F, 400),
-    this.titleMedium = const TextStyle(16.0, 0xFF1C1B1F, 500),
-    this.bodyLarge = const TextStyle(16.0, 0xFF1C1B1F, 400),
-    this.bodyMedium = const TextStyle(14.0, 0xFF1C1B1F, 400),
-    this.bodySmall = const TextStyle(12.0, 0xFF1C1B1F, 400),
-    this.labelLarge = const TextStyle(14.0, 0xFF1C1B1F, 500),
+    this.headlineMedium = const TextStyle(fontSize: 28.0, color: 0xFF1C1B1F, weight: 400),
+    this.titleLarge = const TextStyle(fontSize: 22.0, color: 0xFF1C1B1F, weight: 400),
+    this.titleMedium = const TextStyle(fontSize: 16.0, color: 0xFF1C1B1F, weight: 500),
+    this.bodyLarge = const TextStyle(fontSize: 16.0, color: 0xFF1C1B1F, weight: 400),
+    this.bodyMedium = const TextStyle(fontSize: 14.0, color: 0xFF1C1B1F, weight: 400),
+    this.bodySmall = const TextStyle(fontSize: 12.0, color: 0xFF1C1B1F, weight: 400),
+    this.labelLarge = const TextStyle(fontSize: 14.0, color: 0xFF1C1B1F, weight: 500),
   });
 }
 
@@ -115,23 +115,30 @@ class ThemeData {
 /// `packages/flutter/lib/src/widgets/preferred_size.dart`.
 typedef PreferredSizeWidget = Widget;
 
-/// Imperative route stack helpers, ported from
+/// Imperative route stack widget and helpers, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
-class Navigator {
-  static Navigator of(BuildContext context) {
-    final _ = context;
-    return const Navigator();
-  }
+class Navigator extends Widget {
+  final Key? key;
+  final bool requestFocus;
+  final String? restorationScopeId;
+  final List<Page<Object?>> pages;
+  final List<Object> observers;
+  final bool Function(Route<Object?>, Object?)? onPopPage;
+
+  static NavigatorState of(BuildContext context) => NavigatorState(context);
 
   static void pop(BuildContext context) {
     final _ = context;
   }
 
-  const Navigator();
-
-  void push<T>(Route<T> route) {
-    final _ = route;
-  }
+  const Navigator({
+    this.key,
+    this.requestFocus = true,
+    this.restorationScopeId,
+    this.pages = const <Page<Object?>>[],
+    this.observers = const <Object>[],
+    this.onPopPage,
+  });
 }
 
 /// Data that might be useful in constructing a `Route`, ported from
@@ -163,6 +170,9 @@ class HeroController {
 class NavigatorState {
   final BuildContext context;
   const NavigatorState(this.context);
+  void push<T>(Route<T> route) {
+    final _ = route;
+  }
   bool canPop() => false;
   void pop([Object? result]) {
     final _ = result;
@@ -327,8 +337,14 @@ class RootBackButtonDispatcher extends BackButtonDispatcher {
 
 /// Platform dispatcher metadata, ported from `dart:ui`.
 class PlatformDispatcher {
-  const PlatformDispatcher();
+  final Object? implicitView;
+  const PlatformDispatcher({this.implicitView});
   String get defaultRouteName => '/';
+}
+
+/// Framework binding initializer stub.
+class WidgetsFlutterBinding {
+  static WidgetsBinding ensureInitialized() => WidgetsBinding.instance;
 }
 
 /// Widgets framework binding singleton, ported from
@@ -404,11 +420,20 @@ class Element extends BuildContext {
 
 /// Base class for restorable state properties, ported from
 /// `packages/flutter/lib/src/widgets/restoration_properties.dart`.
-abstract class RestorableProperty<T> extends ChangeNotifier {
+abstract class RestorableProperty<T> {
+  const RestorableProperty();
   T createDefaultValue();
   T fromPrimitives(Object? data);
   void initWithValue(T value);
   Object? toPrimitives();
+  void addListener(void Function() listener) {
+    final _ = listener;
+  }
+  void removeListener(void Function() listener) {
+    final _ = listener;
+  }
+  void notifyListeners() {}
+  void dispose() {}
 }
 
 /// Theme lookup matching Flutter's `Theme.of(context)`.
@@ -1366,11 +1391,13 @@ class PopScope extends Widget {
 class Semantics extends Widget {
   final bool container;
   final bool explicitChildNodes;
+  final bool scopesRoute;
   final bool? link;
   final Widget? child;
   const Semantics({
     this.container = false,
     this.explicitChildNodes = false,
+    this.scopesRoute = false,
     this.link,
     this.child,
   });

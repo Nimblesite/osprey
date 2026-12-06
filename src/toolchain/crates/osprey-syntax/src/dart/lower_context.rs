@@ -143,6 +143,26 @@ impl Lowerer<'_> {
                     {
                         return Some(DartType::Nullable(Box::new(first_ty.clone())));
                     }
+                    if matches!(
+                        field.as_str(),
+                        "toString"
+                            | "trim"
+                            | "trimLeft"
+                            | "trimRight"
+                            | "toLowerCase"
+                            | "toUpperCase"
+                            | "substring"
+                            | "replaceAll"
+                            | "replaceFirst"
+                            | "replaceFirstMapped"
+                            | "join"
+                    ) {
+                        return Some(DartType::Named {
+                            name: "String".to_owned(),
+                            args: Vec::new(),
+                            pos: *pos,
+                        });
+                    }
                     if field == "cast" && !type_args.is_empty() {
                         if let Some(owner) = self.expression_type_hint(target) {
                             if let DartType::Named { name, .. } = DartType::non_nullable(&owner) {
