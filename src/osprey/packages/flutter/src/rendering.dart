@@ -7,6 +7,8 @@ import 'foundation.dart';
 import 'painting.dart';
 import 'widgets.dart';
 
+export 'widgets.dart' show RenderView;
+
 /// Canvas draw operations, Material 3 box layout, and painting for the
 /// verbatim non-generic Flutter `Widget` tree ([FLAVOR-DART-FLUTTER-RENDERING]).
 /// Every `RenderNode` carries its originating `Widget` (1 node per element),
@@ -778,14 +780,6 @@ RenderNode _layoutLinearProgress(
     color: bgColor,
     children: [bar],
   );
-}
-
-/// Root of the render tree bound to a `FlutterView`, ported from
-/// `packages/flutter/lib/src/rendering/view.dart`.
-class RenderView {
-  final Object? flutterView;
-  bool automaticSystemUiAdjustment;
-  RenderView({this.flutterView, this.automaticSystemUiAdjustment = true});
 }
 
 /// Paint a `RenderNode` tree into a flat list of `DrawOp` canvas commands.

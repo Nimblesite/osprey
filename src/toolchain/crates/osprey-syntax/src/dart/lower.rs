@@ -1059,6 +1059,10 @@ impl<'a> Lowerer<'a> {
     pub(super) fn lower_fn_body(&mut self, body: &DartFnBody, returns_nullable: bool) -> Expr {
         let outer = std::mem::replace(&mut self.returns_nullable, returns_nullable);
         let lowered = match body {
+            DartFnBody::Expr(expr) if self.returns_void => {
+                let pos = Position::default();
+                self.lower_block(&[super::ast::DartStmt::Expr(expr.clone(), pos)], pos)
+            }
             DartFnBody::Expr(expr) => self.lower_returned(expr),
             DartFnBody::Block(stmts, pos) => self.lower_block(stmts, *pos),
         };

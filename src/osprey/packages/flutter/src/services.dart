@@ -119,9 +119,16 @@ class MethodCall {
   const MethodCall(this.method, [this.arguments]);
 }
 
+/// Abstract codec for method channel calls.
+abstract class MethodCodec {
+  const MethodCodec();
+  Object? encodeMethodCall(MethodCall call);
+}
+
 /// JSON method codec for platform channels.
-class JSONMethodCodec {
+class JSONMethodCodec extends MethodCodec {
   const JSONMethodCodec();
+  @override
   Object? encodeMethodCall(MethodCall call) {
     final _ = call;
     return null;

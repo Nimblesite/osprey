@@ -311,7 +311,7 @@ module Core {
         })
     }
     export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
-        foldList(entries, {}, fn(acc, entry) => mapSet(acc, dartMapKey(entry.key), entry.value))
+        foldList(entries, Map(), fn(acc, entry) => mapSet(acc, dartMapKey(entry.key), entry.value))
     }
     export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
         let total = listLength(items)

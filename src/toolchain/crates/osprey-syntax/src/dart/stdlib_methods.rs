@@ -291,7 +291,11 @@ impl Lowerer<'_> {
                 self.bindings
                     .insert(first.name.clone(), Some(elem_ty.clone())),
             );
+            let prev_void = std::mem::replace(&mut self.returns_void, false);
+            let prev_double = std::mem::replace(&mut self.returns_double, false);
             let lowered_body = self.lower_fn_body(body, false);
+            self.returns_double = prev_double;
+            self.returns_void = prev_void;
             self.bindings = previous;
             return Expr::Lambda {
                 parameters: lowered_params,

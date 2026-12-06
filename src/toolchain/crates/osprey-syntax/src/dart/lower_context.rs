@@ -96,6 +96,25 @@ impl Lowerer<'_> {
             return Some(ty.clone());
         }
         match expression {
+            DartExpr::Ident(name) => {
+                let cls = self.class_scope?;
+                let field = cls.fields.iter().find(|f| f.is_static && f.name == *name)?;
+                if let Some(ty) = &field.ty {
+                    return Some(ty.clone());
+                }
+                if let Some(DartExpr::List(_, pos, _)) = &field.init {
+                    return Some(DartType::Named {
+                        name: "List".to_owned(),
+                        args: vec![DartType::Named {
+                            name: cls.name.clone(),
+                            args: Vec::new(),
+                            pos: *pos,
+                        }],
+                        pos: *pos,
+                    });
+                }
+                None
+            }
             DartExpr::Cast { ty, .. } => Some(ty.clone()),
             DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
                 self.map_type_hint(expression)
@@ -167,6 +186,27 @@ impl Lowerer<'_> {
                     }
                 }
                 if let DartExpr::Field { target, field } = callee.as_ref() {
+                    if let DartExpr::Ident(owner) = target.as_ref()
+                        && owner == "Uri"
+                    {
+                        match field.as_str() {
+                            "parse" | "https" | "http" => {
+                                return Some(DartType::Named {
+                                    name: "Uri".to_owned(),
+                                    args: Vec::new(),
+                                    pos: *pos,
+                                });
+                            }
+                            "tryParse" => {
+                                return Some(DartType::Nullable(Box::new(DartType::Named {
+                                    name: "Uri".to_owned(),
+                                    args: Vec::new(),
+                                    pos: *pos,
+                                })));
+                            }
+                            _ => {}
+                        }
+                    }
                     if let DartExpr::Ident(owner) = target.as_ref()
                         && owner == "RangeError"
                         && matches!(field.as_str(), "checkValidRange" | "checkNotNegative")
@@ -401,16 +441,76 @@ impl Lowerer<'_> {
             }
             return self.lower_lambda_expr(&typed_params, body, is_nullable_ret, *pos);
         }
-        let lowered = self.lower_expr(value);
-        if matches!(ty, Some(DartType::Nullable(_)))
+        let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
+        let expected_inner = ty.map(DartType::non_nullable);
+        let expects_double = matches!(
+            expected_inner,
+            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
+        );
+        let expects_int = matches!(
+            expected_inner,
+            Some(DartType::Named { name, .. }) if name == "int"
+        );
+        let value_hint = self.expression_type_hint(value);
+        let mut lowered = if expects_double {
+            self.lower_numeric_arg(value, true)
+        } else {
+            self.lower_expr(value)
+        };
+        if expects_int
             && !matches!(value, DartExpr::Null)
-            && self.expression_type_hint(value).is_some_and(|actual| {
-                matches!(
-                    actual,
-                    DartType::Named { name, args, .. }
-                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-                )
+            && value_hint.as_ref().is_some_and(|actual| {
+                matches!(DartType::non_nullable(actual), DartType::Named { name, .. } if name == "Color")
             })
+        {
+            if matches!(value_hint, Some(DartType::Nullable(_))) {
+                let inner = Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__dart#c".to_owned())),
+                    field: "value".to_owned(),
+                };
+                lowered = Expr::Match {
+                    value: Box::new(lowered),
+                    arms: vec![
+                        osprey_ast::MatchArm {
+                            pattern: osprey_ast::Pattern::Constructor {
+                                name: "Success".to_owned(),
+                                fields: vec!["__dart#c".to_owned()],
+                                sub_patterns: Vec::new(),
+                            },
+                            body: if expected_nullable {
+                                super::imperative::returned(inner)
+                            } else {
+                                inner
+                            },
+                        },
+                        osprey_ast::MatchArm {
+                            pattern: osprey_ast::Pattern::Wildcard,
+                            body: if expected_nullable {
+                                super::nullable::null_expr()
+                            } else {
+                                Expr::Integer(0)
+                            },
+                        },
+                    ],
+                };
+                return lowered;
+            }
+            lowered = Expr::FieldAccess {
+                target: Box::new(lowered),
+                field: "value".to_owned(),
+            };
+        }
+        if expected_nullable
+            && !matches!(value, DartExpr::Null)
+            && (matches!(value, DartExpr::Int(_) | DartExpr::Float(_))
+                || value_hint.as_ref().is_some_and(|actual| {
+                    matches!(
+                        actual,
+                        DartType::Named { name, args, .. }
+                            if (args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
+                                || (expects_int && name == "Color")
+                    )
+                }))
         {
             return super::imperative::returned(lowered);
         }

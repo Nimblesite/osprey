@@ -302,6 +302,7 @@ class Rect {
   final double bottom;
   const Rect(this.left, this.top, this.right, this.bottom);
   bool get isFinite => true;
+  bool get isEmpty => width <= 0.0 || height <= 0.0;
   double get width => right - left;
   double get height => bottom - top;
   factory Rect.fromLTWH(double left, double top, double width, double height) =>
@@ -319,6 +320,12 @@ class Rect {
     bottom: center.dy + height / 2.0,
   );
   Offset get center => Offset(dx: (left + right) / 2.0, dy: (top + bottom) / 2.0);
+}
+
+/// Platform window/view surface, ported from `dart:ui`.
+class FlutterView {
+  final int viewId;
+  const FlutterView({this.viewId = 0});
 }
 
 /// MainAxisAlignment constructors for cross-module Dart callers.

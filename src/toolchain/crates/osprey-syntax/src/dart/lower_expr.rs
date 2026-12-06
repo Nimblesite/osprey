@@ -401,7 +401,11 @@ impl Lowerer<'_> {
         let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
         let previous = self.install_parameter_types(params);
         let prev_pending = self.pending_stmts.take();
+        let prev_void = std::mem::replace(&mut self.returns_void, false);
+        let prev_double = std::mem::replace(&mut self.returns_double, false);
         let lowered_body = self.lower_fn_body(body, returns_nullable);
+        self.returns_double = prev_double;
+        self.returns_void = prev_void;
         self.pending_stmts = prev_pending;
         self.bindings = previous;
         Expr::Lambda {
@@ -1216,27 +1220,54 @@ impl Lowerer<'_> {
         self.lower_static_call_args_with(key, args, |value| value)
     }
 
+    pub(super) fn lower_args_against_params(
+        &mut self,
+        params: &[(
+            String,
+            bool,
+            Option<DartExpr>,
+            Option<super::ast::DartType>,
+        )],
+        args: &[DartArg],
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        self.lower_args_against_params_with(params, args, |value| value)
+    }
+
     pub(super) fn lower_static_call_args_with(
         &mut self,
         key: &str,
         args: &[DartArg],
-        mut bind: impl FnMut(Expr) -> Expr,
+        bind: impl FnMut(Expr) -> Expr,
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
         let Some(sig) = self.project.and_then(|p| p.static_sigs.get(key)).cloned() else {
             return self.lower_args(args);
         };
+        self.lower_args_against_params_with(&sig.params, args, bind)
+    }
+
+    fn lower_args_against_params_with(
+        &mut self,
+        params: &[(
+            String,
+            bool,
+            Option<DartExpr>,
+            Option<super::ast::DartType>,
+        )],
+        args: &[DartArg],
+        mut bind: impl FnMut(Expr) -> Expr,
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
         let mut by_name: std::collections::BTreeMap<String, Expr> =
             std::collections::BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
             let (pname, is_double, param_ty) = if let Some(n) = &arg.name {
-                let found = sig.params.iter().find(|(pn, _, _, _)| pn == n);
+                let found = params.iter().find(|(pn, _, _, _)| pn == n);
                 (
                     n.clone(),
                     found.is_some_and(|(_, d, _, _)| *d),
                     found.and_then(|(_, _, _, t)| t.clone()),
                 )
-            } else if let Some((pn, dbl, _, ty)) = sig.params.get(pos_idx) {
+            } else if let Some((pn, dbl, _, ty)) = params.get(pos_idx) {
                 pos_idx += 1;
                 (pn.clone(), *dbl, ty.clone())
             } else {
@@ -1251,8 +1282,8 @@ impl Lowerer<'_> {
             let val = bind(raw);
             drop(by_name.insert(pname, val));
         }
-        let mut ordered = Vec::with_capacity(sig.params.len());
-        for (pname, is_double, default, _) in &sig.params {
+        let mut ordered = Vec::with_capacity(params.len());
+        for (pname, is_double, default, _) in params {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {

@@ -321,8 +321,9 @@ abstract class RouteInformationProvider extends ChangeNotifier {
 
 /// Dispatches system back button events, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
-class BackButtonDispatcher {
+abstract class BackButtonDispatcher {
   const BackButtonDispatcher();
+  bool invokeCallback() => false;
 }
 
 /// Delegate that builds the widget tree for a `Router`, ported from
@@ -341,9 +342,17 @@ class RootBackButtonDispatcher extends BackButtonDispatcher {
   const RootBackButtonDispatcher();
 }
 
+/// Root of the render tree bound to a `FlutterView`, ported from
+/// `packages/flutter/lib/src/rendering/view.dart`.
+class RenderView {
+  final FlutterView? flutterView;
+  bool automaticSystemUiAdjustment;
+  RenderView({this.flutterView, this.automaticSystemUiAdjustment = true});
+}
+
 /// Platform dispatcher metadata, ported from `dart:ui`.
 class PlatformDispatcher {
-  final Object? implicitView;
+  final FlutterView? implicitView;
   const PlatformDispatcher({this.implicitView});
   String get defaultRouteName => '/';
 }
@@ -359,7 +368,7 @@ class WidgetsBinding {
   const WidgetsBinding();
   static final WidgetsBinding instance = WidgetsBinding();
   PlatformDispatcher get platformDispatcher => const PlatformDispatcher();
-  List<Object> get renderViews => const <Object>[];
+  List<RenderView> get renderViews => const <RenderView>[];
   void addPostFrameCallback(void Function(Duration) callback) {
     final _ = callback;
   }

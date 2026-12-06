@@ -229,6 +229,13 @@ impl Lowerer<'_> {
             let definer = self.project?.member_declarer(&class, method)?;
             Some((class, definer))
         }) else {
+            let ext_fn = self.receiver_member(target, method);
+            if ext_fn != method
+                && let Some(sig) = self.project.and_then(|p| p.static_sigs.get(&ext_fn)).cloned()
+                && sig.params.first().is_some_and(|(n, _, _, _)| n == "this")
+            {
+                return self.lower_args_against_params(&sig.params[1..], args);
+            }
             return self.lower_args(args);
         };
         let omitted_defaults_differ = self

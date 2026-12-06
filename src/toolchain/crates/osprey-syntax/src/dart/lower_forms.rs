@@ -81,19 +81,17 @@ impl Lowerer<'_> {
         }
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
-        if let Some(ty) = item_type {
-            self.raises_null_check = true;
-            let lookup = Expr::Call {
-                function: Box::new(Expr::Identifier("listGet".to_owned())),
-                arguments: vec![target, index],
-                named_arguments: Vec::new(),
-            };
-            return nullable::checked_value(lookup, "List index out of range", Some((ty, pos)));
-        }
-        Expr::Index {
-            target: Box::new(target),
-            index: Box::new(index),
-        }
+        self.raises_null_check = true;
+        let lookup = Expr::Call {
+            function: Box::new(Expr::Identifier("listGet".to_owned())),
+            arguments: vec![target, index],
+            named_arguments: Vec::new(),
+        };
+        nullable::checked_value(
+            lookup,
+            "List index out of range",
+            item_type.map(|ty| (ty, pos)),
+        )
     }
 
     pub(super) fn lower_shift(
