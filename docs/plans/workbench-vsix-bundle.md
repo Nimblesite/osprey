@@ -6,35 +6,44 @@ Goal: **Osprey: Open Workbench** works again in the released VSIX, opens `.lean`
 
 ## Why
 
-v0.37.0 (#482) moved the workbench to Osprey Native, then deleted everything that put it in VS Code: the command, the bundle, its VSIX gates, the pinned-source release step and 19 webview E2E tests that landed in no repository. Osprey Native has no VS Code extension, so the workbench has had no VS Code host since. ci.yml, release.yml and `scripts/ci/test-release-gate.py` now fail any VSIX that carries it. That breaks [REPO-SPLIT-NATIVE-APPS]: a test that lands nowhere is a deleted test.
+v0.37.0 (#482) moved the workbench to Osprey Native, then deleted everything that put it in VS Code: the command, the bundle, its VSIX gates and 19 webview E2E tests that landed in no repository. Osprey Native has no VS Code extension, so the workbench has had no VS Code host since. ci.yml, release.yml and `scripts/ci/test-release-gate.py` now fail any VSIX that carries it. That breaks [REPO-SPLIT-NATIVE-APPS]: a test that lands nowhere is a deleted test.
 
 ## Who owns what [WORKBENCH-VSIX-OWNER]
 
 | Osprey Native owns | This repository owns |
 |---|---|
-| The workbench: Osprey source, lessons, assets, the proof-asset stager | The bundling scripts: fetch the workbench at a pinned version, compile it with this compiler, stage it into `bin/<platform>/`, verify it, package it |
-| Every workbench test, including its VS Code journeys | The packaging gates and their tests: the VSIX carries the exact, complete bundle |
-| The VS Code host manifest: command, title, panel, stylesheet, symbols, granted capabilities | The generic native-app panel host it opens in (`osprey-ui`: session, WASI runner, renderer, panel), shared with the package workspace |
-| Releasing it, ideally as the registry package `@osprey/workbench` | One `contributes.commands` entry in `package.json`, because VS Code reads commands only from the manifest |
+| The workbench: Osprey source, lessons, assets, the proof-asset stager | Picking up one pinned, deployed workbench release and staging it into `bin/<platform>/` |
+| Deploying it ([WORKBENCH-VSIX-DEPLOY]) | The packaging gates and their tests: the VSIX carries the exact, complete, verified bundle |
+| Every workbench test, including its VS Code journeys | The generic native-app panel host it opens in (`osprey-ui`: session, WASI runner, renderer, panel), shared with the package workspace |
+| The VS Code host manifest: command, title, panel, stylesheet, symbols, granted capabilities | One `contributes.commands` entry in `package.json`, because VS Code reads commands only from the manifest |
 
-No file here is workbench code: no Osprey source, lesson, asset, workbench test, or TypeScript that names the workbench. Native's sources are fetched into gitignored `target/` at bundle time and never laid over `src/`.
+No file here is workbench code: no Osprey source, lesson, asset, workbench test, or TypeScript that names the workbench. The VSIX takes the workbench only from a deployed release.
 
-## Why the VSIX compiles it here [WORKBENCH-VSIX-ABI]
+## Deploy [WORKBENCH-VSIX-DEPLOY]
 
-The extension's renderer and the workbench's `workbench.wasm` meet at the native ABI generated here from `src/toolchain/schemas/native.td`. Native's CI builds against ospreylang's last tag, so a prebuilt Native artifact can trail the extension's ABI. The bundle therefore compiles Native's source with the same compiler the VSIX ships.
+Native deploys the workbench, and the VSIX picks it up at a pinned version, never a moving one.
+
+1. **Package registry, preferred [WORKBENCH-VSIX-DEPLOY-PACKAGE].** Native publishes `@osprey/workbench` through its `registry-release.yml`. The bundling script fetches the pinned release with `osprey-pkg`, which checks the registry's digest and signatures. Registry packages are source, so the bundle compiles it with the compiler the VSIX ships, which keeps `workbench.wasm` on the extension's native ABI ([WORKBENCH-VSIX-ABI]).
+2. **Homebrew and Scoop, fallback [WORKBENCH-VSIX-DEPLOY-RELEASE].** If the registry cannot carry it, Native's release ships a prebuilt `osprey-workbench-<version>` bundle through the channel its kits already use: a GitHub Release with cosign-signed `SHA256SUMS`, its Homebrew tap and its Scoop bucket. The bundle holds `workbench.wasm`, the lessons, the assets, the staged proof exports, the VS Code host manifest and the digest of the native ABI it was built against. The bundling script fetches the pinned release asset and checks its digest and signature.
+
+### Native ABI [WORKBENCH-VSIX-ABI]
+
+The extension's renderer and `workbench.wasm` meet at the native ABI generated here from `src/toolchain/schemas/native.td`. With the fallback, packaging refuses a bundle whose ABI digest differs from the extension's. Native builds against ospreylang's last tag, so an ABI change here needs Native to redeploy against it before the next release can bundle the workbench. The registry route avoids that ordering because the VSIX compiles the package itself.
 
 ## Delivery
 
-### Stage 1: pinned Native source [WORKBENCH-VSIX-SOURCE]
+### Deploy it [WORKBENCH-VSIX-DEPLOY-WORK]
 
-- [ ] `scripts/ci/native-source.sh`: fetch Native at a pinned commit into `target/native-source/` (git checks the content against the id), pull only the workbench's LFS objects, copy in what it builds on from this repository (the proof kernel sources and `@osprey/json`), and build there. Nothing is laid over `src/`. Acceptance: after `make _vsix_bundle`, `git status --ignored src/` shows no workbench path.
-- [ ] `scripts/make/extension.mk`: `target/workbench.wasm` builds from `target/native-source/`; `_vsix_bundle` stages `workbench.wasm`, the lessons, the assets, the staged proof exports and the logo; `_vsix_verify` and `_vsix_package` require them. Acceptance: `make _vsix_package` produces a VSIX holding `bin/<platform>/workbench.wasm` and `workbench/lessons/catalogue.json`.
-- [ ] Release: `release.yml` builds `workbench.wasm` once on Linux and stages the bundle into every platform VSIX; `scripts/ci/test-release-gate.py` requires the pinned fetch and fails a release whose VSIX lacks the bundle; ci.yml's VSIX check flips the same way. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
+- [ ] Here: publish the proof kernel the workbench builds on as `@osprey/proof-kernel` from `src/osprey/packages/` through `publish-packages.yml` ([PACKAGE-HOSTED-PUBLISH-CI]). Today its sources sit in `src/osprey/examples/proof/kernel/src`, and the workbench reaches them by relative path.
+- [ ] osprey-packages: accept the workbench's WOFF2 and TTF fonts, MP4 films and JPEG stills. The registry takes only `Utf8Text`, `Json` and `Png` files today. Otherwise those assets fall to the fallback channel.
+- [ ] Native: `@osprey/workbench`, with dependencies on `@osprey/native`, `@osprey/graphics`, `@osprey/json`, `@osprey/vscode` and `@osprey/proof-kernel` instead of relative source roots, released through `registry-release.yml`. Acceptance: `osprey-pkg` fetches a pinned release into an empty folder and `osprey build --target=wasm32` succeeds there.
+- [ ] Fallback, only if the registry route is blocked: Native's `release.yml` publishes the prebuilt bundle with its ABI digest to its GitHub Release, Homebrew tap and Scoop bucket. Acceptance: `brew install` and `scoop install` lay the same signed bundle.
 
-### Stage 2: the registry package [WORKBENCH-VSIX-PACKAGE]
+### Pick it up [WORKBENCH-VSIX-PICKUP]
 
-- [ ] Native: publish the workbench as `@osprey/workbench` through its `registry-release.yml`. Blockers: its source roots reach into ospreylang's proof kernel (not a package; publish it as `@osprey/proof-kernel` from `src/osprey/packages/`) and Native's host-kit entry, and the registry takes source packages with `Utf8Text`, `Json` and `Png` files only, so its fonts, films and JPEG stills need registry support or another signed carrier.
-- [ ] Here: `native-source.sh` gives way to a pinned `@osprey/workbench` release fetched with `osprey-pkg`, digest-checked, and compiled with this compiler ([WORKBENCH-VSIX-ABI]). Acceptance: the release workflow has no git fetch of Native.
+- [ ] One bundling script fetches the pinned release ([WORKBENCH-VSIX-DEPLOY]), checks it, compiles it if it is a source package, and stages it into `bin/<platform>/`. The pin lives in one file. Acceptance: `make _vsix_package` produces a VSIX holding `bin/<platform>/workbench.wasm` and `workbench/lessons/catalogue.json`, and leaves no workbench file outside `target/` and `bin/`.
+- [ ] `_vsix_verify` and `_vsix_package` require the bundle; packaging refuses a missing, invalid, stale, empty or LFS-pointer file, a `workbench.wasm` without the native-boundary exports or a first frame, and an ABI mismatch.
+- [ ] `release.yml` stages the pinned bundle into every platform VSIX. ci.yml's VSIX check and `scripts/ci/test-release-gate.py` switch from forbidding the workbench to requiring it. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
 
 ### Opening it [WORKBENCH-VSIX-LAUNCH]
 

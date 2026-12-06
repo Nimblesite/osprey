@@ -12,7 +12,6 @@ Settled 2026-12-04 by osprey, osprey-native, Perception and osprey-packages (all
 
 ## Ospreylang actions
 
-- [ ] `scripts/ci/native-source.sh` takes Native's released web kit (version + `kits.json` digest) instead of a source archive. CI canaries keep laying Native main to test the new compiler [REPO-SPLIT-CANARY].
 - [ ] Publish `@osprey/graphics`, `json`, `signal_flow` and `uitest` to the registry. A package admin who administers this repository creates each package under `@osprey` and binds it [PACKAGE-HOSTED-ROUTES-CONSOLE-PACKAGES]. Releases need two of three reviewers [PACKAGE-HOSTED-PUBLISH-FLOW].
 - [x] Release assets for osprey-packages (#481), non-Osprey files only: `wasi-shim.mjs`, and the `ir_lean` translator with its Lean model. The native-host `entry.ospml` and `slices.ospml` are Osprey source, so they ship in `@osprey/native` on the registry. Shipped in v0.37.1 and verified against its archives (see #481).
 

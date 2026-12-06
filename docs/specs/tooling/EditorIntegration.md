@@ -29,8 +29,8 @@ The VS Code integration is a thin client over `[LSP-TRANSPORT]`.
 
 The proof workbench is an [Osprey Native](https://github.com/Nimblesite/osprey-native) application. Native owns all of it: its Osprey source, lessons, assets, tests, VS Code host manifest and releases. **This repository holds no workbench code.** The extension only bundles it ([plan](../../plans/workbench-vsix-bundle.md)).
 
-- **Fetched, never kept.** At bundle time, `scripts/ci/native-source.sh` fetches the workbench at a pinned, content-checked Native version into gitignored `target/`. It never reads Native's `main` and never lays the source over `src/`. The pinned version moves to a `@osprey/workbench` registry release once Native publishes one.
-- **Compiled here.** The bundle compiles that source with the compiler the VSIX ships, so `workbench.wasm` and the extension's renderer share one native ABI.
+- **Deployed, then picked up.** Native deploys the workbench; the VSIX picks up one pinned release. The package registry (`@osprey/workbench`) is the channel; Native's Homebrew and Scoop release is the fallback.
+- **One native ABI.** `workbench.wasm` and the extension's renderer must share the native ABI generated here. A registry package is compiled with the compiler the VSIX ships; a prebuilt fallback bundle carries its ABI digest, and packaging refuses a mismatch.
 - **Shipped whole.** Each platform VSIX carries `bin/<platform>/workbench.wasm` and `bin/<platform>/workbench/` (lessons, assets, staged proof exports and their licences). Packaging refuses a missing, invalid, stale, empty or LFS-pointer file, and a `workbench.wasm` that lacks the native-boundary exports or draws no first frame.
 - **Opened generically.** The extension opens the workbench in its shared native-app panel host, from the manifest the bundle carries. The only workbench-specific line here is the `osprey.workbench.open` command entry in `package.json`, and a packaging gate keeps it matched to the bundle.
 - **Tested where it lives.** The workbench's own tests, including its VS Code journeys, run in Native's required CI. This repository tests only that the exact bundle ships and opens.
