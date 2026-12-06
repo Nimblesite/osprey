@@ -44,7 +44,7 @@
 - Don't be afraid to change a message if it doesn't meet the criteria. We owe ZERO backwards compatibility here right now
 
 ## Code
-- 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after
+- 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after. Keep repo duplication at least 0.1 points under `max_duplication_percent` in `.deslop.toml` ([DESLOP-HEADROOM]); a change that eats the headroom removes duplication in the same commit
 - Files < 500 LOC, functions < 20 LOC. FP: pure functions, named constants, ❌ placeholders
 
 ## Commands
