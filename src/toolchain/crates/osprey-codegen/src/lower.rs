@@ -299,7 +299,7 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                 ..
             } => {
                 if returns_type_param(type_params, return_type.as_ref()) {
-                    drop(cg.param_returns.insert(name.clone()));
+                    _ = cg.param_returns.insert(name.clone());
                 }
                 drop(cg.fn_params.insert(
                     name.clone(),

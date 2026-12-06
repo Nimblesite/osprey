@@ -258,22 +258,8 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed {
     }
 }
 
-/// Parse and lower a batch of Dart source files with shared project-wide
-/// class hierarchy, constructor signatures, and widget subclass resolution
-/// ([FLAVOR-DART-SUBCLASS]).
-#[must_use]
-pub fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
-    dart::parse_project(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>()).files
-}
-
 pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
-
-/// Lower project sources with their Dart package library identities.
-#[must_use]
-pub fn parse_dart_libraries(sources: &[(&str, Option<DartLibrary<'_>>)]) -> Vec<Parsed> {
-    parse_dart_library_batch(sources).files
-}
 
 /// Lower Dart libraries and return the joined source text for library owners.
 #[must_use]

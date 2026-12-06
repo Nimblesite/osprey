@@ -381,9 +381,10 @@ impl ProjectIndex {
                 let separator = if m.is_static { "_" } else { "#" };
                 {
                     let key = format!("{}{separator}{}", cls.name, m.name);
-                    drop(self
-                        .static_sigs
-                        .insert(key, params_to_static_sig(&m.params)));
+                    drop(
+                        self.static_sigs
+                            .insert(key, params_to_static_sig(&m.params)),
+                    );
                 }
             }
             for ctor in &cls.constructors {

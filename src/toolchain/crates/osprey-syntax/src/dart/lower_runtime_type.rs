@@ -120,10 +120,11 @@ impl ProjectIndex {
             return cached.clone();
         }
         let members = self.compute_nominal_members(expected);
-        drop(self
-            .nominal_members
-            .borrow_mut()
-            .insert(key, members.clone()));
+        drop(
+            self.nominal_members
+                .borrow_mut()
+                .insert(key, members.clone()),
+        );
         members
     }
 

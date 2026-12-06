@@ -1,7 +1,13 @@
 //! TDD tests for cross-file Dart subclassing, constructor resolution, and
 //! Flutter `StatelessWidget`/`StatefulWidget` lowering ([FLAVOR-DART-SUBCLASS]).
 use osprey_ast::Stmt;
-use osprey_syntax::parse_dart_project;
+use osprey_syntax::Parsed;
+
+/// Lower `sources` as one Dart project with no package library identities.
+fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
+    osprey_syntax::parse_dart_library_batch(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>())
+        .files
+}
 
 const ANIMAL_BASE: &str = r"
 // osprey: namespace=zoo

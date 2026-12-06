@@ -67,9 +67,10 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| CAUGHT.to_owned());
         let saved = self.bindings.clone();
         // The thrown value is erased: `raise` takes `any`.
-        drop(self
-            .bindings
-            .insert(binder.clone(), Some(erased_object(pos))));
+        drop(
+            self.bindings
+                .insert(binder.clone(), Some(erased_object(pos))),
+        );
         self.catching.push(binder.clone());
         let body = self.lower_region(&clause.body, shape, pos);
         drop(self.catching.pop());

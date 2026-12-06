@@ -145,9 +145,10 @@ impl Lowerer<'_> {
                 if first.ty.is_none() {
                     let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
                     let previous = self.install_parameter_types(params);
-                    drop(self
-                        .bindings
-                        .insert(first.name.clone(), Some(elem_ty.clone())));
+                    drop(
+                        self.bindings
+                            .insert(first.name.clone(), Some(elem_ty.clone())),
+                    );
                     let lowered_body = self.lower_fn_body(body, false);
                     self.bindings = previous;
                     return Expr::Lambda {

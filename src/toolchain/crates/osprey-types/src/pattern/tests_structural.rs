@@ -203,14 +203,8 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
     for (arm, message) in [
         ("[a, b] => 3", "A list pattern cannot match an `any` value"),
         ("Red => 1", "A variant pattern cannot match an `any` value"),
-        (
-            "m: Map<int, int> => 1",
-            "cannot test for type",
-        ),
-        (
-            "c: Channel => 1",
-            "cannot test for type",
-        ),
+        ("m: Map<int, int> => 1", "cannot test for type"),
+        ("c: Channel => 1", "cannot test for type"),
     ] {
         let errs = arm_errors(arm);
         assert!(
