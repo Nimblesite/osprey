@@ -3,22 +3,26 @@
     so its single emitted instantiation must keep the `List<Tree<T>>` field's
     element owner tag. Losing it made `listGet` answer a bare `i64` storage
     word and the `?:` default beside it disagreed on type (#279).
+    It recurses the same way exported from a module inside a namespace.
     Implements [TYPE-UNION-REC], [BUILTIN-LIST-GET], [TYPE-GENERICS-FN]. *)
+namespace demo
+
 type Tree T =
     Leaf
         item : T
     Node
         kids : List<Tree<T>>
 
-all<T> : Tree<T> -> List<T>
-all tree = match tree
-    Leaf item => [item]
-    Node kids => range (0, length kids) |> fold [] (\(out, index) => listConcat out (all (listGet kids index ?: Node(kids = []))))
+module Walk
+    export all<T> : Tree<T> -> List<T>
+    all tree = match tree
+        Leaf item => [item]
+        Node kids => range (0, length kids) |> fold [] (\(out, index) => listConcat out (all (listGet kids index ?: Node(kids = []))))
 
-print (toString (length (all (Node(kids = [Leaf(item = 1), Leaf(item = 2)])))))
+print (toString (length (Walk::all (Node(kids = [Leaf(item = 1), Leaf(item = 2)])))))
 
 genericSelfRecursionFoldCase () =
-    leaves = all (Node(kids = [Leaf(item = 1), Leaf(item = 2), Leaf(item = 3)]))
+    leaves = Walk::all (Node(kids = [Leaf(item = 1), Leaf(item = 2), Leaf(item = 3)]))
     checkAll "generic self-recursion through a fold lambda" [
         structuralEquals [length leaves, (listGet leaves 0 ?: 0)] [3, 1],
         structuralEquals [(listGet leaves 1 ?: 0), (listGet leaves 2 ?: 0)] [2, 3]

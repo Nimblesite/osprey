@@ -19,6 +19,9 @@
 #define CLOSURE_PORT test_port(15)
 #define CLOSURE_HELD_PORT test_port(16)
 #define CLOSURE_HEADERS "Content-Type: application/json\r\nX-Closure: yes\r\n"
+// A body far past one read of the request buffer [HTTP-SERVER].
+#define CLOSURE_BODY_ROOM (MAX_HTTP_BUFFER * 2 + 1)
+#define CLOSURE_LONG_BODY (MAX_HTTP_BUFFER + 123)
 
 extern int64_t http_listen_closure(int64_t server_id, void *closure);
 
@@ -30,13 +33,14 @@ typedef struct {
   int calls;
   char method[16];
   char path[256];
-  char headers[256];
-  char body[64];
+  char headers[1024];
+  char body[CLOSURE_BODY_ROOM];
 } ClosureRecord;
 
 static HttpResponse g_closure_response;
 static char g_closure_body[128];
 static ClosureRecord g_closure;
+static bool g_odd_stream_fields; // a handler whose other record fields point nowhere
 
 static void record_closure_call(ClosureRecord *record, char *method,
                                 char *path, char *headers, char *body) {
@@ -55,8 +59,8 @@ static HttpResponse *closure_handler(void *raw, char *method, char *path,
   g_closure_response.status = strcmp(path, "/created") == 0 ? 201 : 200;
   g_closure_response.headers = (char *)(uintptr_t)CLOSURE_HEADERS;
   g_closure_response.contentType = (char *)(uintptr_t) "application/json";
-  g_closure_response.streamFd = -1;
-  g_closure_response.isComplete = true;
+  g_closure_response.streamFd = g_odd_stream_fields ? 7 : -1;
+  g_closure_response.isComplete = !g_odd_stream_fields;
   snprintf(g_closure_body, sizeof(g_closure_body), "seen:%s%s", method, path);
   g_closure_response.partialBody = g_closure_body;
   return &g_closure_response;
@@ -108,6 +112,34 @@ static void expect_closure_post(void) {
   assert(strcmp(g_closure.body, "hello") == 0 && "the POST body crossed too");
 }
 
+// [HTTP-SERVER] "Request handlers receive the method, path, raw headers, and
+// body": a body many reads long arrives whole, the path keeps its query, the
+// headers are the client's block in its order, and the other record fields
+// ("streamFd", "isComplete") change nothing the wire carries.
+static void expect_closure_long_request(void) {
+  static char long_body[CLOSURE_LONG_BODY + 1];
+  for (size_t i = 0; i < CLOSURE_LONG_BODY; i++) {
+    long_body[i] = (char)('a' + i % 26);
+  }
+  long_body[CLOSURE_LONG_BODY] = '\0';
+  char *request = malloc(CLOSURE_LONG_BODY + 256);
+  assert(request != NULL);
+  int head = snprintf(request, 256, "POST /upload?x=1&y=2 HTTP/1.1\r\nHost: x\r\nX-A: 1\r\nX-B: 2\r\n"
+                            "Content-Length: %d\r\n\r\n", CLOSURE_LONG_BODY);
+  assert(head > 0 && head < 256);
+  memcpy(request + head, long_body, CLOSURE_LONG_BODY + 1);
+  expect_closure_call(request, "HTTP/1.1 200 OK", "seen:POST/upload?x=1&y=2", 3);
+  assert(strcmp(g_closure.body, long_body) == 0 && "a body past one read arrives whole");
+  assert(strstr(g_closure.headers, "Host: x\r\nX-A: 1\r\nX-B: 2\r\nContent-Length:") == g_closure.headers &&
+         "the raw header block, in the client's order, after its request line");
+  free(request);
+  g_odd_stream_fields = true;
+  expect_closure_call("POST /empty HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n",
+                      "HTTP/1.1 200 OK", "seen:POST/empty", 4);
+  assert(strcmp(g_closure.body, "") == 0 && "a POST with no body arrives with an empty one");
+  g_odd_stream_fields = false;
+}
+
 // A closure listener answers real clients, and every field of the request
 // crosses the bridge on repeated exchanges [HTTP-SERVER].
 void test_closure_listener_serves_requests(void) {
@@ -119,6 +151,7 @@ void test_closure_listener_serves_requests(void) {
   assert(http_listen_closure(server_id, &g_closure) == 0);
   expect_closure_get();
   expect_closure_post();
+  expect_closure_long_request();
   assert(http_stop_server(server_id) == 0);
 }
 

@@ -45,7 +45,7 @@ impl Lowerer<'_> {
                 if !pending.is_empty() {
                     if let Expr::Block { statements, .. } = &mut done {
                         let insert_at = start.min(statements.len());
-                        let _ = statements.splice(insert_at..insert_at, pending);
+                        drop(statements.splice(insert_at..insert_at, pending));
                     } else {
                         done = Expr::Block {
                             statements: pending,
@@ -57,7 +57,7 @@ impl Lowerer<'_> {
                 return done;
             }
             if !pending.is_empty() {
-                let _ = out_stmts.splice(start..start, pending);
+                drop(out_stmts.splice(start..start, pending));
             }
         }
         finish_block(out_stmts, Some(unit_expr()), pos)
@@ -685,7 +685,7 @@ impl Lowerer<'_> {
                 (format!("_{pos_idx}"), false)
             };
             let val = bind(self.lower_numeric_arg(&arg.value, is_double));
-            let _ = by_name.insert(pname, val);
+            drop(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(sig.params.len());
         for (pname, is_double, default) in &sig.params {

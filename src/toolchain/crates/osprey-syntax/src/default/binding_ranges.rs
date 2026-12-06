@@ -167,10 +167,10 @@ fn pattern_ranges(
     }) {
         pattern_ranges(child, source, owner, out);
     }
-    if node.kind() == "list_pattern" {
-        if let Some(rest) = node.child_by_field_name("rest") {
-            add(rest, source, owner, BindingKind::PatternBinding, out);
-        }
+    if node.kind() == "list_pattern"
+        && let Some(rest) = node.child_by_field_name("rest")
+    {
+        add(rest, source, owner, BindingKind::PatternBinding, out);
     }
 }
 

@@ -8,7 +8,20 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: proof math mathlib-manifest mathlib-ledger
+.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage
+
+## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE); the main goal
+##                 is EMITTED IR. Runs every IR-to-Lean proof gate first, then the measure. A
+##                 function counts only when a CI proof gate translates its compiled code to
+##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
+##                 workspace crate, the C runtime and each gate-proved program to
+##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
+##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
+##                 --coverage) and a `TOTAL` row; fails unless each figure equals its floor in
+##                 src/toolchain/benchmarks/proof/proof-coverage-floor.json (it only ratchets up).
+proof-coverage: build
+	$(MAKE) _test_ir_lean_proofs
+	$(MAKE) _test_proof_coverage
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
 ##       math source is accepted by the pinned Lean, and Lean computes the same bits
@@ -19,7 +32,7 @@ math: build
 	python3 scripts/math/math-oracle.py --compiler $(BIN)
 
 
-## mathlib-manifest: The exhaustive manifest of pinned Mathlib (tag v4.25.0, plan 0041 M5) under
+## mathlib-manifest: The exhaustive manifest of pinned Mathlib (tag v4.25.0, the proof plan M5) under
 ##                   target/proof/mathlib: every module with its imports, every declaration it
 ##                   reaches with kind, hashes, direct dependencies and assumed axioms, and every
 ##                   source and licence with its sha256. Expect `mathlib 1ccd71f8...`, the totals
@@ -27,7 +40,7 @@ math: build
 mathlib-manifest:
 	bash scripts/proof/mathlib-manifest.sh
 
-## mathlib-ledger: Check pinned Mathlib in dependency order (plan 0041 M5). Writes one incremental
+## mathlib-ledger: Check pinned Mathlib in dependency order (the proof plan M5). Writes one incremental
 ##                 lean4export file per module under target/proof/mathlib/incremental (only what
 ##                 no earlier file declared), then checks MODULES of them (default 1) against the
 ##                 environment the earlier ones built. One `accepted <name>` or `rejected <name>:
@@ -38,7 +51,12 @@ mathlib-ledger: build
 	$(BIN) src/osprey/examples/proof/ledger --compile --no-warnings -o target/proof/ledger
 	target/proof/ledger target/proof/mathlib/incremental $(or $(MODULES),1) 655176
 
-## proof: Proof CI locally (plan 0041). Fresh Lean exports must be byte-identical
+## ir-lean: End-to-end LLVM IR -> MLIR -> Lean -> Osprey proof kernel verification
+##          (ownership, Perceus ARC runtime, ARC codegen, checked arithmetic, fiber lifetime).
+ir-lean: build
+	$(MAKE) _test_ir_lean_proofs
+
+## proof: Proof CI locally (the proof plan). Fresh Lean exports must be byte-identical
 ##        (Lean 4.25.0); recorder (18) and corpus/staging (41) regressions pass;
 ##        then the kernel, disciplines and corpora under GC, ARC and wasm32:
 ##        openai 51 PASS, lean-core 525 PASS + 1,050 rejected mutations, Unicode

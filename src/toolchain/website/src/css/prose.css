@@ -9,7 +9,8 @@
   gap: clamp(1.5rem, 4vw, 3.5rem);
   align-items: start;
 }
-.prose { max-width: var(--content-width); min-width: 0; }
+.prose { max-width: var(--content-width); min-width: 0; overflow-wrap: break-word; }
+.prose :is(p, li, blockquote) { text-wrap: pretty; }
 .toc-aside[hidden] + .prose { grid-column: 2; }
 .prose-wide-layout { max-width: 1800px; grid-template-columns: minmax(0, 1fr); }
 .prose-wide-layout .docs-nav-desktop { display: none; }
@@ -24,6 +25,7 @@
 @media (min-width: 1200px) {
   .prose-wide-layout .comparison-table table { display: table; font-size: clamp(0.8rem, 0.8vw, 0.95rem); }
   .prose-wide-layout .comparison-table :is(th, td) { padding-inline: clamp(0.35rem, 0.6vw, 1rem); }
+  .prose-wide-layout .comparison-table thead th { white-space: normal; }
 }
 
 .toc-list { list-style: none; margin: 0 0 var(--space-2); padding: 0 0 0 var(--space-3); }

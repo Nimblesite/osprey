@@ -144,6 +144,11 @@ fn parameter_collection_transforms_keep_route_handler_provenance() {
         crate::effect_rows_tests::assert_accepted(&format!(
             "{source}let answer = dispatch([Route {{ handle: fn(x) => x }}])\n"
         ));
-        crate::effect_rows_tests::assert_rejected_with(&format!("{source}let answer = dispatch([Route {{ handle: fn(x) => perform Alarm.ring() }}])\n"), &["Alarm.ring"]);
+        crate::effect_rows_tests::assert_rejected_with(
+            &format!(
+                "{source}let answer = dispatch([Route {{ handle: fn(x) => perform Alarm.ring() }}])\n"
+            ),
+            &["Alarm.ring"],
+        );
     }
 }

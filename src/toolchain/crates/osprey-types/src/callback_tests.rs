@@ -19,7 +19,7 @@ fn forwarding(flavor: Flavor, source: &str, line: u32, column: u32) {
         warnings(flavor, source),
         [TypeWarning {
             message:
-                "redundant callback wrapper: pass `work` directly; it already takes no arguments"
+                "This callback only wraps `work`, which already takes no arguments. Pass `work` directly."
                     .into(),
             position: Some(Position { line, column }),
             rule: REDUNDANT_CALLBACK,
@@ -134,14 +134,15 @@ fn removal_advice_survives_method_calls_comparisons_display_and_inline_handlers(
 #[test]
 fn assembled_function_names_are_reported_in_source_form() {
     let symbol = osprey_ast::symbol::mangle(["bank", "work"]);
-    let source =
-        format!("fn {symbol}() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => {symbol}())\n");
+    let source = format!(
+        "fn {symbol}() = 41\nfn relay(callback) = callback()\nlet answer = relay(fn() => {symbol}())\n"
+    );
     let raised = warnings(Flavor::Default, &source);
     assert_eq!(raised.len(), 1);
     assert_eq!(
         raised.first().map(|warning| warning.message.as_str()),
         Some(
-            "redundant callback wrapper: pass `bank::work` directly; it already takes no arguments"
+            "This callback only wraps `bank::work`, which already takes no arguments. Pass `bank::work` directly."
         )
     );
 }
@@ -162,7 +163,7 @@ fn comparing_functions_is_rejected_so_no_comparison_observes_a_wrapper() {
         assert!(
             errors
                 .iter()
-                .any(|error| error.message.contains("equality is decided only for")),
+                .any(|error| error.message.contains("values cannot be compared with")),
             "{source}\n{errors:?}"
         );
     }

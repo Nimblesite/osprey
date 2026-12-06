@@ -3,15 +3,15 @@
 // [FLAVOR-TS-EXPRESSIONS]
 
 /** Increment a pipeline value by one. */
-function pipeInc(x: int) {
+function pipeInc(x) {
   return x + 1;
 }
 /** Double a pipeline value. */
-function pipeDouble(x: int) {
+function pipeDouble(x) {
   return x + x;
 }
 /** Square a pipeline value. */
-function pipeSquare(x: int) {
+function pipeSquare(x) {
   return x * x;
 }
 

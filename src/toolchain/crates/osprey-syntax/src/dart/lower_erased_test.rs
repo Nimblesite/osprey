@@ -110,10 +110,10 @@ impl Lowerer<'_> {
     ) -> T {
         let previous = self.bindings.insert(name.to_owned(), Some(ty.clone()));
         let lowered = lower(self);
-        let _ = match previous {
+        drop(match previous {
             Some(previous) => self.bindings.insert(name.to_owned(), previous),
             None => self.bindings.remove(name),
-        };
+        });
         lowered
     }
 }

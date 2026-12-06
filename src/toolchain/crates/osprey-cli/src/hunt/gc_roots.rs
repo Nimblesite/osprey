@@ -15,7 +15,7 @@ pub(crate) fn instrument(module: &Path, runtime: &Path) -> Result<(), String> {
 }
 
 fn optimizer() -> Option<PathBuf> {
-    std::env::var_os("OSPREY_KLEE_LLVM")
+    crate::environment::var_os("OSPREY_KLEE_LLVM")
         .map(PathBuf::from)
         .into_iter()
         .chain(
@@ -42,7 +42,7 @@ fn transform(opt: &Path, plugin: &Path, module: &Path) -> Result<(), String> {
         .output()
         .map_err(|error| format!("cannot run GC root pass: {error}"))?;
     if !result.status.success() {
-        let _ = std::fs::remove_file(&output);
+        drop(std::fs::remove_file(&output));
         return Err(format!(
             "GC root instrumentation failed: {}",
             String::from_utf8_lossy(&result.stderr)
@@ -58,8 +58,7 @@ mod tests {
 
     #[test]
     fn failed_pass_preserves_original_module_and_reports_diagnostic() {
-        let root = std::env::temp_dir().join(format!("osprey-root-pass-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("directory");
+        let root = crate::testkit::scratch_dir("root_pass").expect("directory");
         let module = root.join("main.ll");
         let opt = root.join("opt");
         std::fs::write(&module, "original module").expect("module");

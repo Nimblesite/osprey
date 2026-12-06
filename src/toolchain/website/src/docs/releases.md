@@ -8,13 +8,21 @@ tags:
 - versions
 ---
 
-Every published Osprey release, newest first. Each version links to its notes and downloads. The full release history is also on [GitHub Releases](https://github.com/Nimblesite/osprey/releases).
+Every published Osprey release, newest first, with the changes it shipped. Each version links to its notes and downloads. The full release history is also on [GitHub Releases](https://github.com/Nimblesite/osprey/releases).
 
 {% if releases.list.length %}
-| Version | Released | |
-| --- | --- | --- |
-{% for r in releases.list -%}
-| [{{ r.tag }}]({{ r.url }}){% if r.prerelease %} <sup>pre-release</sup>{% endif %} | {{ r.date }} | {% if loop.first %}Latest{% endif %} |
+{% for r in releases.list %}
+## [{{ r.tag }}]({{ r.url }})
+
+<p class="prose-meta">{{ r.date }}{% if loop.first %} · Latest{% endif %}{% if r.prerelease %} · Pre-release{% endif %}</p>
+
+{% if r.changes.length %}
+{% for c in r.changes -%}
+- [{{ c.title }}]({{ c.url }})
+{% endfor %}
+{% else %}
+See the [release notes]({{ r.url }}).
+{% endif %}
 {% endfor %}
 {% else %}
 The release list was unavailable when this page was built.

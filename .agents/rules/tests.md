@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "Tests"
+globs: "src/osprey/tests/**, src/osprey/examples/**, **/tests/**, **/*.test.*, src/toolchain/crates/run_test_corpus.sh"
 paths:
   - "src/osprey/tests/**"
   - "src/osprey/examples/**"

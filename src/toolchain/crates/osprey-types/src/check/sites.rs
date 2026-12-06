@@ -70,11 +70,11 @@ pub(super) fn dedupe_sites<S: PartialEq>(
         }
         match out.get(&key) {
             Some(existing) if *existing != site => {
-                let _ = out.remove(&key);
+                drop(out.remove(&key));
                 let _ = conflicted.insert(key);
             }
             _ => {
-                let _ = out.insert(key, site);
+                drop(out.insert(key, site));
             }
         }
     }

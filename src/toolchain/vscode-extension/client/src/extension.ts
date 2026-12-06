@@ -48,7 +48,6 @@ import {
   compileAndRunCurrentFile,
 } from "./compile-commands";
 import { registerPackageWorkspace } from "./package-workspace";
-import { registerWorkbench } from "./workbench";
 import { defaultFrontend, registerPackageCommands } from "./package-commands";
 import { registerModuleExplorer } from "./module-explorer";
 import { registerLocalRegistry } from "./local-registry";
@@ -113,7 +112,6 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
   registerPackageWorkspace(context, (folder) =>
     localRegistry.ensureRunning(folder),
   );
-  registerWorkbench(context);
   registerPackageCommands(context);
   registerModuleExplorer(
     context,

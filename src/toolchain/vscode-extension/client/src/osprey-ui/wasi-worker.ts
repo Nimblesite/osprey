@@ -5,12 +5,9 @@
 import { randomFillSync } from "node:crypto";
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import { startInstance } from "./instance";
+import { record } from "./nodes";
 import { createWasi, wasiImports } from "./wasi";
 import type { WorkerRequest } from "./wasi-runner";
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function start(module: WebAssembly.Module, port: MessagePort): void {
   const wasi = createWasi();

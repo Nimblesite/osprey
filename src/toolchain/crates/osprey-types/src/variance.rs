@@ -125,8 +125,8 @@ pub(crate) fn reject_fn_variance(name: &str, params: &[TypeParam]) -> Vec<TypeEr
         .filter(|tp| tp.variance != Variance::Invariant)
         .map(|tp| {
             TypeError::new(format!(
-                "variance annotations are only valid on type and effect declarations; \
-                 remove the marker from `{}` on function `{name}`",
+                "Variance markers belong only on type and effect declarations, not on the function `{name}`. \
+                 Remove the marker from `{}`.",
                 tp.name
             ))
         })
@@ -156,19 +156,19 @@ fn walk(
 ) {
     match ty {
         Type::Con { name, args } => {
-            if let Some(v) = declared.get(name) {
-                if !legal(*v, polarity) {
-                    let marker = if *v == Variance::Covariant {
-                        "out"
-                    } else {
-                        "in"
-                    };
-                    errors.push(TypeError::new(format!(
-                        "type parameter `{name}` is declared `{marker} {name}` but appears \
-                         in {} position in {label}",
-                        describe(polarity)
-                    )));
-                }
+            if let Some(v) = declared.get(name)
+                && !legal(*v, polarity)
+            {
+                let marker = if *v == Variance::Covariant {
+                    "out"
+                } else {
+                    "in"
+                };
+                errors.push(TypeError::new(format!(
+                    "The type parameter `{name}` is declared `{marker} {name}`, but it is used \
+                         in {} position in {label}. Change the marker to match how `{name}` is used, or remove it.",
+                    describe(polarity)
+                )));
             }
             for (i, a) in args.iter().enumerate() {
                 let av = ctx
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn fn_type_params_reject_variance_markers() {
         let errs = reject_fn_variance("map", &[tp("T", Variance::Covariant)]);
-        rejected(&errs, "only valid on type");
+        rejected(&errs, "Variance markers belong only on type and effect declarations, not on the function `map`.");
         assert_eq!(
             reject_fn_variance("map", &[tp("T", Variance::Invariant)]),
             Vec::<TypeError>::new()

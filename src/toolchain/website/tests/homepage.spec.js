@@ -6,7 +6,7 @@ const path = require("node:path");
 const { readFile } = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 const { test, expect } = require("@playwright/test");
-const { VIEWPORTS, collectProblems, executeExample, exampleResult, openInstallation } = require("./helpers");
+const { VIEWPORTS, collectProblems, scaledTimeout, executeExample, exampleResult, openInstallation } = require("./helpers");
 
 const hero = require("../src/_data/heroExample.json");
 const productionDisk = { default: ["    handle Files { write path text => writeFile(path, text) }\n", ""], ml: ["    handle Files\n        write path text => writeFile path text\n", ""],
@@ -18,7 +18,7 @@ async function verifyHeroExample(flavor, source, file) {
   const unhandled = source.replace(...productionDisk[flavor]);
   expect(unhandled).not.toBe(source);
   expect(await exampleResult(unhandled, path.join(path.dirname(file), "unhandled", path.basename(file))))
-    .toContain("unhandled effect operations at program entry: Files.write");
+    .toContain("Nothing handles `Files.write` at program entry. Put the code that performs it inside a handler for `Files` with an arm for `write`.");
 }
 
 async function heroBounds(page) {
@@ -93,14 +93,14 @@ test.describe("homepage flight and source examples", () => {
     const tap = (names) => `${names.map((name, i) => `ok ${i + 1} - ${name}\n`).join("")}1..${names.length}\n# tests=${names.length} passed=${names.length} failed=0 skipped=0\n`;
     const [pair, trio] = [tap(["a full disk rolls the manifest back", "a healthy disk writes manifest then lock"]), tap(["a healthy disk installs", "a full disk rolls the manifest back", "a read-only disk changes nothing"])];
     const outputs = [pair, trio, pair, "version = 3\n", "30\n", "locked osprey.toml\nwriting osprey.lock\nunlocked osprey.toml\ninstalled\nstopped: another install holds osprey.toml\n",
-      "serde 2, toml 1\n", { rejects: "handler for `Versions.pick` may resume more than once, but the handled expression requires non-replayable effect `Files.write`" }];
+      "serde 2, toml 1\n", { rejects: "The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code." }];
     await expect(blocks).toHaveCount(outputs.length);
     for (let i = 0; i < outputs.length; i++) {
       const [lang, source] = [await blocks.nth(i).getAttribute("class"), await blocks.nth(i).textContent()];
       const extension = lang.includes("osprey-ml") ? "ospml" : lang.includes("python") ? "py" : "osp";
       if (outputs[i].rejects) expect(await exampleResult(source, testInfo.outputPath(`effects-${i}.osp`))).toContain(outputs[i].rejects);
       else expect(await executeExample(source, testInfo.outputPath(`effects-${i}.${extension}`))).toBe(outputs[i]);
-      if (i === 0) expect(await exampleResult(source.replace("memory(true)(upgrade)", "upgrade()"), testInfo.outputPath("effects-unhandled.osp"))).toContain("unhandled effect operations at program entry: Files.read, Files.write");
+      if (i === 0) expect(await exampleResult(source.replace("memory(true)(upgrade)", "upgrade()"), testInfo.outputPath("effects-unhandled.osp"))).toContain("Nothing handles `Files.read`, `Files.write` at program entry. Put the code that performs them inside a handler for `Files` with arms for `read` and `write`.");
     }
   });
 
@@ -143,8 +143,11 @@ test.describe("homepage flight and source examples", () => {
     const video = page.locator("#flight-video");
     await expect(page.locator("#motion-toggle")).toHaveCount(0);
     await expect(video).toHaveAttribute("autoplay", "");
-    await expect.poll(() => video.evaluate((el) => el.currentTime)).toBeGreaterThan(2);
-    expect(await video.evaluate((el) => el.getVideoPlaybackQuality().totalVideoFrames)).toBeGreaterThan(15);
+    const playbackTimeout = scaledTimeout(10_000);
+    await expect.poll(() => video.evaluate((el) => el.readyState), { timeout: playbackTimeout }).toBeGreaterThanOrEqual(2);
+    const startTime = await video.evaluate((el) => el.currentTime);
+    await expect.poll(() => video.evaluate((el, s) => el.currentTime - s, startTime), { timeout: playbackTimeout }).toBeGreaterThan(0.25);
+    expect(await video.evaluate((el) => el.videoWidth)).toBeGreaterThan(0);
     await page.locator(".home-install").scrollIntoViewIfNeeded();
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
     await page.locator(".hero-title").scrollIntoViewIfNeeded();
@@ -206,7 +209,7 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   const hero = page.locator(".hero-description");
   for (const phrase of ["apps", "backends", "ML and AI", "mathematics", "GPU"]) await expect(hero).toContainText(phrase);
   for (const gone of ["instead of panics", "native LLVM compilation"]) await expect(hero).not.toContainText(gone);
-  await expect(hero.locator('a[href="/docs/python/flavor/#local-llms-in-python-flavor"]')).toContainText("Transformers");
+  await expect(hero.locator('a[href="/docs/flavors/#local-llms"]')).toContainText("Transformers");
   await expect(page.locator(".target-links a")).toHaveText(["macOS", "Windows", "Linux", "WebAssembly", "iOS", "Android"]);
   for (const href of await page.locator(".target-links a").evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
     const [route, hash] = href.split("#");
@@ -235,6 +238,7 @@ test("the homepage features Osprey Native, Osprey Packages and Perception after 
     await expect(products.getByRole("link", { name: `${name} ↗`, exact: true })).toHaveAttribute("href", href);
     await expect(products).toContainText(phrase);
   }
+  await expect(products.locator('a[href="/blog/2026-12-06-splitting-osprey-into-four-repositories/"]')).toBeVisible();
 });
 
 test("the homepage presents Osprey Native in one panel with the showcase film and the phone captures", async ({ page }) => {
@@ -271,7 +275,7 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
   }
   await native.getByRole("link", { name: "Explore Osprey Native" }).click();
-  await expect(page).toHaveURL(/\/docs\/osprey-native\/$/);
+  await expect(page).toHaveURL(/\/docs\/apps\/#desktop-and-mobile-apps-osprey-native$/);
   const messaging = fs.readFileSync(path.resolve(__dirname, "../../../../docs/messaging/osprey.md"), "utf8");
   expect(messaging).toContain("## Osprey Native");
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
@@ -286,7 +290,7 @@ test("the homepage's effects panel is short and the build panel covers LLMs, mat
   await expect(page.locator("#gpt2")).toHaveCount(0);
   const build = page.locator("section#build");
   await expect(build.locator("h2")).toContainText("LLMs");
-  for (const [name, href] of [["LLMs", "/docs/python/flavor/#local-llms-in-python-flavor"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/mathlib-port/"], ["Python", "/docs/python/interop/"]]) {
+  for (const [name, href] of [["LLMs", "/docs/flavors/#local-llms"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/proofs/#where-it-stands"], ["Python", "/docs/python/interop/"]]) {
     const item = build.locator("article", { has: page.locator("h3", { hasText: name }) });
     await expect(item, name).toHaveCount(1);
     await expect(item.locator(`a[href="${href}"]`), name).toHaveCount(1);

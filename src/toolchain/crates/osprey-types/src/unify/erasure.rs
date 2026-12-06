@@ -120,7 +120,7 @@ fn recovery(expected: &Type, actual: &Type) -> Option<TypeError> {
         && !matches!(expected, Type::Var(_));
     recovering.then(|| {
         TypeError::new(format!(
-            "cannot recover `{expected}` from an erased `any`: match its structure instead"
+            "An `any` value cannot be used as `{expected}`, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
         ))
     })
 }
@@ -130,7 +130,7 @@ fn anonymous(expected: &Type, actual: &Type) -> Option<TypeError> {
         && matches!(actual, Type::Record { name, .. } if name.is_empty());
     erasing.then(|| {
         TypeError::new(
-            "cannot erase an anonymous record into `any`: declare its row as a named type first",
+            "An anonymous record cannot become `any`. Declare its fields as a named type and build the record with that type first.",
         )
     })
 }

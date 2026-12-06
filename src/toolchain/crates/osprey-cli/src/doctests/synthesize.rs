@@ -21,6 +21,9 @@ pub(super) fn program(
     scope: &[usize],
     snippet: Program,
 ) -> Result<Example, String> {
+    let entry_index = config
+        .and_then(|project| entry_source_index(project, sources))
+        .unwrap_or(source_index);
     let mut sources = sources.to_vec();
     let source = sources
         .get_mut(source_index)
@@ -30,13 +33,51 @@ pub(super) fn program(
     for source in &mut sources {
         super::entry::discard(&mut source.program.statements);
     }
+    let entry_call = if entry_index == source_index {
+        call
+    } else {
+        let project = config.ok_or("documentation project config is missing")?;
+        let namespace = project.default_namespace.as_ref().unwrap_or(&project.name);
+        qualified_call(vec![namespace.clone(), runner(scope.len())])
+    };
     sources
-        .get_mut(source_index)
-        .ok_or("documentation source is missing")?
+        .get_mut(entry_index)
+        .ok_or("documentation entry source is missing")?
         .program
         .statements
-        .push(expression(call));
-    assemble(&sources, config, source_index)
+        .push(expression(entry_call));
+    assemble(&sources, config, entry_index)
+}
+
+/// The project's own entry source when one is configured or holds top-level
+/// entry state ([MODULES-FILE-SCOPE-BINDING]), so `--doctests` keeps that
+/// source as the entry instead of demoting its file-scope `mut` cells.
+fn entry_source_index(config: &ProjectConfig, sources: &[SourceFile]) -> Option<usize> {
+    if let Some(configured) = &config.entry {
+        let canonical = std::fs::canonicalize(config.directory.join(configured)).ok();
+        return sources.iter().position(|source| match &canonical {
+            Some(entry) => std::fs::canonicalize(&source.path).is_ok_and(|path| path == *entry),
+            None => source.path == *configured || source.path.ends_with(configured),
+        });
+    }
+    let mut_owners: Vec<_> = sources
+        .iter()
+        .enumerate()
+        .filter(|(_, source)| has_top_level_mut(&source.program.statements))
+        .map(|(index, _)| index)
+        .collect();
+    match mut_owners.as_slice() {
+        [only] => Some(*only),
+        _ => None,
+    }
+}
+
+fn has_top_level_mut(statements: &[Stmt]) -> bool {
+    statements.iter().any(|statement| match statement {
+        Stmt::Let { mutable: true, .. } => true,
+        Stmt::Namespace { body, .. } => has_top_level_mut(body),
+        _ => false,
+    })
 }
 
 /// The names of the functions `snippet` declares itself.
@@ -71,11 +112,11 @@ pub(super) fn reachable(
     loop {
         let before = names.len();
         for statement in &program.statements {
-            if let Stmt::Function { name, body, .. } = statement {
-                if names.contains(name) {
-                    osprey_ast::freevars::free_idents(body, &mut names);
-                    methods(statement, &mut names);
-                }
+            if let Stmt::Function { name, body, .. } = statement
+                && names.contains(name)
+            {
+                osprey_ast::freevars::free_idents(body, &mut names);
+                methods(statement, &mut names);
             }
         }
         if before == names.len() {
@@ -151,7 +192,7 @@ fn inject_container(
 ) -> Result<Expr, String> {
     match statement {
         Stmt::Namespace { name, body, .. } => {
-            let _ = inject(body, scope, example)?;
+            drop(inject(body, scope, example)?);
             Ok(qualified_call(vec![
                 name.label().to_string(),
                 runner(scope.len()),
@@ -176,7 +217,7 @@ fn inject_module(
         .iter()
         .map(|item| (*item.declaration).clone())
         .collect();
-    let _ = inject(&mut statements, scope, body)?;
+    drop(inject(&mut statements, scope, body)?);
     for (index, declaration) in statements.into_iter().enumerate() {
         if let Some(item) = items.get_mut(index) {
             *item.declaration = declaration;

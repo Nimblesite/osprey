@@ -1,6 +1,6 @@
 /-
 Incremental exports of a pinned root, one NDJSON 3.1.0 file per module in dependency
-order ([PROOF-COMPLETION-MATHLIB], plan 0041 milestone 5). Each file holds only the
+order ([PROOF-COMPLETION-MATHLIB], the proof plan milestone 5). Each file holds only the
 declarations no earlier file declared; a constant from an earlier module is named,
 never repeated. Checking the files in order, each against the environment the earlier
 ones built, checks the whole closure once.

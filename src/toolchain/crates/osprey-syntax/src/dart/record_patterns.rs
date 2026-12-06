@@ -83,10 +83,10 @@ impl Lowerer<'_> {
 fn pattern_bindings(pattern: &DartPattern, bindings: &mut BTreeMap<String, Option<DartType>>) {
     match pattern {
         DartPattern::Binding(name) => {
-            let _ = bindings.insert(name.clone(), None);
+            drop(bindings.insert(name.clone(), None));
         }
         DartPattern::TypedBinding { name, ty, .. } if name != "_" => {
-            let _ = bindings.insert(name.clone(), Some(ty.clone()));
+            drop(bindings.insert(name.clone(), Some(ty.clone())));
         }
         DartPattern::Record(slots) | DartPattern::Or(slots) => {
             for slot in slots {

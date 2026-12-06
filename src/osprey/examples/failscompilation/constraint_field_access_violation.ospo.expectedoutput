@@ -1,1 +1,1 @@
-cannot access field 'value' on non-struct type int
+`int` is not a record, so it has no field `value`. Read `value` from a record value instead.

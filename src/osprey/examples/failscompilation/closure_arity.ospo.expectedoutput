@@ -1,1 +1,1 @@
-call arity mismatch: expected 1 argument(s), got 2
+6:4: This call passes 2 arguments, but the function takes 1. Pass exactly 1.

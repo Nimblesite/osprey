@@ -1,6 +1,7 @@
 // The framework's semantic symbols ([UI-COMPONENTS-SYMBOLS]). Each maps to an
-// official Codicon; an unknown symbol falls back to the neutral
-// information mark rather than injecting the name into markup.
+// official Codicon; an unknown symbol draws a visible error placeholder marked
+// `osp-symbol-unknown`, which an application's tests can find, never a decoy
+// icon and never the name itself in markup (#477).
 
 import { readFileSync } from "fs";
 import { escapeHtml } from "./html";
@@ -55,13 +56,15 @@ const ALIASES: Readonly<Record<string, string>> = {
 /** Symbol name to Codicon for every symbol this renderer knows. */
 const SYMBOLS: ReadonlyMap<string, string> = new Map([...PLAIN, ...Object.entries(ALIASES)]);
 
-const FALLBACK = "info";
+const UNKNOWN = "error";
+const UNKNOWN_MARK = `<span class="codicon codicon-${UNKNOWN} osp-symbol-unknown" role="img" aria-label="Unknown symbol" title="Unknown symbol"></span>`;
 
 /** Official Codicon markup for `name`; never includes the raw symbol string. */
 export function symbolIcon(name: string, asset?: string): string {
   if (name === "") return "";
   if (asset !== undefined) return `<span class="osp-symbol" aria-hidden="true" data-symbol="${escapeHtml(name)}" style="--osp-symbol-image:url(${escapeHtml(JSON.stringify(asset))})"></span>`;
-  return `<span class="codicon codicon-${SYMBOLS.get(name) ?? FALLBACK}" aria-hidden="true"></span>`;
+  const codicon = SYMBOLS.get(name);
+  return codicon === undefined ? UNKNOWN_MARK : `<span class="codicon codicon-${codicon}" aria-hidden="true"></span>`;
 }
 
 let stylesheet = "";
@@ -82,7 +85,7 @@ export function codiconStyle(): string {
   if (stylesheet !== "") return stylesheet;
   const css = readFileSync(require.resolve(CSS_PATH), "utf8");
   const font = readFileSync(require.resolve(FONT_PATH)).toString("base64");
-  const wanted = [...new Set([FALLBACK, ...SYMBOLS.values()])].map((name) => rule(css, `.codicon-${name}`));
+  const wanted = [...new Set([UNKNOWN, ...SYMBOLS.values()])].map((name) => rule(css, `.codicon-${name}`));
   stylesheet = [
     `@font-face{font-family:"codicon";font-display:block;src:url(data:font/ttf;base64,${font}) format("truetype");}`,
     rule(css, ".codicon"),

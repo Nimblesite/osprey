@@ -42,27 +42,102 @@ class RunUsage:
 
 
 def request_usage():
-    """`RequestUsage()`: every count zero."""
+    """`RequestUsage()`: every count zero.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        usage = Usage.request_usage()
+        print(f"{usage.input_tokens} {usage.cache_read_tokens} {usage.output_tokens} {len(usage.details)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 0 0 0
+    ```
+    """
     return RequestUsage(input_tokens=0, cache_write_tokens=0, cache_read_tokens=0, output_tokens=0, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
 
 
 def run_usage():
-    """`RunUsage()`: every count zero."""
+    """`RunUsage()`: every count zero.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        usage = Usage.run_usage()
+        print(f"{usage.requests} {usage.tool_calls} {usage.input_tokens} {usage.output_tokens} {len(usage.details)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 0 0 0 0
+    ```
+    """
     return RunUsage(requests=0, tool_calls=0, input_tokens=0, cache_write_tokens=0, cache_read_tokens=0, output_tokens=0, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
 
 
 def total_tokens(usage) -> int:
-    """`RequestUsage.total_tokens`: input plus output tokens."""
+    """`RequestUsage.total_tokens`: input plus output tokens.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        request = Usage.RequestUsage(input_tokens=3, cache_write_tokens=0, cache_read_tokens=0, output_tokens=4, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
+        print(f"{Usage.total_tokens(request)} {Usage.total_tokens(Usage.request_usage())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    7 0
+    ```
+    """
     return usage.input_tokens + usage.output_tokens
 
 
 def run_total_tokens(usage) -> int:
-    """`RunUsage.total_tokens`: input plus output tokens."""
+    """`RunUsage.total_tokens`: input plus output tokens.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        run = Usage.RunUsage(requests=1, tool_calls=0, input_tokens=10, cache_write_tokens=0, cache_read_tokens=0, output_tokens=5, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
+        print(f"{Usage.run_total_tokens(run)} {Usage.run_total_tokens(Usage.run_usage())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    15 0
+    ```
+    """
     return usage.input_tokens + usage.output_tokens
 
 
 def details_merge(base, incoming):
-    """Adds every count of `incoming` into `base`, key by key."""
+    """Adds every count of `incoming` into `base`, key by key.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        merged = Usage.details_merge({"a": 1}, {"a": 2, "b": 3})
+        print(f"{toString(listSort(mapKeys(merged)))} {mapGet(merged, "a")} {mapGet(merged, "b")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b"] Success(3) Success(3)
+    ```
+    """
     return fold(range(len(mapKeys(incoming))), base, lambda acc, i: details_add(acc, unwrap_or(listGet(mapKeys(incoming), i), ""), incoming))
 
 
@@ -71,7 +146,23 @@ def details_add(acc, key, incoming):
 
 
 def incr(run, request):
-    """`RunUsage.incr(request_usage)`: one more request, the counts summed."""
+    """`RunUsage.incr(request_usage)`: one more request, the counts summed.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import Usage
+
+    def show():
+        request = Usage.RequestUsage(input_tokens=3, cache_write_tokens=0, cache_read_tokens=0, output_tokens=4, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={"cached": 2})
+        counted = Usage.incr(Usage.run_usage(), request)
+        print(f"{counted.requests} {counted.input_tokens} {counted.output_tokens} {mapGet(counted.details, "cached")} {len(mapKeys(counted.details))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 3 4 Success(2) 1
+    ```
+    """
     return RunUsage(
         requests=run.requests + 1,
         tool_calls=run.tool_calls,

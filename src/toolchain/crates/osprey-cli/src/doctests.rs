@@ -4,6 +4,7 @@
 mod entry;
 mod execute;
 mod process;
+mod shard;
 mod synthesize;
 
 use crate::document_entries::{collect, DocEntry};
@@ -23,41 +24,38 @@ pub(crate) fn run(cli: &Cli) -> ExitCode {
         Ok(input) => input,
         Err(error) => return crate::toolchain::fail(&error),
     };
-    if crate::report_type_errors(&input, cli.warnings) != 0 {
+    if crate::report_type_errors(&input, cli.warnings, &cli.memory) != 0 {
         return ExitCode::FAILURE;
     }
     run_sources(cli, &sources)
 }
 
-/// Every declaration's examples, spread over one worker per core: each example
+/// Every declaration's examples, spread over the configured workers: each example
 /// builds its own scratch program and runs as its own process, so they share
 /// nothing but the read-only sources. [DOC-DOCTEST-HARNESS]
 fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
-    let entries: Vec<(usize, DocEntry)> = sources
-        .sources
-        .iter()
-        .enumerate()
-        .flat_map(|(index, source)| {
-            collect(&source.program)
-                .into_iter()
-                .map(move |e| (index, e))
-        })
-        .collect();
+    let entries = match sharded_entries(sources) {
+        Ok(entries) => entries,
+        Err(message) => return crate::usage_error(&format!("osprey --doctests: {message}")),
+    };
+    let workers = match crate::test_cmd::configured_jobs(entries.len()) {
+        Ok(workers) => workers,
+        Err(message) => return crate::usage_error(&format!("osprey --doctests: {message}")),
+    };
     let (next, passed, failed) = (
         AtomicUsize::new(0),
         AtomicUsize::new(0),
         AtomicUsize::new(0),
     );
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
     std::thread::scope(|scope| {
-        for _ in 0..workers.min(entries.len()) {
-            let _ = scope.spawn(|| {
+        for _ in 0..workers {
+            drop(scope.spawn(|| {
                 while let Some((index, entry)) = entries.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let (ok, bad) = check_entry(cli, sources, *index, entry);
                     let _ = passed.fetch_add(ok, Ordering::Relaxed);
                     let _ = failed.fetch_add(bad, Ordering::Relaxed);
                 }
-            });
+            }));
         }
     });
     let (passed, failed) = (passed.into_inner(), failed.into_inner());
@@ -67,6 +65,25 @@ fn run_sources(cli: &Cli, sources: &SourceSet) -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// Every documented declaration with the index of its source, keeping those
+/// in this run's shard.
+fn sharded_entries(sources: &SourceSet) -> Result<Vec<(usize, DocEntry)>, String> {
+    let shard = shard::configured()?;
+    Ok(sources
+        .sources
+        .iter()
+        .enumerate()
+        .flat_map(|(index, source)| {
+            collect(&source.program)
+                .into_iter()
+                .map(move |e| (index, e))
+        })
+        .enumerate()
+        .filter(|(position, _)| shard::selects(shard, *position))
+        .map(|(_, entry)| entry)
+        .collect())
 }
 
 /// Run one declaration's examples, and count as a failure everything in its

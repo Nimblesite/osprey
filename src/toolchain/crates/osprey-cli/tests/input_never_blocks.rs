@@ -73,7 +73,7 @@ enum Wait {
 fn drain(pipe: Option<impl Read>) -> String {
     let mut text = String::new();
     if let Some(mut pipe) = pipe {
-        let _ = pipe.read_to_string(&mut text);
+        drop(pipe.read_to_string(&mut text));
     }
     text
 }
@@ -94,8 +94,8 @@ fn wait_bounded(mut child: Child) -> Wait {
             }
             Ok(None) => {
                 if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    drop(child.kill());
+                    drop(child.wait());
                     return Wait::TimedOut;
                 }
                 std::thread::sleep(POLL_INTERVAL);
@@ -262,7 +262,7 @@ mod suite_context {
 
     impl Drop for Scratch {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            drop(std::fs::remove_dir_all(&self.0));
         }
     }
 

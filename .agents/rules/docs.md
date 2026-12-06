@@ -1,4 +1,7 @@
 ---
+trigger: glob
+description: "Documentation and website"
+globs: "docs/**, **/*.md, src/toolchain/website/**"
 paths:
   - "docs/**"
   - "**/*.md"

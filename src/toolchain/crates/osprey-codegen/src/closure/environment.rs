@@ -100,7 +100,7 @@ fn alias_slot(cg: &mut Codegen, name: &str) -> Option<String> {
     let function = cg.fn_value_types.get(name).cloned();
     if let Some(cell) = cg.cell_slots.get(name).cloned() {
         let alias = fresh_alias(cg, name, function);
-        let _ = cg.cell_slots.insert(alias.clone(), cell);
+        drop(cg.cell_slots.insert(alias.clone(), cell));
         return Some(alias);
     }
     let mut value = cg.lookup(name)?;
@@ -245,14 +245,14 @@ fn install(cg: &mut Codegen, frame: Frame) {
         }
         match storage {
             Storage::Cell(cell) => {
-                let _ = cg.cell_slots.insert(name, cell);
+                drop(cg.cell_slots.insert(name, cell));
             }
             Storage::Value(value) => cg.bind(name, value),
         }
     }
     for (name, def, env) in frame.lambdas {
-        let _ = cg.lambdas.insert(name.clone(), def);
-        let _ = cg.lambda_envs.insert(name, env);
+        drop(cg.lambdas.insert(name.clone(), def));
+        drop(cg.lambda_envs.insert(name, env));
     }
     cg.call_aliases.extend(frame.aliases);
 }

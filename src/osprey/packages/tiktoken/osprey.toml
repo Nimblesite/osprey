@@ -12,3 +12,6 @@ keywords = ["language-models", "natural-language-processing", "python-flavor"]
 
 [test-dependencies]
 "@osprey/testing" = { epoch = 1, min_release = 1 }
+
+[lints]
+unexampled-export = "deny"

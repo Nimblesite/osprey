@@ -1,8 +1,8 @@
-2:0: literal 300 does not fit uint8
-3:0: literal -1 does not fit uint32
-4:0: literal 128 does not fit int8
-5:0: literal -129 does not fit int8
-6:21: literal 256 does not fit uint8
-7:22: literal 40000 does not fit int16
-8:19: constant arithmetic overflows: 200 + 100 at uint8
-9:0: literal 256 does not fit uint8
+2:0: The literal `300` does not fit in `uint8`. Use a value in its range or a wider type.
+3:0: The literal `-1` does not fit in `uint32`. Use a value in its range or a wider type.
+4:0: The literal `128` does not fit in `int8`. Use a value in its range or a wider type.
+5:0: The literal `-129` does not fit in `int8`. Use a value in its range or a wider type.
+6:21: The literal `256` does not fit in `uint8`. Use a value in its range or a wider type.
+7:22: The literal `40000` does not fit in `int16`. Use a value in its range or a wider type.
+8:19: The constant arithmetic `200 + 100` overflows `uint8`. Use smaller values or a wider type.
+9:0: The literal `256` does not fit in `uint8`. Use a value in its range or a wider type.

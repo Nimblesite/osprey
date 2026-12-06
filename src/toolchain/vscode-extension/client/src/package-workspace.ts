@@ -8,7 +8,8 @@ import * as fs from "fs";
 import * as path from "path";
 import { commands, ExtensionContext, Range, Uri, ViewColumn, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
-import { registryFor } from "./local-registry";
+import { logPackageRegistry, registryFor } from "./local-registry";
+import { describeProject, workspaceProjects } from "./module-projects";
 import { registryUrl } from "./package-api";
 import { createRequestExecutor, type CapabilityHost } from "./osprey-ui/capabilities";
 import { nativeContext, registerNativePanel, type NativeApplication } from "./osprey-ui/panel";
@@ -32,13 +33,33 @@ function projectAt(resource: Uri, folder: Uri): Uri {
   return folder;
 }
 
+/** Pick one of several discovered projects when the workspace root has no manifest (#479). */
+async function pickProject(projects: readonly string[]): Promise<Uri | undefined> {
+  const items = projects.map((root) => {
+    const row = describeProject(root);
+    return { label: row.label, description: row.description ?? root, detail: root, uri: Uri.file(root) };
+  });
+  const selected = await window.showQuickPick(items, {
+    title: "Choose the project to manage",
+    placeHolder: "Package changes apply only to this project",
+  });
+  return selected?.uri;
+}
+
 /** Resolve the invoking project, asking when a command has no root context. */
 export async function folderFor(resource?: Uri): Promise<Uri | undefined> {
   const invoking = resource ? workspace.getWorkspaceFolder(resource) : undefined;
   if (resource && invoking) return projectAt(resource, invoking.uri);
   const folders = workspace.workspaceFolders ?? [];
-  if (folders.length === 1) return folders[0]?.uri;
   if (folders.length === 0) return undefined;
+  if (folders.length === 1) {
+    const only = folders[0]!;
+    if (fs.existsSync(path.join(only.uri.fsPath, "osprey.toml"))) return only.uri;
+    const projects = (await workspaceProjects()).filter((root) => !path.relative(only.uri.fsPath, root).startsWith(".."));
+    if (projects.length === 1) return Uri.file(projects[0]!);
+    if (projects.length > 1) return pickProject(projects);
+    return only.uri;
+  }
   const selected = await window.showQuickPick(
     folders.map((folder) => ({ label: folder.name, description: folder.uri.fsPath, uri: folder.uri })),
     { title: "Choose the project to manage", placeHolder: "Package changes apply only to this project" },
@@ -108,6 +129,7 @@ export function hostBridge(context: Pick<ExtensionContext, "extensionPath">): Ca
       await commands.executeCommand(PACKAGE_WORKSPACE_COMMAND);
       return { revealed: true };
     },
+    log: logPackageRegistry,
   };
 }
 

@@ -138,7 +138,7 @@ impl Analyzer<'_> {
             Expr::Identifier(name) => self.index.resolve(scope, name),
             Expr::Path(path) => self.index.resolve(scope, &path.to_string()),
             Expr::TypeApply { function, .. } => {
-                return self.summary_reference_value(function, scope, env)
+                return self.summary_reference_value(function, scope, env);
             }
             _ => None,
         }?;
@@ -186,7 +186,7 @@ mod unused_return_tests {
         }
     }
 
-    fn metadata(instances: &Instances) -> impl PartialEq + std::fmt::Debug {
+    fn metadata(instances: &Instances) -> impl PartialEq + std::fmt::Debug + use<> {
         (
             instances.expression_types.borrow().clone(),
             instances.signal_queries.borrow().clone(),
@@ -287,7 +287,7 @@ mod unused_return_tests {
 
     fn specialized_instances(function: &Expr) -> Instances {
         let mut instances = Instances::default();
-        let _ = instances.argument_types.insert(Vec::new(), Vec::new());
+        drop(instances.argument_types.insert(Vec::new(), Vec::new()));
         let (inner, target) = match function {
             Expr::TypeApply { function, .. } => (function.as_ref(), "Middle"),
             _ => (function, "int"),
@@ -300,10 +300,10 @@ mod unused_return_tests {
     }
 
     fn insert_binding(instances: &mut Instances, expression: &Expr, name: &str, target: &str) {
-        let _ = instances.instantiations.insert(
+        drop(instances.instantiations.insert(
             super::super::expression_site(expression),
             [(name.to_owned(), target.to_owned())].into(),
-        );
+        ));
     }
 
     fn reference_call(analyzer: &Analyzer<'_>, expression: &Expr) -> Summary {

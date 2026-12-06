@@ -39,6 +39,8 @@ body:has(.wasm-studio) .site-footer { display: none; }
   gap: var(--space-3);
   min-height: 0;
 }
+.wasm-intro h1 { margin: 0; font-size: var(--fs-h3); }
+.wasm-intro p { margin: var(--space-1) 0 0; max-width: 90ch; font-size: 0.9rem; }
 /* Slim live-status line (JS writes here). One line, no hero. */
 .banner-slim {
   padding: var(--space-2) var(--space-4);

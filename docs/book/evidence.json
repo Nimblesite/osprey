@@ -153,7 +153,7 @@
         "make -C docs/book check passes"
       ],
       "reviewNotes": [
-        "Reviewed callable handlers, block scope, operation types, control behavior and static selection against the effects specification, plan 0016, handler validation and effect code generation.",
+        "Reviewed callable handlers, block scope, operation types, control behavior and static selection against the effects specification, the effects plan, handler validation and effect code generation.",
         "Simplified terminology to effects and handlers, retaining algebraic effects only in its explanation; updated the lesson-title literal and matching golden.",
         "Removed digressions into unfinished effect-row and continuation features, mobile application architecture, relay helpers and obsolete syntax. Preserved platform limits and the test-handler missing-call caveat.",
         "Verification uses the existing local development binary identified above, not a fresh build or a cross-platform run.",
@@ -272,7 +272,7 @@
       "make -C docs/book check-examples: 18 runnable sources match exact stdout; 9 rejection fixtures match stored diagnostics",
       "All fenced manuscript blocks unchanged from the beginning of this review",
       "Repository-backed GitHub links in the manuscript resolve to existing local paths",
-      "Reviewed flavor selection and partial Python support against specifications 0023/0041; GPU correction against plan 0055, specification 0034 and device-dispatch implementation; macOS archive target against specification 0038 and CLI target tests",
+      "Reviewed flavor selection and partial Python support against specifications 0023/0041; GPU correction against the targets plan, specification 0034 and device-dispatch implementation; macOS archive target against specification 0038 and CLI target tests",
       "Reviewed collection, record, match, memory, target-checking and concurrency qualifications against their current local specifications and relevant CLI implementation"
     ],
     "corrections": [

@@ -1,17 +1,43 @@
-// #279: Generic self-recursion through a fold lambda over a recursive union compiles.
+(** #279 measured: generic helpers that recurse from inside the lambda they pass
+    to `fold`, reading `List<Shape<T>>` elements with `listGet`, count the solos
+    and the nesting depth of string and float shapes, empty groups included,
+    where the basics twin collects the leaves.
+    Implements [TYPE-UNION-REC], [BUILTIN-LIST-GET], [TYPE-GENERICS-FN]. *)
+namespace shapes
 
-namespace demo
+type Shape T =
+    Solo
+        value : T
+    Group
+        members : List<Shape<T>>
 
-type Tree T =
-    Leaf
-        item : T
-    Node
-        kids : List<Tree<T>>
+module Measure
+    export solos<T> : Shape<T> -> int
+    solos shape = length (leaves shape)
 
-module Walk
-    export all<T> : Tree<T> -> List<T>
-    all tree = match tree
-        Leaf item => [item]
-        Node kids => range (0, length kids) |> fold [] (\(out, index) => listConcat out (all (listGet kids index ?: Node(kids = []))))
+    export depth<T> : Shape<T> -> int
+    depth shape = match shape
+        Solo _ => 0
+        Group members => range (0, length members) |> fold 1 (\(deepest, at) => deeper (deepest, 1 + depth (listGet members at ?: Group(members = []))))
 
-print "${length (Walk::all (Node(kids = [Leaf(item = 1), Leaf(item = 2)])))}"
+    export leaves<T> : Shape<T> -> List<int>
+    leaves shape = match shape
+        Solo _ => [0]
+        Group members => range (0, length members) |> fold [] (\(out, at) => listConcat out (leaves (listGet members at ?: Group(members = []))))
+
+    deeper (a, b) = match a > b
+        true => a
+        false => b
+
+words = Group(members = [Solo(value = "a"), Group(members = [Solo(value = "b"), Group(members = [Solo(value = "c")])]), Group(members = [])])
+hollow = Group(members = [Group(members = []), Group(members = [])])
+floats = Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)])
+
+run () =
+    handle Arith
+        overflow _ _ _ w => w
+        divideByZero _ _ => 0.0
+        remainderByZero _ => 0
+    print "words ${Measure::solos words} deep ${Measure::depth words} | hollow ${Measure::solos hollow} deep ${Measure::depth hollow} | floats ${Measure::solos floats} deep ${Measure::depth floats} | solo ${Measure::depth (Solo(value = 1))}"
+
+run ()

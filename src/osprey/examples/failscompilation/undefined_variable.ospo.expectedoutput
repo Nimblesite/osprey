@@ -1,1 +1,1 @@
-5:0: unknown identifier `unknownVar`
+5:0: `unknownVar` is not defined here. Check its spelling, or define or import it before this line.

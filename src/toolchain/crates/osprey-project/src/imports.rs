@@ -358,6 +358,6 @@ fn insert_binding(
             let _ = ambiguous.insert(name);
         }
     } else {
-        let _ = bindings.insert(name, target);
+        drop(bindings.insert(name, target));
     }
 }

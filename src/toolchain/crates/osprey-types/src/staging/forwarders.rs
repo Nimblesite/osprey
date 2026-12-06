@@ -68,12 +68,10 @@ fn drop_witness(expression: &mut Expr) {
     if let Expr::Block {
         statements, value, ..
     } = expression
+        && matches!(statements.as_slice(), [Stmt::Let { name, .. }] if name == WITNESS)
+        && let Some(call) = value.take()
     {
-        if matches!(statements.as_slice(), [Stmt::Let { name, .. }] if name == WITNESS) {
-            if let Some(call) = value.take() {
-                *expression = *call;
-            }
-        }
+        *expression = *call;
     }
 }
 
@@ -86,7 +84,7 @@ fn forwarders(definitions: &BTreeMap<String, Stmt>) -> BTreeMap<String, BTreeSet
         for (name, definition) in definitions {
             let indices = forwarded(definition, &found);
             if !indices.is_empty() && found.get(name) != Some(&indices) {
-                let _ = found.insert(name.clone(), indices);
+                drop(found.insert(name.clone(), indices));
                 grew = true;
             }
         }
@@ -231,7 +229,7 @@ impl Copies {
             return None;
         }
         let name = format!("{helper}__sig{}", self.made.len() + 1);
-        let _ = self.made.insert(key, name.clone());
+        drop(self.made.insert(key, name.clone()));
         let mut definition = self.definitions.get(helper)?.clone();
         substituted(&mut definition, &name, bound);
         if let Stmt::Function { body, .. } = &mut definition {

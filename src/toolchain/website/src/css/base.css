@@ -40,17 +40,13 @@ video {
 }
 
 /* ---- Headings ---- */
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
+h1, h2, h3, h4, h5, h6 {
   color: var(--on-surface);
   line-height: var(--lh-tight);
   font-weight: 700;
   margin: 0 0 var(--space-4);
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 h1 { font-size: var(--fs-h1); }
 h2 { font-size: var(--fs-h2); }

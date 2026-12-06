@@ -29,6 +29,8 @@ mod docs;
 mod doctests;
 mod document_entries;
 mod document_source;
+mod driver;
+mod environment;
 mod fmt;
 mod html_escape;
 mod hunt;
@@ -37,6 +39,7 @@ mod ios_abi;
 mod project;
 mod sandbox;
 mod signature;
+mod target;
 mod target_capabilities;
 mod test_cmd;
 mod test_coverage;
@@ -46,10 +49,12 @@ mod test_skips;
 #[path = "../../testkit.rs"]
 mod testkit;
 mod toolchain;
+mod warning_cache;
 mod warnings;
 #[cfg(test)]
 use osprey_syntax::Flavor;
 mod wasm;
+mod wasm_direct;
 
 use std::process::ExitCode;
 
@@ -163,7 +168,9 @@ fn report_dependencies(cli: &Cli) -> ExitCode {
     };
     match osprey_types::signal_dependencies(input.program()) {
         Ok(dependencies) => {
-            println!("# conservative signal may-read sets; runtime choices include all possible targets; <unknown> is an unresolved remainder");
+            println!(
+                "# conservative signal may-read sets; runtime choices include all possible targets; <unknown> is an unresolved remainder"
+            );
             for (function, operations) in dependencies {
                 if !operations.is_empty() {
                     println!("{function}: {}", operations.join(", "));

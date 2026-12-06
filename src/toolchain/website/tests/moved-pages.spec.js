@@ -1,0 +1,101 @@
+// Moved and merged pages: every old URL in _data/redirects.json still answers,
+// sends the reader on to its new home, and that home exists; no live page or nav
+// link points at an old URL. Also pins the Dependent types guide's runnable examples.
+// [WEBSITE-REDIRECTS] [REPO-SPLIT-NATIVE-APPS]
+const fs = require("node:fs");
+const path = require("node:path");
+const { test, expect } = require("@playwright/test");
+
+const SITE = path.resolve(__dirname, "../_site");
+const REDIRECTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/redirects.json"), "utf8"));
+const internal = REDIRECTS.filter(({ to }) => to.startsWith("/"));
+
+test("every moved page redirects to a page that exists", async ({ page }) => {
+  expect(REDIRECTS.length).toBeGreaterThanOrEqual(24);
+  expect(new Set(REDIRECTS.map(({ from }) => from)).size).toBe(REDIRECTS.length);
+  for (const { from, to, title } of REDIRECTS) {
+    expect(from, from).toMatch(/^\/[a-z0-9/-]*\/$/);
+    expect(to, from).toMatch(/^(\/|https:\/\/)/);
+    expect(REDIRECTS.some((r) => r.from === to.split("#")[0]), `${from} chains to another redirect`).toBe(false);
+    const html = fs.readFileSync(path.join(SITE, from, "index.html"), "utf8");
+    expect(html, from).toContain(`<meta http-equiv="refresh" content="0; url=${to}">`);
+    expect(html, from).toContain(`<link rel="canonical" href="${to.startsWith("/") ? "https://www.ospreylang.dev" + to : to}">`);
+    expect(html, from).toContain('<meta name="robots" content="noindex">');
+    expect(html, from).toContain(`<h1>${title} has moved</h1>`);
+    expect(html, from).toContain(`<a href="${to}">`);
+  }
+  for (const { from, to } of internal) {
+    await page.goto(from);
+    const [pathname, anchor] = to.split("#");
+    await expect.poll(() => new URL(page.url()).pathname, { message: from }).toBe(pathname);
+    if (anchor) await expect(page.locator(`[id="${anchor}"]`), `${from} → #${anchor}`).toHaveCount(1);
+    await expect(page.locator("h1")).not.toHaveText(/has moved/);
+  }
+});
+
+test("no built page or navigation links to a moved URL", () => {
+  const moved = new Set(REDIRECTS.map(({ from }) => from));
+  const nav = JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, "../src/_data/navigation.json"), "utf8")));
+  for (const from of moved) expect(nav, from).not.toContain(`"${from}"`);
+  const pages = fs.readdirSync(SITE, { recursive: true }).filter((file) => file.endsWith(".html"));
+  expect(pages.length).toBeGreaterThan(100);
+  for (const file of pages) {
+    const html = fs.readFileSync(path.join(SITE, file), "utf8");
+    if (html.includes('http-equiv="refresh"')) continue;
+    for (const [, href] of html.matchAll(/href="([^"#?]+)/g)) expect(moved.has(href), `${file} links to moved ${href}`).toBe(false);
+  }
+});
+
+test("the Dependent types guide shows both disciplines, their output and their rejections", async ({ page }) => {
+  await page.goto("/docs/proofs/");
+  const nav = page.locator('.docs-nav-desktop a[href^="/docs/proofs/"]');
+  await expect(nav).toHaveText(["Formal verification", "Dependent types", "Kernel, Workbench and Mathlib"]);
+  await page.locator('.docs-nav-desktop a[href="/docs/proofs/dependent-types/"]').click();
+  await expect(page).toHaveURL(/\/docs\/proofs\/dependent-types\/$/);
+  const main = page.locator("main");
+  await expect(page.locator("h1")).toContainText("Dependent types");
+  for (const text of [
+    "// osprey: types=bounded", "// @bound p in 0..100", "export scale (p, total) = intDiv (total * p, 100)",
+    "bounded/out-of-range: argument `p` to `scale` is in [150, 150], outside [0, 100]", "bounded/unknown",
+    "// osprey: types=dependent", "theorem admin_reads", "canRead : (string) -> bool",
+    "grantVia<t0, t1, t2> : ((t0) -> t1, (t1) -> t2, t0) -> t2", "admin true, guest false, via editor ada as editor reads",
+    "dependent/kernel: type mismatch: `a` has type `Admin` but `Editor` was expected", "\"@osprey/bounded\"",
+  ]) await expect(main, text).toContainText(text);
+  await expect(main.locator("pre")).toHaveCount(7);
+  await expect(main.locator('a[href="/spec/0049-dependenttypesandproofs/"]')).toHaveCount(1);
+  await expect(main.locator('a[href="https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/disciplines"]')).toHaveCount(1);
+});
+
+test("the guide's examples are the CI-tested discipline programs, byte for byte", () => {
+  const guide = fs.readFileSync(path.resolve(__dirname, "../src/docs/proofs/dependent-types.md"), "utf8");
+  const root = path.resolve(__dirname, "../../../osprey/examples/disciplines");
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  for (const file of ["bounded_roundtrip/expectedoutput", "dependent_roundtrip/expectedoutput"]) {
+    for (const line of read(file).trim().split("\n")) expect(guide, file).toContain(line.split(" = ").at(-1));
+  }
+  for (const file of ["bounded_roundtrip/rejected.expectedoutput", "dependent_roundtrip/rejected.expectedoutput"]) {
+    expect(guide, file).toContain(read(file).trim().split("/src/").at(-1));
+  }
+  for (const file of ["bounded_roundtrip/src/percent.ospml", "dependent_roundtrip/src/access.ospml"]) {
+    const code = read(file).split("\n").filter((line) => /^\s*(export|theorem|\/\/ @bound|\/\/ osprey:)/.test(line));
+    expect(code.length, file).toBeGreaterThanOrEqual(4);
+    for (const line of code) expect(guide, file).toContain(line);
+  }
+});
+
+test("plain text code blocks show their angle brackets on every page", () => {
+  const pages = fs.readdirSync(SITE, { recursive: true }).filter((file) => file.endsWith(".html"));
+  let blocks = 0;
+  for (const file of pages) {
+    const html = fs.readFileSync(path.join(SITE, file), "utf8");
+    for (const [, code] of html.matchAll(/<pre class="language-text"><code class="language-text">([\s\S]*?)<\/code><\/pre>/g)) {
+      blocks += 1;
+      expect(code, file).not.toMatch(/<[A-Za-z/]/);
+    }
+  }
+  expect(blocks).toBeGreaterThan(20);
+  const escaped = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
+  expect(escaped("docs/proofs/dependent-types/index.html")).toContain("grantVia&lt;t0, t1, t2&gt; : ((t0) -&gt; t1, (t1) -&gt; t2, t0) -&gt; t2");
+  expect(escaped("blog/2026-07-25-exceptions-and-panics-were-a-mistake/index.html")).toContain("A -&gt; Result&lt;B, E&gt;");
+  expect(escaped("spec/0043-pythonflavorports/index.html")).toContain("src/osprey/packages/&lt;name&gt;/");
+});

@@ -18,6 +18,8 @@ fn http_client(e: &mut TypeEnv) {
     mono(e, "httpGetResponse", vec![i(), s(), s()], res(i()));
     mono(e, "httpPostResponse", vec![i(), s(), s(), s()], res(i()));
     mono(e, "httpResponseBody", vec![i()], res(s()));
+    // [BUILTIN-HTTP-RESPONSE-BYTES] A binary body, NUL included, as bytes.
+    mono(e, "httpResponseBodyBytes", vec![i()], res(Type::list(i())));
     mono(e, "httpResponseFree", vec![i()], res(i()));
     mono(e, "httpResponseStatus", vec![i()], i());
     mono(e, "httpResponseHeader", vec![i(), s()], res(s()));

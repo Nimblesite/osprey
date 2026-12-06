@@ -151,7 +151,7 @@ pub(crate) fn descriptor(cg: &mut Codegen, key: &DescKey) -> Result<String> {
     let slug = key_slug(key, cg.anys.descs.len());
     let name = format!("osp.any.desc.{slug}");
     let render = format!("osp.any.str.{slug}");
-    let _ = cg.anys.descs.insert(key.clone(), name.clone());
+    drop(cg.anys.descs.insert(key.clone(), name.clone()));
     cg.add_global(format!(
         "@{name} = private constant {DESC_TY} {{ i64 {}, i8* bitcast ({RENDER_SIG}* @{render} to i8*) }}",
         key_kind(key)
@@ -371,7 +371,7 @@ fn classify_handle(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)>
 fn union_key(cg: &mut Codegen, owner: String, value: &Value) -> DescKey {
     let inferred = value.inferred_type.as_ref().map(|ty| {
         let key = format!("{ty:?}");
-        let _ = cg.anys.union_types.insert(key.clone(), ty.clone());
+        drop(cg.anys.union_types.insert(key.clone(), ty.clone()));
         key
     });
     DescKey::Union(owner, inferred)
@@ -430,7 +430,7 @@ fn ensure_row_boxer(cg: &mut Codegen, owner: &str, value: &Value) -> Result<Stri
         })
         .collect();
     let name = format!("osp.any.boxrow.{slug}.{}", cg.anys.boxers.len());
-    let _ = cg.anys.boxers.insert(key, name.clone());
+    drop(cg.anys.boxers.insert(key, name.clone()));
     emit_row_boxer(cg, owner, value, &name)?;
     Ok(name)
 }

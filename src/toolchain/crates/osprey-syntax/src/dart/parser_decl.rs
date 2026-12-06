@@ -131,12 +131,12 @@ impl Parser {
         self.bump();
         let _is_const = self.eat(&TokenKind::Const);
         let name = self.expect_ident("extension type name");
-        let _ = self.parse_type_params();
+        drop(self.parse_type_params());
         let _named = self
             .eat(&TokenKind::Dot)
             .then(|| self.expect_ident("constructor name"));
         self.expect(&TokenKind::LParen, "`(`");
-        let _ = self.parse_type();
+        drop(self.parse_type());
         if self.at_identifier() {
             self.bump();
         }
@@ -144,11 +144,11 @@ impl Parser {
         self.expect(&TokenKind::RParen, "`)`");
         if self.at_word("on") {
             self.bump();
-            let _ = self.parse_type();
+            drop(self.parse_type());
         }
         let _interfaces = self.parse_type_clause(&TokenKind::Implements);
         self.expect(&TokenKind::LBrace, "`{`");
-        let _ = self.parse_members(&name);
+        drop(self.parse_members(&name));
     }
 
     /// `[Name<TypeParams>] on Type implements … { … }` after `extension`.
@@ -158,16 +158,16 @@ impl Parser {
         } else {
             String::new()
         };
-        let _ = self.parse_type_params();
+        drop(self.parse_type_params());
         if self.at_word("on") {
             self.bump();
-            let _ = self.parse_type();
+            drop(self.parse_type());
         } else {
             self.error_here("expected `on`");
         }
         let _interfaces = self.parse_type_clause(&TokenKind::Implements);
         self.expect(&TokenKind::LBrace, "`{`");
-        let _ = self.parse_members(&name);
+        drop(self.parse_members(&name));
     }
 
     /// `typedef Name<T> = Type;`.
@@ -289,7 +289,7 @@ impl Parser {
             .then(|| self.expect_ident("constructor name"));
         let args = self.peek() == &TokenKind::LParen;
         if args {
-            let _ = self.parse_call_args();
+            drop(self.parse_call_args());
         }
         if let Some(ref named) = named {
             name = format!("{name}.{named}");

@@ -44,7 +44,7 @@ fn page(slug: &str, title: &str, group: &str, markdown: &str) -> Page {
 
 fn fresh_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("osprey_html_test_{tag}"));
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(std::fs::remove_dir_all(&dir));
     dir
 }
 

@@ -388,4 +388,17 @@ suite("package workspace capabilities", () => {
       await assert.rejects(execute(httpAsk(url + "stall", { deadline: 100 })), /timed out/);
     }));
   });
+
+  test("process.input logs non-zero package-client exits to the host output channel (#479)", async () => {
+    await withRoot(async (root) => {
+      const script = path.join(root, "fail.cjs");
+      fs.writeFileSync(script, "process.stderr.write('manifest.project.source-roots at 3:1\\n'); process.exit(1);");
+      const logged: string[] = [];
+      const host = { ...hostFor(root), log: (line: string) => { logged.push(line); } };
+      const result = await createRequestExecutor(host)(processAsk(root, script));
+      assert.strictEqual(result.detail, "");
+      assert.strictEqual(logged.length, 1);
+      assert.match(logged[0] ?? "", /\[osprey-pkg\] exit 1 .*manifest\.project\.source-roots at 3:1/);
+    });
+  });
 });

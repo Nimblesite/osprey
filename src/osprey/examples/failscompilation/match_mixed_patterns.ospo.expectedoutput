@@ -1,2 +1,2 @@
-call arity mismatch: expected 2 argument(s), got 0
-6:4: cannot convert value for printing: Iterator<int>
+5:4: This call passes 0 arguments, but the function takes 2. Pass exactly 2.
+6:4: `Iterator<int>` values cannot be printed. Print a field that can be, such as a number, string or bool.

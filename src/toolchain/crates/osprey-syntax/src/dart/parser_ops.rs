@@ -168,7 +168,7 @@ impl Parser {
             }
             TokenKind::Question => {
                 self.bump();
-                let _ = self.parse_expr();
+                drop(self.parse_expr());
                 DartExpr::Unlowered {
                     construct: "null-aware collection elements",
                     pos,
@@ -287,24 +287,24 @@ impl Parser {
             TokenKind::DotDotDot => {
                 self.bump();
                 let _ = self.eat(&TokenKind::Question);
-                let _ = self.parse_expr();
+                drop(self.parse_expr());
                 return Err("map spread elements");
             }
             TokenKind::If => {
                 self.bump();
                 self.expect(&TokenKind::LParen, "`(`");
-                let _ = self.parse_expr();
+                drop(self.parse_expr());
                 let _ = self.parse_if_case();
                 self.expect(&TokenKind::RParen, "`)`");
-                let _ = self.parse_map_element();
+                drop(self.parse_map_element());
                 if self.eat(&TokenKind::Else) {
-                    let _ = self.parse_map_element();
+                    drop(self.parse_map_element());
                 }
                 return Err("map `if` elements");
             }
             TokenKind::For => {
-                let _ = self.parse_for_head();
-                let _ = self.parse_map_element();
+                drop(self.parse_for_head());
+                drop(self.parse_map_element());
                 return Err("map `for` elements");
             }
             _ => {}

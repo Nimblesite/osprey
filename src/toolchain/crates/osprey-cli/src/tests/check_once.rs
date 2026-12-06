@@ -32,7 +32,7 @@ fn script(source: &str) -> CompilationInput {
 fn target_cli(mode: &str, target: &str) -> Cli {
     Cli {
         memory: "arc".to_string(),
-        target: target.to_string(),
+        target: target::row(target),
         warnings: Warnings::Skip,
         ..cli("p.osp", mode, Policy::allow_all())
     }
@@ -41,7 +41,7 @@ fn target_cli(mode: &str, target: &str) -> Cli {
 /// The solves one gate needs, which is what the whole invocation may spend.
 fn gate_solves(input: &CompilationInput) -> usize {
     let start = osprey_types::effect_check_count();
-    let _ = osprey_types::check_and_publish(input.program(), &[]);
+    drop(osprey_types::check_and_publish(input.program(), &[]));
     osprey_types::effect_check_count() - start
 }
 

@@ -1,1 +1,1 @@
-3:0: a binding cannot declare type parameters without a signature: declare them on `name<T> : type` above it
+3:0: This binding declares type parameters but has no signature. Declare them in a signature above it, as in `name<T> : type`.

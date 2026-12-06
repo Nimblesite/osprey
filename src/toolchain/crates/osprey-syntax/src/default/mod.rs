@@ -45,7 +45,7 @@ pub(crate) fn parse(source: &str) -> Parsed {
                 doc: None,
             },
             errors: vec![SyntaxError {
-                message: "failed to initialize Osprey grammar".to_owned(),
+                message: "Osprey could not load its own grammar. Reinstall Osprey, and report it as a compiler bug.".to_owned(),
                 position: Position { line: 1, column: 0 },
             }],
             flavor: Flavor::Default,
@@ -98,7 +98,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
         out.push(error_node_message(node, src));
     } else if node.is_missing() {
         out.push(SyntaxError {
-            message: format!("missing {}", node.kind()),
+            message: crate::missing_node(node.kind()),
             position: position_from_point(node.start_position()),
         });
     } else if node.kind() == "identifier"
@@ -118,7 +118,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
             || (text == crate::I64_MIN_MAGNITUDE && is_negative_numeric(node, src));
         if !valid {
             out.push(SyntaxError {
-                message: format!("integer literal `{text}` is outside the signed 64-bit range"),
+                message: crate::int_out_of_range(text),
                 position: position_from_point(node.start_position()),
             });
         }
@@ -127,7 +127,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
         let text = node.utf8_text(src).unwrap_or_default();
         if !text.parse::<f64>().is_ok_and(f64::is_finite) {
             out.push(SyntaxError {
-                message: format!("float literal `{text}` is outside the finite 64-bit range"),
+                message: crate::float_out_of_range(text),
                 position: position_from_point(node.start_position()),
             });
         }
@@ -149,15 +149,12 @@ const SNIPPET_CHARS: usize = 40;
 fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
     match semicolon_in(node) {
         Some(semicolon) => SyntaxError {
-            message: "unexpected `;`: Osprey ends a statement at the line break, so delete the `;`"
+            message: "This `;` is not needed, because Osprey ends a statement at the line break. Delete it."
                 .to_string(),
             position: position_from_point(semicolon.start_position()),
         },
         None => SyntaxError {
-            message: format!(
-                "syntax error near `{}`",
-                snippet(node.utf8_text(src).unwrap_or(""))
-            ),
+            message: crate::unreadable_near(&snippet(node.utf8_text(src).unwrap_or(""))),
             position: position_from_point(node.start_position()),
         },
     }
@@ -196,7 +193,9 @@ fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
     let argument = marker.next_named_sibling()?.utf8_text(src).ok()?;
     let callee = node.child_by_field_name("callee")?.utf8_text(src).ok()?;
     Some(SyntaxError {
-        message: format!("variance annotations are only valid on type and effect declarations; remove the marker from `{argument}` at the call to `{callee}`"),
+        message: format!(
+            "Variance markers belong only on type and effect declarations, not on the call to `{callee}`. Remove the marker from `{argument}`."
+        ),
         position: position_from_point(node.start_position()),
     })
 }

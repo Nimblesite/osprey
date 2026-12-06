@@ -63,7 +63,7 @@ The Express replies are recorded in [`tests/examples.expected.json`](tests/examp
 
 `make -C src/osprey/packages express-bench` serves each example from Osprey and from Express 5 on Node.js, and sends both the same requests over loopback: 16 in flight, a new connection for each request, 10,000 timed requests after 1,000 warm-up requests, five trials with the servers taking turns. Every timed reply is checked for its status, body and content type.
 
-One run on an Apple M4 Max (14 cores, macOS 26.7, Node.js 24.19.0) on 16 November 2026, with nothing else heavy running. Each figure is the median of five trials. The [TypeScript flavor film](https://www.ospreylang.dev/docs/typescript/flavor/) shows an earlier run, from before Osprey's HTTP handlers ran one at a time.
+One run on an Apple M4 Max (14 cores, macOS 26.7, Node.js 24.19.0) on 16 November 2026, with nothing else heavy running. Each figure is the median of five trials. The [TypeScript flavor film](https://www.ospreylang.dev/docs/flavors/#typescript-flavor) shows an earlier run, from before Osprey's HTTP handlers ran one at a time.
 
 | Example | Server | Requests/s | Median latency µs | p95 latency µs | Peak memory MiB |
 | --- | --- | ---: | ---: | ---: | ---: |

@@ -30,11 +30,11 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 format!("_{pos_idx}")
             };
-            let _ = by_name.insert(key, self.lower_expr(&arg.value));
+            drop(by_name.insert(key, self.lower_expr(&arg.value)));
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                let _ = by_name.insert(def_name.clone(), self.lower_expr(def_expr));
+                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
             }
         }
         let mut ordered: Vec<Expr> = ctor
@@ -284,7 +284,7 @@ impl Lowerer<'_> {
                     "_this".clone_into(&mut first.name);
                 }
             }
-            let _ = type_params.splice(0..0, class_params.iter().cloned());
+            drop(type_params.splice(0..0, class_params.iter().cloned()));
         }
         out.push(stmt);
     }

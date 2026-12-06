@@ -1,4 +1,4 @@
-# Recording tools for the first Mathlib export ([PROOF-RUNNABLE-LIBRARY], plan 0041
+# Recording tools for the first Mathlib export ([PROOF-RUNNABLE-LIBRARY], the proof plan
 # milestone 5): Mathlib at the tag whose lean-toolchain is exactly the pinned
 # leanprover/lean4:v4.25.0, and the same lean4export rev the proof tools pin.
 name = "mathlib-export"

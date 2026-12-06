@@ -285,11 +285,10 @@ fn list_literal_operands_of_plus_are_rebuilt_before_concatenation() {
     );
     // Three concatenations, each over two real OspreyList handles.
     assert_calls(&ir, "call i8* @osprey_list_concat", 3);
-    // Five literals appear; each is sealed into a runtime list before use.
-    assert!(
-        ir.matches("osprey_list_builder_seal").count() >= 5,
-        "each literal operand must be rebuilt as a runtime list"
-    );
+    // `[1, 2]` is sealed via the builder; singleton scalar literals `[3]`, `[4]`,
+    // `[5]` lower directly via `osprey_list_append_of(null, ...)`.
+    assert_calls(&ir, "call i8* @osprey_list_builder_seal", 1);
+    assert_calls(&ir, "call i8* @osprey_list_append_of(i8* null,", 3);
 }
 
 #[test]
@@ -334,17 +333,31 @@ fn a_file_scope_list_literal_is_rebuilt_before_a_function_reads_it() {
 
 #[test]
 fn a_list_literal_fold_seed_is_rebuilt_once_before_the_loop() {
-    // `fold([], …)` carries its seed through the loop-carried slot. Left flat,
-    // the second iteration read the runtime list `listAppend` handed back as a
-    // `{ length, data }` header and SEGFAULTED. The seed now takes the runtime
-    // layout once, at the escape into the slot, and the loop body converts
-    // nothing per iteration [BUILTIN-ITER-FOLD].
+    // `fold([0, 1], …)` carries a multi-element flat literal seed through the
+    // loop-carried slot: it must convert to a runtime list once before the loop
+    // and never inside it [BUILTIN-ITER-FOLD].
     let ir = main_body(
-        "let xs = range(0, 3) |> fold([], fn(acc, i) => listAppend(acc, i))\n\
+        "let xs = range(0, 3) |> fold([0, 1], fn(acc, i) => listAppend(acc, i))\n\
          print(listLength(xs))",
     );
     let main = main_calls_once(&ir, "call i8* @osprey_list_builder_new_of");
-    sealed_before(&main, "@osprey_list_append_of(");
+    sealed_before(&main, "@osprey_list_append_");
+    // A singleton scalar literal `[0]` lowers directly to
+    // `osprey_list_append_of(null, 0, 0)` with zero builder round-trips.
+    let single_ir = main_body(
+        "let xs = range(0, 3) |> fold([0], fn(acc, i) => listAppend(acc, i))\n\
+         print(listLength(xs))",
+    );
+    let single = main_calls_once(&single_ir, "call i8* @osprey_list_append_of(i8* null,");
+    assert_calls(&single, "call i8* @osprey_list_builder_new_of", 0);
+    // An empty `[]` seed under GC/ARC lowers directly to the immortal
+    // `osprey_list_empty()` singleton with zero builder round-trips.
+    let empty_ir = main_body(
+        "let xs = range(0, 3) |> fold([], fn(acc, i) => listAppend(acc, i))\n\
+         print(listLength(xs))",
+    );
+    let empty = main_calls_once(&empty_ir, "call i8* @osprey_list_empty()");
+    assert_calls(&empty, "call i8* @osprey_list_builder_new_of", 0);
 }
 
 #[test]

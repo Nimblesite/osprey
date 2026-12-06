@@ -88,7 +88,23 @@ def matmul_core(a, b):
         return Array.NDArray(shape=out_shape, data=Storage.built(perform(Storage.Buffer.build(Layout.flat_size(out_shape), lambda i: batched_element(i, out_shape, a, b, blen, sa, sb, m, k, n)))))
 
 def matmul(a, b):
-    """np.matmul: 1-D promotion, 2-D product, batched broadcast."""
+    """np.matmul: 1-D promotion, 2-D product, batched broadcast.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        print(f"{Array.tolist(Linalg.matmul(a, a))} {Array.tolist(Linalg.matmul(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Linalg.matmul(Array.array1([1.0, 2.0]), a).shape} {Array.tolist(Linalg.matmul(Array.array1([1.0, 2.0]), a))} {Errors.checked_values(lambda: Array.tolist(Linalg.matmul(a, Array.eye(3))))}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [7.0, 10.0, 15.0, 22.0] [11.0] [2] [7.0, 10.0] Error(matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 3 is different from 2))
+    Success(0)
+    ```
+    """
     na = len(a.shape)
     nb = len(b.shape)
     if na == 1 and nb == 1:
@@ -126,7 +142,23 @@ def dot_b_index(coords, t, na, nb, b):
 
 def dot(a, b):
     """np.dot: contraction over a's last axis and b's second-to-last (or only)
-    axis."""
+    axis.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        print(f"{Array.tolist(Linalg.dot(a, a))} {Array.tolist(Linalg.dot(Array.array1([1.0, 2.0, 3.0]), Array.array1([4.0, 5.0, 6.0])))} {Linalg.dot(Array.array2([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), Array.array1([10.0, 20.0])).shape} {Errors.checked_values(lambda: Array.tolist(Linalg.dot(Array.array1([1.0, 2.0]), Array.array1([1.0, 2.0, 3.0]))))}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [7.0, 10.0, 15.0, 22.0] [32.0] [3] Error(shapes (2,) and (3,) not aligned: 2 (dim 0) != 3 (dim 0))
+    Success(0)
+    ```
+    """
     na = len(a.shape)
     nb = len(b.shape)
     ka = unwrap_or(listGet(a.shape, na - 1), 1) if na > 0 else 1
@@ -140,13 +172,44 @@ def dot(a, b):
         return dot_gather(a, b, na, nb, ka, out_shape)
 
 def outer(a, b):
-    """np.outer: the outer product of two flattened operands."""
+    """np.outer: the outer product of two flattened operands.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        print(f"{Array.tolist(Linalg.outer(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0, 5.0])))} {Linalg.outer(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0, 5.0])).shape}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [3.0, 4.0, 5.0, 6.0, 8.0, 10.0] [2, 3]
+    Success(0)
+    ```
+    """
     na = Layout.flat_size(a.shape)
     nb = Layout.flat_size(b.shape)
     return Array.NDArray(shape=[na, nb], data=Storage.built(perform(Storage.Buffer.build(na * nb, lambda i: Storage.at(a.data, i // nb) * Storage.at(b.data, i % nb)))))
 
 def inner(a, b):
-    """np.inner contracts the last axes and combines the remaining dimensions."""
+    """np.inner contracts the last axes and combines the remaining dimensions.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        print(f"{Array.tolist(Linalg.inner(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Array.tolist(Linalg.inner(a, Array.array1([10.0, 20.0])))} {Array.tolist(Linalg.inner(Array.scalar(2.0), a))} {Errors.checked_values(lambda: Array.tolist(Linalg.inner(a, Array.array1([1.0, 2.0, 3.0]))))}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [11.0] [50.0, 110.0] [2.0, 4.0, 6.0, 8.0] Error(shapes (2,2) and (3,) not aligned: 2 (dim 1) != 3 (dim 0))
+    Success(0)
+    ```
+    """
     return Array.multiply(a, b) if len(a.shape) == 0 or len(b.shape) == 0 else inner_vectors(a, b)
 
 def inner_vectors(a, b):
@@ -167,7 +230,23 @@ def inner_element(i, a, b, ka, b_rows):
 
 def vdot(a, b):
     """np.vdot: the flattened dot product (conjugation is identity for real
-    float64)."""
+    float64).
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        print(f"{Array.tolist(Linalg.vdot(a, Array.array2([[1.0, 0.0], [0.0, 1.0]])))} {Array.tolist(Linalg.vdot(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Errors.checked_values(lambda: Array.tolist(Linalg.vdot(Array.array1([1.0, 2.0]), Array.array1([1.0, 2.0, 3.0]))))}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [5.0] [11.0] Error(cannot reshape array of size 3 into shape (2,))
+    Success(0)
+    ```
+    """
     na = Layout.flat_size(a.shape)
     nb = Layout.flat_size(b.shape)
     _g = Errors.require(na == nb, Errors.reshape_failed(nb, [na]))
@@ -175,7 +254,24 @@ def vdot(a, b):
 
 def trace(a):
     """np.trace: the sum of the diagonal over the first two axes (a rank-0
-    array for 2-D input, numpy's scalar)."""
+    array for 2-D input, numpy's scalar).
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host, Linalg
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        stacked = Array.array3([[[1.0, 2.0]], [[3.0, 4.0]]])
+        print(f"{Array.tolist(Linalg.trace(a))} {Array.tolist(Linalg.trace(stacked))} {Array.tolist(Linalg.trace(Array.eye(3)))}")
+
+    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    ```
+    ```output
+    [5.0] [1.0, 2.0] [3.0]
+    Success(0)
+    ```
+    """
     n = Layout.second_dim(a.shape)
     k = Layout.diag_extent(a.shape)
     head = slice_coords(a.shape, 2, len(a.shape))

@@ -27,19 +27,11 @@ impl UnusedKind {
     /// Stable diagnostic code used by compiler and editor clients.
     #[must_use]
     pub const fn rule(self) -> &'static str {
-        self.description().0
-    }
-
-    fn label(self) -> &'static str {
-        self.description().1
-    }
-
-    const fn description(self) -> (&'static str, &'static str) {
         match self {
-            Self::Variable => ("unused-variable", "variable"),
-            Self::Parameter => ("unused-parameter", "parameter"),
-            Self::PatternBinding => ("unused-pattern-binding", "pattern binding"),
-            Self::HandlerParameter => ("unused-handler-parameter", "handler parameter"),
+            Self::Variable => "unused-variable",
+            Self::Parameter => "unused-parameter",
+            Self::PatternBinding => "unused-pattern-binding",
+            Self::HandlerParameter => "unused-handler-parameter",
         }
     }
 }
@@ -172,11 +164,11 @@ impl Analysis {
 
     fn read(&mut self, name: &str) {
         for index in self.scope.iter().rev() {
-            if let Some(binding) = self.bindings.get_mut(*index) {
-                if binding.symbol.name == name {
-                    binding.used = true;
-                    break;
-                }
+            if let Some(binding) = self.bindings.get_mut(*index)
+                && binding.symbol.name == name
+            {
+                binding.used = true;
+                break;
             }
         }
     }
@@ -381,24 +373,31 @@ fn source_body<'a>(parameters: &[Parameter], mut body: &'a Expr) -> &'a Expr {
             value: Some(value),
             ..
         } = body
+            && matches!(statements.as_slice(), [Stmt::Let { .. }])
         {
-            if matches!(statements.as_slice(), [Stmt::Let { .. }]) {
-                body = value;
-            }
+            body = value;
         }
     }
     body
 }
 
 fn symbol(name: &str, kind: UnusedKind, owner: Owner<'_>, occurrence: usize) -> UnusedSymbol {
-    let suffix = if matches!(kind, UnusedKind::HandlerParameter) {
-        format!(" of `{}`", owner.name)
-    } else {
-        String::new()
+    let message = match kind {
+        UnusedKind::Variable => format!("The variable `{name}` is never used. Remove it."),
+        UnusedKind::Parameter => {
+            format!("The parameter `{name}` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_{name}`.")
+        }
+        UnusedKind::PatternBinding => {
+            format!("The pattern binding `{name}` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")
+        }
+        UnusedKind::HandlerParameter => format!(
+            "The parameter `{name}` of handler `{}` is never used. Remove it. Only if the operation's signature requires it, rename it `_{name}`.",
+            owner.name
+        ),
     };
     UnusedSymbol {
         warning: TypeWarning {
-            message: format!("unused {} `{name}`{suffix}", kind.label()),
+            message,
             position: owner.position,
             rule: kind.rule(),
         },
@@ -432,13 +431,11 @@ fn method_reads(
                     .unwrap_or(true),
                 _ => false,
             };
-            if is_ufcs_read {
-                if let Some(parts) = methods::parts(expression) {
-                    let _ = self.reads.insert(
-                        std::ptr::from_ref(expression).addr(),
-                        parts.method.to_owned(),
-                    );
-                }
+            if is_ufcs_read && let Some(parts) = methods::parts(expression) {
+                drop(self.reads.insert(
+                    std::ptr::from_ref(expression).addr(),
+                    parts.method.to_owned(),
+                ));
             }
             self.index += 1;
         }

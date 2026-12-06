@@ -123,11 +123,16 @@ static void assert_swapped_link_never_escapes(const char *folder, int64_t port) 
 }
 #endif
 
+#ifndef _WIN32
+#include "file_server_link_spec_tests.h"
+#endif
+
 void run_file_server_link_tests(const char *folder, int64_t port) {
   assert_folder_symlink_refused(folder, port);
   assert_subfolder_refused(folder, port);
 #ifndef _WIN32
   assert_fifo_refused(folder, port);
   assert_swapped_link_never_escapes(folder, port);
+  run_file_server_link_spec_tests(folder, port);
 #endif
 }

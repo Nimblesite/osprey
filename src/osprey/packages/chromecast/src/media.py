@@ -26,7 +26,18 @@ class Served:
 
 
 NOTHING = Served(url="", port=0, folder="", content_type="")
-"""Nothing served, as an idle player holds."""
+"""Nothing served, as an idle player holds.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"nothing served: port {NOTHING.port}, url [{NOTHING.url}], folder [{NOTHING.folder}]")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    nothing served: port 0, url [], folder []
+    ```
+"""
 
 
 def base_name(path):
@@ -42,7 +53,18 @@ def leading_dots(s):
 
 def title(path):
     """The media title: the file's base name without its extension, as
-    `os.path.splitext` cuts it (leading dots are not an extension)."""
+    `os.path.splitext` cuts it (leading dots are not an extension).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{title("/Users/me/Music/Blue Monday.mp3")} {title("/tmp/archive.tar.gz")} {title("/a/b/.hidden")} {title("song")}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Blue Monday archive.tar .hidden song
+    ```
+"""
     name = base_name(path)
     dots = leading_dots(name)
     parts = unwrap_or(split(drop(name, dots), "."), [])
@@ -75,7 +97,80 @@ def serve_failure(path, reason):
 
 def media_url(path, host) -> Result[Served, str]:
     """Serves `path` on the interface that routes to `host`, as a visualiser
-    video when it can be rendered, and returns what was served."""
+    video when it can be rendered, and returns what was served.
+
+    # Examples
+    ```osprey
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        tv = "192.168.1.20"
+
+        @handler(Wire.Wire)
+        class sharing:
+            def route(_host):
+                return tv
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+
+        @handler(Wire.Wire)
+        class visualising:
+            def route(_host):
+                return tv
+            def render(_audio):
+                return "/tmp/render-1"
+            def serve(_path, _content_type, _address):
+                return 8000
+            def unrender(_folder):
+                return 0
+
+        @handler(Wire.Wire)
+        class unrouted:
+            def route(_host):
+                return ""
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return -1
+            def unrender(_folder):
+                return 0
+
+        @handler(Wire.Wire)
+        class unopenable:
+            def route(_host):
+                return tv
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return -2
+            def unrender(_folder):
+                return 0
+
+        song = "/Users/me/Music/Blue Monday.mp3"
+        audio = outcome(sharing(lambda: media_url(song, tv)), lambda m: m.url)
+        video = outcome(visualising(lambda: media_url(song, tv)), lambda m: f"{m.url} from {m.folder} as {m.content_type}")
+        url = lambda m: m.url
+        nowhere = outcome(unrouted(lambda: media_url(song, tv)), url)
+        missing = outcome(unopenable(lambda: media_url("/missing.mp3", tv)), url)
+        print(f"{audio}\\n{video}\\n{nowhere}\\n{missing}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok http://192.168.1.20:5123/media
+    ok http://192.168.1.20:8000/media.m3u8 from /tmp/render-1 as application/x-mpegURL
+    error 192.168.1.20: no route to the device
+    error Cannot open missing.mp3. Choose the file again.
+    ```
+"""
     address = perform(Wire.Wire.route(host))
     folder = perform(Wire.Wire.render(path)) if address != "" else ""
     port = perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address)) if address != "" else -1
@@ -89,6 +184,34 @@ def media_url(path, host) -> Result[Served, str]:
 
 
 def unserve(media):
-    """Stops serving `media` and its render; 0, or -1 if no server runs on its port."""
+    """Stops serving `media` and its render; 0, or -1 if no server runs on its port.
+
+    # Examples
+    ```osprey
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class lab:
+            def unrender(_folder):
+                return 0
+            def unserve(port):
+                return 0 if port == 5123 else -1
+
+        served = Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg")
+        stopped = lab(lambda: unserve(served))
+        stale = lab(lambda: unserve(NOTHING))
+        print(f"{stopped} {stale}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 -1
+    ```
+"""
     _dropped = perform(Wire.Wire.unrender(media.folder)) if media.folder != "" else 0
     return perform(Wire.Wire.unserve(media.port))

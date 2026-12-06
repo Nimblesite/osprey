@@ -43,7 +43,7 @@ pub fn declaration_position(statement: &Stmt) -> Option<Position> {
 }
 
 macro_rules! match_position {
-    ($statement:expr, $slot:ident => $value:expr, $import:pat => $import_value:expr) => {
+    ($statement:expr_2021, $slot:ident => $value:expr_2021, $import:pat => $import_value:expr_2021) => {
         match $statement {
             Stmt::Import($import) => $import_value,
             Stmt::Namespace { $slot, .. }

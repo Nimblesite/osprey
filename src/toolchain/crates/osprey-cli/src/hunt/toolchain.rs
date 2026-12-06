@@ -12,8 +12,7 @@ use std::path::{Path, PathBuf};
 pub(crate) const KLEE_ENV: &str = "OSPREY_KLEE";
 /// Points at the runtime bitcode when it is not beside the compiler.
 pub(crate) const RUNTIME_ENV: &str = "OSPREY_KLEE_RUNTIME";
-pub(crate) const INSTALL_HINT: &str =
-    "install KLEE 3.3 with `brew install klee` (macOS, Linux) or set OSPREY_KLEE to the klee binary";
+pub(crate) const INSTALL_HINT: &str = "install KLEE 3.3 with `brew install klee` (macOS, Linux) or set OSPREY_KLEE to the klee binary";
 
 /// Everything a hunt invokes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +36,7 @@ pub(crate) fn locate(memory: &str) -> Result<Toolchain, String> {
 }
 
 fn find_runtime(expected: &str) -> Result<String, String> {
-    if let Ok(explicit) = std::env::var(RUNTIME_ENV) {
+    if let Some(explicit) = crate::environment::var(RUNTIME_ENV) {
         return validate_runtime(&explicit, expected).map(|()| explicit);
     }
     find_runtime_lib(expected)
@@ -64,7 +63,7 @@ fn find_klee() -> Option<PathBuf> {
     let directories = std::env::split_paths(&path)
         .chain(brew_prefixes().iter().map(PathBuf::from))
         .collect::<Vec<_>>();
-    find_klee_in(std::env::var(KLEE_ENV).ok(), &directories)
+    find_klee_in(crate::environment::var(KLEE_ENV), &directories)
 }
 
 fn find_klee_in(explicit: Option<String>, directories: &[PathBuf]) -> Option<PathBuf> {
@@ -116,12 +115,11 @@ mod tests {
 
     #[test]
     fn path_entries_are_searched_for_klee() {
-        let dir = std::env::temp_dir().join(format!("osprey-hunt-path-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
+        let dir = crate::testkit::scratch_dir("hunt_path").expect("temp dir");
         std::fs::write(dir.join("klee"), "#!/bin/sh\n").expect("fake klee");
         let directories = [PathBuf::from("/nonexistent-dir"), dir.clone()];
         assert_eq!(find_klee_in(None, &directories), Some(dir.join("klee")));
         assert_eq!(find_klee_in(None, &directories[..1]), None);
-        let _ = std::fs::remove_dir_all(&dir);
+        drop(std::fs::remove_dir_all(&dir));
     }
 }

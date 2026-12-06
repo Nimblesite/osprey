@@ -234,6 +234,17 @@ export default function (eleventyConfig) {
   // transform below) can colour `.osp` snippets.
   ensureOsprey();
 
+  // The syntaxhighlight plugin passes ```text fences through unescaped, so a
+  // generic such as `List<T>` or a placeholder such as `<name>` became an HTML
+  // tag and vanished. Its output is the raw source, so escaping it is exact.
+  eleventyConfig.addTransform("text-fence-escape", function (content, outputPath) {
+    if (!outputPath?.endsWith(".html")) return content;
+    return content.replace(
+      /(<pre class="language-text"><code class="language-text">)([\s\S]*?)(<\/code><\/pre>)/g,
+      (_, open, code, close) => open + code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + close
+    );
+  });
+
   // Highlight raw `<pre class="language-osprey">` / `language-osprey-ml` blocks
   // that ship as literal HTML in the marketing pages (not processed by the
   // markdown highlighter). Both flavors share the transform; the fence language

@@ -166,7 +166,7 @@ impl Checker {
         let outer = std::mem::replace(&mut self.site, name.clone());
         let outer_site = self.ctx.enter(name.clone());
         self.check_function(name, parameters, effects, body, env, *position);
-        let _ = self.ctx.enter(outer_site);
+        drop(self.ctx.enter(outer_site));
         self.site = outer;
     }
 
@@ -205,9 +205,10 @@ impl Checker {
             }
         }
         if let Some(position) = pos {
-            let _ = self
-                .declared_effect_rows
-                .insert((position.line, position.column), declared_rows);
+            drop(
+                self.declared_effect_rows
+                    .insert((position.line, position.column), declared_rows),
+            );
         }
         let pushed = scopes.len();
         self.handler_scopes.extend(scopes);
@@ -224,7 +225,7 @@ impl Checker {
         self.current_fn_typarams = HashMap::new();
         self.handler_scopes
             .truncate(self.handler_scopes.len().saturating_sub(pushed));
-        self.unify_or_err(&ret, &body_ty, &format!("function `{name}` body"), pos);
+        self.unify_or_err(&ret, &body_ty, &format!("In the body of `{name}`"), pos);
         // Generalize the now-constrained signature so later call sites can use
         // the function polymorphically (HM let-generalization for top-level fns).
         // Remove the function's own monomorphic entry first, else its signature
@@ -236,9 +237,10 @@ impl Checker {
         self.reject_less_general(name, &declared, pos);
         let mut scheme = self.generalize_with_obligations(env, &fun_ty);
         self.quantify_declared(env, &declared, &mut scheme);
-        let _ = self
-            .scheme_obligations
-            .insert(format!("fn {name}"), scheme.obligations.clone());
+        drop(
+            self.scheme_obligations
+                .insert(format!("fn {name}"), scheme.obligations.clone()),
+        );
         env.insert(name, scheme);
         env.declare_type_params(name, declared);
     }
@@ -260,7 +262,7 @@ impl Checker {
         if !rigid {
             self.record_err(
                 crate::error::TypeError::new(format!(
-                    "function `{name}` is less general than its declared type: its body fixes or merges a declared type parameter"
+                    "The body of `{name}` does not work for every type its signature promises: it fixes or merges a declared type parameter. Make the body generic, or make the signature specific."
                 )),
                 pos,
             );

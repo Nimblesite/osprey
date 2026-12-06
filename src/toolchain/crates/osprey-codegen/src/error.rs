@@ -35,9 +35,9 @@ impl CodegenError {
 impl fmt::Display for CodegenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CodegenError::Unsupported(w) => write!(f, "codegen: unsupported construct: {w}"),
-            CodegenError::UnknownName(n) => write!(f, "codegen: unknown name `{n}`"),
-            CodegenError::Invalid(w) => write!(f, "codegen: invalid program: {w}"),
+            CodegenError::Unsupported(w) => write!(f, "Osprey cannot compile this code yet: {w}. Rewrite it in a form the compiler supports, and report it as a compiler gap."),
+            CodegenError::UnknownName(n) => write!(f, "Osprey cannot find `{n}` while compiling. Check that it is defined, and report it as a compiler bug if it is."),
+            CodegenError::Invalid(w) => write!(f, "This program cannot be compiled: {w}. Fix that code, and report it as a compiler bug if the checker accepted it."),
             CodegenError::Ownership(found) => found
                 .iter()
                 .enumerate()

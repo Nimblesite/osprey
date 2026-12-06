@@ -26,7 +26,7 @@ impl Lowerer<'_> {
                     "function_definition" => self.function(definition),
                     "class_definition" => self.record(definition),
                     _ => self.unsupported(definition),
-                }
+                };
             }
             [decorator] => *decorator,
             _ => return self.unsupported(node),
@@ -92,7 +92,10 @@ impl Lowerer<'_> {
                 let ty = param.ty.ok_or_else(|| {
                     Self::error(
                         node,
-                        format!("signature parameter `{}` requires a type", param.name),
+                        format!(
+                            "The signature parameter `{}` has no type. Add one.",
+                            param.name
+                        ),
                     )
                 })?;
                 Ok(ExternParameter {
@@ -222,7 +225,7 @@ impl Lowerer<'_> {
         {
             return Err(Self::error(
                 body,
-                "a declaration signature must have exactly an `...` body",
+                "A declaration signature must have `...` as its whole body. Replace the body with `...`.",
             ));
         }
         Ok(())

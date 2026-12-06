@@ -21,6 +21,7 @@
 static const char OP_LOAD_TENSOR[] = "loadTensor";
 static const char OP_READ_BYTES[] = "readFileBytes";
 static const char OP_FILE_SIZE[] = "fileSize";
+static const char OP_WRITE_BYTES[] = "writeFileBytes";
 
 // The reader's sink context: the span names the stored format.
 typedef struct {
@@ -117,4 +118,69 @@ int64_t osprey_file_size(const char *path) {
     return -1;
   }
   return (int64_t)info.st_size;
+}
+
+// The index of the first element of `bytes` outside 0..=255, or -1 when every
+// element is a byte.
+static int64_t first_non_byte(OspreyList *bytes, int64_t length) {
+  for (int64_t i = 0; i < length; i++) {
+    int64_t value = osprey_list_get(bytes, i);
+    if (value < 0 || value > 255) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Writes the elements of `bytes` through a 64 KiB buffer; 0 or the errno of the
+// first failed write.
+static int write_byte_list(FILE *file, OspreyList *bytes, int64_t length) {
+  unsigned char chunk[65536];
+  size_t used = 0;
+  for (int64_t i = 0; i < length; i++) {
+    chunk[used++] = (unsigned char)osprey_list_get(bytes, i);
+    if ((used == sizeof chunk || i == length - 1) && fwrite(chunk, 1, used, file) != used) {
+      return errno != 0 ? errno : EIO;
+    }
+    used = used == sizeof chunk ? 0 : used;
+  }
+  return 0;
+}
+
+// Records why `bytes` cannot be written: no path, or the first element that
+// is not a byte. Answers -1 for the caller to return.
+static int64_t refuse_write_bytes(const char *path, OspreyList *bytes, int64_t bad) {
+  char reason[96] = "no path";
+  if (path != NULL) {
+    (void)snprintf(reason, sizeof reason, "element %lld is %lld, outside 0..255", (long long)bad,
+                   (long long)osprey_list_get(bytes, bad));
+  }
+  osp_io_error_text(OP_WRITE_BYTES, path, reason);
+  return -1;
+}
+
+// [BUILTIN-FILE-WRITE-BYTES] Writes `bytes`, each 0..=255, to `path` as binary,
+// replacing any file there, and answers how many were written. An element
+// outside 0..=255 is refused before the file is opened, so nothing on disk
+// changes; an I/O failure is -1 with the reason, never a partial success.
+int64_t osprey_write_file_bytes(const char *path, OspreyList *bytes) {
+  int64_t length = bytes == NULL ? 0 : osprey_list_length(bytes);
+  int64_t bad = first_non_byte(bytes, length);
+  if (path == NULL || bad >= 0) {
+    return refuse_write_bytes(path, bytes, bad);
+  }
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) {
+    osp_io_error_set(OP_WRITE_BYTES, path, errno);
+    return -1;
+  }
+  int failure = write_byte_list(file, bytes, length);
+  if (fclose(file) != 0 && failure == 0) {
+    failure = errno != 0 ? errno : EIO;
+  }
+  if (failure != 0) {
+    osp_io_error_set(OP_WRITE_BYTES, path, failure);
+    return -1;
+  }
+  return length;
 }

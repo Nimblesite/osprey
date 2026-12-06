@@ -155,11 +155,11 @@ impl Resolver<'_> {
             self.program.extend(statements);
         } else if self.entry_main_count == 1 {
             for statement in &mut self.program {
-                if let Stmt::Function { name, body, .. } = statement {
-                    if name == "main" {
-                        crate::state_support::inject(body, &statements);
-                        break;
-                    }
+                if let Stmt::Function { name, body, .. } = statement
+                    && name == "main"
+                {
+                    crate::state_support::inject(body, &statements);
+                    break;
                 }
             }
         }
@@ -302,7 +302,7 @@ impl Resolver<'_> {
                     }
                     return;
                 }
-                let _ = self.extern_names.insert(name.clone(), key);
+                drop(self.extern_names.insert(name.clone(), key));
                 let mut rewritten = statement.clone();
                 self.rewrite_declaration(&mut rewritten, context, opaque, false);
                 self.program.push(rewritten);
@@ -451,7 +451,7 @@ impl Resolver<'_> {
         } else {
             key.mangled()
         };
-        let _ = self.source_names.insert(name.clone(), key.source_name());
+        drop(self.source_names.insert(name.clone(), key.source_name()));
         name
     }
 }

@@ -1,7 +1,7 @@
 namespace proof
 
 
-// M0 of plan 0041: the kernel checks `fun (p : Prop) (h : p) => h` against
+// M0 of the proof plan: the kernel checks `fun (p : Prop) (h : p) => h` against
 // `∀ (p : Prop), p → p` and prints `checked: id_imp`; a wrong proof of the
 // same statement, and a statement that is not a type, are rejected with
 // the kernel's reason.

@@ -73,8 +73,15 @@ fn lambda_and_handler_parameters_do_not_capture_later_outer_references() {
         "effect Ask { value: fn(int) -> int }\nfn outer(x) = {\n    handle Ask { value x => x }\n    x\n}\n",
     ] {
         let outer = usize::from(src.starts_with("effect"));
-        assert_scoped_definitions(src, "file:///nested.osp", &[((outer + 2, "x"), (outer, "x)"))]);
-        assert_eq!(reference_spans(src, "file:///nested.osp", outer, "x)", true).len(), 2);
+        assert_scoped_definitions(
+            src,
+            "file:///nested.osp",
+            &[((outer + 2, "x"), (outer, "x)"))],
+        );
+        assert_eq!(
+            reference_spans(src, "file:///nested.osp", outer, "x)", true).len(),
+            2
+        );
     }
 }
 
@@ -159,7 +166,11 @@ fn references_skip_comments_and_string_text() {
         ),
     ] {
         let mut expected: Vec<_> = uses.iter().map(|word| word_span(src, *word)).collect();
-        assert_eq!(reference_spans(src, uri, declaration.0, declaration.1, false), expected, "{uri}");
+        assert_eq!(
+            reference_spans(src, uri, declaration.0, declaration.1, false),
+            expected,
+            "{uri}"
+        );
         expected.push(word_span(src, declaration));
         expected.sort_unstable();
         let (line, needle) = uses.first().copied().unwrap_or((0, ""));
@@ -478,7 +489,7 @@ fn hover_on_pattern_binders_and_lambda_parameters_shows_their_inferred_types() {
     // so neither reached the binding table and hovering one returned nothing —
     // in the pattern that binds it and in the body that reads it alike.
     // Implements [LSP-HOVER-BINDERS].
-    let ml = "segment row = match row\n    [x, y, ctrlAX, ..._rest] => x + y + ctrlAX\n    [x, ...tail] => x\n    _ => 0.0\n\nlet s = segment [1.0, 2.0, 3.0]\n";
+    let ml = "segment row = match row\n    [x, y, ctrlAX, ..._rest] => x + y + ctrlAX\n    [x, ...tail] => x\n    _ => 0.0\n\ns = segment [1.0, 2.0, 3.0]\n";
     for (line, needle, expected) in [
         (1, "x, y", "x : float"),
         (1, "y, ctrlAX", "y : float"),

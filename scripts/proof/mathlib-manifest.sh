@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The exhaustive manifest of the pinned Mathlib root ([PROOF-COMPLETION-MATHLIB],
-# plan 0041 milestone 5), written under target/proof/mathlib/ (never committed):
+# the proof plan milestone 5), written under target/proof/mathlib/ (never committed):
 #   manifest.ndjson  modules with imports, then every declaration Mathlib reaches with
 #                    kind, module, hashes, direct dependencies and assumed axioms
 #   sources.ndjson   every .lean source of every pinned package with its sha256, and

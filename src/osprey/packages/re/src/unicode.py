@@ -20,12 +20,34 @@ __all__ = [
 
 
 def at(xs, i):
-    """Element `i` of an int list, or 0 past the end."""
+    """Element `i` of an int list, or 0 past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{at([65, 233], 1)} {at([65], 1)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    233 0
+    ```
+"""
     return unwrap_or(listGet(xs, i), 0)
 
 
 def at_str(xs, i):
-    """Element `i` of a string list, or "" past the end."""
+    """Element `i` of a string list, or "" past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{at_str(["a", "b"], 1)}] [{at_str(["a"], 1)}]")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [b] []
+    ```
+"""
     return unwrap_or(listGet(xs, i), "")
 
 
@@ -40,12 +62,35 @@ def step_cps(s, i, acc):
 
 
 def code_points(s):
-    """The code points of a string, in order."""
+    """The code points of a string, in order.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{toString(code_points("Aé"))} {toString(code_points(""))}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [65, 233] []
+    ```
+"""
     return step_cps(s, 0, [])
 
 
 def text_of(cps, start, end):
-    """The string made of code points cps[start:end]."""
+    """The string made of code points cps[start:end].
+
+    # Examples
+    ```osprey
+    def show():
+        cps = code_points("héllo")
+        print(f"[{text_of(cps, 1, 3)}] [{text_of(cps, 0, 0)}]")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [él] []
+    ```
+"""
     return text_of_from(cps, start, end, "")
 
 
@@ -58,12 +103,34 @@ def text_of_from(cps, i, end, acc):
 
 
 def utf8_of(cp):
-    """The one-code-point string for `cp`, or U+FFFD for an invalid value."""
+    """The one-code-point string for `cp`, or U+FFFD for an invalid value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{utf8_of(233)} {utf8_of(128512)} {utf8_of(1114112)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    é 😀 �
+    ```
+"""
     return unwrap_or(fromCodePoint(cp), "\uFFFD")
 
 
 def in_ranges(ranges, cp):
-    """Whether code point `cp` falls in one of the inclusive [lo, hi] ranges."""
+    """Whether code point `cp` falls in one of the inclusive [lo, hi] ranges.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{in_ranges([[48, 57], [1632, 1641]], 53)} {in_ranges([[48, 57]], 1633)} {in_ranges([], 53)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+"""
     return ranges_hit(ranges, cp, 0)
 
 
@@ -93,30 +160,96 @@ def fold_bsearch(pairs, cp, lo, hi):
 
 
 def fold_lower(cp):
-    """The simple lowercase of `cp`, itself when it has none."""
+    """The simple lowercase of `cp`, itself when it has none.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{fold_lower(65)} {fold_lower(201)} {fold_lower(97)} {fold_lower(48)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    97 233 97 48
+    ```
+"""
     return fold_bsearch(Tables.LOWER, cp, 0, len(Tables.LOWER))
 
 
 def fold_upper(cp):
-    """The simple uppercase of `cp`, itself when it has none."""
+    """The simple uppercase of `cp`, itself when it has none.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{fold_upper(97)} {fold_upper(233)} {fold_upper(65)} {fold_upper(46)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    65 201 65 46
+    ```
+"""
     return fold_bsearch(Tables.UPPER, cp, 0, len(Tables.UPPER))
 
 
 def is_digit(cp):
-    """Whether `cp` is a Unicode decimal digit (`\\d`)."""
+    """Whether `cp` is a Unicode decimal digit (`\\d`).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_digit(53)} {is_digit(1633)} {is_digit(65)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+"""
     return in_ranges(Tables.DIGITS, cp)
 
 
 def is_word(cp):
-    """Whether `cp` is a Unicode word character (`\\w`)."""
+    """Whether `cp` is a Unicode word character (`\\w`).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_word(95)} {is_word(233)} {is_word(32)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+"""
     return in_ranges(Tables.WORDS, cp)
 
 
 def is_space(cp):
-    """Whether `cp` is Unicode whitespace (`\\s`)."""
+    """Whether `cp` is Unicode whitespace (`\\s`).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_space(32)} {is_space(160)} {is_space(65)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+"""
     return in_ranges(Tables.SPACES, cp)
 
 
 def is_newline(cp):
-    """Whether `cp` is U+000A, the only codepoint anchors treat as a line end."""
+    """Whether `cp` is U+000A, the only codepoint anchors treat as a line end.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_newline(10)} {is_newline(13)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false
+    ```
+"""
     return cp == 10

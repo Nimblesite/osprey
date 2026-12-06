@@ -29,6 +29,8 @@ for name in "$@"; do
             rm -rf "$root/src/osprey/packages/manager"
             cp -R "$dir/src/manager" "$root/src/osprey/packages/manager"
         fi
+        # Its editor reads @osprey packages the registry has not pinned yet from this checkout.
+        [ ! -f "$dir/src/manager/web/editor/osprey.toml" ] || bash "$root/scripts/ci/package-sources.sh" "$dir"
         echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
         continue
     fi
@@ -40,6 +42,11 @@ for name in "$@"; do
     # first: nothing tracked is ever overwritten, and the next ospreylang commit that drops it is laid.
     laid=()
     for path in "${paths[@]}"; do
+        # The root is locked [REPO-ROOT-LAYOUT]: a split repository never lays a file there.
+        if [ "${path%%/*}" = "$path" ]; then
+            echo "downstream: $name lays $path in the root, which is locked; skipping it" >&2
+            continue
+        fi
         if [ -n "$(git -C "$root" ls-files -- "$path")" ]; then
             echo "downstream: $path is still tracked by ospreylang; keeping its copy" >&2
             continue
@@ -54,6 +61,8 @@ for name in "$@"; do
     paths=("${laid[@]}")
     files=$(git -C "$dir" ls-files -- "${paths[@]}" | wc -l | tr -d " ")
     [ "$files" -gt 0 ] || { echo "downstream: $name lays no files; its paths match nothing" >&2; exit 1; }
-    git -C "$dir" ls-files -z -- "${paths[@]}" | tar -C "$dir" --null -T - -cf - | tar -C "$root" -xf -
+    # -h lays a symlink's target, not the link: a link into the split repository's root (its
+    # rust-toolchain.toml) would dangle here, and Windows tar refuses to create one.
+    git -C "$dir" ls-files -z -- "${paths[@]}" | tar -C "$dir" -h --null -T - -cf - | tar -C "$root" -xf -
     echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD), $files files"
 done

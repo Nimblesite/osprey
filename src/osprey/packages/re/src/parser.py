@@ -393,7 +393,29 @@ def parse_comment(cps, i, j, n, _flags, gs):
         return Success(value=Program.PRes(frag=[], next=end + 1, gs=gs))
 
 def compile_pattern(pattern, flags):
-    """Compile a pattern string: a Program, or a CPython `re.error` message."""
+    """Compile a pattern string: a Program, or a CPython `re.error` message.
+
+    # Examples
+    ```osprey
+    def show():
+        match compile_pattern("(?P<first>a)(b)?", 0):
+            case Success(value=prog):
+                code = join(mapList(prog.code, lambda i: f"{i.op} {i.a} {i.b}"), "; ")
+                print(f"{prog.groups} groups, names {toString(mapKeys(prog.names))}, code: {code}")
+            case Error(message=message):
+                print(message)
+        match compile_pattern("(", 0):
+            case Error(message=message):
+                print(f"error {message}")
+            case Success():
+                print("compiled")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 groups, names ["first"], code: save 2 0; lit 97 0; save 3 0; split 4 7; save 4 0; lit 98 0; save 5 0; match 0 0
+    error missing ), unterminated subpattern at position 0
+    ```
+"""
     cps = Unicode.code_points(pattern)
     n = len(cps)
     start = Flags.scan_global_flags(cps, 0, n, flags)

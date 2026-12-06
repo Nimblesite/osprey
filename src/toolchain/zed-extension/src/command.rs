@@ -13,7 +13,7 @@ pub(super) fn resolve(
     });
     let command = match settings.path {
         Some(path) if path.trim().is_empty() => {
-            return Err("Osprey binary.path must not be blank".into())
+            return Err("Osprey binary.path must not be blank".into());
         }
         Some(path) => path,
         None => which()

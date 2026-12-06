@@ -28,11 +28,47 @@ from tokenizers.Tokenizer import AddedToken, QwenTokenizer
 __all__ = ["qwen_from_vocabulary", "CONTROL", "USER_DEFINED", "UNUSED"]
 
 CONTROL = 3
-"""llama.cpp's token type for control tokens such as `<|fim_prefix|>`: added as special, so a `skip_special` decode drops them."""
+"""llama.cpp's token type for control tokens such as `<|fim_prefix|>`: added as special, so a `skip_special` decode drops them.
+
+# Examples
+```osprey
+def show():
+    print(f"{CONTROL} {CONTROL == 3} {USER_DEFINED - 1 == CONTROL}")
+
+wrappingArithmetic(show)
+```
+```output
+3 true true
+```
+"""
 USER_DEFINED = 4
-"""llama.cpp's token type for user-defined added tokens such as `<tool_call>`: matched whole but added as not special, so every decode keeps them."""
+"""llama.cpp's token type for user-defined added tokens such as `<tool_call>`: matched whole but added as not special, so every decode keeps them.
+
+# Examples
+```osprey
+def show():
+    print(f"{USER_DEFINED} {UNUSED - 1 == USER_DEFINED}")
+
+wrappingArithmetic(show)
+```
+```output
+4 true
+```
+"""
 UNUSED = 5
-"""llama.cpp's token type for unused `[PAD…]` placeholders: added as special tokens."""
+"""llama.cpp's token type for unused `[PAD…]` placeholders: added as special tokens.
+
+# Examples
+```osprey
+def show():
+    print(f"{UNUSED} {CONTROL < USER_DEFINED and USER_DEFINED < UNUSED}")
+
+wrappingArithmetic(show)
+```
+```output
+5 true
+```
+"""
 
 
 class Merges:
@@ -44,7 +80,34 @@ class Merges:
 
 
 def qwen_from_vocabulary(tokens, types, merges) -> Result[QwenTokenizer, str]:
-    """The tokenizer the three GGUF tables describe, or the first thing missing."""
+    """The tokenizer the three GGUF tables describe, or the first thing missing.
+
+    # Examples
+    ```osprey
+    from tokenizers import PreTokenizers, Unicode
+
+    def describe(result):
+        match result:
+            case Success(value=tok):
+                first = unwrap_or(listGet(tok.added, 0), AddedToken(content="", id=-1, special=False, lstrip=False, rstrip=False, single_word=False))
+                return f"{len(tok.model.entries)} entries, added {first.content} special={first.special}"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        space = Unicode.cps_text([288])
+        bytes_tokens = toList(map(range(256), lambda b: PreTokenizers.bytelevel_text([b])))
+        tokens = listConcat(bytes_tokens, [space + "t", "<|endoftext|>"])
+        types = listConcat(toList(map(range(257), lambda _: 1)), [CONTROL])
+        merges = [space + " t"]
+        print(f"{describe(qwen_from_vocabulary(tokens, types, merges))} | {describe(qwen_from_vocabulary([], [], []))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    257 entries, added <|endoftext|> special=true | error: the vocabulary has no token for byte 0
+    ```
+    """
     ids = token_index(tokens)
     match byte_ids(ids):
         case Success(value=bytes_ids):

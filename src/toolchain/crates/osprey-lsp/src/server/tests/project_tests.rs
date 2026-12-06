@@ -103,30 +103,37 @@ async fn library_manifest_changes_invalidate_style_advice() -> Result<(), Box<dy
 // [MODULES-STATE-INVENTORY], [LSP-MODULE-ADVICE]: exact ownership locations.
 #[tokio::test]
 async fn state_boundaries_are_visible_in_both_flavors() -> Result<(), Box<dyn std::error::Error>> {
-    for (extension, source) in [
+    let empty = "`vault::Store` is a state module. It holds no values of its own. It exports no effects, so no other code can use it.";
+    for (extension, source, line, message) in [
         (
             "osp",
             "namespace vault;\nstate module Store { export fn zero() = 0 }\n",
+            1,
+            empty,
         ),
         (
             "ospml",
             "namespace vault\nstate Store\n    export zero () = 0\n",
+            1,
+            empty,
+        ),
+        (
+            "osp",
+            STATE_CELLS,
+            9,
+            "`metrics::Tally` is a state module. It holds 2 values that only its own code can read or change, and every place that installs it gets a fresh copy. Other code can use it only through the effect `metrics::Tally::Counter`.",
         ),
     ] {
         let fixture = crate::test_support::ProjectFixture::new(extension)?;
         let uri = fixture.write("main", source)?;
-        assert_opened_first(
-            &uri,
-            source,
-            "state-boundary",
-            INFORMATION,
-            1,
-            "state boundary `vault::Store`: 0 private cells; exported effects: none",
-        )
-        .await?;
+        assert_opened_first(&uri, source, "state-boundary", INFORMATION, line, message).await?;
     }
     Ok(())
 }
+
+/// The corpus program whose state module holds two values behind one effect.
+const STATE_CELLS: &str =
+    include_str!("../../../../../../osprey/tests/modules/state_module_cells.test.osp");
 
 #[tokio::test]
 async fn project_layout_advice_is_warning_only() -> Result<(), Box<dyn std::error::Error>> {
@@ -134,14 +141,14 @@ async fn project_layout_advice_is_warning_only() -> Result<(), Box<dyn std::erro
     std::fs::create_dir_all(fixture.root.join("src/nested"))?;
     let source = "namespace app;\nfn main() = 0\n";
     let uri = fixture.write("main", source)?;
-    let _ = fixture.write("nested/helper", "namespace app;\nfn identity(x) = x\n")?;
+    drop(fixture.write("nested/helper", "namespace app;\nfn identity(x) = x\n")?);
     assert_opened_first(
         &uri,
         source,
         "namespace-folder-drift",
         WARNING,
         0,
-        "namespace `app` spans 2 folders; source paths do not change its identity",
+        "The namespace `app` is spread across 2 folders, but folders do not change which namespace code is in. Keep its files in one folder.",
     )
     .await?;
     Ok(())
@@ -155,7 +162,7 @@ fn sibling_project(
     main: &str,
     helper: &str,
 ) -> (std::path::PathBuf, String, String) {
-    let root = std::env::temp_dir().join(format!("osprey {tag} {}", std::process::id()));
+    let root = crate::testkit::scratch_dir(&tag.replace(' ', "_")).expect("fixture directory");
     std::fs::create_dir_all(root.join("src")).expect("fixture directory");
     let manifest = format!(
         "[project]\nname = \"{name}\"\nsource_roots = [\"src\"]\ndefault_namespace = \"review\"\nentry = \"src/main.ospml\"\n"
@@ -200,7 +207,7 @@ async fn sibling_syntax_errors_preserve_existing_type_errors() {
         sibling_server("sibling error", "errors", main, helper).await;
     assert_at(&initial, "/diagnostics/0/code", "type-error");
     let expected = initial.get("diagnostics").expect("type error").clone();
-    let _ = h.open_at(&sibling, helper).await;
+    drop(h.open_at(&sibling, helper).await);
     assert_refreshed(&mut h, &uri, &expected).await;
     h.notify("textDocument/didChange", json!({"textDocument":{"uri":sibling,"version":2},"contentChanges":[{"text":"suffix text = ("}]})).await;
     let changed = h.read_message().await.params.expect("sibling diagnostics");
@@ -253,7 +260,7 @@ async fn sibling_open_change_and_close_refresh_signature_warnings() {
 /// buffers alone republished the previous namespace.
 #[tokio::test]
 async fn manifest_changes_refresh_unchanged_buffer_diagnostics() {
-    let root = std::env::temp_dir().join(format!("osprey manifest cache {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("manifest_cache").expect("fixture directory");
     std::fs::create_dir_all(root.join("src")).expect("fixture directory");
     let manifest = root.join("osprey.toml");
     let config = "[project]\nname = \"cache\"\nsource_roots = [\"src\"]\ndefault_namespace = \"before\"\nentry = \"src/main.ospml\"\n";
@@ -302,7 +309,9 @@ async fn manifest_changes_refresh_unchanged_buffer_diagnostics() {
 // does not list it. References from the shared file must still reach every
 // project that includes it; they used to come back from the open buffer alone.
 // The projects spell the file `app/../lib/shared.osp`, the editor
-// `lib/shared.osp`: one file, so its declarations must not clash.
+// `lib/shared.osp`: one file, so its declarations must not clash. Projects
+// deeper than the children of the file's ancestors include it too, as in
+// osprey-native, where the file was checked alone with false "unknown" errors.
 #[tokio::test]
 async fn references_from_a_shared_source_root_reach_every_project_that_includes_it(
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -310,14 +319,23 @@ async fn references_from_a_shared_source_root_reach_every_project_that_includes_
     let shared_source = "fn shared(x) = x\n";
     let shared = fixture.root.join("lib/shared.osp");
     std::fs::create_dir_all(fixture.root.join("lib"))?;
+    std::fs::create_dir_all(fixture.root.join(".git"))?;
     std::fs::write(&shared, shared_source)?;
     let mut mains = Vec::new();
-    for name in ["app", "tool"] {
+    let projects = [
+        ("app", "../lib"),
+        ("tool", "../lib"),
+        ("examples/deep/agent", "../../../lib"),
+    ];
+    for (name, lib) in projects {
         let dir = fixture.root.join(name);
         std::fs::create_dir_all(&dir)?;
         std::fs::write(
             dir.join("osprey.toml"),
-            format!("[project]\nsource_roots = [\"../lib\", \".\"]\ndefault_namespace = \"{name}\"\nentry = \"main.osp\"\n"),
+            format!(
+                "[project]\nsource_roots = [\"{lib}\", \".\"]\ndefault_namespace = \"{}\"\nentry = \"main.osp\"\n",
+                name.replace('/', "_")
+            ),
         )?;
         let main = dir.join("main.osp");
         std::fs::write(&main, "fn main() = print(shared(\"x\"))\n")?;
@@ -413,8 +431,7 @@ async fn excluded_until_overridden(
 #[tokio::test]
 async fn repository_diagnostics_default_and_live_scope_roots(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey scopes {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::testkit::scratch_dir("scopes")?;
     for folder in ["one", "two", "other", "target", "failscompilation"] {
         std::fs::create_dir_all(root.join(folder))?;
         std::fs::write(
@@ -425,13 +442,13 @@ async fn repository_diagnostics_default_and_live_scope_roots(
     let uri =
         |folder: &str| crate::workspace::uri_of(&root.join(folder).join("bad.osp")).expect("uri");
     let mut h = Harness::start();
-    let _ = h
+    drop(h
         .request(
             400,
             "initialize",
             with_progress(json!({"workspaceFolders": [{"uri": crate::workspace::uri_of(&root), "name": "repo"}], "initializationOptions": {"diagnostics": {"exclude": ["**/failscompilation/**"]}}})),
         )
-        .await;
+        .await);
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 401).await;
     for folder in ["one", "two", "other"] {

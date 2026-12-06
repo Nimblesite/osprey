@@ -71,10 +71,10 @@ pub(crate) fn any_perform(body: &Expr, selected: impl Fn(&str) -> bool) -> bool 
 fn any_expression(body: &Expr, predicate: impl Fn(&Expr) -> bool) -> bool {
     let mut pending = vec![AstNode::Expression(body)];
     while let Some(node) = pending.pop() {
-        if let AstNode::Expression(expression) = node {
-            if predicate(expression) {
-                return true;
-            }
+        if let AstNode::Expression(expression) = node
+            && predicate(expression)
+        {
+            return true;
         }
         node.for_each_child(|child| pending.push(child));
     }
@@ -360,7 +360,7 @@ fn function_bodies(program: &Program) -> BTreeMap<String, Expr> {
         fn statement(&mut self, statement: &Stmt) {
             match statement {
                 Stmt::Function { name, body, .. } => {
-                    let _ = self.0.insert(name.clone(), body.clone());
+                    drop(self.0.insert(name.clone(), body.clone()));
                 }
                 Stmt::Let {
                     name,
@@ -369,10 +369,10 @@ fn function_bodies(program: &Program) -> BTreeMap<String, Expr> {
                     ..
                 } => match value {
                     Expr::Lambda { body, .. } => {
-                        let _ = self.0.insert(name.clone(), (**body).clone());
+                        drop(self.0.insert(name.clone(), (**body).clone()));
                     }
                     Expr::Identifier(_) => {
-                        let _ = self.0.insert(name.clone(), value.clone());
+                        drop(self.0.insert(name.clone(), value.clone()));
                     }
                     _ => {}
                 },

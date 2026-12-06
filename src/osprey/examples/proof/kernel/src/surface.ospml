@@ -14,7 +14,7 @@ type Parsed =
     term : Term
     next : int
 
-(** M2 of plan 0041: the ML proof surface of [PROOF-SURFACE-FLAVORS] for the
+(** M2 of the proof plan: the ML proof surface of [PROOF-SURFACE-FLAVORS] for the
     Pi fragment, elaborated directly to kernel terms with no metavariables.
     Names bound by binders become de Bruijn indices; any other name is a
     constant. `A → B` is the non-dependent `Pi`. Both the Unicode and the

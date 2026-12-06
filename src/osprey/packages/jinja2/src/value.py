@@ -29,32 +29,176 @@ __all__ = [
 
 
 def map_indexed(xs, read):
-    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`."""
+    """`xs` rebuilt with its indices: element `i` of the result is `read(i)`.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{map_indexed([10, 20], lambda i: i + 1)} {map_indexed([], lambda i: i)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1, 2] []
+    ```
+    """
     return toList(map(range(len(xs)), read))
 
 
 K_NONE = "none"
-"""The `kind` of the value `none()` builds."""
+"""The `kind` of the value `none()` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(none()).kind == K_NONE} {K_NONE}")
+
+wrappingArithmetic(show)
+```
+```output
+true none
+```
+"""
 K_BOOL = "bool"
-"""The `kind` of the value `bool_(b)` builds."""
+"""The `kind` of the value `bool_(b)` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(bool_(True)).kind == K_BOOL} {K_BOOL}")
+
+wrappingArithmetic(show)
+```
+```output
+true bool
+```
+"""
 K_INT = "int"
-"""The `kind` of the value `int_(n)` builds."""
+"""The `kind` of the value `int_(n)` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(int_(7)).kind == K_INT} {K_INT}")
+
+wrappingArithmetic(show)
+```
+```output
+true int
+```
+"""
 K_FLOAT = "float"
-"""The `kind` of the value `float_(x)` builds."""
+"""The `kind` of the value `float_(x)` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(float_(1.5)).kind == K_FLOAT} {K_FLOAT}")
+
+wrappingArithmetic(show)
+```
+```output
+true float
+```
+"""
 K_STRING = "string"
-"""The `kind` of the value `text(s)` builds."""
+"""The `kind` of the value `text(s)` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(text("x")).kind == K_STRING} {K_STRING}")
+
+wrappingArithmetic(show)
+```
+```output
+true string
+```
+"""
 K_LIST = "list"
-"""The `kind` of the value `list_(elems)` builds."""
+"""The `kind` of the value `list_(elems)` builds.
+
+# Examples
+```osprey
+def show():
+    print(f"{(list_([int_(1)])).kind == K_LIST} {K_LIST}")
+
+wrappingArithmetic(show)
+```
+```output
+true list
+```
+"""
 K_DICT = "dict"
-"""The `kind` of the values `dict_` and `typed_dict` build: insertion-ordered keys."""
+"""The `kind` of the values `dict_` and `typed_dict` build: insertion-ordered keys.
+
+# Examples
+```osprey
+def show():
+    print(f"{(dict_(["a"], [int_(1)])).kind == K_DICT} {K_DICT}")
+
+wrappingArithmetic(show)
+```
+```output
+true dict
+```
+"""
 K_UNDEFINED = "undefined"
-"""The `kind` of the value `undefined(name)` builds: Jinja's `Undefined`, which renders empty."""
+"""The `kind` of the value `undefined(name)` builds: Jinja's `Undefined`, which renders empty.
+
+# Examples
+```osprey
+def show():
+    print(f"{(undefined("x")).kind == K_UNDEFINED} {K_UNDEFINED}")
+
+wrappingArithmetic(show)
+```
+```output
+true undefined
+```
+"""
 K_PAIR = "pair"
-"""The `kind` of one `dict.items()` element, as `pair` and `typed_pair` build."""
+"""The `kind` of one `dict.items()` element, as `pair` and `typed_pair` build.
+
+# Examples
+```osprey
+def show():
+    print(f"{(pair("a", int_(1))).kind == K_PAIR} {K_PAIR}")
+
+wrappingArithmetic(show)
+```
+```output
+true pair
+```
+"""
 K_FUNC = "func"
-"""The `kind` of the value `func(name)` builds: a global or macro reference the evaluator calls."""
+"""The `kind` of the value `func(name)` builds: a global or macro reference the evaluator calls.
+
+# Examples
+```osprey
+def show():
+    print(f"{(func("range")).kind == K_FUNC} {K_FUNC}")
+
+wrappingArithmetic(show)
+```
+```output
+true func
+```
+"""
 K_MACRO = "macro"
-"""The `kind` of the value `macro_ref(name)` builds: a macro name the renderer expands."""
+"""The `kind` of the value `macro_ref(name)` builds: a macro name the renderer expands.
+
+# Examples
+```osprey
+def show():
+    print(f"{(macro_ref("greet")).kind == K_MACRO} {K_MACRO}")
+
+wrappingArithmetic(show)
+```
+```output
+true macro
+```
+"""
 K_ERROR = "error"
 
 
@@ -134,83 +278,280 @@ def make_value(kind, bval, ival, fval, sval, elems, keys, vals):
 
 
 def none():
-    """The `None` value."""
+    """The `None` value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{none().kind} {truthy(none())} {concat_text(none())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    none false None
+    ```
+    """
     return make_value(K_NONE, False, 0, 0.0, "", [], [], [])
 
 
 def bool_(b):
-    """A boolean value."""
+    """A boolean value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{bool_(True).bval} {concat_text(bool_(False))} {truthy(bool_(True))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true False true
+    ```
+    """
     return make_value(K_BOOL, b, 0, 0.0, "", [], [], [])
 
 
 def int_(n):
-    """An integer value."""
+    """An integer value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{int_(42).kind} {concat_text(int_(42))} {equal(int_(1), float_(1.0))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    int 42 true
+    ```
+    """
     return make_value(K_INT, False, n, 0.0, "", [], [], [])
 
 
 def float_(x):
-    """A float value."""
+    """A float value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{float_(1.5).fval} {concat_text(float_(2.0))} {is_number(float_(0.5))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1.5 2.0 true
+    ```
+    """
     return make_value(K_FLOAT, False, 0, x, "", [], [], [])
 
 
 def text(s):
-    """A string value."""
+    """A string value.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{text(\"hi\").sval}] [{concat_text(text(\"\"))}] {str_len(text(\"hé\").sval)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hi] [] 2
+    ```
+    """
     return make_value(K_STRING, False, 0, 0.0, s, [], [], [])
 
 
 def list_(elems):
-    """A list value."""
+    """A list value.
+
+    # Examples
+    ```osprey
+    def show():
+        xs = list_([int_(1), int_(2)])
+        print(f"{concat_text(xs)} {truthy(list_([]))} {concat_text(dict_get(xs, int_(1)))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1, 2] false 2
+    ```
+    """
     return make_value(K_LIST, False, 0, 0.0, "", elems, [], [])
 
 
 def dict_(keys, vals):
-    """A dict value; keys stay in insertion order."""
+    """A dict value; keys stay in insertion order.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["a", "b"], [int_(1), text("x")])
+        print(f"{concat_text(d)} {concat_text(key_of(d, \"b\"))} [{concat_text(key_of(d, \"zz\"))}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {'a': 1, 'b': 'x'} x []
+    ```
+    """
     return typed_dict(map_indexed(keys, lambda i: text(unwrap_or(listGet(keys, i), ""))), vals)
 
 
 def typed_dict(keys, vals):
-    """A dictionary retaining each key's value type and insertion order."""
+    """A dictionary retaining each key's value type and insertion order.
+
+    # Examples
+    ```osprey
+    def show():
+        d = typed_dict([int_(1), text("k")], [text("one"), int_(2)])
+        print(f"{concat_text(d)} {concat_text(dict_get(d, int_(1)))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {1: 'one', 'k': 2} one
+    ```
+    """
     return make_value(K_DICT, False, 0, 0.0, "", [], keys, vals)
 
 
 def undefined(name):
-    """An undefined value naming the variable or attribute that was missing."""
+    """An undefined value naming the variable or attribute that was missing.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{undefined(\"name\").sval} [{concat_text(undefined(\"name\"))}] {is_undefined(undefined(\"x\"))} {equal(undefined(\"x\"), undefined(\"y\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    name [] true true
+    ```
+    """
     return make_value(K_UNDEFINED, False, 0, 0.0, name, [], [], [])
 
 
 def pair(key, value):
-    """One `dict.items()` element with a string key."""
+    """One `dict.items()` element with a string key.
+
+    # Examples
+    ```osprey
+    def show():
+        p = pair("a", int_(1))
+        print(f"{p.kind} {concat_text(p)} {concat_text(unwrap_or(listGet(p.elems, 0), none()))} {concat_text(unwrap_or(listGet(p.vals, 0), none()))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    pair ('a', 1) a 1
+    ```
+    """
     return typed_pair(text(key), value)
 
 
 def typed_pair(key, value):
-    """One `dict.items()` element retaining its key's value type."""
+    """One `dict.items()` element retaining its key's value type.
+
+    # Examples
+    ```osprey
+    def show():
+        p = typed_pair(int_(1), text("one"))
+        print(f"{concat_text(p)} {concat_text(unwrap_or(listGet(p.elems, 0), none()))} {concat_text(unwrap_or(listGet(p.vals, 0), none()))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    (1, 'one') 1 one
+    ```
+    """
     return make_value(K_PAIR, False, 0, 0.0, concat_text(key), [key], [], [value])
 
 
 def is_undefined(v):
-    """Whether `v` is undefined."""
+    """Whether `v` is undefined.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_undefined(undefined(\"x\"))} {is_undefined(none())} {is_undefined(text(\"\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return v.kind == K_UNDEFINED
 
 
 def is_none(v):
-    """Whether `v` is `None` (distinct from undefined)."""
+    """Whether `v` is `None` (distinct from undefined).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_none(none())} {is_none(undefined(\"x\"))} {is_none(bool_(False))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return v.kind == K_NONE
 
 
 def is_string(v):
-    """Whether `v` is a string."""
+    """Whether `v` is a string.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_string(text(\"\"))} {is_string(int_(1))} {is_string(undefined(\"s\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return v.kind == K_STRING
 
 
 def is_number(v):
-    """Whether `v` is an int or a float."""
+    """Whether `v` is an int or a float.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_number(int_(1))} {is_number(float_(1.5))} {is_number(text(\"1\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false
+    ```
+    """
     return v.kind == K_INT or v.kind == K_FLOAT
 
 
 def truthy(v):
     """Jinja truthiness: `none`, `undefined`, `False`, zero, and empty
-    strings/lists/dicts are falsy; everything else is truthy."""
+    strings/lists/dicts are falsy; everything else is truthy.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{truthy(int_(0))} {truthy(text(\"\"))} {truthy(list_([int_(1)]))} {truthy(dict_(["k"], [none()]))} {truthy(bool_(False))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    false false true true false
+    ```
+    """
     match v.kind:
         case "none":
             return False
@@ -231,7 +572,19 @@ def truthy(v):
 
 
 def num_of(v):
-    """A numeric value as a float (0.0 otherwise), for cross-type comparisons."""
+    """A numeric value as a float (0.0 otherwise), for cross-type comparisons.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{num_of(int_(3))} {num_of(float_(2.5))} {num_of(text(\"7\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3.0 2.5 0.0
+    ```
+    """
     if v.kind == K_INT:
         return toFloat(v.ival)
     elif v.kind == K_FLOAT:
@@ -242,7 +595,19 @@ def num_of(v):
 
 def equal(a, b):
     """Jinja `==`: numeric equality across int/float, deep equality for lists and
-    dicts, and undefined equal only to undefined."""
+    dicts, and undefined equal only to undefined.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{equal(int_(1), float_(1.0))} {equal(text(\"a\"), text(\"a\"))} {equal(none(), none())} {equal(undefined(\"u\"), none())} {equal(list_([int_(1)]), list_([int_(1)]))} {equal(dict_(["a"], [int_(1)]), dict_(["a"], [int_(1)]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true true false true true
+    ```
+    """
     if a.kind == K_UNDEFINED or b.kind == K_UNDEFINED:
         return a.kind == K_UNDEFINED and b.kind == K_UNDEFINED
     elif is_number(a) and is_number(b):
@@ -290,7 +655,19 @@ def any_from(n, pred):
 
 
 def less(a, b):
-    """Jinja `<`: numeric or string ordering, false for other pairs."""
+    """Jinja `<`: numeric or string ordering, false for other pairs.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{less(int_(1), int_(2))} {less(float_(2.5), int_(3))} {less(text(\"a\"), text(\"b\"))} {less(text(\"a\"), int_(1))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true true false
+    ```
+    """
     if is_number(a) and is_number(b):
         return num_of(a) < num_of(b)
     elif a.kind == K_STRING and b.kind == K_STRING:
@@ -300,7 +677,19 @@ def less(a, b):
 
 
 def py_floordiv(a, b):
-    """Python `//`: floor division (Osprey's `intDiv` truncates toward zero)."""
+    """Python `//`: floor division (Osprey's `intDiv` truncates toward zero).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{py_floordiv(7, 2)} {py_floordiv(-7, 2)} {py_floordiv(7, -2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 -4 -4
+    ```
+    """
     if a % b == 0:
         return intDiv(a, b)
     elif a < 0 and b > 0:
@@ -312,12 +701,36 @@ def py_floordiv(a, b):
 
 
 def py_mod(a, b):
-    """Python `%`: the remainder with the divisor's sign."""
+    """Python `%`: the remainder with the divisor's sign.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{py_mod(7, 3)} {py_mod(-7, 3)} {py_mod(7, -3)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 2 -2
+    ```
+    """
     return a - py_floordiv(a, b) * b
 
 
 def concat_text(v):
-    """How `{{ v }}` and `~` render a value at the top level."""
+    """How `{{ v }}` and `~` render a value at the top level.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{concat_text(int_(3))} {concat_text(float_(1.5))} {concat_text(bool_(True))} {concat_text(none())} [{concat_text(undefined(\"u\"))}] {concat_text(list_([int_(1), text(\"a\")]))} {concat_text(dict_(["k"], [none()]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 1.5 True None [] [1, 'a'] {'k': None}
+    ```
+    """
     match v.kind:
         case "none":
             return "None"
@@ -351,7 +764,19 @@ def repr_dict(v):
 
 
 def repr_text(v):
-    """A value as Python prints it inside a container (strings are quoted)."""
+    """A value as Python prints it inside a container (strings are quoted).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{repr_text(text("it's"))} {repr_text(text("a"))} {repr_text(none())} {repr_text(list_([int_(1), text("b")]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    "it's" 'a' None [1, 'b']
+    ```
+    """
     if v.kind == K_STRING:
         return quote(v.sval)
     else:
@@ -389,7 +814,20 @@ def contains_any(xs, item):
 
 
 def contains(container, item):
-    """Jinja `in`: list/dict membership, or substring test for strings."""
+    """Jinja `in`: list/dict membership, or substring test for strings.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["a"], [int_(1)])
+        print(f"{contains(list_([int_(1)]), int_(1))} {contains(d, text(\"a\"))} {contains(d, int_(1))} {contains(text(\"hello\"), text(\"ell\"))} {contains(text(\"hello\"), int_(1))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true true false true false
+    ```
+    """
     match container.kind:
         case "list":
             return contains_any(container.elems, item)
@@ -411,7 +849,21 @@ def contains_text(s, needle):
 
 def dict_get(v, key):
     """`v[key]`: a list element, string codepoint or dict value; out of range or a
-    missing key is undefined; a subscript on undefined faults."""
+    missing key is undefined; a subscript on undefined faults.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["a"], [int_(1)])
+        xs = list_([int_(7)])
+        print(f"{concat_text(dict_get(d, text(\"a\")))} {concat_text(dict_get(xs, int_(0)))} [{concat_text(dict_get(xs, int_(5)))}] {concat_text(dict_get(text(\"hé\"), int_(1)))} {dict_get(undefined(\"u\"), int_(0)).sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 7 [] é 'u' is undefined
+    ```
+    """
     match v.kind:
         case "dict":
             return fold(range(len(v.keys)), undefined(concat_text(key)), lambda acc, i: unwrap_or(listGet(v.vals, i), none()) if equal(unwrap_or(listGet(v.keys, i), none()), key) else acc)
@@ -426,7 +878,20 @@ def dict_get(v, key):
 
 
 def key_of(v, key):
-    """The value of a dict key, or an undefined when absent."""
+    """The value of a dict key, or an undefined when absent.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["a"], [int_(1)])
+        print(f"{concat_text(key_of(d, \"a\"))} [{concat_text(key_of(d, \"zz\"))}] [{concat_text(key_of(int_(1), \"a\"))}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 [] []
+    ```
+    """
     return dict_get(v, text(key))
 
 
@@ -444,7 +909,20 @@ def list_get(elems, key):
 
 def attr_get(v, name):
     """`v.name`: a dict key, or an undefined when absent (Jinja's getattr falls
-    back to getitem for dicts); an attribute of undefined faults."""
+    back to getitem for dicts); an attribute of undefined faults.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["a"], [int_(1)])
+        print(f"{concat_text(attr_get(d, \"a\"))} [{concat_text(attr_get(int_(1), \"real\"))}] {attr_get(undefined(\"u\"), \"x\").sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 [] 'u' is undefined
+    ```
+    """
     if v.kind == "undefined":
         return halt("'" + v.sval + "' is undefined")
     elif v.kind == K_DICT:
@@ -455,12 +933,36 @@ def attr_get(v, name):
 
 def chars(s):
     """A string's codepoints as single-character strings, one per UTF-8 sequence.
-    One fold over the byte offsets, so a megabyte string costs no stack."""
+    One fold over the byte offsets, so a megabyte string costs no stack.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{chars(\"hé\")} {chars(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["h", "é"] []
+    ```
+    """
     return fold(range(length(s)), CharScan(acc=[], skip=0), lambda st, i: char_step(s, st, i)).acc
 
 
 def char_values(s):
-    """A string's codepoints as string Values (for iteration)."""
+    """A string's codepoints as string Values (for iteration).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{concat_text(list_(char_values(\"ab\")))} {concat_text(list_(char_values(\"\")))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ['a', 'b'] []
+    ```
+    """
     cs = chars(s)
     return map_indexed(cs, lambda i: text(unwrap_or(listGet(cs, i), "")))
 
@@ -475,7 +977,19 @@ def char_step(s, st, i):
 
 
 def str_len(s):
-    """A string's codepoint count (Python's `len`, not Osprey's byte `length`)."""
+    """A string's codepoint count (Python's `len`, not Osprey's byte `length`).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{str_len(\"hé\")} {length(\"hé\")} {str_len(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 3 0
+    ```
+    """
     return fold(range(length(s)), 0, lambda n, i: n + lead_count(s, i))
 
 
@@ -489,7 +1003,19 @@ def lead_count(s, i):
 
 
 def str_get(s, key):
-    """`s[key]` by codepoint index; out of range is undefined."""
+    """`s[key]` by codepoint index; out of range is undefined.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{concat_text(str_get(\"hé\", int_(1)))} {concat_text(str_get(\"abc\", int_(-1)))} [{concat_text(str_get(\"abc\", int_(9)))}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    é c []
+    ```
+    """
     if key.kind == K_INT:
         i = key.ival if key.ival >= 0 else str_len(s) + key.ival
         cs = chars(s)
@@ -544,20 +1070,65 @@ def slice_count(b):
 
 
 def slice_list(elems, sl):
-    """`elems[sl]` as Python slices it."""
+    """`elems[sl]` as Python slices it.
+
+    # Examples
+    ```osprey
+    def show():
+        xs = list_([int_(0), int_(1), int_(2), int_(3), int_(4)])
+        sl = Slice(start=1, stop=4, step=2, has_start=True, has_stop=True, has_step=True)
+        back = Slice(start=0, stop=0, step=-1, has_start=False, has_stop=False, has_step=True)
+        print(f"{concat_text(list_(slice_list(xs.elems, sl)))} {concat_text(list_(slice_list(xs.elems, back)))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1, 3] [4, 3, 2, 1, 0]
+    ```
+    """
     indices = slice_indices(len(elems), sl)
     return map_indexed(indices, lambda k: unwrap_or(listGet(elems, unwrap_or(listGet(indices, k), 0)), none()))
 
 
 def slice_str(s, sl):
-    """`s[sl]` by codepoints, as Python slices it."""
+    """`s[sl]` by codepoints, as Python slices it.
+
+    # Examples
+    ```osprey
+    def show():
+        sl = Slice(start=1, stop=4, step=2, has_start=True, has_stop=True, has_step=True)
+        back = Slice(start=0, stop=0, step=-1, has_start=False, has_stop=False, has_step=True)
+        print(f"[{slice_str(\"hello\", sl)}] [{slice_str(\"hello\", back)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [el] [olleh]
+    ```
+    """
     cs = chars(s)
     indices = slice_indices(len(cs), sl)
     return join(map_indexed(indices, lambda k: unwrap_or(listGet(cs, unwrap_or(listGet(indices, k), 0)), "")), "")
 
 
 def json_text(v, indent):
-    """`tojson` output: json.dumps with ensure_ascii=False and sort_keys=False."""
+    """`tojson` output: json.dumps with ensure_ascii=False and sort_keys=False.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_(["b", "a"], [int_(1), list_([text("é")])])
+        print(f"[{json_text(d, 0)}] [{json_text(int_(1), 0)}] [{json_text(undefined("u"), 0)}]\\n{json_text(dict_(["k"], [int_(1)]), 2)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [{"b": 1, "a": ["é"]}] [1] [null]
+    {
+      "k": 1
+    }
+    ```
+    """
     if indent == 0:
         return json_compact(v)
     else:
@@ -628,7 +1199,19 @@ def json_quote(s):
 
 
 def str_split(s):
-    """Python `str.split()`: split on runs of whitespace, dropping empties."""
+    """Python `str.split()`: split on runs of whitespace, dropping empties.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{str_split(\"  a  b \")} {str_split(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b"] []
+    ```
+    """
     cs = chars(s)
     st = fold(range(len(cs)), Words(words=[], current=""), lambda state, i: word_step(unwrap_or(listGet(cs, i), " "), state))
     return st.words if st.current == "" else listAppend(st.words, st.current)
@@ -648,7 +1231,19 @@ def is_ws_char(c):
 
 
 def str_split_sep(s, sep):
-    """Python `str.split(sep)`: split on every occurrence, keeping empties."""
+    """Python `str.split(sep)`: split on every occurrence, keeping empties.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{str_split_sep(\"a,b,,c\", ",")} {str_split_sep(\"abc\", \"\")} {str_split_sep(\"\", ",")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["a", "b", "", "c"] ["abc"] [""]
+    ```
+    """
     if sep == "":
         return [s]
     else:
@@ -669,7 +1264,19 @@ def cut_step(s, sep, st):
 
 
 def capitalize(s):
-    """Python `str.capitalize()` over ASCII: first letter upper, the rest lower."""
+    """Python `str.capitalize()` over ASCII: first letter upper, the rest lower.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{capitalize(\"hELLO\")}] [{capitalize(\"\")}] [{capitalize(\"éx\")}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [Hello] [] [éx]
+    ```
+    """
     if s == "":
         return ""
     else:
@@ -679,7 +1286,21 @@ def capitalize(s):
 
 
 def lookup(env, name):
-    """The value of `name`: the innermost frame that binds it, else a macro, else undefined."""
+    """The value of `name`: the innermost frame that binds it, else a macro, else undefined.
+
+    # Examples
+    ```osprey
+    from jinja2 import Parser
+    def show():
+        env = Env(frames=[{"a": int_(1)}, {"b": text("x")}], macros=[])
+        print(f"{concat_text(lookup(env, \"a\"))} {concat_text(lookup(env, \"b\"))} {lookup(env, \"zz\").sval} {lookup(env, \"zz\").kind} {lookup(bind_macro(env, Parser.blank(\"macro\")), \"\").kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 x zz undefined macro
+    ```
+    """
     v = lookup_from(env, len(env.frames) - 1, name)
     if v.kind == K_UNDEFINED and binds_macro(env.macros, name):
         return macro_ref(name)
@@ -698,19 +1319,60 @@ def no_macro():
 
 
 def macro_ref(name):
-    """A value naming a macro, which the evaluator expands through the environment."""
+    """A value naming a macro, which the evaluator expands through the environment.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{macro_ref(\"greet\").kind == K_MACRO} {macro_ref(\"greet\").sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true greet
+    ```
+    """
     return make_value(K_MACRO, False, 0, 0.0, name, [], [], [])
 
 
 def bind_macro(env, node):
     """`env` with macro `node` declared in the current scope; a later declaration
-    of the same name wins."""
+    of the same name wins.
+
+    # Examples
+    ```osprey
+    from jinja2 import Parser
+    def show():
+        env = Env(frames=[{}], macros=[])
+        env2 = bind_macro(env, Parser.blank("macro"))
+        print(f"{len(env.macros)} {len(env2.macros)} {unwrap_or(listGet(env2.macros, 0), no_macro()).node.kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 1 macro
+    ```
+    """
     return Env(frames=env.frames, macros=listAppend(env.macros, Macro(node=node, frames=env.frames)))
 
 
 def find_macro(env, i, name):
     """The macro declared as `name`, searching from the end so a redefinition
-    wins; a missing name reads as a nameless placeholder."""
+    wins; a missing name reads as a nameless placeholder.
+
+    # Examples
+    ```osprey
+    from jinja2 import Parser
+    def show():
+        env = bind_macro(bind_macro(Env(frames=[{}], macros=[]), Parser.blank("first")), Parser.blank("second"))
+        print(f"{find_macro(env, 1, \"\").node.kind} [{find_macro(env, 1, \"missing\").node.kind}] [{find_macro(env, 1, \"missing\").node.name}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    second [] []
+    ```
+    """
     if i < 0:
         return no_macro()
     else:
@@ -731,13 +1393,42 @@ def lookup_from(env, i, name):
 
 
 def bind(env, name, value):
-    """Bind `name` in the innermost frame."""
+    """Bind `name` in the innermost frame.
+
+    # Examples
+    ```osprey
+    def show():
+        env = Env(frames=[{"a": int_(1)}], macros=[])
+        env2 = bind(env, "b", int_(2))
+        print(f"{concat_text(lookup(env2, \"a\"))} {concat_text(lookup(env2, \"b\"))} [{concat_text(lookup(env, \"b\"))}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 2 []
+    ```
+    """
     return bind_at(env, len(env.frames) - 1, name, value)
 
 
 def bind_found(env, name, value):
     """Bind `name` in the frame that already holds it (a namespace write), or the
-    innermost frame when no frame holds it."""
+    innermost frame when no frame holds it.
+
+    # Examples
+    ```osprey
+    def show():
+        env = Env(frames=[{"a": int_(1)}, {}], macros=[])
+        env2 = bind_found(env, "a", int_(9))
+        env3 = bind_found(env, "c", int_(3))
+        print(f"{concat_text(lookup(env2, \"a\"))} {mapKeys(unwrap_or(listGet(env2.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env2.frames, 1), {}))} | {mapKeys(unwrap_or(listGet(env3.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env3.frames, 1), {}))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    9 ["a"] [] | ["a"] ["c"]
+    ```
+    """
     return bind_from(env, len(env.frames) - 1, name, value)
 
 
@@ -754,13 +1445,42 @@ def bind_from(env, i, name, value):
 
 
 def bind_at(env, i, name, value):
-    """Bind `name` in frame `i` (which must exist)."""
+    """Bind `name` in frame `i` (which must exist).
+
+    # Examples
+    ```osprey
+    def show():
+        env = Env(frames=[{"a": int_(1)}, {}], macros=[])
+        env2 = bind_at(env, 0, "b", int_(2))
+        print(f"{concat_text(lookup(env2, \"b\"))} {mapKeys(unwrap_or(listGet(env2.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env2.frames, 1), {}))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 ["b", "a"] []
+    ```
+    """
     frame = unwrap_or(listGet(env.frames, i), {})
     return env_with(env, replace_at(env.frames, i, mapSet(frame, name, value)))
 
 
 def env_with(env, frames):
-    """`env` over `frames`, keeping its macros."""
+    """`env` over `frames`, keeping its macros.
+
+    # Examples
+    ```osprey
+    from jinja2 import Parser
+    def show():
+        env = Env(frames=[{"a": int_(1)}], macros=[Macro(node=Parser.blank("m"), frames=[])])
+        env2 = env_with(env, [{"a": int_(2)}])
+        print(f"{concat_text(lookup(env2, \"a\"))} {len(env2.macros)} {len(env2.frames)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 1 1
+    ```
+    """
     return Env(frames=frames, macros=env.macros)
 
 
@@ -770,7 +1490,20 @@ def replace_at(xs, i, x):
 
 
 def dict_of(pairs):
-    """A dict Value built from a list of (key, value) pairs."""
+    """A dict Value built from a list of (key, value) pairs.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_of([pair("a", int_(1)), pair("b", text("x"))])
+        print(f"{concat_text(d)} {concat_text(dict_of([]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {'a': 1, 'b': 'x'} {}
+    ```
+    """
     return fold(range(len(pairs)), dict_([], []), lambda acc, i: dict_add(acc, unwrap_or(listGet(pairs, i), pair("", none()))))
 
 
@@ -780,7 +1513,20 @@ def dict_add(v, p):
 
 
 def dict_set(v, key, value):
-    """`v` with `key` bound to `value`, replacing an existing key or appending a new one."""
+    """`v` with `key` bound to `value`, replacing an existing key or appending a new one.
+
+    # Examples
+    ```osprey
+    def show():
+        d = dict_set(dict_set(dict_(["a"], [int_(1)]), "a", int_(2)), "b", text("x"))
+        print(f"{concat_text(d)} {len(d.keys)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {'a': 2, 'b': 'x'} 2
+    ```
+    """
     at = key_index(v, text(key))
     if at < 0:
         return make_value(K_DICT, False, 0, 0.0, "", [], listAppend(v.keys, text(key)), listAppend(v.vals, value))
@@ -794,16 +1540,53 @@ def key_index(v, key):
 
 
 def func(name):
-    """A global/macro function reference, called by the evaluator."""
+    """A global/macro function reference, called by the evaluator.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{func(\"range\").kind == K_FUNC} {func(\"range\").sval}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true range
+    ```
+    """
     return make_value(K_FUNC, False, 0, 0.0, name, [], [], [])
 
 
 def halt(message):
     """An error value carrying `message`, propagated up through the evaluator and
-    turned into the render `Result`'s `Error` payload by the renderer."""
+    turned into the render `Result`'s `Error` payload by the renderer.
+
+    # Examples
+    ```osprey
+    def show():
+        e = halt("boom")
+        print(f"{is_error(e)} {e.sval} {e.kind}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true boom error
+    ```
+    """
     return make_value(K_ERROR, False, 0, 0.0, message, [], [], [])
 
 
 def is_error(v):
-    """Whether `v` is an error value (a fault to propagate, not to render)."""
+    """Whether `v` is an error value (a fault to propagate, not to render).
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_error(halt(\"x\"))} {is_error(undefined(\"x\"))} {is_error(none())}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    true false false
+    ```
+    """
     return v.kind == K_ERROR

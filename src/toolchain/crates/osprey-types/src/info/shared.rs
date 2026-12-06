@@ -103,7 +103,7 @@ pub(crate) fn specialize_sites<V: Typed>(
 pub struct Named<V> {
     shared: Arc<HashMap<String, V>>,
     /// The names whose shared value mentions a type variable: all a call can instantiate.
-    open: Arc<Vec<String>>,
+    open: Arc<[String]>,
     instantiated: HashMap<String, V>,
 }
 
@@ -158,7 +158,7 @@ impl<V: Typed> From<HashMap<String, V>> for Named<V> {
             .collect();
         Self {
             shared: Arc::new(shared),
-            open: Arc::new(open),
+            open,
             instantiated: HashMap::new(),
         }
     }
@@ -183,7 +183,7 @@ impl<V: Typed> Named<V> {
             .filter(|value| touched(*value, bindings))
             .map(|value| instantiated(value, bindings));
         if let Some(value) = value {
-            let _ = self.instantiated.insert(name.to_owned(), value);
+            drop(self.instantiated.insert(name.to_owned(), value));
         }
     }
 }

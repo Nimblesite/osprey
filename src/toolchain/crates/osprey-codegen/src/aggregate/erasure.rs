@@ -75,7 +75,7 @@ fn converter(cg: &mut Codegen, conversion: &Conversion) -> Result<String> {
         return Ok(name.clone());
     }
     let name = format!("__nominal_adapter_{}", cg.next_lambda_id());
-    let _ = cg.nominal_adapters.insert(key, name.clone());
+    drop(cg.nominal_adapters.insert(key, name.clone()));
     define(cg, &name, conversion)?;
     Ok(name)
 }
@@ -203,7 +203,7 @@ fn branch(
     crate::arc::escape_retain(cg, &value);
     cg.emit(format!("store i8* {}, i8** {slot}", value.operand));
     crate::arc::pop_frame(cg);
-    let _ = cg.snapshot_to(end);
+    drop(cg.snapshot_to(end));
     Ok(())
 }
 

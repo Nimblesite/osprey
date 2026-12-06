@@ -5,6 +5,7 @@
 #
 #   run_test_corpus.sh [gc|arc|ownership]   native backend, chosen allocator
 #   OSPREY_TARGET=wasm32 run_test_corpus.sh wasm32 backend under Node's WASI
+#   OSPREY_TARGET=wasm32-direct run_test_corpus.sh   the same, written with no LLVM tool [WASM-TARGET-DIRECT-VERIFY]
 #
 # `ownership` covers the whole corpus too: every program listed in
 # src/osprey/tests/OWNERSHIP_ACCEPTED.txt must pass, and every other program
@@ -67,7 +68,7 @@ NODE=node
 # gave. Compared EXACTLY after the run. Empty for `native`, which may not
 # reject anything at all.
 case $TARGET in
-  wasm32)          MANIFEST=$TESTDIR/WASM_UNPORTABLE.txt ;;
+  wasm32|wasm32-direct)          MANIFEST=$TESTDIR/WASM_UNPORTABLE.txt ;;
   ios-sim|macos|android*) MANIFEST=$TESTDIR/MOBILE_UNPORTABLE.txt ;;
   *)               MANIFEST= ;;
 esac
@@ -90,7 +91,7 @@ esac
 # is a closure, so wasm32 and the mobile C ABI run it as native does
 # ([MULTI-WASM-MANY], [CI-MULTISHOT-WASM]).
 case $TARGET in
-  wasm32)            GOLDEN_MIN=278 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
+  wasm32|wasm32-direct)            GOLDEN_MIN=278 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
   ios-sim|macos|android*) GOLDEN_MIN=232 ;;
   *)                 GOLDEN_MIN=289 ;;
 esac
@@ -130,14 +131,14 @@ run_worker() {
   local memory=$1 resultdir=$2 index=$3 file=$4
   local errfile=$resultdir/$index.stderr out=$resultdir/$index.stdout run_code
   case $TARGET in
-    wasm32) run_wasm "$file" "$out" "$errfile" "$resultdir/$index.wasm" "$memory" ;;
+    wasm32|wasm32-direct) run_wasm "$file" "$out" "$errfile" "$resultdir/$index.wasm" "$memory" ;;
     ios-sim|macos) run_apple "$file" "$out" "$errfile" "$resultdir/$index.work" "$memory" ;;
     android-*) run_android "$file" "$out" "$errfile" "$resultdir/$index.work" "$index" "$memory" ;;
     *) run_native "$file" "$out" "$errfile" "$resultdir/$index.work" "$memory" ;;
   esac
   run_code=$?
   case $TARGET in
-    wasm32|ios-sim|macos|android-*) [[ $run_code -eq $SKIP_CODE ]] && run_code=$SKIP_STATUS ;;
+    wasm32|wasm32-direct|ios-sim|macos|android-*) [[ $run_code -eq $SKIP_CODE ]] && run_code=$SKIP_STATUS ;;
   esac
   print -r -- "$run_code" >"$resultdir/$index.status"
 }
@@ -192,7 +193,7 @@ configured_jobs() {
 backend_setup
 
 case $TARGET in
-  wasm32|ios-sim|macos|android*) MEMORY=${1:-arc} ;;
+  wasm32|wasm32-direct|ios-sim|macos|android*) MEMORY=${1:-arc} ;;
   *) MEMORY=${1:-gc} ;;
 esac
 LEAK_CHECK=1

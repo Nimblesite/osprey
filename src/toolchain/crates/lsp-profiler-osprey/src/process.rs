@@ -74,23 +74,15 @@ mod tests {
         }
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("osprey-classify-{name}-{}", std::process::id()));
-        drop(std::fs::remove_dir_all(&dir));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[test]
     fn a_pid_without_a_socket_is_not_osprey() {
-        let endpoints = Endpoints::new(Some(scratch("none")));
+        let endpoints = Endpoints::new(Some(crate::testkit::scratch_dir("classify_none").unwrap()));
         assert_eq!(classify(&endpoints, &[candidate(7)]), Vec::new());
     }
 
     #[test]
     fn a_stale_socket_nobody_serves_is_not_osprey() {
-        let dir = scratch("stale");
+        let dir = crate::testkit::scratch_dir("classify_stale").unwrap();
         drop(UnixListener::bind(dir.join("8.sock")).unwrap()); // the file stays, unserved
         assert_eq!(
             classify(&Endpoints::new(Some(dir)), &[candidate(8)]),
@@ -100,7 +92,7 @@ mod tests {
 
     #[test]
     fn a_socket_that_never_answers_is_osprey_but_unattachable() {
-        let dir = scratch("silent");
+        let dir = crate::testkit::scratch_dir("classify_silent").unwrap();
         let _silent = UnixListener::bind(dir.join("9.sock")).unwrap(); // accepts, never replies
         let found = classify(&Endpoints::new(Some(dir)), &[candidate(5), candidate(9)]);
         let [(index, class)] = found.as_slice() else {

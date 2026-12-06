@@ -3,10 +3,10 @@
 const { test: base, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const { fileURLToPath } = require("node:url");
-const { execFileSync } = require("node:child_process");
 const os = require("node:os");
 const path = require("node:path");
 const { fixture, THEMES, CODE_SAMPLES } = require("./docs-fixture.cjs");
+const { runOsprey } = require("./helpers");
 
 const test = base.extend({
   docs: [async ({}, use) => {
@@ -36,8 +36,7 @@ async function assertExecutableBlocks(blocks, root, example) {
     expect(source).toContain(example.markers[index]);
     const filename = path.join(root, `example.${extension}`);
     fs.writeFileSync(filename, source);
-    const compiler = path.resolve(__dirname, "../../../../target/release/osprey");
-    const stdout = execFileSync(compiler, [...example.args, filename], { encoding: "utf8", timeout: 30000 });
+    const stdout = runOsprey([...example.args, filename], { timeoutMs: 30_000 });
     expect(stdout).toBe(example.expected);
   }
 }

@@ -9,7 +9,7 @@ pub(super) enum Builtin {
 impl TypeEnv {
     pub(super) fn shadow_declaration(&mut self, name: &str) {
         if self.type_params(name).is_some() {
-            let _ = self.frame().type_params.insert(name.to_owned(), None);
+            drop(self.frame().type_params.insert(name.to_owned(), None));
         }
         if self.is_builtin(name) {
             let _ = self.frame().builtins.insert(name.to_owned(), None);

@@ -381,7 +381,7 @@ type Glyph =
   | { readonly kind: "digit"; readonly d: int };
 
 /** Payload-free alternatives, and payload alternatives that bind one field. */
-function glyphKind(g: Glyph) {
+function glyphKind(g) {
   switch (g.kind) {
     case "space":
     case "tab":
@@ -417,7 +417,7 @@ type Shape =
   | { readonly kind: "dot" };
 
 /** Three labels share a body that reads the field every one of them has. */
-function measure(s: Shape) {
+function measure(s) {
   switch (s.kind) {
     case "square":
     case "circle":
@@ -438,7 +438,7 @@ function orStructureCase() {
 test("or-patterns cover Results, payloads, lists, rows and three-level nests", orStructureCase);
 
 /** A closure capturing the field read from either alternative escapes the arm. */
-function adder(s: Shape) {
+function adder(s) {
   switch (s.kind) {
     case "square":
     case "circle":

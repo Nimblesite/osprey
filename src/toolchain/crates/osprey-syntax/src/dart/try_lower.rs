@@ -66,10 +66,10 @@ impl Lowerer<'_> {
             .clone()
             .unwrap_or_else(|| CAUGHT.to_owned());
         let saved = self.bindings.clone();
-        let _ = self.bindings.insert(binder.clone(), None);
+        drop(self.bindings.insert(binder.clone(), None));
         self.catching.push(binder.clone());
         let body = self.lower_region(&clause.body, shape, pos);
-        let _ = self.catching.pop();
+        drop(self.catching.pop());
         self.bindings = saved;
         arm(&binder, body)
     }

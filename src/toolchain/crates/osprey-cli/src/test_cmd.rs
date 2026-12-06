@@ -15,8 +15,7 @@
 //! `--coverage` instruments each suite and reports per-file and total line
 //! coverage; `--coverage-json <path>` also writes the merged hit counts.
 //! `--memory=gc|arc|ownership` selects one backend for every discovered suite;
-//! when omitted, child compiler invocations use the compiler's default and
-//! report the native GC default to their own programs.
+//! when omitted, each suite uses its package setting or the native GC default.
 //! Every child is handed `OSPREY_TEST_COMPILER` (this executable) and
 //! `OSPREY_TEST_MEMORY` (the selected backend), overriding any inherited value,
 //! so suites can select matching nested compiler builds.
@@ -73,7 +72,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     run_suites(&files, &opts, jobs)
 }
 
-fn configured_jobs(suite_count: usize) -> Result<usize, String> {
+pub(crate) fn configured_jobs(item_count: usize) -> Result<usize, String> {
     let jobs = match std::env::var(TEST_JOBS_ENV) {
         Ok(value) => value
             .parse::<usize>()
@@ -87,7 +86,7 @@ fn configured_jobs(suite_count: usize) -> Result<usize, String> {
             return Err(format!("{TEST_JOBS_ENV} must be valid UTF-8"));
         }
     };
-    Ok(jobs.min(suite_count).max(1))
+    Ok(jobs.min(item_count))
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -199,7 +198,7 @@ fn execute_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> Vec<SuiteOutpu
     let completed = Mutex::new(Vec::with_capacity(files.len()));
     std::thread::scope(|scope| {
         for _ in 0..jobs {
-            let _ = scope.spawn(|| suite_worker(files, opts, &next, &completed));
+            drop(scope.spawn(|| suite_worker(files, opts, &next, &completed)));
         }
     });
     let mut outputs = match completed.into_inner() {
@@ -236,7 +235,7 @@ fn execute_suite(file: &Path, opts: &Opts, index: usize) -> SuiteOutput {
     // artifact from an interrupted earlier run is read back as if it were this
     // run's evidence ([TESTING-COVERAGE-DUMP]).
     if let Some(stale) = dump.as_deref() {
-        let _ = std::fs::remove_file(stale);
+        drop(std::fs::remove_file(stale));
     }
     let result = run_suite(file, opts, dump.as_deref());
     match result {
@@ -297,6 +296,9 @@ fn suite_command(
         .args(["--run", "--quiet", "--no-warnings"])
         .env(TEST_CACHE_DIR_ENV, std::path::absolute(cache_dir)?);
     crate::toolchain::ends_with_this_process(&mut command);
+    let configured = crate::invocation::configured_memory(&file.to_string_lossy())
+        .map_err(std::io::Error::other)?;
+    let memory = memory.or(configured.as_deref());
     if let Some(memory) = memory {
         let _ = command.arg(format!("--memory={memory}"));
     }
@@ -340,14 +342,14 @@ fn close_stdin(command: &mut Command) {
 fn replay_suite(file: &Path, output: &SuiteOutput, quiet: bool) -> bool {
     let mut stdout = std::io::stdout().lock();
     if !quiet {
-        let _ = writeln!(stdout, "# file: {}", file.display());
+        writeln!(stdout, "# file: {}", file.display()).unwrap_or_default();
     }
-    let _ = stdout.write_all(&output.stdout);
+    drop(stdout.write_all(&output.stdout));
     let mut stderr = std::io::stderr().lock();
-    let _ = stderr.write_all(&output.stderr);
+    drop(stderr.write_all(&output.stderr));
     let reported = skip_diagnostics(&output.stdout, &declared_test_names(file));
     for line in &reported {
-        let _ = writeln!(stderr, "{line}");
+        writeln!(stderr, "{line}").unwrap_or_default();
     }
     reported.iter().any(|line| line.starts_with(SKIP_ERROR))
 }

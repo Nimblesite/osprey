@@ -190,12 +190,14 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "fn f(v) = jsonText(v)\n",
             ][..],
             "Json JsonMember jsonEncode jsonDecode jsonQuote jsonField jsonIndex jsonText jsonInt jsonFloat jsonBool",
-            Some("let doc = JsonObject([JsonMember(\"a\", JsonArray([JsonInt(1), JsonFloat(2.5), JsonBool(true), JsonNull]))])\n\
+            Some(
+                "let doc = JsonObject([JsonMember(\"a\", JsonArray([JsonInt(1), JsonFloat(2.5), JsonBool(true), JsonNull]))])\n\
                   let text = jsonEncode(doc) ?: \"\"\n\
                   let back = jsonDecode(text) ?: JsonNull\n\
                   let first = jsonField(back, \"a\") ?: JsonNull\n\
                   let one = jsonIndex(first, 0) ?: JsonNull\n\
-                  print(\"${text} ${jsonQuote(\"q\") ?: \"\"} ${toString(jsonInt(one) ?: 0)} ${toString(jsonFloat(one) ?: 0.0)} ${toString(jsonBool(JsonBool(true)) ?: false)} ${jsonText(JsonString(\"s\")) ?: \"\"}\")\n"),
+                  print(\"${text} ${jsonQuote(\"q\") ?: \"\"} ${toString(jsonInt(one) ?: 0)} ${toString(jsonFloat(one) ?: 0.0)} ${toString(jsonBool(JsonBool(true)) ?: false)} ${jsonText(JsonString(\"s\")) ?: \"\"}\")\n",
+            ),
         ),
         (
             &[
@@ -207,7 +209,8 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "let text = jsonEncode(signalFramesJson([])) ?: \"\"\n",
             ][..],
             "Json JsonMember jsonEncode jsonDecode SignalFrame signalFrameKey signalFrame signalRefreshKeyed signalChanges signalFramesJson signalFramesFromJson",
-            Some("type Route = { tab: string }\n\
+            Some(
+                "type Route = { tab: string }\n\
                   fn label() = \"route:${(perform Signal<Route>.read()).tab}\"\n\
                   fn render(tab, frames, changed) = {\n\
                       handle static Signal<Route> { read => Route { tab: tab } }\n\
@@ -216,7 +219,8 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                   let first = render(\"home\", [], [\"<unknown>\"])\n\
                   let away = Route { tab: \"away\" }\n\
                   let next = render(\"away\", first, signalChanges(Route { tab: \"home\" }, away, fn(route) => JsonString(route.tab), signalDependencies(label)))\n\
-                  print(\"${toString(signalRevisionOf(first, \"route\"))}/${toString(signalRevisionOf(next, \"route\"))}\")\n"),
+                  print(\"${toString(signalRevisionOf(first, \"route\"))}/${toString(signalRevisionOf(next, \"route\"))}\")\n",
+            ),
         ),
         (
             &[
@@ -235,7 +239,9 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "test(\"s\", fn() => withIndices(3, fn(b) => checkTrue(floatSumsTo(b, 0, 3))))\n",
             ][..],
             "withBuffer gpuSatisfies withIndices iotaError",
-            Some("test(\"all\", fn() => exactArithmetic(fn() => withIndices(3, fn(b) => checkAll(\"gpu\", [gpuSatisfies(gpuMap(b, fn(x) => x * 2), fn(d) => gpuLength(d) == 3), iotaError(0 - 1) != \"\", elementIs(b, 2, 0, 2), elementIs(b, 9, 7, 7), lengthIs(b, 3), emptyUploads(), oobMessage() != \"\", elementsFrom(b, 0, 0, [0, 1, 2]), !elementsFrom(b, 1, 0, [2]), floatSumsTo(b, 10, 13), listLengthIs([], 0), listHolds([7], 3, 9, 9), gpuSatisfies(gpuFold(b, 0, addF), fn(total) => total == 3)]))))\n"),
+            Some(
+                "test(\"all\", fn() => exactArithmetic(fn() => withIndices(3, fn(b) => checkAll(\"gpu\", [gpuSatisfies(gpuMap(b, fn(x) => x * 2), fn(d) => gpuLength(d) == 3), iotaError(0 - 1) != \"\", elementIs(b, 2, 0, 2), elementIs(b, 9, 7, 7), lengthIs(b, 3), emptyUploads(), oobMessage() != \"\", elementsFrom(b, 0, 0, [0, 1, 2]), !elementsFrom(b, 1, 0, [2]), floatSumsTo(b, 10, 13), listLengthIs([], 0), listHolds([7], 3, 9, 9), gpuSatisfies(gpuFold(b, 0, addF), fn(total) => total == 3)]))))\n",
+            ),
         ),
         (
             &[
@@ -247,12 +253,16 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "test(\"f\", fn() => faultsAre(fn() => 2 + 3, 5, \"\"))\n",
             ][..],
             "containsAll containsNone allListed noneListed answersHold faultsAre exactArithmetic",
-            Some("test(\"text\", fn() => checkAll(\"parts\", [containsAll(\"12|spare|9\", [\"12|\", \"|spare|\", \"|9\"]), containsNone(\"12|spare|9\", [\"2.5\", \"|13|\"]), !containsAll(\"ab\", [\"a\", \"c\"]), !containsNone(\"ab\", [\"b\"]), containsAll(\"\", []), containsNone(\"\", []), allListed([3, 1, 2], [1, 3]), !allListed([1], [1, 4]), noneListed([1, 2], []), !noneListed([1, 2], [2]), answersHold(fn(s) => length(s), [\"ab\", \"\"], [2, 0]), !answersHold(fn(x) => x, [1], [2])]))\n"),
+            Some(
+                "test(\"text\", fn() => checkAll(\"parts\", [containsAll(\"12|spare|9\", [\"12|\", \"|spare|\", \"|9\"]), containsNone(\"12|spare|9\", [\"2.5\", \"|13|\"]), !containsAll(\"ab\", [\"a\", \"c\"]), !containsNone(\"ab\", [\"b\"]), containsAll(\"\", []), containsNone(\"\", []), allListed([3, 1, 2], [1, 3]), !allListed([1], [1, 4]), noneListed([1, 2], []), !noneListed([1, 2], [2]), answersHold(fn(s) => length(s), [\"ab\", \"\"], [2, 0]), !answersHold(fn(x) => x, [1], [2])]))\n",
+            ),
         ),
         (
             &["test(\"d\", fn() => checkTrue((divideResult(6.0, 2.0) ?: 0.0) == 3.0))\n"][..],
             "divideResult",
-            Some("test(\"div\", fn() => checkAll(\"division\", [(divideResult(1.0, 4.0) ?: 0.0) == 0.25, (divideResult(1.0, 0.0) ?: -1.0) == -1.0]))\n"),
+            Some(
+                "test(\"div\", fn() => checkAll(\"division\", [(divideResult(1.0, 4.0) ?: 0.0) == 0.25, (divideResult(1.0, 0.0) ?: -1.0) == -1.0]))\n",
+            ),
         ),
     ] {
         assert_offers_attach_once(sources, offered);

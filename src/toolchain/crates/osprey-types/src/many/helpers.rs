@@ -62,9 +62,11 @@ fn __manyAnswer(arm, again, drop) = {
         }
         thunk()
     }
-    __manyFinally(
-        __manyReinstall(install, fn() => arm(fn(x) => __manySettling(again, x))),
-        fn() => install(fn() => __manyDropUnsettled(drop)))
+    let outcome = __manyReinstall(install, fn() => arm(fn(x) => __manySettling(again, x)))
+    match settled {
+        true => outcome
+        false => __manyFinally(outcome, fn() => install(fn() => __manyDropUnsettled(drop)))
+    }
 }
 
 fn __manyFoldList(items, seed, step) = match items {
@@ -86,6 +88,7 @@ fn __manyForEachList(items, step) = __manyFoldList(items, __manyUnit(), fn(done,
 
 fn __manyRun(step) = match step {
     Many__Done { value } => value
+    Many__Jump { thunk } => __manyRun(thunk())
     _ => perform Many__Open.request()
 }
 ";
@@ -172,6 +175,7 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
         "__manyBind(step, next)",
         "step",
         "next(value)",
+        "__manyBind(next_thunk(), next)",
         &all,
         |request| request.rebuilt("fn(x) => __manyBind(k(x), next)", "drop"),
     );
@@ -180,6 +184,7 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
         "__manyFinally(step, fin)",
         "step",
         "{\n        let ignored = fin()\n        Many__Done { value: value }\n    }",
+        "Many__Jump { thunk: fn() => __manyFinally(next_thunk(), fin) }",
         &all,
         |request| {
             request.rebuilt(
@@ -193,6 +198,7 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
         "__manyReinstall(install, thunk)",
         "install(thunk)",
         "Many__Done { value: value }",
+        "Many__Jump { thunk: next_thunk }",
         &all,
         |request| request.rebuilt("fn(x) => __manyReinstall(install, fn() => k(x))", "drop"),
     );
@@ -204,7 +210,9 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
 }
 
 fn step_type(out: &mut String, table: &Table<'_>, facts: &Facts) {
-    out.push_str("\ntype Many__Step<a> = Many__Done { value: a }\n");
+    out.push_str(
+        "\ntype Many__Step<a> = Many__Done { value: a }\n    | Many__Jump { thunk: fn() -> Many__Step<a> }\n",
+    );
     for (name, effect) in captured(table, facts) {
         for op in &effect.ops {
             let request = Request::of(name, op);
@@ -216,7 +224,7 @@ fn step_type(out: &mut String, table: &Table<'_>, facts: &Facts) {
                 .collect();
             fields.push(format!("k: fn({}) -> Many__Step<a>", op.result));
             fields.push("drop: fn() -> int".to_owned());
-            let _ = writeln!(out, "    | {} {{ {} }}", request.ctor, fields.join(", "));
+            writeln!(out, "    | {} {{ {} }}", request.ctor, fields.join(", ")).unwrap_or_default();
         }
     }
 }
@@ -228,13 +236,15 @@ fn forwarding(
     signature: &str,
     scrutinee: &str,
     finished: &str,
+    jumped: &str,
     all: &[(String, Request)],
     rewrap: impl Fn(&Request) -> String,
 ) {
-    let _ = writeln!(out, "\nfn {signature} = match {scrutinee} {{");
-    let _ = writeln!(out, "    Many__Done {{ value }} => {finished}");
+    writeln!(out, "\nfn {signature} = match {scrutinee} {{").unwrap_or_default();
+    writeln!(out, "    Many__Done {{ value }} => {finished}").unwrap_or_default();
+    writeln!(out, "    Many__Jump {{ thunk: next_thunk }} => {jumped}").unwrap_or_default();
     for (_, request) in all {
-        let _ = writeln!(out, "    {} => {}", request.pattern(), rewrap(request));
+        writeln!(out, "    {} => {}", request.pattern(), rewrap(request)).unwrap_or_default();
     }
     out.push_str("}\n");
 }
@@ -242,13 +252,14 @@ fn forwarding(
 fn requesters(out: &mut String, name: &str, effect: &Effect) {
     for op in &effect.ops {
         let request = Request::of(name, op);
-        let _ = writeln!(
+        writeln!(
             out,
             "\nfn {}({}) = {}",
             request_name(name, &op.name),
             request.fields.join(", "),
             request.rebuilt("fn(x) => Many__Done { value: x }", "fn() => 0")
-        );
+        )
+        .unwrap_or_default();
     }
 }
 
@@ -259,13 +270,23 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
         .map(|op| format!("arm_{}", op.name))
         .collect();
     let handle = handle_name(name);
-    let again = format!("{handle}(k(x), ret, {})", arms.join(", "));
-    let _ = writeln!(
+    let again = format!(
+        "Many__Jump {{ thunk: fn() => {handle}(k(x), ret, {}) }}",
+        arms.join(", ")
+    );
+    writeln!(
         out,
         "\nfn {handle}(step, ret, {}) = match step {{",
         arms.join(", ")
-    );
+    )
+    .unwrap_or_default();
     out.push_str("    Many__Done { value } => ret(value)\n");
+    writeln!(
+        out,
+        "    Many__Jump {{ thunk }} => {handle}(thunk(), ret, {})",
+        arms.join(", ")
+    )
+    .unwrap_or_default();
     for (owner, request) in all {
         let own = effect
             .ops
@@ -283,7 +304,7 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
             }
             None => request.rebuilt(&format!("fn(x) => {again}"), "drop"),
         };
-        let _ = writeln!(out, "    {} => {answer}", request.pattern());
+        writeln!(out, "    {} => {answer}", request.pattern()).unwrap_or_default();
     }
     out.push_str("}\n");
 }

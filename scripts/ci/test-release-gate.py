@@ -103,22 +103,45 @@ APPLE_ARCHIVES = tuple(f"libosprey_runtime_{target}{mode}.a" for target in ("ios
                        for mode in ("_ownership", "_arc"))
 
 
+# Downstream builds only from released assets (#481): the WASI shim everywhere, the proof kit on Linux/macOS.
+LEAN_MODEL = ("lean-toolchain", "LlvmSubset.lean", "OwnershipLedger.lean", "LlvmSubset/Syntax.lean")
+PROOF_KIT = ("wasi-shim.mjs", "proof-tools/ir_lean", *(f"proof-tools/lean-model/{name}" for name in LEAN_MODEL))
+# The stand-in compiler builds a stand-in ir_lean that prints its usage, as the real one does.
+FAKE_OSPREY = """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+mkdir -p "$(dirname "$2")" && printf '#!/bin/sh\\necho "usage: ir_lean <module.mlir> <Namespace>"\\n' > "$2" && chmod +x "$2"
+"""
+
+
+def lay_package_fixture(root, archives, empty_archive, hunt):
+    tools = root/"src/toolchain/benchmarks/proof/tools"
+    for folder in ("target/release", "src/toolchain/compiler/lib", "src/toolchain/compiler/bin",
+                   "src/osprey/examples/wasm", tools/"LlvmSubset"):
+        (root/folder).mkdir(parents=True)
+    (root/"target/release/osprey").write_text(FAKE_OSPREY)
+    (root/"target/release/osprey").chmod(0o755)
+    (root/"src/osprey/examples/wasm/wasi-shim.mjs").write_text("shim")
+    for name in LEAN_MODEL:
+        (tools/name).write_text("-- lean")
+    for name in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
+        (root/"src/toolchain/compiler/lib"/name).write_text("" if name == empty_archive else "archive")
+    for name in hunt:
+        (root/"src/toolchain/compiler/bin"/name).write_text("runtime")
+
+
 def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME):
+    """Runs the Package step in a stand-in tree; returns the run and the tarball's member names."""
     script = step_script(text, "Package")
     for key, value in {"needs.version.outputs.version": "0.0.0-test", "matrix.platform": platform,
                        "runner.os": "macOS" if platform.startswith("darwin") else "Linux"}.items():
         script = script.replace("${{ " + key + " }}", value)
     with tempfile.TemporaryDirectory(prefix="osprey-release-") as directory:
         root = pathlib.Path(directory)
-        for folder in ("target/release", "src/toolchain/compiler/lib", "src/toolchain/compiler/bin"):
-            (root/folder).mkdir(parents=True)
-        (root/"target/release/osprey").write_text("binary")
-        for name in (*NATIVE_ARCHIVES, *WASM_ARCHIVES, *archives):
-            (root/"src/toolchain/compiler/lib"/name).write_text("" if name == empty_archive else "archive")
-        for name in hunt:
-            (root/"src/toolchain/compiler/bin"/name).write_text("runtime")
-        return subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
-                              capture_output=True, text=True)
+        lay_package_fixture(root, archives, empty_archive, hunt)
+        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
+        tarball = root/f"dist/osprey-0.0.0-test-{platform}.tar.gz"
+        members = tarfile.open(tarball).getnames() if tarball.exists() else []
+        return result, [name.split("/", 1)[-1] for name in members]
 
 
 def package_failures(text):
@@ -131,16 +154,17 @@ def package_failures(text):
     cases.extend((f"Darwin empty {empty}", "darwin-arm64", APPLE_ARCHIVES, False, empty)
                  for empty in APPLE_ARCHIVES)
     for label, platform, archives, expected, *empty in cases:
-        result = package_result(text, platform, archives, *empty)
-        if (result.returncode == 0) != expected:
-            failures.append(f"{label}: unexpected packaging result\n{result.stdout}{result.stderr}")
+        result, members = package_result(text, platform, archives, *empty)
+        missing = [name for name in PROOF_KIT if expected and name not in members]
+        if (result.returncode == 0) != expected or missing:
+            failures.append(f"{label}: unexpected packaging result {missing}\n{result.stdout}{result.stderr}")
         else:
             print(f"  ok   {label}")
     for platform, archives in (("linux-x64", ()), ("darwin-arm64", APPLE_ARCHIVES)):
         for missing in HUNT_RUNTIME:
             label = f"{platform} missing {missing}"
-            result = package_result(text, platform, archives,
-                                    hunt=tuple(name for name in HUNT_RUNTIME if name != missing))
+            result, _ = package_result(text, platform, archives,
+                                       hunt=tuple(name for name in HUNT_RUNTIME if name != missing))
             if result.returncode == 0:
                 failures.append(f"{label}: packaged without Hunt's runtime")
             else:
@@ -150,38 +174,28 @@ def package_failures(text):
     # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT].
     if re.search(r"cp [^\n]*(osprey-pkg|osprey-registry|package-workspace)|packages/manager|actions/downstream|package-workspace-wasm", text):
         failures.append("the release builds or ships the package manager, which osprey-packages ships")
-    # The workbench reads @osprey/native from a pinned, digest-checked commit, never a split repo's main.
-    if "run: bash scripts/ci/native-source.sh" not in text:
-        failures.append("the release must lay @osprey/native from its pinned commit (scripts/ci/native-source.sh)")
+    # The proof workbench and @osprey/native are Nimblesite/osprey-native's to ship [REPO-SPLIT-NATIVE-APPS].
+    if re.search(r"native-source|src/osprey/workbench|workbench\.wasm|workbench-proof-assets", text):
+        failures.append("the release builds or ships the proof workbench, which osprey-native ships")
     return failures
 
 
 STAGE_STEP = "Stage bundled compiler + manifest"
-STAGER_SENTINEL = "workbench-proof-assets-ran"
-STAGER_STUB = ("import pathlib, sys\n"
-               "pathlib.Path(sys.argv[1], 'workbench-proof-assets-ran').write_text('ran')\n")
 
 
 def stage_fixture(root, target, version):
-    """Lay out the staging inputs; the proof stager is a sentinel stub."""
+    """Lay out the staging inputs: the compiler tarball and the Shipwright manifest."""
     payload = root/"dist"/f"osprey-{version}-{target}"
     payload.mkdir(parents=True)
     (payload/"osprey").write_text("binary")
     with tarfile.open(root/"dist"/f"osprey-{version}-{target}.tar.gz", "w:gz") as archive:
         archive.add(payload, arcname=payload.name)
-    (root/"dist"/"workbench").mkdir(parents=True)
-    (root/"dist"/"workbench"/"workbench.wasm").write_text("wasm")
-    for name in ("src/osprey/workbench/lessons/catalogue.json", "src/osprey/workbench/assets/workbench.css",
-                 "src/toolchain/website/src/assets/images/logo.png", "scripts/proof/workbench-proof-assets.py"):
-        file = root/name
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(STAGER_STUB if name.endswith(".py") else "fixture")
     (root/".github").mkdir(exist_ok=True)
     (root/".github/shipwright.json").write_text('{"product": {"version": "0.0.0"}, "components": []}')
 
 
-def stage_result(text, target="linux-x64", version="0.0.0-test"):
-    """Run the real staging shell and report whether it invoked the stager."""
+def staging_failures(text, target="linux-x64", version="0.0.0-test"):
+    """Run the real staging shell: it bundles the compiler and the stamped manifest, and nothing of the workbench."""
     script = step_script(text, STAGE_STEP)
     for key, value in {"needs.version.outputs.version": version, "matrix.target": target}.items():
         script = script.replace("${{ " + key + " }}", value)
@@ -191,18 +205,17 @@ def stage_result(text, target="linux-x64", version="0.0.0-test"):
         result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
                                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version},
                                 capture_output=True, text=True)
-        return result, (root/"src" / "toolchain" / "vscode-extension"/"bin"/target/"workbench"/STAGER_SENTINEL).exists()
-
-
-def proof_staging_failures(text):
-    result, staged = stage_result(text)
-    if result.returncode != 0:
-        return [f"release packaging does not stage the bundle\n{result.stdout}{result.stderr}"]
-    if staged:
-        return []
-    return ["release packaging copies src/osprey/workbench/assets/. without running "
-            "scripts/proof/workbench-proof-assets.py, so the VSIX ships the committed asset bodies "
-            "and no approved proof exports"]
+        bundle = root/"src"/"toolchain"/"vscode-extension"/"bin"/target
+        if result.returncode != 0:
+            return [f"release packaging does not stage the bundle\n{result.stdout}{result.stderr}"]
+        failures = []
+        if (bundle/"osprey").read_text() != "binary":
+            failures.append("release packaging does not stage the compiler")
+        if '"version": "0.0.0-test"' not in (root/"src"/"toolchain"/"vscode-extension"/"shipwright.json").read_text():
+            failures.append("release packaging does not stamp shipwright.json with the release version")
+        if any(path.name.startswith("workbench") for path in bundle.iterdir()):
+            failures.append("release packaging stages a proof workbench, which osprey-native ships")
+        return failures
 
 
 def run(script, results, scope, summary):
@@ -262,7 +275,7 @@ def windows_compiler_failures():
     failures = []
     ci = pathlib.Path(".github/workflows/ci-windows.yml")
     text = ci.read_text()
-    build = re.search(r"^      - name: Both canaries$", text, re.MULTILINE)
+    build = re.search(r"^      - name: App smoke canaries$", text, re.MULTILINE)
     setup = -1 if build is None else text.rfind(WINDOWS_TOOLCHAIN_STEP, 0, build.start())
     # The setup must be in the canaries' own job: no job header between them.
     if setup == -1 or re.search(r"^  [\w-]+:$", text[setup:build.start()], re.MULTILINE):
@@ -272,7 +285,7 @@ def windows_compiler_failures():
 
 def main():
     text = WORKFLOW.read_text()
-    failures = package_failures(text) + windows_compiler_failures() + proof_staging_failures(text)
+    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text)
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:
         failures.extend(decision_failures(gate_script(text), summary.name))
     if failures:
@@ -283,7 +296,7 @@ def main():
     print("Windows compiler selection: OK (CI)")
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
-    print("release workbench proof staging: OK")
+    print("release VSIX staging: OK (compiler, stamped manifest, no workbench)")
     return 0
 
 

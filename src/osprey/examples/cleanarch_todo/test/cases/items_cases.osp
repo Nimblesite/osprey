@@ -36,9 +36,7 @@ module ItemsCases {
         ], [], newItem(1, "Milk"))
         expect(made.settled, Success { value: CreatedId { value: 1 } })
         let untitled = TodoHarness::adminAsks([], [], newItem(1, ""))
-        expect(untitled.settled, Error { message: ValidationFault {
-            problems: ["'Title' must not be empty."]
-        } })
+        expect(untitled.settled, faults(["'Title' must not be empty."]))
     }
 
     /// Completing an item raises TodoItemCompletedEvent exactly once;

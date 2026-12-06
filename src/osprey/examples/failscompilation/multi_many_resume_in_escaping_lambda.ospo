@@ -10,7 +10,7 @@
 // [EFFECTS-RESUME] rule is now the one rejection: a `resume` written in a
 // lambda body has no live continuation where the lambda runs. The arm-naming
 // wording [MULTI-HANDLE-MANY-LEXICAL] specifies arrives with owned
-// continuation values (plan 0016 phase 2). This golden records what the
+// continuation values (the effects plan phase 2). This golden records what the
 // compiler says, so the wording cannot change silently when that lands.
 effect Choice {
     control many pick: fn(int) -> int

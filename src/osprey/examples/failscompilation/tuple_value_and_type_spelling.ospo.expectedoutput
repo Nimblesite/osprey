@@ -1,11 +1,11 @@
-9:13: syntax error near `, "a"`
-9:15: syntax error near `"`
-9:17: syntax error near `"`
-11:0: syntax error near `fn takesTuple(p: (int, string)) -> strin…`
-11:14: syntax error near `p: (int, string)) -> string = "unreachab…`
-11:30: syntax error near `)`
-11:44: syntax error near `"`
-11:56: syntax error near `"`
-13:6: syntax error near `"`
-13:18: syntax error near `"`
-13:18: syntax error near `"`
+9:13: Osprey cannot read the code near `, "a"`. Check for a missing or extra bracket, comma, operator or keyword.
+9:15: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+9:17: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+11:0: Osprey cannot read the code near `fn takesTuple(p: (int, string)) -> strin…`. Check for a missing or extra bracket, comma, operator or keyword.
+11:14: Osprey cannot read the code near `p: (int, string)) -> string = "unreachab…`. Check for a missing or extra bracket, comma, operator or keyword.
+11:30: Osprey cannot read the code near `)`. Check for a missing or extra bracket, comma, operator or keyword.
+11:44: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+11:56: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+13:6: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+13:18: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.
+13:18: Osprey cannot read the code near `"`. Check for a missing or extra bracket, comma, operator or keyword.

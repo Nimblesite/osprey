@@ -160,7 +160,7 @@ impl Lowerer<'_> {
         if node.kind() != "identifier" {
             return Err(Self::error(
                 node,
-                "tuple targets in `for` have no Osprey lowering; iterate one binding at a time",
+                "Osprey does not support tuple targets in a `for`. Iterate one binding at a time.",
             ));
         }
         Ok(self.text(node).to_owned())

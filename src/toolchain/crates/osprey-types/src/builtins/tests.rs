@@ -117,6 +117,15 @@ fn file_builtins_include_the_host_tensor_loader() {
             "readFileBytes : (string, int, int) -> Result<List<int>, string>",
         ),
         ("fileSize", "fileSize : (string) -> Result<int, string>"),
+        // [BUILTIN-FILE-WRITE-BYTES] [BUILTIN-HTTP-RESPONSE-BYTES] Bytes out, both ways.
+        (
+            "writeFileBytes",
+            "writeFileBytes : (string, List<int>) -> Result<int, string>",
+        ),
+        (
+            "httpResponseBodyBytes",
+            "httpResponseBodyBytes : (int) -> Result<List<int>, string>",
+        ),
     ]);
 }
 
@@ -358,9 +367,18 @@ fn builtin_constraints_judge_every_argument_shape() {
 fn structural_equals_names_the_path_to_an_undecided_part() {
     let decls = "type Holder = Empty | Has { step: fn(int) -> int }\ntype Nest = Leaf | Node { inner: Holder }\ntype Bag = { items: List<Nest> }\n";
     let cases = [
-        ("structuralEquals(Empty, Empty)", "`Holder` with `structuralEquals`: field `step` inside variant `Has` is"),
-        ("structuralEquals(Leaf, Leaf)", "`Nest` with `structuralEquals`: field `step` inside variant `Has` inside field `inner` inside variant `Node` is"),
-        ("structuralEquals(Bag { items: [] }, Bag { items: [Leaf] })", "field `step` inside variant `Has` inside field `inner` inside variant `Node` inside list element inside field `items` is"),
+        (
+            "structuralEquals(Empty, Empty)",
+            "`Holder` cannot be compared with `structuralEquals`, because the field `step` inside the variant `Has` is",
+        ),
+        (
+            "structuralEquals(Leaf, Leaf)",
+            "`Nest` cannot be compared with `structuralEquals`, because the field `step` inside the variant `Has` inside the field `inner` inside the variant `Node` is",
+        ),
+        (
+            "structuralEquals(Bag { items: [] }, Bag { items: [Leaf] })",
+            "the field `step` inside the variant `Has` inside the field `inner` inside the variant `Node` inside a list element inside the field `items` is",
+        ),
     ];
     for (call, needle) in cases {
         let source = format!("{decls}let same = {call}\n");

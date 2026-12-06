@@ -65,7 +65,7 @@ impl Parser<'_> {
                     if let Some(name) = self.ident() {
                         out.push(MlTypeParam { name, variance });
                     } else {
-                        self.error(format!("expected a type parameter name after '{marker}'"));
+                        self.error(format!("A type parameter name is missing after `{marker}`. Add it, or check the code just before it."));
                         break;
                     }
                 }
@@ -177,10 +177,10 @@ impl Parser<'_> {
     /// type may close with the effect row a call through the field performs
     /// (`edit : (string) -> A ![]`) ([EFFECTS-FIELD-ROWS]).
     pub(in crate::ml) fn type_field(&mut self) -> Option<MlTypeField> {
-        let (name, ty) = self.name_and_type("expected ':' in type field")?;
+        let (name, ty) = self.name_and_type(&crate::missing(":", " in this type field"))?;
         let (effects, tail, present) = self.effect_row();
         if tail.is_some() {
-            self.error("a field's effect row is closed; it cannot name a row variable");
+            self.error("A field's effect row is closed, so it cannot name a row variable. List the effects instead.");
         }
         Some(MlTypeField {
             name,
@@ -217,7 +217,7 @@ impl Parser<'_> {
         let name = self.ident()?;
         if !is_constructor(&name) {
             self.error(format!(
-                "union variant '{name}' must start with an uppercase letter"
+                "The union variant `{name}` must start with an uppercase letter. Capitalise it."
             ));
             return None;
         }
@@ -248,7 +248,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         fields
     }
@@ -297,9 +297,9 @@ impl Parser<'_> {
     /// One `( name : type )` parameter of an `extern` declaration.
     pub(in crate::ml) fn extern_param(&mut self) -> Option<MlExternParam> {
         self.advance(); // `(`
-        let (name, ty) = self.name_and_type("expected ':' in extern parameter")?;
+        let (name, ty) = self.name_and_type(&crate::missing(":", " in this extern parameter"))?;
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         Some(MlExternParam { name, ty })
     }

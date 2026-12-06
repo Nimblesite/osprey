@@ -63,3 +63,15 @@ fn foreign(c) = match c {
 
 print("${warm(Red)} ${text(Gap)} ${mixed(Gap)} ${foreign(Blue)}")
 
+// [TYPE-MATCH-EXHAUSTIVE] Literal arms never cover a number or a string: a value
+// no arm names would trap at run time, so the checker asks for a `_` arm.
+fn grade(score: int) -> string = match score {
+    100 => "perfect"
+    0 => "none"
+}
+fn greet(lang) = match lang {
+    "en" => "hello"
+    "fr" => "bonjour"
+}
+
+print("${grade(50)} ${greet("de")}")

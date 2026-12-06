@@ -1,1 +1,1 @@
-23:3: unhandled effect operations at program entry: Stash<{ value: int }>.put; add a matching `handle`
+24:4: Nothing handles `Stash<{ value: int }>.put` at program entry. Put the code that performs it inside a handler for `Stash<{ value: int }>` with an arm for `put`.

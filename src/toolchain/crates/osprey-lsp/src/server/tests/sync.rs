@@ -32,8 +32,8 @@ async fn did_open_publishes_warnings_then_errors_on_change() {
     let params = opened.params.expect("diagnostics params");
     assert_at(&params, "/uri", URI);
     let expected: Vec<_> = [
-        "redundant type annotation on parameter `a` of `add`: inference derives `int` without it",
-        "redundant type annotation on parameter `b` of `add`: inference derives `int` without it",
+        "The type `int` on parameter `a` of `add` is not needed because Osprey already infers it. Remove it.",
+        "The type `int` on parameter `b` of `add` is not needed because Osprey already infers it. Remove it.",
     ]
     .into_iter()
     .zip([(8, 13), (16, 21)])
@@ -134,7 +134,7 @@ async fn incremental_change_and_close_update_the_vfs() {
 #[tokio::test]
 async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey scope roots {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("scope_roots")?;
     let a = root.join("a");
     let b = root.join("b");
     for folder in [&a, &b] {
@@ -148,12 +148,19 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "# osprey: flavor=python\ndef broken():\n    return missing\n",
     )?;
     std::fs::write(a.join("tool.py"), "import sys\n")?;
+    let typescript = b.join("bad.ts");
+    std::fs::write(
+        &typescript,
+        "// osprey: flavor=typescript\nfunction broken() {\n  return missing;\n}\n",
+    )?;
+    std::fs::write(a.join("tool.ts"), "export const x = 1;\n")?;
+    let typescript_uri = uri(&typescript, "typescript URI")?;
     let warning_uri = uri(&warning, "warning URI")?;
     let python_uri = uri(&python, "python URI")?;
     let a_uri = uri(&a, "a URI")?;
     let b_uri = uri(&b, "b URI")?;
     let mut h = Harness::start();
-    let _ = h.request(500, "initialize", with_progress(json!({"rootUri":a_uri,"initializationOptions":{"diagnostics":{"scope":"roots","roots":[a,b_uri]}}}))).await;
+    drop(h.request(500, "initialize", with_progress(json!({"rootUri":a_uri,"initializationOptions":{"diagnostics":{"scope":"roots","roots":[a,b_uri]}}}))).await);
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 501).await;
     assert!(
@@ -168,11 +175,18 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "Python flavor: {reports:?}"
     );
     assert!(
-        !reports.iter().any(|p| p["uri"]
-            .as_str()
-            .is_some_and(|uri| uri.ends_with("tool.py"))),
-        "CPython excluded"
+        reports.iter().any(|p| p["uri"] == typescript_uri
+            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
+        "TypeScript flavor: {reports:?}"
     );
+    for foreign in ["tool.py", "tool.ts"] {
+        assert!(
+            !reports
+                .iter()
+                .any(|p| p["uri"].as_str().is_some_and(|uri| uri.ends_with(foreign))),
+            "{foreign}: a file without an Osprey marker stays the editor's own"
+        );
+    }
     let report = h.open_at(&warning_uri, "double x = x * 2\n").await;
     assert_eq!(
         diagnostics(&report),
@@ -250,13 +264,14 @@ fn uri(path: &std::path::Path, label: &str) -> Result<String, Box<dyn std::error
 /// A harness initialized over one `folder` workspace, past `initialized`.
 async fn workspace_server(id: i64, folder: &str) -> Harness {
     let mut h = Harness::start();
-    let _ = h
-        .request(
+    drop(
+        h.request(
             id,
             "initialize",
             with_progress(json!({"workspaceFolders":[{"uri":folder,"name":"repo"}]})),
         )
-        .await;
+        .await,
+    );
     h.notify("initialized", json!({})).await;
     h
 }
@@ -274,7 +289,7 @@ async fn settled_code(h: &mut Harness, id: i64, uri: &str, code: &str, because: 
 
 #[tokio::test]
 async fn unreadable_closed_source_reports_error_instead_of_clean_file() {
-    let root = std::env::temp_dir().join(format!("osprey unreadable {}.osp", std::process::id()));
+    let root = crate::testkit::scratch_path("unreadable").with_extension("osp");
     std::fs::create_dir_all(&root).expect("directory cannot be read as source");
     let engine = OspreyEngine::new(Vfs::new(ENCODING));
     let uri = DocumentUri::new(crate::workspace::uri_of(&root).expect("URI"));
@@ -297,7 +312,7 @@ async fn unreadable_closed_source_reports_error_instead_of_clean_file() {
 /// Opening a repository subfolder must still check the whole repository.
 #[tokio::test]
 async fn repository_scope_expands_git_parent_and_initial_open_only_does_not_scan() {
-    let root = std::env::temp_dir().join(format!("osprey git scope {}", std::process::id()));
+    let root = crate::testkit::scratch_dir("git_scope").expect("repository marker");
     std::fs::create_dir_all(root.join(".git")).expect("repository marker");
     std::fs::create_dir_all(root.join("nested")).expect("workspace folder");
     let file = root.join("outside.osp");
@@ -308,7 +323,7 @@ async fn repository_scope_expands_git_parent_and_initial_open_only_does_not_scan
         (610, json!({"diagnostics":{"scope":"openFiles"}}), false),
     ] {
         let mut h = Harness::start();
-        let _ = h.request(id, "initialize", with_progress(json!({"rootUri":crate::workspace::uri_of(&root.join("nested")), "initializationOptions":options}))).await;
+        drop(h.request(id, "initialize", with_progress(json!({"rootUri":crate::workspace::uri_of(&root.join("nested")), "initializationOptions":options}))).await);
         h.notify("initialized", json!({})).await;
         let reports = settled(&mut h, id + 1).await;
         assert_eq!(
@@ -330,8 +345,7 @@ const SWEPT_FILES: usize = 120;
 /// phantom errors. Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
 async fn repository_sweep_skips_files_git_ignores() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey gitignored {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = crate::testkit::scratch_dir("gitignored")?;
     std::fs::create_dir_all(root.join("gen"))?;
     std::fs::write(root.join(".gitignore"), "gen/\n")?;
     std::fs::write(root.join("keep.osp"), "fn kept() { missing }\n")?;
@@ -368,9 +382,7 @@ async fn repository_sweep_skips_files_git_ignores() -> Result<(), Box<dyn std::e
 #[tokio::test]
 async fn requests_are_answered_before_the_workspace_sweep_finishes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey sweep {}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root)?;
+    let root = crate::testkit::scratch_dir("sweep")?;
     for n in 0..SWEPT_FILES {
         std::fs::write(root.join(format!("f{n}.osp")), SRC)?;
     }
@@ -432,23 +444,23 @@ async fn requests_are_answered_before_the_workspace_sweep_finishes(
 /// Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
 async fn deleted_open_file_clears_until_edited() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey deleted open {}", std::process::id()));
-    std::fs::create_dir_all(&root)?;
+    let root = crate::testkit::scratch_dir("deleted_open")?;
     let ghost = root.join("ghost.ospml");
     let text = "double : int -> int\ndouble x = x * 2\n";
     std::fs::write(&ghost, text)?;
     let ghost_uri = uri(&ghost, "ghost URI")?;
     let root_uri = uri(&root, "root URI")?;
     let mut h = Harness::start();
-    let _ = h
-        .request(
+    drop(
+        h.request(
             600,
             "initialize",
             with_progress(json!({"rootUri":root_uri})),
         )
-        .await;
+        .await,
+    );
     h.notify("initialized", json!({})).await;
-    let _ = settled(&mut h, 601).await;
+    drop(settled(&mut h, 601).await);
     let opened = h.open_at(&ghost_uri, text).await;
     assert_eq!(
         diagnostics(&opened).and_then(|d| d.pointer("/0/code")),

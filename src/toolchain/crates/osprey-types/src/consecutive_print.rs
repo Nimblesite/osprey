@@ -78,7 +78,7 @@ impl Runs {
         if run.len() >= 2 {
             self.warnings.push(TypeWarning {
                 message: format!(
-                    "{} `print` calls in a row: join them into one interpolated `print`",
+                    "{} `print` calls run in a row. Join them into one `print` that uses string interpolation.",
                     run.len()
                 ),
                 position: run.first().copied().flatten(),

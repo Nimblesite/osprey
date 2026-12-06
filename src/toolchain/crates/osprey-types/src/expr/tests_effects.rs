@@ -8,7 +8,7 @@ fn yield_forwards_its_value_type_and_send_checks_the_channel_element() {
     ok("fn hand_off(value: int) -> int = yield value\n");
     bad_with(
         "fn wrong(ch: Channel<int>) -> Unit = send(ch, \"wrong\")\n",
-        "cannot unify int with string",
+        "The types `int` and `string` do not match",
     );
     let result_channel = bad(
         "fn sendFailed(ch: Channel<Result<int, string>>, value: Result<int, string>) -> Unit = send(ch, value)\n",
@@ -46,9 +46,9 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
           }\n\
         }\n");
     assert!(
-        sent_string_read_as_int
-            .iter()
-            .any(|e| e.message.contains("cannot unify string with int")),
+        sent_string_read_as_int.iter().any(|e| e
+            .message
+            .contains("The types `string` and `int` do not match")),
         "a channel sent a string must not receive an int: {sent_string_read_as_int:?}"
     );
     // Two sends of different types into ONE channel are the same hole seen
@@ -61,9 +61,9 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
           Error { message } => print(message)\n\
         }\n");
     assert!(
-        two_element_types
-            .iter()
-            .any(|e| e.message.contains("cannot unify int with string")),
+        two_element_types.iter().any(|e| e
+            .message
+            .contains("The types `int` and `string` do not match")),
         "one channel may carry exactly one element type"
     );
     // A fiber handle is fixed by the thunk that produced it, so awaiting it
@@ -162,7 +162,7 @@ fn handling_an_undeclared_effect_names_it_and_keeps_checking_the_arms() {
                           }\n\
                           1\n\
                       }\n",
-        "unknown effect `Nowhere`",
+        "The effect `Nowhere` is not declared here. Check its spelling, or declare or import it.",
     );
 }
 
@@ -170,7 +170,7 @@ fn handling_an_undeclared_effect_names_it_and_keeps_checking_the_arms() {
 fn perform_of_an_undeclared_effect_names_the_effect_it_could_not_find() {
     bad_with(
         "fn ring() -> int = perform Nowhere.chime()\n",
-        "unknown effect `Nowhere`",
+        "The effect `Nowhere` is not declared here. Check its spelling, or declare or import it.",
     );
 }
 
@@ -184,7 +184,7 @@ fn a_generic_constructor_checks_its_type_argument_arity() {
     bad_with(
         "type Box<T> = { v: T }\n\
                     let wrong = Box<int, string> { v: 1 }\n",
-        "takes 1 type argument(s), got 2",
+        "The constructor `Box` takes 1 type argument, but 2 were given. Pass exactly 1.",
     );
 }
 
@@ -199,7 +199,7 @@ fn a_qualified_path_callee_is_looked_up_under_its_whole_name() {
         "namespace tools;\n\
                     fn twice(n) = n * 2\n\
                     let doubled = tools::twice(21)\n",
-        "unknown identifier `tools::twice`",
+        "`tools::twice` is not defined here. Check its spelling, or define or import it before this line.",
     );
 }
 
@@ -417,9 +417,9 @@ fn performed_effect_operation_must_be_declared() {
 #[test]
 fn performed_effect_must_be_declared() {
     let errors = bad("fn run() -> Unit !Missing = perform Missing.log(\"hi\")\n");
-    assert!(errors
-        .iter()
-        .any(|e| e.message.contains("unknown effect `Missing`")));
+    assert!(errors.iter().any(|e| e.message.contains(
+        "The effect `Missing` is not declared here. Check its spelling, or declare or import it."
+    )));
 }
 
 #[test]

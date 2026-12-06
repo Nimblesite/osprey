@@ -191,21 +191,30 @@ fn typescript_joins_the_mixed_flavor_project_graph() -> Result<(), String> {
 /// all three frontends support. The native ascription matrix above retains the
 /// abstract-type checks that Python source cannot spell.
 const LEDGER_GRAPH: [(&str, [&str; 3]); 3] = [
-    ("main", [
-        "namespace app;\nimport ledger::Ledger::{make, amount}\nimport ledger::Policy::{Fee, credit}\nfn main() = { let fees = handler Fee { value => 2 }\nfees(|| => print(amount(make(credit(40))))) }\n",
-        "namespace app\nimport ledger::Ledger\n    make\n    amount\nimport ledger::Policy\n    Fee\n    credit\nmain () =\n    fees = handler Fee\n        value => 2\n    fees (\\() => print (amount (make (credit 40))))\n",
-        "# osprey: namespace=app\nfrom ledger.Ledger import make, amount\nfrom ledger.Policy import Fee, credit\ndef main():\n    @handler(Fee)\n    class fees:\n        def value():\n            return 2\n    return fees(lambda: print(amount(make(credit(40)))))\n",
-    ]),
-    ("unrelated/model", [
-        "namespace ledger;\nmodule Ledger { export type Entry = { amount: int }\nexport fn make(value) = Entry { amount: value }\nexport fn amount(value) = value.amount }\n",
-        "namespace ledger\nmodule Ledger\n    export type Entry =\n        amount: int\n    export make value = Entry(amount = value)\n    export amount value = value.amount\n",
-        "# osprey: namespace=ledger\n# osprey: module=Ledger\n@export\nclass Entry:\n    amount: int\n@export\ndef make(value):\n    return Entry(amount=value)\n@export\ndef amount(value):\n    return value.amount\n",
-    ]),
-    ("another/place/policy", [
-        "namespace ledger;\nmodule Policy { export effect Fee { value: fn() -> int }\nexport fn credit(value) = satAdd(value, perform Fee.value()) }\n",
-        "namespace ledger\nmodule Policy\n    export effect Fee\n        value : Unit => int\n    export credit value = satAdd (value, perform Fee.value ())\n",
-        "# osprey: namespace=ledger\n# osprey: module=Policy\n@export\n@effect\nclass Fee:\n    def value() -> int: ...\n@export\ndef credit(value):\n    return satAdd(value, perform(Fee.value()))\n",
-    ]),
+    (
+        "main",
+        [
+            "namespace app;\nimport ledger::Ledger::{make, amount}\nimport ledger::Policy::{Fee, credit}\nfn main() = { let fees = handler Fee { value => 2 }\nfees(|| => print(amount(make(credit(40))))) }\n",
+            "namespace app\nimport ledger::Ledger\n    make\n    amount\nimport ledger::Policy\n    Fee\n    credit\nmain () =\n    fees = handler Fee\n        value => 2\n    fees (\\() => print (amount (make (credit 40))))\n",
+            "# osprey: namespace=app\nfrom ledger.Ledger import make, amount\nfrom ledger.Policy import Fee, credit\ndef main():\n    @handler(Fee)\n    class fees:\n        def value():\n            return 2\n    return fees(lambda: print(amount(make(credit(40)))))\n",
+        ],
+    ),
+    (
+        "unrelated/model",
+        [
+            "namespace ledger;\nmodule Ledger { export type Entry = { amount: int }\nexport fn make(value) = Entry { amount: value }\nexport fn amount(value) = value.amount }\n",
+            "namespace ledger\nmodule Ledger\n    export type Entry =\n        amount: int\n    export make value = Entry(amount = value)\n    export amount value = value.amount\n",
+            "# osprey: namespace=ledger\n# osprey: module=Ledger\n@export\nclass Entry:\n    amount: int\n@export\ndef make(value):\n    return Entry(amount=value)\n@export\ndef amount(value):\n    return value.amount\n",
+        ],
+    ),
+    (
+        "another/place/policy",
+        [
+            "namespace ledger;\nmodule Policy { export effect Fee { value: fn() -> int }\nexport fn credit(value) = satAdd(value, perform Fee.value()) }\n",
+            "namespace ledger\nmodule Policy\n    export effect Fee\n        value : Unit => int\n    export credit value = satAdd (value, perform Fee.value ())\n",
+            "# osprey: namespace=ledger\n# osprey: module=Policy\n@export\n@effect\nclass Fee:\n    def value() -> int: ...\n@export\ndef credit(value):\n    return satAdd(value, perform(Fee.value()))\n",
+        ],
+    ),
 ];
 
 /// Public names and opacity, checked source contracts, and complete LLVM text.

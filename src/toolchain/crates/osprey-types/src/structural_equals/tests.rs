@@ -3,12 +3,12 @@
 //! maps); the rejected ones are the parts whose equality is not decided.
 use crate::testutil::{bad_with, ok};
 
-const FN_FIELD: &str = "field `onClick` is a function, whose equality is not decided";
-const FN_ELEMENT: &str = "list element is a function, whose equality is not decided";
-const FN_VALUE: &str = "map value is a function, whose equality is not decided";
-const HANDLE: &str = "is a runtime handle, whose equality is not decided";
-const ANY: &str = "is `any`, whose equality is not decided";
-const RESULT: &str = "is a `Result`, whose equality is not decided";
+const FN_FIELD: &str = "}` cannot be compared with `structuralEquals`, because the field `onClick` is a function, which has no equality. Compare the fields that do have equality instead.";
+const FN_ELEMENT: &str = "`List<(t8) -> t8>` cannot be compared with `structuralEquals`, because a list element is a function, which has no equality. Compare the fields that do have equality instead.";
+const FN_VALUE: &str = "`Map<string, (t9) -> t9>` cannot be compared with `structuralEquals`, because a map value is a function, which has no equality. Compare the fields that do have equality instead.";
+const HANDLE: &str = ">` cannot be compared with `structuralEquals`, because it is a runtime handle, which has no equality. Compare the fields that do have equality instead.";
+const ANY: &str = "`any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.";
+const RESULT: &str = "`Result<int, t11>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.";
 
 #[test]
 fn scalars_have_decided_equality() {
@@ -139,6 +139,6 @@ fn the_diagnostic_names_the_compared_type() {
         "type Widget = { onClick: fn(int) -> int }\n\
          let w = Widget { onClick: fn(n) => n }\n\
          let x = structuralEquals(w, w)\n",
-        "cannot compare `{ onClick: (int) -> int }` with `structuralEquals`: field `onClick` is a function",
+        "`{ onClick: (int) -> int }` cannot be compared with `structuralEquals`, because the field `onClick` is a function, which has no equality. Compare the fields that do have equality instead.",
     );
 }

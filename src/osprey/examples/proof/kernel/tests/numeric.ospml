@@ -230,15 +230,18 @@ module NumericTests
 
     pow (base, exponent) = applyTwoAt ("Nat.pow", [], base, exponent)
 
+    (** A power over two canonical numeric literals. *)
+    literalPower (base, exponent) = pow (small base, small exponent)
+
     (** Guarded literal `Nat.pow` and `Nat.beq` ([PROOF-KERNEL-THEORY]): `pow` exact up to Lean's 2^24
         exponent bound, both off whenever their pinned trees are not the environment's. *)
     powers () = checkedOr (exportedEmpty (Fixtures::natLiterals ()), "power closure loads", powerCases)
 
     powerCases (env) =
-        test ("2^64 is exact under the pinned power closure", \() => expect (outcome (env, pow (small 2, small 64)), "reduced:18446744073709551616"))
-        test ("2^32, 7^3, 10^18 and 3^40 are exact, across limbs", \() => expectAll [outcome (env, pow (small 2, small 32)) == "reduced:4294967296", outcome (env, pow (small 7, small 3)) == "reduced:343", outcome (env, pow (small 10, small 18)) == "reduced:1000000000000000000", outcome (env, pow (small 3, small 40)) == "reduced:12157665459056928801"])
-        test ("anything to the zero is one, zero included, and zero to a positive power is zero", \() => expectAll [outcome (env, pow (small 0, small 0)) == "reduced:1", outcome (env, pow (small 9, small 0)) == "reduced:1", outcome (env, pow (small 0, small 5)) == "reduced:0", outcome (env, pow (small 1, small 16777216)) == "reduced:1"])
-        test ("an exponent above 2^24 stays on the ordinary path", \() => expect (outcome (env, pow (small 2, small 16777217)), "disabled"))
+        test ("2^64 is exact under the pinned power closure", \() => expect (outcome (env, literalPower (2, 64)), "reduced:18446744073709551616"))
+        test ("2^32, 7^3, 10^18 and 3^40 are exact, across limbs", \() => expectAll [outcome (env, literalPower (2, 32)) == "reduced:4294967296", outcome (env, literalPower (7, 3)) == "reduced:343", outcome (env, literalPower (10, 18)) == "reduced:1000000000000000000", outcome (env, literalPower (3, 40)) == "reduced:12157665459056928801"])
+        test ("anything to the zero is one, zero included, and zero to a positive power is zero", \() => expectAll [outcome (env, literalPower (0, 0)) == "reduced:1", outcome (env, literalPower (9, 0)) == "reduced:1", outcome (env, literalPower (0, 5)) == "reduced:0", outcome (env, literalPower (1, 16777216)) == "reduced:1"])
+        test ("an exponent above 2^24 stays on the ordinary path", \() => expect (outcome (env, literalPower (2, 16777217)), "disabled"))
         test ("a variable operand is never computed", \() => expect (outcome (env, pow (small 2, BVar 0)), "disabled"))
         test ("Nat.pow with another body disables the power rule", \() => expect (forgedPower (), "disabled"))
         test ("Nat.beq decides literal equality exactly, past one limb", \() => expectAll [outcome (env, beq (small 7, small 7)) == reducedTrue, outcome (env, beq (small 7, small 8)) == "reduced:Bool.false", outcome (env, beq (small 0, small 0)) == reducedTrue, outcome (env, beq (word (), word ())) == reducedTrue, outcome (env, beq (word (), limbs [294967295, 4])) == "reduced:Bool.false"])
@@ -253,4 +256,4 @@ module NumericTests
         Error message => "forged closure did not load: ${message}"
         Success forged => verdict forged
     forgedEquality () = forgedOutcome (Fixtures::natEqualityForged (), \forged => outcome (forged, beq (small 7, small 7)))
-    forgedPower () = forgedOutcome (Fixtures::natPowerForged (), \forged => outcome (forged, pow (small 2, small 64)))
+    forgedPower () = forgedOutcome (Fixtures::natPowerForged (), \forged => outcome (forged, literalPower (2, 64)))

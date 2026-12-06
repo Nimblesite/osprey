@@ -2,30 +2,32 @@
 # cargo test is fail-fast at the binary level by
 # default (a failing test binary aborts the run); coverage via cargo-llvm-cov.
 # `--profile ci` is the workspace's fast-compile profile (see src/toolchain/Cargo.toml).
-# `_runtime_wasm` is a prerequisite because the coverage gate below already
+# `_runtime_wasm_direct` (which builds `_runtime_wasm` first) is a prerequisite: osprey-wasm's
+# tests and the wasm32-direct CLI tests join with its runtime modules, and the coverage gate below already
 # DEPENDS on it: osprey-cli's wasm end-to-end test (src/toolchain/crates/osprey-cli/src/wasm.rs)
 # self-skips unless wasm-ld, a WASI sysroot and libosprey_runtime_wasm_arc.a are all
 # present, and skipping it drops osprey-cli from 96.7% to 94.8% — under its 95%
 # floor. Without this line the archive is whatever an earlier target happened to
 # leave behind, so a plain `make clean && make ci` fails on a coverage number
 # that says nothing about the code that changed. Build what the gate measures.
-_test_rust: _runtime_wasm
+_test_rust: _runtime_wasm_direct
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) 2>&1 | tee $(RUST_LOG)
 
 # CI's shards of _test_rust: the slowest tests by name, each in its own job, and everything else.
-# The workbench shard also takes the whole-corpus compile checks (RUST_SHARD_CORPUS), which pushed rest past its 25-minute budget.
+# The corpus shard takes the whole-corpus compile checks (RUST_SHARD_CORPUS), which pushed rest past its 25-minute budget.
 # The coverage job merges their reports; scripts/ci/ci-scope.test.mjs holds the shards to one another.
 RUST_SHARD_PACKAGES := every_ported_package_matches_its_cpython_oracle_under_every_memory_backend
-RUST_SHARD_WORKBENCH := workbench_retains_record_identity_through_shared_proof_helpers workbench_apple_host_includes_shared_proof_dependencies a_faulted_workbench_goal_formula_fails_its_case_without_fabricating_bottom
+# fiber_lifetime's 96 s of whole-program runs left rest the longest shard; packages had the slack.
+RUST_SHARD_FIBERS := finished_fibers_are_reclaimed_in_every_backend finished_channels_are_reclaimed_in_every_backend shared_channels_end_with_their_last_sharer fibers_blocked_for_ever_are_named_by_the_collector a_wasm_wait_nothing_can_wake_stops_by_name
 RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol every_language_test_and_benchmark_source_compiles_to_ir failscompilation_corpus_drives_rejection_paths failscompilation_corpus_matches_its_expected_diagnostics ml_and_default_twins_emit_identical_ir shipped_sources_have_no_unused_bindings
-RUST_SHARD_ARGS_packages := --test python_packages -- $(RUST_SHARD_PACKAGES)
-RUST_SHARD_ARGS_workbench := --test generic_effect_arc_result --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- $(RUST_SHARD_WORKBENCH) $(RUST_SHARD_CORPUS)
-RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_WORKBENCH) $(RUST_SHARD_CORPUS))
+RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
+RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- $(RUST_SHARD_CORPUS)
+RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS))
 
 .PHONY: _test_rust_shard
-_test_rust_shard: _runtime_wasm
+_test_rust_shard: _runtime_wasm_direct
 	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
@@ -130,6 +132,7 @@ PROF_T = -O2 -g -fno-omit-frame-pointer -D_FORTIFY_SOURCE=2 -fstack-protector-st
 # C_PROFILE_<name> optionally replaces the default $(T) flag core.
 C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_tests memory_gc_tests \
   host_import_gc_tests host_import_arc_tests \
+  list_take_arc_tests list_take_gc_tests \
   memory_pool_tests memory_golden_tests gpu_runtime_tests gpu_shader_tests gpu_float_tests gpu_opencl_tests gpu_selection_tests gpu_no_device_tests \
   list_tests map_tests string_runtime_tests float_spelling_portable_tests json_runtime_tests \
   effects_runtime_tests builtins_runtime_tests test_system_runtime \
@@ -140,7 +143,7 @@ C_TEST_SUITES ?= memory_gc_stack_root_tests memory_arc_tests memory_ownership_te
   profiler_runtime_tests profiler_stream_tests coverage_runtime_tests
 C_SRC_memory_gc_stack_root_tests = runtime/memory_gc_stack_root_tests.c runtime/memory_gc.c
 C_LIBS_memory_gc_stack_root_tests = -pthread
-C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c
+C_SRC_memory_arc_tests = runtime/memory_arc_tests.c runtime/memory_arc_layout_tests.c runtime/memory_arc_shim_tests.c runtime/memory_arc_take_tests.c $(OWNERSHIP_TEST_CONTAINERS)
 # This suite includes memory_arc.c to inject allocator failures. Keep calls
 # to its ABI out of line so gcov measures the entry points used by programs.
 C_FLAGS_memory_arc_tests = -fno-inline
@@ -149,16 +152,25 @@ GPU_BUFFER_TEST_SRC = runtime/gpu_runtime.c runtime/gpu_lifetime.c runtime/gpu_m
 OWNERSHIP_TEST_CONTAINERS = runtime/list_runtime.c runtime/map_runtime.c runtime/map_runtime_hamt.c
 C_SRC_memory_ownership_tests = runtime/memory_ownership_tests.c runtime/memory_ownership.c $(OWNERSHIP_TEST_CONTAINERS) $(GPU_BUFFER_TEST_SRC)
 C_LIBS_memory_ownership_tests = -pthread
-C_SRC_memory_gc_tests = runtime/memory_gc_tests.c runtime/memory_gc_page_tests.c runtime/memory_gc_thread_tests.c runtime/memory_gc.c
+C_SRC_memory_gc_tests = runtime/memory_gc_tests.c runtime/memory_gc_alloc_tests.c runtime/memory_gc_page_tests.c runtime/memory_gc_thread_tests.c runtime/memory_gc.c
 C_SRC_host_import_gc_tests = runtime/host_import_tests.c runtime/native_bridge.c runtime/native_bridge_lifecycle.c runtime/native_scene.c runtime/string_runtime.c runtime/float_spelling.c runtime/memory_gc.c
 C_SRC_host_import_arc_tests = $(filter-out runtime/memory_gc.c,$(C_SRC_host_import_gc_tests)) runtime/memory_arc.c
 C_FLAGS_host_import_gc_tests = -DOSP_NATIVE_TEST
 C_FLAGS_host_import_arc_tests = -DHOST_IMPORT_ARC -DOSP_NATIVE_TEST
 C_LIBS_memory_gc_tests = -pthread
+# [GC-ARC-PERCEUS] The consuming list inserts (osprey_list_*_take) under each
+# counting backend. ARC builds list_runtime.c behind osp_arc_shim.h (the
+# C_SUITE_SHIM line below), as the arc archive builds it, so every header and
+# chunk carries the header its assertions read; the GC suite takes the gc shim
+# through C_SUITE_GC like every shared container suite.
+C_SRC_list_take_arc_tests = runtime/list_take_arc_tests.c runtime/list_runtime.c runtime/memory_arc.c
+C_LIBS_list_take_arc_tests = -pthread
+C_SRC_list_take_gc_tests = runtime/list_take_gc_tests.c runtime/list_runtime.c $(C_TEST_MEMORY_SRC)
+C_LIBS_list_take_gc_tests = -pthread
 C_SRC_memory_pool_tests = runtime/memory_pool_tests.c
 # Every tensor-reader suite shares the numeric binary16 conversion.
 TENSOR_READER_SRC = runtime/tensor_file.c runtime/float_spelling.c
-C_SRC_memory_golden_tests = runtime/memory_golden_tests.c runtime/memory_arc.c $(GPU_BUFFER_TEST_SRC)
+C_SRC_memory_golden_tests = runtime/memory_golden_tests.c runtime/memory_golden_tables_tests.c runtime/memory_arc.c $(GPU_BUFFER_TEST_SRC)
 C_LIBS_memory_golden_tests = -pthread
 C_FLAGS_memory_golden_tests = $(GPU_DEVICE_FLAGS)
 C_LIBS_memory_golden_tests += $(GPU_DEVICE_LINK) $(GPU_DEVICE_LIBS)
@@ -186,8 +198,8 @@ C_FLAGS_gpu_metal_tests = -fobjc-arc -DOSPREY_GPU_METAL=1
 C_LIBS_gpu_metal_tests = -framework Foundation -framework Metal -pthread
 endif
 C_SRC_list_tests = runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
-C_SRC_map_tests = runtime/map_tests.c runtime/map_bulk_tests.c runtime/map_runtime.c runtime/map_runtime_hamt.c $(C_TEST_MEMORY_SRC)
-C_SRC_string_runtime_tests = runtime/string_runtime_tests.c runtime/string_parse_tests.c runtime/string_edge_tests.c runtime/string_cursor_tests.c runtime/string_float_tests.c runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
+C_SRC_map_tests = runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c runtime/map_runtime.c runtime/map_runtime_hamt.c $(C_TEST_MEMORY_SRC)
+C_SRC_string_runtime_tests = runtime/string_runtime_tests.c runtime/string_parse_tests.c runtime/string_edge_tests.c runtime/string_cursor_tests.c runtime/string_float_tests.c runtime/string_transform_tests.c runtime/string_runtime.c runtime/float_spelling.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC)
 # The same suite on the portable float-spelling path wasm32 uses.
 C_SRC_float_spelling_portable_tests = $(C_SRC_string_runtime_tests)
 C_FLAGS_float_spelling_portable_tests = -DOSP_FLOAT_SPELLING_PORTABLE
@@ -211,7 +223,7 @@ C_LIBS_http_server_request_tests = -pthread
 C_SRC_fiber_runtime_tests = runtime/fiber_runtime_tests.c runtime/fiber_channel_tests.c runtime/fiber_handle_tests.c $(C_TEST_MEMORY_SRC) $(RT_THREADS)
 C_LIBS_fiber_runtime_tests = -pthread
 C_FLAGS_http_runtime_tests = $(OSSL_CFLAGS)
-C_SRC_http_runtime_tests = runtime/http_runtime_tests.c runtime/http_origin.c runtime/http_origin_tests.c runtime/http_read_tests.c runtime/http_chunked_tests.c runtime/http_framing_tests.c runtime/http_tls_tests.c runtime/http_server_live_tests.c runtime/http_server_closure_tests.c runtime/http_server_connection_tests.c runtime/http_client_runtime.c runtime/http_client_transport.c runtime/http_client_response.c runtime/http_client_framing.c runtime/http_client_chunks.c runtime/http_server_runtime.c runtime/http_server_pool.c runtime/http_server_request.c runtime/http_server_response.c runtime/http_shared.c runtime/http_fields.c runtime/string_runtime.c runtime/float_spelling.c $(C_TEST_MEMORY_SRC) runtime/random_runtime.c $(RT_THREADS)
+C_SRC_http_runtime_tests = runtime/http_runtime_tests.c runtime/http_origin.c runtime/http_origin_tests.c runtime/http_read_tests.c runtime/http_chunked_tests.c runtime/http_framing_tests.c runtime/http_tls_tests.c runtime/http_server_live_tests.c runtime/http_server_closure_tests.c runtime/http_server_connection_tests.c runtime/http_client_runtime.c runtime/http_client_transport.c runtime/http_client_response.c runtime/http_client_framing.c runtime/http_client_chunks.c runtime/http_server_runtime.c runtime/http_server_pool.c runtime/http_server_request.c runtime/http_server_response.c runtime/http_shared.c runtime/http_fields.c runtime/string_runtime.c runtime/float_spelling.c runtime/list_runtime.c runtime/list_rebuild.c $(C_TEST_MEMORY_SRC) runtime/random_runtime.c $(RT_THREADS)
 C_LIBS_http_runtime_tests = -pthread $(OSSL_LIBS)
 # http_shared.c's coverage number is OWNED by this suite: it is the only one
 # that drives every helper in the unit rather than the subset one transport
@@ -253,9 +265,9 @@ C_SRC_coverage_runtime_tests = runtime/coverage_runtime_tests.c runtime/coverage
 C_SUITE_GC = $(if $(filter-out memory_gc_tests memory_gc_stack_root_tests,$(1)),$(filter $(C_TEST_MEMORY_SRC),$(C_SRC_$(1))))
 C_SUITE_FLAGS = $(or $(C_PROFILE_$(1)),$(T)) $(C_FLAGS_$(1)) $(4)
 C_SUITE_OBJECT = $(3)-$(basename $(notdir $(2))).o
-C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_bulk_tests.c
+C_GC_SHIM_SOURCES = $(patsubst bin/gc/%.o,runtime/%.c,$(filter bin/gc/%,$(FIB_OBJ_GC))) runtime/list_tests.c runtime/list_persistence_tests.c runtime/list_sort_tests.c runtime/map_tests.c runtime/map_lookup_tests.c runtime/map_bulk_tests.c
 C_SUITE_SHIM = $(if $(and $(call C_SUITE_GC,$(1)),$(filter $(2),$(C_GC_SHIM_SOURCES))),-include $(3)runtime/osp_gc_shim.h) \
-  $(if $(and $(filter memory_ownership_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
+  $(if $(and $(filter memory_ownership_tests memory_arc_tests list_take_arc_tests,$(1)),$(filter $(OWNERSHIP_TEST_CONTAINERS),$(2))),-include $(3)runtime/osp_arc_shim.h)
 C_SUITE_BUILD = $(foreach src,$(sort $(C_SRC_$(1))),$(CC) $(call C_SUITE_FLAGS,$(1),,,$(4)) $(call C_SUITE_SHIM,$(1),$(src),$(2)) -c $(2)$(src) -o $(call C_SUITE_OBJECT,$(1),$(src),$(3)) && ) $(CC) $(foreach src,$(sort $(C_SRC_$(1))),$(call C_SUITE_OBJECT,$(1),$(src),$(3))) $(C_LIBS_$(1)) $(C_TEST_MEMORY_LIBS) -lm $(4) -o $(3)
 C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$(1)
 
@@ -273,7 +285,7 @@ _test_gc_stack_root:
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
 C_TEST_TARGETS = $(addprefix _test_c_suite_,$(C_TEST_SUITES))
-C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests
+C_ASAN_SUITES ?= fiber_runtime_tests http_runtime_tests net_runtime_tests websocket_runtime_tests file_server_tests memory_ownership_tests list_take_arc_tests
 C_ASAN_BUILD_TARGETS = $(addprefix _build_c_asan_,$(C_ASAN_SUITES))
 C_ASAN_TEST_TARGETS = $(addprefix _test_c_asan_,$(C_ASAN_SUITES))
 .PHONY: _build_c_runtime_tests $(C_BUILD_TARGETS) $(C_TEST_TARGETS) $(C_ASAN_BUILD_TARGETS) $(C_ASAN_TEST_TARGETS)
@@ -286,7 +298,7 @@ $(C_BUILD_TARGETS): _build_c_suite_%: $(GPU_DEVICE_NATIVE)
 _test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
 
 # The suites that drive sockets, threads and fibers also run under
-# AddressSanitizer, beside their coverage build (plan 0045). Linux reports leaks
+# AddressSanitizer, beside their coverage build (the memory safety plan). Linux reports leaks
 # too; macOS has no leak detector. _FORTIFY_SOURCE is dropped because ASan
 # defines it. Its strstr interceptor is off because it rescans the whole
 # haystack per call, which makes the linear-scan tests quadratic. Its fake stack
@@ -295,6 +307,7 @@ _test_c_runtime: $(C_TEST_TARGETS) $(C_ASAN_TEST_TARGETS)
 C_ASAN_OPTIONS = intercept_strstr=0:detect_stack_use_after_return=0
 $(C_ASAN_BUILD_TARGETS): T := $(filter-out -D_FORTIFY_SOURCE=2,$(T))
 _build_c_asan_memory_ownership_tests: T += -DOSP_TEST_POISONED_FREES
+_build_c_asan_list_take_arc_tests: T += -DOSP_TEST_POISONED_FREES
 $(C_ASAN_BUILD_TARGETS): _build_c_asan_%: $(GPU_DEVICE_NATIVE)
 	@mkdir -p "$(C_COV_DIR)/$*/asan"
 	@cd "$(C_COV_DIR)/$*/asan" && $(call C_SUITE_BUILD,$*,../../../../,$*,-fsanitize=address -fno-omit-frame-pointer -g) && rm -f -- *.o
@@ -323,7 +336,7 @@ _test_gpu_device: $(GPU_DEVICE_NATIVE)
 # defect, skipped by the expectation suite. clean.osp cannot finish inside the pinned
 # 64-byte/30-second settings on either backend (~49s of solver work on idle
 # Apple silicon; strictly worse under GC) — GitHub issue #306, the symbolic
-# bug hunting items of plan 0045. Verify a fix
+# bug hunting items of the memory safety plan. Verify a fix
 # with `make _test_hunt_clean`; it stays red until the fix lands.
 # The KLEE engine gates are ignored Rust tests in osprey-cli
 # (tests/hunt_engine.rs, tests/hunt_gc_roots.rs), run here by hand only.
@@ -561,10 +574,13 @@ _deslop:
 # failscompilation/ and the registry data are left out: each is checked
 # elsewhere (see the script's docstring). The Osprey script lists each failure with the compiler's message and
 # ends on "N programs, F failed"; any F above 0 fails the build.
+# The models are checked first: the committed Rust must equal what each schema generates [TARGET-STAGES-MODELS].
 .PHONY: _check_programs
 _check_programs: export OSPREY_BIN = $(abspath $(BIN))
 _check_programs:
 	node scripts/ci/test-check-programs.mjs --compiler $(abspath $(BIN))
+	$(call RUST_MODEL,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages

@@ -91,7 +91,7 @@ fn thunks_rename_the_entry_and_forward_with_the_c_bool_convention() {
 fn header_declares_entry_exports_and_imports_in_c() {
     // [IOS-HOST-ABI]
     let (abi, _) = abi_of(SOURCE);
-    let h = header_for_target(&abi, "demo.osp", "ios");
+    let h = header_for_target(&abi, "demo.osp", crate::target::row("ios"));
     for line in [
         "#pragma once",
         "int32_t osprey_main(void);",
@@ -158,7 +158,10 @@ fn host_imports_cannot_replace_incompatible_runtime_declarations() {
     ] {
         let (program, types, ir) = checked(source);
         let error = host_abi(&program, &types, &ir).expect_err("runtime import collision");
-        assert!(error.contains(symbol) && error.contains("runtime"), "{error}");
+        assert!(
+            error.contains(symbol) && error.contains("runtime"),
+            "{error}"
+        );
     }
 }
 
@@ -210,7 +213,7 @@ fn opaque_handles_cross_both_directions_as_void_pointers() {
         "extern fn host_open(name: string) -> Ptr\nextern fn host_size(window: Ptr) -> int\n\
         fn open(name) = host_open(name)\nfn size(window) = host_size(window)\n";
     let (abi, ir) = abi_of(source);
-    let header = header_for_target(&abi, "handles.osp", "macos");
+    let header = header_for_target(&abi, "handles.osp", crate::target::row("macos"));
     for declaration in [
         "void *osprey_open(const char *name);",
         "int64_t osprey_size(void *window);",
@@ -265,7 +268,7 @@ fn header_parameter_names_do_not_collide_with_c_keywords_or_macros() {
         )],
         imports: vec![],
     };
-    let h = header_for_target(&abi, "demo.osp", "ios");
+    let h = header_for_target(&abi, "demo.osp", crate::target::row("ios"));
     shows(
         &h,
         &["void osprey_run(bool osprey_arg0, int64_t osprey_arg1);"],
@@ -302,7 +305,9 @@ fn unsupported_extern_signatures_report_the_c_boundary_restriction() {
 
 #[test]
 fn renaming_imports_preserves_strings_and_similarly_prefixed_symbols() {
-    let (abi, ir) = abi_of("extern fn host_flag(b: bool) -> bool\nfn host_flag_more(b) = host_flag(b)\nfn text() = \"@host_flag( @main(\"\nfn declarationText() = \"declare i1 @host_flag(i1)\"\n");
+    let (abi, ir) = abi_of(
+        "extern fn host_flag(b: bool) -> bool\nfn host_flag_more(b) = host_flag(b)\nfn text() = \"@host_flag( @main(\"\nfn declarationText() = \"declare i1 @host_flag(i1)\"\n",
+    );
     shows(&ir, &["declare i1 @host_flag(i1)"]);
     let out = with_host_abi(&ir, &abi).expect("adapted");
     shows(
@@ -360,7 +365,9 @@ fn exports_cannot_depend_on_a_handler_installed_only_by_main() -> Result<(), Str
 
 #[test]
 fn exports_with_their_own_handler_are_supported() {
-    let (abi, _) = abi_of("effect Alarm { ring: fn() -> int }\nfn answer() = {\n    handle Alarm {\n        ring => 7\n    }\n    perform Alarm.ring()\n}\n");
+    let (abi, _) = abi_of(
+        "effect Alarm { ring: fn() -> int }\nfn answer() = {\n    handle Alarm {\n        ring => 7\n    }\n    perform Alarm.ring()\n}\n",
+    );
     assert_eq!(
         abi.exports
             .iter()
@@ -383,7 +390,7 @@ fn headers_compile(abi: &HostAbi) -> Result<(), Box<dyn std::error::Error>> {
                 "-fsyntax-only",
                 "-",
             ],
-            &header_for_target(abi, "demo.osp", "ios"),
+            &header_for_target(abi, "demo.osp", crate::target::row("ios")),
         )?;
     }
     Ok(())
@@ -462,7 +469,10 @@ fn initialization_caches_status_and_rejects_reentrant_calls(
         directory.join("entry.ll"),
         with_host_abi(ir, &HostAbi::default())?,
     )?;
-    fs::write(directory.join("host.c"), "int osprey_main(void);\nstatic int attempts;\nint host_enter(void) { if (++attempts > 1) return 99; return osprey_main() == 1 ? 7 : 9; }\nint main(void) { int first = osprey_main(); int second = osprey_main(); return first == 7 && second == 7 && attempts == 1 ? 0 : 1; }\n")?;
+    fs::write(
+        directory.join("host.c"),
+        "int osprey_main(void);\nstatic int attempts;\nint host_enter(void) { if (++attempts > 1) return 99; return osprey_main() == 1 ? 7 : 9; }\nint main(void) { int first = osprey_main(); int second = osprey_main(); return first == 7 && second == 7 && attempts == 1 ? 0 : 1; }\n",
+    )?;
     let executable = directory.join(format!("entry{}", std::env::consts::EXE_SUFFIX));
     let runtime = crate::linking::find_runtime_lib("libfiber_runtime_arc.a")
         .ok_or("ARC runtime required for the generated ownership API")?;

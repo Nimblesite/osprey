@@ -81,12 +81,11 @@ fn binder_name(p: &Pattern) -> String {
 /// (`Success`/`Error`) arms are dispatched earlier and never reach this.
 pub(super) fn union_owner(cg: &Codegen, arms: &[MatchArm]) -> Option<String> {
     for a in arms {
-        if let Some((name, _, _)) = pattern_ctor(cg, &a.pattern) {
-            if let Some(view) = cg.ctor_layout(name) {
-                if view.owner_is_record || cg.union_variants(&view.owner).is_some() {
-                    return Some(view.owner);
-                }
-            }
+        if let Some((name, _, _)) = pattern_ctor(cg, &a.pattern)
+            && let Some(view) = cg.ctor_layout(name)
+            && (view.owner_is_record || cg.union_variants(&view.owner).is_some())
+        {
+            return Some(view.owner);
         }
     }
     None

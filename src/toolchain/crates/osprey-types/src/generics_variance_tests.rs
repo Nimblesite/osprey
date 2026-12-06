@@ -151,10 +151,10 @@ print("${{firstItem(mkFeed())}}")"#
 
 plain_cases! {
     /// Under `out T`.
-    a_result_payload_does_not_collapse_under_a_covariant_container: rejects_with(Flavor::Default, feed_payload_program("out "), "cannot unify");
+    a_result_payload_does_not_collapse_under_a_covariant_container: rejects_with(Flavor::Default, feed_payload_program("out "), "do not match");
 
     /// Under an invariant parameter.
-    a_result_payload_does_not_collapse_under_an_invariant_container: rejects_with(Flavor::Default, feed_payload_program(""), "cannot unify");
+    a_result_payload_does_not_collapse_under_an_invariant_container: rejects_with(Flavor::Default, feed_payload_program(""), "do not match");
 
     /// "Function returns also match exactly, so a `Feed<(int) -> Result<int, string>>`
     /// does not match a `Feed<(int) -> int>` slot" — the spec's own example.
@@ -164,7 +164,7 @@ fn label(f: Feed<(int) -> int>) = match f {
     Dry => "dry"
 }
 fn mkFeed() -> Feed<(int) -> Result<int, string>> = Feed { supply: |n| => n * 2 }
-print(label(mkFeed()))"#, "cannot unify");
+print(label(mkFeed()))"#, "do not match");
 
     /// The direct value site keeps the one safe promotion `T -> Result<T, E>`,
     /// which is what makes the container rejections above a real restriction rather
@@ -186,8 +186,8 @@ print("${keep(out)} ${inn}")"#);
     /// Variance is declaration-site on TYPES and EFFECTS only — never on a
     /// function binder ([TYPE-GENERICS-FN]).
     a_variance_marker_on_a_function_binder_is_rejected:
-        rejects_with(Flavor::Default, fn_binder("out"), "variance annotations are only valid on type and effect declarations"),
-        rejects_with(Flavor::Default, fn_binder("in"), "variance annotations are only valid on type and effect declarations");
+        rejects_with(Flavor::Default, fn_binder("out"), "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`."),
+        rejects_with(Flavor::Default, fn_binder("in"), "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`.");
 }
 
 // [FLAVOR-ML-GENERICS] — the same rules through the ML spellings
@@ -205,5 +205,5 @@ plain_cases! {
         rejects_with(Flavor::Ml, ml_decl("Bad", "in", "held", "T"), position_message("T", "in", "output", "held", "Bad"));
 
     /// ML function binders reject variance exactly as Default's do.
-    ml_a_variance_marker_on_a_function_binder_is_rejected: rejects_with(Flavor::Ml, "pick<out T> : (T, T) -> T\npick (first, second) = first\nkept = pick (1, 2)\nprint \"${kept}\"\n", "variance annotations are only valid on type and effect declarations");
+    ml_a_variance_marker_on_a_function_binder_is_rejected: rejects_with(Flavor::Ml, "pick<out T> : (T, T) -> T\npick (first, second) = first\nkept = pick (1, 2)\nprint \"${kept}\"\n", "Variance markers belong only on type and effect declarations, not on the function `pick`. Remove the marker from `T`.");
 }

@@ -67,7 +67,7 @@ impl Lowerer<'_> {
         if raw.starts_with('0') && raw.as_bytes().get(1).is_some_and(u8::is_ascii_digit) {
             return Err(self.error(
                 literal.span,
-                "legacy octal or leading-zero number: TypeScript 7 rejects it; write `0o17` or `17`",
+                "This number starts with `0`, which TypeScript reads as legacy octal. Write `0o17` for octal or `17` for decimal.",
             ));
         }
         if raw.contains(['.', 'e', 'E']) && !raw.starts_with("0x") && !raw.starts_with("0X") {
@@ -79,12 +79,10 @@ impl Lowerer<'_> {
             Some("0b" | "0B") => i64::from_str_radix(raw.get(2..).unwrap_or_default(), 2),
             _ => raw.parse::<i64>(),
         };
-        parsed.map(Expr::Integer).map_err(|error| {
-            self.error(
-                literal.span,
-                format!("integer literal is outside the signed 64-bit range: {error}"),
-            )
-        })
+        parsed
+            .ok()
+            .map(Expr::Integer)
+            .ok_or_else(|| self.error(literal.span, crate::int_out_of_range(&raw)))
     }
 
     pub(super) fn string(&self, literal: &StringLiteral<'_>) -> Result<String> {
@@ -92,15 +90,19 @@ impl Lowerer<'_> {
             .value
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| self.error(literal.span, "a string literal must be valid Unicode"))
+            .ok_or_else(|| self.error(literal.span, "This string literal is not valid Unicode. Remove or replace the invalid characters."))
     }
 
     fn template(&mut self, template: &TemplateLiteral<'_>) -> Result<Expr> {
         let mut parts = Vec::new();
         let mut expressions = template.expressions.iter();
         for quasi in &template.quasis {
-            let text = cooked(quasi)
-                .ok_or_else(|| self.error(quasi.span, "invalid template literal escape"))?;
+            let text = cooked(quasi).ok_or_else(|| {
+                self.error(
+                    quasi.span,
+                    "This template literal has an invalid escape. Fix or remove the `\\` sequence.",
+                )
+            })?;
             if !text.is_empty() {
                 parts.push(InterpolatedPart::Text(text.to_owned()));
             }
@@ -217,13 +219,13 @@ impl Lowerer<'_> {
         }
         let arguments = self.arguments(&call.arguments)?;
         let type_args = self.type_arguments(call.type_arguments.as_deref())?;
-        if let Expression::StaticMemberExpression(member) = &call.callee {
-            if type_args.is_empty() {
-                if let Some(list) = self.array_method(member, call.span, &arguments)? {
-                    return Ok(list);
-                }
-                return self.method(member, arguments);
+        if let Expression::StaticMemberExpression(member) = &call.callee
+            && type_args.is_empty()
+        {
+            if let Some(list) = self.array_method(member, call.span, &arguments)? {
+                return Ok(list);
             }
+            return self.method(member, arguments);
         }
         let function = self.callee(&call.callee)?;
         Ok(Expr::Call {
@@ -265,10 +267,10 @@ impl Lowerer<'_> {
 
     /// A called name: a package default import names its entry function.
     fn callee(&mut self, callee: &Expression<'_>) -> Result<Expr> {
-        if let Expression::Identifier(identifier) = callee {
-            if let Some(entry) = self.package(identifier.name.as_str()) {
-                return Ok(Expr::Identifier(entry.to_owned()));
-            }
+        if let Expression::Identifier(identifier) = callee
+            && let Some(entry) = self.package(identifier.name.as_str())
+        {
+            return Ok(Expr::Identifier(entry.to_owned()));
         }
         self.expr(callee)
     }
@@ -301,10 +303,10 @@ impl Lowerer<'_> {
         if let Some(binder) = self.narrowed_field(&member.object, field) {
             return Ok(Expr::Identifier(binder));
         }
-        if let Expression::Identifier(object) = &member.object {
-            if self.package(object.name.as_str()).is_some() {
-                return Ok(Expr::Identifier(field.to_owned()));
-            }
+        if let Expression::Identifier(object) = &member.object
+            && self.package(object.name.as_str()).is_some()
+        {
+            return Ok(Expr::Identifier(field.to_owned()));
         }
         Ok(match self.expr(&member.object)? {
             // TypeScript counts a string's UTF-16 code units, and Osprey has no
@@ -447,7 +449,7 @@ fn rejected(node: &Expression<'_>) -> &'static str {
         Expression::SequenceExpression(_) => "comma operator",
         Expression::TSAsExpression(_) | Expression::TSTypeAssertion(_) => "type assertion",
         Expression::TSNonNullExpression(_) => "non-null assertion",
-        Expression::FunctionExpression(_) => "`function` expression; write an arrow function",
+        Expression::FunctionExpression(_) => "`function` expressions (use an arrow function)",
         Expression::ClassExpression(_) => "`class`",
         Expression::RegExpLiteral(_) => "regular-expression literal",
         Expression::TaggedTemplateExpression(_) => "tagged template",

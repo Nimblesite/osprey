@@ -1,1 +1,1 @@
-3:3: unhandled effect operations at program entry: Arith.overflow; add a matching `handle`
+3:3: Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.

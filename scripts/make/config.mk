@@ -56,6 +56,11 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 CC  ?= cc
 AR  ?= ar
 BIN ?= target/release/osprey
+AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
+TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
+# Regeneration and the CI comparison use the same formatting as cargo fmt.
+RUST_MODEL = set -o pipefail && $(BIN) scripts/make/rust-model.py --run --quiet --no-warnings -- $(1) | \
+	rustfmt --config-path src/toolchain/.rustfmt.toml --edition 2024 --emit stdout
 # The one recipe that builds BIN. A CI job that downloaded the Build job's binary sets
 # OSPREY_PREBUILT=1: it then checks the binary is there instead of compiling it again.
 COMPILER_BUILD = $(if $(OSPREY_PREBUILT),test -x $(BIN),cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli)
@@ -108,15 +113,7 @@ MSYS2_ROOT     ?= C:/msys64
 EXT_NODE_DEPS         = $(EXT_DIR)/node_modules/.package-lock.json
 WEBSITE_NODE_DEPS     = src/toolchain/website/node_modules/.package-lock.json
 WEBCOMPILER_NODE_DEPS = src/toolchain/webcompiler/node_modules/.package-lock.json
-BANK_WEB_NODE_DEPS    = src/toolchain/hosts/web/node_modules/.package-lock.json
-BANK_E2E_NODE_DEPS    = src/osprey/examples/talon/playwright-e2e-tests/node_modules/.package-lock.json
 CMS_E2E_NODE_DEPS     = src/osprey/examples/cms/tests/node_modules/.package-lock.json
-# Talon Bank's one Osprey Native app, as the generic Android and SwiftUI hosts take it.
-BANK_APP     = src/osprey/examples/talon/app
-BANK_ANDROID = OSPREY_ANDROID_APP=$(BANK_APP) OSPREY_ANDROID_ID=org.ospreylang.talon OSPREY_ANDROID_NAME="Talon Bank" OSPREY_ANDROID_REVERSE=18790
-BANK_IOS     = OSPREY_SWIFT_APP=$(BANK_APP) OSPREY_IOS_NAME="Talon Bank" OSPREY_IOS_ID=org.ospreylang.talon
-# Runs a command while a fresh Talon backend answers, so every host's journey sees the same ledger.
-BANK_LEDGER  = node src/osprey/examples/talon/playwright-e2e-tests/ledger.js
 
 # Build logs and coverage reports live under target/, never in the repo root.
 LOG_DIR      = target/logs
@@ -218,6 +215,7 @@ WASM_LLD_BIN  ?= $(shell for d in /opt/homebrew/opt/lld/bin /usr/local/opt/lld/b
 WASM_PATH_PREFIX ?= $(shell for d in "$(WASM_LLVM_BIN)" "$(WASM_LLD_BIN)"; do [ -n "$$d" ] && printf "%s:" "$$d"; done)
 WASM_CC      ?= $(if $(WASM_LLVM_BIN),$(WASM_LLVM_BIN)/clang,clang)
 WASM_AR      ?= $(if $(WASM_LLVM_BIN),$(WASM_LLVM_BIN)/llvm-ar,$(shell command -v llvm-ar 2>/dev/null || ls /usr/bin/llvm-ar-* 2>/dev/null | sort -V | tail -n 1))
+WASM_NM      ?= $(if $(WASM_LLVM_BIN),$(WASM_LLVM_BIN)/llvm-nm,$(shell command -v llvm-nm 2>/dev/null || ls /usr/bin/llvm-nm-* 2>/dev/null | sort -V | tail -n 1))
 WASM_TARGET  ?= wasm32-wasip1
 # WASI sysroot (libc + crt1). Override with WASI_SYSROOT=/path; else probe the
 # Homebrew (macOS), wasi-sdk and common Linux locations in turn.

@@ -17,7 +17,7 @@ impl Lowerer<'_> {
         if self.text(name) == "mut" {
             return Err(Self::error(
                 name,
-                "use standard typed assignment or typing.Final, not a mut annotation",
+                "Osprey does not support a `mut` annotation. Use a plain typed assignment, or `typing.Final` for a constant.",
             ));
         }
         Ok((Some(self.type_expr(node)?), false))
@@ -66,7 +66,7 @@ impl Lowerer<'_> {
         let canonical = annotation_name(original).ok_or_else(|| {
             Self::error(
                 name,
-                format!("typing form `{original}` has no Osprey representation"),
+                format!("Osprey does not support the typing form `{original}`. Use a type Osprey supports."),
             )
         })?;
         let alias = item.child_by_field_name("alias").unwrap_or(name);

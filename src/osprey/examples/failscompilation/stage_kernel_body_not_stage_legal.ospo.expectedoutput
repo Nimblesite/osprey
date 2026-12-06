@@ -1,1 +1,1 @@
-19:16: kernel body is not stage-legal; it requires dynamic effects: Log.write
+19:16: This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.

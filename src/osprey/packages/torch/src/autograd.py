@@ -14,7 +14,7 @@ semantics. `grad` and `vjp` wrap a tape-style function `(tape, id) -> Step`.
 """
 from typing import Callable
 
-from numpy import Array, Linalg, Storage
+from numpy import Array, Errors, Host, Linalg, Storage
 from torch import Tensor
 
 __all__ = [
@@ -67,7 +67,27 @@ class VJP[B]:
 
 
 def empty():
-    """An empty tape."""
+    """An empty tape.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        print(f"{len(empty().nodes)} {leaf(empty(), Array.array1([1.0])).out}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 0
+    ```
+    """
     return Tape(nodes=[])
 
 
@@ -77,7 +97,30 @@ def node_at(tape, i):
 
 
 def value_of(tape, i):
-    """The forward value stored at node id `i`."""
+    """The forward value stored at node id `i`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        lx = leaf(empty(), x)
+        s = square(lx.tape, lx.out)
+        print(f"{s.out} {Array.tolist(value_of(s.tape, s.out))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 [4.0, 16.0]
+    ```
+    """
     return node_at(tape, i).value
 
 
@@ -91,7 +134,30 @@ def record_value(tape, value, op, inputs, saved_values):
 
 
 def leaf(tape, value):
-    """A constant input node: no inputs, no backward contribution."""
+    """A constant input node: no inputs, no backward contribution.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        lx = leaf(empty(), x)
+        s = square(lx.tape, lx.out)
+        print(f"{lx.out} {s.out} {Array.tolist(value_of(lx.tape, lx.out))} {Array.tolist(value_of(s.tape, s.out))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 1 [2.0, 4.0] [4.0, 16.0]
+    ```
+    """
     return append(tape, Node(op="leaf", inputs=[], saved=[], shape=value.shape, value=value, axis=0, param=0.0, keep=False))
 
 
@@ -119,7 +185,34 @@ def add_grad(grads, c):
 
 def backward(tape, loss_id, seed):
     """Reverse-mode over `tape`: seed the loss node with `seed` and accumulate
-    every node's gradient from its consumers, in reverse order."""
+    every node's gradient from its consumers, in reverse order.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        lx = leaf(empty(), x)
+        s = square(lx.tape, lx.out)
+        ones = backward(s.tape, s.out, Array.ones_like(x))
+        print(f"{Array.tolist(unwrap_or(listGet(ones, lx.out), Array.empty()))} {Array.tolist(unwrap_or(listGet(ones, s.out), Array.empty()))}")
+        half = backward(s.tape, s.out, Array.array1([1.0, 0.5]))
+        print(f"{Array.tolist(unwrap_or(listGet(half, lx.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [4.0, 8.0] [1.0, 1.0]
+    [4.0, 4.0]
+    ```
+    """
     n = len(tape.nodes)
     init = toList(map(range(n), lambda i: seed if i == loss_id else Array.zeros_like(node_at(tape, i).value)))
     return fold(range(n), init, lambda acc, i: step_backward(tape, acc, n - 1 - i))
@@ -222,7 +315,35 @@ def reduce_grad(tape, node, gg):
 
 def grad(f, x):
     """torch.func.grad: the gradient of a tape-style function `f` at `x`,
-    seeded with a ones cotangent."""
+    seeded with a ones cotangent.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def cubed(tape, i):
+        s = square(tape, i)
+        return mul(s.tape, s.out, i)
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        print(f"{Array.tolist(grad(square, x))}")
+        triple = grad(cubed, x)
+        print(f"{Array.tolist(triple)}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [4.0, 8.0]
+    [12.0, 48.0]
+    ```
+    """
     s0 = leaf(empty(), x)
     s1 = f(s0.tape, s0.out)
     grads = backward(s1.tape, s1.out, Array.ones_like(value_of(s1.tape, s1.out)))
@@ -230,7 +351,29 @@ def grad(f, x):
 
 
 def vjp(f, x, v):
-    """torch.func.vjp: run `f` at `x` and pull back the cotangent `v`."""
+    """torch.func.vjp: run `f` at `x` and pull back the cotangent `v`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        v = vjp(square, x, Array.array1([1.0, 0.5]))
+        print(f"{Array.tolist(v.primal)} {Array.tolist(v.cotangent)} {v.primal.shape}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [4.0, 16.0] [4.0, 4.0] [2]
+    ```
+    """
     s0 = leaf(empty(), x)
     s1 = f(s0.tape, s0.out)
     grads = backward(s1.tape, s1.out, v)
@@ -248,22 +391,126 @@ def binary(tape, a, b, name, kernel, save):
 
 
 def add(tape, a, b):
-    """Tape add (torch's `+`): broadcasts, backward passes the gradient."""
+    """Tape add (torch's `+`): broadcasts, backward passes the gradient.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        a = Array.array1([2.0, 4.0])
+        b = Array.array1([3.0])
+        la = leaf(empty(), a)
+        lb = leaf(la.tape, b)
+        s = add(lb.tape, la.out, lb.out)
+        grads = backward(s.tape, s.out, Array.ones_like(a))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, la.out), Array.empty()))} {Array.tolist(unwrap_or(listGet(grads, lb.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [5.0, 7.0] [1.0, 1.0] [2.0]
+    ```
+    """
     return binary(tape, a, b, "add", Array.add, False)
 
 
 def sub(tape, a, b):
-    """Tape subtract (torch's `-`)."""
+    """Tape subtract (torch's `-`).
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        a = Array.array1([2.0, 4.0])
+        b = Array.array1([3.0])
+        la = leaf(empty(), a)
+        lb = leaf(la.tape, b)
+        s = sub(lb.tape, la.out, lb.out)
+        grads = backward(s.tape, s.out, Array.ones_like(a))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, la.out), Array.empty()))} {Array.tolist(unwrap_or(listGet(grads, lb.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [-1.0, 1.0] [1.0, 1.0] [-2.0]
+    ```
+    """
     return binary(tape, a, b, "sub", Array.subtract, False)
 
 
 def mul(tape, a, b):
-    """Tape multiply (torch's `*`): backward is `g * other`."""
+    """Tape multiply (torch's `*`): backward is `g * other`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        a = Array.array1([2.0, 4.0])
+        b = Array.array1([3.0])
+        la = leaf(empty(), a)
+        lb = leaf(la.tape, b)
+        s = mul(lb.tape, la.out, lb.out)
+        grads = backward(s.tape, s.out, Array.ones_like(a))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, la.out), Array.empty()))} {Array.tolist(unwrap_or(listGet(grads, lb.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [6.0, 12.0] [3.0, 3.0] [6.0]
+    ```
+    """
     return binary(tape, a, b, "mul", Array.multiply, True)
 
 
 def div(tape, a, b):
-    """Tape divide (torch's `/`): backward `g / b` and `-g * a / b^2`."""
+    """Tape divide (torch's `/`): backward `g / b` and `-g * a / b^2`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        a = Array.array1([2.0, 4.0])
+        b = Array.array1([2.0])
+        la = leaf(empty(), a)
+        lb = leaf(la.tape, b)
+        s = div(lb.tape, la.out, lb.out)
+        grads = backward(s.tape, s.out, Array.ones_like(a))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, la.out), Array.empty()))} {Array.tolist(unwrap_or(listGet(grads, lb.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1.0, 2.0] [0.5, 0.5] [-1.5]
+    ```
+    """
     return binary(tape, a, b, "div", Array.divide, True)
 
 
@@ -275,60 +522,313 @@ def unary(tape, a, name, kernel, save):
 
 
 def neg(tape, a):
-    """Tape negative."""
+    """Tape negative.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([-1.0, 0.0, 4.0])
+        lx = leaf(empty(), x)
+        s = neg(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(neg, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1.0, 0.0, -4.0] [-1.0, -1.0, -1.0]
+    ```
+    """
     return unary(tape, a, "neg", Array.negative, False)
 
 
 def exp(tape, a):
-    """Tape elementwise exp: backward is `g * out`."""
+    """Tape elementwise exp: backward is `g * out`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([0.0, 1.0])
+        lx = leaf(empty(), x)
+        s = exp(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(exp, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [1.0, 2.718281828459045] [1.0, 2.718281828459045]
+    ```
+    """
     return unary(tape, a, "exp", Array.exp, False)
 
 
 def log(tape, a):
-    """Tape elementwise natural log: backward is `g / a`."""
+    """Tape elementwise natural log: backward is `g / a`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([1.0, 4.0])
+        lx = leaf(empty(), x)
+        s = log(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(log, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.0, 1.3862943611198906] [1.0, 0.25]
+    ```
+    """
     return unary(tape, a, "log", Array.log, True)
 
 
 def sqrt(tape, a):
-    """Tape elementwise sqrt: backward is `g / (2 * out)`."""
+    """Tape elementwise sqrt: backward is `g / (2 * out)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([4.0, 9.0])
+        lx = leaf(empty(), x)
+        s = sqrt(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(sqrt, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [2.0, 3.0] [0.25, 0.16666666666666666]
+    ```
+    """
     return unary(tape, a, "sqrt", Array.sqrt, False)
 
 
 def square(tape, a):
-    """Tape elementwise square: backward is `2 * g * a`."""
+    """Tape elementwise square: backward is `2 * g * a`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([2.0, 4.0])
+        lx = leaf(empty(), x)
+        s = square(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(square, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [4.0, 16.0] [4.0, 8.0]
+    ```
+    """
     return unary(tape, a, "square", Array.square, True)
 
 
 def tanh(tape, a):
-    """Tape elementwise tanh: backward is `g * (1 - out^2)`."""
+    """Tape elementwise tanh: backward is `g * (1 - out^2)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([0.0, 1.0])
+        lx = leaf(empty(), x)
+        s = tanh(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(tanh, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.0, 0.7615941559557649] [1.0, 0.41997434161402614]
+    ```
+    """
     return unary(tape, a, "tanh", Array.tanh, False)
 
 
 def sigmoid(tape, a):
-    """Tape elementwise sigmoid: backward is `g * out * (1 - out)`."""
+    """Tape elementwise sigmoid: backward is `g * out * (1 - out)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([0.0, 2.0])
+        lx = leaf(empty(), x)
+        s = sigmoid(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(sigmoid, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.5, 0.8807970779778823] [0.25, 0.10499358540350662]
+    ```
+    """
     return unary(tape, a, "sigmoid", sigmoid_forward, False)
 
 
 def relu(tape, a):
-    """Tape elementwise ReLU: backward is `g * (out > 0)`."""
+    """Tape elementwise ReLU: backward is `g * (out > 0)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([-1.0, 0.0, 4.0])
+        lx = leaf(empty(), x)
+        s = relu(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(relu, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.0, 0.0, 4.0] [0.0, 0.0, 1.0]
+    ```
+    """
     return unary(tape, a, "relu", relu_forward, False)
 
 
 def leaky_relu(tape, a, slope):
     """Tape leaky ReLU with negative slope: backward is `g * (x > 0 ? 1 :
-    slope)`."""
+    slope)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([-1.0, 0.0, 4.0])
+        lx = leaf(empty(), x)
+        s = leaky_relu(lx.tape, lx.out, 0.1)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(lambda tape, i: leaky_relu(tape, i, 0.1), x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [-0.1, 0.0, 4.0] [0.1, 0.1, 1.0]
+    ```
+    """
     av = value_of(tape, a)
     out = Array.where(Tensor.gt_zero(av), av, Tensor.scale(av, slope))
     return append(tape, Node(op="leaky_relu", inputs=[a], saved=[av], shape=out.shape, value=out, axis=0, param=slope, keep=False))
 
 
 def gelu(tape, a):
-    """Tape GELU with torch's default exact forward and backward formulas."""
+    """Tape GELU with torch's default exact forward and backward formulas.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([0.0, 1.0])
+        lx = leaf(empty(), x)
+        s = gelu(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(gelu, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.0, 0.841344746068543] [0.5, 1.0833154705876864]
+    ```
+    """
     return unary(tape, a, "gelu", gelu_forward, True)
 
 
 def silu(tape, a):
-    """Tape SiLU (swish): `x * sigmoid(x)`, torch's exact backward."""
+    """Tape SiLU (swish): `x * sigmoid(x)`, torch's exact backward.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array1([0.0, 1.0])
+        lx = leaf(empty(), x)
+        s = silu(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(grad(silu, x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.0, 0.7310585786300049] [0.5, 0.9276705118714869]
+    ```
+    """
     return unary(tape, a, "silu", silu_forward, True)
 
 
@@ -339,7 +839,30 @@ def all_element(tape, a, name, kernel):
 
 
 def sum_all(tape, a):
-    """Tape sum over every element: the output is a rank-0 scalar tensor."""
+    """Tape sum over every element: the output is a rank-0 scalar tensor.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        lx = leaf(empty(), x)
+        s = sum_all(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {value_of(s.tape, s.out).shape} {Array.tolist(grad(lambda tape, i: sum_all(tape, i), x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [10.0] [] [1.0, 1.0, 1.0, 1.0]
+    ```
+    """
     return all_element(tape, a, "sum_all", Array.sum)
 
 
@@ -352,23 +875,122 @@ def axis_reduce(tape, a, axis, keepdims, name, kernel):
 
 
 def sum_axis(tape, a, axis, keepdims):
-    """Tape sum along `axis`, with torch's keepdims flag."""
+    """Tape sum along `axis`, with torch's keepdims flag.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        lx = leaf(empty(), x)
+        s = sum_axis(lx.tape, lx.out, 1, True)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {value_of(s.tape, s.out).shape} {Array.tolist(grad(lambda tape, i: sum_axis(tape, i, 0, False), x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [3.0, 7.0] [2, 1] [1.0, 1.0, 1.0, 1.0]
+    ```
+    """
     return axis_reduce(tape, a, axis, keepdims, "sum_axis", Array.sum_axis)
 
 
 def mean_all(tape, a):
-    """Tape mean over every element: the output is a rank-0 scalar tensor."""
+    """Tape mean over every element: the output is a rank-0 scalar tensor.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        lx = leaf(empty(), x)
+        s = mean_all(lx.tape, lx.out)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {value_of(s.tape, s.out).shape} {Array.tolist(grad(lambda tape, i: mean_all(tape, i), x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [2.5] [] [0.25, 0.25, 0.25, 0.25]
+    ```
+    """
     return all_element(tape, a, "mean_all", Array.mean)
 
 
 def mean_axis(tape, a, axis, keepdims):
-    """Tape mean along `axis`, with torch's keepdims flag."""
+    """Tape mean along `axis`, with torch's keepdims flag.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        lx = leaf(empty(), x)
+        s = mean_axis(lx.tape, lx.out, 0, True)
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {value_of(s.tape, s.out).shape} {Array.tolist(grad(lambda tape, i: mean_axis(tape, i, 1, False), x))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [2.0, 3.0] [1, 2] [0.5, 0.5, 0.5, 0.5]
+    ```
+    """
     return axis_reduce(tape, a, axis, keepdims, "mean_axis", Array.mean_axis)
 
 
 def matmul(tape, a, b):
     """Tape matrix product (torch's `@`): backward is `g @ b^T` and `a^T @ g`
-    for 2-D operands."""
+    for 2-D operands.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
+        b = Array.array2([[5.0, 6.0], [7.0, 8.0]])
+        la = leaf(empty(), a)
+        lb = leaf(la.tape, b)
+        s = matmul(lb.tape, la.out, lb.out)
+        grads = backward(s.tape, s.out, Array.ones_like(a))
+        product = value_of(s.tape, s.out)
+        print(f"{Array.tolist(product)}")
+        pulled = unwrap_or(listGet(grads, la.out), Array.empty())
+        print(f"{Array.tolist(pulled)} {Array.tolist(unwrap_or(listGet(grads, lb.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [19.0, 22.0, 43.0, 50.0]
+    [11.0, 15.0, 11.0, 15.0] [4.0, 4.0, 6.0, 6.0]
+    ```
+    """
     return binary(tape, a, b, "matmul", Linalg.matmul, True)
 
 
@@ -385,12 +1007,60 @@ def softmax_family(tape, a, dim, name, finish):
 
 def softmax(tape, a, dim):
     """Tape softmax along `dim`: torch's max-subtracted form, backward
-    `out * (g - sum(g * out, dim, keepdim))`."""
+    `out * (g - sum(g * out, dim, keepdim))`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 1.0], [1.0, 1.0]])
+        lx = leaf(empty(), x)
+        s = softmax(lx.tape, lx.out, 1)
+        grads = backward(s.tape, s.out, Array.array2([[1.0, 0.0], [0.0, 1.0]]))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, lx.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0.5, 0.5, 0.5, 0.5] [0.25, -0.25, -0.25, 0.25]
+    ```
+    """
     return softmax_family(tape, a, dim, "softmax", lambda _shifted, e, s: Tensor.bdiv(e, s))
 
 
 def log_softmax(tape, a, dim):
-    """Tape log-softmax along `dim`: backward `g - exp(out) * sum(g, dim)`."""
+    """Tape log-softmax along `dim`: backward `g - exp(out) * sum(g, dim)`.
+
+    # Examples
+    ```osprey native
+    from numpy import Array, Errors, Host
+
+    def work():
+        x = Array.array2([[1.0, 1.0], [1.0, 1.0]])
+        lx = leaf(empty(), x)
+        s = log_softmax(lx.tape, lx.out, 1)
+        grads = backward(s.tape, s.out, Array.array2([[1.0, 0.0], [0.0, 1.0]]))
+        print(f"{Array.tolist(value_of(s.tape, s.out))} {Array.tolist(unwrap_or(listGet(grads, lx.out), Array.empty()))}")
+
+    def show():
+        match Host.on_host(lambda: Errors.checked(work)):
+            case Success():
+                pass
+            case Error(message=message):
+                print(f"error: {message}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [-0.6931471805599453, -0.6931471805599453, -0.6931471805599453, -0.6931471805599453] [0.5, -0.5, -0.5, 0.5]
+    ```
+    """
     return softmax_family(tape, a, dim, "log_softmax", lambda shifted, _e, s: Tensor.bsub(shifted, Array.log(s)))
 
 

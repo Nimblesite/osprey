@@ -1,0 +1,293 @@
+# osprey: flavor=python
+# osprey: namespace=ir_lean
+# osprey: module=Emit
+"""A parsed module as a Lean `LlvmSubset.Module` ([IR-LEAN-TRANSLATE]).
+
+Every defined function keeps its position in the module, so a call's
+`(.fn n)` means the same function whether or not that function could be
+translated. A function with an operation outside the subset becomes the empty
+function `⟨[]⟩`, which faults when run, with the reason beside it.
+"""
+
+from ir_lean import Ops, Types
+from xdsl import Ir, Parser
+
+__all__ = ["lean_module", "coverage"]
+
+
+class Fn:
+    """One defined function: its symbol, its operation and its position."""
+    name: str
+    op: Ir.Operation
+    index: int
+
+
+class Symbols:
+    """A module's defined functions, its callable declarations, and the number
+    each symbol has in the Lean module."""
+    fns: list[Fn]
+    decls: list[Fn]
+    funcs: dict[str, int]
+
+
+def sym_name(op):
+    """The `sym_name` of a function or global."""
+    return unwrap_or(Ir.string_attr(op.properties, "sym_name"), "")
+
+
+def body_blocks(op):
+    """The blocks of an operation's first region."""
+    match listGet(op.regions, 0):
+        case Success(value=region):
+            return region.blocks
+        case Error():
+            return []
+
+
+def defined(op):
+    """Whether `op` is an `llvm.func` with a body."""
+    return op.name == "llvm.func" and not isEmpty(body_blocks(op))
+
+
+def module_funcs(module, keep):
+    """The module's `llvm.func` operations that `keep` accepts, in order."""
+    return foldList(body_blocks(module), [], lambda acc, blk: listConcat(acc, filterList(blk.ops, keep)))
+
+
+def numbered_fns(ops, offset):
+    """`ops` as functions numbered from `offset` in order."""
+    return foldList(ops, [], lambda acc, op: listAppend(acc, Fn(name=sym_name(op), op=op, index=wrapAdd(offset, len(acc)))))
+
+
+def numbered(names, table):
+    """`table` with each of `names` given the next free number."""
+    return foldList(names, table, lambda acc, name: mapSet(acc, name, len(acc)))
+
+
+def const_of(op, consts):
+    """`consts` with the operation's result, when it is an integer constant."""
+    match Ir.int_attr(op.properties, "value"):
+        case Success(value=value):
+            return mapSet(consts, unwrap_or(listGet(op.results, 0), ""), value) if op.name == "llvm.mlir.constant" else consts
+        case Error():
+            return consts
+
+
+def scope_block(scope, blk):
+    """`scope` after block `blk`: the block, its arguments and its operations' results."""
+    return Types.Scope(values=foldList(blk.ops, numbered(blk.args, scope.values), lambda acc, op: numbered(op.results, acc)), consts=foldList(blk.ops, scope.consts, lambda acc, op: const_of(op, acc)), blocks=mapSet(scope.blocks, blk.name, len(scope.blocks)), funcs=scope.funcs)
+
+
+def scope_of(op, funcs):
+    """Everything the function `op` can name."""
+    return foldList(body_blocks(op), Types.Scope(values={}, consts={}, blocks={}, funcs=funcs), scope_block)
+
+
+def located(op, translated) -> Result[str, str]:
+    """`translated`, with the operation's line added to a failure."""
+    match translated:
+        case Success(value=text):
+            return Success(value=text)
+        case Error(message=message):
+            return Error(message=f"line {op.line}: {message}")
+
+
+def instr_text(scope, op):
+    """One operation of a block's body; a terminator there is a failure."""
+    if Ops.is_term(op):
+        return Error(message=f"line {op.line}: terminator {op.name} is not the last operation of its block")
+    else:
+        return located(op, Ops.instr(scope, op))
+
+
+def end_text(scope, op):
+    """A block's last operation, which must be a terminator."""
+    if Ops.is_term(op):
+        return located(op, Ops.term(scope, op))
+    else:
+        return Error(message=f"line {op.line}: a block ends in {op.name}, which is not a terminator")
+
+
+def body_text(scope, ops, i, last, acc):
+    """The operations `[i, last)` as a Lean list of `Instr`."""
+    match listGet(ops, i):
+        case Success(value=op):
+            if i >= last:
+                return Success(value="[" + join(acc, ",\n    ") + "]")
+            else:
+                return andThen(instr_text(scope, op), lambda text: body_text(scope, ops, wrapAdd(i, 1), last, listAppend(acc, text)))
+        case Error():
+            return Success(value="[" + join(acc, ",\n    ") + "]")
+
+
+def block_text(scope, blk):
+    """One block as a Lean `Block`: parameters, body, terminator."""
+    last = wrapSub(len(blk.ops), 1)
+    match listGet(blk.ops, last):
+        case Success(value=end):
+            return andThen(Types.regs(scope, blk.args), lambda params: andThen(body_text(scope, blk.ops, 0, last, []), lambda instrs: andThen(end_text(scope, end), lambda term: Success(value=f"⟨{params}, {instrs},\n    {term}⟩"))))
+        case Error():
+            return Error(message=f"block {blk.name} is empty")
+
+
+def function_text(fn, funcs):
+    """One function as a Lean `Func`."""
+    scope = scope_of(fn.op, funcs)
+    return andThen(Types.collect(body_blocks(fn.op), lambda blk: block_text(scope, blk), 0, []), lambda blocks: Success(value="⟨[\n  " + join(blocks, ",\n  ") + "]⟩"))
+
+
+def selected(fn, wanted):
+    """Whether `fn` is one the caller asked for; an empty request asks for all."""
+    return isEmpty(wanted) or foldList(wanted, False, lambda hit, prefix: hit or startsWith(fn.name, prefix))
+
+
+def definition(fn, funcs, wanted):
+    """The Lean definition of `fn`: its body, or the empty function with the reason."""
+    if not selected(fn, wanted):
+        return f"-- @{fn.name}: not requested\ndef fn{fn.index} : Func := ⟨[]⟩"
+    else:
+        match function_text(fn, funcs):
+            case Success(value=text):
+                return f"/-- `@{fn.name}` -/\ndef fn{fn.index} : Func := {text}"
+            case Error(message=message):
+                return f"-- @{fn.name}: REFUSED: {message}\ndef fn{fn.index} : Func := ⟨[]⟩"
+
+
+def spelled(attr):
+    """A parameter type as it reads in a signature name."""
+    match attr:
+        case Ir.IntegerType(width=width):
+            return f"i{width}"
+        case Ir.LLVMPointerType():
+            return "ptr"
+        case _:
+            return "other"
+
+
+def signature(fn):
+    """`name(types)`: the source name without its `$mono` suffix, and the parameter types."""
+    base = unwrap_or(listGet(unwrap_or(split(fn.name, "$mono"), [fn.name]), 0), fn.name)
+    match listGet(body_blocks(fn.op), 0):
+        case Success(value=entry):
+            return base + "(" + join(mapList(entry.arg_types, spelled), ",") + ")"
+        case Error():
+            return base + "()"
+
+
+def index_names(fns):
+    """`def «name» : Nat`, for each symbol and for each signature only one function has."""
+    exact = mapList(fns, lambda fn: f"def «{fn.name}» : Nat := {fn.index}")
+    unique = filterList(fns, lambda fn: signature_named(fns, fn))
+    return join(listConcat(exact, mapList(unique, lambda fn: f"def «{signature(fn)}» : Nat := {fn.index}")), "\n")
+
+
+def signature_named(fns, fn):
+    """Whether `fn` also gets its signature as a name: no other function shares it."""
+    return len(filterList(fns, lambda other: signature(other) == signature(fn))) == 1 and signature(fn) != fn.name
+
+
+def translated(text):
+    """Whether a definition holds a translated body."""
+    return startsWith(text, "/--")
+
+
+def declared(op):
+    """Whether `op` is a bodyless `llvm.func` not already in `Ops.EXTERNS`."""
+    return op.name == "llvm.func" and isEmpty(body_blocks(op)) and not listContains(Ops.EXTERNS, sym_name(op))
+
+
+def symbols(module, allow_declared):
+    """The defined functions, the callable declarations, and every symbol's number."""
+    fns = numbered_fns(module_funcs(module, defined), 0)
+    decls = numbered_fns(module_funcs(module, declared), len(fns)) if allow_declared else []
+    funcs = foldList(listConcat(fns, decls), {}, lambda acc, fn: mapSet(acc, fn.name, fn.index))
+    return Symbols(fns=fns, decls=decls, funcs=funcs)
+
+
+def instructions(fn):
+    """The operations in `fn`'s body, without `llvm.mlir.*` materialisations of
+    constants and addresses, which are operands rather than instructions."""
+    return foldList(body_blocks(fn.op), 0, lambda n, blk: wrapAdd(n, len(filterList(blk.ops, lambda op: not startsWith(op.name, "llvm.mlir.")))))
+
+
+def coverage_row(fns, funcs, wanted, fn):
+    """`IR-LEAN-COVERAGE`, the instruction count, 1 when translated else 0, the
+    symbol, and the signature name when the function has one, tab-separated."""
+    done = "1" if translated(definition(fn, funcs, wanted)) else "0"
+    sig = signature(fn) if signature_named(fns, fn) else ""
+    return f"IR-LEAN-COVERAGE\t{instructions(fn)}\t{done}\t{fn.name}\t{sig}"
+
+
+def coverage(source, wanted, allow_declared) -> Result[str, str]:
+    """[PROOF-COVERAGE-IR] One row per defined function: how many instructions
+    it has, whether this translation covers it, and its Lean names.
+
+    # Examples
+    ```osprey
+    from ir_lean import Emit
+
+    def show():
+        match Emit.coverage('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', [], False):
+            case Success(value=text):
+                print(text)
+            case Error(message=m):
+                print(m)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    IR-LEAN-COVERAGE	2	1	add	add(i64,i64)
+    ```
+    """
+    return andThen(Parser.parse_module(source), lambda module: Success(value=coverage_rows(symbols(module, allow_declared), wanted)))
+
+
+def coverage_rows(syms, wanted):
+    """Every defined function's coverage row, one per line."""
+    return join(mapList(syms.fns, lambda fn: coverage_row(syms.fns, syms.funcs, wanted, fn)), "\n")
+
+
+def lean_module(source, namespace, wanted, allow_declared) -> Result[str, str]:
+    """The whole module as Lean source in `namespace`.
+
+    # Examples
+    ```osprey
+    from ir_lean import Emit
+
+    def show():
+        match Emit.lean_module('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', "Demo", [], False):
+            case Success(value=text):
+                print(join(filterList(unwrap_or(split(text, "\\n"), []), lambda line: line != ""), "\\n"))
+            case Error(message=m):
+                print(m)
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    import LlvmSubset
+    /-! Generated by ir_lean. Translated 1 of 1 defined functions. -/
+    namespace Demo
+    open LlvmSubset
+    /-- `@add` -/
+    def fn0 : Func := ⟨[
+      ⟨[0, 1], [.bin 2 .add (.int 64) 0 1],
+        .ret (some 2)⟩]⟩
+    def module : Module := ⟨[fn0]⟩
+    def «add» : Nat := 0
+    def «add(i64,i64)» : Nat := 0
+    end Demo
+    ```
+    """
+    return andThen(Parser.parse_module(source), lambda module: Success(value=lean_text(symbols(module, allow_declared), namespace, wanted)))
+
+
+def lean_text(syms, namespace, wanted):
+    """The Lean source for the module whose symbols are `syms`."""
+    fns = syms.fns
+    decls = syms.decls
+    funcs = syms.funcs
+    defs = mapList(fns, lambda fn: definition(fn, funcs, wanted))
+    listed = join(mapList(fns, lambda fn: f"fn{fn.index}"), ", ")
+    decl_names = join(mapList(decls, lambda fn: f"def «{fn.name}» : Nat := {fn.index}"), "\n")
+    names = index_names(fns) + ("" if isEmpty(decls) else "\n" + decl_names)
+    return f"import LlvmSubset\n/-! Generated by ir_lean. Translated {len(filterList(defs, translated))} of {len(fns)} defined functions. -/\nnamespace {namespace}\nopen LlvmSubset\n\n" + join(defs, "\n\n") + f"\n\ndef module : Module := ⟨[{listed}]⟩\n\n" + names + f"\n\nend {namespace}\n"

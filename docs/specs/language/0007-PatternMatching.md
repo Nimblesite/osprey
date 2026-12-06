@@ -269,7 +269,10 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 ## Exhaustiveness and unreachable arms [TYPE-MATCH-EXHAUSTIVE]
 
 A match over `bool`, `Result`, or a known union must cover every case, either
-explicitly or with a catch-all. A duplicate variant arm is unreachable, as is
+explicitly or with a catch-all. Literal arms never cover a number or a
+`string`, so a match over one needs a `_` or binding arm, and a match with no
+arms covers nothing; the checker rejects both rather than let an unmatched value
+trap at run time. A duplicate variant arm is unreachable, as is
 every arm after `_` or a lower-case binding; the compiler rejects both. An
 or-pattern counts as one arm per alternative
 ([PATTERN-OR-EXHAUSTIVE](#or-patterns--pattern-or)).

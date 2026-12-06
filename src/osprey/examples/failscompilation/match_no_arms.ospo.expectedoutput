@@ -1,1 +1,1 @@
-non-exhaustive match on `Option`: missing Some, None
+This match on `Option` has no arm for Some, None. Add the missing arms, or a `_` arm.

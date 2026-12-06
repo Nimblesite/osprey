@@ -27,6 +27,8 @@ pub struct ProjectConfig {
     pub default_namespace: Option<String>,
     /// Optional entry source, relative to the manifest directory.
     pub entry: Option<PathBuf>,
+    /// Default memory strategy for compilation and editor diagnostics.
+    pub memory: Option<String>,
     /// Optional project-wide flavor **override**, not a fallback: `parse_source`
     /// passes it as `resolve_flavor`'s `flag`, which is precedence level 1 in
     /// [FLAVOR-SELECT] (spec 0023) — the same level as `--flavor`. So it outranks
@@ -48,6 +50,19 @@ pub struct ProjectConfig {
     /// `[lints]` levels over the defaults; a `[package]` manifest is a package
     /// ([LINT-LEVELS]).
     pub lints: osprey_types::LintLevels,
+}
+
+/// Validate a package or command-line memory strategy [MEM-LINT-SELECTION].
+///
+/// # Errors
+/// Reports the unsupported backend and lists the supported choices.
+pub fn parse_memory(value: &str) -> Result<String, String> {
+    match value {
+        "gc" | "arc" | "ownership" => Ok(value.to_owned()),
+        _ => Err(format!(
+            "unknown memory backend '{value}' (available: gc, arc, ownership)"
+        )),
+    }
 }
 
 /// One `[dependencies]` entry as the compiler reads it.
@@ -80,15 +95,25 @@ impl ProjectConfig {
     /// with the default levels ([LINT-LEVELS]).
     #[must_use]
     pub fn lint_levels(path: &Path) -> osprey_types::LintLevels {
-        let path = crate::paths::canonical_or_given(path);
-        path.ancestors()
-            .map(|directory| directory.join("osprey.toml"))
-            .find(|manifest| manifest.is_file())
-            .and_then(|manifest| {
-                let text = std::fs::read_to_string(&manifest).ok()?;
-                Self::parse(&text, &manifest).ok()
-            })
+        Self::nearest(path)
+            .ok()
+            .flatten()
             .map_or_default(|config| config.lints)
+    }
+
+    /// Load the nearest enclosing project or package manifest.
+    ///
+    /// # Errors
+    /// Reports manifest read and configuration failures with their locations.
+    pub fn nearest(path: &Path) -> Result<Option<Self>, Vec<ProjectError>> {
+        let path = crate::paths::canonical_or_given(path);
+        let Some(root) = path
+            .ancestors()
+            .find(|root| root.join("osprey.toml").is_file())
+        else {
+            return Ok(None);
+        };
+        crate::load_config(root, &root.join("osprey.toml")).map(Some)
     }
 
     /// Whether a saved or unsaved path belongs to the configured source roots.
@@ -119,6 +144,7 @@ impl ProjectConfig {
             typescript_sources: Vec::new(),
             dart_sources: Vec::new(),
             entry: None,
+            memory: None,
             flavor: None,
             allow_wildcard_imports: false,
             types: None,
@@ -199,6 +225,9 @@ fn apply_key(
             codec::parse_string(value).map(|v| config.default_namespace = Some(v))
         }
         ("project", "entry") => codec::parse_string(value).map(|v| config.entry = Some(v.into())),
+        ("project" | "package", "memory") => codec::parse_string(value)
+            .and_then(|name| parse_memory(&name))
+            .map(|name| config.memory = Some(name)),
         ("project", "flavor") => parse_flavor(value).map(|v| config.flavor = Some(v)),
         ("modules", "allow_wildcard_imports") => {
             parse_bool(value).map(|v| config.allow_wildcard_imports = v)
@@ -311,7 +340,8 @@ mod tests {
         assert_eq!(app.level("closing-run"), L::Warn);
         let package = levels("[project]\nname = \"p\"\n[package]\nname = \"@o/p\"\n");
         assert!(package.package);
-        assert_eq!((package.level(DOC), package.level(EX)), (L::Deny, L::Deny));
+        // A package's manifest raises unexampled-export to deny in `[lints]`.
+        assert_eq!((package.level(DOC), package.level(EX)), (L::Deny, L::Warn));
         assert_eq!(package.level("closing-run"), L::Warn);
         assert_eq!(
             (app.level("state-boundary"), package.level("state-boundary")),

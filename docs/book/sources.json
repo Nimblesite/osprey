@@ -160,7 +160,7 @@
     {
       "id": "effects-delivery",
       "kind": "implementation-status",
-      "path": "../plans/0016-algebraic-effects-and-handlers.md",
+      "path": "../plans/algebraic-effects-and-structured-concurrency.md",
       "use": "Implemented handler semantics and remaining row, continuation, and platform limits"
     },
     {
@@ -190,7 +190,7 @@
     {
       "id": "structured-concurrency-delivery",
       "kind": "repository-authority",
-      "path": "../plans/0016-algebraic-effects-and-handlers.md",
+      "path": "../plans/algebraic-effects-and-structured-concurrency.md",
       "use": "Distinguish planned scopes, cancellation, deadlines, and join (the plan's structured-concurrency section) from the current native fiber runtime"
     }
   ]

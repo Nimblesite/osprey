@@ -1,1 +1,1 @@
-13:45: field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring
+13:45: The field `press` of `Control` allows only the effects ![], but the stored function performs Alarm.ring. Store a function that stays within them, or add the effect to the field's type.

@@ -60,21 +60,18 @@ _vsix_clean:
 # bundles no client, registry server or package workspace, and the extension reads them from
 # osprey.packages.frontendPath, osprey.packages.appPath and osprey.packages.localRegistry.serverPath.
 # The targets below build them with osprey-packages' own Makefile in `make downstream`'s checkout
-# (target/downstream/osprey-packages), with this compiler, for the extension's CI tests only, which
+# (target/downstream/osprey-packages), with this compiler and scripts/ci/package-sources.sh's sources
+# for the @osprey packages not yet pinned, for the extension's CI tests only, which
 # `_vsix_bundle_packages` stages beside the bundled compiler.
 PACKAGES_CHECKOUT := target/downstream/osprey-packages
 .PHONY: _downstream_packages
 _downstream_packages: $(BIN) | _runtime_wasm
 	@test -f $(PACKAGES_CHECKOUT)/Makefile || { echo "The package manager is not checked out: run make downstream" >&2; exit 1; }
-	$(MAKE) -C $(PACKAGES_CHECKOUT) build BIN=$(abspath $(BIN))
+	$(MAKE) -C $(PACKAGES_CHECKOUT) _registry-package-sources BIN=$(abspath $(BIN))
+	bash scripts/ci/package-sources.sh $(PACKAGES_CHECKOUT)
+	$(MAKE) -C $(PACKAGES_CHECKOUT) build BIN=$(abspath $(BIN)) -o _registry-package-sources
 target/osprey-pkg target/osprey-registry target/package-workspace.wasm: _downstream_packages
 	cp $(PACKAGES_CHECKOUT)/$@ $@
-
-NATIVE_HOST_ENTRY := src/osprey/packages/native/host/entry.ospml
-
-WORKBENCH_SOURCES := $(NATIVE_HOST_ENTRY) src/osprey/workbench/osprey.toml $(shell find src/osprey/workbench/src src/osprey/examples/proof/kernel/src src/osprey/packages/native/src src/osprey/packages/graphics/src src/osprey/packages/json/src src/osprey/packages/vscode/src -type f -name '*.ospml')
-target/workbench.wasm: $(BIN) $(WORKBENCH_SOURCES) | _runtime_wasm
-	$(BIN) build src/osprey/workbench --target=wasm32 --quiet --no-warnings -o $@
 
 # The local package registry ([PACKAGE-LOCAL-REGISTRY]): this repository's own packages published
 # into a folder registry with osprey-packages' client and `publish --folder`, for the extension's CI
@@ -86,18 +83,12 @@ target/workbench.wasm: $(BIN) $(WORKBENCH_SOURCES) | _runtime_wasm
 .SECONDEXPANSION:
 LOCAL_REGISTRY_SOURCES = $(shell git ls-files src/osprey/packages)
 target/local-registry.stamp: target/osprey-pkg $$(LOCAL_REGISTRY_SOURCES)
-	$(PACKAGES_CHECKOUT)/scripts/packages/stage-local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
+	bash scripts/ci/local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
 	@touch $@
 
-_vsix_bundle: target/workbench.wasm
+_vsix_bundle:
 	@set -e; DEST="$(EXT_DIR)/bin/$(EXT_PLATFORM)"; $(MKDIR) "$$DEST"; \
 	cp $(BIN) "$$DEST/osprey$(EXE)"; \
-	cp target/workbench.wasm "$$DEST/workbench.wasm"; \
-	$(RM) "$$DEST/workbench"; $(MKDIR) "$$DEST/workbench"; \
-	cp -R src/osprey/workbench/lessons "$$DEST/workbench/"; \
-	cp -R src/osprey/workbench/assets/. "$$DEST/workbench/"; \
-	python3 scripts/proof/workbench-proof-assets.py "$$DEST/workbench"; \
-	cp src/toolchain/website/src/assets/images/logo.png "$$DEST/workbench/osprey-logo.png"; \
 	cp $(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)) "$$DEST/"; \
 	cp .github/shipwright.json $(EXT_DIR)/shipwright.json; \
 	echo "  bundled $(BIN) + all native runtime archives -> $$DEST/"
@@ -123,15 +114,11 @@ _vsix_bundle_packages: _vsix_bundle _vsix_package_design target/osprey-pkg targe
 .PHONY: _vsix_verify
 _vsix_verify:
 	@test -n "$(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES))"
-	@set -e; for INPUT in "$(BIN):osprey$(EXE)" "target/osprey-pkg:osprey-pkg$(EXE)" "target/osprey-registry:osprey-registry$(EXE)" "target/package-workspace.wasm:package-workspace.wasm" "target/workbench.wasm:workbench.wasm" \
+	@set -e; for INPUT in "$(BIN):osprey$(EXE)" "target/osprey-pkg:osprey-pkg$(EXE)" "target/osprey-registry:osprey-registry$(EXE)" "target/package-workspace.wasm:package-workspace.wasm" \
 	    $(foreach ARCHIVE,$(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)),"$(ARCHIVE):$(notdir $(ARCHIVE))"); do \
 	  cmp -s "$${INPUT%:*}" "$(EXT_DIR)/bin/$(EXT_PLATFORM)/$${INPUT#*:}" || \
 	    { echo "FAIL: missing or stale bundled $${INPUT#*:}; run make _vsix_bundle_packages"; exit 1; }; \
 	done
-	diff -qr src/osprey/workbench/lessons "$(EXT_DIR)/bin/$(EXT_PLATFORM)/workbench/lessons"
-	diff -qr -x lessons -x osprey-logo.png -x proof-libraries src/osprey/workbench/assets "$(EXT_DIR)/bin/$(EXT_PLATFORM)/workbench"
-	scripts/proof/workbench-proof-assets.py "$(EXT_DIR)/bin/$(EXT_PLATFORM)/workbench" --check
-	cmp src/toolchain/website/src/assets/images/logo.png "$(EXT_DIR)/bin/$(EXT_PLATFORM)/workbench/osprey-logo.png"
 	cd $(EXT_DIR) && node scripts/verify-package-client.mjs --packages
 
 # Package, then prove the VSIX carries the bundled compiler: `vsce` ships
@@ -147,10 +134,8 @@ _vsix_package: $(EXT_NODE_DEPS)
 	if [ -z "$$VSIX" ]; then echo "FAIL: npm run package produced no osprey-*.vsix"; exit 1; fi; \
 	unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/osprey" || \
 	  { echo "FAIL: $$VSIX carries no extension/bin/$(EXT_PLATFORM)/osprey"; exit 1; }; \
-	unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/workbench.wasm" || \
-	  { echo "FAIL: $$VSIX carries no workbench WASM"; exit 1; }; \
-	unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/workbench/lessons/catalogue.json" || \
-	  { echo "FAIL: $$VSIX carries no workbench lessons"; exit 1; }; \
+	! unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/workbench" || \
+	  { echo "FAIL: $$VSIX bundles the proof workbench; Osprey Native ships it"; exit 1; }; \
 	if [ -n "$(VSIX_PACKAGES)" ]; then for PART in osprey-pkg package-workspace.wasm osprey-registry; do \
 	  unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/$$PART" || \
 	    { echo "FAIL: the CI test VSIX $$VSIX carries no $$PART"; exit 1; }; done; fi; \

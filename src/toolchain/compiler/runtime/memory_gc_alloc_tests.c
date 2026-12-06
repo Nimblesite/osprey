@@ -1,0 +1,210 @@
+// Block properties and the libc-shaped allocation surface of the tracing
+// backend: storage that never moves, roots by base address only, leaves,
+// the inert refcount hooks and exact live counts [GC-TRACE-CONSERVATIVE]
+// [GC-TRACE-LEAF] [MEM-OPAQUE] [MEM-BACKENDS-CUSTOM] [MEM-BACKENDS-GC-HEAP]
+// [PORT-STRING-NUL-OWNERSHIP]. Part of the memory_gc suite; see
+// gc_tests_shared.h.
+#include "gc_tests_shared.h"
+
+// [GC-TRACE-CONSERVATIVE] "the collector is non-moving": a block rooted by its
+// base address keeps both its address and its bytes through churn and explicit
+// collections, at every size from a one-byte cell to a table block, and a
+// second block of the same size is a distinct address.
+void t_blocks_do_not_move(void) {
+  static const size_t sizes[] = {0, 1, 8, 16, 17, 32, 100, 1024, 1025, 4096, 65536, 1u << 20};
+  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    unsigned char *p = osp_alloc((int64_t)sizes[i]), *q = osp_alloc((int64_t)sizes[i]);
+    CHECK(p != NULL && q != NULL && p != q);
+    for (size_t b = 0; b < sizes[i]; b++) p[b] = (unsigned char)(b * 13 + i);
+    (void)alloc_churn(20000, 48);
+    osp_collect();
+    osp_collect();
+    for (size_t b = 0; b < sizes[i]; b++) CHECK(p[b] == (unsigned char)(b * 13 + i));
+  }
+}
+
+// Keep only an INTERIOR address of a string, masked; the base dies with the frame.
+__attribute__((noinline)) static void make_interior_only(volatile uintptr_t *interior) {
+  char *base = osp_alloc_tagged(6, OSP_MEM_STRING);
+  CHECK(base != NULL);
+  memcpy(base, "ghost", 6);
+  *interior = (uintptr_t)(base + 2) ^ HIDE_MASK;
+}
+
+// [GC-TRACE-CONSERVATIVE] "a word is a root only when it equals a registered
+// allocation base": a block whose base is on no stack, only an address inside
+// it, is reclaimed like any other garbage.
+void t_interior_address_is_no_root(void) {
+  volatile uintptr_t interior = 0;
+  make_interior_only(&interior);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  char *base = (char *)((interior ^ HIDE_MASK) - 2);
+  CHECK(osp_mem_string_length(base) == -1);
+}
+
+// A pinned string whose bytes are another string's address, and that other
+// string, both handed back masked so nothing else keeps them.
+__attribute__((noinline)) static void make_string_holder(volatile uintptr_t *holder, volatile uintptr_t *victim) {
+  char *held = osp_alloc_tagged(6, OSP_MEM_STRING);
+  char *h = osp_alloc_tagged(WORD, OSP_MEM_STRING);
+  CHECK(held != NULL && h != NULL);
+  memcpy(held, "victim", 6);
+  memcpy(h, &held, WORD);
+  osp_mem_immortal(h);
+  *holder = (uintptr_t)h ^ HIDE_MASK;
+  *victim = (uintptr_t)held ^ HIDE_MASK;
+}
+
+// [GC-TRACE-LEAF] "strings are leaves": the holder's bytes, which equal the
+// victim's address, retain nothing once no root names the victim; the pinned
+// holder itself survives with its bytes intact.
+void t_string_is_a_leaf(void) {
+  volatile uintptr_t holder = 0, victim = 0;
+  make_string_holder(&holder, &victim);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  char *h = (char *)(holder ^ HIDE_MASK);
+  CHECK(osp_mem_string_length(h) == (int64_t)WORD - 1);            // the pinned holder survives
+  CHECK(osp_mem_string_length((char *)(victim ^ HIDE_MASK)) == -1); // the leaf retained nothing
+}
+
+// [MEM-OPAQUE] retain, retain_body, release and release_unique change no byte
+// and no count under tracing; sole_owner is always false, NULL included; an
+// immortal block survives hidden from every root.
+__attribute__((noinline)) static void make_hidden_immortal(volatile uintptr_t *out) {
+  char *s = osp_alloc_tagged(6, OSP_MEM_STRING);
+  CHECK(s != NULL);
+  memcpy(s, "fixed", 6);
+  osp_mem_immortal(s);
+  *out = (uintptr_t)s ^ HIDE_MASK;
+}
+
+void t_hooks_inert(void) {
+  size_t before = osp_gc_live_objects();
+  unsigned char *p = osp_alloc(32);
+  CHECK(p != NULL);
+  memset(p, 7, 32);
+  osp_retain(p);
+  osp_retain_body(p);
+  osp_release(p);
+  osp_release_unique(p);
+  CHECK(osp_gc_live_objects() == before + 1);
+  for (size_t b = 0; b < 32; b++) CHECK(p[b] == 7);
+  CHECK(osp_mem_sole_owner(p, OSP_MEM_RAW) == 0);
+  CHECK(osp_mem_sole_owner(p, OSP_MEM_PTR_ARRAY) == 0);
+  CHECK(osp_mem_sole_owner(NULL, 0) == 0);
+  volatile uintptr_t hidden = 0;
+  make_hidden_immortal(&hidden);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  char *s = (char *)(hidden ^ HIDE_MASK);
+  CHECK(osp_mem_string_length(s) == 5 && strcmp(s, "fixed") == 0);
+}
+
+// [MEM-BACKENDS-CUSTOM] the libc-shaped surface: malloc at every size is a
+// distinct writable block; calloc is n*size zeroed bytes and refuses every
+// overflow; realloc carries the common prefix across grow and shrink; free
+// leaves the block readable.
+void t_libc_shape_tables(void) {
+  static const size_t sizes[] = {0, 1, 8, 15, 16, 17, 31, 32, 33, 64, 1000, 4096, 4097, 65536};
+  static const struct { size_t n, size, bytes; } products[] = {
+      {0, 0, 0}, {1, 0, 0}, {0, 8, 0}, {1, 1, 1}, {3, 7, 21}, {8, 8, 64}, {100, 4096, 409600},
+      {SIZE_MAX, 1, 0}, {SIZE_MAX, 2, 0}, {2, SIZE_MAX, 0}, {SIZE_MAX / 2 + 1, 2, 0}};
+  static const struct { size_t old_size, new_size; } pairs[] = {
+      {0, 16}, {16, 0}, {16, 16}, {16, 64}, {64, 16}, {33, 31}, {31, 33}, {1, 4096}, {4097, 4095}};
+  unsigned char *previous = NULL;
+  for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    unsigned char *m = osp_gc_malloc(sizes[i]);
+    CHECK(m != NULL && m != previous);
+    if (sizes[i]) { m[0] = (unsigned char)i; m[sizes[i] - 1] = (unsigned char)~i; }
+    previous = m;
+  }
+  for (size_t i = 0; i < sizeof products / sizeof products[0]; i++) {
+    unsigned char *c = osp_gc_calloc(products[i].n, products[i].size);
+    if (products[i].bytes == 0 && products[i].n && products[i].size) {
+      CHECK(c == NULL);
+      continue;
+    }
+    CHECK(c != NULL);
+    for (size_t b = 0; b < products[i].bytes; b++) CHECK(c[b] == 0);
+  }
+  for (size_t i = 0; i < sizeof pairs / sizeof pairs[0]; i++) {
+    unsigned char *a = osp_gc_malloc(pairs[i].old_size);
+    CHECK(a != NULL);
+    for (size_t b = 0; b < pairs[i].old_size; b++) a[b] = (unsigned char)(b * 7 + 1);
+    unsigned char *r = osp_gc_realloc(a, pairs[i].new_size);
+    CHECK(r != NULL);
+    size_t keep = pairs[i].old_size < pairs[i].new_size ? pairs[i].old_size : pairs[i].new_size;
+    for (size_t b = 0; b < keep; b++) CHECK(r[b] == (unsigned char)(b * 7 + 1));
+  }
+  unsigned char *freed = osp_gc_malloc(16);
+  CHECK(freed != NULL);
+  memset(freed, 0x5C, 16);
+  osp_gc_free(freed);
+  for (size_t b = 0; b < 16; b++) CHECK(freed[b] == 0x5C);
+}
+
+// [PORT-STRING-NUL-OWNERSHIP] a STRING block's extent is its allocation minus
+// the terminator, for every length, and survives collection; NULL, a literal,
+// the stack, the libc heap, another kind and a refused size all answer -1.
+void t_string_length_table(void) {
+  static const int64_t lengths[] = {1, 2, 3, 8, 9, 10, 100, 4096};
+  static const int64_t refused[] = {0, -1, INT64_MIN, INT64_MAX, (int64_t)UINT32_MAX + 1};
+  char stack_text[8] = "stack";
+  void *libc_text = malloc(8);
+  CHECK(libc_text != NULL);
+  for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+    char *owned = osp_alloc_tagged(lengths[i], OSP_MEM_STRING);
+    CHECK(owned != NULL && osp_mem_string_length(owned) == lengths[i] - 1);
+    osp_collect();
+    CHECK(osp_mem_string_length(owned) == lengths[i] - 1);
+  }
+  CHECK(osp_mem_string_length(NULL) == -1 && osp_mem_string_length("literal") == -1);
+  CHECK(osp_mem_string_length(stack_text) == -1 && osp_mem_string_length(libc_text) == -1);
+  CHECK(osp_mem_string_length(osp_alloc_tagged(10, OSP_MEM_RAW)) == -1);
+  CHECK(osp_mem_string_length(osp_alloc_tagged(16, OSP_MEM_PTR_ARRAY)) == -1);
+  for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++)
+    CHECK(osp_alloc_tagged(refused[i], OSP_MEM_STRING) == NULL);
+  free(libc_text);
+}
+
+// [MEM-BACKENDS-GC-HEAP] every allocation is one tracked block, whatever its
+// size class: the live count rises by exactly one per allocation while the
+// blocks are rooted, stays there through a collection, and returns to the
+// baseline once the only roots are gone.
+// Fill the static root array; the pointers never enter the caller's frame.
+__attribute__((noinline)) static void fill_roots(void **blocks, size_t base) {
+  enum { N = 5000 };
+  for (size_t i = 0; i < N; i++) {
+    blocks[i] = osp_alloc((int64_t)((i % 7) * 16 + 1));
+    CHECK(osp_gc_live_objects() == base + i + 1);
+  }
+}
+
+void t_live_count_exact(void) {
+  enum { N = 5000 };
+  static void *blocks[N];
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  size_t base = osp_gc_live_objects();
+  fill_roots(blocks, base);
+  osp_collect();
+  CHECK(osp_gc_live_objects() == base + N);
+  memset(blocks, 0, sizeof blocks);
+  for (size_t i = 0; i < N; i++) CHECK(blocks[i] == NULL); // read back: no root names a block
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  CHECK(osp_gc_live_objects() <= base);
+}

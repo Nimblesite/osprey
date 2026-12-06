@@ -111,21 +111,20 @@ impl Lowerer<'_> {
         }
         // A bare uppercase alias is syntactically indistinguishable from the
         // legacy one-variant union. `opaque` supplies the missing intent.
-        if opaque {
-            if let Stmt::Type {
+        if opaque
+            && let Stmt::Type {
                 variants, alias, ..
             } = &mut declaration
+        {
+            let alias_name = match variants.as_slice() {
+                [variant] if variant.fields.is_empty() => Some(variant.name.clone()),
+                _ => None,
+            };
+            if alias.is_none()
+                && let Some(name) = alias_name
             {
-                let alias_name = match variants.as_slice() {
-                    [variant] if variant.fields.is_empty() => Some(variant.name.clone()),
-                    _ => None,
-                };
-                if alias.is_none() {
-                    if let Some(name) = alias_name {
-                        *alias = Some(TypeExpr::named(name));
-                        variants.clear();
-                    }
-                }
+                *alias = Some(TypeExpr::named(name));
+                variants.clear();
             }
         }
         Some(ModuleItem {

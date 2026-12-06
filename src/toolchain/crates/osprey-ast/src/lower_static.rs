@@ -242,7 +242,7 @@ impl Lowering {
             return self.specialized_reference(name, &existing, regions);
         }
         let specialized = format!("{name}__stage{}", self.emitted.len().saturating_add(1));
-        let _ = self.emitted.insert(key, specialized.clone());
+        drop(self.emitted.insert(key, specialized.clone()));
         self.produce(name, &specialized, regions);
         self.specialized_reference(name, &specialized, regions)
     }
@@ -323,8 +323,8 @@ impl Lowering {
         let effects = self.residual_declarations(effects, regions);
         let required = self.remaining_requirements(&specialized_body);
         let dispatches = self.dispatches_of(&specialized_body);
-        let _ = self.dispatches.insert(specialized.to_owned(), dispatches);
-        let _ = self.requirements.insert(specialized.to_owned(), required);
+        drop(self.dispatches.insert(specialized.to_owned(), dispatches));
+        drop(self.requirements.insert(specialized.to_owned(), required));
         let _ = self.consumed.insert(original.to_owned());
         self.produced.push(Stmt::Function {
             name: specialized.to_owned(),

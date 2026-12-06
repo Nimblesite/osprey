@@ -43,9 +43,9 @@ pub fn mangle<'a>(segments: impl IntoIterator<Item = &'a str>) -> String {
 
 fn push_segment(out: &mut String, segment: &str) {
     use std::fmt::Write as _;
-    let _ = write!(out, "_{}{LENGTH_TERMINATOR}", segment.len());
+    write!(out, "_{}{LENGTH_TERMINATOR}", segment.len()).unwrap_or_default();
     for byte in segment.as_bytes() {
-        let _ = write!(out, "{byte:02x}");
+        write!(out, "{byte:02x}").unwrap_or_default();
     }
 }
 
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn text_without_the_prefix_is_returned_borrowed() {
         assert!(matches!(
-            demangle_message("unhandled effect operations at program entry: Alarm.ring"),
+            demangle_message("Nothing handles `Alarm.ring` at program entry"),
             Cow::Borrowed(_)
         ));
     }

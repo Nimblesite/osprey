@@ -53,10 +53,10 @@ pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
 /// ([PATTERN-RESULT-BINDERS]); anything else takes its column
 /// ([PATTERN-NESTED]).
 pub(crate) fn positional_ctor_pattern(name: String, slots: Vec<Pattern>) -> Pattern {
-    if let [Pattern::Binding(binder)] = slots.as_slice() {
-        if is_result_ctor(&name) {
-            return ctor_pattern(name, vec![binder.clone()]);
-        }
+    if let [Pattern::Binding(binder)] = slots.as_slice()
+        && is_result_ctor(&name)
+    {
+        return ctor_pattern(name, vec![binder.clone()]);
     }
     Pattern::Constructor {
         name,

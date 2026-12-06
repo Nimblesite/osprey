@@ -32,7 +32,7 @@ mod resolve;
 mod rewrite;
 mod signature_collect;
 mod source;
-pub use source::{project_root, python_source};
+pub use source::{opted_in_source, project_root};
 mod source_dependencies;
 pub use source_dependencies::SourceDependency;
 mod state;
@@ -43,7 +43,7 @@ mod unused_imports;
 mod workspace;
 
 pub use advice::{ProjectWarning, StateBoundary};
-pub use manifest::{Dependency, DisciplineDecl, ProjectConfig};
+pub use manifest::{parse_memory, Dependency, DisciplineDecl, ProjectConfig};
 use osprey_syntax::Flavor;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

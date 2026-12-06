@@ -50,7 +50,7 @@ fn module_bearing_files_outside_project_roots_are_assembled_standalone() {
     // The editor regression: a self-contained suite with no manifest above it
     // defines `module Money` and calls `Money::positive`. `osprey <file>
     // --check` and `osprey test` accept it via single-source assembly; the
-    // LSP must not spray `unknown identifier `Money::positive``.
+    // LSP must not spray ``Money::positive` is not defined here. Check its spelling, or define or import it before this line.`.
     let uri = "file:///osprey-standalone-suite/money.test.ospml";
     // This edited buffer retains one intentional redundant signature, on a
     // private helper, so warning identity and source mapping stay exact. The
@@ -60,7 +60,7 @@ fn module_bearing_files_outside_project_roots_are_assembled_standalone() {
     assert_redundant_annotations(
         &compute(source, uri, U16),
         &[(
-            "redundant type signature on `test::Money::above`: inference derives `(int) -> bool` without it",
+            "The type signature on `test::Money::above` is not needed because Osprey already infers `(int) -> bool`. Remove it.",
             (12, 4, 12, 23),
         )],
     );
@@ -207,7 +207,7 @@ fn unknown_names_in_cross_flavor_helpers_keep_their_physical_owner(
             helper_errors
                 .iter()
                 .any(|error| error.severity == Severity::Error
-                    && error.message.contains("unknown identifier `missingName`")),
+                    && error.message.contains("`missingName` is not defined here. Check its spelling, or define or import it before this line.")),
             "{extension} helper lost its own error: {helper_errors:?}"
         );
         let entry_errors = compute(entry, &entry_uri, U16);
@@ -219,4 +219,72 @@ fn unknown_names_in_cross_flavor_helpers_keep_their_physical_owner(
         );
     }
     Ok(())
+}
+
+fn load_error(path: &Path, line: usize, message: &str) -> ProjectError {
+    ProjectError {
+        message: message.into(),
+        path: Some(path.to_path_buf()),
+        line: Some(line),
+        column: Some(0),
+    }
+}
+
+/// [LSP-DIAGNOSTICS] #475: an error in one source of a project is reported once, on that
+/// source, where it is; every other file of the project stays quiet about it, since the
+/// server publishes the owner too, wherever it lives. A manifest error, or one in a file that
+/// does not exist, is one notice per file, never one copy per error.
+#[test]
+fn a_siblings_load_errors_are_reported_once_on_their_own_file() {
+    let root = std::env::temp_dir().join("osprey-lsp-475/cli");
+    std::fs::create_dir_all(&root).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(
+        root.join("osprey.toml"),
+        "[project]\nsource_roots = [\"lib\"]\n",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let (lock, add) = (root.join("lib/lock.osp"), root.join("lib/add.osp"));
+    std::fs::create_dir_all(root.join("lib")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(&lock, "use\n").unwrap_or_else(|e| panic!("{e}"));
+    let source = "fn add(a, b) = a + b\n";
+    let errors = [
+        load_error(&lock, 3, "syntax error near 'use'"),
+        load_error(&lock, 9, "'export' is reserved for the module system"),
+    ];
+    let on_owner = project_load_errors(source, &lock, &errors, PositionEncoding::Utf16);
+    assert_eq!(on_owner.len(), 2, "{on_owner:?}");
+    assert!(on_owner.iter().all(|d| d.range.0 > 0), "{on_owner:?}");
+    let on_sibling = project_load_errors(source, &add, &errors, PositionEncoding::Utf16);
+    assert!(
+        on_sibling.is_empty(),
+        "a sibling repeats its neighbour's errors: {on_sibling:?}"
+    );
+    let outside = root.join("../shared/src/util.osp");
+    std::fs::create_dir_all(root.join("../shared/src")).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(&outside, "fn util(\n").unwrap_or_else(|e| panic!("{e}"));
+    let (manifest, gone) = (root.join("osprey.toml"), root.join("lib/gone.osp"));
+    let foreign = [
+        load_error(&outside, 4, "syntax error near 'use'"),
+        load_error(&outside, 7, "unknown name 'x'"),
+        load_error(
+            &manifest,
+            1,
+            "The source root `gone` in osprey.toml does not exist.",
+        ),
+        load_error(&gone, 2, "unknown name 'y'"),
+    ];
+    let summary = project_load_errors(source, &add, &foreign, PositionEncoding::Utf16);
+    let [notice] = summary.as_slice() else {
+        panic!("one notice expected, got {summary:?}");
+    };
+    assert!(
+        notice.message.contains("osprey.toml:1") && notice.message.contains("2 errors"),
+        "{}",
+        notice.message
+    );
+    assert!(
+        !notice.message.starts_with("cannot analyze project"),
+        "{}",
+        notice.message
+    );
 }

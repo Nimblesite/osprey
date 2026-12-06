@@ -18,7 +18,10 @@ test('consumers are the projects whose source roots include the package source, 
 
 test('the projects of a laid split repository consume the package too', { skip: !existsSync('target/downstream/perception/.git') && 'Perception is not laid: run make downstream' }, () => {
   // [REPO-SPLIT-CANARY] Perception Studio and its test project, laid at src/studio by `make downstream`.
+  // Studio's app takes the released registry packages, so only its source-rooted projects consume the source.
   const signalFlow = consumers('signal_flow')
-  for (const dir of ['src/studio', 'src/studio/test']) assert.ok(signalFlow.includes(dir), `${dir} consumes signal_flow: ${signalFlow}`)
-  assert.ok(consumers('json').includes('src/studio'), 'Studio also consumes json')
+  const json = consumers('json')
+  assert.ok(signalFlow.includes('src/studio/test'), `the Studio test project consumes signal_flow: ${signalFlow}`)
+  assert.ok(json.includes('src/studio/test'), `the Studio test project also consumes json: ${json}`)
+  for (const list of [signalFlow, json]) assert.ok(!list.includes('src/studio'), `Studio's app uses the registry release, not the source: ${list}`)
 })

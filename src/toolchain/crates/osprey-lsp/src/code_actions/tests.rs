@@ -84,7 +84,10 @@ fn module_repairs_respect_privacy_alias_collisions_and_remaining_errors() {
         "module Store { export fn read() = 42 }\nlet answer = Store.read(\n",
     ] {
         let (vfs, uri) = document(source, "osp");
-        assert!(actions(&vfs, &uri, (0, 0, 99, 0), &["quickfix".into()]).is_empty(), "{source}");
+        assert!(
+            actions(&vfs, &uri, (0, 0, 99, 0), &["quickfix".into()]).is_empty(),
+            "{source}"
+        );
     }
 }
 
@@ -196,8 +199,14 @@ const SOURCE: &str = "decorate : string -> string\ndecorate text = text + \"!\"\
 #[test]
 fn manifest_alias_contracts_have_no_warning_or_deletion_action() {
     for (extension, source) in [
-        ("osp", "signature Api { type Number = int\n fn next(value: Number) -> Number }\nmodule M : Api { type Number = int\n fn next(value) = wrapAdd(value, 1) }\n"),
-        ("ospml", "signature Api\n    type Number = int\n    next : Number -> Number\nmodule M : Api\n    type Number = int\n    next value = wrapAdd value 1\n"),
+        (
+            "osp",
+            "signature Api { type Number = int\n fn next(value: Number) -> Number }\nmodule M : Api { type Number = int\n fn next(value) = wrapAdd(value, 1) }\n",
+        ),
+        (
+            "ospml",
+            "signature Api\n    type Number = int\n    next : Number -> Number\nmodule M : Api\n    type Number = int\n    next value = wrapAdd value 1\n",
+        ),
     ] {
         let (vfs, uri) = document(source, extension);
         let diagnostics = crate::diagnostics::compute(source, uri.as_str(), vfs.encoding());
@@ -209,8 +218,16 @@ fn manifest_alias_contracts_have_no_warning_or_deletion_action() {
 #[test]
 fn written_alias_annotations_remain_independently_removable() -> Result<(), String> {
     for (extension, source, expected) in [
-        ("osp", "namespace app;\ntype Numbers = List<int>\nfn first() -> Numbers = [1]\nfn second() -> Numbers = [2]\n", "namespace app;\ntype Numbers = List<int>\nfn first() = [1]\nfn second() = [2]\n"),
-        ("ospml", "namespace app\ntype Numbers = (List int)\nfirst : Unit -> Numbers\nfirst () = [1]\nsecond : Unit -> Numbers\nsecond () = [2]\n", "namespace app\ntype Numbers = (List int)\nfirst () = [1]\nsecond () = [2]\n"),
+        (
+            "osp",
+            "namespace app;\ntype Numbers = List<int>\nfn first() -> Numbers = [1]\nfn second() -> Numbers = [2]\n",
+            "namespace app;\ntype Numbers = List<int>\nfn first() = [1]\nfn second() = [2]\n",
+        ),
+        (
+            "ospml",
+            "namespace app\ntype Numbers = (List int)\nfirst : Unit -> Numbers\nfirst () = [1]\nsecond : Unit -> Numbers\nsecond () = [2]\n",
+            "namespace app\ntype Numbers = (List int)\nfirst () = [1]\nsecond () = [2]\n",
+        ),
     ] {
         let (vfs, uri) = document(source, extension);
         let fixes = actions(&vfs, &uri, (0, 0, 99, 0), &[FIX_ALL.into()]);

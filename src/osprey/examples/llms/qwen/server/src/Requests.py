@@ -3,7 +3,7 @@
 # osprey: module=Requests
 """The served model's declared shape and the records the wire layer builds.
 
-The metadata here is the model plan 0049 pins
+The metadata here is the model the local coding model plan pins
 (docs/specs/applications/LocalCodingModel.md *Model and weights* and
 *Memory budget*): `Qwen/Qwen3.8-27B` at revision `1d4bf0f2…` with weights from
 `unsloth/Qwen3.8-27B-GGUF` revision `4ca7207…`, quantized `UD-Q4_K_XL` at 64K

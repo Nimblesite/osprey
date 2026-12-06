@@ -376,8 +376,8 @@ pub(crate) fn load_disc(cg: &mut Codegen, v: &Value) -> String {
         "getelementptr {struct_ty}, {struct_ty}* {}, i32 0, i32 1",
         v.operand
     ));
-    let d = cg.emit_reg(format!("load i8, i8* {dp}"));
-    d
+
+    cg.emit_reg(format!("load i8, i8* {dp}"))
 }
 
 /// Load a Result block's success payload as its inner [`LType`]. Invariant: `v`

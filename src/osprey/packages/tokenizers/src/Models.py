@@ -73,12 +73,36 @@ class Step:
 
 
 def char_starts(s):
-    """The byte offset where each codepoint of s starts."""
+    """The byte offset where each codepoint of s starts.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{char_starts(\"hé\")} {char_starts(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 1] []
+    ```
+    """
     return text_cp_starts(s)
 
 
 def id_to_token(tokens, id):
-    """The vocab token at an id, or the empty string when out of range."""
+    """The vocab token at an id, or the empty string when out of range.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"[{id_to_token([\"[UNK]\", \"a\"], 1)}] [{id_to_token([\"[UNK]\", \"a\"], 9)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [a] []
+    ```
+    """
     return unwrap_or(listGet(tokens, id), "")
 
 
@@ -87,12 +111,38 @@ def id_to_token(tokens, id):
 # ---------------------------------------------------------------------------
 
 def token_index(tokens):
-    """Every spelling's id: the token->id map an id-ordered token list defines."""
+    """Every spelling's id: the token->id map an id-ordered token list defines.
+
+    # Examples
+    ```osprey
+    def show():
+        idx = token_index(["[UNK]", "a", "##b"])
+        print(f"{mapGet(idx, \"##b\")} {mapGet(idx, \"zz\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(2) Error(mapGet: key not found)
+    ```
+    """
     return fold(range(len(tokens)), {}, lambda m, i: mapSet(m, unwrap_or(listGet(tokens, i), ""), i))
 
 
 def build_wordpiece(vocab, unk_token, prefix, max_chars):
-    """A WordPiece model from an id-ordered token list."""
+    """A WordPiece model from an id-ordered token list.
+
+    # Examples
+    ```osprey
+    def show():
+        m = build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
+        print(f"{m.unk_token} {m.continuing_prefix} {m.max_chars} {mapGet(m.token_to_id, \"##s\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [UNK] ## 100 Success(3)
+    ```
+    """
     token_to_id = token_index(vocab)
     return WordPieceModel(tokens=vocab, token_to_id=token_to_id, unk_token=unk_token, continuing_prefix=prefix, max_chars=max_chars)
 
@@ -103,7 +153,20 @@ def unk_id(m, token):
 
 def wordpiece_tokenize(m, text):
     """Greedy longest-match-first with `##` continuations; the whole word is
-    [UNK] when any part fails or it is longer than max_chars."""
+    [UNK] when any part fails or it is longer than max_chars.
+
+    # Examples
+    ```osprey
+    def show():
+        m = build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
+        print(f"{wordpiece_tokenize(m, \"hellos\")} {wordpiece_tokenize(m, \"xyz\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [{ id: 1, value: "hello", start: 0, end: 5 }, { id: 3, value: "##s", start: 5, end: 6 }] [{ id: 0, value: "[UNK]", start: 0, end: 3 }]
+    ```
+    """
     starts = char_starts(text)
     if len(starts) > m.max_chars:
         return [Token(id=unk_id(m, m.unk_token), value=m.unk_token, start=0, end=len(text))]
@@ -156,14 +219,40 @@ def longest_match(m, text, starts, si, end_idx):
 # ---------------------------------------------------------------------------
 
 def build_unigram(tokens, scores, unk_id, byte_fallback):
-    """A Unigram model from parallel token and score lists."""
+    """A Unigram model from parallel token and score lists.
+
+    # Examples
+    ```osprey
+    def show():
+        u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
+        print(f"{u.unk_id} {u.min_score} {u.byte_fallback}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 -3.0 false
+    ```
+    """
     token_to_id = token_index(tokens)
     min_score = fold(range(len(scores)), exp(1000.0), lambda acc, i: min(acc, unwrap_or(listGet(scores, i), 0.0)))
     return UnigramModel(tokens=tokens, scores=scores, token_to_id=token_to_id, unk_id=unk_id, byte_fallback=byte_fallback, fuse_unk=True, min_score=min_score)
 
 
 def unigram_tokenize(m, text):
-    """Viterbi-segment then tokenize one pre-token string."""
+    """Viterbi-segment then tokenize one pre-token string.
+
+    # Examples
+    ```osprey
+    def show():
+        u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
+        print(f"{unigram_tokenize(u, \"unbelievable\")} {unigram_tokenize(u, \"zzz\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [{ id: 0, value: "unbelievable", start: 0, end: 12 }] [{ id: 0, value: "zzz", start: 0, end: 3 }]
+    ```
+    """
     strs = unigram_encode(m, text)
     return tokenize_strings(m, strs, 0, 0, [])
 
@@ -217,7 +306,20 @@ def byte_tokens_go(token_to_id, unk, s, offset, k, acc):
 
 
 def unigram_encode(m, text):
-    """The Viterbi segmentation, as a list of piece strings (unknowns fused)."""
+    """The Viterbi segmentation, as a list of piece strings (unknowns fused)
+
+    # Examples
+    ```osprey
+    def show():
+        u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
+        print(f"{unigram_encode(u, \"unbelievable\")} {unigram_encode(u, \"zzz\")} {unigram_encode(u, \"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ["unbelievable"] ["zzz"] []
+    ```
+    """
     if len(text) == 0:
         return []
     else:
@@ -291,13 +393,39 @@ def unigram_backtrack(m, text, best, ends_at, results, fused):
 # ---------------------------------------------------------------------------
 
 def build_wordlevel(vocab, unk_token):
-    """A WordLevel model from an id-ordered token list."""
+    """A WordLevel model from an id-ordered token list.
+
+    # Examples
+    ```osprey
+    def show():
+        w = build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
+        print(f"{w.unk_token} {mapGet(w.token_to_id, \"world\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [UNK] Success(2)
+    ```
+    """
     token_to_id = token_index(vocab)
     return WordLevelModel(tokens=vocab, token_to_id=token_to_id, unk_token=unk_token)
 
 
 def wordlevel_tokenize(m, text):
-    """The whole token, or the unk token when it is not in the vocab."""
+    """The whole token, or the unk token when it is not in the vocab.
+
+    # Examples
+    ```osprey
+    def show():
+        w = build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
+        print(f"{wordlevel_tokenize(w, \"hello\")} {wordlevel_tokenize(w, \"nope\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [{ id: 1, value: "hello", start: 0, end: 5 }] [{ id: 0, value: "[UNK]", start: 0, end: 4 }]
+    ```
+    """
     match mapGet(m.token_to_id, text):
         case Success(value=value):
             return [Token(id=value, value=text, start=0, end=len(text))]
@@ -331,7 +459,30 @@ class Built:
 
 def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, str]:
     """The model from supplied data: one id per byte in byte order, then one merge
-    per entry in rank order, each spelled as its byte-level text with its id."""
+    per entry in rank order, each spelled as its byte-level text with its id.
+
+    # Examples
+    ```osprey
+    from tokenizers import PreTokenizers, Unicode
+
+    def size(result):
+        match result:
+            case Success(value=m):
+                return f"{len(m.entries)} entries"
+            case Error(message=m):
+                return f"error: {m}"
+
+    def show():
+        byte_ids = toList(map(range(256), lambda b: b))
+        good = build_bpe(byte_ids, [Unicode.cps_text([288])], ["t"], [256])
+        print(f"{size(good)} {size(build_bpe([1, 2], [], [], []))} {size(build_bpe(byte_ids, [\"é\"], [\"t\"], [256]))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    257 entries error: a byte-level vocabulary needs 256 byte ids, got 2 257 entries
+    ```
+    """
     if len(byte_ids) != 256:
         return Error(message="a byte-level vocabulary needs 256 byte ids, got " + toString(len(byte_ids)))
     elif len(merge_left) != len(merge_right) or len(merge_left) != len(merge_ids):
@@ -369,7 +520,27 @@ def merge_step(state, i, left, right, id):
 
 def bpe_tokenize(m, text) -> Result[list[Token], str]:
     """Byte-pair encode one byte-level piece: tiktoken's merge loop over the piece's
-    bytes, then each id read back as its token's text and byte span."""
+    bytes, then each id read back as its token's text and byte span.
+
+    # Examples
+    ```osprey
+    from tokenizers import PreTokenizers, Unicode
+
+    def show():
+        byte_ids = toList(map(range(256), lambda b: b))
+        match build_bpe(byte_ids, [Unicode.cps_text([288])], ["t"], [256]):
+            case Success(value=m):
+                space = Unicode.cps_text([288])
+                print(f"{bpe_tokenize(m, space + \"t\")} {bpe_tokenize(m, \"hi\")} {bpe_tokenize(m, \"é\")}")
+            case Error(message=m):
+                print(f"error: {m}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success([{ id: 256, value: "Ġt", start: 0, end: 2 }]) Success([{ id: 104, value: "h", start: 0, end: 1 }, { id: 105, value: "i", start: 1, end: 2 }]) Success([{ id: 233, value: "é", start: 0, end: 1 }])
+    ```
+    """
     return andThen(bytelevel_raw(text), lambda octets: andThen(Bpe.bpe_encode(m.ranks, octets), lambda ids: tokens_by_id(m, ids)))
 
 

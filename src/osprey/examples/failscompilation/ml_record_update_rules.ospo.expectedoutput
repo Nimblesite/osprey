@@ -1,11 +1,11 @@
-cannot update field `v` on an erased `any`: match its structure instead
-record type `Point` has no field `z`
-28:0: type mismatch: cannot unify string with int
-record type `Point` has no field `z`
-30:0: type mismatch: cannot unify int with string
-32:0: type mismatch: cannot unify int with string
-34:0: type mismatch: cannot unify int with string
-cannot access field 'x' on non-struct type int
-cannot access field 'r' on non-struct type Shape
+Osprey cannot update field `v` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
+28:0: The types `string` and `int` do not match. Change one side so both have the same type.
+The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
+30:0: The types `int` and `string` do not match. Change one side so both have the same type.
+32:0: The types `int` and `string` do not match. Change one side so both have the same type.
+34:0: The types `int` and `string` do not match. Change one side so both have the same type.
+`int` is not a record, so it has no field `x`. Read `x` from a record value instead.
+`Shape` is not a record, so it has no field `r`. Read `r` from a record value instead.
 record update assigns field `x` more than once
 constructor `Point` assigns field `x` more than once

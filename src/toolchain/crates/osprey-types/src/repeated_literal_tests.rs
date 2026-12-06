@@ -10,15 +10,24 @@ fn warned(flavor: Flavor, source: &str) -> Vec<(String, u32)> {
 }
 
 #[test]
-fn a_long_string_written_three_times_names_a_constant_once() {
-    let source = "fn a() = \"connection refused\"\nfn b() = \"connection refused\"\nfn c() = \"connection refused\"\nfn d() = \"connection refused\"\n";
+fn a_long_string_written_three_times_names_a_constant_when_borrowed() {
+    let source = "fn a(s) = s == \"connection refused\"\nfn b(s) = s == \"connection refused\"\nfn c(s) = s == \"connection refused\"\nfn d(s) = s == \"connection refused\"\n";
     assert_eq!(
         warned(Flavor::Default, source),
         [(
-            "the literal `\"connection refused\"` is written 4 times in this file; name it once as a constant".to_owned(),
+            "The literal `\"connection refused\"` is written 4 times in this file. Name it once as a constant and use that.".to_owned(),
             1
         )]
     );
+}
+
+#[test]
+fn returned_or_passed_literals_suggest_a_zero_argument_function() {
+    let returned = "fn a() = \"connection refused\"\nfn b() = \"connection refused\"\nfn c() = \"connection refused\"\n";
+    let passed = "fn use_it(s) = s\nfn a() = use_it(\"connection refused\")\nfn b() = use_it(\"connection refused\")\nfn c() = use_it(\"connection refused\")\n";
+    let expected = "The literal `\"connection refused\"` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned();
+    assert_eq!(warned(Flavor::Default, returned), [(expected.clone(), 1)]);
+    assert_eq!(warned(Flavor::Default, passed), [(expected, 2)]);
 }
 
 #[test]
@@ -36,9 +45,9 @@ fn a_repeated_list_literal_warns_beside_its_strings() {
     assert_eq!(
         warned(Flavor::Default, source),
         [
-            ("the literal `[100, 200, 300, 400]` is written 3 times in this file; name it once as a constant".to_owned(), 1),
-            ("the literal `[\"left-column\", \"right-column\"]` is written 3 times in this file; name it once as a constant".to_owned(), 4),
-            ("the literal `\"right-column\"` is written 3 times in this file; name it once as a constant".to_owned(), 4),
+            ("The literal `[100, 200, 300, 400]` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned(), 1),
+            ("The literal `[\"left-column\", \"right-column\"]` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned(), 4),
+            ("The literal `\"right-column\"` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned(), 4),
         ]
     );
 }
@@ -47,7 +56,7 @@ fn a_repeated_list_literal_warns_beside_its_strings() {
 fn ml_and_python_report_the_same_literal() {
     let ml = "a () = \"connection refused\"\nb () = \"connection refused\"\nc () = \"connection refused\"\n";
     let python = "# osprey: flavor=python\ndef a():\n    return \"connection refused\"\n\n\ndef b():\n    return \"connection refused\"\n\n\ndef c():\n    return \"connection refused\"\n";
-    let expected = "the literal `\"connection refused\"` is written 3 times in this file; name it once as a constant".to_owned();
+    let expected = "The literal `\"connection refused\"` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned();
     assert_eq!(warned(Flavor::Ml, ml), [(expected.clone(), 1)]);
     assert_eq!(warned(Flavor::Python, python), [(expected, 2)]);
 }
@@ -59,7 +68,7 @@ fn a_very_long_literal_is_shortened_in_the_message() {
     assert_eq!(
         warned(Flavor::Default, &source),
         [(
-            "the literal `\"a sentence long enough that the…` is written 3 times in this file; name it once as a constant".to_owned(),
+            "The literal `\"a sentence long enough that the…` is written 3 times in this file. Name it once in a zero-argument function and call that.".to_owned(),
             1
         )]
     );

@@ -8,13 +8,15 @@ pub(crate) fn execute(
     source: &str,
     memory: &str,
 ) -> std::io::Result<std::process::Output> {
+    // One directory for every test of this process, never cleared: parallel
+    // tests write into it together and each removes its own file.
     let directory =
         std::env::temp_dir().join(format!("osprey_effect_execution_{}", std::process::id()));
     std::fs::create_dir_all(&directory)?;
     let path = directory.join(format!("{name}_{memory}.{extension}"));
     std::fs::write(&path, source)?;
     let output = execute_path(&path, memory);
-    let _ = std::fs::remove_file(&path);
+    drop(std::fs::remove_file(&path));
     output
 }
 

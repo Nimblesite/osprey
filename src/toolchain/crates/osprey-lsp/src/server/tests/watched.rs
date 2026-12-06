@@ -3,7 +3,8 @@ use super::*;
 
 /// A project that reaches a library through `source_roots = ["../lib/src"]`
 /// follows every edit of that library file, whether its own file is closed or
-/// open: each watched change republishes it with the library's current state,
+/// open: each watched change republishes the library with its current state,
+/// shown on the library alone, never repeated on the program (#475), and
 /// never an analysis of an earlier version; a library buffer that does not load
 /// yet falls back to the saved file; and a saved fix clears the error.
 /// Implements [LSP-DIAGNOSTICS-SCOPE].
@@ -37,20 +38,20 @@ async fn projects_follow_edits_to_a_shared_source_root() -> Result<(), Box<dyn s
     };
     let mut h = Harness::start();
     let folder = json!({"rootUri": sweep_uri(&root)?});
-    let _ = h.request(700, "initialize", with_progress(folder)).await;
+    drop(h.request(700, "initialize", with_progress(folder)).await);
     h.notify("initialized", json!({})).await;
-    assert_latest(&settled(&mut h, 701).await, &lib.main, RED, "the sweep");
+    lib.reports(&settled(&mut h, 701).await, RED, "the sweep");
     let edits = [
-        (BROKEN, Some("syntax error")),
+        (BROKEN, Some("Osprey cannot read the code")),
         (RESERVED, RED),
         (FIXED, None),
     ];
     lib.saved(&mut h, 702, &edits, "a disk edit, main closed")
         .await?;
-    let _ = h.open_at(&lib.main, MAIN).await;
+    drop(h.open_at(&lib.main, MAIN).await);
     lib.saved(&mut h, 712, &edits, "a disk edit, main open")
         .await?;
-    let _ = h.open_at(&lib.uri, FIXED).await;
+    drop(h.open_at(&lib.uri, FIXED).await);
     for (version, text) in (2..).zip([BROKEN, RESERVED, FIXED]) {
         let change = json!({"textDocument":{"uri":lib.uri,"version":version},"contentChanges":[{"text":text}]});
         h.notify("textDocument/didChange", change).await;
@@ -63,9 +64,8 @@ async fn projects_follow_edits_to_a_shared_source_root() -> Result<(), Box<dyn s
     }
     std::fs::write(&lib.path, RESERVED)?;
     h.notify("textDocument/didClose", text_doc(&lib.uri)).await;
-    assert_latest(
+    lib.reports(
         &settled(&mut h, 730).await,
-        &lib.main,
         RED,
         "closing a clean buffer over a red file",
     );
@@ -102,9 +102,18 @@ impl Library {
             std::fs::write(&self.path, text)?;
             let changes = json!({"changes":[{"uri":self.uri,"type":2}]});
             h.notify("workspace/didChangeWatchedFiles", changes).await;
-            assert_latest(&settled(h, id).await, &self.main, *needle, what);
+            self.reports(&settled(h, id).await, *needle, what);
         }
         Ok(())
+    }
+
+    /// The library reports its own latest error, or is clean when `needle` is
+    /// `None`, and the program never repeats it (#475).
+    fn reports(&self, reports: &[Value], needle: Option<&str>, what: &str) {
+        assert_latest(reports, &self.uri, needle, what);
+        if reports.iter().any(|p| p["uri"] == self.main) {
+            assert_latest(reports, &self.main, None, what);
+        }
     }
 }
 

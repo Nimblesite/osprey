@@ -110,6 +110,24 @@ const char *http_method_to_string(HttpMethod method) {
   }
 }
 
+// [BUILTIN-WEBSOCKET-CLIENT] The port between `digits` and `end` (the path's slash,
+// or NULL for the end of the URL): 1 to 5 ASCII digits naming 1..65535, else -1.
+// No sign, blank, letter or second colon is a port.
+static int url_port(const char *digits, const char *end) {
+  size_t length = end ? (size_t)(end - digits) : strlen(digits);
+  if (length == 0 || length > 5) {
+    return -1;
+  }
+  int port = 0;
+  for (size_t i = 0; i < length; i++) {
+    if (digits[i] < '0' || digits[i] > '9') {
+      return -1;
+    }
+    port = port * 10 + (digits[i] - '0');
+  }
+  return port >= 1 && port <= 65535 ? port : -1;
+}
+
 // URL parsing utility
 int parse_url(const char *url, char **host, int *port, char **path) {
   if (!url) {
@@ -139,8 +157,8 @@ int parse_url(const char *url, char **host, int *port, char **path) {
   int host_len;
   if (colon && (!slash || colon < slash)) {
     host_len = colon - start;
-    *port = atoi(colon + 1);
-    if (*port <= 0 || *port > 65535) {
+    *port = url_port(colon + 1, slash);
+    if (*port < 0) {
       return -1;
     }
   } else {
@@ -153,15 +171,16 @@ int parse_url(const char *url, char **host, int *port, char **path) {
   }
 
   *host = malloc(host_len + 1);
-  strncpy(*host, start, host_len);
-  (*host)[host_len] = '\0';
-
-  if (slash) {
-    *path = strdup(slash);
-  } else {
-    *path = strdup("/");
+  *path = strdup(slash ? slash : "/");
+  if (!*host || !*path) {
+    free(*host);
+    free(*path);
+    *host = NULL;
+    *path = NULL;
+    return -1;
   }
-
+  memcpy(*host, start, (size_t)host_len);
+  (*host)[host_len] = '\0';
   return 0;
 }
 

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { classify } from './ci-scope.mjs'
-import { runStagedBundleFixture, nativeArchives, proofAssets, withTempDir } from './ci-bundle-fixture.mjs'
+import { runStagedBundleFixture, nativeArchives, withTempDir } from './ci-bundle-fixture.mjs'
 import { targetsMainPullRequests } from './workflow-pr-target.mjs'
 import { registerLintContracts } from './ci-lint-contract-tests.mjs'
 import { registerProofContracts } from './ci-proof-contract-tests.mjs'
@@ -88,7 +88,7 @@ test('build and check-programs gate on the programs output too', () => {
 })
 
 test('extension tests receive and reuse the build job\'s complete bundle', () => {
-  for (const payload of ['target/osprey-pkg', 'target/package-workspace.wasm', 'target/workbench.wasm']) {
+  for (const payload of ['target/osprey-pkg', 'target/package-workspace.wasm']) {
     assert.match(buildJob, new RegExp(`^ +${payload.replaceAll('.', '\\.')}\\s*$`, 'm'), payload)
   }
   const prerequisites = testsMk.match(/^_test_vscode_extension:(.*)$/m)?.[1] ?? ''
@@ -100,8 +100,9 @@ test('extension tests receive and reuse the build job\'s complete bundle', () =>
   assert.ok(testRecipe.indexOf('$(MAKE) _vsix_bundle_packages') < testRecipe.indexOf('$(MAKE) _test_vscode_extension'))
   assert.ok(testRecipe.indexOf('$(MAKE) downstream') < testRecipe.indexOf('$(MAKE) _vsix_bundle_packages'))
   const shipped = readFileSync('scripts/make/extension.mk', 'utf8').match(/^_vsix_bundle:[^\n]*\n(?:\t[^\n]*\n)+/m)?.[0] ?? ''
-  assert.ok(shipped.includes('workbench.wasm'), shipped)
-  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager/)
+  // The proof workbench is Osprey Native's to ship [REPO-SPLIT-NATIVE-APPS].
+  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager|workbench/)
+  assert.doesNotMatch(buildJob, /workbench/)
   for (const required of [/name: Restore bundled extension assets/, /chmod \+x[^\n]*target\/osprey-pkg/,
     /chmod \+x[^\n]*src\/toolchain\/vscode-extension\/bin\/linux-x64\/osprey-pkg/]) assert.match(extensionJob, required)
 })
@@ -115,28 +116,24 @@ test('extension source fixtures have the WASI linker and sysroot before coverage
   assert.match(buildJob, /compiler\/bin\/\*\.a/)
 })
 
-// The bundle stages src/osprey/workbench/assets/. and src/osprey/workbench/lessons/media/.
-// Their *.png, *.gif and *.mp4 are LFS-stored, so a fetch that omits either path
-// stages a pointer and the packaged extension ships bytes the Marketplace (and
-// the client verifier) reject. The logo and every GIF the VSIX bundles from
-// media/ are LFS-stored too, so each job fetches exactly the paths its bundle stages.
-test('LFS fetches cover every workbench source asset the bundle stages', () => {
-  const required = ['src/toolchain/website/src/assets/images/logo.png', 'src/toolchain/vscode-extension/media/**',
-    'src/osprey/workbench/assets/**', 'src/osprey/workbench/lessons/media/**']
+// The logo and every GIF the VSIX bundles from media/ are LFS-stored: a fetch that
+// omits either stages a pointer the Marketplace (and verify-readme.mjs) reject, so
+// each job fetches exactly the paths its bundle stages, and no workbench asset.
+test('LFS fetches cover exactly the assets the bundle stages', () => {
+  const required = ['src/toolchain/website/src/assets/images/logo.png', 'src/toolchain/vscode-extension/media/**']
   for (const [name, file] of [['test-extension', CI], ['vsix', '.github/workflows/release.yml']]) {
     const include = job(name, file).match(/git lfs pull --include="([^"]+)"/)?.[1] ?? ''
-    for (const path of required) assert.ok(include.split(',').includes(path), `${name}: LFS fetch omits ${path}`)
+    assert.deepEqual(include.split(','), required, name)
   }
 })
 
-test('the required macOS gate runs every Apple part, the native Workbench host among them', () => {
+test('the required macOS gate runs every Apple part', () => {
   const apple = ciJob('test-apple')
-  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples',
-    'make -C src/toolchain/targets/macos/tests _workbench_interactions']) {
+  for (const command of ['make -C src/toolchain/targets/ios/tests corpus\n', 'make -C src/toolchain/targets/ios/tests apps\n', 'make -C src/toolchain/targets/macos/tests examples']) {
     assert.ok(apple.includes(command), command)
   }
-  // The Workbench part builds both runtimes before it opens, exactly as its own host build did.
-  assert.ok(apple.includes('make _runtime _runtime_macos'), 'make _runtime _runtime_macos')
+  // The proof workbench and its SwiftUI host run in Osprey Native's CI [REPO-SPLIT-NATIVE-APPS].
+  assert.doesNotMatch(apple, /workbench|Workbench/)
   // build-macos compiles the compiler once; every Apple part runs that binary and no recipe compiles its own.
   assert.ok(ciJob('build-macos').includes('cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli'), 'build-macos builds osprey-cli')
   assert.match(ciJob('build-macos'), /^ {10}name: osprey-macos$/m)
@@ -152,35 +149,8 @@ test('the required macOS gate runs every Apple part, the native Workbench host a
   assert.doesNotMatch(apple, /runner:/)
   assert.match(apple, /^ {10}- part: iOS\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests corpus$/m)
   assert.match(apple, /^ {10}- part: iOS apps\n {12}minutes: 22\n {12}run: make -C src\/toolchain\/targets\/ios\/tests apps$/m)
-  assert.match(apple, /^ {10}- part: Workbench\n {12}minutes: 15\n/m)
   assert.match(apple, /^ {10}lfs: true$/m)
   assert.match(ciJob('ci'), /^ {6}- test-apple$/m)
-})
-
-test('the required macOS gate runs every Apple part, the native Workbench host among them (extra: the Workbench check drives the real SwiftUI host with no window)', () => {
-  const recipe = readFileSync('src/toolchain/targets/macos/tests/Makefile', 'utf8')
-  // It builds only the compiler the CI step already built, never the root `build` (the whole
-  // workspace, KLEE, the Zed extension), which recompiled the compiler and cost the part its time.
-  assert.match(recipe, /^_workbench_linked: _runtime _runtime_macos$/m)
-  assert.match(recipe, /^workbench: _workbench_linked$/m)
-  assert.match(recipe, /^_workbench_interactions: _workbench_linked$/m)
-  assert.match(recipe, /^_workbench_memory: _workbench_linked$/m)
-  const full = recipe.match(/^workbench:.*(?:\n\t.*)*/m)?.[0]
-  assert.match(full, /--filter WorkbenchLayout$/m)
-  assert.doesNotMatch(full, /--skip/)
-  assert.match(recipe, /^_workbench_linked: _runtime _runtime_macos\n\t\$\(COMPILER_BUILD\)$/m)
-  // COMPILER_BUILD compiles only osprey-cli, or with OSPREY_PREBUILT (CI) checks the downloaded binary.
-  assert.match(readFileSync('scripts/make/config.mk', 'utf8'), /^COMPILER_BUILD = \$\(if \$\(OSPREY_PREBUILT\),test -x \$\(BIN\),cargo build --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli\)$/m)
-  assert.match(recipe, /^\tOSPREY_BIN="\$\(CURDIR\)\/\$\(BIN\)" OSPREY_SWIFT_APP=src\/osprey\/workbench bash src\/toolchain\/hosts\/swift\/view\.sh --open-check$/m)
-  // The Workbench's Swift suites run once: all but the memory soak, then the soak in its own part. The
-  // host's own suites are Osprey Native's, run in its CI [REPO-SPLIT].
-  assert.match(recipe, /^WORKBENCH_SOAK = WorkbenchLayoutTests\/testActualApplicationImportDispatchAndCancellationMemoryPlateau\$\$$/m)
-  assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter WorkbenchLayout --skip '\$\(WORKBENCH_SOAK\)'$/m)
-  assert.match(recipe, /^\tswift test --package-path src\/toolchain\/hosts\/swift --filter '\$\(WORKBENCH_SOAK\)'$/m)
-  assert.doesNotMatch(recipe, /--skip WorkbenchLayout/)
-  // The gate's Workbench parts are the only places those recipes run, so a windowed host can never slip into CI.
-  assert.match(ciText, /^ {14}make -C src\/toolchain\/targets\/macos\/tests _workbench_interactions$/m)
-  assert.doesNotMatch(ciText, /view\.sh(?!.*--open-check)/)
 })
 
 // [CAST-MOBILE-GPUI] iOS and Android casting are unfinished: no CI job may build, run or test them.
@@ -209,30 +179,41 @@ test('failed coverage producers stop report retrieval and comparison', () => {
   assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
 })
 
-test('the UI suites run host-free here and GPUI lives in Osprey Native [REPO-SPLIT]', () => {
-  const ui = ciJob('test-ui-suites')
-  assert.match(ui, /^ {4}needs: \[changes, build\]$/m)
-  assert.match(ui, /^ {10}name: osprey-native$/m)
-  for (const suite of ['src/osprey/packages/uitest/tests', 'src/osprey/packages/signal_flow/tests']) {
-    assert.ok(ui.includes(suite), suite)
+// [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.
+test('the app smoke canaries run two named journeys per app, each required to run one passing test', () => {
+  const recipe = readFileSync('src/toolchain/targets/tests/Makefile', 'utf8')
+  for (const [app, suite] of [['casting', 'src/osprey/examples/casting/test'], ['perception', 'src/studio/test'], ['packages', 'src/manager/cli/tests']]) {
+    const body = recipe.slice(recipe.indexOf(`\n${app}: _runtime\n`))
+    const call = body.slice(0, body.indexOf('\n\n'))
+    assert.match(call, /bash scripts\/ci\/app-smoke\.sh \$\(BIN\) /, app)
+    assert.ok(call.includes(suite), app)
+    assert.equal([...call.matchAll(/"[^"]+"/g)].filter(([name]) => !name.startsWith('"$(')).length, 2, `${app} runs two journeys`)
   }
-  assert.match(ui, /\.\/target\/release\/osprey test "\$suite" \|\| exit 1/)
-  assert.match(ciJob('ci'), /^ {6}- test-ui-suites$/m)
+  const smoke = readFileSync('scripts/ci/app-smoke.sh', 'utf8')
+  assert.match(smoke, /grep -q '\^# tests=1 passed=1 failed=0'/)
+})
+
+test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SPLIT-NATIVE-APPS]', () => {
+  for (const path of ['src/osprey/workbench', 'src/osprey/packages/uitest', 'src/osprey/packages/signal_flow',
+    'src/osprey/packages/vscode', 'src/osprey/packages/graphics', 'src/osprey/examples/cms/editor']) {
+    assert.equal(spawnSync('git', ['ls-files', path], { encoding: 'utf8' }).stdout, '', `${path} lives in Osprey Native`)
+  }
+  assert.doesNotMatch(ciText, /test-ui-suites/)
   assert.ok(!existsSync('.github/workflows/gpui.yml'), 'the GPUI workflow runs in Osprey Native')
   assert.ok(!existsSync('.github/workflows/winui.yml'), 'the WinUI workflow runs in Osprey Native')
   assert.equal(spawnSync('git', ['ls-files', 'src/osprey/examples/gpui'], { encoding: 'utf8' }).stdout, '', 'Flock and Painting live in Osprey Native')
   for (const name of readdirSync('.github/workflows')) {
-    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|examples\/gpui|workflows\/gpui\.yml|workflows\/winui\.yml/, name)
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /_gpui-|hosts\/gpui|examples\/gpui|gpui-host|gpui\.yml|workflows\/winui\.yml/, name)
   }
   // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
-  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /_workbench_memory/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /osprey\/workbench|workbench\.wasm|_workbench/, /packages\/(uitest|signal_flow)\/tests/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
     assert.doesNotMatch(workflows, gone, String(gone))
   }
 })
 
-test('local CI and hosted CI run both split repositories\' canaries once with their built compiler', () => {
-  // [REPO-SPLIT-CANARY] The main branches of Nimblesite/osprey-packages and Nimblesite/perception.
+test('local CI and hosted CI run the app smoke canaries once on each platform with their built compiler', () => {
+  // [REPO-SPLIT-CANARY] Osprey Native's, Perception's and the package manager's main branches.
   assert.equal(makeRecipe('ci').filter((line) => line === '$(MAKE) test').length, 1)
   const laid = testRecipe.indexOf('$(MAKE) downstream')
   assert.ok(laid >= 0, 'make test lays the split repositories')
@@ -247,15 +228,18 @@ test('local CI and hosted CI run both split repositories\' canaries once with th
   assert.ok(setup >= 0 && packages > setup && perception > packages && run > perception, hosted)
   assert.doesNotMatch(hosted, /ssh-key|DEPLOY_KEY/, 'the split repositories are read keyless, as public repositories')
   assert.match(job('ci', '.github/workflows/ci.yml'), /^      - test-canary$/m)
-  // Each repository's own `make canary`, never a copy of its recipe, with the prebuilt compiler.
-  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)',
-    '$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1'])
+  // Each app's smoke target, never a repository's full `make canary`, with the prebuilt compiler.
+  assert.deepEqual(makeRecipe('_canaries'), ['$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1'])
   assert.ok(makeRecipe('canaries').includes('$(MAKE) _canaries'))
   assert.deepEqual(makeRecipe('downstream'), ['bash scripts/ci/downstream.sh'])
-  // Every platform runs them: Linux here, macOS in the Apple gate, Windows in ci-windows.
-  assert.match(ciText, /- part: Perception\n +minutes: \d+\n +run: \|\n(?: +.*\n)*? +make _canaries OSPREY_PREBUILT=1\n/)
+  // Linux here, macOS in the Apple gate and Windows in ci-windows.
+  // Every canary job runs whenever code changed: none is switched off with `false &&` (#484).
+  assert.match(ciJob('test-canary'), /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
+  assert.match(ciJob('test-apple'), /- part: Canaries\n {12}minutes: 15\n {12}run: make _canaries$/m)
+  assert.match(ciJob('test-apple'), /if: \$\{\{ matrix\.part == 'Canaries' \}\}\n +uses: \.\/\.github\/actions\/downstream\n +with:\n +name: perception/)
   const windows = readFileSync('.github/workflows/ci-windows.yml', 'utf8')
-  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: Both canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
+  assert.match(windows, /windows-canaries:\n +name: Windows Canaries\n +needs: \[changes, windows-build\]\n +if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
+  assert.match(windows, /name: osprey-packages\n[\s\S]*name: perception\n[\s\S]*- name: App smoke canaries\n +shell: msys2 \{0\}\n +run: make _canaries /)
   // They read each repository's main, never a pinned commit.
   const action = readFileSync('.github/actions/downstream/action.yml', 'utf8')
   assert.match(action, /repository: Nimblesite\/\$\{\{ inputs\.name \}\}\n +ref: main\n/)
@@ -285,7 +269,7 @@ const stagedBundleFixture = (change) => runStagedBundleFixture(extensionJob, cha
 test('staged bundle verification fails closed without recompiling a payload', () => {
   const complete = stagedBundleFixture()
   assert.equal(complete.status, 0, complete.stdout + complete.stderr)
-  for (const name of ['osprey', 'osprey-pkg', 'osprey-registry', 'package-workspace.wasm', 'workbench.wasm', 'workbench/lessons/catalogue.json', 'workbench/osprey-logo.png', 'workbench/chalk-study.png', 'workbench/workbench.css', 'workbench/symbols.json', 'workbench/icons/moon.svg', 'workbench/icons/LICENSE.txt', ...nativeArchives, ...proofAssets]) {
+  for (const name of ['osprey', 'osprey-pkg', 'osprey-registry', 'package-workspace.wasm', ...nativeArchives]) {
     const missing = stagedBundleFixture((root, platform) => rmSync(join(root, platform, name)))
     assert.notEqual(missing.status, 0, `${name}: missing payload accepted`)
     const stale = stagedBundleFixture((root, platform) => writeFileSync(join(root, platform, name), 'stale'))
@@ -409,16 +393,19 @@ test('the KLEE engine gates stay out of CI and make ci; the mock oracle and know
 
 test('the Rust shards run every test: each name the rest skips, another shard selects', () => {
   assert.match(rustJob, /run: make _test_rust_shard RUST_SHARD=\$\{\{ matrix\.shard \}\}/)
-  assert.match(rustJob, /shard: \[packages, workbench, rest\]/)
+  assert.match(rustJob, /shard: \[packages, corpus, rest\]/)
   assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --lcov/)
   assert.doesNotMatch(testsMk, /cargo llvm-cov[^\n]*(?:--exclude|--skip)/)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_packages := --test python_packages -- \$\(RUST_SHARD_PACKAGES\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_workbench := --test generic_effect_arc_result --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- \$\(RUST_SHARD_WORKBENCH\) \$\(RUST_SHARD_CORPUS\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_WORKBENCH\) \$\(RUST_SHARD_CORPUS\)\)$/m)
-  const binaries = testsMk.match(/^RUST_SHARD_ARGS_workbench := (.*) -- /m)[1].split(' --test ').map(b => b.replace('--test ', ''))
+  assert.match(testsMk, /^RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- \$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- \$\(RUST_SHARD_CORPUS\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\)\)$/m)
+  const fibers = readFileSync('src/toolchain/crates/osprey-cli/tests/fiber_lifetime.rs', 'utf8')
+  const tests = [...fibers.matchAll(/#\[test\]\nfn (\w+)\(/g)].map(m => m[1]).sort()
+  assert.deepEqual(testsMk.match(/^RUST_SHARD_FIBERS := (.*)$/m)[1].split(' ').sort(), tests, 'packages runs every fiber_lifetime test')
+  const binaries = testsMk.match(/^RUST_SHARD_ARGS_corpus := (.*) -- /m)[1].split(' --test ').map(b => b.replace('--test ', ''))
   const corpus = testsMk.match(/^RUST_SHARD_CORPUS := (.*)$/m)[1].split(' ')
   const sources = binaries.map(b => readFileSync(`src/toolchain/crates/osprey-cli/tests/${b}.rs`, 'utf8')).join('\n')
-  for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a workbench binary`)
+  for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a corpus binary`)
 })
 
 test('the Rust shard that renders a WAV installs its native tools before it runs', () => {

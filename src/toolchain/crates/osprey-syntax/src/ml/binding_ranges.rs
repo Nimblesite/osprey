@@ -141,7 +141,7 @@ impl Recording {
 impl Drop for Recording {
     fn drop(&mut self) {
         RECORDER.with(|cell| {
-            let _ = cell.replace(self.0.take());
+            drop(cell.replace(self.0.take()));
         });
     }
 }
@@ -169,7 +169,7 @@ fn scan(source: &str) -> (Vec<BindingRange>, Vec<crate::fragment_ranges::Literal
         tokens,
         ..Recorder::default()
     }));
-    let _ = super::lower::lower(items);
+    drop(super::lower::lower(items));
     let bindings = take_recorded(|recorder| &mut recorder.bindings);
     let literals = take_recorded(|recorder| &mut recorder.literals);
     (bindings, literals)
@@ -374,7 +374,7 @@ mod tests {
         }));
         let inner = ranges("inner name = name\n");
         assert_eq!(inner.iter().filter(|r| r.name == "name").count(), 1);
-        let _ = parse_program_with_flavor("sentinel = 1\n", Flavor::Ml);
+        drop(parse_program_with_flavor("sentinel = 1\n", Flavor::Ml));
         variable("sentinel", Position { line: 1, column: 0 });
         RECORDER.with(|cell| {
             let cell = cell.borrow();

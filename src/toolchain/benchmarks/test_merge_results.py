@@ -77,10 +77,14 @@ class LspFixtureTests(TempDirs, unittest.TestCase):
             self.assertEqual(result.stdout, expected)
 
 
-class PublishedMeasurementsTests(unittest.TestCase):
+class PublishedMeasurementsTests(TempDirs, unittest.TestCase):
     def test_recorded_timings_stay_above_the_recovered_baseline(self) -> None:
         # 24 cases × 11 measured columns recovered on 2026-10-11. Only raise this floor.
-        out = Path(__file__).resolve().parent / "results"
+        source = Path(__file__).resolve().parent / "results"
+        out = self.temp_dir()
+        # Use the same published inputs as a fresh CI checkout. Local timing exports can be stale.
+        for filename in ("raw.jsonl", "results.json"):
+            shutil.copyfile(source / filename, out / filename)
         data = published(out)["cases"]
         measured = sum(cell.get("status") == "ok" and valid_timing(cell)
                        for langs in data.values() for cell in langs.values())

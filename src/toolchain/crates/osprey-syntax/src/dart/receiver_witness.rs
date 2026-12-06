@@ -31,7 +31,7 @@ impl ProjectIndex {
         {
             if let Some((_, false)) = self.specialized_receiver_view(&receiver, &test) {
                 if let Some(key) = witness_key(&test) {
-                    let _ = targets.insert(key, test);
+                    drop(targets.insert(key, test));
                 }
             }
         }

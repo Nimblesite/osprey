@@ -1,1 +1,1 @@
-codegen: unsupported construct: a gpuZipWith kernel result cannot be an unhandled Result; handle it inside the kernel
+Osprey cannot compile this code yet: a gpuZipWith kernel result cannot be an unhandled Result; handle it inside the kernel. Rewrite it in a form the compiler supports, and report it as a compiler gap.

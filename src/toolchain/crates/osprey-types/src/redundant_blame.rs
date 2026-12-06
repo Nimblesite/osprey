@@ -16,7 +16,7 @@ use osprey_ast::{Position, Program, Stmt};
 
 use super::proofs::{member_key, ErasureMemo};
 use super::search::MAX_PROOF_WORKERS;
-use super::{equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
+use super::{agrees, equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
 use crate::redundant_sites::{erase, Site};
 
 /// Sites with no recorded position share one group, judged in source order.
@@ -48,16 +48,40 @@ impl Leaf {
 struct Trials<'a> {
     proofs: &'a Proofs<'a>,
     written: &'a [Site],
-    baseline: Tried,
+    baseline: Baseline<'a>,
     leaves: Vec<Leaf>,
     owners: Vec<Vec<usize>>,
     verdicts: ErasureMemo<Result<(), Arc<Blame>>>,
 }
 
+enum Baseline<'a> {
+    Owned(Tried),
+    Borrowed(&'a super::Snapshot),
+}
+
+impl Baseline<'_> {
+    fn snapshot(&self) -> &super::Snapshot {
+        match self {
+            Self::Owned(tried) => &tried.snapshot,
+            Self::Borrowed(snapshot) => snapshot,
+        }
+    }
+
+    fn open_handlers(&self) -> bool {
+        match self {
+            Self::Owned(tried) => tried.open_handlers,
+            Self::Borrowed(_) => false,
+        }
+    }
+}
+
 /// Select the jointly removable set, or `None` when the failure-directed search
 /// cannot prove one and the source-order search has to decide.
 pub(super) fn directed(proofs: &Proofs<'_>, written: &[Site]) -> Option<Vec<usize>> {
-    let baseline = tried(proofs.program(), None).ok()??;
+    let baseline = match proofs.precomputed_baseline() {
+        Some(snapshot) => Baseline::Borrowed(snapshot),
+        None => Baseline::Owned(tried(proofs.program(), None).ok()??),
+    };
     let leaves = leaves(proofs.program());
     let owners = written.iter().map(|site| owners(&leaves, site)).collect();
     let trials = Trials {
@@ -163,13 +187,16 @@ impl Trials<'_> {
             .max(1);
         std::thread::scope(|scope| {
             for _ in 0..workers {
-                let _ = scope.spawn(|| loop {
+                drop(scope.spawn(|| loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
                         break;
                     };
-                    let _ = slot.set(self.decide_group(accepted, group));
-                });
+                    // Judge each suspect group on its own so the slicer cuts to
+                    // just its binding group; `reconcile` and the final oracle
+                    // certify the combined set with `accepted` ([ANALYZER-PERF-SCC]).
+                    drop(slot.set(self.decide_group(&[], group)));
+                }));
             }
         });
         let mut chosen = accepted.to_vec();
@@ -238,9 +265,18 @@ impl Trials<'_> {
         added: Option<usize>,
     ) -> Result<(), Blame> {
         let erasing: BTreeSet<usize> = members.iter().copied().collect();
-        let candidate = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
         let probe = self.signature_probe(chosen, added);
-        let trial = tried(&candidate, probe).map_err(|errors| Blame {
+        // Cut BEFORE erasing so dropped declarations are never cloned or walked;
+        // the final oracle certifies whatever the search selects ([ANALYZER-PERF-SCC]).
+        let cut = self.proofs.cut_and_erase(members, &erasing);
+        let fallback;
+        let judged = if let Some(part) = cut.as_ref() {
+            part
+        } else {
+            fallback = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
+            &fallback
+        };
+        let trial = tried(judged, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),
             functions: BTreeSet::new(),
         })?;
@@ -253,13 +289,23 @@ impl Trials<'_> {
                     .collect(),
             });
         };
-        let (base, other) = (&self.baseline.snapshot, &trial.snapshot);
-        let same = base.methods == other.methods && same_types(&base.types, &other.types);
-        let open = self.baseline.open_handlers || trial.open_handlers;
+        let (base, other) = (self.baseline.snapshot(), &trial.snapshot);
+        let open = self.baseline.open_handlers() || trial.open_handlers;
+        let same = if cut.is_some() {
+            agrees(&other.types, &base.types)
+        } else {
+            base.methods == other.methods && same_types(&base.types, &other.types)
+        };
         if same || (open && self.proofs.keeps(self.written, chosen)) {
             return Ok(());
         }
-        Err(blame_labels(&base.types, &other.types))
+        let published: Published = base
+            .types
+            .iter()
+            .filter(|(label, _)| cut.is_none() || other.types.contains_key(*label))
+            .map(|(label, ty)| (label.clone(), ty.clone()))
+            .collect();
+        Err(blame_labels(&published, &other.types))
     }
 
     fn signature_probe(
@@ -273,7 +319,7 @@ impl Trials<'_> {
             _ => return None,
         };
         let owner = self.written.get(index)?.slot.owner()?;
-        let expected = self.baseline.snapshot.types.get(&format!("fn {owner}"))?;
+        let expected = self.baseline.snapshot().types.get(&format!("fn {owner}"))?;
         (!crate::ty::has_type_var(expected)).then_some((owner, expected))
     }
 }

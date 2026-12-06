@@ -260,6 +260,24 @@ OspreyMapNode *osprey_map_node_assoc(OspreyMapNode *node, int32_t shift,
   return out;
 }
 
+OspreyMapNode *osprey_map_node_sole_leaf(OspreyMapNode *root, uint32_t hash,
+                                         int64_t key, OspreyMapPolicy pol) {
+  OspreyMapNode *node = root;
+  for (int32_t shift = 0; node != NULL && node->kind == NODE_INTERNAL;
+       shift += OSPREY_MAP_BITS) {
+    uint32_t bit = bit_for(hash, shift);
+    if ((node->bitmap & bit) == 0u ||
+        !osp_mem_sole_owner(node, map_node_layout(pol, NODE_INTERNAL, node->count))) {
+      return NULL;
+    }
+    node = node->children[index_for(node->bitmap, bit)];
+  }
+  int found = node != NULL && node->kind == NODE_LEAF && node->hash == hash &&
+              osprey_map_keys_equal(map_key_type(pol), node->leaf_key, key) &&
+              osp_mem_sole_owner(node, map_node_layout(pol, NODE_LEAF, 0));
+  return found ? node : NULL;
+}
+
 int osprey_map_node_lookup(OspreyMapNode *node, int32_t shift, uint32_t hash,
                            int64_t key, OspreyKeyType kt, int64_t *out) {
   while (node != NULL) {

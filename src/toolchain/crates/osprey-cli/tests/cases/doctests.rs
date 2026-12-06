@@ -70,7 +70,7 @@ fn doctests_typecheck_examples_without_output_fences() {
         "let checked: int = echo(\"wrong\")",
     );
     let result = doc_tests("documentation_type_error", &text);
-    assert_doc_tests_rejected(&result, &["cannot unify"], "1 passed, 1 failed");
+    assert_doc_tests_rejected(&result, &["do not match"], "1 passed, 1 failed");
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn doctests_reject_invalid_source_even_without_examples() {
     assert_rejected(
         "documentation_invalid",
         "let bad: int = \"wrong\"",
-        &["cannot unify"],
+        &["do not match"],
     );
 }
 
@@ -484,4 +484,34 @@ fn doc_tests_on(target: &str) -> super::Out {
         DOCUMENTED,
         &["--doctests", &format!("--target={target}")],
     )
+}
+
+#[test]
+fn doctests_keep_project_entry_mut_cell_when_another_module_reuses_the_name() {
+    let root = temp_dir("documentation_entry_mut_cell");
+    std::fs::write(
+        root.join("osprey.toml"),
+        "[project]\nname = \"demo\"\nentry = \"entry.ospml\"\n",
+    )
+    .expect("write osprey.toml");
+    std::fs::write(
+        root.join("entry.ospml"),
+        "namespace app\neffect Keep\n    keep : int => Unit\nmut held = 0\n\
+         (** Updates the entry cell.\n# Examples\n```osprey\nprint \"${bump 4}\"\n```\n\
+         ```output\n4\n```\n*)\n\
+         bump n =\n    handle Keep\n        keep value => held := value\n    \
+         perform Keep.keep n\n    held\n",
+    )
+    .expect("write entry.ospml");
+    std::fs::write(
+        root.join("dials.ospml"),
+        "namespace daw\nmodule Dials\n    \
+         (** Returns the held dial value.\n# Examples\n```osprey\nprint \"${Dials::held 1}\"\n```\n\
+         ```output\n2\n```\n*)\n    export held x = satAdd (x, 1)\n",
+    )
+    .expect("write dials.ospml");
+    let check = run_file(&root, &["--check"]);
+    assert_eq!(check.code, Some(0), "check failed: {}", check.stderr);
+    let result = run_file(&root, &["--doctests"]);
+    assert_doc_tests(&result, "2 passed, 0 failed");
 }

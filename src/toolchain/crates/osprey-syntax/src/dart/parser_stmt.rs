@@ -126,7 +126,7 @@ impl Parser {
             return None;
         }
         self.bump();
-        let _ = self.parse_pattern();
+        drop(self.parse_pattern());
         if self.errors.len() == saved_errs && self.eat(&TokenKind::In) {
             let variable = DartParam {
                 name: "_".to_owned(),
@@ -363,9 +363,9 @@ impl Parser {
     pub(super) fn parse_pattern_var_decl(&mut self) -> DartStmt {
         let pos = self.pos();
         self.bump();
-        let _ = self.parse_pattern();
+        drop(self.parse_pattern());
         self.expect(&TokenKind::Eq, "`=`");
-        let _ = self.parse_expr();
+        drop(self.parse_expr());
         self.expect(&TokenKind::Semi, "`;`");
         DartStmt::Unlowered {
             construct: "pattern variable declarations",
@@ -377,7 +377,7 @@ impl Parser {
     fn parse_yield(&mut self) -> &'static str {
         self.bump();
         let _ = self.eat(&TokenKind::Star);
-        let _ = self.parse_expr();
+        drop(self.parse_expr());
         self.expect(&TokenKind::Semi, "`;`");
         "`yield`"
     }

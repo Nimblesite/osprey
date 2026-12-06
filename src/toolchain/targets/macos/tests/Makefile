@@ -7,7 +7,7 @@ include $(ROOT)/scripts/make/forward.mk
 else
 override ROOT := .
 include Makefile
-.PHONY: examples graphics qwen qwen-headless storage-headless tally tally-headless workbench _workbench_interactions _workbench_memory _workbench_linked
+.PHONY: examples graphics qwen qwen-headless tally tally-headless
 
 ## tally-headless: Tally as a C library under its reference host, which seals each frame and reads
 ##                 every control in place from shared memory. [NATIVE-SHM-VIEW]
@@ -19,9 +19,8 @@ tally-headless:
 tally:
 	$(MAKE) -C $(ROOT) _tally-swift VIEW_ARGS=--view-check
 
-## examples: The iPhone C ABI fixture, the whole corpus against the same goldens and skip manifest,
-##           and the storage example, on this Mac. The storage domain suite runs natively, so it needs
-##           `_runtime`.
+## examples: The iPhone C ABI fixture and the whole corpus against the same goldens and skip manifest,
+##           on this Mac.
 examples: _macos-examples _runtime
 	$(MAKE) _test_macos
 
@@ -38,38 +37,8 @@ qwen: _runtime
 	$(MAKE) -C $(ROOT) _qwen-lanes LANES=real
 
 ## qwen-headless: The Qwen model suite on the Metal device, equal to the golden byte for byte, with at
-##                least one Metal dispatch completed (plan 0049 Phase 3).
+##                least one Metal dispatch completed (the local coding model plan Phase 3).
 qwen-headless: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) -C $(ROOT) _qwen-suite MEMORY=arc QWEN_GPU=metal
-
-## storage-headless: The Mac storage app's smoke test through its Swift host.
-# The Mac storage app through its Swift host.
-storage-headless: _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/macos/run.sh --smoke
-
-# The Workbench on the SwiftUI host with no window opens and draws a checked frame ([NATIVE-SHM-VIEW]),
-# which also links its archive for the suites that drive the real Workbench.
-_workbench_linked: _runtime _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_BIN="$(CURDIR)/$(BIN)" OSPREY_SWIFT_APP=src/osprey/workbench bash src/toolchain/hosts/swift/view.sh --open-check
-
-# The 40,000-import memory soak: every import renders the whole app, so it has its own CI part.
-WORKBENCH_SOAK = WorkbenchLayoutTests/testActualApplicationImportDispatchAndCancellationMemoryPlateau$$
-
-## workbench: The Workbench opens and draws a checked frame with no window; then `0 failures` from all
-##            suites that drive the real Workbench, including the import memory soak.
-workbench: _workbench_linked
-	# The rest of the host's suite runs once, in Osprey Native's `agent-headless`.
-	swift test --package-path src/toolchain/hosts/swift --filter WorkbenchLayout
-
-# CI runs these two partitions in parallel, with every Workbench test in exactly one.
-_workbench_interactions: _workbench_linked
-	swift test --package-path src/toolchain/hosts/swift --filter WorkbenchLayout --skip '$(WORKBENCH_SOAK)'
-
-# The real app imports lesson progress 20,000 times and cancels 20,000 reads;
-# ARC objects, bytes and borrowed slices must stay at their baseline.
-_workbench_memory: _workbench_linked
-	swift test --package-path src/toolchain/hosts/swift --filter '$(WORKBENCH_SOAK)'
 endif

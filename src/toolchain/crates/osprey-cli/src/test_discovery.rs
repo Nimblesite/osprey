@@ -22,7 +22,7 @@ pub(crate) fn is_test_file(path: &Path) -> bool {
         name.ends_with(".test.osp")
             || name.ends_with(".test.ospml")
             || name.ends_with(".test.ts")
-            || (name.ends_with(".test.py") && osprey_project::python_source(path))
+            || (name.ends_with(".test.py") && osprey_project::opted_in_source(path, "python"))
     })
 }
 
@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn discover_returns_a_single_file_as_is_and_walks_directories_sorted() {
-        let root = std::env::temp_dir().join(format!("osprey-test-cmd-{}", std::process::id()));
+        let root = crate::testkit::scratch_dir("test_cmd").expect("mkdir root");
         let nested = root.join("nested");
         let skipped = root.join("target");
         std::fs::create_dir_all(&nested).expect("mkdir nested");
@@ -134,6 +134,6 @@ mod tests {
         std::fs::write(root.join("osprey.toml"), "").expect("write manifest");
         assert_eq!(discover(&root), vec![root.clone()]);
 
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
     }
 }

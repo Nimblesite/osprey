@@ -149,10 +149,8 @@ fn dependency_binding(operations: Vec<String>) -> Stmt {
         "$signalDependencies",
         Expr::List(operations.into_iter().map(Expr::Str).collect(), None),
     );
-    if empty {
-        if let Stmt::Let { ty, .. } = &mut declaration {
-            *ty = Some(string_list_type());
-        }
+    if empty && let Stmt::Let { ty, .. } = &mut declaration {
+        *ty = Some(string_list_type());
     }
     declaration
 }

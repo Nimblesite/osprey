@@ -45,7 +45,7 @@ impl Lowering {
         self.shadowed.extend(shadows.then(|| effect.clone()));
         self.rewrite(body, &mut visible);
         if shadows {
-            let _ = self.shadowed.pop();
+            drop(self.shadowed.pop());
         }
     }
 
@@ -72,7 +72,7 @@ impl Lowering {
         let mut discharged = (**body).clone();
         regions.push(region);
         self.rewrite(&mut discharged, regions);
-        let _ = regions.pop();
+        drop(regions.pop());
         let clauses = [return_clause.take(), finally.take()];
         *expression = self.completed(discharged, clauses, regions);
     }
@@ -92,7 +92,7 @@ impl Lowering {
             let required = self.arm_requirements(&arm.body);
             if !required.is_empty() {
                 self.errors.push(StageError::new(
-                    format!("static handler arm `{effect}.{}` requires runtime effects: {}; arm operations must be statically discharged", arm.operation, required.join(", ")),
+                    format!("The static handler arm for `{effect}.{}` performs {}, which can only run at run time. Remove that work from the arm, or handle `{effect}` at run time.", arm.operation, required.join(", ")),
                     arm.position,
                 ));
             }

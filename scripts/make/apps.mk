@@ -110,15 +110,6 @@ _graphics-smoke: build _runtime_macos _graphics-shader
 	done
 endif
 
-## _bank-web: Build Talon Bank's web client, the Osprey Native app for the browser, as static files in
-##            src/toolchain/hosts/web/build/talon. Requires Node and a WASI sysroot.
-.PHONY: _bank-web
-_bank-web: export PATH := $(WASM_PATH_PREFIX)$(PATH)
-_bank-web: build _runtime_wasm $(BANK_WEB_NODE_DEPS) $(EXT_NODE_DEPS)
-	@echo "==> Building Talon Bank for the web host..."
-	OSPREY_BIN="$(CURDIR)/$(BIN)" node src/toolchain/hosts/web/scripts/build.mjs --app src/osprey/examples/talon/app --title "Talon Bank" \
-		--out src/toolchain/hosts/web/build/talon --argument http://127.0.0.1:18790
-
 # GPT-2 settings and the one-time weight download behind gpt2, gpt2-train and _test_gpt2_parity.
 GPT2_DIR    := src/osprey/examples/llms/gpt2
 GPT2_SOURCE := https://huggingface.co/openai-community/gpt2/resolve/main
@@ -172,23 +163,6 @@ ifneq ($(APP_SUITE_PREBUILT),1)
 endif
 	for suite in $(SUITES); do $(BIN) test $$suite || exit 1; done
 
-## _tally-reference: Compile Tally to the Mac's C ABI archive, link it under its reference host and
-##                   run that host: it drives every control and reads each view from the shared frame.
-.PHONY: _tally-reference
-_tally-reference: _runtime _runtime_macos
-	$(COMPILER_BUILD)
-	mkdir -p target/tally
-	$(BIN) src/osprey/examples/tally --compile --target=macos --memory=arc --quiet --no-warnings -o target/tally/libTally.a
-	$(CC) -Wall -Wextra -Werror -Isrc/toolchain/compiler/runtime -Itarget/tally src/osprey/examples/tally/host/reference.c target/tally/libTally.a -o target/tally/reference
-	target/tally/reference
-
-## _tally-swift: Build Tally under the SwiftUI view host and run it; VIEW_ARGS=--view-check checks it
-##               with no window.
-.PHONY: _tally-swift
-_tally-swift: _runtime _runtime_macos
-	$(COMPILER_BUILD)
-	OSPREY_SWIFT_APP=src/osprey/examples/tally bash src/toolchain/hosts/swift/view.sh $(VIEW_ARGS)
-
 ## _qwen-serve: Compile the Qwen server and serve the GGUF pull.sh names (pulled first if missing,
 ##              QWEN_QUANT picks the quant) on Metal at QWEN_PORT. Uses the compiler and runtime as built.
 ## _qwen-suite: The Qwen model suite under MEMORY, on the device QWEN_GPU names (the host when empty),
@@ -221,12 +195,4 @@ _qwen-suite:
 
 _qwen-lanes:
 	$(if $(filter real pydantic ui,$(LANES)),GGUF=$$(sh $(QWEN_DIR)/pull.sh) &&) OSPREY_QWEN_GGUF="$$GGUF" OSPREY_COMPILER="$(CURDIR)/$(BIN)" $(QWEN_PYTHON) -I $(QWEN_DIR)/server/tests/clients.cpython $(LANES)
-
-## _ui-test: The UI test framework's own suite and the apps it drives by accessible
-##           label alone, signal flow among them, with no host or window. [UI-MACHINE-TEST]
-.PHONY: _ui-test
-UI_SUITES := src/osprey/packages/uitest/tests src/osprey/packages/signal_flow/tests
-_ui-test: _runtime
-	$(COMPILER_BUILD)
-	for suite in $(UI_SUITES); do $(BIN) test $$suite || exit 1; done
 

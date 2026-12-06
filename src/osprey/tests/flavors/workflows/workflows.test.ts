@@ -3,19 +3,19 @@
 // The TypeScript twin of workflows.test.osp, sharing its golden.
 
 /** Increment an integer in direct calls and pipelines. */
-function tourInc(x: int) {
+function tourInc(x) {
   return x + 1;
 }
 /** Add two integers through curried application. */
-function tourAdd(x: int): (y: int) => int {
+function tourAdd(x) {
   return (y) => x + y;
 }
 /** Square an integer in direct calls and pipelines. */
-function tourSquare(n: int) {
+function tourSquare(n) {
   return n * n;
 }
 /** Capture a scale factor in a concrete returned closure. */
-function tourMakeScaler(k: int): (v: int) => int {
+function tourMakeScaler(k) {
   return (v) => v * k;
 }
 
@@ -71,16 +71,16 @@ function curryTourCase() {
 }
 
 /** Capture a multiplier for the concise mixed-feature workflow. */
-function mixedScale(k: int): (v: int) => int {
+function mixedScale(k) {
   return (v) => v * k;
 }
 /** Advance an integer by one for direct and piped calls. */
-function mixedStep(x: int) {
+function mixedStep(x) {
   return x + 1;
 }
 
 /** Classify zero and positive values separately from negative values. */
-function mixedSign(n: int) {
+function mixedSign(n) {
   return n >= 0 ? "pos" : "neg";
 }
 
@@ -116,7 +116,7 @@ function resultSafeMod(a) {
 }
 
 /** Apply a concrete integer function twice. */
-function resultTwice(f: (x: int) => int): (x: int) => int {
+function resultTwice(f): (x: int) => int {
   return (x) => f(f(x));
 }
 /** Add ten as the first-class function passed to resultTwice. */
@@ -124,7 +124,7 @@ function resultBump(x) {
   return x + 10;
 }
 /** Capture one operand in a genuinely curried addition closure. */
-function resultAdder(a: int): (b: int) => int {
+function resultAdder(a) {
   return (b) => a + b;
 }
 

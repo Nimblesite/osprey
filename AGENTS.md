@@ -31,8 +31,14 @@ bool _isTextBearing(String kind) {
 - 0️⃣ tolerance for memory safety issues. Attack first
 - Fix safety/security issues above all else
 
+## 📈 Quality mandate
+- 🎯 **Every session leaves the software better than it found it.** Leaner code: dead and duplicated code gone, static analysis one notch stricter, code reshaped to match this file's rules, tools and packages current. Faster and cheaper: profiled hot paths, shorter CI runs, smaller cloud, Supabase, GitHub and AI bills
+- 🧪 **Prove it, finish it, ship it clearly.** More coverage, a higher mutation score from extra assertions and input permutations, formal verification ratcheted up wherever it reaches; unfinished work completed; UI/UX defects fixed; specs, plans, tests, code and docs agreeing with each other; user sentiment in GitHub issues answered; website docs simpler and clearer with sharper messaging, SEO tuned to Google Trends and page metadata kept current
+
 ## Workflow
+- 🏷️ **TMC names = repo + harness + number** (`OspreyClaude1`, `OspreyCodex1`, `OspreyPi1`): anyone reading TMC must see which repo and which harness an agent is. Register under that name; ❌ names without both
 - ❌ subagents, linked worktrees, git hooks (delete them). Primary checkout only; git = commit/push
+- Don't run tests/checks after small changes; run them after large batches of work only
 - 🐍 **Prefer Python flavor Osprey over CPython.** Write scripts (generators, analysis, one-liners) as a `.py` file starting with `# osprey: flavor=python` and run it with **`osprey`**; its math goes in Lean ([MATH-CODE]). CPython (`python3`) is allowed where Osprey cannot do the job, such as a package oracle that runs the original library in a throwaway virtualenv
 - **Coordinated pushes ([CI-PUSH-LOCK], [docs/plans/ci-reliability.md](docs/plans/ci-reliability.md)).** The agent holding the TMC lock `PUSH-<branch>` runs `make ci`, verifies the stamp matches the exact commit and checks GitHub for queued or running CI before using `git push`. Other agents commit and message the lock holder, who owns the run to green
 - **Offload legwork (repetitive, simple work) to pi agents**, 🚫 ONLY legal models: `zai/glm-5.4` and `kimi-coding/k3.1-pro`; ❌ every other model or family; out of credit → tell user, take the other; register each pi on TMC, delete its identity when it exits; you own their output: review and fix it
@@ -46,10 +52,21 @@ bool _isTextBearing(String kind) {
 - 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
 - **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
 - **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
+- 🔒 **Formal verification ONLY RATCHETS UP ([PROOF-COVERAGE-RATCHET]). EMITTED IR IS THE MAIN GOAL ([PROOF-COVERAGE-IR]).** The headline is `EMITTED IR PROVED`: the share of the compiler's emitted IR that `ir_lean` translated and a kernel-checked theorem proves (`make -C src/osprey/examples/proof proof-coverage`). It started at 1.52% and NEVER DROPS: CI fails any PR that lowers it, the overall figure, or their floors in `src/toolchain/benchmarks/proof/proof-coverage-floor.json`, and any PR that loses a single proof listed in its `ir_proved`. A PR that raises a figure or adds a proof must write it into that floor. The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK]). Adding code means proving code
 - 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
 
+## Compiler Diagnostic Output (Emitted by compiler or analyzer)
+- Simple, plain English and contain all the relevant information to help the reader understand what the diagnostic means. 
+- HUMAN READABLE, with extra details for AI at the end that don't disrupt the readability
+- Format: [Describe issue with concrete mentions of symbols]. [Remediation recommendation]. [AI details] <- E.g. "The variable 'value' is never used. Remove it. [optional AI context here]"
+- Messages should be MOSTLY UNIFORM across flavors (shared), although some nuance is required where the message may be slightly different across flavors (only extreme cases). 
+- Messages must be HEAVILY tested across ALL flavors
+- The LSP MUST report diagnostics for ALL flavors, including python, typescript etc - not just the OSprey native flavors
+- SHORT
+- Don't be afraid to change a message if it doesn't meet the criteria. We owe ZERO backwards compatibility here right now
+
 ## Code
-- 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after
+- 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after. Keep repo duplication at least 0.1 points under `max_duplication_percent` in `.deslop.toml` ([DESLOP-HEADROOM]); a change that eats the headroom removes duplication in the same commit
 - Files < 500 LOC, functions < 20 LOC. FP: pure functions, named constants, ❌ placeholders
 
 ## Commands
@@ -57,4 +74,6 @@ bool _isTextBearing(String kind) {
 
 ## Architecture
 - **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only from its pinned commit (`scripts/ci/native-source.sh`). A change here that breaks a canary is fixed on that repository's `main` first
+- 📦 **Packages publish ONLY through GitHub Actions ([PACKAGE-HOSTED-PUBLISH-CI]):** every `src/osprey/packages/<name>` ships to the registry via [`publish-packages.yml`](.github/workflows/publish-packages.yml) from `main`; ❌ manual or local publishes. A package publishes only when its source changed since its last release ([PACKAGE-PUBLISH-ON-CHANGE]: the workflow skips an unchanged one); ❌ republishing an unchanged package
+- **Every Osprey Native app lives in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]):** its source, every test and its required CI. ospreylang CI runs only two smoke journeys per app per platform (`make canaries`). Moving an app out moves all of its tests into that repository's required CI in the same change: a test that lands nowhere is a deleted test
 

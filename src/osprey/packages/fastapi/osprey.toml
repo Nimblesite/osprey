@@ -9,3 +9,6 @@ name = "@osprey/fastapi"
 license = "MIT AND BSD-3-Clause"
 summary = "FastAPI behavior port in Python flavor Osprey"
 keywords = ["python-flavor"]
+
+[lints]
+unexampled-export = "deny"

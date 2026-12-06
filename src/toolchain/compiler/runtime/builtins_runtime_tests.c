@@ -143,6 +143,7 @@ static void t_ffi_cells(void) {
 
 static void t_random_bounds(void) {
   int64_t first = osp_random();
+  CHECK(first >= 0); // [BUILTIN-RANDOM] the first draw is in range too
   int all_same = 1;
   for (int i = 0; i < 64; i++) {
     int64_t v = osp_random();
@@ -317,6 +318,8 @@ static void delayed_writer_expect(const char *before, const char *after,
 // end-of-file ends a line.
 static void t_input_descriptor_states(void) {
   pipe_read_expect("alpha\n", "alpha");
+  // [BUILTIN-INPUT] A newline with nothing before it is an empty line, not EOF.
+  pipe_read_expect("\n", "");
 
   char *line = input_through_pipe(long_z_line());
   CHECK(line != NULL && strlen(line) == LONG_LINE);

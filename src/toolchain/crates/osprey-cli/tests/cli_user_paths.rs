@@ -2,21 +2,28 @@
 //! documentation forms: each answer is the real binary's, exit code and words.
 //! Implements [DOC-EXPORT] and [DOC-DOCTEST-HARNESS].
 
+#![expect(
+    clippy::expect_used,
+    reason = "fixture setup failures must fail the test immediately"
+)]
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "cases/doctest_shards.rs"]
+mod doctest_shards;
 #[cfg(unix)]
 #[path = "cases/nesting.rs"]
 mod nesting;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 /// A directory of its own, removed when the test ends.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("osprey_paths_{name}_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(std::fs::create_dir_all(&dir).is_ok(), "{}", dir.display());
+        let dir = testkit::scratch_dir(&format!("paths_{name}")).expect("scratch directory");
         Self(dir)
     }
 
@@ -29,7 +36,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 
@@ -138,7 +145,7 @@ fn deep_expressions_report_positioned_errors_without_aborting() {
     for (name, source) in cases {
         let path = scratch.write(name, &format!("// source starts below\n{source}\n"));
         let (code, stdout, stderr) = finished(osprey().arg("--check").arg(&path));
-        if code != Some(1) || !stderr.contains(":2:") || !stderr.contains("nesting limit") {
+        if code != Some(1) || !stderr.contains(":2:") || !stderr.contains("nested too deeply") {
             failures.push(format!("{name}: {code:?}\n{stdout}\n{stderr}"));
         }
     }
@@ -179,7 +186,7 @@ fn check_boundary_on_small_stack(
             "{shape}/{depth}: {stdout} {stderr}"
         );
         assert_eq!(
-            stderr.contains("nesting limit"),
+            stderr.contains("nested too deeply"),
             refused,
             "{shape}/{depth}: {stderr}"
         );
@@ -275,7 +282,12 @@ fn doctests_say_which_targets_can_run_an_example() {
         let reason = format!("runnable doctests require native or wasm32, found {target}");
         assert!(stderr.contains(&reason), "{target}: {stderr}");
     }
-    let (code, stdout, stderr) = finished(osprey().arg(&source).arg("--doctests"));
+    let (code, stdout, stderr) = finished(
+        osprey()
+            .arg(&source)
+            .arg("--doctests")
+            .env("OSPREY_TEST_JOBS", "1"),
+    );
     assert_eq!(code, Some(0), "{stderr}");
     assert_eq!(stdout, "doctests: 1 passed, 0 failed\n");
 }
@@ -284,6 +296,7 @@ fn doctests_say_which_targets_can_run_an_example() {
 fn the_test_job_count_must_be_a_positive_integer() {
     let scratch = Scratch::new("jobs");
     let suite = scratch.write("a.test.osp", "print(\"ran\")\n");
+    let source = scratch.write("source.osp", EXAMPLE_WITH_OUTPUT);
     for jobs in ["0", "-1", "abc", "", "1.5"] {
         assert_refused(
             osprey()
@@ -292,6 +305,14 @@ fn the_test_job_count_must_be_a_positive_integer() {
                 .env("OSPREY_TEST_JOBS", jobs),
             2,
             "osprey test: OSPREY_TEST_JOBS must be a positive integer",
+        );
+        assert_refused(
+            osprey()
+                .arg(&source)
+                .arg("--doctests")
+                .env("OSPREY_TEST_JOBS", jobs),
+            2,
+            "osprey --doctests: OSPREY_TEST_JOBS must be a positive integer",
         );
     }
 }
@@ -350,7 +371,11 @@ fn a_target_that_cannot_be_built_is_refused_by_name() {
 fn hunt_answers_before_it_looks_for_its_engine() {
     let scratch = Scratch::new("hunt");
     let broken = scratch.write("broken.osp", "fn broken(\n");
-    assert_refused(osprey().arg("hunt").arg(&broken), 1, "syntax error");
+    assert_refused(
+        osprey().arg("hunt").arg(&broken),
+        1,
+        "Osprey cannot read the code",
+    );
     let missing = scratch.0.join("missing.osp");
     assert_refused(osprey().arg("hunt").arg(&missing), 2, "cannot read");
     assert_refused(osprey().arg("hunt"), 2, "a source file is required");
@@ -550,12 +575,12 @@ fn a_build_runs_the_redundant_annotation_analyser_only_when_asked() {
         "main.osp",
         "fn greet(unused) -> string = \"hi\"\nprint(greet(1))\n",
     );
-    let unused = "unused parameter `unused`";
-    let redundant = "redundant return type annotation on `greet`";
+    let unused = "The parameter `unused` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_unused`.";
+    let redundant = "The return type `string` on `greet` is not needed because Osprey already infers it. Remove it.";
     let no_flags: &[&str] = &[];
     let plain_advice: &[&str] = &[unused, "1 warning (unused-parameter)"];
     for (flags, exit, present, absent) in [
-        (no_flags, 0, plain_advice, Some("redundant")),
+        (no_flags, 0, plain_advice, Some("is not needed")),
         (
             &["--analyse"],
             0,

@@ -157,7 +157,7 @@ fn join_parts(
             *slot = file;
             owner_errors.extend(diagnostics);
         }
-        let _ = joined.insert(owner, text);
+        drop(joined.insert(owner, text));
     }
     joined
 }

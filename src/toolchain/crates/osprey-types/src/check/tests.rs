@@ -75,8 +75,8 @@ fn a_handler_discharges_a_generic_record_instance_only_at_its_own_instantiation(
     };
     assert_eq!(
         only.message,
-        "unhandled effect operations at program entry: \
-         Stash<{ value: int }>.put; add a matching `handle`",
+        "Nothing handles `Stash<{ value: int }>.put` at program entry. \
+         Put the code that performs it inside a handler for `Stash<{ value: int }>` with an arm for `put`.",
         "the diagnostic must name the operation at its instantiation \
          structurally, not collapse it to `Box`"
     );
@@ -96,14 +96,14 @@ fn module_bodies_are_checked_in_a_child_scope() {
            let y: int = \"not an int\"\n\
          }\n",
     );
-    assert!(errs.iter().any(|e| e.message.contains("type mismatch")));
+    assert!(errs.iter().any(|e| e.message.contains("do not match")));
     // Module functions must run both declaration collection and body
     // checking; historically only module lets reached inference.
     bad_with(
         "module BadFn {\n\
            fn broken() -> int = \"not an int\"\n\
          }\n",
-        "type mismatch",
+        "do not match",
     );
 }
 
@@ -117,7 +117,7 @@ fn a_discarded_result_statement_is_rejected() {
            risky(1)\n\
            0\n\
          }\n",
-        "cannot be discarded",
+        "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.",
     );
     ok("fn risky(n: int) = checkedAdd(n, 1)\n\
         fn go() -> int = {\n\
@@ -279,7 +279,7 @@ const DISCARDS_NOTHING: &[(&str, &str)] = &[
 fn discard_errors(src: &str) -> Vec<TypeError> {
     check(src)
         .into_iter()
-        .filter(|e| e.message.contains("cannot be discarded"))
+        .filter(|e| e.message.contains("is thrown away") || e.message.contains("throws it away"))
         .collect()
 }
 

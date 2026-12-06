@@ -114,7 +114,7 @@ def same(session):
     """The handle again. In this project a handler arm that answers with its own
     parameter, or an `update` of it, is rejected by the compiler as an unlocated
     `cannot unify int with float` (a small program doing the same compiles; open in
-    plan 0049), so the step hands back a copy, which shares the slot."""
+    the local coding model plan), so the step hands back a copy, which shares the slot."""
     return Session(model=session.model, tok=session.tok, eos=session.eos, slot=session.slot)
 
 

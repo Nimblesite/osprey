@@ -12,7 +12,7 @@ use crate::builtin_docs::BuiltinDoc;
 /// `BuiltinDoc { .. }` / `ParamDoc { .. }` literals once written out by hand, so
 /// every entry in this file and `builtin_docs_sys` stays a single terse call.
 macro_rules! builtin_doc {
-    ($name:expr, $summary:expr, [$($pn:expr => $pd:expr),* $(,)?], $example:expr $(,)?) => {
+    ($name:expr_2021, $summary:expr_2021, [$($pn:expr_2021 => $pd:expr_2021),* $(,)?], $example:expr_2021 $(,)?) => {
         $crate::builtin_docs::BuiltinDoc {
             name: $name,
             summary: $summary,

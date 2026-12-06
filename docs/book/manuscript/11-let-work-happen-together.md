@@ -32,7 +32,7 @@ Independent entries are processed concurrently and return their values through e
 
 ## Compiler-feedback exercise
 
-Send an integer and then a string through the same channel. The current compiler rejects the program with `type mismatch: cannot unify int with string`. Repair the channel contract rather than erasing its type. A separate exercise can leave an effect requested by a worker uncovered and follow the compiler's required-handler diagnostic.
+Send an integer and then a string through the same channel. The current compiler rejects the program with `The types `int` and `string` do not match. Change one side so both have the same type.`. Repair the channel contract rather than erasing its type. A separate exercise can leave an effect requested by a worker uncovered and follow the compiler's required-handler diagnostic.
 
 ## Flight Log checkpoint
 
@@ -49,4 +49,4 @@ Process independent entries in finite fibers, await each result, and print the c
 - Current contract: `docs/specs/language/0011-LightweightFibersAndConcurrency.md`, especially `[CONCURRENCY-SPAWN-AWAIT]`, `[CONCURRENCY-CHANNEL]`, `[CONCURRENCY-DETERMINISTIC]`, and `[CONCURRENCY-CANCEL-DESIGN]`.
 - Ownership: `docs/specs/compiler/0018-MemoryManagement.md`, `[MEM-FIBER-ISOLATION]`.
 - Executable evidence: `src/osprey/tests/regressions/fiber/fiber_determinism.test.osp`, `src/osprey/tests/regressions/basics/types/channel_element_type_in_generic_field.test.osp`, and `src/osprey/tests/regressions/effects/fiber_effects.test.osp`.
-- Future design, not shipped API: `docs/specs/language/0036-StructuredConcurrency.md` and the structured-concurrency section of `docs/plans/0016-algebraic-effects-and-handlers.md`.
+- Future design, not shipped API: `docs/specs/language/0036-StructuredConcurrency.md` and the structured-concurrency section of `docs/plans/algebraic-effects-and-structured-concurrency.md`.

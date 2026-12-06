@@ -90,7 +90,7 @@ fn logging_program(kernel: &str, steps: &[(&str, &str)], tail: &str) -> String {
 }
 
 const DYNAMIC_KERNEL_ERROR: &str =
-    "kernel body is not stage-legal; it requires dynamic effects: Log.write";
+    "This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.";
 
 /// A GPU combinator under test: the source list each buffer is uploaded from
 /// (bound as `b0`, `b1`, …) and the per-flavor call consuming those buffers.
@@ -142,12 +142,18 @@ fn transitive_kernel(flavor: Flavor, combinator: &Combinator, dynamic: bool) -> 
     match flavor {
         Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
         Flavor::Default => {
-            format!("effect Log {{ write: fn(string) -> Unit }}\nfn third(x) = {body}\nfn second(x) = third(x)\nfn first(x) = second(x)\nfn main() = {{\n handle Log {{ write m => print(m) }}\n {chain}\n perform Log.write(\"host\")\n}}")
+            format!(
+                "effect Log {{ write: fn(string) -> Unit }}\nfn third(x) = {body}\nfn second(x) = third(x)\nfn first(x) = second(x)\nfn main() = {{\n handle Log {{ write m => print(m) }}\n {chain}\n perform Log.write(\"host\")\n}}"
+            )
         }
         Flavor::Ml => {
-            format!("effect Log\n    write : string => Unit\nthird x = {body}\nsecond x = third x\nfirst x = second x\nmain () =\n    handle Log\n        write m => print m\n{chain}    perform Log.write \"host\"\n")
+            format!(
+                "effect Log\n    write : string => Unit\nthird x = {body}\nsecond x = third x\nfirst x = second x\nmain () =\n    handle Log\n        write m => print m\n{chain}    perform Log.write \"host\"\n"
+            )
         }
-        Flavor::Python => format!("@effect\nclass Log:\n    def write(message: str) -> None: ...\n@handler(Log)\nclass Logging:\n    def write(message):\n        print(message)\ndef third(x):\n    {body}\ndef second(x):\n    return third(x)\ndef first(x):\n    return second(x)\ndef main():\n    with Logging:\n{chain}        perform(Log.write(\"host\"))\n"),
+        Flavor::Python => format!(
+            "@effect\nclass Log:\n    def write(message: str) -> None: ...\n@handler(Log)\nclass Logging:\n    def write(message):\n        print(message)\ndef third(x):\n    {body}\ndef second(x):\n    return third(x)\ndef first(x):\n    return second(x)\ndef main():\n    with Logging:\n{chain}        perform(Log.write(\"host\"))\n"
+        ),
     }
 }
 
@@ -281,7 +287,7 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
         rejects_with(
             flavor,
             &source,
-            "unhandled effect operations at program entry",
+            "at program entry. Put the code that performs",
         );
         rejects_with(flavor, &source, operation);
     }
@@ -306,7 +312,7 @@ fn every_gpu_combinator_propagates_arithmetic_and_outer_recovery_requirements() 
             rejects_with(
                 flavor,
                 unhandled,
-                "unhandled effect operations at program entry: Arith.overflow",
+                "Nothing handles `Arith.overflow` at program entry",
             );
             accepts(flavor, arithmetic_program(flavor, combinator, "wrapped"));
             rejects_with(
@@ -328,7 +334,9 @@ fn arithmetic_program(flavor: Flavor, combinator: &Combinator, recovery: &str) -
         (Flavor::Ml, false) => {
             format!("    handle Arith\n        overflow _ _ _ wrapped => {recovery}\n")
         }
-        (Flavor::Python, false) => format!("@handler(Arith)\nclass Policy:\n    def overflow(_op, _left, _right, wrapped):\n        return {recovery}\n"),
+        (Flavor::Python, false) => format!(
+            "@handler(Arith)\nclass Policy:\n    def overflow(_op, _left, _right, wrapped):\n        return {recovery}\n"
+        ),
     };
     // Python's handled case nests one suite deeper than its unhandled twin.
     let indent = match (flavor, recovery.is_empty()) {
@@ -436,12 +444,13 @@ fn gpu_chain<Name: AsRef<str>, Step: AsRef<str>>(
 fn default_chain<Name: AsRef<str>, Step: AsRef<str>>(steps: &[(Name, Step)], tail: &str) -> String {
     let mut opened = String::new();
     for (name, step) in steps {
-        let _ = write!(
+        write!(
             opened,
             "match {} {{ Success {{ {} }} => {{ ",
             step.as_ref(),
             name.as_ref()
-        );
+        )
+        .unwrap_or_default();
     }
     let closed = " } Error { message } => print(message) }".repeat(steps.len());
     format!("{opened}{tail}{closed}")
@@ -458,12 +467,12 @@ fn ml_chain<Name: AsRef<str>, Step: AsRef<str>>(
     let mut out = String::new();
     let mut arm = pad(0);
     for (index, (name, step)) in steps.iter().enumerate() {
-        let _ = writeln!(out, "{arm}match {}", step.as_ref());
+        writeln!(out, "{arm}match {}", step.as_ref()).unwrap_or_default();
         arm = format!("{}Success {} => ", pad(index + 1), name.as_ref());
     }
-    let _ = writeln!(out, "{arm}{tail}");
+    writeln!(out, "{arm}{tail}").unwrap_or_default();
     for depth in (1..=steps.len()).rev() {
-        let _ = writeln!(out, "{}Error message => print message", pad(depth));
+        writeln!(out, "{}Error message => print message", pad(depth)).unwrap_or_default();
     }
     out
 }
@@ -479,18 +488,19 @@ fn python_chain<Name: AsRef<str>, Step: AsRef<str>>(
     let pad = |depth: usize| " ".repeat(indent + 4 * depth);
     let mut out = String::new();
     for (index, (name, step)) in steps.iter().enumerate() {
-        let _ = writeln!(out, "{}match {}:", pad(2 * index), step.as_ref());
-        let _ = writeln!(
+        writeln!(out, "{}match {}:", pad(2 * index), step.as_ref()).unwrap_or_default();
+        writeln!(
             out,
             "{}case Success(value={}):",
             pad(2 * index + 1),
             name.as_ref()
-        );
+        )
+        .unwrap_or_default();
     }
-    let _ = writeln!(out, "{}{tail}", pad(2 * steps.len()));
+    writeln!(out, "{}{tail}", pad(2 * steps.len())).unwrap_or_default();
     for index in (0..steps.len()).rev() {
-        let _ = writeln!(out, "{}case Error(message=message):", pad(2 * index + 1));
-        let _ = writeln!(out, "{}print(message)", pad(2 * index + 2));
+        writeln!(out, "{}case Error(message=message):", pad(2 * index + 1)).unwrap_or_default();
+        writeln!(out, "{}print(message)", pad(2 * index + 2)).unwrap_or_default();
     }
     out
 }

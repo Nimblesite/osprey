@@ -19,24 +19,72 @@ use osprey_ast::{Position, Program};
 /// domain ([ARITH-NEG-LITERAL], [FLAVOR-IR-EQUIV]).
 pub(crate) const I64_MIN_MAGNITUDE: &str = "9223372036854775808";
 
+/// A required `token` absent at `place` (" in this match arm", or ""), and
+/// the fix, in every flavor.
+pub(crate) fn missing(token: &str, place: &str) -> String {
+    let article = if token.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "An"
+    } else {
+        "A"
+    };
+    format!("{article} `{token}` is missing{place}. Add it, or check the code just before it.")
+}
+
+/// A grammar node tree-sitter found absent: a rule name (`identifier`) reads
+/// as words, a literal token as [`missing`].
+pub(crate) fn missing_node(kind: &str) -> String {
+    if !kind.chars().all(|c| c.is_ascii_alphabetic() || c == '_') {
+        return missing(kind, " here");
+    }
+    let named = kind.replace("identifier", "name").replace('_', " ");
+    let article = if named.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "An"
+    } else {
+        "A"
+    };
+    format!("{article} {named} is missing here. Add it, or check the code just before it.")
+}
+
+/// A `construct` the `flavor` frontend has no Osprey form for, in every flavor.
+pub(crate) fn unsupported(flavor: &str, construct: &str) -> String {
+    format!("Osprey's {flavor} flavor does not support {construct}. Rewrite this code without it.")
+}
+
+/// Code no flavor's parser can read, near `snippet`, in every flavor.
+pub(crate) fn unreadable_near(snippet: &str) -> String {
+    format!("Osprey cannot read the code near `{snippet}`. Check for a missing or extra bracket, comma, operator or keyword.")
+}
+
+/// An integer literal no 64-bit `int` can hold, in every flavor.
+pub(crate) fn int_out_of_range(literal: &str) -> String {
+    format!(
+        "The integer literal `{literal}` does not fit in a 64-bit `int`. Use a value in its range."
+    )
+}
+
+/// A float literal no 64-bit float can hold, in every flavor.
+pub(crate) fn float_out_of_range(literal: &str) -> String {
+    format!("The float literal `{literal}` is too large for a 64-bit float. Use a smaller value.")
+}
+
 /// What a `handle` outside any block reports, in either flavor: it governs the
 /// rest of its containing block, so it needs one. Implements [EFFECTS-HANDLE-REST].
 pub(crate) const HANDLE_NEEDS_A_BLOCK: &str =
-    "`handle` must be a block statement; use `handler` to construct a callable handler";
+    "This `handle` is not inside a block, so there is no code for it to handle. Put it in a block before the code it handles, or use `handler` to build a handler value.";
 
 /// What a `handle` with no body and nothing after it reports, in either flavor.
 pub(crate) const NOTHING_TO_HANDLE: &str =
-    "this `handle` has nothing to handle; put the handled statements after it";
+    "This `handle` has no code after it to handle. Put the statements it handles after it.";
 
 /// A `use` with no enclosing block, in either flavor. Implements [BLOCK-USE-REJECT].
 pub(crate) const USE_NEEDS_A_BLOCK: &str =
-    "`use` must be a block statement: it passes the rest of its block to the call as a callback";
+    "This `use` is not inside a block, so there is no rest of the block to pass to its call. Put it in a block before the steps it runs.";
 
 /// A `use` on the last line of its block, in either flavor.
-pub(crate) const USE_NEEDS_A_REST: &str = "this `use` has nothing after it: its callback is the rest of the block, so put the steps it guards after it";
+pub(crate) const USE_NEEDS_A_REST: &str = "This `use` has no code after it, but its callback is the rest of the block. Put the steps it runs after it.";
 
 /// A `use` whose right-hand side is not a call, in either flavor.
-pub(crate) const USE_NEEDS_A_CALL: &str = "`use` needs a call after `<-`, such as `use x <- andThen(step())`: the rest of the block is passed as its last argument";
+pub(crate) const USE_NEEDS_A_CALL: &str = "This `use` has no call after `<-`. Write one, such as `use x <- andThen(step())`; the rest of the block becomes its last argument.";
 
 mod annotation_edits;
 #[cfg(test)]
@@ -83,7 +131,9 @@ pub(crate) const MAX_SYNTAX_DEPTH: usize = 512;
 
 pub(crate) fn nesting_error(position: Position) -> SyntaxError {
     SyntaxError {
-        message: "syntax nesting limit exceeded".to_owned(),
+        message:
+            "This code is nested too deeply for Osprey to read. Split it into smaller functions."
+                .to_owned(),
         position,
     }
 }
@@ -362,10 +412,7 @@ mod tests {
     fn assert_float_range_error(parsed: &Parsed, literal: &str, column: usize) {
         assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
         let error = parsed.errors.first().expect("one range diagnostic");
-        assert_eq!(
-            error.message,
-            format!("float literal `{literal}` is outside the finite 64-bit range")
-        );
+        assert_eq!(error.message, float_out_of_range(literal));
         assert_eq!(error.position.line, 1);
         assert_eq!(
             usize::try_from(error.position.column).expect("source column"),
@@ -439,8 +486,7 @@ mod tests {
     const KERNEL_DEFAULT: &str = "static effect Tile { size: fn() -> int }\n\
 fn shade(px) = (px * perform Tile.size()) ?: 0\n\
 fn frame() = kernel\n    Tile size => 8\nin shade(2)\n";
-    const KERNEL_ML: &str =
-        "static effect Tile\n    size : Unit => int\n\nshade px = px * perform Tile.size () ?: 0\n\nframe =\n    kernel\n        Tile size => 8\n    in shade 2\n";
+    const KERNEL_ML: &str = "static effect Tile\n    size : Unit => int\n\nshade px = px * perform Tile.size () ?: 0\n\nframe =\n    kernel\n        Tile size => 8\n    in shade 2\n";
 
     /// [STAGE-GPU-KERNEL]: a `kernel` is a handler region, so it discharges by
     /// the same rewrite and leaves the same nothing behind — from either
@@ -510,7 +556,7 @@ fn frame() = kernel\n    Tile size => 8\nin shade(2)\n";
         let errors = discharge_errors(source);
         assert!(
             errors.iter().any(|e| e.message.contains(
-                "kernel body is not stage-legal; it requires dynamic effects: Log.write"
+                "This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel."
             )),
             "expected the stage-legality rejection, got: {errors:?}"
         );

@@ -226,10 +226,11 @@ pub(crate) fn fill_inferred(sym: &mut SymbolInfo, types: &crate::inferred::Infer
     if sym.kind == SymbolKind::Function {
         sym.effect_requirements = types.effects(sym);
     }
-    if sym.kind == SymbolKind::Variable && sym.ty.is_empty() {
-        if let Some(inferred) = types.let_type(sym.position).and_then(|ty| types.shown(ty)) {
-            sym.ty = inferred;
-        }
+    if sym.kind == SymbolKind::Variable
+        && sym.ty.is_empty()
+        && let Some(inferred) = types.let_type(sym.position).and_then(|ty| types.shown(ty))
+    {
+        sym.ty = inferred;
     }
     if sym.kind != SymbolKind::Function
         || (sym.return_type.is_some() && sym.parameters.iter().all(|(_, t)| !t.is_empty()))

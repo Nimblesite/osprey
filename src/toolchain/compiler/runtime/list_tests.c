@@ -32,6 +32,7 @@
 #include "list_tests_shared.h"
 
 int64_t g_checks = 0;
+void test_persistent_boundaries(void);
 
 /* Tests ------------------------------------------------------------ */
 static void test_empty_singleton(void) {
@@ -235,6 +236,20 @@ static void test_prepend_scales(void) {
   CHECK((clock() - start) / CLOCKS_PER_SEC < PREPEND_SCALE_CPU_SECONDS);
 }
 
+// [BUILTIN-LIST-GET] [BUILTIN-COLLECTION-LENGTH] [TYPE-LIST] Bounds and
+// unchanged-source post-state at empty, node boundaries and extreme indices.
+static void test_get_boundaries(void) {
+  static const struct { int64_t n, i; int ok; } rows[40] = {
+    {0,0,0},{0,-1,0},{0,INT64_MAX,0},{1,0,1},{1,1,0},{1,-1,0},{2,0,1},{2,1,1},{2,2,0},{2,INT64_MIN,0},
+    {31,0,1},{31,30,1},{31,31,0},{32,0,1},{32,31,1},{32,32,0},{33,31,1},{33,32,1},{33,33,0},{33,INT64_MAX,0},
+    {40,0,1},{40,39,1},{40,40,0},{63,31,1},{63,32,1},{63,62,1},{63,63,0},{64,63,1},{64,64,0},{65,64,1},
+    {65,65,0},{70,69,1},{70,-2,0},{96,95,1},{96,96,0},{128,127,1},{128,128,0},{256,255,1},{256,256,0},{5,INT64_MIN,0}
+  };
+  for (size_t k=0;k<40;k++) { OspreyList *l=make_range_list(0,rows[k].n);
+    CHECK(osprey_list_length(l)==rows[k].n && osprey_list_in_bounds(l,rows[k].i)==rows[k].ok &&
+          osprey_list_get(l,rows[k].i)==(rows[k].ok ? rows[k].i : 0)); check_range(l,0,rows[k].n); }
+}
+
 void run_list_tests(void) {
   test_empty_singleton();
   test_null_arguments();
@@ -246,7 +261,9 @@ void run_list_tests(void) {
   test_prepend();
   test_prepend_deep();
   test_prepend_scales();
+  test_get_boundaries();
   test_branching_persistence();
+  test_persistent_boundaries();
   test_random_ops();
   test_builder_paths();
   test_element_kind_flags();

@@ -609,7 +609,7 @@ impl Parser {
         let saved_errs = self.errors.len();
         if let Some(params) = self.try_parse_lambda_params() {
             if self.eat_body_modifier() {
-                let _ = self.parse_optional_fn_body();
+                drop(self.parse_optional_fn_body());
                 return DartExpr::Unlowered {
                     construct: "generator functions",
                     pos,
@@ -666,7 +666,7 @@ impl Parser {
     fn try_parse_generic_lambda(&mut self, pos: osprey_ast::Position) -> Option<DartExpr> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
-        let _ = self.parse_type_params();
+        drop(self.parse_type_params());
         if self.peek() == &TokenKind::LParen && self.errors.len() == saved_errs {
             if let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos) {
                 return Some(DartExpr::Unlowered {

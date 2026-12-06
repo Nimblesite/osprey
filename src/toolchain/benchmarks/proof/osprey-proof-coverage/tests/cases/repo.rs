@@ -1,0 +1,429 @@
+//! [PROOF-COVERAGE-GATES] The measure over this repository: every function a
+//! CI proof gate extracts from the C runtime is found and counted as proved,
+//! and no Rust crate claims a proof.
+#![expect(
+    clippy::expect_used,
+    reason = "fixture setup and saved JSON shape failures must fail the test immediately"
+)]
+
+use super::common::{field, fixture, function, functions, json, run, MEASURE};
+use serde_json::Value;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+fn repo() -> PathBuf {
+    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    here.ancestors()
+        .find(|dir| dir.join("scripts/make/proof.mk").is_file())
+        .map(PathBuf::from)
+        .unwrap_or(here)
+}
+
+/// Every `--func=<name>` in the gate scripts `scripts/make/proof.mk` runs.
+fn extracted() -> Vec<String> {
+    let root = repo();
+    let makefile = fs::read_to_string(root.join("scripts/make/proof.mk")).unwrap_or_default();
+    let mut names: Vec<String> = makefile
+        .split("bash scripts/proof/")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(".sh").map(|(stem, _)| stem.to_owned()))
+        .flat_map(|stem| {
+            let script = fs::read_to_string(root.join(format!("scripts/proof/{stem}.sh")))
+                .unwrap_or_default();
+            script
+                .split("--func=")
+                .skip(1)
+                .filter_map(|r| r.split_whitespace().next().map(str::to_owned))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[test]
+fn every_function_a_runtime_gate_extracts_is_counted_as_proved() {
+    let root = repo();
+    let report = json(&run(
+        MEASURE,
+        &root,
+        &["c", "src/toolchain/compiler/runtime"],
+    ));
+    let wanted = extracted();
+    assert!(
+        wanted.len() >= 9,
+        "the runtime gates extract at least nine distinct functions: {wanted:?}"
+    );
+    let all = functions(&report);
+    for name in &wanted {
+        let proved = all
+            .iter()
+            .any(|(n, _, proofs)| n == name && !proofs.is_empty());
+        assert!(
+            proved,
+            "{name} is extracted by a CI gate but not counted as proved"
+        );
+    }
+    let proved: Vec<&String> = all
+        .iter()
+        .filter(|(_, _, p)| !p.is_empty())
+        .map(|(n, _, _)| n)
+        .collect();
+    assert!(
+        proved.iter().all(|n| wanted.contains(n)),
+        "only extracted functions are proved: {proved:?}"
+    );
+    let total = field(&report, "total_lines").as_u64().unwrap_or(0);
+    let verified = field(&report, "verified_lines").as_u64().unwrap_or(0);
+    assert!(
+        total > 10_000 && verified > 0 && verified < total,
+        "{verified}/{total}"
+    );
+    assert!(
+        all.iter().any(|(n, _, _)| n == "osprey_list_append_take"),
+        "the C scanner finds the list runtime"
+    );
+    let files: Vec<&str> = field(&report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| field(f, "file").as_str())
+        .collect();
+    assert!(
+        files
+            .iter()
+            .all(|f| !f.rsplit('/').next().unwrap_or_default().contains("test")),
+        "test sources are not product code"
+    );
+}
+
+#[test]
+fn no_rust_crate_is_proved_and_this_crate_counts_its_own_code() {
+    let root = repo();
+    let report = json(&run(
+        MEASURE,
+        &root,
+        &[
+            "rust",
+            "src/toolchain/benchmarks/proof/osprey-proof-coverage",
+        ],
+    ));
+    assert_eq!(field(&report, "unit"), "osprey-proof-coverage");
+    assert_eq!(field(&report, "verified_lines"), 0);
+    let names: Vec<String> = functions(&report).into_iter().map(|f| f.0).collect();
+    for name in [
+        "cli::measure",
+        "cli::total",
+        "main",
+        "report::Report::new",
+        "c_source::definitions",
+        "gates::theorems",
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+    }
+}
+
+const WHOLE_REPO_MK: &str =
+    "_test_fixture:\n\tbash scripts/proof/runtime-gate.sh\n\tbash scripts/proof/program-gate.sh\n";
+
+const RUNTIME_GATE: &str = r#"root=$(cd "$(dirname "$0")/../.." && pwd)
+out="$root/target/proof/runtime-gate"
+runtime="$root/src/toolchain/compiler/runtime"
+"$cc" -S -emit-llvm -O2 -I "$runtime" "$runtime/core.c" -o "$out/runtime.ll"
+"$mlir_bin/llvm-extract" -S --func=add --func=unproved "$out/runtime.ll" > "$out/emitted.ll"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedRuntime --allow-declared > "$dir/EmittedRuntime.lean"
+prove_module() { lean -o "$1/RuntimeProofs.olean" RuntimeProofs.lean; }
+translate "$out/emitted.ll" "$out/emitted"
+"#;
+
+const PROGRAM_GATE: &str = r#"program="$root/programs/demo.osp"
+out="$root/target/proof/program-gate"
+"$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedDemo alpha beta > "$dir/EmittedDemo.lean"
+prove_module() { lean -o "$1/$2.olean" "$2.lean"; }
+translate "$out/emitted.ll" "$out/emitted"
+prove_module "$out/emitted" DemoProofs
+"#;
+
+const RUNTIME_RUN: &str = "namespace EmittedRuntime
+/-- `@add` -/
+def fn0 : Func := ⟨[]⟩
+/-- `@unproved` -/
+def fn1 : Func := ⟨[]⟩
+def «add» : Nat := 0
+def «unproved» : Nat := 1
+end EmittedRuntime
+";
+
+const PROGRAM_RUN: &str = "namespace EmittedDemo
+/-- `@alpha` -/
+def fn0 : Func := ⟨[]⟩
+/-- `@beta` -/
+def fn1 : Func := ⟨[]⟩
+def «alpha» : Nat := 0
+def «alpha(i64)» : Nat := 0
+def «beta» : Nat := 1
+end EmittedDemo
+";
+
+const IR_LEAN_ROWS: &str =
+    "IR-LEAN-COVERAGE\t3\t1\talpha\talpha(i64)\nIR-LEAN-COVERAGE\t2\t0\tbeta\t\n";
+
+const REPO_FILES: &[(&str, &str)] = &[
+    ("scripts/make/proof.mk", WHOLE_REPO_MK),
+    ("scripts/proof/runtime-gate.sh", RUNTIME_GATE),
+    ("scripts/proof/program-gate.sh", PROGRAM_GATE),
+    (
+        "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean",
+        "theorem add_ok : run EmittedRuntime.«add» = 1 := by rfl\n",
+    ),
+    (
+        "src/toolchain/benchmarks/proof/tools/DemoProofs.lean",
+        "theorem alpha_ok : run EmittedDemo.«alpha(i64)» = 1 := by rfl\n",
+    ),
+    (
+        "target/proof/runtime-gate/emitted/EmittedRuntime.lean",
+        RUNTIME_RUN,
+    ),
+    (
+        "target/proof/program-gate/emitted/EmittedDemo.lean",
+        PROGRAM_RUN,
+    ),
+    (
+        "src/toolchain/Cargo.toml",
+        "[workspace]\nmembers = [\"crates/demo\"]\nresolver = \"2\"\n",
+    ),
+    (
+        "src/toolchain/crates/demo/Cargo.toml",
+        "[package]\nname = \"demo-crate\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    ),
+    (
+        "src/toolchain/crates/demo/src/lib.rs",
+        "pub fn one() -> u8 { 1 }\npub fn two() -> u8 {\n    2\n}\n",
+    ),
+    (
+        "src/toolchain/compiler/runtime/core.c",
+        "int add(int n) {\n  return n + 1;\n}\nint unproved(void) { return 0; }\n",
+    ),
+    ("programs/demo.osp", "fn main() {}\n"),
+    ("reports/stale.json", "stale report\n"),
+    ("reports/keep.txt", "not a report\n"),
+];
+
+fn executable(repo: &Path, relative: &str, text: &str) {
+    let path = repo.join(relative);
+    fs::create_dir_all(path.parent().expect("tool has a parent")).expect("create tool directory");
+    fs::write(&path, text).expect("write tool stub");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make tool executable");
+}
+
+fn whole_repo_fixture() -> PathBuf {
+    let repo = fixture(REPO_FILES);
+    for (tool, output) in [
+        ("osprey", "; emitted LLVM"),
+        ("mlir-translate", "; imported MLIR"),
+        ("mlir-opt", "; generic MLIR"),
+    ] {
+        executable(
+            &repo,
+            &format!("tools/{tool}"),
+            &format!("#!/bin/sh\nprintf '%s\\n' '{output}'\n"),
+        );
+    }
+    executable(
+        &repo,
+        "tools/ir-lean",
+        &format!("#!/bin/sh\ncat <<'ROWS'\n{IR_LEAN_ROWS}ROWS\n"),
+    );
+    repo
+}
+
+fn utf8(path: &Path) -> &str {
+    path.to_str().expect("fixture path is UTF-8")
+}
+
+fn whole_repo(repo: &Path) -> Output {
+    run(
+        MEASURE,
+        repo,
+        &[
+            "repo",
+            "--osprey",
+            utf8(&repo.join("tools/osprey")),
+            "--ir-lean",
+            utf8(&repo.join("tools/ir-lean")),
+            "--mlir-bin",
+            utf8(&repo.join("tools")),
+            "--out",
+            utf8(&repo.join("reports")),
+        ],
+    )
+}
+
+fn saved_report(out: &Path, stem: &str) -> Value {
+    let bytes = fs::read(out.join(format!("{stem}.json"))).expect("read saved report");
+    serde_json::from_slice(&bytes).expect("saved report is JSON")
+}
+
+fn json_report_count(out: &Path) -> usize {
+    fs::read_dir(out)
+        .expect("list reports")
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+        .count()
+}
+
+fn assert_rust_report(report: &Value) {
+    assert_eq!(field(report, "unit"), "demo-crate");
+    assert_eq!(field(report, "kind"), "rust");
+    assert_eq!(field(report, "total_lines"), 4);
+    assert_eq!(field(report, "verified_lines"), 0);
+    assert_eq!(field(report, "basis_points"), 0);
+    assert_eq!(functions(report).len(), 2);
+    assert_eq!(function(report, "one"), (1, Vec::new()));
+    assert_eq!(function(report, "two"), (3, Vec::new()));
+}
+
+fn assert_c_report(report: &Value) {
+    assert_eq!(field(report, "unit"), "src/toolchain/compiler/runtime");
+    assert_eq!(field(report, "kind"), "c");
+    assert_eq!(field(report, "total_lines"), 4);
+    assert_eq!(field(report, "verified_lines"), 3);
+    assert_eq!(field(report, "basis_points"), 7500);
+    assert_eq!(functions(report).len(), 2);
+    assert_eq!(
+        function(report, "add"),
+        (3, vec!["runtime-gate".to_owned()])
+    );
+    assert_eq!(function(report, "unproved"), (1, Vec::new()));
+}
+
+fn assert_ir_report(report: &Value) {
+    assert_eq!(field(report, "unit"), "programs/demo.osp (--memory=arc)");
+    assert_eq!(field(report, "kind"), "ir");
+    assert_eq!(field(report, "total_lines"), 5);
+    assert_eq!(field(report, "verified_lines"), 3);
+    assert_eq!(field(report, "basis_points"), 6000);
+    assert_eq!(functions(report).len(), 2);
+    assert_eq!(
+        function(report, "alpha"),
+        (3, vec!["program-gate".to_owned()])
+    );
+    assert_eq!(function(report, "beta"), (2, Vec::new()));
+}
+
+fn assert_intermediates(out: &Path) {
+    for (extension, text) in [
+        ("ll", "; emitted LLVM\n"),
+        ("import.mlir", "; imported MLIR\n"),
+        ("mlir", "; generic MLIR\n"),
+    ] {
+        let path = out.join(format!("ir/programs_demo_osp_arc.{extension}"));
+        assert_eq!(fs::read_to_string(path).expect("read intermediate"), text);
+    }
+}
+
+#[test]
+fn repo_writes_every_unit_and_replaces_stale_reports() {
+    let repo = whole_repo_fixture();
+    let out = repo.join("reports");
+    let output = whole_repo(&repo);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stderr, Vec::<u8>::new());
+    let stems = [
+        "demo-crate",
+        "src_toolchain_compiler_runtime",
+        "programs_demo_osp__--memory_arc_",
+    ];
+    let [rust_stem, c_stem, ir_stem] = stems;
+    let expected = [rust_stem, c_stem, ir_stem]
+        .map(|stem| out.join(format!("{stem}.json")).display().to_string());
+    assert_eq!(
+        String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+        format!("{}\n", expected.join("\n"))
+    );
+    assert!(
+        !out.join("stale.json").exists(),
+        "stale reports are removed first"
+    );
+    assert_eq!(
+        fs::read_to_string(out.join("keep.txt")).expect("read non-report"),
+        "not a report\n"
+    );
+    assert_eq!(json_report_count(&out), 3);
+    assert_rust_report(&saved_report(&out, rust_stem));
+    assert_c_report(&saved_report(&out, c_stem));
+    assert_ir_report(&saved_report(&out, ir_stem));
+    assert_intermediates(&out);
+}
+
+#[test]
+fn repo_names_a_stub_tool_that_fails() {
+    let repo = whole_repo_fixture();
+    let tool = repo.join("tools/ir-lean");
+    executable(
+        &repo,
+        "tools/ir-lean",
+        "#!/bin/sh\nprintf '%s\\n' 'IR_LEAN_STUB_FAILED' >&2\nexit 17\n",
+    );
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, Vec::<u8>::new());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(utf8(&tool)),
+        "the failing tool is named: {message}"
+    );
+    assert!(message.contains("failed"), "{message}");
+    assert!(message.contains("IR_LEAN_STUB_FAILED"), "{message}");
+    assert_eq!(
+        json_report_count(&repo.join("reports")),
+        0,
+        "no partial reports"
+    );
+}
+
+#[test]
+fn repo_names_a_tool_it_cannot_start_and_an_out_path_that_is_a_file() {
+    let repo = whole_repo_fixture();
+    let tool = repo.join("tools/ir-lean");
+    fs::remove_file(&tool).expect("the stub tool is removable");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, Vec::<u8>::new());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(utf8(&tool)),
+        "the missing tool is named: {message}"
+    );
+    assert!(!message.contains("failed:"), "it never ran: {message}");
+    assert_eq!(
+        json_report_count(&repo.join("reports")),
+        0,
+        "no partial reports"
+    );
+
+    let out = repo.join("reports");
+    fs::remove_dir_all(&out).expect("the report folder is removable");
+    fs::write(&out, "not a folder\n").expect("a file takes its place");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, Vec::<u8>::new());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains(utf8(&out)),
+        "the out path is named: {message}"
+    );
+    assert_eq!(
+        fs::read_to_string(&out).expect("the file is untouched"),
+        "not a folder\n"
+    );
+}

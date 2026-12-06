@@ -1,1 +1,1 @@
-7:0: unhandled effect operations at program entry: Logger.log; add a matching `handle`
+7:0: Nothing handles `Logger.log` at program entry. Put the code that performs it inside a handler for `Logger` with an arm for `log`.

@@ -86,7 +86,7 @@ impl Codegen {
     /// Declare `cname` and emit a `void` call (no result register).
     pub(crate) fn call_void(&mut self, cname: &str, params: &str, args: &[&str]) {
         let typed = declare_and_args(self, "void", cname, params, args);
-        let _ = self.emit_call_result("void", cname, &typed);
+        drop(self.emit_call_result("void", cname, &typed));
     }
 
     /// C `void` has no SSA result; its Osprey Unit value is the scalar zero.

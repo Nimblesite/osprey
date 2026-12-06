@@ -37,11 +37,9 @@ impl Checker {
         match self.ctx.expose(ft) {
             Type::Fun { params, ret } => {
                 if params.len() != args.len() {
-                    self.errors.push(TypeError::new(format!(
-                        "call arity mismatch: expected {} argument(s), got {}",
-                        params.len(),
-                        args.len()
-                    )));
+                    self.errors.push(
+                        TypeError::arity(params.len(), args.len()).with_pos(self.expr_position),
+                    );
                     return *ret;
                 }
                 for (p, a) in params.iter().zip(&args) {
@@ -54,13 +52,17 @@ impl Checker {
             ft @ Type::Var(_) => {
                 let ret = self.ctx.fresh();
                 let f = Type::fun(args, ret.clone());
-                let _ = unify(&mut self.ctx, &ft, &f);
+                drop(unify(&mut self.ctx, &ft, &f));
                 ret
             }
             other => {
-                self.errors.push(TypeError::new(format!(
-                    "cannot call non-function `{other}`"
-                )));
+                self.errors.push(
+                    TypeError::new(format!(
+                        "`{other}`{} Call a function, or drop the call's arguments.",
+                        crate::error::NOT_CALLABLE
+                    ))
+                    .with_pos(self.expr_position),
+                );
                 self.ctx.fresh()
             }
         }
@@ -90,11 +92,11 @@ impl Checker {
         args: Vec<Type>,
     ) -> Type {
         let constrained_builtin = name.is_some_and(constrained_builtin);
-        if let (Some(name), Some(receiver)) = (name, args.first()) {
-            if constrained_builtin {
-                let name = self.here_use(name);
-                self.builtin_uses.push((name, receiver.clone()));
-            }
+        if let (Some(name), Some(receiver)) = (name, args.first())
+            && constrained_builtin
+        {
+            let name = self.here_use(name);
+            self.builtin_uses.push((name, receiver.clone()));
         }
         self.constrain_named_comparison(name, &args);
         self.constrain_structural_equals(name, &args);

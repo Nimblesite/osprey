@@ -20,6 +20,7 @@ macro "preserve" : tactic => `(tactic| repeat (first
   | with_reducible exact allocBlk_preserves _ _ _ _ _
   | with_reducible exact liveBlk_preserves _ _
   | with_reducible exact touch_preserves _ _ _
+  | with_reducible exact setRc_preserves _ _
   | with_reducible exact killBlk_preserves _
   | with_reducible apply_assumption
   | with_reducible apply Preserves.settled
@@ -47,6 +48,7 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
     have rest := freeEach_preserves (freeVal n) ih
     cases v with
     | int _ => unfold freeVal; exact Preserves.pure _
+    | pair _ _ => unfold freeVal; exact Preserves.fault _
     | ptr b off =>
       unfold freeVal
       split
@@ -59,6 +61,45 @@ theorem freeVal_preserves (fuel : Nat) : ∀ v, Preserves (freeVal fuel v) := by
           apply Preserves.bind (killBlk_preserves _)
           intro _
           exact rest owned
+        · exact Preserves.fault _
+
+theorem retainVal_preserves (v : Val) : Preserves (retainVal v) := by
+  cases v with
+  | int _ => exact Preserves.pure _
+  | pair _ _ => exact Preserves.fault _
+  | ptr b off =>
+    simp only [retainVal]
+    split
+    · exact Preserves.fault _
+    · apply Preserves.bind (liveBlk_preserves _ _)
+      intro blk
+      split
+      · exact setRc_preserves _ _
+      · exact Preserves.fault _
+
+theorem releaseVal_preserves (fuel : Nat) : ∀ v, Preserves (releaseVal fuel v) := by
+  induction fuel with
+  | zero => intro v; unfold releaseVal; preserve
+  | succ n ih =>
+    intro v
+    have rest := freeEach_preserves (releaseVal n) ih
+    cases v with
+    | int _ => unfold releaseVal; exact Preserves.pure _
+    | pair _ _ => unfold releaseVal; exact Preserves.fault _
+    | ptr b off =>
+      unfold releaseVal
+      split
+      · exact Preserves.fault _
+      · apply Preserves.bind (liveBlk_preserves _ _)
+        intro blk
+        split
+        · split
+          · apply Preserves.bind (Preserves.lift _)
+            intro owned
+            apply Preserves.bind (killBlk_preserves _)
+            intro _
+            exact rest owned
+          · exact setRc_preserves _ _
         · exact Preserves.fault _
 
 theorem allocated_preserves (size layout : Int) (cells : List (Nat × Val)) :
@@ -77,12 +118,40 @@ theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) :
 theorem lengthOf_preserves (source : Nat) : Preserves (lengthOf source) := by
   unfold lengthOf; preserve
 
+theorem inBoundsOf_preserves (source : Nat) (idx : Int) : Preserves (inBoundsOf source idx) := by
+  unfold inBoundsOf
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | raw => exact Preserves.fault _
+  | list _ _ _ =>
+    apply Preserves.bind (touch_preserves _ _ _)
+    intro _
+    exact Preserves.pure _
+
+theorem getAt_preserves (source : Nat) (idx : Int) : Preserves (getAt source idx) := by
+  unfold getAt
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | raw => exact Preserves.fault _
+  | list _ _ _ =>
+    apply Preserves.bind (touch_preserves _ _ _)
+    intro _
+    split
+    · split <;> exact Preserves.pure _
+    · exact Preserves.pure _
+
 theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
     Preserves (callExt fuel name args) := by
   have free := freeVal_preserves fuel
+  have retain := retainVal_preserves
+  have release := releaseVal_preserves fuel
   have made := allocated_preserves
   have appended := appendTo_preserves
   have counted := lengthOf_preserves
+  have bounded := inBoundsOf_preserves
+  have indexed := getAt_preserves
   unfold callExt; preserve
 
 theorem rmwAt_preserves (op : RmwOp) (ty : Ty) (p operand : Val) :

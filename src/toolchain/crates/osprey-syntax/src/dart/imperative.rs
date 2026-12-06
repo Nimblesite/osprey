@@ -110,7 +110,7 @@ impl Lowerer<'_> {
             }
             if let Some(done) = self.lower_one_stmt(stmt, false, rest, prefix) {
                 let construct = "a statement that ends its block inside a joined branch";
-                let _ = done;
+                drop(done);
                 return self.unlowered(construct, pos);
             }
         }
@@ -201,7 +201,7 @@ impl Lowerer<'_> {
         }
         if shape.ret {
             prefix.push(let_stmt(NULL_RET, field(JOIN, RET)));
-            let _ = self.bindings.insert(NULL_RET.to_owned(), None);
+            drop(self.bindings.insert(NULL_RET.to_owned(), None));
         }
         Some(shape)
     }

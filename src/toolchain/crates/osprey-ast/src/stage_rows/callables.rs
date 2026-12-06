@@ -106,7 +106,7 @@ impl Callables {
                     pending.extend(arguments.iter().map(AstNode::Expression));
                 }
                 AstNode::Expression(Expr::Identifier(name)) if self.is_unknown(name) => {
-                    return true
+                    return true;
                 }
                 _ => node.for_each_child(|child| pending.push(child)),
             }
@@ -174,7 +174,7 @@ impl Scope {
             .map(|parameter| parameter.name.clone())
             .collect();
         self.binders.extend(parameters.iter().cloned());
-        let _ = self.parameters.insert(name.to_owned(), parameters);
+        drop(self.parameters.insert(name.to_owned(), parameters));
     }
 
     /// A name declared by exactly one `fn` and bound by nothing else.
@@ -206,7 +206,7 @@ impl Scope {
             return;
         }
         if unique {
-            let _ = callables.parametric.insert(name.to_owned(), invoked);
+            drop(callables.parametric.insert(name.to_owned(), invoked));
         } else {
             let _ = callables.opaque.insert(name.to_owned());
         }

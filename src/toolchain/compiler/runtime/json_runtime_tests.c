@@ -134,6 +134,19 @@ static void t_parse_errors(void) {
   CHECK(json_free(h) == 0);
 }
 
+// [BUILTIN-JSON] [BUILTIN-JSON-STRING] [BUILTIN-JSON-NUMBER] Whole-document
+// rejection covers truncated tokens, containers, escapes, controls and numbers.
+static void t_spec_rejections(void) {
+  static const char *const bad[40] = {
+    "[", "]", "{", "}", "t", "tr", "tru", "f",
+    "fa", "fal", "fals", "n", "nu", "nul", "[}", "{]",
+    "[1,]", "[,1]", "[1,,2]", "{,}", "{\"a\":1,}", "{\"a\":}", "{\"a\",1}", "{\"a\"::1}",
+    "\"\\x\"", "\"\\v\"", "\"\\u123\"", "\"\\u12x4\"", "\"\\ud800\"", "\"\\udc00\"", "\"a\nb\"", "\"a\tb\"",
+    "[01]", "[-]", "[+1]", "[.5]", "[1.]", "[1e]", "[1e+]", "[--1]"
+  };
+  for (size_t i = 0; i < 40; i++) CHECK(json_parse((char *)(uintptr_t)bad[i]) == ERR_MALFORMED);
+}
+
 // Handles are 1-based, sequential from the lowest free slot, and freed slots
 // are reused; every invalid/double free reports -1 and frees exactly once.
 static void t_handle_lifecycle(void) {
@@ -449,6 +462,7 @@ int main(int argc, char **argv) {
   t_string_escapes();
   t_paths_and_lengths();
   t_parse_errors();
+  t_spec_rejections();
   t_handle_lifecycle();
   t_table_capacity_exact();
   t_big_array();

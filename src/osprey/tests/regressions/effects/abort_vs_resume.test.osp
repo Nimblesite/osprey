@@ -100,6 +100,92 @@ let stoppedAnswer = exactArithmetic(fn() => {
 
 print("mixed answer: ${stoppedAnswer}")
 
+effect Halt {
+    control halt: fn(int) -> string
+}
+
+/// A computation abandoned while `toList(map(...))` fills its list releases
+/// the elements built so far: the loop never seals the list, so the
+/// abandonment does. [MULTI-COST-ABORT] [GC-ARC-PERCEUS]
+fn label(i) !Halt = match i == 2 {
+    true => perform Halt.halt(i)
+    false => "label ${i}"
+}
+
+fn labels(n) !Halt = toList(map(range(0, n), label))
+
+fn haltedLabels(n) = {
+    handle Halt {
+        halt i => ["halted at ${i}"]
+    }
+    labels(n)
+}
+
+print("halted: ${toString(haltedLabels(4))} finished: ${toString(haltedLabels(2))} first: ${toString(haltedLabels(3))}")
+
+effect Boom {
+    control raise: fn(string) -> Unit
+}
+
+effect Loose {
+    control drop: fn(any) -> Unit
+}
+
+/// An arm that performs into an outer region, as a rethrow or `finally` does,
+/// is abandoned with that region, and the operands it was handed are released
+/// all the same (#470). [EFFECTS-OPERATION-MAILBOX] [GC-ARC-PERCEUS]
+fn risky(n) = match n > 2 {
+    true => {
+        perform Boom.raise("too big: ${n}")
+        "never"
+    }
+    false => "ok ${n}"
+}
+
+fn rethrown(n) = {
+    handle Boom {
+        raise e => {
+            perform Boom.raise("rethrown ${e}")
+            "never"
+        }
+    }
+    risky(n)
+}
+
+fn caught(n) = {
+    handle Boom {
+        raise e => "caught ${e}"
+    }
+    rethrown(n)
+}
+
+fn looseRisky(n) = match n > 2 {
+    true => {
+        perform Loose.drop("loose ${n}")
+        "never"
+    }
+    false => "kept ${n}"
+}
+
+fn looseRethrown(n) = {
+    handle Loose {
+        drop v => {
+            perform Loose.drop(v)
+            "never"
+        }
+    }
+    looseRisky(n)
+}
+
+fn looseCaught(n) = {
+    handle Loose {
+        drop _ => "dropped"
+    }
+    looseRethrown(n)
+}
+
+print("rethrow: ${caught(5)}, ${caught(1)}, ${looseCaught(7)}, ${looseCaught(2)}")
+
 // Verifies both continuation policies and their exact operation counts.
 
 test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [

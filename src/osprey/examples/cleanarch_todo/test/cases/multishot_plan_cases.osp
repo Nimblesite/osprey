@@ -81,6 +81,9 @@ fn planRowIs(answers, at, row, spec) = match listGet(planRows(answers, at), row)
     _ => false
 }
 
+/// One exact row on each half of a split page.
+fn planSplitRowsAre(answers, firstRow, firstSpec, secondRow, secondSpec) = planRowIs(answers, 0, firstRow, firstSpec) && planRowIs(answers, 1, secondRow, secondSpec)
+
 /// Every branch answered `total` rows in all, `counts` of them on its page and `nexts` for hasNext;
 /// only branch 1 (page 2) has a previous page.
 fn planShaped(answers, total, counts, nexts) = foldList(range(0, 4) |> toList, true, fn(ok, at) =>
@@ -128,8 +131,7 @@ module MultishotPlanCases {
             planTitlesFour(plan, ["d", "n", "o", "p", "s"], ["t"], ["d", "n", "o", "p", "s", "t"]),
             structuralEquals(planIds(plan.answers, 0), [3, 6, 2, 5, 4]), structuralEquals(planIds(plan.answers, 1), [1]),
             planShaped(plan.answers, 6, [5, 1, 6, 6], nextFirstOnly),
-            planRowIs(plan.answers, 0, 0, planSpec(3, "d", false)), planRowIs(plan.answers, 0, 3, planSpec(5, "p", true)),
-            planRowIs(plan.answers, 1, 0, planSpec(1, "t", false)),
+            planRowIs(plan.answers, 0, 0, planSpec(3, "d", false)), planSplitRowsAre(plan.answers, 3, planSpec(5, "p", true), 0, planSpec(1, "t", false)),
             planKeptOneList(plan, "Work", "#78909C", seeds)
         ])
     }
@@ -262,7 +264,7 @@ module MultishotPlanCases {
             planTitlesFour(plan, ["b", "c", "d", "e", "f"], ["g", "h", "i", "j"], ["b", "c", "d", "e", "f", "g", "h", "i", "j"]),
             structuralEquals(planIds(plan.answers, 0), [4, 8, 5, 9, 3]), structuralEquals(planIds(plan.answers, 1), [7, 2, 6, 1]),
             planShaped(plan.answers, 9, [5, 4, 9, 9], nextFirstOnly),
-            planRowIs(plan.answers, 0, 4, planSpec(3, "f", true)), planRowIs(plan.answers, 1, 0, planSpec(7, "g", false)),
+            planSplitRowsAre(plan.answers, 4, planSpec(3, "f", true), 0, planSpec(7, "g", false)),
             structuralEquals(plan.items, seeds),
             structuralEquals(authzTitlesOf(plan.items), ["j", "h", "f", "b", "d", "i", "g", "c", "e"]),
             structuralEquals(planStoredDones(plan.items), [false, false, true, false, false, false, false, false, false])
@@ -285,7 +287,7 @@ module MultishotPlanCases {
             planTitlesFour(plan, ["f", "h", "j", "l", "n"], ["p", "r", "t", "v", "x"], ["f", "h", "j", "l", "n", "p", "r", "t", "v", "x"]),
             structuralEquals(planIds(plan.answers, 0), [8, 7, 6, 4, 3]), structuralEquals(planIds(plan.answers, 1), [2, 1, 5, 9, 10]),
             planShaped(plan.answers, 10, [5, 5, 10, 10], nextFirstOnly),
-            planRowIs(plan.answers, 0, 3, planSpec(4, "l", true)), planRowIs(plan.answers, 1, 4, planSpec(10, "x", false)),
+            planSplitRowsAre(plan.answers, 3, planSpec(4, "l", true), 4, planSpec(10, "x", false)),
             planRowIs(plan.answers, 2, 9, planSpec(10, "x", false)),
             structuralEquals(plan.items, seeds),
             structuralEquals(authzTitlesOf(plan.items), ["r", "p", "n", "l", "t", "j", "h", "f", "v", "x"])
@@ -334,7 +336,7 @@ module MultishotPlanCases {
             planTitlesFour(plan, ["1", "10", "2", "20", "A"], ["B", "aa", "b", "c"], ["1", "10", "2", "20", "A", "B", "aa", "b", "c"]),
             structuralEquals(planIds(plan.answers, 0), [7, 3, 4, 8, 2]), structuralEquals(planIds(plan.answers, 1), [6, 5, 1, 9]),
             planShaped(plan.answers, 9, [5, 4, 9, 9], nextFirstOnly),
-            planRowIs(plan.answers, 0, 4, planSpec(2, "A", true)), planRowIs(plan.answers, 1, 0, planSpec(6, "B", false)),
+            planSplitRowsAre(plan.answers, 4, planSpec(2, "A", true), 0, planSpec(6, "B", false)),
             planRowIs(plan.answers, 1, 3, planSpec(9, "c", false)),
             structuralEquals(plan.items, seeds),
             structuralEquals(authzTitlesOf(plan.items), ["b", "A", "10", "2", "aa", "B", "1", "20", "c"]),

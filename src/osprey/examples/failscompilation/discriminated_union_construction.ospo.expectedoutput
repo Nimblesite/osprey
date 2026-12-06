@@ -1,2 +1,2 @@
-5:4: syntax error near `|`
-27:11: syntax error near `0`
+5:4: Osprey cannot read the code near `|`. Check for a missing or extra bracket, comma, operator or keyword.
+27:11: Osprey cannot read the code near `0`. Check for a missing or extra bracket, comma, operator or keyword.

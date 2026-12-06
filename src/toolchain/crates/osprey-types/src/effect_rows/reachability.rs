@@ -65,10 +65,10 @@ pub(super) fn reachable_bodies<'a>(
             .iter()
             .filter_map(|name| index.resolve(region_scope, name))
         {
-            if visited.insert(id) {
-                if let Some(function) = index.functions.get(id) {
-                    regions.push((function.body, &function.scope));
-                }
+            if visited.insert(id)
+                && let Some(function) = index.functions.get(id)
+            {
+                regions.push((function.body, &function.scope));
             }
         }
     }

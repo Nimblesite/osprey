@@ -1,5 +1,5 @@
 /-
-The exhaustive manifest of a pinned Mathlib root ([PROOF-COMPLETION-MATHLIB], plan 0041
+The exhaustive manifest of a pinned Mathlib root ([PROOF-COMPLETION-MATHLIB], the proof plan
 milestone 5): every module with its imports, then every declaration the root
 reaches, private and opaque ones included, with its kind, module, statement and
 value hashes, direct dependencies and the axioms its whole closure assumes.

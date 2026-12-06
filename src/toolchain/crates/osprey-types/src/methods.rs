@@ -93,7 +93,7 @@ pub(crate) fn collect(program: &Program, sites: &Targets) -> Targets {
     impl AstVisitor for Collector<'_> {
         fn expression(&mut self, expression: &Expr) {
             if let Some(field) = self.sites.get(&std::ptr::from_ref(expression).addr()) {
-                let _ = self.targets.insert(self.index, field.clone());
+                drop(self.targets.insert(self.index, field.clone()));
             }
             self.index += 1;
         }
@@ -236,10 +236,7 @@ impl Checker {
         let result = if let Some(selected) = selected {
             if let Some(count) = explicit {
                 self.errors.push(
-                    TypeError::new(format!(
-                        "function `{field}` takes 0 type argument(s), got {count}"
-                    ))
-                    .with_pos(position),
+                    TypeError::type_arguments("function", field, 0, count).with_pos(position),
                 );
             }
             self.apply_named_fn(None, &selected, arguments)
@@ -276,11 +273,8 @@ impl Checker {
             }
         } else {
             self.errors.push(
-                TypeError::new(format!(
-                    "function `{method}` takes {} type argument(s), got {count}",
-                    binders.len()
-                ))
-                .with_pos(position),
+                TypeError::type_arguments("function", method, binders.len(), count)
+                    .with_pos(position),
             );
         }
     }
@@ -388,8 +382,10 @@ fn invoke(g) = g.hof(|n| => 3)
         );
         rejects_with(
             Flavor::Default,
-            format!("{declarations}fn result() -> int = invoke(Sink<string> {{ hof: callbackResult }})\n"),
-            "cannot unify",
+            format!(
+                "{declarations}fn result() -> int = invoke(Sink<string> {{ hof: callbackResult }})\n"
+            ),
+            "do not match",
         );
     }
 
@@ -404,7 +400,7 @@ fn invoke(g) = g.hof(|n| => 3)
                 format!(
                     "type Action = Action {{ m: () -> int }}\nfn field() = 11\nfn m<T>(x: T) = 22\n{invocation}\n"
                 ),
-                "function `m` takes 0 type argument(s), got 1",
+                "The function `m` takes 0 type arguments, but 1 was given. Pass exactly 0.",
             );
         }
     }
@@ -414,13 +410,15 @@ fn invoke(g) = g.hof(|n| => 3)
         for (application, message) in [
             (
                 "m<int, string>",
-                "function `m` takes 1 type argument(s), got 2",
+                "The function `m` takes 1 type argument, but 2 were given. Pass exactly 1.",
             ),
-            ("m<string>", "cannot unify"),
+            ("m<string>", "do not match"),
         ] {
             rejects_with(
                 Flavor::Default,
-                format!("fn m<T>(x: T) = x\nfn invoke<T>(x: T) = x.{application}()\nfn result() = invoke(3)\n"),
+                format!(
+                    "fn m<T>(x: T) = x\nfn invoke<T>(x: T) = x.{application}()\nfn result() = invoke(3)\n"
+                ),
                 message,
             );
         }
@@ -434,10 +432,13 @@ fn invoke(g) = g.hof(|n| => 3)
                 "List<T<int>>",
                 "type parameter `T` cannot take type arguments",
             ),
-            ("int<string>", "type `int` takes 0 type argument(s), got 1"),
+            (
+                "int<string>",
+                "The type `int` takes 0 type arguments, but 1 was given. Pass exactly 0.",
+            ),
             (
                 "List<int, string>",
-                "type `List` takes 1 type argument(s), got 2",
+                "The type `List` takes 1 type argument, but 2 were given. Pass exactly 1.",
             ),
             ("(Unknown) -> int", "unknown type `Unknown`"),
             ("(int) -> Unknown", "unknown type `Unknown`"),

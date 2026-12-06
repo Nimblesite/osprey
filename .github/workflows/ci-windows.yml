@@ -50,7 +50,9 @@ jobs:
           name: osprey-native
       - name: Install Rust
         id: rust
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
 
       # Restored here and saved straight after the build, as winui.yml does: the combined
       # actions/cache saves only when the whole job succeeds, so a job cancelled after the
@@ -169,10 +171,9 @@ jobs:
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
 
-  # The split repositories' canaries on Windows [REPO-SPLIT-CANARY]: the main branches of
-  # Nimblesite/osprey-packages (the package frontend) and Nimblesite/perception (the synth journeys
-  # and the song renderer), each running its own `make canary` with this build's compiler, as Linux
-  # and macOS do. They take about seven minutes, so they run beside the corpora, not before them.
+  # The split repositories' app smoke canaries on Windows [REPO-SPLIT-CANARY], as Linux and macOS
+  # run them: two journeys each of Osprey Native's casting player, Perception Studio and the package
+  # manager's CLI, from each repository's main, with this build's compiler. They take about seven minutes, so they run beside the corpora, not before them.
   windows-canaries:
     name: Windows Canaries
     needs: [changes, windows-build]
@@ -201,7 +202,7 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: perception
-      - name: Both canaries
+      - name: App smoke canaries
         shell: msys2 {0}
         run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
 

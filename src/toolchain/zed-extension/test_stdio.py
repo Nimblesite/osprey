@@ -163,7 +163,7 @@ class ZedStdio(unittest.TestCase):
     def test_flavors_requests_edits_and_shutdown(self):
         cases = [
             ("a.osp", "osprey", "fn double(x) = wrapMul(x, 2)\nlet total = double(3)\n", 1, 13),
-            ("b.ospml", "osprey-ml", "double x = wrapMul x 2\nlet total = double 3\n", 1, 13),
+            ("b.ospml", "osprey-ml", "double x = wrapMul x 2\ntotal = double 3\n", 1, 9),
             ("c.py", "osprey-python", "# osprey: flavor=python\ndef double(x):\n    return wrapMul(x, 2)\ntotal = double(3)\n", 3, 9),
         ]
         for name, language, source, line, column in cases:

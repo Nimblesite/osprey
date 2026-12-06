@@ -4,9 +4,9 @@ Every Osprey flavor is a concrete syntax tree lowered into one canonical AST. A
 flavor owns parsing and lowering; type checking, effect checking, project
 assembly, and code generation are shared, so the set of flavors is open.
 
-The ML surface is specified in [ML Flavor Syntax](0024-MLFlavorSyntax.md) and the
-Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md). A TypeScript flavor is planned in
-[TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md); it is not implemented.
+The ML surface is specified in [ML Flavor Syntax](0024-MLFlavorSyntax.md), the
+Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md) and the TypeScript
+surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md). A Dart flavor is planned.
 
 <a id="the-one-law"></a>
 
@@ -47,7 +47,7 @@ Every frontend preserves declarations, handler arms and operations in the canoni
 points:
 
 ```rust
-pub enum Flavor { Default, Ml, Python }
+pub enum Flavor { Default, Ml, Python, TypeScript }
 
 pub struct Parsed {
     pub program: Program,
@@ -154,7 +154,7 @@ flat twins are equal, and ML curried is not equal to Default flat.
 
 ## Shared-Core Additions
 
-`[FLAVOR-HANDLER-VALUE]` Default `handler E { ... }` and ML `handler E` with indented arms define callable handlers. Apply them with `h(work)` or `h work`; neither needs `in` or `do`. Construction, application, capture, modes and staging follow [Algebraic Effects](0017-AlgebraicEffects.md). Implementation status belongs in [plan 0016](../../plans/0016-algebraic-effects-and-handlers.md).
+`[FLAVOR-HANDLER-VALUE]` Default `handler E { ... }` and ML `handler E` with indented arms define callable handlers. Apply them with `h(work)` or `h work`; neither needs `in` or `do`. Construction, application, capture, modes and staging follow [Algebraic Effects](0017-AlgebraicEffects.md). Implementation status belongs in [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md).
 
 ## Converting Between Flavors
 

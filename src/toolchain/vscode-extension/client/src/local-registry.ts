@@ -14,11 +14,14 @@ import * as http from "http";
 import * as path from "path";
 import { commands, ExtensionContext, StatusBarAlignment, Uri, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
+import { registryUrl } from "./package-api";
 
 export const START_COMMAND = "osprey.packages.startLocalRegistry";
 export const STOP_COMMAND = "osprey.packages.stopLocalRegistry";
 export const START_ACTION = "Start Local Registry";
-const DEFAULT_REGISTRY = "http://127.0.0.1:8787";
+/** The hosted registry, `osprey-pkg`'s default too [EDITOR-PACKAGE-REGISTRY-DEFAULT]. */
+export const OFFICIAL_REGISTRY = "https://packages-api.ospreylang.dev";
+const LOCAL_REGISTRY = "http://127.0.0.1:8787";
 const CONFIG_FILE = "registry-server.json";
 const loopbackHosts = ["127.0.0.1", "localhost", "[::1]", "::1"];
 
@@ -120,7 +123,7 @@ export class LocalRegistry {
   private async launch(resource?: Uri): Promise<boolean> {
     const local = loopbackOrigin(this.deps.registry(resource));
     if (!local) {
-      this.deps.error(`The package registry ${this.deps.registry(resource)} is not a loopback HTTP origin, so there is no local server to start. Set osprey.packages.registry to ${DEFAULT_REGISTRY}.`);
+      this.deps.error(`The package registry ${this.deps.registry(resource)} is not a loopback HTTP origin, so there is no local server to start. Set osprey.packages.registry to ${LOCAL_REGISTRY}.`);
       return false;
     }
     if (await this.deps.healthy(local.origin)) {
@@ -244,9 +247,35 @@ export function bundledLayout(extensionPath: string, storage: string, platform =
   };
 }
 
-/** The configured package registry origin; a cleared setting means the local default. */
+export type RegistryLevel = "workspaceFolderValue" | "workspaceValue" | "globalValue" | "default";
+
+export interface ResolvedRegistry {
+  readonly origin: string;
+  readonly level: RegistryLevel;
+}
+
+const REGISTRY_LEVELS = ["workspaceFolderValue", "workspaceValue", "globalValue"] as const;
+
+/** Resolve the configured package registry origin and the configuration level that chose it.
+ * An invalid value at any active level is refused with a message naming that level (no fallback). */
+export function resolveRegistry(resource?: Uri): ResolvedRegistry {
+  const inspected = workspace.getConfiguration("osprey", resource).inspect<string>("packages.registry");
+  for (const level of REGISTRY_LEVELS) {
+    const raw = inspected?.[level];
+    if (raw === undefined || raw === "") continue;
+    try {
+      return { origin: registryUrl(raw).origin, level };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Invalid osprey.packages.registry at ${level}: ${reason}`);
+    }
+  }
+  return { origin: OFFICIAL_REGISTRY, level: "default" };
+}
+
+/** The configured package registry origin; a cleared setting means the official registry. */
 export function registryFor(resource?: Uri): string {
-  return workspace.getConfiguration("osprey", resource).get<string>("packages.registry") || DEFAULT_REGISTRY;
+  return resolveRegistry(resource).origin;
 }
 
 const labels: Record<RegistryState, { text: string; tooltip: string; command: string }> = {
@@ -256,9 +285,17 @@ const labels: Record<RegistryState, { text: string; tooltip: string; command: st
   external: { text: "$(package) Registry: on", tooltip: "An Osprey package registry is already answering on the configured origin.", command: START_COMMAND },
 };
 
+let registryLog: ((line: string) => void) | undefined;
+
+/** Writes a line to the `Osprey Package Registry` output channel when registered (#479). */
+export function logPackageRegistry(line: string): void {
+  registryLog?.(line);
+}
+
 /** Registers the start/stop commands, the status-bar action and process cleanup. */
 export function registerLocalRegistry(context: ExtensionContext): LocalRegistry {
   const channel = window.createOutputChannel("Osprey Package Registry");
+  registryLog = (line) => channel.appendLine(line);
   const item = window.createStatusBarItem("osprey.packages.localRegistry", StatusBarAlignment.Left, 0);
   item.name = "Osprey Package Registry";
   const show = (state: RegistryState): void => {

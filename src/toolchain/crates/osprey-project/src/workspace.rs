@@ -60,12 +60,11 @@ fn package_key(manifest: &str) -> Option<String> {
     for line in manifest.lines().map(str::trim) {
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             section = name.trim();
-        } else if section == "package" {
-            if let Some(("name", value)) =
+        } else if section == "package"
+            && let Some(("name", value)) =
                 codec::split_assignment(line).map(|(key, value)| (key.trim(), value.trim()))
-            {
-                return codec::parse_string(value).ok();
-            }
+        {
+            return codec::parse_string(value).ok();
         }
     }
     None

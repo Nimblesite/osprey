@@ -1,1 +1,1 @@
-9:4: cannot assign to immutable variable `x`
+9:4: `x` is immutable, so it cannot be assigned. Declare it as mutable (`mut`), or bind a new name instead.

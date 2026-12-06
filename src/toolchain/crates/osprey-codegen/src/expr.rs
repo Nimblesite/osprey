@@ -67,16 +67,18 @@ fn list_type(cg: &Codegen, position: Option<Position>) -> Option<osprey_types::T
 }
 
 pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
-    let inferred = static_type(cg, expr);
-    let folded = osprey_types::fold_arithmetic(expr).map_err(CodegenError::invalid)?;
-    let enclosing = std::mem::replace(&mut cg.expression_type, inferred.clone());
-    let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
-    cg.expression_type = enclosing;
-    let mut value = value?;
-    if let Some(ty) = inferred.filter(|ty| !osprey_types::has_type_var(ty)) {
-        value.inferred_type = Some(ty);
-    }
-    Ok(value)
+    osprey_ast::with_stack(|| {
+        let inferred = static_type(cg, expr);
+        let folded = osprey_types::fold_arithmetic(expr).map_err(CodegenError::invalid)?;
+        let enclosing = std::mem::replace(&mut cg.expression_type, inferred.clone());
+        let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
+        cg.expression_type = enclosing;
+        let mut value = value?;
+        if let Some(ty) = inferred.filter(|ty| !osprey_types::has_type_var(ty)) {
+            value.inferred_type = Some(ty);
+        }
+        Ok(value)
+    })
 }
 
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
@@ -86,7 +88,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::Bool(b) => Ok(Value::new(if *b { "1" } else { "0" }, LType::I1)),
         Expr::Str(s) => Ok(cg.string_constant(s)),
         Expr::InterpolatedStr(parts) => gen_interpolation(cg, parts),
-        Expr::Identifier(name) => identifier::gen(cg, name),
+        Expr::Identifier(name) => identifier::r#gen(cg, name),
         Expr::TypeApply {
             function, position, ..
         } => match crate::builtin_values::intrinsic_value(cg, function, *position) {

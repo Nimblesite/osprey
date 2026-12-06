@@ -1,1 +1,1 @@
-14:3: unhandled effect operations at program entry: Signal<Count>.read; add a matching `handle`
+14:3: Nothing handles `Signal<Count>.read` at program entry. Put the code that performs it inside a handler for `Signal<Count>` with an arm for `read`.

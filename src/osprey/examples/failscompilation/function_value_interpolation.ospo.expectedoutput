@@ -1,1 +1,1 @@
-4:0: cannot convert value for interpolation: (int) -> int
+4:0: `(int) -> int` values cannot be put inside a string. Interpolate a field that can be, such as a number, string or bool.

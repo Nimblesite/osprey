@@ -20,7 +20,7 @@ pub(crate) fn handle(cg: &mut Codegen, v: Value) -> Result<Value> {
     }
     cg.anys.showing.push(owner.clone());
     let shown = expand(cg, v, &owner);
-    let _ = cg.anys.showing.pop();
+    drop(cg.anys.showing.pop());
     shown
 }
 
@@ -30,10 +30,10 @@ fn expand(cg: &mut Codegen, v: Value, owner: &str) -> Result<Value> {
     if crate::collections::is_list_owner(owner) {
         return list(cg, &v);
     }
-    if cg.union_variants(owner).is_none() {
-        if let Some((ty, fields)) = cg.record_layout(owner) {
-            return record(cg, &v, owner, &ty, &fields);
-        }
+    if cg.union_variants(owner).is_none()
+        && let Some((ty, fields)) = cg.record_layout(owner)
+    {
+        return record(cg, &v, owner, &ty, &fields);
     }
     crate::anybox::render_handle(cg, v, false)
 }
@@ -85,7 +85,8 @@ fn list(cg: &mut Codegen, l: &Value) -> Result<Value> {
     let bld = crate::collections::list_builder_new_of(cg, "0");
     crate::iter::each_list_elem(cg, l, |cg, _, elem| {
         let text = nested(cg, elem)?;
-        crate::iter::push_built(cg, &bld, text, "toString").map(|_| ())
+        drop(crate::iter::push_built(cg, &bld, text));
+        Ok(())
     })?;
     let texts = crate::collections::list_builder_seal(cg, &bld);
     let sep = cg.string_constant(", ");

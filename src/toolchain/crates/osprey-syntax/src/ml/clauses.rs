@@ -159,7 +159,7 @@ fn reject_repeated_irrefutable(clauses: &[Clause], errors: &mut Vec<SyntaxError>
         return;
     }
     errors.extend(clauses.iter().skip(1).map(|clause| SyntaxError {
-        message: "unreachable clause after an irrefutable clause".to_owned(),
+        message: "This clause can never run, because the clause before it matches everything. Remove it, or move it above that clause.".to_owned(),
         position: clause.pos,
     }));
 }
@@ -211,7 +211,7 @@ fn reject_clauses_after_irrefutable(
             .iter()
             .skip(catch_all + 1)
             .map(|clause| SyntaxError {
-                message: "unreachable clause after an irrefutable clause".to_owned(),
+                message: "This clause can never run, because the clause before it matches everything. Remove it, or move it above that clause.".to_owned(),
                 position: clause.pos,
             }),
     );

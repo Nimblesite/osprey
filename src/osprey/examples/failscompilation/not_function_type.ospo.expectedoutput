@@ -1,1 +1,1 @@
-cannot call non-function `int`
+6:0: `int` is not a function, so it cannot be called. Call a function, or drop the call's arguments.

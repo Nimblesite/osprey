@@ -79,6 +79,24 @@ fn a_failed_codegen_does_not_retain_a_previous_check() {
     set_reused_check(Some(checked));
     assert!(compile_program(&invalid).is_err());
     let start = osprey_types::effect_check_count();
-    let _ = compile_program(&program).expect("fresh compilation works");
+    drop(compile_program(&program).expect("fresh compilation works"));
     assert_eq!(osprey_types::effect_check_count(), start + 1);
+}
+
+#[test]
+fn fresh_codegen_runs_one_effect_check_for_multi_shot_many_programs() {
+    let program = parsed(
+        "effect Choice { control many pick: fn(int) -> int }\n\
+         fn main() = {\n\
+           handle Choice { pick x => resume(x) }\n\
+           perform Choice.pick(7)\n\
+         }\n",
+    );
+    let start = osprey_types::effect_check_count();
+    drop(compile_program(&program).expect("fresh multi-shot lowering works"));
+    assert_eq!(
+        osprey_types::effect_check_count(),
+        start + 1,
+        "fresh codegen must not re-run effect rows over the CPS-lowered Many__Jump residual"
+    );
 }

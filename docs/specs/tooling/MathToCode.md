@@ -1,12 +1,12 @@
 # Math to code [MATH-CODE]
 
-**Status:** fragment 1 (`Float` and `Bool` definitions) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [plan 0041](../../plans/0041-dependent-types-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
+**Status:** fragment 1 (`Float` and `Bool` definitions) is implemented in `src/toolchain/crates/osprey-math`. Every other fragment below is a delivery target of [the proof plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md#mathematics-in-osprey-out-math-code), and a claim about it is not evidence.
 
 ## Aim [MATH-CODE-AIM]
 
 Implement production formulas in versioned native Osprey modules. The proof tooling now makes it straightforward to prove properties of supported Osprey code with Lean. It reads the production function and presents that definition to the theorem. Keeping the algorithm in Osprey gives developers one implementation to maintain and makes changes to that implementation visible to the proof. For a theorem about a production function, the proof build must derive its executable definition from that function’s parsed Osprey body, including the callees on which the claim depends. State the domain, primitive semantics and arithmetic assumptions. Check the certificate with the Osprey kernel and exercise the proof with a source edit that violates its conclusion. The [synthesis specification](https://github.com/Nimblesite/perception/blob/main/docs/specs/synth/dsp.md) identifies the verified functions and the outstanding obligations.
 
-Record a less readable Osprey expression in the [ML notation specification](../language/0024-MLFlavorSyntax.md#mathematical-notation-flavor-ml-math-notation) and [implementation plan](../../plans/0041-dependent-types-and-mathlib.md#native-osprey-formulas-math-code-native-notation) with the two source forms, the semantic difference if any, and a check for the proposed improvement.
+Record a less readable Osprey expression in the [ML notation specification](../language/0024-MLFlavorSyntax.md#mathematical-notation-flavor-ml-math-notation) and [implementation plan](../../plans/proof-kernel-lean-bridge-and-mathlib.md#native-osprey-formulas-math-code-native-notation) with the two source forms, the semantic difference if any, and a check for the proposed improvement.
 
 ## Lean proof sources and import tooling [MATH-CODE-LEAN]
 
@@ -132,7 +132,7 @@ Lean acceptance runs where the pinned Lean is installed (`make -C src/osprey/exa
 
 ## Workbench [MATH-CODE-WORKBENCH]
 
-The Proof Workbench's "mathematics in, Osprey out" activity ([spec 0051](../applications/0051-ProofWorkbench.md)) edits a `.lean` document and displays what the toolchain generated from it. The application holds no reader, generator or second format. It shows four statuses, each from its own evidence and none implying another: `Generated` (this revision generated), `Typechecked` (the compiler accepted those exact bytes), `Tested` (recorded points agree) and `EquivalenceProved` (a kernel-checked certificate; unavailable, and shown as unavailable). An edit clears every status before a new one is granted.
+The Proof Workbench's "mathematics in, Osprey out" activity ([spec 0051](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0051-ProofWorkbench.md)) edits a `.lean` document and displays what the toolchain generated from it. The application holds no reader, generator or second format. It shows four statuses, each from its own evidence and none implying another: `Generated` (this revision generated), `Typechecked` (the compiler accepted those exact bytes), `Tested` (recorded points agree) and `EquivalenceProved` (a kernel-checked certificate; unavailable, and shown as unavailable). An edit clears every status before a new one is granted.
 
 ## Limits and follow-on fragments [MATH-CODE-LIMITS]
 

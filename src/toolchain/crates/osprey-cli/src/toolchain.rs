@@ -10,7 +10,7 @@ use std::time::Duration;
 
 /// The tool to invoke for `env`, defaulting to `default` when unset.
 pub(crate) fn tool(env: &str, default: &str) -> String {
-    std::env::var(env).unwrap_or_else(|_| default.to_string())
+    crate::environment::var(env).unwrap_or_else(|| default.to_string())
 }
 
 /// Spawn `prog args`, mapping a non-zero exit or spawn failure to a CLI
@@ -27,15 +27,6 @@ pub(crate) fn run_tool(prog: &str, args: &[String], hint: &str) -> Result<(), Ex
 pub(crate) fn fail(msg: &str) -> ExitCode {
     eprintln!("error: {msg}");
     ExitCode::FAILURE
-}
-
-/// The app-library targets that publish a C ABI static archive: every Apple
-/// slice, Android ABI and desktop slice. [IOS-TARGET-TRIPLE] [ANDROID-TARGET-TRIPLE]
-/// [GPUI-HOST-TARGETS]
-pub(crate) fn host_archive_target(target: &str) -> bool {
-    crate::ios::Target::parse(target).is_some()
-        || crate::android::Target::parse(target).is_some()
-        || crate::desktop::Target::parse(target).is_some()
 }
 
 /// An app-library target publishes a static archive plus a matching C header,
@@ -87,7 +78,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        drop(std::fs::remove_dir_all(&self.path));
     }
 }
 

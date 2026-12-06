@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { steps } from './preflight.mjs'
+import { matrixRows, steps } from './preflight.mjs'
 
 export function registerProofContracts(proof) {
   test('the proof kernel and the Lean speed gate run on the staged build', () => {
     assertProofWorkflow(proof)
     assertProofCommands(proof)
-    assertProofGraph()
+    assertProofGraph(proof)
   })
 }
 
@@ -18,6 +18,7 @@ function assertProofWorkflow(proof) {
   // its own benchmark steps.
   assert.match(proof, /needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.benchmarks == 'true'/)
   assert.match(proof, /run: make -j3 _test_proof_ci/)
+  assert.match(proof, /MLIR_BIN=\/usr\/lib\/llvm-21\/bin/)
   assert.match(proof, /timeout-minutes: 25/)
   // Lean is the speed gate's baseline, so the toolchain is pinned to an exact
   // release (`stable` floats) and a non-zero exit is never softened. The pin
@@ -36,11 +37,11 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
-function assertProofGraph() {
+function assertProofGraph(proof) {
   const graph = readFileSync('scripts/make/proof.mk', 'utf8')
   assert.match(graph, /_test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof \$\(PROOF_CORPUS_TARGETS\)\n\tOSPREY_BIN="\$\(abspath \$\(BIN\)\)" zsh src\/toolchain\/benchmarks\/proof\/run\.sh/)
   assert.match(graph, /PROOF_CORPUS_TARGETS := _test_proof_openai _test_proof_lean_core _test_proof_unicode/)
@@ -52,4 +53,45 @@ function assertProofGraph() {
   assert.match(graph, /--compile --quiet --no-warnings --memory=\$\* -o target\/proof\/openai\/check-batch\.\$\*/)
   assert.match(graph, /--compile --quiet --no-warnings --target=wasm32 -o target\/proof\/openai\/check-batch\.wasm/)
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
+  // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
+  // counts only when it changes the module and fails inside its theorem.
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'arc-codegen-ir-lean',
+    'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean']) {
+    assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
+  }
+  // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the
+  // committed floor (never a bare minimum), and the floor never drops below main's.
+  assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
+  assert.doesNotMatch(graph, /proof-coverage-sum --min/)
+  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /proofFloorLowered\(atRef\(ref, PROOF_FLOOR\)/)
+  assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync('src/toolchain/benchmarks/proof/proof-coverage-floor.json', 'utf8'))).sort(), ['all', 'ir', 'ir_proved'])
+  // [PROOF-COVERAGE-IR] EMITTED IR is the main goal: every IR-to-Lean gate runs in
+  // exactly one part of the proof job and uploads its translation, and the
+  // coverage job runs only after all of them (its cross-check reads their runs),
+  // on the prebuilt tools, and can never be skipped or soft-failed.
+  const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
+  // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
+  // gate still replays on every backend exactly once.
+  const backends = ['gc', 'arc', 'wasm']
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean)
+    .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
+  assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
+    'each gate runs on each backend in exactly one part')
+  assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
+  assert.match(proof, /path: target\/proof\/\*\/emitted\/\n\s+if-no-files-found: error/)
+  const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
+  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-c-runtime:'))
+  assert.match(coverage, /needs: \[changes, build, test-proof\]/)
+  assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
+  assert.match(coverage, /run: make _test_proof_coverage\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
+  assert.doesNotMatch(coverage, /continue-on-error|if: always\(\)/)
+  assert.match(ci, /^      - test-proof-coverage$/m)
+  assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
+  const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
+  assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
+  assert.match(graph, /ir_lean --compile [^\n]*\n\ttarget\/release\/proof-coverage repo [^\n]*--ir-lean /)
+  const passes = readFileSync('scripts/proof/compiler-passes.sh', 'utf8')
+  assert.match(passes, /mutate_lean "\$tools\/\$mod\.lean"/)
+  assert.match(passes, /rejected_at "\$mutant" "\$theorem"/)
 }

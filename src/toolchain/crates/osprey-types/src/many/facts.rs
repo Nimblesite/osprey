@@ -35,7 +35,7 @@ impl Esc {
                 Some(mine) => mine.intersection(&answered).cloned().collect(),
                 None => answered,
             };
-            let _ = self.params.insert(index, merged);
+            drop(self.params.insert(index, merged));
         }
     }
 
@@ -109,7 +109,7 @@ impl Scope {
         let mut inner = self.clone();
         for name in names {
             let _ = inner.params.remove(&name);
-            let _ = inner.aliases.remove(&name);
+            drop(inner.aliases.remove(&name));
             let _ = inner.hidden.insert(name);
         }
         inner
@@ -117,7 +117,7 @@ impl Scope {
 
     pub(super) fn with_alias(&self, name: &str, alias: Alias) -> Self {
         let mut inner = self.binding([name.to_owned()]);
-        let _ = inner.aliases.insert(name.to_owned(), alias);
+        drop(inner.aliases.insert(name.to_owned(), alias));
         inner
     }
 
@@ -128,7 +128,7 @@ impl Scope {
         inner.func = Some(id);
         inner.params = params.iter().cloned().zip(0..).collect();
         for name in params {
-            let _ = inner.aliases.remove(name);
+            drop(inner.aliases.remove(name));
             let _ = inner.hidden.remove(name);
         }
         inner
@@ -160,6 +160,10 @@ pub(super) struct Facts {
     pub(super) captured: BTreeSet<String>,
     /// `(function, parameter)` pairs that receive continuation-capturing callables.
     pub(super) stepping: BTreeSet<(usize, usize)>,
+    /// `(function, parameter)` pairs applied to handler values, so the
+    /// argument each such application passes is a step-form action
+    /// ([MULTI-HANDLE-MANY-VALUE]).
+    pub(super) handling: BTreeSet<(usize, usize)>,
     pub(super) summaries: Vec<Esc>,
 }
 
@@ -180,5 +184,11 @@ impl Facts {
     /// Whether parameter `index` of function `id` holds a step-returning callable.
     pub(super) fn takes_step(&self, id: usize, index: usize) -> bool {
         self.stepping.contains(&(id, index))
+    }
+
+    /// Whether parameter `index` of function `id` is applied to handler
+    /// values, whose actions arrive in step form.
+    pub(super) fn binds_handler(&self, id: usize, index: usize) -> bool {
+        self.handling.contains(&(id, index))
     }
 }

@@ -194,13 +194,13 @@ fn inline_chains_splice_innermost_first_into_leaf_first_stacks() {
     let mut fixed = FixedSymbolizer::default();
     // Leaf 1500 and return 1501 both adjust to 1400 (image 1, slide
     // 100): a 2-deep inline chain, innermost first.
-    let _ = fixed.map.insert(
+    drop(fixed.map.insert(
         1400,
         vec![
             SymFrame::new("inlined", "/src/app.osp", 4),
             SymFrame::new("outer", "/src/app.osp", 9),
         ],
-    );
+    ));
     let stacks = symbolize_stacks(&profile, &fixed).unwrap();
     let names: Vec<&str> = stacks
         .first()
@@ -250,9 +250,11 @@ fn empty_chains_fall_back_to_hex() {
 #[test]
 fn fixed_symbolizer_maps_known_addresses_and_hexes_the_rest() {
     let mut fixed = FixedSymbolizer::default();
-    let _ = fixed
-        .map
-        .insert(7, vec![SymFrame::new("seven", "/s.osp", 2)]);
+    drop(
+        fixed
+            .map
+            .insert(7, vec![SymFrame::new("seven", "/s.osp", 2)]),
+    );
     let chains = fixed.symbolize(Path::new("/bin/app"), &[7, 8]).unwrap();
     assert_eq!(chains.first().unwrap().first().unwrap().name, "seven");
     assert_eq!(chains.get(1).expect("entry 1").first().unwrap().name, "0x8");

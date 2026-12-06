@@ -8,8 +8,8 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 
 - [ ] Formatter (`src/toolchain/crates/osprey-fmt`): one space each side of `|`; an or-pattern too long for the line breaks before each `|`.
 - [ ] LSP (`src/toolchain/crates/osprey-lsp`): rename on a binder that appears in every alternative acts on all of its occurrences; the server has no rename request yet (go-to-definition, references and hover cover every alternative and the body). Check: a language-server test applies rename and asserts every occurrence changes.
-- [ ] Flavor conversion ([plan 0031](0031-python.md)): an or-pattern converts between all four spellings and back without change. Check: conversion tests in both directions for an arm-level and a nested or-pattern.
-- [ ] Symbolic execution (the symbolic bug hunting section of [plan 0045](0045-compile-time-ownership.md#symbolic-bug-hunting)) explores each alternative as its own path. Check: a `src/osprey/tests/hunt/` program with an or-pattern lists one finding path per alternative.
+- [ ] Flavor conversion ([the Python plan](python-flavor-interop-and-flavor-conversion.md)): an or-pattern converts between all four spellings and back without change. Check: conversion tests in both directions for an arm-level and a nested or-pattern.
+- [ ] Symbolic execution (the symbolic bug hunting section of [the memory safety plan](memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting)) explores each alternative as its own path. Check: a `src/osprey/tests/hunt/` program with an or-pattern lists one finding path per alternative.
 - [ ] Debugger and profiler line tables point at the alternative that matched. Check: a paused step and a profile frame report the matched alternative's line.
 
 ## `min` and `max`: specs

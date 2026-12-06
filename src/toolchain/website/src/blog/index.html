@@ -20,7 +20,7 @@ description: Osprey language design and implementation notes
                 {% if post.data.imageWebp %}<picture>
                   <source srcset="{{ post.data.imageWebp }}" type="image/webp">
                 {% endif %}
-                <img src="{{ post.data.image }}" alt="" loading="lazy" width="1600" height="840">
+                <img src="{{ post.data.image }}" alt="" {% if loop.first %}loading="eager" fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %} width="1600" height="840">
                 {% if post.data.imageWebp %}</picture>{% endif %}
               </a>
             {% endif %}

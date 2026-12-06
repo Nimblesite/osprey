@@ -5,10 +5,10 @@ struct Callees(Vec<String>);
 
 impl AstVisitor for Callees {
     fn expression(&mut self, expression: &Expr) {
-        if let Expr::Call { function, .. } = expression {
-            if let Expr::Identifier(name) = function.as_ref() {
-                self.0.push(name.clone());
-            }
+        if let Expr::Call { function, .. } = expression
+            && let Expr::Identifier(name) = function.as_ref()
+        {
+            self.0.push(name.clone());
         }
     }
 }

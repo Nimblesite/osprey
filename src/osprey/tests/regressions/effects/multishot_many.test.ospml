@@ -1,6 +1,6 @@
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
 
-(** Multi-shot (`many`) continuations — plan 0016 phase 3 acceptance. The ML
+(** Multi-shot (`many`) continuations — the effects plan phase 3 acceptance. The ML
     twin of `multishot_many.test.osp`, sharing its golden. One `many`
     continuation is resumed any number of times; every resume runs an
     independent branch that re-enters exactly at the choice point, so work

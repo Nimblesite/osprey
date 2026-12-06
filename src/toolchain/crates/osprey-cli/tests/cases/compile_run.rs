@@ -155,10 +155,10 @@ fn compile_writes_executable_to_cwd() {
     let prog = temp_osp("compile", HELLO);
     // `compile_program_to_disk` names the output after the source stem, in cwd.
     let artifact = repo_root().join("osprey_cli_e2e_compile");
-    let _ = std::fs::remove_file(&artifact);
+    drop(std::fs::remove_file(&artifact));
     let o = run_file(&prog, &["--compile"]);
     let produced = artifact.exists();
-    let _ = std::fs::remove_file(&artifact);
+    drop(std::fs::remove_file(&artifact));
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert!(produced, "expected executable at {}", artifact.display());
     assert!(o.stdout.contains("osprey_cli_e2e_compile"), "{}", o.stdout);
@@ -235,16 +235,20 @@ fn quiet_suppresses_the_ok_line() {
     assert!(o.stdout.trim().is_empty(), "{}", o.stdout);
 }
 
+const UNSUPPORTED_CALLBACK: &str = "Osprey cannot compile this code yet: a capturing lambda as an FFI callback (captures cannot cross the C boundary; use a named function).";
+
 #[test]
 fn llvm_reports_a_codegen_error() {
+    let checked = run_source("cgcheck", CODEGEN_REJECTED, &["--check"]);
+    assert_eq!(checked.code, Some(0), "stderr={}", checked.stderr);
     let o = run_source("cgllvm", CODEGEN_REJECTED, &["--llvm"]);
-    o.expect_rejected(&["codegen"]);
+    o.expect_rejected(&[UNSUPPORTED_CALLBACK]);
 }
 
 #[test]
 fn run_reports_a_codegen_error() {
     let o = run_source("cgrun", CODEGEN_REJECTED, &["--run"]);
-    o.expect_rejected(&["codegen"]);
+    o.expect_rejected(&[UNSUPPORTED_CALLBACK]);
 }
 
 #[test]
@@ -263,7 +267,9 @@ fn compile_reports_a_failing_c_compiler() {
     // `false` runs and exits non-zero -> the "cc failed to compile" branch.
     let prog = temp_osp("ccfail", HELLO);
     let o = run_file_cc(&prog, "--compile", "false");
-    let _ = std::fs::remove_file(repo_root().join("osprey_cli_e2e_ccfail"));
+    drop(std::fs::remove_file(
+        repo_root().join("osprey_cli_e2e_ccfail"),
+    ));
     o.expect_rejected(&[]);
 }
 
@@ -291,7 +297,7 @@ fn a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary() {
     let built = super::finish(&mut command);
     assert_eq!(built.code, Some(0), "stderr={}", built.stderr);
     let module = std::fs::read(&out).unwrap_or_default();
-    let _ = std::fs::remove_file(&out);
+    drop(std::fs::remove_file(&out));
     assert_eq!(module.get(..4), Some(&b"\0asm"[..]), "not a wasm module");
     for export in [
         "osprey_app_argument",
@@ -393,7 +399,7 @@ fn signature_refuses_projects_unreadable_files_and_parse_errors() {
     let name = broken.to_string_lossy().into_owned();
     run_file(&broken, &["--signature"]).expect_stderr(
         1,
-        &[&format!("{name}:1:0: syntax error near `fn = = =`")],
+        &[&format!("{name}:1:0: Osprey cannot read the code near `fn = = =`. Check for a missing or extra bracket, comma, operator or keyword.")],
         &[],
     );
 }

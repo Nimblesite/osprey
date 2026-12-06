@@ -35,16 +35,23 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 downstream:
 	bash scripts/ci/downstream.sh
 
-## canaries: Each split repository's `make canary` against this compiler: the package manager's
-##         fixtures, client and consumer flow; Perception's synth journeys and song renderer.
+## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
+##           casting player, Perception Studio and the package manager's CLI. Expect two
+##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
 canaries: build downstream
 	$(MAKE) _canaries
 
-# Windows has no released toolchain packages to lay (see scripts/ci/downstream.sh), and its canary
-# needs none: TOOLCHAIN= drops that prerequisite there.
 _canaries:
-	$(MAKE) -C target/downstream/osprey-packages canary BIN=$(abspath $(BIN)) $(if $(filter Windows_NT,$(OS)),TOOLCHAIN=)
-	$(MAKE) -f scripts/make/perception.mk canary OSPREY_PREBUILT=1
+	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
+
+## publish-packages: Sign registry release intents for PACKAGES="graphics json" (directories under
+##   src/osprey/packages) from main through .github/workflows/publish-packages.yml. Expect one
+##   "Publish @osprey/<name>" job per package ending in "status: 0"; each release then waits for two
+##   of three @osprey reviewers. Needs each package bound and granted. [PACKAGE-HOSTED-PUBLISH-CI]
+.PHONY: publish-packages
+publish-packages:
+	@test -n "$(PACKAGES)" || { echo 'usage: make publish-packages PACKAGES="graphics json"'; exit 2; }
+	gh workflow run publish-packages.yml --ref main -f packages="$(PACKAGES)"
 
 ## audit: Full dependency vulnerability scan; scanner errors and advisories fail.
 .PHONY: audit
@@ -117,6 +124,14 @@ typescript-conformance:
 typescript-lint: build
 	cd scripts/typescript && npm ci --no-audit --no-fund && node lint.mjs
 
+## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
+##   AST (src/toolchain/schemas/ast.td) and the target row (src/toolchain/schemas/target.td). Expect
+##   no output; `make _check_programs` fails when a committed model differs from the generated one.
+##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
+models:
+	$(call RUST_MODEL,src/toolchain/schemas/ast.td) > $(AST_MODEL).tmp && mv $(AST_MODEL).tmp $(AST_MODEL)
+	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
+
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
 	@echo "==> Formatting$(if $(CHECK), (check mode),)..."
@@ -176,7 +191,7 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs
 
-_runtime_wasm _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
+_runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
 ## preflight: Every check the PR workflows run (each run: step and the emulator script, read from ci.yml and the workflows it calls), each run even after one fails, coverage gates last; prints a PASS/FAIL/SKIP table (also target/preflight/summary.md) and fails if any check failed. ONLY=<regex> runs a subset.
 .PHONY: preflight

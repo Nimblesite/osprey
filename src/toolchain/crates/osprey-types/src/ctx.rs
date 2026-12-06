@@ -75,7 +75,7 @@ impl InferCtx {
 
     /// Register a type constructor's declared per-parameter variance.
     pub(crate) fn set_variance(&mut self, name: impl Into<String>, variances: Vec<Variance>) {
-        let _ = self.variances.insert(name.into(), variances);
+        drop(self.variances.insert(name.into(), variances));
     }
 
     /// The declared per-parameter variance of a type constructor, if any.
@@ -91,7 +91,7 @@ impl InferCtx {
         params: Vec<String>,
         fields: Vec<(String, String)>,
     ) {
-        let _ = self.records.insert(name, (params, fields));
+        drop(self.records.insert(name, (params, fields)));
     }
 
     /// Resolve a nominal record application to its instantiated fields.
@@ -179,7 +179,7 @@ impl InferCtx {
     /// Declare an opaque alias: a nominal type that only the declarations of
     /// its owning module may read through [MODULES-OPAQUE-TYPES].
     pub(crate) fn set_equation(&mut self, name: String, params: Vec<String>, alias: TypeExpr) {
-        let _ = self.equations.insert(name, (params, alias));
+        drop(self.equations.insert(name, (params, alias)));
     }
 
     /// Move to the declaration `site`, answering the one it replaces.
@@ -240,7 +240,6 @@ impl InferCtx {
     /// `T`.
     pub(crate) fn mismatch(&mut self, a: &Type, b: &Type) -> TypeError {
         let (a, b) = (&self.displayed(a), &self.displayed(b));
-        let error = TypeError::mismatch(a, b);
         let sealed = [a, b].into_iter().find_map(|t| match t {
             Type::Con { name, .. } if self.equations.contains_key(name) => {
                 osprey_ast::symbol::parent(name).map(|owner| (name, owner))
@@ -249,15 +248,13 @@ impl InferCtx {
         });
         let declared = self.declared_row(a, b).or_else(|| self.declared_row(b, a));
         match (sealed, declared) {
-            (Some((alias, owner)), _) => TypeError::new(format!(
-                "{}; `{alias}` is opaque outside module `{owner}`",
-                error.message
+            (Some((alias, owner)), _) => TypeError::mismatch_with(a, b, &format!(
+                "`{alias}` is opaque outside module `{owner}`, so work with it through the functions `{owner}` exports."
             )),
-            (None, Some(name)) => TypeError::new(format!(
-                "{}; a record literal bound without a type stays anonymous, so write `{name} {{ ... }}` or annotate the binding `: {name}` ([TYPE-RECORD-ANON])",
-                error.message
+            (None, Some(name)) => TypeError::mismatch_with(a, b, &format!(
+                "A record literal without a type stays anonymous, so write `{name} {{ ... }}` or annotate the binding `: {name}`. [TYPE-RECORD-ANON]"
             )),
-            (None, None) => error,
+            (None, None) => TypeError::mismatch(a, b),
         }
     }
 
@@ -375,10 +372,10 @@ impl InferCtx {
     }
 
     fn settle_literal(&mut self, id: VarId) {
-        if let Some(default) = self.literal_default(id) {
-            if self.binding(id).is_none() {
-                self.bind(id, Type::prim(default.name()));
-            }
+        if let Some(default) = self.literal_default(id)
+            && self.binding(id).is_none()
+        {
+            self.bind(id, Type::prim(default.name()));
         }
     }
 

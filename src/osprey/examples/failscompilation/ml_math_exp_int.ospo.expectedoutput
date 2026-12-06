@@ -1,1 +1,1 @@
-3:0: `exp` requires a float; got int
+3:0: `exp` works only on floats, but this one is `int`. Convert it first.

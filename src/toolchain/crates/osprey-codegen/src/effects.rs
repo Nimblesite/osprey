@@ -250,7 +250,7 @@ fn emit_unhandled_guard(cg: &mut Codegen, raw: &str, lookup_key: &str, operation
     let msg = cg.string_constant(&format!("unhandled effect: {lookup_key}.{operation}"));
     let is_null = cg.emit_reg(format!("icmp eq i8* {raw}, null"));
     let ok_lbl = cg.open_guard(&is_null);
-    let _ = cg.emit_reg(format!("call i32 @puts(i8* {})", msg.operand));
+    drop(cg.emit_reg(format!("call i32 @puts(i8* {})", msg.operand)));
     cg.emit(stop);
     cg.emit("unreachable");
     cg.start_block(&ok_lbl);
@@ -341,7 +341,7 @@ fn gen_activation(
     let result = gen_expr(cg, body)?;
 
     for _ in arms {
-        let _ = cg.emit_reg("call i32 @__osprey_handler_pop()");
+        drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
     }
     // The popped region's env reached its structural end: drop it (its mask
     // releases the captured values) [GC-ARC-PERCEUS].

@@ -1,0 +1,226 @@
+//! `--target=wasm32-direct` through the public CLI: the tour, the corpus, the module shape
+//! and the refusals [WASM-TARGET-DIRECT].
+
+// `--target=wasm32-direct` writes WebAssembly with no LLVM tool, no `wasm-ld` and no WASI
+// sysroot [WASM-TARGET-DIRECT]. These tests run `osprey` with a `PATH` that holds only a WASI
+// host, so a build that reached for clang or `wasm-ld` fails.
+
+#[cfg(unix)]
+/// A directory whose only program is the WASI host `--run` executes the module under.
+fn host_only_path() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("osprey_direct_path_{}", std::process::id()));
+    drop(std::fs::create_dir_all(&dir));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let host = std::env::split_paths(&path)
+        .map(|entry| entry.join("wasmtime"))
+        .find(|host| host.exists());
+    if let Some(host) = host {
+        drop(std::os::unix::fs::symlink(host, dir.join("wasmtime")));
+    }
+    dir
+}
+
+#[cfg(unix)]
+fn direct(args: &[&str]) -> super::Out {
+    let mut command = super::osprey();
+    let _ = command
+        .args(args)
+        .env("PATH", host_only_path())
+        .env_remove("WASI_SYSROOT")
+        .env_remove("OSPREY_WASI_SYSROOT")
+        .env_remove("WASI_SDK_PATH")
+        .env_remove("OSPREY_WASM_RUN");
+    super::finish(&mut command)
+}
+
+#[cfg(unix)]
+fn hello() -> (String, String) {
+    let root = super::repo_root().join("src/osprey/examples/wasm");
+    let source = root.join("hello.osp").display().to_string();
+    let expected = std::fs::read_to_string(root.join("hello.expectedoutput")).unwrap_or_default();
+    (source, expected)
+}
+
+#[cfg(unix)]
+/// The language tour runs byte for byte as its golden says, under ARC and under ownership,
+/// with nothing but `osprey` and a WASI host on the `PATH`.
+#[test]
+fn the_tour_runs_with_no_llvm_tool_under_both_backends() {
+    let (source, expected) = hello();
+    assert!(!expected.is_empty(), "the golden is missing");
+    for memory in ["--memory=arc", "--memory=ownership"] {
+        let ran = direct(&[
+            &source,
+            "--target=wasm32-direct",
+            memory,
+            "--run",
+            "--quiet",
+            "--no-warnings",
+        ]);
+        assert_eq!(ran.code, Some(0), "{memory}: stderr={}", ran.stderr);
+        assert_eq!(ran.stdout, expected, "{memory}");
+        assert!(!ran.stderr.contains("clang"), "{memory}: {}", ran.stderr);
+    }
+}
+
+#[cfg(unix)]
+/// `--compile` writes one validated WASI command module that exports only `memory` and
+/// `_start` and imports nothing from the browser bridge [WASM-TARGET-DIRECT-JOIN].
+#[test]
+fn compile_writes_one_command_module_without_the_browser_bridge() {
+    let (source, _) = hello();
+    let out = std::env::temp_dir().join(format!("osprey_direct_{}.wasm", std::process::id()));
+    let out_arg = out.display().to_string();
+    let built = direct(&[
+        &source,
+        "--target=wasm32-direct",
+        "--compile",
+        "--quiet",
+        "--no-warnings",
+        "-o",
+        &out_arg,
+    ]);
+    let module = std::fs::read(&out).unwrap_or_default();
+    drop(std::fs::remove_file(&out));
+    assert_eq!(built.code, Some(0), "stderr={}", built.stderr);
+    assert_eq!(
+        module.get(..8),
+        Some(&b"\0asm\x01\0\0\0"[..]),
+        "not a wasm 1.0 module"
+    );
+    let names = |name: &str| {
+        module
+            .windows(name.len())
+            .any(|bytes| bytes == name.as_bytes())
+    };
+    assert!(names("_start") && names("memory"), "missing an export");
+    assert!(
+        !names("osprey_web"),
+        "the module imports the browser bridge"
+    );
+    assert!(!names("__main_void\0"), "the module exports the C entry");
+}
+
+#[cfg(unix)]
+/// `--memory=gc` has no runtime module, and `--llvm` has no text form on this target.
+#[test]
+fn gc_and_llvm_text_are_refused_by_name() {
+    let (source, _) = hello();
+    let gc = direct(&[&source, "--target=wasm32-direct", "--memory=gc", "--run"]);
+    gc.expect_stderr(1, &["wasm32-direct", "--memory=arc"], &[]);
+    let text = direct(&[&source, "--target=wasm32-direct", "--llvm"]);
+    text.expect_stderr(1, &["wasm32-direct", "LLVM"], &[]);
+}
+
+#[cfg(unix)]
+/// Golden programs that need a preopened directory, which the WASI host here grants none of:
+/// they compile, then report the refused file access instead of their golden.
+const NEEDS_A_DIRECTORY: [&str; 3] = [
+    "core/gpu/transformer.test.osp",
+    "effects/injection/storage_injection.test.osp",
+    "regressions/basics/files/file_io_json_workflow.test.osp",
+];
+
+#[cfg(unix)]
+/// How many golden programs the direct target runs byte for byte; it only goes up.
+const DIRECT_CORPUS_FLOOR: usize = 116;
+
+#[cfg(unix)]
+/// Every golden program under `src/osprey/tests`, relative to it.
+fn golden_programs() -> Vec<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "expectedoutput") {
+                // A golden beside a project directory or another flavour's file names no program here.
+                let program = path.with_extension("");
+                if program.is_file() {
+                    out.push(program);
+                }
+            }
+        }
+    }
+    let root = super::repo_root().join("src/osprey/tests");
+    let mut found = Vec::new();
+    walk(&root, &mut found);
+    let mut names: Vec<String> = found
+        .iter()
+        .filter_map(|path| path.strip_prefix(&root).ok())
+        .map(|path| path.display().to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+#[cfg(unix)]
+/// One corpus program: `Ok(true)` when it ran as its golden says, `Ok(false)` when the target
+/// refused it by name, `Err` for anything else: a silent refusal or a wrong answer.
+fn direct_verdict(name: &str) -> Result<bool, String> {
+    let root = super::repo_root().join("src/osprey/tests");
+    let source = root.join(name).display().to_string();
+    let golden = std::fs::read_to_string(root.join(format!("{name}.expectedoutput")))
+        .map_err(|error| format!("{name}: {error}"))?;
+    let ran = direct(&[
+        &source,
+        "--target=wasm32-direct",
+        "--run",
+        "--quiet",
+        "--no-warnings",
+    ]);
+    match (ran.code, NEEDS_A_DIRECTORY.contains(&name)) {
+        (Some(0), false) if ran.stdout == golden => Ok(true),
+        (_, true) => Ok(false),
+        (Some(1), _) if !ran.stderr.trim().is_empty() => Ok(false),
+        (code, _) => Err(format!(
+            "{name}: exit {code:?}, stdout differs from its golden: {}\nstderr: {}",
+            ran.stdout != golden,
+            ran.stderr
+        )),
+    }
+}
+
+#[cfg(unix)]
+/// Every golden program either runs on the direct target byte for byte as its golden says or
+/// is refused with a named error: never a wrong answer, never a silent failure. The emitter's
+/// arithmetic, calls, tail calls, joins and data layout are all driven by real programs here.
+#[test]
+fn every_golden_program_runs_as_its_golden_or_is_refused_by_name() {
+    let names = golden_programs();
+    assert!(names.len() > 150, "found {} golden programs", names.len());
+    let verdicts: Vec<Result<bool, String>> = std::thread::scope(|scope| {
+        let workers: Vec<_> = names
+            .chunks(names.len().div_ceil(8))
+            .map(|chunk| {
+                scope.spawn(move || {
+                    chunk
+                        .iter()
+                        .map(|name| direct_verdict(name))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|_| vec![Err("a worker panicked".to_owned())])
+            })
+            .collect()
+    });
+    let failures: Vec<&String> = verdicts
+        .iter()
+        .filter_map(|verdict| verdict.as_ref().err())
+        .collect();
+    assert!(failures.is_empty(), "{failures:#?}");
+    let matched = verdicts
+        .iter()
+        .filter(|verdict| matches!(verdict, Ok(true)))
+        .count();
+    assert!(
+        matched >= DIRECT_CORPUS_FLOOR,
+        "{matched} programs ran as their golden, below {DIRECT_CORPUS_FLOOR}"
+    );
+}

@@ -86,10 +86,12 @@ fn visit(
     if kind.is_dir() && !excluded(&path) {
         discover(&path, unignored, documents);
     }
-    if kind.is_file() && source_file(&path) && unignored.is_none_or(|files| files.contains(&path)) {
-        if let Some(uri) = uri_of(&path) {
-            let _ = documents.insert(uri);
-        }
+    if kind.is_file()
+        && source_file(&path)
+        && unignored.is_none_or(|files| files.contains(&path))
+        && let Some(uri) = uri_of(&path)
+    {
+        let _ = documents.insert(uri);
     }
 }
 
@@ -108,7 +110,8 @@ fn excluded(path: &Path) -> bool {
 fn source_file(path: &Path) -> bool {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("osp" | "ospml") => true,
-        Some("py") => osprey_project::python_source(path),
+        Some("py") => osprey_project::opted_in_source(path, "python"),
+        Some("ts") => osprey_project::opted_in_source(path, "typescript"),
         _ => false,
     }
 }

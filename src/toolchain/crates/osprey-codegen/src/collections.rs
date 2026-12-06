@@ -90,6 +90,10 @@ pub(crate) fn elem_value(cg: &mut Codegen, list: &Value, raw: &str) -> Value {
     element_word(cg, list, raw, osprey_types::names::LIST, LIST_TAG)
 }
 
+pub(crate) fn map_elem_value(cg: &mut Codegen, map: &Value, raw: &str) -> Value {
+    element_word(cg, map, raw, osprey_types::names::MAP, MAP_TAG)
+}
+
 fn element_word(
     cg: &mut Codegen,
     collection: &Value,
@@ -110,13 +114,13 @@ fn element_word(
 
 /// A fresh list handle tagged with the element type of the list it derives
 /// from (`listReverse`, `filterList`), or with the element it stores
-/// (`listAppend`).
-fn derived_list(cg: &mut Codegen, operand: String, elem: Option<&str>) -> Value {
+/// (`listAppend`, a list literal).
+pub(crate) fn derived_list(cg: &mut Codegen, operand: String, elem: Option<&str>) -> Value {
     own_handle(cg, Value::handle(operand, list_owner(elem)))
 }
 
 /// Dispatch a collection builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],
@@ -125,8 +129,8 @@ pub(crate) fn gen(
     let v = match name {
         "List" => list_empty(cg),
         "listLength" => one_list_i64(cg, "osprey_list_length", args)?,
-        "listAppend" => list_insert(cg, "osprey_list_append_of", args)?,
-        "listPrepend" => list_insert(cg, "osprey_list_prepend_of", args)?,
+        "listAppend" => list_insert(cg, "append", args)?,
+        "listPrepend" => list_insert(cg, "prepend", args)?,
         "listConcat" => list_concat(cg, args)?,
         "listReverse" => one_list_handle(cg, "osprey_list_reverse", args)?,
         "listSort" => one_list_handle(cg, "osprey_list_sort", args)?,
@@ -321,17 +325,26 @@ fn one_list_handle(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value
 /// The element is STORED, so it is dup'd and the new list records its kind.
 /// The element's own type tags the result, so `listAppend(List(), 1.5)` yields
 /// a `List<float>` that reads back as one.
-fn list_insert(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value> {
+fn list_insert(cg: &mut Codegen, op: &str, args: &[Expr]) -> Result<Value> {
     let h = handle_arg(cg, args, 0)?;
     let x = unboxed_arg(cg, args, 1)?;
     let elem = tagged_elem(&h).or_else(|| crate::llty::elem_spelling(&x));
     let (x, managed) = stored_element(cg, x)?;
-    let source = versions::take_source(cg, h.clone());
+    let operands = [h.operand.as_str(), x.operand.as_str(), managed];
+    let Some(source) = versions::give(cg, &h) else {
+        let r = cg.call(
+            "i8*",
+            &format!("osprey_list_{op}_take"),
+            "i8*, i64, i32",
+            &operands,
+        );
+        return Ok(derived_list(cg, r, elem.as_deref()));
+    };
     let r = cg.call(
         "i8*",
-        cname,
+        &format!("osprey_list_{op}_of"),
         "i8*, i64, i32",
-        &[&h.operand, &x.operand, managed],
+        &operands,
     );
     versions::release_source(cg, &source);
     Ok(derived_list(cg, r, elem.as_deref()))

@@ -14,8 +14,6 @@ tags:
 
 # Installing Osprey
 
-*By Christian Findlay · Updated 25 October 2026*
-
 ## Recommended: the VS Code extension
 
 Install the Osprey extension for VS Code:
@@ -24,7 +22,7 @@ Install the Osprey extension for VS Code:
 code --install-extension nimblesite.osprey
 ```
 
-It is the quickest way to start. It bundles a version-matched Osprey compiler and C runtime for your platform, the language server, the package manager, the local package registry and the Proof Workbench, so there is nothing else from Osprey to install. To compile and run native programs, you still need LLVM/clang (below). Install `osprey` with Homebrew or Scoop as well only if you also want it on your command line.
+It is the quickest way to start. It bundles a version-matched Osprey compiler and C runtime for your platform, the language server, the package manager and a local package registry, so there is nothing else from Osprey to install. To compile and run native programs, you still need LLVM/clang (below). Install `osprey` with Homebrew or Scoop as well only if you also want it on your command line.
 
 ## Command line
 
@@ -135,8 +133,6 @@ osprey hello.osp --run
 
 You should see `Osprey is installed`.
 
-{% videoPlayer "profiler", true %}
-
 ## Debugging in VS Code
 
 Install the Osprey extension and LLDB, including its `lldb-dap` executable. Open an `.osp` or `.ospml` file, set a breakpoint and press **F5**. The extension builds a native debug executable and launches LLDB-DAP. If the adapter is outside your `PATH`, set `osprey.debug.lldbDapPath` to its full path in VS Code settings.
@@ -161,13 +157,9 @@ Select a specific compiler with `OSPREY_CC`. On Windows, it must match the MinGW
 OSPREY_CC=/opt/homebrew/opt/llvm/bin/clang osprey app.osp --run
 ```
 
-## Why native builds default to GC
+## Choosing GC or ARC
 
-Tracing GC avoids updating reference counts each time a managed value gains or loses an owner: ordinary retain/release calls do no work, and collection reclaims unreachable values later. That is Osprey's default tradeoff over ARC's per-ownership-change bookkeeping. It does not promise lower execution time or memory use for every program.
-
-Use `--memory=arc` when prompt reclamation or avoiding tracing pauses matters. Both modes manage memory automatically without ownership annotations. Measure your application's time and peak memory before choosing. Files and sockets still need their explicit cleanup APIs under either mode.
-
-The current GC supports Apple and glibc-Linux. On Windows, select ARC. GC also stops collecting after another allocator thread appears; use ARC when allocating fibers need continued reclamation. WebAssembly, mobile and Python-library targets default to ARC and reject tracing GC. Linking requires the managed runtime for the selected target; runtime archive availability depends on the build. See the [memory contract](/spec/0018-memorymanagement/#backend-selection-mem-backends) for details.
+Native builds default to a tracing garbage collector (GC): it skips reference-count updates and frees unreachable values later, with occasional pauses. `--memory=arc` frees each value as soon as its last owner drops it, with no pauses. Neither is faster for every program, so measure yours. **Windows needs ARC**, and so do programs whose fibers allocate on several threads. WebAssembly, mobile and Python-library targets always use ARC. See the [memory contract](/spec/0018-memorymanagement/#backend-selection-mem-backends).
 
 ## Troubleshooting
 

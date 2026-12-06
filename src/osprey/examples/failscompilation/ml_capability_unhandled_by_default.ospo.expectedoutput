@@ -1,1 +1,1 @@
-7:0: unhandled effect operations at program entry: Log@6:8.write; add a matching `handle`
+7:0: Nothing handles `Log@6:8.write` at program entry. Put the code that performs it inside a handler for `Log@6:8` with an arm for `write`.

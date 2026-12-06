@@ -30,7 +30,7 @@ fn bind_effect_argument(
     bindings: &mut HashMap<String, Type>,
 ) {
     args.push(resolved.clone());
-    let _ = bindings.insert(parameter.to_owned(), resolved);
+    drop(bindings.insert(parameter.to_owned(), resolved));
 }
 
 impl Checker {
@@ -67,10 +67,10 @@ impl Checker {
             None => false,
         };
         if !is_record {
-            let _ = self.union_variants.insert(
+            drop(self.union_variants.insert(
                 name.to_string(),
                 variants.iter().map(|v| v.name.clone()).collect(),
-            );
+            ));
         }
         let param_names: Vec<String> = type_params.iter().map(|p| p.name.clone()).collect();
         for v in variants {
@@ -83,7 +83,7 @@ impl Checker {
                 self.ctx
                     .set_record(name.to_owned(), param_names.clone(), fields.clone());
             }
-            let _ = self.ctors.insert(
+            drop(self.ctors.insert(
                 v.name.clone(),
                 CtorInfo {
                     owner: name.to_string(),
@@ -91,7 +91,7 @@ impl Checker {
                     type_params: param_names.clone(),
                     fields,
                 },
-            );
+            ));
         }
         for e in crate::variance::validate_type_decl(&self.ctx, name, type_params, variants) {
             self.record_err(e, position);
@@ -112,7 +112,7 @@ impl Checker {
             let ty = type_name_to_type(&field.ty, &HashMap::new());
             if let Some(bare) = bare_handle(&ty) {
                 let message = format!(
-                    "field `{}` of `{owner}` is a bare `{bare}`, which names no element type: write it, as in `{bare}<int>`, or make `{owner}` generic",
+                    "The field `{}` of `{owner}` is a `{bare}` with no element type. Write the element type, as in `{bare}<int>`, or make `{owner}` generic.",
                     field.name
                 );
                 self.record_err(TypeError::new(message), position);
@@ -130,20 +130,22 @@ impl Checker {
     ) {
         if name == osprey_ast::ARITH_EFFECT {
             self.record_err(
-                TypeError::new("cannot redeclare compiler built-in effect `Arith`"),
+                TypeError::new("`Arith` is a built-in effect and cannot be declared again. Remove this declaration, or give your effect another name."),
                 position,
             );
             return;
         }
-        let _ = self.effects.insert(
-            name.to_string(),
-            EffectInfo {
-                type_params: type_params.iter().map(|p| p.name.clone()).collect(),
-                ops: operations
-                    .iter()
-                    .map(|op| (op.name.clone(), op.ty.clone(), op.mode))
-                    .collect(),
-            },
+        drop(
+            self.effects.insert(
+                name.to_string(),
+                EffectInfo {
+                    type_params: type_params.iter().map(|p| p.name.clone()).collect(),
+                    ops: operations
+                        .iter()
+                        .map(|op| (op.name.clone(), op.ty.clone(), op.mode))
+                        .collect(),
+                },
+            ),
         );
         for e in crate::variance::validate_effect_decl(&self.ctx, name, type_params, operations) {
             self.record_err(e, position);
@@ -230,12 +232,12 @@ impl Checker {
         let info = self.effects.get(&row.name)?.clone();
         if !row.type_args.is_empty() && row.type_args.len() != info.type_params.len() {
             self.errors.push(
-                TypeError::new(format!(
-                    "effect `{}` takes {} type argument(s), got {}",
-                    row.name,
+                TypeError::type_arguments(
+                    "effect",
+                    &row.name,
                     info.type_params.len(),
-                    row.type_args.len()
-                ))
+                    row.type_args.len(),
+                )
                 .with_pos(position),
             );
         }

@@ -12,11 +12,12 @@ pub fn project_root(file: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// A Python file opts in with its source marker or the enclosing manifest.
+/// A Python or TypeScript file (`flavor` is `"python"` or `"typescript"`)
+/// opts in with its source marker or the enclosing manifest.
 #[must_use]
-pub fn python_source(path: &Path) -> bool {
+pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
     std::fs::read_to_string(path)
-        .is_ok_and(|text| osprey_syntax::flavor_marker(&text) == Some("python"))
+        .is_ok_and(|text| osprey_syntax::flavor_marker(&text) == Some(flavor))
         || project_root(path).is_some_and(|root| {
             crate::discover(&root).is_ok_and(|(config, _)| config.contains_source(&root, path))
         })
@@ -26,13 +27,31 @@ pub fn python_source(path: &Path) -> bool {
 pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
     let mut paths = Vec::new();
     for source_root in &config.source_roots {
-        DISCOVERY.visit(&root.join(source_root), &mut paths, &ProjectError::io)?;
+        let path = root.join(source_root);
+        if !path.exists() {
+            return Err(missing_source_root(root, source_root));
+        }
+        DISCOVERY.visit(&path, &mut paths, &ProjectError::io)?;
     }
     paths.extend(opt_in_sources(root, config)?);
     validate_flavor(config, &paths)?;
     paths.sort();
     paths.dedup();
     Ok(paths)
+}
+
+/// A source root the manifest at `root` lists but the disk lacks: the manifest's error, naming the
+/// root as written [PROJECT-SOURCES].
+fn missing_source_root(root: &Path, source_root: &Path) -> ProjectError {
+    ProjectError {
+        message: format!(
+            "The source root `{}` in osprey.toml does not exist. Remove it from `source_roots`, or create it.",
+            source_root.display()
+        ),
+        path: Some(root.join("osprey.toml")),
+        line: None,
+        column: None,
+    }
 }
 
 /// The rules a source-tree walk applies: which files it collects and which
@@ -533,7 +552,10 @@ mod tests {
     fn python_source_membership_requires_an_explicit_manifest_selection(
     ) -> Result<(), Vec<ProjectError>> {
         let root = Path::new("workspace");
-        let config = ProjectConfig::parse("[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n", &root.join("osprey.toml"))?;
+        let config = ProjectConfig::parse(
+            "[project]\nsource_roots = [\"src\"]\npython_sources = [\"src/model.py\"]\nentry = \"src/main.py\"\n",
+            &root.join("osprey.toml"),
+        )?;
         for (relative, selected) in [
             ("src/model.py", true),
             ("src/main.py", true),

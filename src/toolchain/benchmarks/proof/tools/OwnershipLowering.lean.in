@@ -280,7 +280,7 @@ theorem compiledReclaimPrefix (tracking : Bool) (objects bytes : BitVec 64) (hea
     emittedReclaimPrefix tracking objects bytes header =
       ((if tracking then (objects - 1, bytes - (header 12).zeroExtend 64) else (objects, bytes)), 8, 0) := by
   unfold emittedReclaimPrefix
-  rw [compiledLiveDebit]
+  cases tracking <;> rfl
 
 def emittedCredit (tracking : Bool) (objects bytes size peak : BitVec 64) : BitVec 64 × BitVec 64 × BitVec 64 :=
 -- LIVE CREDIT

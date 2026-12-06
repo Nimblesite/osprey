@@ -1,7 +1,7 @@
 //! A test program's runaway costs the whole machine, so each run sits in its own
 //! process group and the group dies at its memory or time budget. Every run
 //! records its peak group RSS and elapsed time, so a killed or over-cap run says
-//! what it was doing (plan 0045).
+//! what it was doing (the memory safety plan).
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -14,7 +14,17 @@ pub(crate) struct Budget {
     pub(crate) deadline: Duration,
 }
 
-const POLL: Duration = Duration::from_millis(50);
+const POLL: Duration = Duration::from_millis(10);
+const RSS_SAMPLE_INTERVAL: Duration = Duration::from_millis(200);
+
+fn scaled_deadline(deadline: Duration) -> Duration {
+    let scale = std::env::var("OSPREY_TEST_DEADLINE_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s >= 1.0)
+        .unwrap_or(1.0);
+    deadline.mul_f64(scale)
+}
 
 pub(crate) struct Bounded {
     pub(crate) stdout: String,
@@ -68,21 +78,28 @@ pub(crate) fn run_command(mut command: Command, stem: &str, budget: Budget) -> i
         .process_group(0)
         .spawn()?;
     let started = Instant::now();
+    let deadline = scaled_deadline(budget.deadline);
+    let mut last_rss_sample: Option<Instant> = None;
     let mut peak_mb = 0;
+    let mut last_rss = 0;
     let (status, stopped) = loop {
         if let Some(status) = child.try_wait()? {
             break (status, None);
         }
-        let rss = group_rss_mb(child.id())?;
-        peak_mb = peak_mb.max(rss);
-        if rss > budget.memory_mb || started.elapsed() > budget.deadline {
+        let sample_due = last_rss_sample.is_none_or(|prev| prev.elapsed() >= RSS_SAMPLE_INTERVAL);
+        if sample_due {
+            last_rss = group_rss_mb(child.id())?;
+            peak_mb = peak_mb.max(last_rss);
+            last_rss_sample = Some(Instant::now());
+        }
+        if last_rss > budget.memory_mb || started.elapsed() > deadline {
             let group = format!("-{}", child.id());
             let _ = Command::new("kill").args(["-9", &group]).status()?;
             let why = format!(
-                "stopped at {rss} MiB after {:.1?} (budget {} MiB, {:?})",
+                "stopped at {last_rss} MiB after {:.1?} (budget {} MiB, {:?})",
                 started.elapsed(),
                 budget.memory_mb,
-                budget.deadline
+                deadline
             );
             break (child.wait()?, Some(why));
         }

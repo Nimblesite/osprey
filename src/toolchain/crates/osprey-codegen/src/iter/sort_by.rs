@@ -39,7 +39,7 @@ struct Run<'a> {
 }
 
 /// Lower `listSortBy(list, compare)`.
-pub(super) fn gen(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
+pub(super) fn r#gen(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let list = list_arg(cg, args, 0)?;
     let compare = super::callback_of(cg, nth(args, 1)?)?;
     let sort = copied_words(cg, &list, &compare);

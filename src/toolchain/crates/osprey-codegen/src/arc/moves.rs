@@ -35,6 +35,14 @@ fn statement_value(stmt: &Stmt) -> Option<&Expr> {
     }
 }
 
+/// Whether `value` reads `name` at most once on every path, counting a read
+/// of anything that borrows from it: its first read is then its last.
+pub(crate) fn read_at_most_once(cg: &Codegen, value: &Expr, name: &str) -> bool {
+    reads_of(cg, value)
+        .counted()
+        .all(|(read, many)| read != name || !many)
+}
+
 /// The reads `value` makes, with each read of a borrower counted against every
 /// binding it borrows from: storing the borrower stores their value.
 fn reads_of(cg: &Codegen, value: &Expr) -> Reads {
@@ -156,6 +164,20 @@ fn place_reads(cg: &mut Codegen, read: &BTreeSet<String>, at: Option<Position>) 
             *other = OtherUse::ReadLater(at);
         }
     }
+}
+
+/// Lower `body` with no statement of the caller able to give up a binding:
+/// an inlined generic body reads its parameters as the caller's values, so
+/// the caller's last read, the call itself, is not theirs. A closure built
+/// in `evs(response)`'s inlined body took `response` as `evs(response)`'s
+/// last use, and the body read its fields after the closure freed it.
+pub(crate) fn sealed<T>(cg: &mut Codegen, body: impl FnOnce(&mut Codegen) -> T) -> T {
+    let movable = std::mem::take(&mut cg.arc.movable);
+    let enclosing = std::mem::take(&mut cg.arc.enclosing);
+    let out = body(cg);
+    cg.arc.movable = movable;
+    cg.arc.enclosing = enclosing;
+    out
 }
 
 /// The statement is lowered: the enclosing one resumes. What it could move is

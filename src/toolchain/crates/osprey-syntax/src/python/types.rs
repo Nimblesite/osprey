@@ -49,7 +49,7 @@ impl Lowerer<'_> {
         children(node)
             .into_iter()
             .find(|n| n.kind() == "type_parameter")
-            .ok_or_else(|| Self::error(node, "missing generic type arguments"))
+            .ok_or_else(|| Self::error(node, "The type arguments are missing here. Add them in square brackets, as in `list[int]`."))
     }
 
     fn type_name(&self, node: Node<'_>) -> String {

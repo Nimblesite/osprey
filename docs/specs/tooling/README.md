@@ -15,3 +15,4 @@ Language server, editor, documentation and test tools.
 - [Math to code [MATH-CODE]](MathToCode.md): native Osprey formulas, source-derived Lean proofs, and the Lean importer.
 - [IR to Lean [IR-LEAN]](IrToLean.md): the compiler's IR read through MLIR into a Lean semantics, the ledger theorem for every run, and theorems about emitted functions.
 - [Macro tooling [LSP-MACRO]](MacroTooling.md): diagnostics, navigation, expansion views and debugging for code that uses macros.
+- [Formal verification coverage [PROOF-COVERAGE]](ProofCoverage.md): the share of each crate, the C runtime and emitted IR that CI proof gates verify, totalled across the repository and gated on a floor.

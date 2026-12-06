@@ -42,7 +42,7 @@ impl Lowerer<'_> {
             }
             callee if self.ambient(callee, "perform") => Err(self.error(
                 call.span,
-                "`perform<E>()` must be called as an operation: `perform<E>().op(…)`",
+                "`perform<E>()` must call one of the effect's operations. Write it as `perform<E>().op(…)`.",
             )),
             callee if self.ambient(callee, "resume") => self.resume(call).map(Some),
             callee if self.ambient(callee, "handler") => {
@@ -96,7 +96,10 @@ impl Lowerer<'_> {
             return Err(self.error(call.span, HANDLER));
         };
         let Some(Expression::ObjectExpression(object)) = argument.as_expression() else {
-            return Err(self.error(argument.span(), "a handler takes an object literal of arms"));
+            return Err(self.error(
+                argument.span(),
+                "A handler needs an object literal of arms. Pass one, as in `{ op: (x) => ... }`.",
+            ));
         };
         let Arms { arms, clauses } = self.handler_arms(object)?;
         let position = Some(self.at(call.span));
@@ -154,11 +157,17 @@ impl Lowerer<'_> {
         };
         for property in &object.properties {
             let ObjectPropertyKind::ObjectProperty(property) = property else {
-                return Err(self.error(property.span(), "a handler arm is an arrow function"));
+                return Err(self.error(
+                    property.span(),
+                    "A handler arm must be an arrow function. Write it as `op: (x) => ...`.",
+                ));
             };
             let name = self.property_name(property)?;
             let Expression::ArrowFunctionExpression(arrow) = &property.value else {
-                return Err(self.error(property.span, "a handler arm is an arrow function"));
+                return Err(self.error(
+                    property.span,
+                    "A handler arm must be an arrow function. Write it as `op: (x) => ...`.",
+                ));
             };
             match name.as_str() {
                 "return" => lowered.clauses.return_clause = Some(Box::new(self.arrow(arrow)?)),
@@ -189,7 +198,7 @@ impl Lowerer<'_> {
         {
             return Err(self.error(
                 arrow.params.span,
-                "a handler arm's parameters take their types from the operation",
+                "A handler arm's parameters take their types from the operation. Remove the type annotations from this arm.",
             ));
         }
         self.arm_scoped(|lowerer| {

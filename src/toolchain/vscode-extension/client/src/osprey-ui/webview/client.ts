@@ -11,8 +11,8 @@ import { caretWords, epochOf, fieldSignature, fieldsBySignature, isEditor } from
 export interface FramePosted {
   /** A control event: the ordinal and its value as words. */
   control(ordinal: number, words: string): void;
-  /** Any typed host event, as the scene and board inputs build them. */
-  event(event: HostEvent): void;
+  /** Any typed host event, as the scene and board inputs build them. `draft` omits control pause (#491). */
+  event(event: HostEvent, draft?: boolean): void;
   /** The host opens only HTTPS links it approves. */
   external(url: string): void;
 }
@@ -139,7 +139,7 @@ function sendField(client: Client, signature: string): void {
   const edit = client.edits.get(signature);
   if (edit === undefined || edit.sent) return;
   edit.sent = true;
-  client.post.event(controlEvent(edit.ordinal, edit.words));
+  client.post.event(controlEvent(edit.ordinal, edit.words), true);
   edit.answeredBy = client.posted;
 }
 

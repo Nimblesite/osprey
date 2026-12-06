@@ -39,7 +39,7 @@ impl Parser {
     /// `case p when g` after an `if` condition; whether one was there.
     pub(super) fn parse_if_case(&mut self) -> bool {
         self.eat(&TokenKind::Case) && {
-            let _ = self.parse_guarded_pattern();
+            drop(self.parse_guarded_pattern());
             true
         }
     }
@@ -51,7 +51,7 @@ impl Parser {
             return first;
         }
         while self.eat(&TokenKind::AmpAmp) {
-            let _ = self.parse_relational_pattern();
+            drop(self.parse_relational_pattern());
         }
         unlowered("logical-and patterns", pos)
     }
@@ -71,7 +71,7 @@ impl Parser {
             return self.parse_postfix_pattern();
         }
         self.bump();
-        let _ = self.parse_bitwise_or();
+        drop(self.parse_bitwise_or());
         unlowered("relational patterns", pos)
     }
 
@@ -86,7 +86,7 @@ impl Parser {
                 pattern = unlowered("null-assert patterns", pos);
             } else if self.peek() == &TokenKind::As {
                 self.bump();
-                let _ = self.parse_type();
+                drop(self.parse_type());
                 pattern = unlowered("cast patterns", pos);
             } else {
                 return pattern;
@@ -244,10 +244,10 @@ impl Parser {
         while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
             if self.eat(&TokenKind::DotDotDot) {
                 if !matches!(self.peek(), TokenKind::Comma | TokenKind::RBracket) {
-                    let _ = self.parse_pattern();
+                    drop(self.parse_pattern());
                 }
             } else {
-                let _ = self.parse_pattern();
+                drop(self.parse_pattern());
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -261,9 +261,9 @@ impl Parser {
         self.expect(&TokenKind::LBrace, "`{`");
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             if !self.eat(&TokenKind::DotDotDot) {
-                let _ = self.parse_bitwise_or();
+                drop(self.parse_bitwise_or());
                 self.expect(&TokenKind::Colon, "`:`");
-                let _ = self.parse_pattern();
+                drop(self.parse_pattern());
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
@@ -279,7 +279,7 @@ impl Parser {
     fn skip_type_args(&mut self) {
         self.bump();
         while !matches!(self.peek(), TokenKind::Gt | TokenKind::Eof) {
-            let _ = self.parse_type();
+            drop(self.parse_type());
             if !self.eat(&TokenKind::Comma) {
                 break;
             }

@@ -251,7 +251,22 @@ def scan_op(s, i):
 
 
 def eval_expr(s, env):
-    """Evaluate the whole expression string over `env`."""
+    """Evaluate the whole expression string over `env`.
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        ctx = {"name": Value.text("ada"), "ok": Value.bool_(True), "a": Value.int_(1), "c": Value.int_(2)}
+        env = Value.Env(frames=[ctx], macros=[])
+        print(f"{Value.concat_text(eval_expr(\"1 + 2 * 3\", env))} {Value.concat_text(eval_expr(\"name | upper\", env))} {Value.concat_text(eval_expr(\"a if ok else c\", env))} [{eval_expr(\"1 +\", env).sval}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    7 ADA 1 [unexpected token `` in expression]
+    ```
+    """
     toks = tokenize(s)
     p = eval_condexpr(toks, 0, env)
     if tok(toks, p.next).kind != "end":
@@ -786,7 +801,20 @@ def dotted_name(toks, j, name):
 
 
 def type_name(v):
-    """A value's Python type name, for error messages."""
+    """A value's Python type name, for error messages.
+
+    # Examples
+    ```osprey
+    from jinja2 import Value
+    def show():
+        print(f"{type_name(Value.text(\"a\"))} {type_name(Value.int_(1))} {type_name(Value.float_(1.0))} {type_name(Value.list_([]))} {type_name(Value.dict_([], []))} {type_name(Value.none())} {type_name(Value.undefined(\"u\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    str int float list dict NoneType Undefined
+    ```
+    """
     match v.kind:
         case "string":
             return "str"

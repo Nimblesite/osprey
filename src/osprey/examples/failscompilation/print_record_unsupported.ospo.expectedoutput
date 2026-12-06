@@ -1,19 +1,19 @@
-29:4: cannot convert value for printing: { grow: (int) -> int, x: int }
-30:4: cannot convert value for printing: Holder
-31:4: cannot assert on a value with no rendering: { grow: (int) -> int, x: int }
-32:4: cannot assert on a value with no rendering: Map<string, int>
-33:16: cannot convert value to string: (int) -> int; `show1` needs a printable argument
-33:16: cannot convert value to string: Holder; `show2` needs a printable argument
-33:16: cannot convert value to string: Map<string, int>; `show3` needs a printable argument
-34:16: `length` supports only string, List<T>, or Map<string, V>; got int; `size1` needs a sized argument
-34:16: `length` supports only string, List<T>, or Map<string, V>; got bool; `size2` needs a sized argument
-34:16: `length` supports only string, List<T>, or Map<string, V>; got (int) -> int; `size3` needs a sized argument
-35:4: `listSort` supports only List<int> or List<string>; got List<bool>; `sort1` needs a sortable argument
-36:4: `listSort` supports only List<int> or List<string>; got List<float>; `sort2` needs a sortable argument
-37:4: `listSort` supports only List<int> or List<string>; got List<Holder>; `sort3` needs a sortable argument
-38:17: cannot order `(int) -> int` with `<`: ordering is decided only for int, float, string and bool; `less1` needs a comparable argument
-38:17: cannot order `Holder` with `<`: ordering is decided only for int, float, string and bool; `less2` needs a comparable argument
-38:17: cannot order `{ grow: (int) -> int, x: int }` with `<`: ordering is decided only for int, float, string and bool; `less3` needs a comparable argument
-39:4: cannot assert on a value with no rendering: (int) -> int; `same1` needs a printable argument
-40:4: cannot assert on a value with no rendering: Holder; `same2` needs a printable argument
-41:4: cannot assert on a value with no rendering: Map<string, int>; `same3` needs a printable argument
+29:4: `{ grow: (int) -> int, x: int }` values cannot be printed. Print a field that can be, such as a number, string or bool.
+30:4: `Holder` values cannot be printed. Print a field that can be, such as a number, string or bool.
+31:4: `{ grow: (int) -> int, x: int }` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead.
+32:4: `Map<string, int>` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead.
+33:16: `(int) -> int` values cannot be converted to a string. Convert a field that can be, such as a number, string or bool. (`show1` needs a printable argument.)
+33:16: `Holder` values cannot be converted to a string. Convert a field that can be, such as a number, string or bool. (`show2` needs a printable argument.)
+33:16: `Map<string, int>` values cannot be converted to a string. Convert a field that can be, such as a number, string or bool. (`show3` needs a printable argument.)
+34:16: `length` works only on `string`, `List` and `Map` values, but this one is `int`. Pass one of those instead. (`size1` needs a sized argument.)
+34:16: `length` works only on `string`, `List` and `Map` values, but this one is `bool`. Pass one of those instead. (`size2` needs a sized argument.)
+34:16: `length` works only on `string`, `List` and `Map` values, but this one is `(int) -> int`. Pass one of those instead. (`size3` needs a sized argument.)
+35:4: `listSort` works only on `List<int>` and `List<string>`, but this one is `List<bool>`. Sort by an `int` or `string` key instead. (`sort1` needs a sortable argument.)
+36:4: `listSort` works only on `List<int>` and `List<string>`, but this one is `List<float>`. Sort by an `int` or `string` key instead. (`sort2` needs a sortable argument.)
+37:4: `listSort` works only on `List<int>` and `List<string>`, but this one is `List<Holder>`. Sort by an `int` or `string` key instead. (`sort3` needs a sortable argument.)
+38:17: `(int) -> int` values cannot be ordered with `<`, because ordering works only on `int`, `float`, `string` and `bool`. Order them by a field of one of those types. (`less1` needs a comparable argument.)
+38:17: `Holder` values cannot be ordered with `<`, because ordering works only on `int`, `float`, `string` and `bool`. Order them by a field of one of those types. (`less2` needs a comparable argument.)
+38:17: `{ grow: (int) -> int, x: int }` values cannot be ordered with `<`, because ordering works only on `int`, `float`, `string` and `bool`. Order them by a field of one of those types. (`less3` needs a comparable argument.)
+39:4: `(int) -> int` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead. (`same1` needs a printable argument.)
+40:4: `Holder` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead. (`same2` needs a printable argument.)
+41:4: `Map<string, int>` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead. (`same3` needs a printable argument.)

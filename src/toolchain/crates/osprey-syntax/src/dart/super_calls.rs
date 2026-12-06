@@ -176,7 +176,7 @@ impl Lowerer<'_> {
             .is_some_and(|p| p.overridden_defaults_differ(&class, method, args));
         if omitted_defaults_differ {
             let construct = "omitting an argument whose default an override changes";
-            let _ = self.unlowered(construct, pos);
+            drop(self.unlowered(construct, pos));
         }
         let key = format!("{definer}#{method}");
         self.lower_static_call_args_with(&key, args, |value| value)
@@ -210,7 +210,7 @@ impl Lowerer<'_> {
             ));
         }
         let Some(definer) = project.super_definer(&dispatch.class, &dispatch.owner, method) else {
-            let _ = self.unlowered("`super` calls to a member no superclass implements", pos);
+            drop(self.unlowered("`super` calls to a member no superclass implements", pos));
             return None;
         };
         let class = dispatch.class.clone();

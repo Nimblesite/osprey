@@ -32,7 +32,7 @@ impl Lowerer<'_> {
             [Some(stage)] => Ok(Some(*stage)),
             many if many.iter().any(Option::is_some) => Err(self.error(
                 node.span,
-                "an effect extends `Effect` or `StaticEffect` alone",
+                "An effect interface must extend only `Effect` or `StaticEffect`. Remove the other base types.",
             )),
             _ => self.unsupported(
                 node.extends.first().map_or(node.span, GetSpan::span),
@@ -52,7 +52,10 @@ impl Lowerer<'_> {
             .iter()
             .map(|member| match member {
                 TSSignature::TSMethodSignature(method) => self.effect_operation(method),
-                other => Err(self.error(other.span(), "an effect operation is a method signature")),
+                other => Err(self.error(
+                    other.span(),
+                    "An effect operation must be a method signature. Write it as `op(x: T): R;`.",
+                )),
             })
             .collect::<Result<_>>()?;
         Ok(Stmt::Effect {
@@ -69,7 +72,7 @@ impl Lowerer<'_> {
     /// result's `Control`, `Abort`, `Once`, `Many` and `Replayable` wrappers
     /// are the operation's mode, multiplicity and replay marker.
     fn effect_operation(&self, method: &TSMethodSignature<'_>) -> Result<EffectOperation> {
-        if method.optional || method.computed || method.type_parameters.is_some() {
+        if method.optional || method.key.is_computed() || method.type_parameters.is_some() {
             return self.unsupported(method.span, "optional, computed or generic operation");
         }
         let parameters = method
@@ -78,13 +81,20 @@ impl Lowerer<'_> {
             .iter()
             .map(|parameter| {
                 self.annotation(parameter.type_annotation.as_deref())?
-                    .ok_or_else(|| self.error(parameter.span, "a signature parameter needs a type"))
+                    .ok_or_else(|| {
+                        self.error(
+                            parameter.span,
+                            "This signature parameter has no type. Add one, as in `x: number`.",
+                        )
+                    })
             })
             .collect::<Result<Vec<_>>>()?;
-        let result = method
-            .return_type
-            .as_deref()
-            .ok_or_else(|| self.error(method.span, "an effect operation needs a result type"))?;
+        let result = method.return_type.as_deref().ok_or_else(|| {
+            self.error(
+                method.span,
+                "This effect operation has no result type. Add one after its parameters.",
+            )
+        })?;
         let mut markers = Markers::default();
         let result = self.marked(&result.type_annotation, &mut markers)?;
         Ok(EffectOperation {
@@ -121,7 +131,10 @@ impl Lowerer<'_> {
                 markers.multiplicity = Multiplicity::from_keyword(&keyword.to_lowercase());
             }
             "Replayable" | "Control" | "Abort" | "Once" | "Many" => {
-                return Err(self.error(reference.span, "duplicate operation marker"));
+                return Err(self.error(
+                    reference.span,
+                    "This operation already has a marker. Keep only one.",
+                ));
             }
             _ => return Ok(ty),
         }

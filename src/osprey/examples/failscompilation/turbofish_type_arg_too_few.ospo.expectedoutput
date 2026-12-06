@@ -1,1 +1,1 @@
-7:15: function `pick` takes 2 type argument(s), got 1
+7:15: The function `pick` takes 2 type arguments, but 1 was given. Pass exactly 2.

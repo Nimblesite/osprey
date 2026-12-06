@@ -124,12 +124,12 @@ fn only_module_aware_programs_request_single_source_assembly() {
     assert!(needs_assembly(&module));
 }
 
-/// Talon Bank's app is Osprey Native's, laid at its old path by `make downstream`. [REPO-SPLIT-CANARY]
+/// A multi-root Osprey Native app (the GPUI probe), laid at its old path by `make downstream`. [REPO-SPLIT-CANARY]
 #[test]
-fn assembled_talon_app_type_checks() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../osprey/examples/talon/app");
+fn assembled_native_app_type_checks() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hosts/gpui/probe");
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref())
-        .expect("the Talon Native app project assembles; lay it with `make downstream`");
+        .expect("the GPUI probe project assembles; lay it with `make downstream`");
     let errors = osprey_types::check_program(input.program());
     assert!(errors.is_empty(), "unexpected type errors: {errors:?}");
 }
@@ -138,15 +138,24 @@ fn assembled_talon_app_type_checks() {
 fn source_output_defaults_match_the_existing_cli() {
     let program = osprey_syntax::parse_program("let answer = 42\n").program;
     let input = CompilationInput::script("nested/main.osp", String::new(), program);
-    assert_eq!(input.output_path(None, "native"), PathBuf::from("main"));
-    assert_eq!(input.output_path(None, "ios"), PathBuf::from("main.a"));
-    assert_eq!(input.output_path(None, "ios-sim"), PathBuf::from("main.a"));
     assert_eq!(
-        input.output_path(None, "wasm32"),
+        input.output_path(None, crate::target::row("native")),
+        PathBuf::from("main")
+    );
+    assert_eq!(
+        input.output_path(None, crate::target::row("ios")),
+        PathBuf::from("main.a")
+    );
+    assert_eq!(
+        input.output_path(None, crate::target::row("ios-sim")),
+        PathBuf::from("main.a")
+    );
+    assert_eq!(
+        input.output_path(None, crate::target::row("wasm32")),
         PathBuf::from("main.wasm")
     );
     assert_eq!(
-        input.output_path(Some("custom/out"), "native"),
+        input.output_path(Some("custom/out"), crate::target::row("native")),
         PathBuf::from("custom/out")
     );
 }
@@ -190,7 +199,7 @@ fn aggregate_sources_keeps_link_directives_from_every_file() {
         "first.osp:2:3: bad"
     );
     assert_eq!(
-        input.output_path(None, "wasm32"),
+        input.output_path(None, crate::target::row("wasm32")),
         PathBuf::from("out/demo.wasm")
     );
 }
@@ -208,7 +217,7 @@ fn project_symbol_mapping_changes_exact_names_and_localizes_positions() {
         discipline: None,
     };
     let mut source_names = std::collections::BTreeMap::new();
-    let _ = source_names.insert("main".to_string(), "app::main".to_string());
+    drop(source_names.insert("main".to_string(), "app::main".to_string()));
     let project = AssembledProject {
         program,
         sources: vec![source],
@@ -357,7 +366,7 @@ fn module_aware_source_keeps_the_path_spelling_it_was_given() {
     let real = std::env::temp_dir().join(format!("osprey_spelling_{}", std::process::id()));
     let link = real.with_extension("link");
     std::fs::create_dir_all(&real).expect("real dir");
-    let _ = std::fs::remove_file(&link);
+    drop(std::fs::remove_file(&link));
     std::os::unix::fs::symlink(&real, &link).expect("symlinked dir");
     let path = link.join("module.osp");
     let source = "module Tax {\n    export fn add(n) = n + 1\n}\nfn main() = print(Tax::add(41))\n";
@@ -366,8 +375,8 @@ fn module_aware_source_keeps_the_path_spelling_it_was_given() {
     let path = path.to_string_lossy();
     let input = CompilationInput::one_source(&path, Flavor::Default, source.into(), program)
         .unwrap_or_else(|errors| panic!("{errors:?}"));
-    let _ = std::fs::remove_file(&link);
-    let _ = std::fs::remove_dir_all(&real);
+    drop(std::fs::remove_file(&link));
+    drop(std::fs::remove_dir_all(&real));
     assert_eq!(input.debug_path(), path);
 }
 
@@ -379,9 +388,18 @@ fn a_library_exports_only_the_functions_its_entry_source_declares() {
     let root = temp_project(
         "entry-exports",
         &[
-        ("osprey.toml", "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-        ("src/helpers.ospml", "namespace lib\n\neffect Slices\n    fetch : string => string\n\nmodule Flow\n    export fetch (key : string) = perform Slices.fetch key\n    export shout (text : string) = \"${text}!\"\n"),
-        ("main.ospml", "namespace app\n\nimport lib::Flow\n\nstart (source : string) = Flow::shout source\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/helpers.ospml",
+                "namespace lib\n\neffect Slices\n    fetch : string => string\n\nmodule Flow\n    export fetch (key : string) = perform Slices.fetch key\n    export shout (text : string) = \"${text}!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nstart (source : string) = Flow::shout source\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");
@@ -389,7 +407,7 @@ fn a_library_exports_only_the_functions_its_entry_source_declares() {
     let built = crate::ios::source(
         input.backend_program(),
         "main.ospml",
-        crate::ios::Target::Mac,
+        crate::target::row("macos"),
         &scope,
     );
     std::fs::remove_dir_all(&root).expect("cleanup");
@@ -416,9 +434,18 @@ fn an_exported_module_members_signature_is_never_reported_redundant() {
     let root = temp_project(
         "contract-warnings",
         &[
-            ("osprey.toml", "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-            ("src/flow.ospml", "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    (** `text`, shouted.\n    # Examples\n    ```osprey\n    print (Flow::shout \"hi\")\n    ```\n    *)\n    export shout : string -> string\n    shout text = loud text\n    loud : string -> string\n    loud text = text + \"!\"\n"),
-            ("main.ospml", "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"exp\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/flow.ospml",
+                "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    (** `text`, shouted.\n    # Examples\n    ```osprey\n    print (Flow::shout \"hi\")\n    ```\n    *)\n    export shout : string -> string\n    shout text = loud text\n    loud : string -> string\n    loud text = text + \"!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");
@@ -427,7 +454,9 @@ fn an_exported_module_members_signature_is_never_reported_redundant() {
     let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
     assert_eq!(
         messages,
-        ["redundant type signature on `lib::Flow::loud`: inference derives `(string) -> string` without it"]
+        [
+            "The type signature on `lib::Flow::loud` is not needed because Osprey already infers `(string) -> string`. Remove it."
+        ]
     );
 }
 
@@ -439,9 +468,18 @@ fn an_undocumented_export_is_located_in_the_file_that_wrote_it() {
     let root = temp_project(
         "undocumented-exports",
         &[
-            ("osprey.toml", "[project]\nname = \"doc\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n"),
-            ("src/flow.ospml", "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    export shout text = text + \"!\"\n"),
-            ("main.ospml", "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n"),
+            (
+                "osprey.toml",
+                "[project]\nname = \"doc\"\nsource_roots = [\"src\", \"main.ospml\"]\ndefault_namespace = \"app\"\nentry = \"main.ospml\"\n",
+            ),
+            (
+                "src/flow.ospml",
+                "namespace lib\n\n(** Loud text. *)\nmodule Flow\n    export shout text = text + \"!\"\n",
+            ),
+            (
+                "main.ospml",
+                "namespace app\n\nimport lib::Flow\n\nprint (Flow::shout \"hi\")\n",
+            ),
         ],
     );
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref()).expect("assembles");
@@ -452,7 +490,7 @@ fn an_undocumented_export_is_located_in_the_file_that_wrote_it() {
     };
     assert_eq!(
         warning.message,
-        "exported function `Flow::shout` has no documentation comment"
+        "The exported function `Flow::shout` has no doc comment. Give it a `(** ... *)` doc comment that says what it is for."
     );
     let (file, line, _) = input.location(warning.position.expect("positioned"));
     assert!(file.ends_with("flow.ospml"), "{file}");

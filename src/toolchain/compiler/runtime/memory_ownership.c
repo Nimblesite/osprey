@@ -34,6 +34,7 @@
 
 #define OSP_HEAP_TAG "ownership"
 #define OSP_HEAP_DEBUG_ENV "OSPREY_OWNERSHIP_DEBUG"
+#define OSP_HEAP_OWNERSHIP_FAST 1
 #define OSP_OWN_OWNED 1
 #define OSP_OWN_MOVING 2
 #define OSP_OWN_SHARED 3
@@ -88,7 +89,7 @@ static bool own_share_handle(OspArcHdr *h) {
       OSP_MEM_EXTERN_SUBTYPE(h->meta) < OSP_MEM_EXTERN_SUBTYPE(OSP_MEM_FIBER_HANDLE)) {
     return false;
   }
-  h->rc = h->rc == OSP_OWN_OWNED ? OSP_OWN_HELD + 1 : h->rc + 1;
+  h->rc = h->rc == OSP_OWN_OWNED ? OSP_OWN_HELD + 1 : (h->rc == INT32_MAX ? -1 : h->rc + 1);
   return true;
 }
 
@@ -103,12 +104,7 @@ static void own_keep(OspArcHdr *h) {
 // A new version takes the block: an owned one starts moving; taking a moving
 // one again would give it two owners, so it is kept instead. A handle gains a
 // sharer.
-void osp_retain(void *o) {
-  if (!o) {
-    return;
-  }
-  heap_lock();
-  OspArcHdr *h = arc_lookup_body((uintptr_t)o);
+static inline void own_take(OspArcHdr *h) {
   if (h && !own_share_handle(h)) {
     if (h->rc == OSP_OWN_OWNED) {
       h->rc = OSP_OWN_MOVING;
@@ -116,6 +112,23 @@ void osp_retain(void *o) {
       own_keep(h);
     }
   }
+}
+
+void osp_retain(void *o) {
+  if (!o) {
+    return;
+  }
+  heap_lock();
+  own_take(arc_lookup_body((uintptr_t)o));
+  heap_unlock();
+}
+
+void osp_retain_body(void *o) {
+  if (!o) {
+    return;
+  }
+  heap_lock();
+  own_take(arc_hdr(o));
   heap_unlock();
 }
 
@@ -133,7 +146,8 @@ void osp_ownership_share(void *o) {
   heap_unlock();
 }
 
-// The owner's release: the tracked heap's drop walk applies the rule above.
+// The owner's release. tracked_drop already skips the lock while one thread
+// runs, and OSP_HEAP_DROP_LAST tests the owned state first.
 void osp_ownership_free(void *o) { tracked_drop(o); }
 
 // Ownership code emits osp_ownership_free for a proved-unique allocation.

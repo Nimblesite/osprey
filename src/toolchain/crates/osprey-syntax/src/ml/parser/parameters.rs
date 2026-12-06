@@ -77,7 +77,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         out
     }

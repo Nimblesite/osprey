@@ -1,1 +1,1 @@
-5:0: function `add`: a curried signature declares curried parameters; write `add a b … = …` or a parenthesised domain to match
+5:0: The signature of `add` takes its parameters one by one, but the binding takes them together. Write `add a b … = …`, or put the signature's parameters in parentheses.

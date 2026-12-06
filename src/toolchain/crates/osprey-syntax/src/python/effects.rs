@@ -301,8 +301,8 @@ impl Markers {
                 _ => {
                     return Err(Lowerer::error(
                         node,
-                        "unknown or duplicate operation modifier",
-                    ))
+                        "This operation modifier is unknown or repeated. Use each known modifier at most once.",
+                    ));
                 }
             },
         }

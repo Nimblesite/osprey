@@ -240,13 +240,12 @@ fn type_errors(
             "type `{name}` generic arity does not match its signature"
         ));
     }
-    if let SignatureType::Manifest(expected) = definition {
-        if actual.is_none_or(|actual| !same_bound_type(actual, expected, binders, expected_binders))
-        {
-            errors.push(format!(
-                "manifest type `{name}` does not match its signature"
-            ));
-        }
+    if let SignatureType::Manifest(expected) = definition
+        && actual.is_none_or(|actual| !same_bound_type(actual, expected, binders, expected_binders))
+    {
+        errors.push(format!(
+            "manifest type `{name}` does not match its signature"
+        ));
     }
     errors
 }

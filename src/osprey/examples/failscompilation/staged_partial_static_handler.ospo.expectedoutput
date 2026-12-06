@@ -1,1 +1,1 @@
-9:4: static handler for `Tensor` does not cover operation `Tensor.rank`
+9:4: This static handler for `Tensor` has no arm for `Tensor.rank`. Add an arm for it.

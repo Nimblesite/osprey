@@ -7,6 +7,9 @@ use crate::{ProjectConfig, SourceMetadata};
 use osprey_ast::{ModuleKind, Position};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The deepest module nesting before `module-deep-hierarchy` advises flattening.
+const MAX_MODULE_DEPTH: usize = 3;
+
 /// A compiler warning in the assembled program's source-position space.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectWarning {
@@ -35,15 +38,33 @@ impl StateBoundary {
     /// Identical ownership explanation for diagnostics and generated docs.
     #[must_use]
     pub fn summary(&self) -> String {
-        let effects = if self.effects.is_empty() {
-            "none".to_string()
-        } else {
-            self.effects.join(", ")
-        };
         format!(
-            "state boundary `{}`: {} private cells; exported effects: {effects}",
-            self.name, self.private_cells
+            "`{}` is a state module. {} {}",
+            self.name,
+            self.holds(),
+            self.reach()
         )
+    }
+
+    fn holds(&self) -> String {
+        match self.private_cells {
+            0 => "It holds no values of its own.".to_string(),
+            n => format!(
+                "It holds {n} {} that only its own code can read or change, and every place that installs it gets a fresh copy.",
+                if n == 1 { "value" } else { "values" }
+            ),
+        }
+    }
+
+    fn reach(&self) -> String {
+        match self.effects.as_slice() {
+            [] => "It exports no effects, so no other code can use it.".to_string(),
+            [one] => format!("Other code can use it only through the effect `{one}`."),
+            many => format!(
+                "Other code can use it only through the effects `{}`.",
+                many.join("`, `")
+            ),
+        }
     }
 }
 
@@ -105,11 +126,11 @@ pub(crate) fn warnings(
         graph
             .modules
             .iter()
-            .filter(|(key, _)| key.path.len() > 3)
+            .filter(|(key, _)| key.path.len() > MAX_MODULE_DEPTH)
             .map(|(key, module)| ProjectWarning {
                 rule: osprey_types::MODULE_DEEP_HIERARCHY,
                 message: format!(
-                    "module `{}` is nested {} levels deep; prefer shallow application boundaries",
+                    "The module `{}` is nested {} levels deep. Move it up so modules nest at most {MAX_MODULE_DEPTH} levels deep.",
                     key.source_name(),
                     key.path.len()
                 ),
@@ -157,11 +178,11 @@ fn namespace_advice(
     let mut warnings = Vec::new();
     if folders > 1 {
         warnings.push(ProjectWarning { rule: osprey_types::NAMESPACE_FOLDER_DRIFT, position: at,
-            message: format!("namespace `{name}` spans {folders} folders; source paths do not change its identity") });
+            message: format!("The namespace `{name}` is spread across {folders} folders, but folders do not change which namespace code is in. Keep its files in one folder.") });
     }
     if reverse_domain(name) {
         warnings.push(ProjectWarning { rule: osprey_types::NAMESPACE_REVERSE_DOMAIN, position: at,
-            message: format!("namespace `{name}` uses a reverse-domain label in an application; reserve this convention for published libraries") });
+            message: format!("The namespace `{name}` uses a reverse-domain name, which is meant for published libraries. Give application code a short name.") });
     }
     warnings
 }

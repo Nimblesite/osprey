@@ -1,1 +1,1 @@
-3:0: `sqrt` requires a float; got string
+3:0: `sqrt` works only on floats, but this one is `string`. Convert it first.

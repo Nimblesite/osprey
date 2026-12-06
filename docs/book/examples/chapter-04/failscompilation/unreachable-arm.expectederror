@@ -1,1 +1,1 @@
-examples/chapter-04/failscompilation/unreachable-arm.osp: unreachable match arm: an earlier catch-all already covers every case
+examples/chapter-04/failscompilation/unreachable-arm.osp: This match arm can never run because an earlier catch-all already covers every case. Remove it.

@@ -224,6 +224,7 @@ def attribute_cases():
     expect(attr("0x7FF0000000000000 : f64"), Success(value="error line 1: expected an integer that fits 64 bits, found '0x7FF0000000000000'"))
     expect(attr("\"a\\nb\\t\\\\\\\"\\41\" : i8"), Success(value="str(a\nb\t\\\"A)"))
     expect(attr("dense<0> : tensor<1xi8>"), Success(value="raw(dense < 0 >)"))
+    expect(attr("dense<[1, -2, 3]> : tensor<3xi32>"), Success(value="dense<i32: 1 -2 3>"))
     expect(attr("#llvm.linkage<external>"), Success(value="raw(#llvm.linkage < external >)"))
     expect(attr("#llvm.framePointerKind<\"non-leaf\">"), Success(value="raw(#llvm.framePointerKind < \"non-leaf\" >)"))
     expect(attr("#loc"), Success(value="raw(#loc)"))

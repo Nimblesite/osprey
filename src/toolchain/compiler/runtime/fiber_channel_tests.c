@@ -16,6 +16,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "socket_platform.h"
+
 // --- [CONCURRENCY-CHANNEL] -------------------------------------------------
 // "Channel(capacity) creates a FIFO channel whose positive integer capacity is
 // the number of buffered values"; send blocks while full, recv blocks while
@@ -111,6 +113,36 @@ void test_channel_fifo_and_wraparound(void) {
   assert(channel_recv(ch) == 8 && "handles do not alias");
 }
 
+// [CONCURRENCY-CHANNEL] "whose positive integer capacity is the number of
+// buffered values": exactly `capacity` sends land without blocking, the next
+// would block (a zero-wait send arm finds no room), every value leaves in FIFO
+// order, and the ring is reusable. Probed through select, so nothing blocks.
+static void check_capacity_holds(int64_t capacity) {
+  void *ch = channel_create(capacity);
+  int64_t received = 0;
+  int64_t kinds[] = {1, 0}; // a send arm, then a receive arm
+  int64_t words[] = {0, 0};
+  void *ids[] = {ch, ch};
+  assert(ch != NULL);
+  for (int64_t i = 0; i < capacity; i++) {
+    assert(channel_send(ch, i, 0) == 1);
+  }
+  assert(channel_select(1, kinds, ids, words, &received, 0) == 1 && "a full channel has no room");
+  for (int64_t i = 0; i < capacity; i++) {
+    assert(channel_recv(ch) == i && "the oldest value leaves first");
+  }
+  assert(channel_select(1, kinds + 1, ids, words, &received, 0) == 1 && "an empty channel has nothing to take");
+  assert(channel_send(ch, 99, 0) == 1 && channel_recv(ch) == 99 && "the ring is reusable");
+}
+
+// The capacity is exact at the small sizes and on either side of a word.
+void test_channel_capacity_is_the_buffered_count(void) {
+  static const int64_t capacities[] = {1, 2, 31, 32, 33, 1000};
+  for (size_t i = 0; i < sizeof capacities / sizeof capacities[0]; i++) {
+    check_capacity_holds(capacities[i]);
+  }
+}
+
 // "Zero and negative capacities are rejected; the runtime does not implement
 // rendezvous channels." Oversized capacities are rejected for the same reason
 // a wild index is: the buffer must be allocatable before a handle exists.
@@ -147,6 +179,12 @@ void test_channel_handle_guards(void) {
          "neither is ever ready");
   assert(channel_send(empty, 1, 0) == 0 && channel_recv(NULL) == -1 &&
          "and stays a failure however often it is asked");
+  // [CONCURRENCY-CHANNEL-LIFETIME] A send arm on a handle holding no channel
+  // is never ready either, and never faults.
+  int64_t send_kind[] = {1};
+  void *only_empty[] = {empty};
+  int64_t send_word[] = {9};
+  assert(channel_select(1, send_kind, only_empty, send_word, &received, 0) == 1);
 }
 
 // send blocks while the buffer is full and recv blocks while it is empty —
@@ -268,8 +306,6 @@ __attribute__((noinline)) static uintptr_t scrub_stack(void) {
   return words[SCRUBBED_WORDS / 2];
 }
 
-size_t osp_gc_collections(void); // the tracing collector this suite links
-
 // Collects once every fiber has had time to block; a verdict needs a collection.
 static size_t stuck_after_collecting(int channel_waits) {
   size_t collections = osp_gc_collections();
@@ -321,6 +357,63 @@ static void *select_late_sender(void *channel) {
   return NULL;
 }
 
+// [CONCURRENCY-SELECT] "The first ready arm in source order runs ... and is the
+// only operation performed": a receive on an empty channel falls through to a
+// send with room, a managed send is a send, a send to no handle is never ready,
+// and the arm not chosen leaves its channel untouched.
+static void check_mixed_arms(void) {
+  void *empty = channel_create(1);
+  void *room = channel_create(1);
+  int64_t received = 0;
+  int64_t kinds[] = {0, 1, 2}; // receive, send, managed send
+  void *ids[] = {empty, room, room};
+  int64_t words[] = {0, 5, 6};
+  assert(empty != NULL && room != NULL);
+  assert(channel_select(2, kinds, ids, words, &received, 0) == 1 && "the empty receive is not ready; the send is");
+  assert(channel_recv(room) == 5);
+  assert(channel_select(3, kinds, ids, words, &received, 0) == 1 && "the first ready arm is the plain send");
+  assert(channel_recv(room) == 5 && channel_select(1, kinds, ids, words, &received, 0) == 1 &&
+         "the managed send behind it was not performed");
+  assert(channel_select(1, kinds + 2, ids + 2, words + 2, &received, 0) == 0);
+  assert(channel_recv(room) == 6 && "a chosen managed send lands like any send");
+  void *none[] = {NULL};
+  assert(channel_select(1, kinds + 1, none, words, &received, 0) == 1 && "a send to no handle is never ready");
+  assert(channel_send(empty, 8, 0) == 1);
+  assert(channel_select(2, kinds, ids, words, &received, 0) == 0 && received == 8 && "a ready receive wins in order");
+  assert(channel_select(1, kinds, ids + 1, words, &received, 0) == 1 && "the send arm it beat was not performed");
+}
+
+// [CONCURRENCY-SELECT] "timeout(milliseconds) runs when the time has passed
+// (timeout(0) is _)": no arms answers at once, a bounded wait lasts at least
+// its time, and any negative timeout, like -1, waits for an arm.
+enum { SELECT_WAIT_MS = 30, SELECT_WAIT_SLACK_MS = 1000 };
+
+static void check_select_timeouts(void) {
+  int64_t received = 0;
+  int64_t kinds[] = {0};
+  void *ids[] = {NULL};
+  int64_t words[] = {0};
+  uint64_t started = osp_monotonic_ms();
+  assert(channel_select(0, NULL, NULL, NULL, &received, 0) == 0 && "no arms, no wait");
+  assert(channel_select(1, kinds, ids, words, &received, 0) == 1);
+  assert(osp_monotonic_ms() - started < SELECT_WAIT_SLACK_MS);
+  started = osp_monotonic_ms();
+  assert(channel_select(0, NULL, NULL, NULL, &received, SELECT_WAIT_MS) == 0);
+  assert(osp_monotonic_ms() - started >= SELECT_WAIT_MS && "a bounded wait lasts its time");
+  started = osp_monotonic_ms();
+  assert(channel_select(1, kinds, ids, words, &received, SELECT_WAIT_MS) == 1);
+  assert(osp_monotonic_ms() - started >= SELECT_WAIT_MS);
+  void *late = channel_create(1);
+  pthread_t sender;
+  assert(pthread_create(&sender, NULL, select_late_sender, &late) == 0);
+  void *both[] = {NULL, late};
+  int64_t recv_kinds[] = {0, 0};
+  int64_t zero[] = {0, 0};
+  assert(channel_select(2, recv_kinds, both, zero, &received, -1000) == 1 && received == 77 &&
+         "any negative timeout waits for an arm");
+  assert(pthread_join(sender, NULL) == 0);
+}
+
 // [CONCURRENCY-SELECT]: choice, capacity, timeouts, invalid channels and wakeups.
 void test_channel_select(void) {
   void *first = channel_create(1);
@@ -353,5 +446,9 @@ void test_channel_select(void) {
   assert(pthread_create(&sender, NULL, select_late_sender, &second) == 0);
   assert(channel_select(2, recv_kinds, ids, words, &received, -1) == 1 && received == 77);
   assert(pthread_join(sender, NULL) == 0);
+  check_mixed_arms();
+  check_select_timeouts();
   printf("  ok  channel select\n");
 }
+
+#include "fiber_channel_spec_tests.h"

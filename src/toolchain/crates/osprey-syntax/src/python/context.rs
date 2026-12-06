@@ -107,7 +107,7 @@ impl<'s> Lowerer<'s> {
 
     pub(super) fn field<'t>(node: Node<'t>, name: &str) -> Result<Node<'t>> {
         node.child_by_field_name(name)
-            .ok_or_else(|| Self::error(node, format!("missing Python {name}")))
+            .ok_or_else(|| Self::error(node, crate::missing_node(name)))
     }
 
     pub(super) fn single<'t>(&self, node: Node<'t>) -> Result<Node<'t>> {
@@ -121,10 +121,7 @@ impl<'s> Lowerer<'s> {
     pub(super) fn unsupported<T>(&self, node: Node<'_>) -> Result<T> {
         Err(Self::error(
             node,
-            format!(
-                "Python `{}` has no supported Osprey lowering",
-                self.text(node)
-            ),
+            crate::unsupported("Python", &format!("`{}`", self.text(node))),
         ))
     }
 
@@ -135,7 +132,7 @@ impl<'s> Lowerer<'s> {
     ) -> Result<T> {
         self.scopes.push(Scope::new(boundary));
         let result = action(self);
-        let _ = self.scopes.pop();
+        drop(self.scopes.pop());
         result
     }
 
@@ -180,7 +177,7 @@ impl<'s> Lowerer<'s> {
 
     pub(super) fn import_typing_name(&mut self, name: String, canonical: String) {
         self.in_current_scope(|scope| {
-            let _ = scope.typing_names.insert(name, canonical);
+            drop(scope.typing_names.insert(name, canonical));
         });
     }
 
@@ -284,13 +281,12 @@ impl<'s> Lowerer<'s> {
             }
             return;
         }
-        if node.kind() == "assignment" {
-            if let Some(name) = node
+        if node.kind() == "assignment"
+            && let Some(name) = node
                 .child_by_field_name("left")
                 .filter(|n| n.kind() == "identifier")
-            {
-                *counts.entry(self.text(name).to_owned()).or_default() += 1;
-            }
+        {
+            *counts.entry(self.text(name).to_owned()).or_default() += 1;
         }
         for child in children(node) {
             self.count_writes(child, counts);
@@ -309,7 +305,7 @@ impl<'s> Lowerer<'s> {
         if let Some(python) = python_lowering_target(name) {
             return Err(Self::error(
                 node,
-                format!("binding `{name}` shadows the builtin that `{python}` lowers onto"),
+                format!("The binding `{name}` hides the builtin that `{python}` becomes in Osprey. Rename it."),
             ));
         }
         Ok(())
@@ -324,7 +320,7 @@ impl<'s> Lowerer<'s> {
         if scope.bindings.insert(name.clone(), mutable).is_some() {
             return Err(Self::error(
                 node,
-                format!("binding `{name}` cannot be reassigned: it is immutable or declared Final"),
+                format!("`{name}` is immutable or declared `Final`, so it cannot be reassigned. Bind a new name instead."),
             ));
         }
         Ok(())
@@ -394,7 +390,7 @@ impl<'s> Lowerer<'s> {
         {
             return Err(Self::error(
                 node,
-                "async functions do not have an Osprey lowering; use fibers",
+                "Osprey does not support `async` functions. Use fibers instead.",
             ));
         }
         Ok(())

@@ -114,7 +114,7 @@ impl Parser {
 
     /// `factory Name(…)` / `factory Name.id(…)`: a body or a redirect target.
     fn parse_factory(&mut self, pos: Position, ctors: &mut Vec<DartCtor>) {
-        let _ = self.expect_ident("constructor name");
+        drop(self.expect_ident("constructor name"));
         let named = if self.eat(&TokenKind::Dot) {
             Some(self.expect_ident("constructor name"))
         } else {

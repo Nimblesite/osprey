@@ -2,7 +2,7 @@
 //! [SYMEX-CRASH-GATE]. Every test needs KLEE and the KLEE runtime bitcode, so
 //! each is ignored by default and run by hand through `make _test_hunt`,
 //! `make _test_hunt_clean` and `make _test_hunt_crashes` (the symbolic bug
-//! hunting section of plan 0045).
+//! hunting section of the memory safety plan).
 //!
 //! An expectation file lists one finding per line as `<class> <file>:<line>`,
 //! or holds the single word `none`; blank lines and `#` comments are ignored.
@@ -44,7 +44,7 @@ fn osprey(args: &[&str], stdin: &[u8], deadline: Duration) -> Checked<(i32, Stri
             child.kill()?;
             return Err(format!("osprey {args:?} outlived {deadline:?}").into());
         }
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(5));
     }
     let output = child.wait_with_output()?;
     let code = output.status.code().ok_or("osprey died on a signal")?;

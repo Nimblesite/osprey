@@ -37,14 +37,14 @@ impl ScopeValues {
 
     pub(super) fn insert(&mut self, name: String, value: Value) -> Option<Value> {
         let previous = self.get(&name).cloned();
-        let _ = self.own.insert(name, Some(value));
+        drop(self.own.insert(name, Some(value)));
         previous
     }
 
     pub(super) fn remove(&mut self, name: &str) -> Option<Value> {
         let previous = self.get(name).cloned();
         if previous.is_some() {
-            let _ = self.own.insert(name.to_owned(), None);
+            drop(self.own.insert(name.to_owned(), None));
         }
         previous
     }
@@ -52,7 +52,7 @@ impl ScopeValues {
     #[cfg(test)]
     pub(super) fn extend(&mut self, values: impl IntoIterator<Item = (String, Value)>) {
         for (name, value) in values {
-            let _ = self.insert(name, value);
+            drop(self.insert(name, value));
         }
     }
 
@@ -67,7 +67,7 @@ impl ScopeValues {
                 }
                 None => value,
             };
-            let _ = self.own.insert(name, Some(joined));
+            drop(self.own.insert(name, Some(joined)));
         }
     }
 
@@ -94,10 +94,10 @@ impl ScopeValues {
         for (name, value) in self.own.drain() {
             match value {
                 Some(value) => {
-                    let _ = shared.insert(name, value);
+                    drop(shared.insert(name, value));
                 }
                 None => {
-                    let _ = shared.remove(&name);
+                    drop(shared.remove(&name));
                 }
             }
         }

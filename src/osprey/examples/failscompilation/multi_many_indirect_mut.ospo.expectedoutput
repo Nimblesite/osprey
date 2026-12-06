@@ -1,1 +1,1 @@
-29:12: handler arm `Choice.pick` captures mutable binding `log`; a `many` arm cannot own state — combine resumptions through the value `resume` returns
+29:12: The handler arm for `Choice.pick` uses the mutable variable `log`, but a `many` arm cannot keep state between resumptions. Combine the results through the value `resume` returns.

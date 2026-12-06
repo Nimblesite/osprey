@@ -41,8 +41,8 @@ pub(crate) fn replay(
     build_input(input, &exe, NativeOptions::new(memory, BuildKind::Release))
         .map_err(|code| format!("the native build for replay failed (exit {code:?})"))?;
     let outcome = replay_all(&exe, &workdir, findings);
-    let _ = std::fs::remove_file(&exe);
-    let _ = std::fs::remove_dir_all(&workdir);
+    drop(std::fs::remove_file(&exe));
+    drop(std::fs::remove_dir_all(&workdir));
     outcome
 }
 
@@ -84,7 +84,7 @@ fn spawn(exe: &Path, workdir: &Path) -> Result<std::process::Child, String> {
                 std::thread::sleep(Duration::from_millis(20));
             }
             other => {
-                return other.map_err(|error| format!("could not run {}: {error}", exe.display()))
+                return other.map_err(|error| format!("could not run {}: {error}", exe.display()));
             }
         }
     }
@@ -104,7 +104,7 @@ fn start(exe: &Path, workdir: &Path) -> std::io::Result<std::process::Child> {
 }
 
 pub(crate) fn run_one(exe: &Path, workdir: &Path, finding: &Finding) -> Result<Replay, String> {
-    let _ = std::fs::remove_dir_all(workdir);
+    drop(std::fs::remove_dir_all(workdir));
     std::fs::create_dir_all(workdir)
         .map_err(|error| format!("cannot create {}: {error}", workdir.display()))?;
     if let Some(reason) = write_files(workdir, &finding.files) {
@@ -114,7 +114,7 @@ pub(crate) fn run_one(exe: &Path, workdir: &Path, finding: &Finding) -> Result<R
     if let Some(mut stdin) = child.stdin.take() {
         // A program that crashes before reading closes the pipe early; that
         // write error is the finding, not a replay failure.
-        let _ = stdin.write_all(&finding.stdin);
+        drop(stdin.write_all(&finding.stdin));
     }
     match wait_bounded(&mut child, REPLAY_TIMEOUT)? {
         Some(status) => Ok(outcome(status)),
@@ -139,7 +139,7 @@ fn write_files(workdir: &Path, files: &[(String, Vec<u8>)]) -> Option<String> {
         }
         let target: PathBuf = workdir.join(relative);
         if let Some(parent) = target.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            drop(std::fs::create_dir_all(parent));
         }
         if let Err(error) = std::fs::write(&target, bytes) {
             return Some(format!("cannot write {path}: {error}"));
@@ -286,6 +286,6 @@ mod tests {
         )
         .expect_err("missing");
         crate::testkit::shows(&error, &["could not run"]);
-        let _ = std::fs::remove_dir_all(&workdir);
+        drop(std::fs::remove_dir_all(&workdir));
     }
 }

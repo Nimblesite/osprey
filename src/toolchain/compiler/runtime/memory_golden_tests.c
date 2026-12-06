@@ -11,63 +11,11 @@
 // stops releasing its scratch, or recycling that stops reusing) fails these
 // assertions even when the program's OUTPUT is still correct — the property
 // exit-status tests and RSS eyeballing cannot give.
-#include "memory_hooks.h"
-#include "io_error.h"
+#include "memory_golden_tests_shared.h"
 
-#include <assert.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-
-// Not declared in memory_hooks.h: the raw allocator, the shim entry points,
-// the ARC diagnostics under test, the GPU buffer ABI (gpu_runtime.c) and the
-// raw weight loader (gpu_host.c).
-void *osp_alloc(int64_t size);
-void *osp_arc_malloc(size_t size);
-void *osp_arc_realloc(void *old, size_t size);
-void osp_arc_free(void *p);
-char *osp_arc_strdup(const char *s);
-size_t osp_arc_live_objects(void);
-size_t osp_arc_live_bytes(void);
-size_t osp_arc_peak_bytes(void);
-void osp_arc_peak_reset(void);
-void *osprey_gpu_alloc(int64_t length, int64_t elem_bytes);
-int64_t osprey_gpu_len(void *buffer);
-void osprey_gpu_set(void *buffer, int64_t index, int64_t word);
-int64_t osprey_gpu_get(void *buffer, int64_t index);
-void *osprey_gpu_load_f32(const char *path, int64_t offset, int64_t count);
-
-static long g_checks = 0;
-#define CHECK(c)                                                               \
-  do {                                                                         \
-    g_checks++;                                                                \
-    assert(c);                                                                 \
-  } while (0)
-
-#define W ((size_t)8)                  // managed word size
-#define NODE_META OSP_MEM_LAYOUT(OSP_MEM_WORD(0)) // one managed child at word 0
-#define CHURN_ITERS 100000
-#define CHURN_BODY ((size_t)48)
-#define CHAIN_LEN ((size_t)50000)
-#define GPU_LEN ((int64_t)10)
-#define GPU_HDR_BYTES ((size_t)40)     // { len, data, device, state in one slot, elem_bytes }
-#define REALLOC_OLD ((size_t)32)
-#define REALLOC_NEW ((size_t)128)
-
-// The permanent live floor: immortalised singletons never leave the counters.
-static size_t g_floor_objs = 0;
-static size_t g_floor_bytes = 0;
-
-static void at_floor(void) {
-  CHECK(osp_arc_live_objects() == g_floor_objs);
-  CHECK(osp_arc_live_bytes() == g_floor_bytes);
-}
-
-static void put(void *body, size_t word, const void *val) {
-  memcpy((char *)body + word * W, &val, sizeof val);
-}
+long g_checks = 0;
+size_t g_floor_objs = 0;
+size_t g_floor_bytes = 0;
 
 // Arming: OSPREY_ARC_DEBUG is set before ANY allocation, then osp_mem_boot()
 // (the codegen main preamble's call) arms the counters — exactly the sequence
@@ -299,21 +247,33 @@ static void t_gpu_dense_element_widths(void) {
   }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
   // Precede the first allocation, exactly like a compiled program's preamble.
   (void)setenv("OSPREY_ARC_DEBUG", "1", 1);
+  if (argc == 3 && strcmp(argv[1], "--ceiling") == 0) {
+    ceiling_child(argv[2]);
+    return 0;
+  }
   t_boot_arms_exact_zero();
   t_gpu_dense_element_widths();
+  t_size_table_exact();
+  t_kind_table_exact();
   t_exact_checkpoints();
   t_failed_alloc_no_drift();
+  t_calloc_table_exact();
+  t_realloc_table_exact();
+  t_strdup_table_exact();
   t_churn_peak_stays_flat();
   t_churn_overlap_ceiling();
+  t_shared_child_exact();
   t_chain_build_teardown();
+  t_binary_tree_teardown();
   t_realloc_transient_bounded();
   t_strdup_exact();
   t_gpu_buffer_accounting();
   t_gpu_churn_flat();
   t_gpu_load_failure_releases();
+  t_arc_ceiling(argv[0]);
   t_immortal_floor();
   printf("[ok] memory_golden: %ld assertions\n", g_checks);
   return 0;

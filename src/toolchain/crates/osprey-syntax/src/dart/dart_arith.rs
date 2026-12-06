@@ -38,7 +38,7 @@ pub(super) fn install(statements: &mut Vec<Stmt>) {
     };
     *body = arith_handler(std::mem::replace(body, unit()));
     let helper = crate::parse_program_with_flavor(DIVIDE_BY_ZERO_SOURCE, crate::Flavor::Default);
-    let _ = statements.splice(0..0, helper.program.statements);
+    drop(statements.splice(0..0, helper.program.statements));
 }
 
 fn arith_handler(body: Expr) -> Expr {

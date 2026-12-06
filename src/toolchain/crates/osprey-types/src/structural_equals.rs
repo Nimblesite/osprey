@@ -70,8 +70,8 @@ impl Checker {
         self.undecided_part(ty, &mut parts, &mut Vec::new())
             .map(|offense| {
                 format!(
-                    "cannot compare `{ty}` with `{STRUCTURAL_EQUALS}`: {} {offense}, \
-                     whose equality is not decided",
+                    "`{ty}` cannot be compared with `{STRUCTURAL_EQUALS}`, because {} {offense}, \
+                     which has no equality. Compare the fields that do have equality instead.",
                     describe(&parts)
                 )
             })
@@ -162,7 +162,7 @@ impl Checker {
         parts.push(hop);
         let bad = self.undecided_part(ty, parts, visited);
         if bad.is_none() {
-            let _ = parts.pop();
+            drop(parts.pop());
         }
         bad
     }
@@ -196,7 +196,7 @@ impl Checker {
             parts.push(Part::Variant(variant.clone()));
             let bad = self.walk_row(&row, parts, visited);
             if bad.is_none() {
-                let _ = parts.pop();
+                drop(parts.pop());
             }
             bad
         })
@@ -267,7 +267,7 @@ impl Checker {
 /// to it (`field `onClick``, `field `left` inside variant `Node``).
 fn describe(parts: &[Part]) -> String {
     let Some((last, outer)) = parts.split_last() else {
-        return "the operand".to_string();
+        return "it".to_string();
     };
     let head = hop(last);
     if outer.is_empty() {
@@ -285,10 +285,10 @@ fn describe(parts: &[Part]) -> String {
 
 fn hop(part: &Part) -> String {
     match part {
-        Part::Field(field) => format!("field `{field}`"),
-        Part::Variant(variant) => format!("variant `{variant}`"),
-        Part::Element => "list element".to_string(),
-        Part::MapValue => "map value".to_string(),
+        Part::Field(field) => format!("the field `{field}`"),
+        Part::Variant(variant) => format!("the variant `{variant}`"),
+        Part::Element => "a list element".to_string(),
+        Part::MapValue => "a map value".to_string(),
     }
 }
 

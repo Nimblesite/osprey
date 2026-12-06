@@ -29,12 +29,37 @@ __all__ = [
 
 def byte_char_map(s):
     """For each byte of s, the index of the char that byte belongs to: a fold over
-    the bytes, so a prompt of any length keeps a flat stack ([LLM-TOKENIZER])."""
+    the bytes, so a prompt of any length keeps a flat stack ([LLM-TOKENIZER])
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{byte_char_map(\"hé\")} {byte_char_map(\"\")}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [0, 1, 1] []
+    ```
+    """
     return fold(range(len(s)), [], lambda acc, k: listAppend(acc, unwrap_or(listGet(acc, len(acc) - 1), -1) + (1 if starts_cp(s, k) else 0)))
 
 
 def char_of(byte_char, nchars, b):
-    """The char index of a byte offset, or the char count past the end."""
+    """The char index of a byte offset, or the char count past the end.
+
+    # Examples
+    ```osprey
+    def show():
+        m = byte_char_map("hé")
+        print(f"{char_of(m, 2, 2)} {char_of(m, 2, 9)} {char_of(m, 2, 0)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    1 2 0
+    ```
+    """
     if b < len(byte_char):
         return unwrap_or(listGet(byte_char, b), 0)
     else:
@@ -97,22 +122,83 @@ def wordpiece_single_encoding(m, text):
 
 
 def wordpiece_encode(m, text, cls_id, sep_id):
-    """BERT pipeline with [CLS]/[SEP] added, type ids all zero for one sequence."""
+    """BERT pipeline with [CLS]/[SEP] added, type ids all zero for one sequence.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        m = Models.build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
+        print(wordpiece_encode(m, "Hello world", 101, 102))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { ids: [101, 1, 2, 102], tokens: ["[CLS]", "hello", "world", "[SEP]"], offsets: [{ start: 0, end: 0 }, { start: 0, end: 5 }, { start: 6, end: 11 }, { start: 0, end: 0 }], type_ids: [0, 0, 0, 0] }
+    ```
+    """
     return bert_template([wordpiece_single_encoding(m, text)], cls_id, sep_id)
 
 
 def wordpiece_encode_pair(m, text_a, text_b, cls_id, sep_id):
-    """BERT pair pipeline: [CLS] A [SEP] B [SEP] with B at type id 1."""
+    """BERT pair pipeline: [CLS] A [SEP] B [SEP] with B at type id 1.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        m = Models.build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
+        enc = wordpiece_encode_pair(m, "hello", "world", 101, 102)
+        print(f"{enc.ids} {enc.type_ids}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [101, 1, 102, 2, 102] [0, 0, 0, 1, 1]
+    ```
+    """
     return bert_template([wordpiece_single_encoding(m, text_a), wordpiece_single_encoding(m, text_b)], cls_id, sep_id)
 
 
 def unigram_encode_pipeline(m, text):
-    """Metaspace + Unigram (byte fallback per the model) on the raw text."""
+    """Metaspace + Unigram (byte fallback per the model) on the raw text.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        u = Models.build_unigram(["<unk>", "un", "##believable", "▁"], [0.0, -2.0, -3.0, -1.0], 0, False)
+        print(unigram_encode_pipeline(u, "unbelievable"))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { ids: [3, 0], tokens: ["▁", "unbelievable"], offsets: [{ start: 0, end: 1 }, { start: 0, end: 12 }], type_ids: [0, 0] }
+    ```
+    """
     return encode_text(metaspace_pretokenize(norm_of(text), META_CP, 0, True), lambda t: unigram_tokenize(m, t), text)
 
 
 def wordlevel_encode_pipeline(m, text):
-    """Whitespace + WordLevel on the raw text."""
+    """Whitespace + WordLevel on the raw text.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        w = Models.build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
+        print(wordlevel_encode_pipeline(w, "hello world"))
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    { ids: [1, 2], tokens: ["hello", "world"], offsets: [{ start: 0, end: 5 }, { start: 6, end: 11 }], type_ids: [0, 0] }
+    ```
+    """
     return encode_text(whitespace_pretokenize(norm_of(text)), lambda t: wordlevel_tokenize(m, t), text)
 
 
@@ -133,12 +219,42 @@ def contains_str(xs, s):
 
 
 def wordpiece_decode_pipeline(m, ids):
-    """WordPiece decode: ids to tokens, ## joined, cleaned."""
+    """WordPiece decode: ids to tokens, ## joined, cleaned.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        m = Models.build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
+        print(f"[{wordpiece_decode_pipeline(m, [1, 3])}] [{wordpiece_decode_pipeline(m, [0])}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hellos] [[UNK]]
+    ```
+    """
     return wordpiece_decode(decode_chain(m.tokens, ids, []), "##", True)
 
 
 def unigram_decode_pipeline(m, ids, byte_fallback_mode):
-    """Unigram decode: byte fallback first when enabled, then Metaspace."""
+    """Unigram decode: byte fallback first when enabled, then Metaspace.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        u = Models.build_unigram(["<unk>", "un", "##believable", "▁"], [0.0, -2.0, -3.0, -1.0], 0, False)
+        print(f"[{unigram_decode_pipeline(u, [3, 1, 2], False)}] [{unigram_decode_pipeline(u, [3, 1, 2], True)}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [un##believable] [un##believable]
+    ```
+    """
     chain = decode_chain(m.tokens, ids, [])
     if byte_fallback_mode:
         return join(metaspace_decode_chain(byte_fallback_decode_chain(chain), META_CP, 0), "")
@@ -147,7 +263,22 @@ def unigram_decode_pipeline(m, ids, byte_fallback_mode):
 
 
 def wordlevel_decode_pipeline(m, ids):
-    """WordLevel decode: tokens joined with a single space."""
+    """WordLevel decode: tokens joined with a single space.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models
+
+    def show():
+        w = Models.build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
+        print(f"[{wordlevel_decode_pipeline(w, [1, 2])}] [{wordlevel_decode_pipeline(w, [])}]")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    [hello world] []
+    ```
+    """
     return join(decode_chain(m.tokens, ids, []), " ")
 
 
@@ -196,7 +327,33 @@ class Hit:
 
 def qwen_encode(tok, text) -> Result[Encoding, str]:
     """The whole pipeline: added tokens first, then NFC, Split, ByteLevel and BPE
-    over every run of text between them, exactly as the reference composes it."""
+    over every run of text between them, exactly as the reference composes it.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models, Unicode
+
+    def loaded():
+        byte_ids = toList(map(range(256), lambda b: b))
+        match Models.build_bpe(byte_ids, [Unicode.cps_text([288])], ["t"], [256]):
+            case Success(value=model):
+                added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
+                return QwenTokenizer(model=model, added=[added])
+            case Error():
+                return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
+
+    def ids_of(result):
+        return unwrap_or(result, empty_encoding()).ids
+
+    def show():
+        print(f"{qwen_encode(loaded(), \"hi<eos>\")} {ids_of(qwen_encode(loaded(), \"<eos>hi t\"))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success({ ids: [104, 105, 300], tokens: ["h", "i", "<eos>"], offsets: [{ start: 0, end: 1 }, { start: 1, end: 2 }, { start: 2, end: 7 }], type_ids: [0, 0, 0] }) [300, 104, 105, 256]
+    ```
+    """
     cps = text_cps(text)
     starts = text_cp_starts(text)
     segments = segments_of(tok, cps)
@@ -399,7 +556,31 @@ def append_piece_token(enc, piece, token, byte_char, nchars):
 def qwen_decode(tok, ids, skip_special) -> Result[str, str]:
     """The text an id list spells: added tokens are their own content, every other
     id names a token whose bytes are read, and `skip_special` drops the tokens the
-    vocabulary marks special."""
+    vocabulary marks special.
+
+    # Examples
+    ```osprey
+    from tokenizers import Models, Unicode
+
+    def loaded():
+        byte_ids = toList(map(range(256), lambda b: b))
+        match Models.build_bpe(byte_ids, [Unicode.cps_text([288])], ["t"], [256]):
+            case Success(value=model):
+                added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
+                return QwenTokenizer(model=model, added=[added])
+            case Error():
+                return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
+
+    def show():
+        tok = loaded()
+        print(f"{qwen_decode(tok, [104, 105, 300], False)} {qwen_decode(tok, [104, 105, 300], True)} {qwen_decode(tok, [999], False)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    Success(hi<eos>) Success(hi) Error(no token with id 999)
+    ```
+    """
     match decode_texts(tok, ids, skip_special):
         case Success(value=texts):
             return bytelevel_decode(texts)

@@ -441,7 +441,7 @@ fn step_call(c: char, names: &mut Vec<String>, commas: &mut Vec<u32>, last: &mut
             commas.push(0);
         }
         ')' => {
-            let _ = names.pop();
+            drop(names.pop());
             let _ = commas.pop();
         }
         ',' => {

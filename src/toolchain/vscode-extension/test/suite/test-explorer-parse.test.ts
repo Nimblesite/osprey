@@ -335,7 +335,7 @@ suite("Test Explorer parsing", () => {
     });
 
     test("isCompileFailure and compileFailureMessage", () => {
-      const noTap = parseTapStream("x.osp:1:0: syntax error");
+      const noTap = parseTapStream("x.osp:1:0: Osprey cannot read the code");
       assert.strictEqual(isCompileFailure(1, noTap), true);
       assert.strictEqual(isCompileFailure(0, noTap), false);
       assert.strictEqual(

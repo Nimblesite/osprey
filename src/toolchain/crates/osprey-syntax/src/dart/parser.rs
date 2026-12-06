@@ -73,7 +73,7 @@ impl Parser {
     }
 
     pub(super) fn bump(&mut self) {
-        let _ = self.advance();
+        drop(self.advance());
     }
 
     pub(super) fn eat(&mut self, expected: &TokenKind) -> bool {
@@ -194,12 +194,12 @@ impl Parser {
 
     pub(super) fn skip_annotations(&mut self) {
         while self.eat(&TokenKind::At) {
-            let _ = self.expect_ident("annotation name");
+            drop(self.expect_ident("annotation name"));
             while self.eat(&TokenKind::Dot) {
-                let _ = self.expect_ident("annotation member");
+                drop(self.expect_ident("annotation member"));
             }
             if self.peek() == &TokenKind::Lt {
-                let _ = self.parse_type_params_as_types();
+                drop(self.parse_type_params_as_types());
             }
             if self.eat(&TokenKind::LParen) {
                 let mut depth: usize = 1;
@@ -331,15 +331,15 @@ impl Parser {
         while self.eat(&TokenKind::If) {
             any = true;
             self.expect(&TokenKind::LParen, "`(`");
-            let _ = self.expect_ident("configuration name");
+            drop(self.expect_ident("configuration name"));
             while self.eat(&TokenKind::Dot) {
-                let _ = self.expect_ident("configuration name");
+                drop(self.expect_ident("configuration name"));
             }
             if self.eat(&TokenKind::EqEq) {
-                let _ = self.parse_uri("configuration value");
+                drop(self.parse_uri("configuration value"));
             }
             self.expect(&TokenKind::RParen, "`)`");
-            let _ = self.parse_uri("configuration URI");
+            drop(self.parse_uri("configuration URI"));
         }
         any
     }
@@ -504,7 +504,7 @@ impl Parser {
         while !matches!(self.peek(), TokenKind::Gt | TokenKind::Eof) {
             let name = self.expect_ident("type parameter");
             if self.eat(&TokenKind::Extends) {
-                let _ = self.parse_type();
+                drop(self.parse_type());
             }
             if !name.is_empty() {
                 params.push(name);
@@ -633,7 +633,7 @@ impl Parser {
             let pos = self.pos();
             self.bump();
             self.bump();
-            let _ = self.parse_stmt();
+            drop(self.parse_stmt());
             return DartStmt::Unlowered {
                 construct: "labeled statements",
                 pos,
@@ -783,7 +783,7 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         let name = self.expect_ident("function name");
-        let _ = self.parse_type_params();
+        drop(self.parse_type_params());
         let params = self.parse_params();
         let at_body = matches!(self.peek(), TokenKind::LBrace | TokenKind::Arrow)
             || self.at_word("async")
@@ -899,7 +899,7 @@ impl Parser {
         };
         let mut ty = base;
         while self.eat(&TokenKind::Function) {
-            let _ = self.parse_type_params();
+            drop(self.parse_type_params());
             let params = self.parse_function_type_params();
             ty = nullable_if(
                 self.eat(&TokenKind::Question),
@@ -921,7 +921,7 @@ impl Parser {
     /// yet ([FLAVOR-DART-CST]).
     fn parse_record_type(&mut self) -> DartType {
         let pos = self.pos();
-        let _ = self.parse_function_type_params();
+        drop(self.parse_function_type_params());
         DartType::Named {
             name: "Record".to_owned(),
             args: Vec::new(),

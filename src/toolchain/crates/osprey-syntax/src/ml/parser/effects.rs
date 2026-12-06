@@ -40,7 +40,10 @@ impl Parser<'_> {
     pub(in crate::ml) fn perform_expr(&mut self) -> MlExpr {
         let (pos, effect) = self.effect_head();
         if !self.eat(&TokKind::Dot) {
-            self.error("expected '.' between effect and operation in perform");
+            self.error(crate::missing(
+                ".",
+                " between the effect and the operation in this `perform`",
+            ));
         }
         let operation = self.operation_ident().unwrap_or_default();
         // `op ()` is a zero-argument performance, not application to unit.
@@ -68,7 +71,7 @@ impl Parser<'_> {
     pub(in crate::ml) fn mask_expr(&mut self) -> MlExpr {
         let (pos, effect) = self.effect_head();
         if !matches!(self.peek(), TokKind::Indent) {
-            self.error("expected an indented body after `mask Effect`");
+            self.error("This `mask` has no body. Indent the code it masks on the lines after it.");
         }
         MlExpr::Mask {
             effect,
@@ -218,7 +221,7 @@ impl Parser<'_> {
         let operation = self.operation_ident().unwrap_or_default();
         let params = self.binder_run();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in handle arm");
+            self.error(crate::missing("=>", " in this handle arm"));
         }
         let body = self.body_after_eq();
         MlHandleArm {
@@ -249,9 +252,7 @@ impl Parser<'_> {
         if self.starts_atom() {
             return MlExpr::Resume(Some(Box::new(self.postfix())));
         }
-        self.error(
-            "owned continuation values are not implemented; use `resume ()` to invoke with Unit",
-        );
+        self.error("A bare `resume` is not a value. Call it, as in `resume ()`.");
         MlExpr::Resume(None)
     }
 
@@ -310,7 +311,7 @@ impl Parser<'_> {
         let pos = self.pos();
         let (binding, operation) = self.select_head();
         if !self.eat(&TokKind::FatArrow) {
-            self.error("expected '=>' in select arm");
+            self.error(crate::missing("=>", " in this select arm"));
         }
         MlSelectArm {
             binding,
@@ -347,7 +348,7 @@ impl Parser<'_> {
                 (None, MlSelectOperation::Timeout(self.postfix()))
             }
             _ => {
-                self.error("a select arm is `name = recv channel`, `recv channel`, `send channel value`, `timeout milliseconds` or `_`");
+                self.error("This select arm has an unknown form. Write `name = recv channel`, `recv channel`, `send channel value`, `timeout milliseconds` or `_`.");
                 (None, MlSelectOperation::Default)
             }
         }
@@ -355,7 +356,7 @@ impl Parser<'_> {
 
     fn select_recv(&mut self) -> MlSelectOperation {
         if !self.eat(&TokKind::KwRecv) {
-            self.error("expected `recv` after `=` in select arm");
+            self.error("A `recv` is missing after `=` in this select arm. Add it, as in `x = recv channel`.");
         }
         MlSelectOperation::Recv(self.postfix())
     }

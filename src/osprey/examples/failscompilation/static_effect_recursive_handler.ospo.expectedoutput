@@ -1,1 +1,1 @@
-8:0: unhandled effect operations at program entry: Loop.again; add a matching `handle`
+8:0: Nothing handles `Loop.again` at program entry. Put the code that performs it inside a handler for `Loop` with an arm for `again`.

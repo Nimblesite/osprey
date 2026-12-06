@@ -1,2 +1,2 @@
-4:0: syntax error near `fn sign(n) = if n > 0 { 1 }`
-4:24: syntax error near `1 }`
+4:0: Osprey cannot read the code near `fn sign(n) = if n > 0 { 1 }`. Check for a missing or extra bracket, comma, operator or keyword.
+4:24: Osprey cannot read the code near `1 }`. Check for a missing or extra bracket, comma, operator or keyword.

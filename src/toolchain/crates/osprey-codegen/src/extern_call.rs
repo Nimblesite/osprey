@@ -63,7 +63,6 @@ struct Sig {
 fn lookup(name: &str) -> Option<Sig> {
     use LType::{Ptr, Str};
     const I64: LType = LType::I64;
-    const DOUBLE: LType = LType::F64;
     let sig = |cname, params, ret| Sig { cname, params, ret };
     Some(match name {
         // --- cryptographically-secure random + stdin (random_runtime.c) ---
@@ -95,6 +94,8 @@ fn lookup(name: &str) -> Option<Sig> {
             &[Str, I64, I64],
             Ret::ResultInts(Some("readFileBytes: could not read the file")),
         ),
+        // [BUILTIN-FILE-WRITE-BYTES] (tensor_list.c): a List<int> of 0..=255 as a binary file.
+        "writeFileBytes" => sig("osprey_write_file_bytes", &[Str, Ptr], Ret::ResultInt),
         // [BUILTIN-FILE-SIZE] (tensor_list.c): a regular file's byte length.
         "fileSize" => sig("osprey_file_size", &[Str], Ret::ResultInt),
         // [BUILTIN-FILE-LISTDIR] (file_runtime.c): one directory's entries as
@@ -135,6 +136,11 @@ fn lookup(name: &str) -> Option<Sig> {
         "httpPostResponse" => sig("http_post_response", &[I64, Str, Str, Str], Ret::ResultInt),
         "httpResponseStatus" => sig("http_response_status", &[I64], Ret::Int),
         "httpResponseBody" => sig("http_response_body", &[I64], Ret::ResultStr(None)),
+        "httpResponseBodyBytes" => sig(
+            "http_response_body_bytes",
+            &[I64],
+            Ret::ResultInts(Some("httpResponseBodyBytes: no response with that handle")),
+        ),
         "httpResponseHeader" => sig("http_response_header", &[I64, Str], Ret::ResultStr(None)),
         "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt),
         // --- WebSocket text transport (websocket_*_runtime.c) [BUILTIN-WEBSOCKET] ---
@@ -145,6 +151,17 @@ fn lookup(name: &str) -> Option<Sig> {
         "websocketConnect" => sig("websocket_connect", &[Str], Ret::Int),
         "websocketSend" => sig("websocket_send", &[I64, Str], Ret::Int),
         "websocketClose" => sig("websocket_close", &[I64], Ret::Int),
+        _ => return json_and_term_lookup(name),
+    })
+}
+
+/// JSON handles/codec (`json_*.c`) and terminal control (`term_runtime.c`).
+fn json_and_term_lookup(name: &str) -> Option<Sig> {
+    use LType::Str;
+    const I64: LType = LType::I64;
+    const DOUBLE: LType = LType::F64;
+    let sig = |cname, params, ret| Sig { cname, params, ret };
+    Some(match name {
         // --- JSON document handles (json_runtime.c) ---
         "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt),
         "jsonGet" => sig("json_get", &[I64, Str], Ret::ResultStr(None)),
@@ -224,7 +241,7 @@ fn native_lookup(name: &str) -> Option<Sig> {
 }
 
 /// Dispatch a runtime builtin by name, or `None` if `name` is not one.
-pub(crate) fn gen(
+pub(crate) fn r#gen(
     cg: &mut Codegen,
     name: &str,
     args: &[Expr],
@@ -290,6 +307,13 @@ fn eval_args(
         .enumerate()
         .map(|(index, (want, e))| {
             let v = argument_value(cg, e, *want, name, index)?;
+            // Flat list literals hold `{ length, data }*`, not `OspreyList*`;
+            // runtime builtins expecting `Ptr` read the trie layout.
+            let v = if *want == LType::Ptr {
+                crate::listlit::to_runtime_list(cg, v)
+            } else {
+                v
+            };
             Ok(crate::cast::coerce_to(cg, v, *want)?.operand)
         })
         .collect()

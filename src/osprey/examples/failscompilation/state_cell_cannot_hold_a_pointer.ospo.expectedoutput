@@ -1,2 +1,2 @@
-9:4: let `conn`: type mismatch: cannot unify Ptr with int
-19:16: assignment to `slot`: type mismatch: cannot unify int with Ptr
+9:4: In the binding `conn`, the types `Ptr` and `int` do not match. Change one side so both have the same type.
+19:16: In the assignment to `slot`, the types `int` and `Ptr` do not match. Change one side so both have the same type.

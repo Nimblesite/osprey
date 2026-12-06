@@ -955,11 +955,11 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 format!("_{pos_idx}")
             };
-            let _ = by_name.insert(key, self.lower_expr(&arg.value));
+            drop(by_name.insert(key, self.lower_expr(&arg.value)));
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                let _ = by_name.insert(def_name.clone(), self.lower_expr(def_expr));
+                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
             }
         }
         let ordered: Vec<Expr> = ctor
@@ -1229,7 +1229,7 @@ pub(super) fn install_store_handlers(
         let runner_names: Vec<String> = runners.into_iter().map(|(_, r)| r).collect();
         wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
         if !imports.is_empty() {
-            let _ = output.program.statements.splice(0..0, imports);
+            drop(output.program.statements.splice(0..0, imports));
         }
     }
 }

@@ -123,3 +123,41 @@ fn websocket_builtins_lower_to_the_c_runtime_abi() {
     }
     crate::testkit::contents(&ir, &[], &["@websocketCreateServer"]);
 }
+
+#[test]
+fn write_file_bytes_converts_flat_list_literals_to_runtime_lists() {
+    // [BUILTIN-FILE-WRITE-BYTES] A direct list literal `[137, 80, 78, 71]`
+    // starts as a flat `{ i64, i8* }*` struct; passing it straight to
+    // `osprey_write_file_bytes` as an `OspreyList*` segfaults.
+    let parsed = osprey_syntax::parse_program(
+        "let direct = writeFileBytes(\"logo.png\", [137, 80, 78, 71])\n\
+         let local = [0, 255, 128]\n\
+         let bound = writeFileBytes(\"raw.bin\", local)\n",
+    );
+    assert!(
+        parsed.errors.is_empty(),
+        "syntax errors: {:?}",
+        parsed.errors
+    );
+    let ir = crate::compile_program(&parsed.program).expect("writeFileBytes codegen");
+    let seals = ir.matches("call i8* @osprey_list_builder_seal(").count();
+    assert_eq!(
+        seals, 2,
+        "both flat literals must rebuild via osprey_list_builder_seal before @osprey_write_file_bytes:\n{ir}"
+    );
+    for (idx, line) in ir.lines().enumerate() {
+        if line.contains("call i64 @osprey_write_file_bytes(") {
+            let arg = line.rsplit(", i8* ").next().unwrap_or("");
+            let reg = arg.trim_end_matches(')');
+            let def = ir
+                .lines()
+                .take(idx)
+                .find(|l| l.trim_start().starts_with(&format!("{reg} = ")))
+                .unwrap_or("");
+            assert!(
+                def.contains("@osprey_list_builder_seal("),
+                "writeFileBytes must receive a sealed OspreyList*, not {def:?} (line {line})"
+            );
+        }
+    }
+}

@@ -28,7 +28,7 @@ impl Lowerer<'_> {
         let mut init = Vec::new();
         for stmt in &lp.init {
             if self.lower_one_stmt(stmt, false, &[], &mut init).is_some() {
-                let _ = self.unlowered("a `for` initializer that ends its block", lp.pos);
+                drop(self.unlowered("a `for` initializer that ends its block", lp.pos));
             }
         }
         let mut body = self.branch_shape(&[&lp.body]);
@@ -172,7 +172,7 @@ impl Lowerer<'_> {
                 .lower_one_stmt(&stmt, false, &[], &mut statements)
                 .is_some()
             {
-                let _ = self.unlowered("a `for` update that ends its block", lp.pos);
+                drop(self.unlowered("a `for` update that ends its block", lp.pos));
             }
         }
         self.bindings = saved;

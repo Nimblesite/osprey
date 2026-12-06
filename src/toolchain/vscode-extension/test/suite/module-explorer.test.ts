@@ -96,6 +96,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       "src/main.ospml": '(** The whole app lives here. *)\nnamespace app\n\n(** Outer groups the inner values. *)\nmodule Outer\n    export module Inner\n        export one = 1\n    export keep x = x\n\neffect Counter\n    increment : int => Unit\n\nlimit = 3\n\nprint "${Outer::Inner::one} ${Outer::keep limit}"\n',
       "src/sub/deep.osp": "namespace app;\n\nmodule Deep {\n    export fn three() = 3\n}\n",
       "src/more.osp": "namespace app;\n\n\nmodule Extra {\n    export fn two() = 2\n    export type Shape = Circle | Square\n}\n\nextern fn strlen(s: string) -> int\n\nlet total = 0\n",
+      "src/script.osp": "namespace app;\n\n// Notes kept beside the code, in no module.\n",
     });
     const tree = provider([root], ["@org/left", "@org/right"]);
     const [node] = await tree.getChildren();
@@ -104,9 +105,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     assert.strictEqual(tree.getTreeItem(node).collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
 
     const groups = await tree.getChildren(node);
-    assert.deepStrictEqual(labels(groups), ["Namespaces", "Sources", "Dependencies"]);
-    const [modules, sources, dependencies] = groups;
-    assert.ok(modules && sources && dependencies, "the three groups");
+    // Namespaces sit directly under the project (no Namespaces grouping node, #468); only a file in no module is listed beside them.
+    assert.deepStrictEqual(labels(groups), ["app", "script.osp", "Dependencies"]);
+    assert.ok(!labels(groups).includes("Namespaces"), "no Namespaces grouping node");
+    assert.ok(!labels(groups).includes("Sources"), "no Sources group");
+    const [mainApp, loose, dependencies] = groups;
+    assert.ok(mainApp && loose && dependencies, "the namespace, the loose file and Dependencies");
     const child = async (parent: ModuleNode, label: string) => {
       const found = (await tree.getChildren(parent)).find((item) => item.label === label);
       assert.ok(found, `${label} under ${parent.label}`);
@@ -117,11 +121,9 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       return [shown.id, shown.color?.id];
     };
 
-    // Namespaces -> namespace -> module -> members: a module sits inside its namespace, never the reverse; folders and files are not code
+    // project -> namespace -> module -> members: a module sits inside its namespace, never the reverse; folders and files are not code
     // elements, so a namespace three files in two folders share is one node.
-    assert.deepStrictEqual(labels(await tree.getChildren(modules)), ["app"]);
-    const mainApp = await child(modules, "app");
-    assert.strictEqual(tree.getParent(mainApp), modules);
+    assert.strictEqual(tree.getParent(mainApp), node);
     const moreApp = mainApp;
     assert.deepStrictEqual(icon(mainApp), ["symbol-namespace", "symbolIcon.namespaceForeground"]);
     assert.deepStrictEqual(labels(await tree.getChildren(mainApp)), ["Counter", "Deep", "Extra", "limit", "Outer", "strlen", "total"]);
@@ -129,14 +131,13 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       const kids = await tree.getChildren(parent);
       return [...kids, ...(await Promise.all(kids.map(shown))).flat()];
     };
-    assert.ok((await shown(modules)).every((item) => item.icon?.startsWith("symbol-")), "only code elements in the code tree");
+    assert.ok((await shown(mainApp)).every((item) => item.icon?.startsWith("symbol-")), "only code elements in the code tree");
     const deep = await child(mainApp, "Deep");
     assert.deepStrictEqual(labels(await tree.getChildren(deep)), ["three"]);
     assert.strictEqual(deep.location?.file, path.join(root, "src", "sub", "deep.osp"));
     const outer = await child(mainApp, "Outer");
     assert.deepStrictEqual(icon(outer), ["symbol-structure", "symbolIcon.moduleForeground"]);
     assert.notStrictEqual(icon(outer)[0], icon(mainApp)[0], "a module never wears the namespace glyph");
-    assert.strictEqual(modules.icon, "symbol-namespace", "the group holds namespaces and says so");
     assert.deepStrictEqual(labels(await tree.getChildren(outer)), ["Inner", "keep"]);
     const inner = await child(outer, "Inner");
     assert.deepStrictEqual(labels(await tree.getChildren(inner)), ["one"]);
@@ -153,7 +154,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     assert.strictEqual(extra.location?.file, path.join(root, "src", "more.osp"));
     assert.strictEqual(extra.location?.line, 4);
     assert.strictEqual(tree.getParent(extra), moreApp);
-    assert.strictEqual(tree.getParent(moreApp), modules);
+    assert.strictEqual(tree.getParent(moreApp), node);
 
     // The sort button cycles alphabetical -> source order -> kind, as SharpLsp's does.
     assert.strictEqual(tree.sortOrder, "alphabetical");
@@ -169,7 +170,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     // The filter keeps what matches, case-insensitively, and the scopes that lead to it.
     tree.filterBy("THR");
     assert.strictEqual(tree.filterText, "thr");
-    assert.deepStrictEqual(labels(await tree.getChildren(modules)), ["app"]);
+    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["app", "script.osp", "Dependencies"]);
     assert.deepStrictEqual(labels(await tree.getChildren(mainApp)), ["Deep"]);
     assert.deepStrictEqual(labels(await tree.getChildren(deep)), ["three"]);
     tree.filterBy("o");
@@ -180,12 +181,12 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     tree.nextSort();
     tree.nextSort();
     tree.filterBy("zzz");
-    const none = present((await tree.getChildren(modules))[0], "the no-matches row");
+    const none = present((await tree.getChildren(node))[0], "the no-matches row");
     assert.deepStrictEqual([none.label, none.description, none.icon], ["No matches", "zzz", "info"], "a filter that hides all says so");
     tree.filterBy("  ");
     assert.strictEqual(tree.filterText, "");
     assert.deepStrictEqual(labels(await tree.getChildren(mainApp)), ["Counter", "Deep", "Extra", "limit", "Outer", "strlen", "total"]);
-    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["Namespaces", "Sources", "Dependencies"], "the filter leaves groups alone");
+    assert.deepStrictEqual(labels(await tree.getChildren(node)), ["app", "script.osp", "Dependencies"], "clearing the filter restores the project's rows");
     assert.strictEqual((await child(moreApp, "strlen")).location?.file, path.join(root, "src", "more.osp"));
     assert.strictEqual((await child(mainApp, "limit")).location?.file, path.join(root, "src", "main.ospml"));
 
@@ -236,16 +237,17 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     }
 
     // A source row is its file name, its folder beside it and the icon theme's icon for its type (#445).
-    const sourceRows = await tree.getChildren(sources);
-    assert.deepStrictEqual(labels(sourceRows), ["main.ospml", "more.osp", "deep.osp"]);
-    assert.strictEqual(sources.description, "3 files");
-    for (const row of sourceRows) {
+    assert.strictEqual(tree.getParent(loose), node, "the loose file sits directly under its project");
+    assert.deepStrictEqual(await tree.getChildren(loose), [], "a file row has no children");
+    for (const row of [loose]) {
       const item = tree.getTreeItem(row);
       assert.deepStrictEqual([item.resourceUri?.fsPath, item.iconPath], [row.location?.file, undefined], `${row.label} takes the theme's file icon`);
       assert.strictEqual(row.description, vscode.workspace.asRelativePath(path.dirname(row.location?.file ?? ""), false));
     }
     assert.deepStrictEqual(labels(await tree.getChildren(dependencies)), ["No lock file", "@org/left", "@org/right"]);
-    assert.strictEqual((await tree.sourceNode(path.join(root, "src", "more.osp")))?.parent, sources);
+    assert.strictEqual(await tree.sourceNode(path.join(root, "src", "script.osp")), loose, "revealing a loose file finds its row");
+    const revealed = await tree.sourceNode(path.join(root, "src", "more.osp"));
+    assert.deepStrictEqual([revealed?.label, revealed?.kind], ["Extra", "module"], "revealing a module's file finds its module");
 
     // Selecting a module opens its file at its declaration.
     const command = tree.getTreeItem(extra).command;
@@ -259,9 +261,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     fs.writeFileSync(path.join(root, "src", "more.osp"), "namespace app;\n\nmodule Renamed {\n    export fn two() = 2\n}\n");
     tree.refresh();
     const again = await tree.getChildren(node);
-    const againRoot = present(again[0], "the refreshed project node");
-    assert.strictEqual(againRoot.id, modules.id);
-    const againApp = await child(againRoot, "app");
+    const againApp = present(again[0], "the refreshed namespace node");
     assert.strictEqual(againApp.id, mainApp.id);
     assert.deepStrictEqual(labels(await tree.getChildren(againApp)), ["Counter", "Deep", "limit", "Outer", "Renamed"]);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
@@ -309,12 +309,13 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
       assert.ok(bare.value.includes("Dependencies: none") && !bare.value.includes("Entry:"), bare.value);
 
       const cli = present(projects[2], "the cli tests project");
-      const sources = present((await tree.getChildren(cli)).find((group) => group.label === "Sources"), "the cli Sources group");
-      const rows = await tree.getChildren(sources);
-      assert.deepStrictEqual(labels(rows), ["a_tests.osp", "main.osp", "shared.osp"], "own sources first, then the shared root");
+      const children = await tree.getChildren(cli);
+      // None of these files declares a module, so each is listed directly under the project beside its namespaces, with no Namespaces or Sources group.
+      assert.deepStrictEqual(labels(children), ["cli_tests", "core", "a_tests.osp", "main.osp", "shared.osp", "Dependencies"], "namespaces, own sources first, then the shared root");
+      const rows = children.slice(2, 5);
       assert.deepStrictEqual(rows.map((row) => row.description), ["cli/tests/src", "cli/tests/src", "core/src"]);
       assert.ok(rows.every((row) => !row.label.includes("..") && !row.description?.includes("..")), "no source reads as ../");
-      assert.strictEqual(sources.description, "3 files");
+      assert.ok(rows.every((row) => row.parent === cli), "each file sits directly under its project");
     } finally {
       restore();
       fs.rmSync(workspaceRoot, { recursive: true, force: true });
@@ -352,9 +353,9 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const [only] = await untrusted.getChildren();
     assert.ok(only, "the untrusted project node");
     const shown = await untrusted.getChildren(only);
-    assert.deepStrictEqual(labels(shown), ["Analysis needs a trusted workspace", "Sources"]);
-    assert.deepStrictEqual(labels(await untrusted.getChildren(shown[1])), ["a.osp", "b.osp"]);
-    assert.strictEqual(present(shown[1], "the untrusted Sources group").description, "2 files");
+    // Without analysis no file is known to be in a module, so every file is listed directly under the project.
+    assert.deepStrictEqual(labels(shown), ["Analysis needs a trusted workspace", "a.osp", "b.osp"]);
+    assert.ok(shown.slice(1).every((row) => row.parent === only && row.location?.line === 1), "files open at their first line");
     assert.strictEqual(ran, false);
     const bare: ModuleNode = { id: "/project/bare", label: "bare" };
     const leaf = untrusted.getTreeItem(bare);
@@ -433,13 +434,16 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
 
   test("the locked graph nests dependencies and shows what verification found", () => {
     const owner: ProjectNode = { id: "p", label: "p", projectRoot: "/p" };
-    const source = { ok: { sources: ["/p/a.osp"], declarations: [] } };
-    const [modules, sources, none] = projectChildren(owner, source, { ok: { direct: [], packages: [], findings: [] } });
-    assert.ok(modules && sources && none, "the three groups");
-    assert.deepStrictEqual(labels(modules.children ?? []), ["No declarations"], "files alone are not code elements");
-    const empty = present(projectChildren(owner, { ok: { sources: [], declarations: [] } }, { ok: NO_LOCK([]) })[0], "the empty Namespaces group");
-    assert.deepStrictEqual(labels(empty.children ?? []), ["No sources"]);
-    assert.deepStrictEqual(labels(sources.children ?? []), ["a.osp"]);
+    const moduleFile = { kind: "module", name: "app::M", source: "/p/m.osp", line: 3, column: 0 };
+    const source = { ok: { sources: ["/p/a.osp", "/p/m.osp"], declarations: [moduleFile] } };
+    const [modules, loose, none, extra] = projectChildren(owner, source, { ok: { direct: [], packages: [], findings: [] } });
+    assert.ok(modules && loose && none, "the declaration, the loose file and Dependencies");
+    assert.strictEqual(modules.label, "app::M");
+    assert.strictEqual(extra, undefined, "the module's file is not listed again");
+    assert.strictEqual(projectChildren(owner, { ok: { sources: ["/p/a.osp"], declarations: [] } }, { ok: NO_LOCK([]) })[0]?.label, "No declarations", "files alone are not code elements");
+    const empty = present(projectChildren(owner, { ok: { sources: [], declarations: [] } }, { ok: NO_LOCK([]) })[0], "the empty project notice");
+    assert.strictEqual(empty.label, "No sources");
+    assert.deepStrictEqual([loose.label, loose.parent, loose.location?.file], ["a.osp", owner, "/p/a.osp"], "a file in no module sits under the project");
     assert.deepStrictEqual(labels(none.children ?? []), ["No dependencies"]);
 
     const clean = { dependencies: [], findings: [], present: true };

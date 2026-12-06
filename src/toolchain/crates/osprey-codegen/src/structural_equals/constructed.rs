@@ -65,10 +65,9 @@ fn bind_con(name: &str, inner: &[Type], actual: &Type, args: &mut [Option<Type>]
         name: other,
         args: outer,
     } = actual
+        && name == other
     {
-        if name == other {
-            bind_all(inner.iter().zip(outer), args);
-        }
+        bind_all(inner.iter().zip(outer), args);
     }
 }
 

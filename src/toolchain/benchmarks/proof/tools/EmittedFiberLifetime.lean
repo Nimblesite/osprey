@@ -80,11 +80,16 @@ theorem release_null (word : Int) :
     seen (run EmittedRuntime.«held_release» [.int 0] (held word))
       = .ok ⟨true, some (.int word)⟩ := by kernel_rfl
 
-/-- A count that fits the word is the word. -/
+/-- A count that fits the word is the word: `wrap`'s in-range branch, decided by
+    `Nat.ble` against `2 ^ 63`, which the kernel computes, never `Int.bmod`'s
+    division of a 64-bit literal, which it would unfold one successor at a time. -/
 theorem wrap_count (count : Nat) (fits : count < 2 ^ 63) : wrap 64 (count : Int) = count := by
-  unfold wrap Int.bmod
-  simp
-  omega
+  have inRange : (intLe (Int.negOfNat (2 ^ (64 - 1))) (count : Int) && intLt (count : Int) (Int.ofNat (2 ^ (64 - 1)))) = true := by
+    rw [show intLe (Int.negOfNat (2 ^ (64 - 1))) (count : Int) = true from rfl,
+      show intLt (count : Int) (Int.ofNat (2 ^ (64 - 1))) = Nat.blt count (2 ^ 63) from rfl]
+    exact Nat.ble_eq_true_of_le fits
+  rw [wrap, if_neg (by decide)]
+  exact if_pos inRange
 
 /-- The model state a result stands for. -/
 def model : Seen → Option Fiber
@@ -111,8 +116,9 @@ theorem release_last_is_step :
 theorem release_more_is_step (others : Nat) (fits : others + 2 < 2 ^ 63) :
     (seen (run EmittedRuntime.«held_release» [.ptr 0 0] (held ((others + 2 : Nat) : Int)))).map model
       = .ok (step (ofHolders (others + 2)) .release) := by
-  rw [release_more, show ((others + 2 : Nat) : Int) - 1 = ((others + 1 : Nat) : Int) by omega,
-    wrap_count (others + 1) (by omega)]
+  rw [release_more, show ((others + 2 : Nat) : Int) - 1 = ((others + 1 : Nat) : Int) from
+      Int.add_sub_cancel ((others + 1 : Nat) : Int) 1,
+    wrap_count (others + 1) (Nat.lt_of_succ_lt fits)]
   exact congrArg Except.ok (FiberLifetime.release_one (others + 1)).symm
 
 end EmittedFiberLifetime

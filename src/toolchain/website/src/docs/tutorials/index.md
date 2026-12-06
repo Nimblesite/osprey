@@ -1,30 +1,48 @@
 ---
 layout: page
-title: "Osprey video tutorials"
-description: Video tutorials that teach Osprey through real code - effects for I/O, Python-flavor type inference, UI testing by label and profiling.
+title: "Osprey tutorials"
+description: "Learn Osprey by building: a first native app, effects for I/O, static types in Python flavor, Express in TypeScript flavor, UI tests by label and CPU profiling."
 permalink: /docs/tutorials/
 tags: [tutorials, video]
 ---
 
-Each tutorial teaches one part of Osprey through real code from the repository. It shows the files, runs them, and makes one change so you see its effect. Every video has captions, chapters and a transcript.
+Each tutorial builds or changes a real program from the repository. The videos show the files, run them and make one change; every video has captions, chapters and a transcript.
 
-## Proofs and mathematics
+## Start here
 
-[Choose a proof learning path](/docs/proofs/): six topics, each with a programmer introduction and a mathematics version. Start with dependent types, then explore the Workbench, the running Mathlib port, deliberate proof rejection and numerical fluid evidence.
+**[Build your first app](/docs/my-first-app/)**: a native command-line tool that reads, validates and updates a JSON file.
 
-The series follows the [Lean oracle relationship](/docs/proofs/#lean-as-an-oracle): real reference proofs, Osprey's own checker, and explicit milestones toward independent operation.
+## Effects for I/O: a Chromecast sender you can test with no TV
 
-## Learn Osprey
+One effect carries every byte the sender reads or writes. The app answers it with the network; the tests answer it with a fake TV.
 
-{%- for item in collections.all | sort(false, false, "data.title") %}{% if item.data.video and not item.data.film and item.url.startsWith("/docs/") %}{% set v = item.data.video | video %}{% if v.kind != "intro" %}
+{% videoCard "chromecast-from-mac", "/docs/tutorials/chromecast-from-mac/" %}
 
-## {{ v.name }}
+## Static types in Python flavor, with no type hints
 
-{% videoCard item.data.video, item.url %}
+Osprey infers every type in Python-flavor code and stops a wrong call before the program runs, on a five-line sample and on a 1,262-line Chromecast sender.
 
-{{ v.description }}
-{%- endif %}{% endif %}{% endfor %}
+{% videoCard "static-typing-python", "/docs/tutorials/static-typing-python/" %}
 
-## More to read
+## Express on Osprey, in TypeScript flavor
 
-The [documentation home](/docs/) lists the written guides, including [algebraic effects](/docs/effects/). Mac, iPhone, web and Android app guides and their films are on the [Osprey Native website](https://ospreynative.dev/).
+Serve the Express README example as a native binary, then measure it against Express on Node.js.
+
+{% videoCard "express-typescript", "/docs/tutorials/express-typescript/" %}
+
+## Test real code with fake services
+
+Test a checkout without a bank: stub and spy handlers answer its payments, a one-character bug fails the spy, then one case by name and line coverage.
+
+{% videoCard "testing", "/docs/testing/" %}
+
+## Profile CPU time and check for leaks
+
+Find the hottest functions and lines with the VS Code profiler, then check a program for leaks with ARC.
+
+{% videoCard "profiler", "/docs/profiling/" %}
+
+## More
+
+- [Proof films](/docs/proofs/): six topics, each with a cut for programmers and one for mathematicians.
+- [Osprey Native guides](https://ospreynative.dev/): Mac, Windows, iPhone, Android and web apps.

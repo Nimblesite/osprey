@@ -78,12 +78,17 @@ fn keep_made(cg: &mut Codegen, name: &str, source: &Expr) -> bool {
         return false;
     }
     let made = cg.arc.frames.last_mut().map(std::mem::take);
-    for mut entry in made.unwrap_or_default() {
-        entry.name = Some(name.to_owned());
-        entry.binding_scope = cg.scope_id();
-        super::push_parent(cg, entry);
+    for entry in made.unwrap_or_default() {
+        rebind(cg, name, entry);
     }
     true
+}
+
+/// `name`, bound in this scope, now holds `entry`'s value.
+fn rebind(cg: &mut Codegen, name: &str, mut entry: super::Entry) {
+    entry.name = Some(name.to_owned());
+    entry.binding_scope = cg.scope_id();
+    super::push_parent(cg, entry);
 }
 
 /// `v` is a value `source` constructs that holds values other bindings own:
@@ -104,12 +109,10 @@ fn bind_lent(cg: &mut Codegen, name: &str, source: &Expr, v: &Value) -> bool {
             .rposition(|e| e.lent && e.operand == v.operand)?;
         Some(frame.remove(at))
     });
-    let Some(mut entry) = held else {
+    let Some(entry) = held else {
         return false;
     };
-    entry.name = Some(name.to_owned());
-    entry.binding_scope = cg.scope_id();
-    super::push_parent(cg, entry);
+    rebind(cg, name, entry);
     true
 }
 

@@ -8,8 +8,10 @@ tags: [packages, registry]
 
 Add a package from the command line or with **Osprey: Manage Packages** in VS Code. Osprey records the exact release in `osprey.lock`, checks every byte, and builds without the network.
 
+VS Code uses the official registry, `https://packages-api.ospreylang.dev`, unless the `osprey.packages.registry` setting names another.
+
 **[Go to the Osprey Packages website →](https://packages.ospreylang.dev/)** for guides and the package catalog.
 
 {% videoPlayer "package-manager", true %}
 
-Source: [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages). API reference for a package in this repository: [`@osprey/json`](/docs/packages/json/).
+Source: [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages).

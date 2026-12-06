@@ -4,7 +4,7 @@
 
 /// Every program below resumes one captured continuation more than once.
 /// Each pairs its source with the exact output a correct run prints
-/// ([MULTI-HANDLE-MANY], [MULTI-FALSIFY] gates 3 and 4, plan 0016 phase 3).
+/// ([MULTI-HANDLE-MANY], [MULTI-FALSIFY] gates 3 and 4, the effects plan phase 3).
 pub(crate) const MANY_RUNS: &[(&str, &str, &str)] = &[
     (
         "every alternative is resumed and each branch keeps its own answer",

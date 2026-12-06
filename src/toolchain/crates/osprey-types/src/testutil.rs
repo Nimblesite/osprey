@@ -112,20 +112,32 @@ pub(crate) fn rejects(flavor: Flavor, src: impl AsRef<str>) {
     );
 }
 
-/// The call-site arity contract's exact wording, mirroring
-/// [GENERICS-CTOR-ARITY]'s ``constructor `Box` takes 1 type argument(s), got 2``.
+/// The call-site arity contract's exact wording ([GENERICS-CTOR-ARITY]).
 pub(crate) fn fn_arity_message(name: &str, declared: usize, written: usize) -> String {
-    format!("function `{name}` takes {declared} type argument(s), got {written}")
+    arity_message("function", name, declared, written)
 }
 
 /// The construction-site arity wording ([GENERICS-CTOR-ARITY]).
 pub(crate) fn ctor_arity_message(name: &str, declared: usize, written: usize) -> String {
-    format!("constructor `{name}` takes {declared} type argument(s), got {written}")
+    arity_message("constructor", name, declared, written)
 }
 
 /// The effect-row instantiation arity wording ([EFFECTS-GENERIC-DECL]).
 pub(crate) fn effect_arity_message(name: &str, declared: usize, written: usize) -> String {
-    format!("effect `{name}` takes {declared} type argument(s), got {written}")
+    arity_message("effect", name, declared, written)
+}
+
+/// "The function `f` takes 1 type argument, but 2 were given. Pass exactly 1."
+fn arity_message(kind: &str, name: &str, declared: usize, written: usize) -> String {
+    let noun = if declared == 1 {
+        "type argument"
+    } else {
+        "type arguments"
+    };
+    let given = if written == 1 { "was" } else { "were" };
+    format!(
+        "The {kind} `{name}` takes {declared} {noun}, but {written} {given} given. Pass exactly {declared}."
+    )
 }
 
 /// The declaration-site variance diagnostic, from
@@ -141,8 +153,9 @@ pub(crate) fn variance_position_message(
     owner: &str,
 ) -> String {
     format!(
-        "type parameter `{param}` is declared `{marker} {param}` but appears in \
-         {position} position in {kind} `{name}` of `{owner}`"
+        "The type parameter `{param}` is declared `{marker} {param}`, but it is used in \
+         {position} position in {kind} `{name}` of `{owner}`. Change the marker to match how \
+         `{param}` is used, or remove it."
     )
 }
 
@@ -157,13 +170,13 @@ pub(crate) fn variance_position_message(
 ///     /// A written argument pins the callee's binder.
 ///     pins_a_binder: accepts(Default, format!("{IDENTITY}print(\"${{identity<int>(5)}}\")"));
 ///     /// The swapped twin must not check.
-///     swapped_is_rejected: rejects_with(Default, SWAPPED, "cannot unify");
+///     swapped_is_rejected: rejects_with(Default, SWAPPED, "do not match");
 /// }
 /// ```
 macro_rules! spec_cases {
     ($(
         $(#[$meta:meta])*
-        $name:ident: $verb:ident($flavor:ident, $($arg:expr),+ $(,)?);
+        $name:ident: $verb:ident($flavor:ident, $($arg:expr_2021),+ $(,)?);
     )*) => {
         $(
             $(#[$meta])*
@@ -192,7 +205,7 @@ pub(crate) use spec_cases;
 macro_rules! plain_cases {
     ($(
         $(#[$meta:meta])*
-        $name:ident: $($verb:ident($($arg:expr),* $(,)?)),+ ;
+        $name:ident: $($verb:ident($($arg:expr_2021),* $(,)?)),+ ;
     )*) => {
         $(
             $(#[$meta])*

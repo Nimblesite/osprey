@@ -110,12 +110,12 @@ pub(super) fn emit_abandon_or_answer(cg: &mut Codegen, arm_result: &str) {
 /// sibling arm's `resume` silently converted this arm into an early exit.
 /// Implements [EFFECTS-HANDLER-ARMS].
 pub(super) fn emit_substitute_and_continue(cg: &mut Codegen, drive_fn: &str, arm_result: &str) {
-    let _ = cg.call(
+    drop(cg.call(
         "i64",
         "__osprey_coro_resume",
         "i8*, i64",
         &["%__coro", arm_result],
-    );
+    ));
     // One completion path applies the return clause; musttail keeps repeated
     // value requests in a mixed handler constant-space.
     let answer = cg.emit_reg(format!(

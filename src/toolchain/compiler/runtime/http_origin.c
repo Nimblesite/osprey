@@ -107,7 +107,17 @@ static void *origin_thread(void *arg) {
   // backlog and read as a deadline the client never had to enforce on a peer.
   assert(fd >= 0 && "the scripted origin could not accept the client");
   origin_take_request(fd, origin);
-  usleep(origin->reply_delay_us);
+  if (origin->request_taken) {
+    atomic_store(origin->request_taken, true);
+  }
+  if (origin->release_reply) {
+    for (int i = 0; i < 5000 && !atomic_load(origin->release_reply); i++) {
+      usleep(1000);
+    }
+  }
+  if (origin->reply_delay_us) {
+    usleep(origin->reply_delay_us);
+  }
   if (origin->reply) {
     size_t total = origin->reply_len;
     size_t sent = 0;

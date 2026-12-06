@@ -63,10 +63,10 @@ pub(crate) fn bound_symbols(ir: &str) -> BTreeSet<String> {
         if !binding {
             continue;
         }
-        if let Some(at) = line.find('@') {
-            if let Some(name) = symbol_at(line.get(at + 1..).unwrap_or_default()) {
-                let _ = bound.insert(name);
-            }
+        if let Some(at) = line.find('@')
+            && let Some(name) = symbol_at(line.get(at + 1..).unwrap_or_default())
+        {
+            let _ = bound.insert(name);
         }
     }
     bound
@@ -84,10 +84,10 @@ pub(crate) fn undefined_symbols(ir: &str) -> BTreeSet<String> {
     let mut missing = BTreeSet::new();
     for line in ir.lines() {
         for index in uses(line) {
-            if let Some(name) = symbol_at(line.get(index + 1..).unwrap_or_default()) {
-                if !bound.contains(&name) {
-                    let _ = missing.insert(name);
-                }
+            if let Some(name) = symbol_at(line.get(index + 1..).unwrap_or_default())
+                && !bound.contains(&name)
+            {
+                let _ = missing.insert(name);
             }
         }
     }

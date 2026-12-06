@@ -52,7 +52,7 @@ The ML spelling is in [handlers.ospml](handlers.ospml). You can also install a h
 | [Eff](handlers.eff) | `handler` with `effect Name k -> k person` | `with ada handle greet ()` |
 | [Effekt](handlers.effekt) | A function wrapping `try`/`with name` | `reading("Ada") { greet() }` |
 
-Effekt uses scoped computation blocks here; this is the same behavior, not a claim that its handler representation is identical to OCaml's records or Koka's functions. Osprey currently uses callable closures for handler values. The [effects spec](../../../../docs/specs/language/0017-AlgebraicEffects.md) defines the unified target; [plan 0016](../../../../docs/plans/0016-algebraic-effects-and-handlers.md) records what remains to implement.
+Effekt uses scoped computation blocks here; this is the same behavior, not a claim that its handler representation is identical to OCaml's records or Koka's functions. Osprey currently uses callable closures for handler values. The [effects spec](../../../../docs/specs/language/0017-AlgebraicEffects.md) defines the unified target; [the effects plan](../../../../docs/plans/algebraic-effects-and-structured-concurrency.md) records what remains to implement.
 
 ## Continuation semantics
 
@@ -70,7 +70,7 @@ Both commands now run the same behavior in every language. Osprey declares `cont
 | Return 0 without resuming | 0 | 0 |
 | Return 0 with an unreachable resume in another branch | 0 | 0 |
 
-An ordinary operation supplies a value and continues once. A `control` operation receives the continuation and may resume or abandon it. Unreachable code does not change that mode. Koka makes the same distinction explicit with `fun` and `ctl`; Osprey records it on the operation's declaration. See `[EFFECTS-HANDLER-ARMS]` and [plan 0016](../../../../docs/plans/0016-algebraic-effects-and-handlers.md) for the remaining implementation work.
+An ordinary operation supplies a value and continues once. A `control` operation receives the continuation and may resume or abandon it. Unreachable code does not change that mode. Koka makes the same distinction explicit with `fun` and `ctl`; Osprey records it on the operation's declaration. See `[EFFECTS-HANDLER-ARMS]` and [the effects plan](../../../../docs/plans/algebraic-effects-and-structured-concurrency.md) for the remaining implementation work.
 
 ## Transforming the answer
 
@@ -122,7 +122,7 @@ while its `!e` annotation leaves the callback's requirements open, so the same
 relationship explicitly as `callback : () -> e ()` and `forward : e ()`.
 Osprey's version is a closed-program prototype: function types do not yet
 carry independently quantified rows, so the
-[row-polymorphism acceptance gate](../../../../docs/plans/0016-algebraic-effects-and-handlers.md)
+[row-polymorphism acceptance gate](../../../../docs/plans/algebraic-effects-and-structured-concurrency.md)
 remains unfinished.
 
 ## Try the same helper at two stages

@@ -13,7 +13,7 @@ becomes the tool's `strict`. `$ref`/`$defs` are walked in place, not inlined.
 """
 from pydantic_ai import JsonUtil as J
 
-__all__ = ["Transformed", "transform", "STRICT_INCOMPATIBLE_KEYS", "STRICT_COMPATIBLE_STRING_FORMATS"]
+__all__ = ["Transformed", "transform"]
 
 STRICT_INCOMPATIBLE_KEYS = [
     "minLength", "maxLength", "patternProperties", "unevaluatedProperties", "propertyNames", "minProperties",
@@ -39,7 +39,26 @@ class Transformed:
 
 
 def transform(schema) -> Transformed:
-    """`OpenAIJsonSchemaTransformer(schema).walk()` plus `is_strict_compatible`."""
+    """`OpenAIJsonSchemaTransformer(schema).walk()` plus `is_strict_compatible`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai import JsonSchema
+    from pydantic_ai import JsonUtil
+
+    def show():
+        loose = unwrap_or(JsonUtil.decode('{"type":"object","title":"Loose","properties":{"q":{"type":"string","minLength":2}},"required":["q"]}'), JsonNull())
+        strict = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}'), JsonNull())
+        walked = JsonSchema.transform(loose)
+        closed = JsonSchema.transform(strict)
+        print(f"{walked.is_strict_compatible} {JsonUtil.encode(walked.schema)}|{closed.is_strict_compatible} {JsonUtil.encode(closed.schema)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    false {"type":"object","required":["q"],"properties":{"q":{"type":"string","minLength":2}},"additionalProperties":false}|true {"type":"object","required":["q"],"properties":{"q":{"type":"string"}},"additionalProperties":false}
+    ```
+    """
     members = J.members_of(schema)
     walked = handle(J.obj(without(members, ["$defs"])) if len(members) > 0 else schema)
     defs = J.object_at(schema, "$defs")

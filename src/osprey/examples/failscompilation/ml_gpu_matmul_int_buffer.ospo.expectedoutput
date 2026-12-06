@@ -1,1 +1,1 @@
-4:4: `gpuMatMul` supports only GpuBuffer<float> | GpuBuffer<float32>; got GpuBuffer<int>
+4:4: `gpuMatMul` works only on `GpuBuffer<float>` and `GpuBuffer<float32>`, but this one is `GpuBuffer<int>`. Convert the elements to floats first.

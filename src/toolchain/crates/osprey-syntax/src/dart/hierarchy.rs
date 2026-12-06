@@ -88,7 +88,7 @@ impl ProjectIndex {
         index.collect_classes(files);
         for (name, (file_idx, _)) in &index.classes {
             if let Some(Some(lib)) = libraries.get(*file_idx) {
-                let _ = index.class_namespaces.insert(name.clone(), lib.namespace());
+                drop(index.class_namespaces.insert(name.clone(), lib.namespace()));
             }
         }
         index.collect_enums(files);
@@ -114,9 +114,9 @@ impl ProjectIndex {
         for (file_idx, (file, _)) in files.iter().enumerate() {
             for decl in &file.decls {
                 if let DartDecl::Class(class) = decl {
-                    let _ = self
+                    drop(self
                         .classes
-                        .insert(class.name.clone(), (file_idx, class.clone()));
+                        .insert(class.name.clone(), (file_idx, class.clone())));
                 }
             }
         }
@@ -136,24 +136,24 @@ impl ProjectIndex {
                                 .filter(|p| !p.is_named)
                                 .map(|p| p.ty.clone())
                                 .collect();
-                            let _ = self.top_fn_params.insert(func.name.clone(), params);
+                            drop(self.top_fn_params.insert(func.name.clone(), params));
                         }
                         if let Some(ret) = &func.return_type {
-                            let _ = self.top_fn_returns.insert(func.name.clone(), ret.clone());
+                            drop(self.top_fn_returns.insert(func.name.clone(), ret.clone()));
                             if func.is_getter {
-                                let _ = self.top_var_types.insert(func.name.clone(), ret.clone());
+                                drop(self.top_var_types.insert(func.name.clone(), ret.clone()));
                             }
                         }
                     }
                     DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
                         let _ = self.top_getters.insert(var.name.clone());
                         if let Some(ty) = top_var_inferred_type(var) {
-                            let _ = self.top_var_types.insert(var.name.clone(), ty);
+                            drop(self.top_var_types.insert(var.name.clone(), ty));
                         }
                     }
                     DartDecl::Var(var) => {
                         if let Some(ty) = top_var_inferred_type(var) {
-                            let _ = self.top_var_types.insert(var.name.clone(), ty);
+                            drop(self.top_var_types.insert(var.name.clone(), ty));
                         }
                     }
                     DartDecl::Class(class) => {
@@ -295,7 +295,7 @@ impl ProjectIndex {
                         sealed.contains(*b)
                             || (bases.contains(*b) && !self.vtable_bases.contains_key(*b))
                     }) {
-                        let _ = self.sealed_parents.insert(sub.name.clone(), parent.clone());
+                        drop(self.sealed_parents.insert(sub.name.clone(), parent.clone()));
                     }
                     if base.is_some_and(|b| bases.contains(&b)) {
                         let fields: Vec<String> = sub
@@ -304,7 +304,7 @@ impl ProjectIndex {
                             .filter(|f| !f.is_static)
                             .map(|f| f.name.clone())
                             .collect();
-                        let _ = self.sealed_variants.insert(sub.name.clone(), fields);
+                        drop(self.sealed_variants.insert(sub.name.clone(), fields));
                     }
                 }
             }
@@ -327,9 +327,9 @@ impl ProjectIndex {
                 let separator = if m.is_static { "_" } else { "#" };
                 {
                     let key = format!("{}{separator}{}", cls.name, m.name);
-                    let _ = self
+                    drop(self
                         .static_sigs
-                        .insert(key, params_to_static_sig(&m.params));
+                        .insert(key, params_to_static_sig(&m.params)));
                 }
             }
             for ctor in &cls.constructors {
@@ -342,7 +342,7 @@ impl ProjectIndex {
                     let params = prepared
                         .as_ref()
                         .map_or(ctor.params.as_slice(), |(_, params)| params);
-                    let _ = self.static_sigs.insert(key, params_to_static_sig(params));
+                    drop(self.static_sigs.insert(key, params_to_static_sig(params)));
                 }
             }
         }
@@ -393,14 +393,14 @@ impl ProjectIndex {
             if !self.vtable_bases.contains_key(&root) {
                 let fields = self.inherited_fields(&root);
                 let methods = self.inherited_methods(&root);
-                let _ = self.vtable_bases.insert(
+                drop(self.vtable_bases.insert(
                     root,
                     VtableBase {
                         fields,
                         methods,
                         nominal_runtime_type: true,
                     },
-                );
+                ));
             }
         }
     }
@@ -459,9 +459,9 @@ impl ProjectIndex {
             }
             let sig = build_ctor_sig(class, &self.inherited_fields(&class.name));
             if let Some(sub_ctor) = self.build_subclass_ctor(class, sig.as_ref()) {
-                let _ = self.subclass_ctors.insert(class.name.clone(), sub_ctor);
+                drop(self.subclass_ctors.insert(class.name.clone(), sub_ctor));
             } else if let Some(s) = sig {
-                let _ = self.ctors.insert(class.name.clone(), s);
+                drop(self.ctors.insert(class.name.clone(), s));
             }
         }
     }

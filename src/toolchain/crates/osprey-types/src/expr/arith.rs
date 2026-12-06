@@ -57,7 +57,7 @@ impl Checker {
         let erased = self.ctx.expose(ty).is_named(names::ANY);
         if erased {
             self.errors.push(TypeError::new(format!(
-                "cannot {what} an erased `any`: match its structure instead"
+                "Osprey cannot {what} an `any` value, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
             )));
         }
         erased
@@ -130,10 +130,8 @@ impl Checker {
             return result;
         }
         let string_concat = op == "+" && (l.is_named(names::STRING) || r.is_named(names::STRING));
-        if !string_concat {
-            if let Some(result) = self.sized_arith(op, &l, &r) {
-                return result;
-            }
+        if !string_concat && let Some(result) = self.sized_arith(op, &l, &r) {
+            return result;
         }
         // [TYPE-NUMERIC-LITERAL] With no sized sibling, an open float literal
         // settles before the existing float overload and int promotion run.
@@ -277,7 +275,7 @@ impl Checker {
     ) -> String {
         let located = crate::builtin_constraints::located_name(name, position);
         if self.ctx.sees_through_aliases() {
-            let _ = self.use_sites.insert(located.clone(), self.site.clone());
+            drop(self.use_sites.insert(located.clone(), self.site.clone()));
         }
         located
     }
@@ -334,7 +332,7 @@ impl Checker {
             return name.to_owned();
         }
         let sited = format!("{name} @{}", self.site);
-        let _ = self.use_sites.insert(sited.clone(), self.site.clone());
+        drop(self.use_sites.insert(sited.clone(), self.site.clone()));
         sited
     }
 
@@ -389,13 +387,14 @@ impl Checker {
             self.push_unify(&answer, &ret);
         }
         self.expr_position = outer_position;
-        let _ = self.ctx.enter(outer);
+        drop(self.ctx.enter(outer));
     }
 
     /// Instantiation may decide division late; its diagnostics retain the
     /// obligation's original position in the validation sequence.
     fn place_arithmetic_uses(&mut self, name: &str, site: &Type, start: usize) {
         self.field_uses_prefix = None;
+        self.reset_field_index();
         let introduced = self.builtin_uses.split_off(start);
         let at = self
             .builtin_uses

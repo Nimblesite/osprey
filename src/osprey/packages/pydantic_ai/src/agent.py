@@ -18,7 +18,7 @@ from pydantic_ai import Models
 from pydantic_ai import Tools
 from pydantic_ai import Usage
 
-__all__ = ["Agent", "AgentRunResult", "agent", "tool_plain", "run_sync", "REQUEST_LIMIT", "all_messages", "new_messages"]
+__all__ = ["Agent", "AgentRunResult", "agent", "tool_plain", "run_sync", "all_messages", "new_messages"]
 
 REQUEST_LIMIT = 50
 """`UsageLimits.request_limit`: the most model requests one run may make."""
@@ -40,22 +40,118 @@ class AgentRunResult:
 
 
 def agent(model, system_prompt):
-    """`Agent(model, system_prompt=system_prompt)` with no tools."""
+    """`Agent(model, system_prompt=system_prompt)` with no tools.
+
+    # Examples
+    ```osprey
+    from pydantic_ai.Agent import agent
+    from pydantic_ai import ModelsTest
+
+    def show():
+        built = agent(ModelsTest.TestModel("hi", []), "be brief")
+        print(f"{built.system_prompt} {len(built.tools)} {built.model.model_name}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    be brief 0 test
+    ```
+    """
     return Agent(model=model, system_prompt=system_prompt, tools=[])
 
 
 def tool_plain(a, t):
-    """`agent.tool_plain(func)`: the agent with `t` registered."""
+    """`agent.tool_plain(func)`: the agent with `t` registered.
+
+    # Examples
+    ```osprey
+    from pydantic_ai.Agent import agent
+    from pydantic_ai.Agent import tool_plain
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import ModelsTest
+    from pydantic_ai import Tools
+
+    def add(_args):
+        return Success(value="3")
+
+    def show():
+        schema = unwrap_or(JsonUtil.decode('{"type":"object","properties":{}}'), JsonNull())
+        plain = agent(ModelsTest.TestModel("hi", []), "")
+        tooled = tool_plain(plain, Tools.tool("add", "Adds two numbers.", schema, add))
+        again = tool_plain(tooled, Tools.tool("add", "Adds two numbers.", schema, add))
+        print(f"{len(plain.tools)} {len(tooled.tools)} {toString(mapList(again.tools, lambda t: t.name))}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 1 ["add", "add"]
+    ```
+    """
     return Agent(model=a.model, system_prompt=a.system_prompt, tools=listAppend(a.tools, t))
 
 
 def all_messages(result) -> list[M.ModelMessage]:
-    """`AgentRunResult.all_messages()`."""
+    """`AgentRunResult.all_messages()`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai.Agent import agent
+    from pydantic_ai.Agent import run_sync
+    from pydantic_ai.Agent import all_messages
+    from pydantic_ai import Exceptions
+    from pydantic_ai import Messages
+    from pydantic_ai import ModelsTest
+
+    def show():
+        chatter = agent(ModelsTest.TestModel("hi there", []), "")
+        match run_sync(chatter, "hello", []):
+            case Exceptions.Ok(value=result):
+                messages = all_messages(result)
+                first = unwrap_or(listGet(messages, 0), Messages.of_request(Messages.model_request([])))
+                last = unwrap_or(listGet(messages, len(messages) - 1), Messages.of_request(Messages.model_request([])))
+                print(f"{len(messages)} {Messages.is_request(first)} {Messages.is_response(last)}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 true true
+    ```
+    """
     return result.messages
 
 
 def new_messages(result) -> list[M.ModelMessage]:
-    """`AgentRunResult.new_messages()`: the messages this run added."""
+    """`AgentRunResult.new_messages()`: the messages this run added.
+
+    # Examples
+    ```osprey
+    from pydantic_ai.Agent import agent
+    from pydantic_ai.Agent import run_sync
+    from pydantic_ai.Agent import all_messages
+    from pydantic_ai.Agent import new_messages
+    from pydantic_ai import Exceptions
+    from pydantic_ai import ModelsTest
+
+    def show():
+        chatter = agent(ModelsTest.TestModel("hi there", []), "")
+        match run_sync(chatter, "hello", []):
+            case Exceptions.Ok(value=first):
+                match run_sync(chatter, "again", all_messages(first)):
+                    case Exceptions.Ok(value=second):
+                        print(f"{len(all_messages(first))} {len(new_messages(first))}|{len(all_messages(second))} {len(new_messages(second))} {second.new_message_index}")
+                    case Exceptions.Failed(error=error):
+                        print(f"error {Exceptions.message_of(error)}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    2 2|4 2 2
+    ```
+    """
     indexes = filterList(M.map_indexed(result.messages, lambda i: i), lambda i: i >= result.new_message_index)
     return mapList(indexes, lambda i: unwrap_or(listGet(result.messages, i), M.of_request(M.model_request([]))))
 
@@ -67,7 +163,39 @@ def first_request(a, user_prompt, message_history) -> M.ModelRequest:
 
 
 def run_sync(a, user_prompt, message_history) -> E.Outcome[AgentRunResult]:
-    """`agent.run_sync(user_prompt, message_history=message_history)`."""
+    """`agent.run_sync(user_prompt, message_history=message_history)`.
+
+    # Examples
+    ```osprey
+    from pydantic_ai.Agent import agent
+    from pydantic_ai.Agent import tool_plain
+    from pydantic_ai.Agent import run_sync
+    from pydantic_ai.Agent import all_messages
+    from pydantic_ai import Exceptions
+    from pydantic_ai import JsonUtil
+    from pydantic_ai import Messages
+    from pydantic_ai import ModelsTest
+    from pydantic_ai import Tools
+
+    def add(_args):
+        return Success(value="3")
+
+    def show():
+        schema = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"a":{"type":"integer"},"b":{"type":"integer"}},"required":["a","b"]}'), JsonNull())
+        model = ModelsTest.TestModel("", ["all"])
+        adding = tool_plain(agent(model, ""), Tools.tool("add", "Adds two numbers.", schema, add))
+        match run_sync(adding, "add 1 and 2", []):
+            case Exceptions.Ok(value=result):
+                print(f"{result.output} {result.usage.requests} {result.usage.tool_calls} {len(all_messages(result))}")
+            case Exceptions.Failed(error=error):
+                print(f"error {Exceptions.message_of(error)}")
+
+    wrappingArithmetic(show)
+    ```
+    ```output
+    {"add":"3"} 2 1 4
+    ```
+    """
     messages = listAppend(message_history, M.of_request(first_request(a, user_prompt, message_history)))
     return step(a, messages, Usage.run_usage(), len(message_history))
 

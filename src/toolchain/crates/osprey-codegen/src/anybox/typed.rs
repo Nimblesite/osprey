@@ -33,7 +33,7 @@ pub(super) fn key(cg: &mut Codegen, v: &Value) -> DescKey {
         ..v.clone()
     };
     let key = format!("{proto:?}");
-    let _ = cg.anys.typed.insert(key.clone(), proto);
+    drop(cg.anys.typed.insert(key.clone(), proto));
     DescKey::Typed(key)
 }
 

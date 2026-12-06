@@ -239,10 +239,11 @@ fn effects(entry: &DocEntry, flavor: Flavor) -> String {
         rows.join("\n")
     );
     if let Some(tail) = effect_tail {
-        let _ = write!(
+        write!(
             rendered,
             "\n\nAdditional effects come from the open remainder `{tail}`."
-        );
+        )
+        .unwrap_or_default();
     }
     rendered
 }

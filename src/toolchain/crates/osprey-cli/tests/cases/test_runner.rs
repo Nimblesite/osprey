@@ -32,7 +32,7 @@ test(\"typed payloads\", fn() => {\n\
 /// Write `body` to `<dir>/<name>` and return the path.
 pub(super) fn write_in(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
-    let _ = std::fs::write(&path, body);
+    drop(std::fs::write(&path, body));
     path
 }
 
@@ -57,9 +57,16 @@ pub(super) fn executable_script(dir: &Path, name: &str, body: &str) -> PathBuf {
 #[cfg(unix)]
 const CONCURRENCY_PROBE_SCRIPT: &str = "#!/bin/sh\nmarker=\"$OSPREY_PARALLEL_PROBE/worker-$$\"\n\
          : > \"$marker\"\n\
-         count=$(find \"$OSPREY_PARALLEL_PROBE\" -name 'worker-*' | wc -l)\n\
-         if [ \"$count\" -gt 1 ]; then : > \"$OSPREY_PARALLEL_PROBE/overlap\"; fi\n\
-         sleep 1\nrm -f \"$marker\"\nexit 1\n";
+         max=500\n\
+         if [ \"${OSPREY_TEST_JOBS:-}\" = \"1\" ]; then max=25; fi\n\
+         i=0\n\
+         while [ ! -e \"$OSPREY_PARALLEL_PROBE/overlap\" ] && [ \"$i\" -lt \"$max\" ]; do\n\
+           count=$(find \"$OSPREY_PARALLEL_PROBE\" -name 'worker-*' | wc -l)\n\
+           if [ \"$count\" -gt 1 ]; then : > \"$OSPREY_PARALLEL_PROBE/overlap\"; break; fi\n\
+           sleep 0.01\n\
+           i=$((i + 1))\n\
+         done\n\
+         rm -f \"$marker\"\nexit 1\n";
 
 #[cfg(unix)]
 pub(super) fn parallel_probe_fixture(
@@ -70,10 +77,10 @@ pub(super) fn parallel_probe_fixture(
 ) -> (PathBuf, PathBuf) {
     let probe = root.join("probe");
     for dir in [tests, bin, &probe] {
-        let _ = std::fs::create_dir_all(dir);
+        drop(std::fs::create_dir_all(dir));
     }
-    let _ = write_in(tests, "one.test.osp", PASSING_TESTS);
-    let _ = write_in(tests, "two.test.osp", PASSING_TESTS);
+    drop(write_in(tests, "one.test.osp", PASSING_TESTS));
+    drop(write_in(tests, "two.test.osp", PASSING_TESTS));
     let driver = executable_script(bin, driver_name, CONCURRENCY_PROBE_SCRIPT);
     (probe, driver)
 }
@@ -129,7 +136,7 @@ pub(super) fn assert_parallel_default_has_serial_escape(
     assert_eq!(parallel.code, Some(1), "{}", parallel.stderr);
     let overlap = probe.join("overlap");
     assert!(overlap.exists(), "{failure}");
-    let _ = std::fs::remove_file(&overlap);
+    drop(std::fs::remove_file(&overlap));
     let serial = run(Some("1"));
     assert_eq!(serial.code, Some(1), "{}", serial.stderr);
     assert!(!overlap.exists(), "OSPREY_TEST_JOBS=1 was not serial");
@@ -289,22 +296,26 @@ test(\"titles keep the id\", fn() => expect(title(\"db\"), \"Svc db\"))\n";
 fn owned_suite_project() -> (PathBuf, PathBuf) {
     let root = temp_dir("owned_suite");
     for dir in ["src", "tests"] {
-        let _ = std::fs::create_dir_all(root.join(dir));
+        drop(std::fs::create_dir_all(root.join(dir)));
     }
-    let _ = write_in(
+    drop(write_in(
         &root,
         "osprey.toml",
         "[project]\nname = \"app\"\nsource_roots = [\"src\"]\ndefault_namespace = \"observe\"\n",
-    );
-    let _ = write_in(&root.join("src"), "names.osp", OWNED_NAMES);
+    ));
+    drop(write_in(&root.join("src"), "names.osp", OWNED_NAMES));
     let tests = root.join("tests");
-    let _ = std::fs::remove_file(tests.join("other.test.osp"));
-    let _ = write_in(&tests, "osprey.toml", "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\n");
-    let _ = write_in(
+    drop(std::fs::remove_file(tests.join("other.test.osp")));
+    drop(write_in(
+        &tests,
+        "osprey.toml",
+        "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\n",
+    ));
+    drop(write_in(
         &tests,
         "other.test.osp",
         "namespace observe;\n\ntest(\"other file case\", fn() => expect(1, 2))\n",
-    );
+    ));
     let suite = write_in(&tests, "domain.test.osp", OWNED_SUITE);
     (root, suite)
 }
@@ -352,8 +363,12 @@ fn a_test_file_in_a_project_lists_and_runs_against_the_project() {
     // the source that wrote them, at that file's own line
     // ([TESTING-PROJECT-SUITE]), so an editor can place them.
     let tests = root.join("tests");
-    let _ = std::fs::remove_file(tests.join("other.test.osp"));
-    let _ = write_in(&tests, "osprey.toml", "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\nentry = \"domain.test.osp\"\n");
+    drop(std::fs::remove_file(tests.join("other.test.osp")));
+    drop(write_in(
+        &tests,
+        "osprey.toml",
+        "[project]\nname = \"app-tests\"\nsource_roots = [\"../src\", \".\"]\ndefault_namespace = \"observe\"\nentry = \"domain.test.osp\"\n",
+    ));
     let project = run_file(&tests, &["--list-tests"]);
     assert_eq!(project.code, Some(0), "{}", project.stderr);
     let suite_file = |line: u32, name: &str| {
@@ -371,7 +386,7 @@ fn a_test_file_in_a_project_lists_and_runs_against_the_project() {
     suite_file(5, "titles prefix the id");
     suite_file(6, "titles keep the id");
     assert!(!project.stdout.contains("\"line\":0"), "{}", project.stdout);
-    let _ = std::fs::remove_dir_all(root);
+    drop(std::fs::remove_dir_all(root));
 }
 
 // [TESTING-CLI-RUN][TESTING-FILE-CONVENTION] the runner discovers
@@ -382,13 +397,13 @@ fn a_test_file_in_a_project_lists_and_runs_against_the_project() {
 #[test]
 fn test_subcommand_warns_on_every_skipped_case() {
     let dir = temp_dir("skip-warns");
-    let _ = write_in(
+    drop(write_in(
         &dir,
         "skips.test.osp",
         "type Verdict = Pass | Fail(string) | Skip(string)\n\
          test(\"parked case\", fn() => Skip(\"blocked on #123\"))\n\
          test(\"live case\", fn() => expect(1, 1))\n",
-    );
+    ));
     let o = test_dir(&dir);
     o.expect_stdout(0, &["# SKIP blocked on #123"], &[]);
     assert!(
@@ -412,13 +427,13 @@ fn test_subcommand_warns_on_every_skipped_case() {
 #[test]
 fn a_verdict_declaring_payload_free_states_reports_each_of_them() {
     let dir = temp_dir("verdict-bare");
-    let _ = write_in(
+    drop(write_in(
         &dir,
         "bare.test.osp",
         "type Verdict = Pass | Fail | Skip\n\
          test(\"parked\", fn() => Skip)\n\
          test(\"green\", fn() => Pass)\n",
-    );
+    ));
     let o = test_dir(&dir);
     o.expect_stdout(
         1,
@@ -449,14 +464,14 @@ fn a_verdict_declaring_payload_free_states_reports_each_of_them() {
 /// `reason` is the only varying input of the case.
 fn run_skip_case(tag: &str, file: &str, reason: &str) -> Out {
     let dir = temp_dir(tag);
-    let _ = write_in(
+    drop(write_in(
         &dir,
         file,
         &format!(
             "type Verdict = Pass | Fail(string) | Skip(string)\n\
              test(\"parked\", fn() => Skip(\"{reason}\"))\n"
         ),
-    );
+    ));
     test_dir(&dir)
 }
 
@@ -481,13 +496,13 @@ fn a_reasoned_skip_warns_while_an_unexplained_one_fails_the_suite() {
 #[test]
 fn a_verdict_may_give_one_state_a_reason_and_another_none() {
     let dir = temp_dir("verdict-mixed");
-    let _ = write_in(
+    drop(write_in(
         &dir,
         "mixed.test.osp",
         "type Verdict = Pass | Fail(string) | Skip\n\
          test(\"parked\", fn() => Skip)\n\
          test(\"broken\", fn() => Fail(\"expected 3\"))\n",
-    );
+    ));
     let o = test_dir(&dir);
     o.expect_stdout(
         1,

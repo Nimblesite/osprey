@@ -29,11 +29,11 @@ impl Resolver<'_> {
         key: &SymbolKey,
         context: &Context,
     ) {
-        if let Some(declaration) = self.graph.declarations.get(key) {
-            if declaration.state_owner {
-                self.replace_state_cell(expression, key, context, &declaration.owner);
-                return;
-            }
+        if let Some(declaration) = self.graph.declarations.get(key)
+            && declaration.state_owner
+        {
+            self.replace_state_cell(expression, key, context, &declaration.owner);
+            return;
         }
         if self.graph.constants.contains_key(key) {
             self.replace_constant(expression, key, context);

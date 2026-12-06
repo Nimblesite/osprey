@@ -31,7 +31,8 @@ impl CallableEnv {
             && self.channel_payloads == other.channel_payloads
             && self.handler_returns == other.handler_returns
             && self.static_answers == other.static_answers
-            && self.deferred_arm_parameters == other.deferred_arm_parameters;
+            && self.deferred_arm_parameters == other.deferred_arm_parameters
+            && self.resume_result == other.resume_result;
         rest_equal.then(|| self.values.changed_names(&other.values))
     }
 
@@ -46,15 +47,19 @@ impl CallableEnv {
     pub(super) fn bind_parameters(&mut self, parameters: &[String]) {
         for (index, parameter) in parameters.iter().enumerate() {
             let _ = self.shadowed.insert(parameter.clone());
-            let _ = self
-                .values
-                .insert(parameter.clone(), Value::parameter(0, index));
+            drop(
+                self.values
+                    .insert(parameter.clone(), Value::parameter(0, index)),
+            );
         }
     }
 
     pub(super) fn enter_lambda(&self, parameters: &[String]) -> Self {
         let mut env = self.clone();
         env.handler_returns.clear();
+        // `resume` is illegal in a lambda body, and the body's value model
+        // belongs to the enclosing level, so none survives the boundary.
+        env.resume_result = None;
         env.values
             .map_values(|value| shift_value_levels(value, 1, 0));
         for value in env.channel_payloads.values_mut() {

@@ -7,16 +7,19 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: bank bank-app cleanarch cms inbox python-app-ports qwen qwen-pull-headless signal-flow storage tally workbench workbench-proof-assets
+.PHONY: bank casting cleanarch cms packages perception python-app-ports qwen qwen-pull-headless
 
 ## bank: Talon Bank's pure domain layer.
 bank: build
 	$(MAKE) _bank_test
 
-## bank-app: Talon Bank's one Osprey Native app, driven through the host boundary with no host: loading,
-##           tabs, filters, validation and every ledger request.
-bank-app:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/talon/app/test
+## casting: Two smoke journeys of Osprey Native's casting player (laid by `make downstream`), host-free:
+##          a whole cast and the skins. Its full suite runs in Native's CI. [REPO-SPLIT-CANARY]
+casting: _runtime
+	$(COMPILER_BUILD)
+	bash scripts/ci/app-smoke.sh $(BIN) . src/osprey/examples/casting/test default \
+	  "a whole cast: find TVs, open a file, play, pause, seek, change volume and speed, stop and replay" \
+	  "skins change the palette, never the controls"
 
 ## cms: The Git CMS server's HTTP API under GC and ARC over a throwaway site: edit, save, publish,
 ##      upload in parts and every unsafe path. [CMS-E2E]
@@ -29,11 +32,21 @@ cleanarch: _runtime
 	$(COMPILER_BUILD)
 	$(MAKE) _test_cleanarch
 
-## inbox: The shared mobile inbox domain and its build tools.
-inbox: _runtime
-	python3 scripts/mobile/test-mobile-tools.py
+## packages: Two smoke journeys of the package manager's CLI (Nimblesite/osprey-packages, laid by `make
+##           downstream`) under GC: doctor on a healthy host and verified installed bytes. Its full suite
+##           runs in its own CI. [REPO-SPLIT-CANARY]
+packages: _runtime
 	$(COMPILER_BUILD)
-	$(BIN) src/osprey/examples/mobile/inbox/test --run
+	OSPREY_E2E_COMPILER="$(abspath $(BIN))" OSPREY_E2E_MEMORY=gc bash scripts/ci/app-smoke.sh $(BIN) target/downstream/osprey-packages \
+	  src/manager/cli/tests gc "dispatch: doctor on a healthy host" "fetch: installed bytes are verified"
+
+## perception: Two smoke journeys of Perception Studio (Nimblesite/perception, laid by `make downstream`):
+##             every example song opens, and the note cache's SHA-256 address. Its full suite runs in
+##             its own CI. [REPO-SPLIT-CANARY]
+perception: _runtime
+	$(COMPILER_BUILD)
+	bash scripts/ci/app-smoke.sh $(BIN) . src/studio/test default \
+	  "every example song opens with playable tracks" "the note cache's content address is the FIPS 180-4 SHA-256 of the key"
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.
 python-app-ports: build
@@ -52,28 +65,4 @@ qwen: _runtime
 qwen-pull-headless:
 	sh src/osprey/examples/llms/qwen/pull_test.sh
 
-## signal-flow: The signal-flow editor, driven by accessible label. [UI-MACHINE-TEST]
-signal-flow:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/packages/signal_flow/tests
-
-## storage: Osprey Storage's domain.
-storage:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/storage/test
-
-## tally: Tally's views and updates, drawn through the shared-memory view stream. [NATIVE-SHM-VIEW]
-tally:
-	$(MAKE) -C $(ROOT) _app-suite SUITES=src/osprey/examples/tally/test
-
-## workbench: The Proof Workbench's imported-mathematics cases under GC and ARC.
-workbench: build
-	for memory in gc arc; do \
-	  $(BIN) test src/osprey/workbench/tests --memory=$$memory --filter "proof library file import displays its actual checked statement" || exit 1; \
-	  $(BIN) test src/osprey/workbench/tests --memory=$$memory --filter "imported id_imp exposes its actual statement and no assumptions" || exit 1; \
-	done
-
-## workbench-proof-assets: Stage and byte-check the 13 bundled proof exports and
-##                         2 upstream licences; any extra, missing or changed file fails.
-workbench-proof-assets:
-	python3 scripts/proof/workbench-proof-assets.py target/workbench-proof-assets
-	python3 scripts/proof/workbench-proof-assets.py target/workbench-proof-assets --check
 endif

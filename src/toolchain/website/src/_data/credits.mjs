@@ -158,6 +158,11 @@ const PACKAGES = {
     authors: "NIMBLESITE PTY LTD, Australia",
     relationship: "original",
   },
+  ir_lean: {
+    project: "Osprey (LLVM IR to Lean translator)",
+    authors: "NIMBLESITE PTY LTD, Australia",
+    relationship: "original",
+  },
   json: {
     project: "Osprey (JSON codec)",
     authors: "NIMBLESITE PTY LTD, Australia",
@@ -279,7 +284,7 @@ const APPS = [
     licenseUrl: "https://github.com/leanprover/lean4",
     ospreyUrl: `${REPO}/tree/main/src/osprey/examples/proof`,
     relationship: "port",
-    basis: "src/toolchain/website/src/docs/mathlib-port.md",
+    basis: "src/toolchain/website/src/docs/proofs/index.md",
   },
   {
     name: "Local coding model",
@@ -288,9 +293,9 @@ const APPS = [
     authors: "contributors of Qwen3.8-27B",
     license: "Apache-2.0",
     licenseUrl: "https://huggingface.co/Qwen/Qwen3.8-27B",
-    ospreyUrl: `${REPO}/blob/main/docs/plans/0049-local-coding-model.md`,
+    ospreyUrl: `${REPO}/blob/main/docs/plans/local-coding-model-and-agent.md`,
     relationship: "port (planned)",
-    basis: "docs/plans/0049-local-coding-model.md",
+    basis: "docs/plans/local-coding-model-and-agent.md",
   },
 ];
 

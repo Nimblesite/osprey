@@ -1,1 +1,1 @@
-3:2: type mismatch: cannot unify string with int
+3:2: The types `string` and `int` do not match. Change one side so both have the same type.

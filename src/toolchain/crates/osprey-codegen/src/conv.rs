@@ -114,7 +114,7 @@ pub(crate) fn as_i1(cg: &mut Codegen, v: Value) -> Result<Value> {
             cg.emit_reg(format!("icmp ne {} {}, 0", v.ty, v.operand))
         }
         LType::Num(_) | LType::Str | LType::Ptr => {
-            return Err(CodegenError::invalid("expected a bool"))
+            return Err(CodegenError::invalid("expected a bool"));
         }
         LType::Any => return Err(read_through_erasure()),
     };
@@ -240,14 +240,14 @@ mod tests {
     ];
 
     fn emitted_conversions(cg: &mut Codegen) {
-        let _ = as_i64(cg, Value::new("true", LType::I1));
-        let _ = as_i64(cg, Value::new("-7", LType::I32));
-        let _ = as_i64(cg, Value::new("2.5", LType::F64));
-        let _ = as_i1(cg, Value::new("-1", LType::I32));
-        let _ = unbox_from_i64(cg, "1", LType::I1);
-        let _ = unbox_from_i64(cg, "9", LType::I32);
-        let _ = unbox_from_i64(cg, "123", LType::F64);
-        let _ = as_num(cg, Value::new("false", LType::I1), Numeric::FLOAT);
+        drop(as_i64(cg, Value::new("true", LType::I1)));
+        drop(as_i64(cg, Value::new("-7", LType::I32)));
+        drop(as_i64(cg, Value::new("2.5", LType::F64)));
+        drop(as_i1(cg, Value::new("-1", LType::I32)));
+        drop(unbox_from_i64(cg, "1", LType::I1));
+        drop(unbox_from_i64(cg, "9", LType::I32));
+        drop(unbox_from_i64(cg, "123", LType::F64));
+        drop(as_num(cg, Value::new("false", LType::I1), Numeric::FLOAT));
     }
 
     #[test]

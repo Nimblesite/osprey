@@ -120,7 +120,7 @@ pub(crate) fn conversion_overflow_possible(name: &str, ty: Option<&Type>) -> boo
 ///
 /// # Errors
 ///
-/// Returns the `constant arithmetic overflows: …` diagnostic when a folded
+/// Returns the [`overflow_message`] diagnostic when a folded
 /// integer result is outside the `int` range.
 pub fn fold_arithmetic(expr: &Expr) -> Result<Option<Expr>, String> {
     osprey_ast::with_stack(|| match expr {
@@ -255,8 +255,8 @@ impl Checker {
             };
             let name = numeric.name();
             let message = match site.operator {
-                Some(written) => format!("constant arithmetic overflows: {written} at {name}"),
-                None => format!("literal {} does not fit {name}", site.value.spelling()),
+                Some(written) => overflow_message(&written, name),
+                None => format!("The literal `{}` does not fit in `{name}`. Use a value in its range or a wider type.", site.value.spelling()),
             };
             self.errors
                 .push(TypeError::new(message).with_pos(site.position));
@@ -294,7 +294,7 @@ fn fold_negation(operand: &Expr) -> Result<Option<Expr>, String> {
             .checked_neg()
             .map(Expr::Integer)
             .map(Some)
-            .ok_or_else(|| format!("constant arithmetic overflows: -({value})")),
+            .ok_or_else(|| overflow_message(&format!("-({value})"), "int")),
         Some(Expr::Float(value)) => Ok(Some(Expr::Float(-value))),
         _ => Ok(None),
     }
@@ -318,7 +318,7 @@ fn fold_integers(op: &str, left: i64, right: i64) -> Result<Option<Expr>, String
     value
         .map(Expr::Integer)
         .map(Some)
-        .ok_or_else(|| format!("constant arithmetic overflows: {left} {op} {right}"))
+        .ok_or_else(|| overflow_message(&format!("{left} {op} {right}"), "int"))
 }
 
 /// The row seed for an operator, after resolving its numeric overload.
@@ -384,10 +384,10 @@ pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> V
 pub(crate) fn transfer(source: &Expr, original: &Expr, types: &mut HashMap<usize, Type>) {
     let mut pending = vec![(AstNode::Expression(source), AstNode::Expression(original))];
     while let Some((source, original)) = pending.pop() {
-        if let (AstNode::Expression(source), AstNode::Expression(original)) = (source, original) {
-            if let Some(ty) = types.get(&std::ptr::from_ref(source).addr()).cloned() {
-                let _ = types.insert(std::ptr::from_ref(original).addr(), ty);
-            }
+        if let (AstNode::Expression(source), AstNode::Expression(original)) = (source, original)
+            && let Some(ty) = types.get(&std::ptr::from_ref(source).addr()).cloned()
+        {
+            drop(types.insert(std::ptr::from_ref(original).addr(), ty));
         }
         let mut source_children = Vec::new();
         let mut original_children = Vec::new();
@@ -402,3 +402,8 @@ mod tests;
 
 #[cfg(test)]
 mod absolute_tests;
+
+/// Constant arithmetic `written` whose result does not fit `numeric`.
+fn overflow_message(written: &str, numeric: &str) -> String {
+    format!("The constant arithmetic `{written}` overflows `{numeric}`. Use smaller values or a wider type.")
+}

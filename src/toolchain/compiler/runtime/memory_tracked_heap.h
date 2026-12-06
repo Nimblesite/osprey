@@ -244,14 +244,44 @@ static void *arc_request(int64_t size, int64_t meta, int zero) {
   return p;
 }
 
+// Single-threaded recycling-pool fast path: skips lock/acquire barriers and
+// arc_alloc_locked when a same-size block is already parked on g_arc_pool.
+static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
+  if (__builtin_expect(
+          !heap_is_mt() && !g_arc_track && g_debug_armed && size > 0 &&
+              (uint64_t)size <= OSP_POOL_MAX_CAP,
+          1)) {
+    size_t cap = osp_pool_cap((size_t)size);
+    void *body = osp_pool_pop(&g_arc_pool, cap);
+    if (__builtin_expect(body != NULL, 1)) {
+      OspArcHdr *h = arc_hdr(body);
+      h->meta = meta;
+      h->rc = 1;
+      h->size = (uint32_t)size;
+      if (zero && OSP_ARC_KIND(meta) != OSP_MEM_RAW) {
+        memset(body, 0, (size_t)size);
+      }
+      return body;
+    }
+  }
+  return NULL;
+}
+
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
-  return arc_request(size, meta, 1);
+  void *fast = arc_fast_pop(size, meta, 1);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
+  uintptr_t addr = (uintptr_t)p;
+  if (__builtin_expect(!heap_is_mt(), 1)) {
+    OspArcHdr *h = arc_lookup_body(addr);
+    return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
+               ? (int64_t)h->size - 1 : -1;
+  }
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspArcHdr *h = arc_lookup_body((uintptr_t)p);
+  OspArcHdr *h = arc_lookup_body(addr);
   int64_t length = h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
                        ? (int64_t)h->size - 1 : -1;
   if (!held) heap_unlock();
@@ -261,7 +291,8 @@ int64_t osp_mem_string_length(const void *p) {
 // Fully-initialized-by-caller twin: skip the drop-safety pre-zero (see
 // arc_init_body). Every masked word MUST be stored before the block can drop.
 void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
-  return arc_request(size, meta, 0);
+  void *fast = arc_fast_pop(size, meta, 0);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
 }
 
 void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
@@ -296,6 +327,14 @@ void osp_mem_immortal(void *p) {
     h->rc = -1;
   }
   heap_unlock();
+}
+
+int osp_mem_sole_owner(const void *body, int64_t meta) {
+  heap_lock();
+  const OspArcHdr *h = arc_hdr((void *)(uintptr_t)body);
+  int sole = h->rc == 1 && h->meta == meta;
+  heap_unlock();
+  return sole;
 }
 
 // Stamp a shim-allocated object with its layout word (memory_hooks.h): the
@@ -360,6 +399,12 @@ void osp_arc_peak_reset(void) {
 // dup/drop).
 
 void *osp_arc_malloc(size_t size) {
+  if (__builtin_expect(size <= OSP_POOL_MAX_CAP, 1)) {
+    void *fast = arc_fast_pop((int64_t)size, OSP_MEM_RAW, 0);
+    if (__builtin_expect(fast != NULL, 1)) {
+      return fast;
+    }
+  }
   heap_lock();
   void *p = arc_alloc_locked(size, OSP_MEM_RAW, 1);
   heap_unlock();
@@ -384,7 +429,7 @@ void osp_arc_free(void *p) {
     // Immortals (rc < 0 — the empty-list singleton and friends) are returned
     // from many call sites by construction: "authoritative" does not extend to
     // them, or the next caller reads freed memory.
-    if (arc_hdr((void *)*slot)->rc >= 0) {
+    if (arc_hdr((void *)*slot)->rc > 0) {
       arc_release_zero_locked(*slot);
     }
     heap_unlock();

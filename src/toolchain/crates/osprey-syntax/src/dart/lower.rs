@@ -144,7 +144,7 @@ impl<'a> Lowerer<'a> {
                 }
                 DartDecl::Export { .. } | DartDecl::Part { .. } | DartDecl::PartOf { .. } => {}
                 DartDecl::Unlowered { construct, pos } => {
-                    let _ = self.unlowered(construct, *pos);
+                    drop(self.unlowered(construct, *pos));
                 }
                 DartDecl::Typedef {
                     name,
@@ -167,7 +167,7 @@ impl<'a> Lowerer<'a> {
                 // A mixin's members are lowered into each class applying it.
                 DartDecl::Class(class) if class.is_mixin || !class.constraints.is_empty() => {
                     if self.project.is_none() || class.methods.iter().any(|m| m.is_static) {
-                        let _ = self.unlowered("mixin declarations outside a project", class.pos);
+                        drop(self.unlowered("mixin declarations outside a project", class.pos));
                     }
                 }
                 DartDecl::Class(class) => self.with_class_scope(Some(class), |this| {
@@ -193,7 +193,7 @@ impl<'a> Lowerer<'a> {
 
         statements.append(&mut self.hoisted);
         if self.lifts_nullable {
-            let _ = statements.splice(0..0, super::nullable::lift_declaration());
+            drop(statements.splice(0..0, super::nullable::lift_declaration()));
         }
         if !self.mutable_imports.is_empty() {
             let extra_imports: Vec<Stmt> = self
@@ -214,7 +214,7 @@ impl<'a> Lowerer<'a> {
                     })
                 })
                 .collect();
-            let _ = statements.splice(0..0, extra_imports);
+            drop(statements.splice(0..0, extra_imports));
         }
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
@@ -276,7 +276,7 @@ impl<'a> Lowerer<'a> {
     fn index_declarations(&mut self, file: &DartFile) {
         if let Some(project) = self.project {
             for (name, sig) in &project.ctors {
-                let _ = self.ctors.insert(name.clone(), sig.clone());
+                drop(self.ctors.insert(name.clone(), sig.clone()));
             }
         }
         for decl in &file.decls {
@@ -330,7 +330,7 @@ impl<'a> Lowerer<'a> {
 
     fn register_ctor(&mut self, class: &DartClass) {
         if let Some(sig) = super::hierarchy::build_ctor_sig(class, &class.fields) {
-            let _ = self.ctors.insert(class.name.clone(), sig);
+            drop(self.ctors.insert(class.name.clone(), sig));
         }
     }
 

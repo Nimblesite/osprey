@@ -47,10 +47,10 @@ fn nested_patterns_report_witnesses_in_source_syntax() {
     assert_eq!(
         messages,
         [
-            "non-exhaustive match: no arm matches `{ x: false, y: _ }`",
-            "non-exhaustive match: no arm matches `Sat { text: _, flag: false }`",
-            "non-exhaustive match: no arm matches `Success { value: _ }`",
-            "unreachable match arm: earlier arms cover every value `Measured(1.25, \"a\")` matches",
+            "This match has no arm for `{ x: false, y: _ }`. Add an arm for it, or a `_` arm.",
+            "This match has no arm for `Sat { text: _, flag: false }`. Add an arm for it, or a `_` arm.",
+            "This match has no arm for `Success { value: _ }`. Add an arm for it, or a `_` arm.",
+            "This match arm can never run because earlier arms already cover every value `Measured(1.25, \"a\")` matches. Remove it.",
         ]
     );
 }
@@ -112,7 +112,7 @@ fn structural_fields_of_an_erased_scrutinee_are_erased_themselves() {
            { n } => n + 1\n\
            _ => 0\n\
          }\n",
-        "cannot apply `+` to an erased `any`",
+        "Osprey cannot apply `+` to an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.",
     );
 }
 
@@ -122,7 +122,7 @@ fn a_match_over_any_requires_a_catch_all() {
         "fn f(v: any) -> int = match v {\n\
            { n } => 1\n\
          }\n",
-        "a match over `any` is never exhaustive",
+        "A match over `any` can never cover every value",
     );
 }
 
@@ -144,7 +144,7 @@ fn an_open_row_arm_shadows_every_extension_after_it() {
            { y, x } => 2\n\
            _ => 0\n\
          }\n",
-        "already matched by an earlier arm",
+        "already matches this row",
     );
 }
 
@@ -194,15 +194,15 @@ fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
     // ([TYPE-ANY]). Literal and scalar-annotated arms test the descriptor
     // instead, so they are accepted ([TYPE-ANY-SCALAR-ARMS]).
     for (arm, kind) in [
-        ("c: Color => 2", "a type-annotated binding"),
-        ("[a, b] => 3", "a list pattern"),
+        ("c: Color => 2", "A type-annotated binding"),
+        ("[a, b] => 3", "A list pattern"),
     ] {
         let errs = check(&format!(
             "type Color = Red | Green\nfn f(v: any) -> int = match v {{\n  {arm}\n  _ => 0\n}}\n"
         ));
         assert!(
-            errs.iter()
-                .any(|e| e.message.contains(kind) && e.message.contains("cannot read")),
+            errs.iter().any(|e| e.message.starts_with(kind)
+                && e.message.contains("cannot match an `any` value")),
             "expected `{kind}` rejection for `{arm}`: {errs:?}"
         );
     }
@@ -212,7 +212,7 @@ fn shape_reading_patterns_are_rejected_over_an_erased_scrutinee() {
            Red => 1\n\
            _ => 0\n\
          }\n",
-        "a variant pattern cannot read an erased `any`",
+        "A variant pattern cannot match an `any` value",
     );
     ok("fn f(v: any) -> int = match v {\n\
           0 => 1\n\

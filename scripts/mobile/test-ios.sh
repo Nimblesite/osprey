@@ -39,13 +39,3 @@ echo "==> iOS device C host linked; simulator scalar imports/exports and global 
 # programs a second time here would double the slowest stage to observe a
 # strict subset of what the harness already observed.
 
-cat >"$scratch/golden.c" <<'C'
-#include "golden.h"
-#include <stdio.h>
-#include <unistd.h>
-int main(int argc, char **argv) {
-    if (argc != 2 || chdir(argv[1]) != 0) { perror("golden working directory"); return 1; }
-    return osprey_main();
-}
-C
-echo "==> iOS device C host linked; simulator scalar imports/exports and global lifetime passed"

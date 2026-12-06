@@ -12,7 +12,8 @@
  *
  * Run by `make test` via the root Makefile `_test_c_runtime` target (hardened
  * flags, executable build). Covers the Result error-message contract
- * ([ERR-PAYLOAD]) exhaustively.
+ * ([ERR-PAYLOAD]) exhaustively. The spec matrices of its sibling TUs
+ * (string_transform_tests.c among them) run from the same main.
  */
 
 #include "string_tests_shared.h"
@@ -58,6 +59,11 @@ static void test_starts_with(void) {
         {"hi", "hello", 0}, /* prefix longer than s */
         {"GET /api", "GET ", 1},
         {NULL, "x", 0}, {"x", NULL, 0},
+        /* [BUILTIN-STRING-STARTSWITH] bytes, never case or codepoints */
+        {"aa", "a", 1}, {"aa", "aa", 1}, {"aa", "aaa", 0}, {"abc", "abc", 1}, {"abc", "abd", 0},
+        {"abc", "", 1}, {"Ab", "a", 0}, {"a", "Ab", 0}, {"\xc3\xa9x", "\xc3", 1}, {"\xc3\xa9x", "\xa9", 0},
+        {"\xff\xfe", "\xff", 1}, {"\xff", "\xff\xff", 0}, {"image.png", "image.", 1}, {"GET /api", "GET", 1},
+        {"GET /api", "get", 0}, {"hello", "hello!", 0},
     };
     check_pred(osp_string_starts_with, rows, sizeof rows / sizeof rows[0]);
     printf("  ok  starts_with\n");
@@ -70,6 +76,11 @@ static void test_ends_with(void) {
         {"hi", "hello", 0}, /* suffix longer than s */
         {"image.png", ".png", 1},
         {"image.PNG", ".png", 0}, /* case-sensitive */
+        /* [BUILTIN-STRING-ENDSWITH] bytes, never case or codepoints */
+        {"aa", "a", 1}, {"aa", "aa", 1}, {"aa", "aaa", 0}, {"abc", "abc", 1}, {"abc", "dbc", 0},
+        {"abc", "", 1}, {"aB", "b", 0}, {"b", "aB", 0}, {"x\xc3\xa9", "\xa9", 1}, {"x\xc3\xa9", "\xc3", 0},
+        {"\xff\xfe", "\xfe", 1}, {"\xfe", "\xff\xfe", 0}, {"image.png", "e.png", 1}, {"file", "file", 1},
+        {"file", "files", 0}, {"a.b", "b", 1}, {"a.b", ".b", 1},
     };
     check_pred(osp_string_ends_with, rows, sizeof rows / sizeof rows[0]);
     printf("  ok  ends_with\n");
@@ -82,6 +93,11 @@ static void test_index_of(void) {
         {"hello", "", 0},    /* empty needle */
         {"foo=bar=baz", "=", 3}, /* first occurrence */
         {NULL, "x", -1}, {"x", NULL, -1},
+        /* [BUILTIN-STRING-INDEXOF] the first occurrence, by byte index, or -1 */
+        {"aaaa", "a", 0}, {"aaaa", "aa", 0}, {"abab", "ba", 1}, {"abab", "ab", 0}, {"abc", "abc", 0},
+        {"abc", "abcd", -1}, {"abc", "bcd", -1}, {"x\xc3\xa9y", "\xc3\xa9", 1}, {"x\xc3\xa9y", "y", 3},
+        {"\xff\x80\xff", "\x80", 1}, {"\xff\x80\xff", "\x80\xff", 1}, {"banana", "ana", 1},
+        {"banana", "na", 2}, {"a,b,,c", ",,", 3}, {"a.b.c", ".", 1},
     };
     check_pred(osp_string_index_of, rows, sizeof rows / sizeof rows[0]);
     printf("  ok  index_of\n");
@@ -273,7 +289,7 @@ static void test_pad(void) {
 /* `join` over the RUNTIME list layout (listAppend, toList, a settled
    `let`-bound string list) must agree with the flat-literal join. */
 
-/* ---------- length, interpolation, internals ---------- */
+/* ---------- length and internals ---------- */
 
 /* [BUILTIN-STRING-LENGTH] osp_strlen wraps strlen behind a fixed int64. */
 static void test_strlen(void) {
@@ -297,24 +313,6 @@ static void test_strlen(void) {
    over every power of two (where the round-trip interval is lopsided), the
    whole-number boundary, short decimals, subnormals and a million random
    bit patterns. [BUILTIN-STRING] */
-
-/* [STRING-INTERPOLATION] the measure/write pair: size matches the write
-   exactly, the write NUL-terminates within cap, and hostile caps are safe. */
-static void test_format_measure_write(void) {
-    int64_t need = osp_format_size("%s|%s", "ab", "cde");
-    assert(need == 6);
-    char buf[16];
-    memset(buf, 'Z', sizeof(buf));
-    osp_format_into(buf, (int64_t)sizeof(buf), "%s|%s", "ab", "cde");
-    assert(strcmp(buf, "ab|cde") == 0);
-    assert(osp_format_size("%s", "") == 0);
-    osp_format_into(buf, 4, "%s", "abcdef"); /* truncates, still terminated */
-    assert(strcmp(buf, "abc") == 0);
-    osp_format_into(NULL, 8, "%s", "x");  /* NULL buffer: no-op */
-    osp_format_into(buf, 0, "%s", "x");   /* zero cap: no-op */
-    osp_format_into(buf, -5, "%s", "x");  /* negative cap: no-op */
-    assert(strcmp(buf, "abc") == 0);      /* untouched by the no-ops */
-}
 
 /* The internal helpers shared across TUs: bounded dup, fresh empty string,
    and the exact whitespace set trim/words rely on. */
@@ -384,19 +382,6 @@ static void test_process_args_and_env(int argc, char **argv) {
     assert(osp_process_env(NULL) == NULL);
 }
 
-/* [BUILTIN-PRINT-FORM] a nested string is quoted and escaped as its literal. */
-static void test_show(void) {
-    text_is(osp_string_show("plain", 0), "plain");
-    text_is(osp_string_show("a\"b", 0), "a\"b");
-    text_is(osp_string_show("", 1), "\"\"");
-    text_is(osp_string_show("osprey", 1), "\"osprey\"");
-    text_is(osp_string_show("a\"b", 1), "\"a\\\"b\"");
-    text_is(osp_string_show("back\\slash", 1), "\"back\\\\slash\"");
-    text_is(osp_string_show("l1\nl2\r\t\x1b", 1), "\"l1\\nl2\\r\\t\\e\"");
-    text_is(osp_string_show("\"\"", 1), "\"\\\"\\\"\"");
-    text_is(osp_string_show(NULL, 1), "\"\"");
-}
-
 /* ---------- entry point ---------- */
 
 int main(int argc, char **argv) {
@@ -422,6 +407,21 @@ int main(int argc, char **argv) {
     test_replace();
     test_repeat();
     test_pad();
+    test_length_matrix();
+    test_search_matrix();
+    test_take_drop_matrix();
+    test_substring_matrix();
+    test_case_ascii_matrix();
+    test_case_byte_range();
+    test_trim_matrix();
+    test_reverse_matrix();
+    test_replace_matrix();
+    test_repeat_matrix();
+    test_pad_matrix();
+    test_show_matrix();
+    test_embedded_nul_text();
+    test_embedded_nul_text_ops();
+    test_embedded_nul_lists();
     test_parse_int();
     test_parse_float();
     test_split();
@@ -429,6 +429,13 @@ int main(int argc, char **argv) {
     test_words();
     test_join();
     test_join_runtime_list();
+    test_parse_int_matrix();
+    test_parse_float_matrix();
+    test_split_matrix();
+    test_lines_matrix();
+    test_words_matrix();
+    test_join_matrix();
+    test_parsers_reject_embedded_nul();
     test_show();
     /* adversarial coverage */
     test_long_strings();
@@ -437,6 +444,8 @@ int main(int argc, char **argv) {
     test_repeated_replace();
     test_split_pathological();
     test_pad_overflow_guards();
+    test_long_search_matrix();
+    test_utf8_byte_matrix();
     test_parse_int_signs();
     test_parse_int_long_prefixes();
     test_parse_int_byte_mutations();
@@ -447,6 +456,12 @@ int main(int argc, char **argv) {
     test_cursor_from_codepoint();
     test_cursor_error_messages();
     test_cursor_roundtrip_exhaustive();
+    test_cursor_byte_range();
+    test_cursor_index_extremes();
+    test_cursor_interior_indices();
+    test_cursor_truncated_in_exact_buffer();
+    test_cursor_width_extremes();
+    test_cursor_encode_boundaries();
     test_strlen();
     test_float_to_string();
     test_float16_conversion();
@@ -454,7 +469,12 @@ int main(int argc, char **argv) {
     test_float32_spelling_roundtrip();
     test_sized_float_strings();
     test_float_to_string_matches_reference();
+    test_float32_string_matrix();
+    test_float16_string_matrix();
+    test_float_marker_matrix();
+    test_float_special_spellings();
     test_format_measure_write();
+    test_format_matrix();
     test_internal_helpers();
     test_compare_and_concat();
     test_process_args_and_env(argc, argv);

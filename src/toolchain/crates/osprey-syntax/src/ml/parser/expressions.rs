@@ -169,7 +169,7 @@ impl Parser<'_> {
             }
         }
         if !self.eat(&TokKind::RParen) {
-            self.error("expected ')'");
+            self.error(crate::missing(")", ""));
         }
         args
     }
@@ -200,7 +200,7 @@ impl Parser<'_> {
         self.advance(); // `[`
         let index = self.expr(0);
         if !self.eat(&TokKind::RBracket) {
-            self.error("expected ']'");
+            self.error(crate::missing("]", ""));
         }
         MlExpr::Index {
             target: Box::new(target),
@@ -234,8 +234,8 @@ impl Parser<'_> {
     /// [TYPE-GENERICS-APPLY], [FLAVOR-ML-GENERICS].
     fn reject_pipe_target_type_args(&mut self) {
         if self.past_angle_run().is_some() {
-            self.error("a pipe target cannot take type arguments: apply them where the function is called, `f<T> x`");
-            let _ = self.ty_generic_args(String::new());
+            self.error("A pipe target cannot take type arguments. Apply them where the function is called, as in `f<T> x`.");
+            drop(self.ty_generic_args(String::new()));
         }
     }
 
@@ -270,10 +270,7 @@ impl Parser<'_> {
             // Reachable only where no unary minus precedes it, which is the
             // one position `i64::MIN`'s magnitude is not a literal.
             TokKind::IntMinMagnitude => {
-                self.error(format!(
-                    "invalid integer literal '{}'",
-                    crate::I64_MIN_MAGNITUDE
-                ));
+                self.error(crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
                 self.advance();
                 MlExpr::Int(0)
             }
@@ -318,12 +315,12 @@ impl Parser<'_> {
                 self.ident_atom(name)
             }
             TokKind::Reserved(word) => {
-                self.error(format!("ML construct '{word}' is not yet supported"));
+                self.error(crate::ml::token::reserved(&word));
                 self.advance();
                 MlExpr::Bool(false)
             }
             other => {
-                self.error(format!("unexpected token {other:?} in expression"));
+                self.error(format!("Osprey did not expect {} in this expression. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
                 self.advance();
                 MlExpr::Bool(false)
             }
@@ -339,7 +336,9 @@ impl Parser<'_> {
             if let Some(segment) = self.ident() {
                 segments.push(segment);
             } else {
-                self.error("expected path segment after '::'");
+                self.error(
+                    "A name is missing after `::`. Add it, or check the code just before it.",
+                );
                 break;
             }
         }

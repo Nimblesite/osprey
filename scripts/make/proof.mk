@@ -4,7 +4,7 @@
 # *.test.ospml suites. These inspect internal values rather than stdout goldens.
 # Some loopback integration twins intentionally use the same fixed port so their
 # Default and ML sources lower to identical IR; one worker prevents port races.
-# _test_proof_kernel: the proof kernel of plan 0041 (src/osprey/examples/proof/kernel)
+# _test_proof_kernel: the proof kernel of the proof plan (src/osprey/examples/proof/kernel)
 # checks `id_imp` and rejects the controls with the kernel's own reason,
 # byte-exact against its golden, and its assertion suite (adversarial
 # structural-equality and universe cases, every single-edit corruption of the
@@ -61,7 +61,7 @@ _test_disciplines_passthrough:
 	@sed 's|"../passthrough"|"../../../src/osprey/examples/disciplines/passthrough"|' src/osprey/examples/disciplines/roundtrip/osprey.toml > target/disciplines/roundtrip-broken/osprey.toml
 	@if ./$(BIN) target/disciplines/roundtrip-broken --check > target/disciplines/broken.txt 2>&1; then \
 	  echo "FAIL: the module with a planted type error was accepted"; cat target/disciplines/broken.txt; exit 1; fi
-	@grep -q 'passthrough/check: type mismatch' target/disciplines/broken.txt
+	@grep -qF 'count.ospml:20:25: passthrough/check: The types `string` and `int` do not match. Change one side so both have the same type.' target/disciplines/broken.txt
 	@cat target/disciplines/broken.txt
 	@$(RM) src/osprey/examples/disciplines/roundtrip/.osprey src/osprey/examples/disciplines/passthrough/.osprey
 
@@ -204,10 +204,59 @@ _test_proof_ci: _test_proof_kernel _test_disciplines _test_ownership_proof $(PRO
 	OSPREY_BIN="$(abspath $(BIN))" zsh src/toolchain/benchmarks/proof/run.sh
 
 # Verify single ownership and lender liveness along accepted ledger paths.
-.PHONY: _test_ownership_proof
+.PHONY: _test_ownership_proof _test_compiler_proofs _test_ir_lean_proofs
 _test_ownership_proof: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-ledger.sh
 	bash scripts/proof/ownership-lowering.sh "$(abspath $(BIN))"
+
+# [MEM-OWNERSHIP-STATIC-BORROWS] [GC-ARC-PERCEUS] [EFFECT-ROWS]
+# Verify compiler ARC borrow/phi-join analysis and effect-row discharge in Lean.
+_test_compiler_proofs: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/compiler-passes.sh
+
+# [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
+# verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
+# arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
+# One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean arc-codegen-ir-lean safety-ir-lean bounds-phi-ir-lean fiber-ir-lean
+.PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
+_test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
+_test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
+_test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+
+# [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
+# report per workspace crate, the C runtime and each program a gate proves, in
+# target/proof/coverage (replacing any earlier reports), then the total and,
+# separately, the EMITTED IR figure. [PROOF-COVERAGE-IR] Emitted IR is measured
+# by the IR-to-Lean package itself (`ir_lean --coverage`), read through MLIR as
+# the proof gates read it.
+# [PROOF-COVERAGE-RATCHET] Each figure must equal its floor: below fails (the
+# share fell), above fails until the PR writes the new figure to the floor,
+# and verify-threshold-ratchet.mjs fails any floor lower than main's.
+PROOF_COVERAGE_DIR := target/proof/coverage
+PROOF_COVERAGE_FLOOR := src/toolchain/benchmarks/proof/proof-coverage-floor.json
+PROOF_MLIR_BIN := $(or $(MLIR_BIN),$(patsubst %/,%,$(dir $(or $(shell command -v mlir-translate),/opt/homebrew/opt/llvm/bin/mlir-translate))))
+.PHONY: _test_proof_coverage _proof_coverage_tools
+_test_proof_coverage: _proof_coverage_tools
+	@$(MKDIR) $(PROOF_COVERAGE_DIR)
+	./$(BIN) src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o $(PROOF_COVERAGE_DIR)/ir_lean
+	target/release/proof-coverage repo --osprey "$(abspath $(BIN))" --ir-lean $(PROOF_COVERAGE_DIR)/ir_lean --mlir-bin "$(PROOF_MLIR_BIN)" --out $(PROOF_COVERAGE_DIR) > /dev/null
+	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
+
+_proof_coverage_tools:
+	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
 	@$(MKDIR) target/proof/openai

@@ -22,7 +22,18 @@ def ignore(_pid, _kind, _text):
 
 
 def run(command):
-    """Runs a shell command to completion; its exit status, -1 if it never started."""
+    """Runs a shell command to completion; its exit status, -1 if it never started.
+
+    # Examples
+    ```osprey native
+    def show():
+        print(f"{run('exit 3')} {run('exit 0')}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    3 0
+    ```
+"""
     match spawnProcess(command, ignore):
         case Success(value=pid):
             code = awaitProcess(pid)
@@ -37,7 +48,16 @@ def discover(seconds: int) -> list[Discovery.Device]:
 
     `seconds` goes into a shell command, so it is pinned to `int`: inferred from
     the interpolation alone it would accept any printable value, a string
-    carrying shell syntax included (#351)."""
+    carrying shell syntax included (#351).
+
+    # Examples
+    ```osprey native
+    def found(devices):
+        return "no Cast device answered" if isEmpty(devices) else join(mapList(devices, lambda d: f"{d.name} at {d.host}:{d.port}"), ", ")
+
+    wrappingArithmetic(lambda: print(found(discover(2))))
+    ```
+"""
     out = f"{SCRATCH}/googlecast-{random()}.txt"
     _browsed = run(f"mkdir -p {SCRATCH} && perl -e 'alarm {seconds}; exec @ARGV' dns-sd -Z _googlecast._tcp local > {out} 2>/dev/null")
     text = unwrap_or(readFile(out), "")

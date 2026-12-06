@@ -61,12 +61,10 @@ fn erase_source_blocks(expression: &mut crate::Expr) {
     if let crate::Expr::Block {
         statements, value, ..
     } = expression
+        && statements.is_empty()
+        && let Some(value) = value.take()
     {
-        if statements.is_empty() {
-            if let Some(value) = value.take() {
-                *expression = *value;
-            }
-        }
+        *expression = *value;
     }
 }
 

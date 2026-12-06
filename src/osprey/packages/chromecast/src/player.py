@@ -21,7 +21,18 @@ from chromecast import Media, Protocol, Session
 __all__ = ["BEAT_MS", "Player", "idle", "begin", "poll", "elapsed", "pause", "play", "seek", "volume", "rate", "stop", "end"]
 
 BEAT_MS = 5000
-"""How often `poll` sends the device a PING, in milliseconds, as the CAST v2 heartbeat expects."""
+"""How often `poll` sends the device a PING, in milliseconds, as the CAST v2 heartbeat expects.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"a device hears a PING every {BEAT_MS} ms while a player polls it")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    a device hears a PING every 5000 ms while a player polls it
+    ```
+"""
 
 
 class Player:
@@ -58,7 +69,19 @@ def fresh(session, served, title, phase, now, request) -> Player:
 
 def idle() -> Player:
     """A player with nothing cast: ended, on no session, serving nothing.
-    A UI holds one until `begin` returns a live player."""
+    A UI holds one until `begin` returns a live player.
+
+    # Examples
+    ```osprey
+    def show():
+        idle_player = idle()
+        print(f"{idle_player.phase} on handle {idle_player.session.handle}, serving port {idle_player.served.port}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ended on handle 0, serving port 0
+    ```
+"""
     return fresh(Session.Session(handle=0), Media.NOTHING, "", "ended", 0, 0)
 
 
@@ -89,7 +112,91 @@ def dialed(device, served, path, now):
 
 def begin(device, path, now) -> Result[Player, str]:
     """Serves `path` and asks `device` to launch its media receiver. `now` is
-    the host clock in milliseconds; `poll` does the rest."""
+    the host clock in milliseconds; `poll` does the rest.
+
+    # Examples
+    ```osprey
+    from chromecast import Discovery
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class launching:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, _hex):
+                return 0
+            def close(_handle):
+                return 0
+
+        @handler(Wire.Wire)
+        class unreachable:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return -4
+            def write(_handle, _hex):
+                return 0
+            def close(_handle):
+                return 0
+
+        @handler(Wire.Wire)
+        class unopenable:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return -2
+            def unrender(_folder):
+                return 0
+            def unserve(_port):
+                return 0
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, _hex):
+                return 0
+            def close(_handle):
+                return 0
+
+        tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
+        started = outcome(launching(lambda: begin(tv, "/Users/me/Music/Blue Monday.mp3", 0)), lambda p: f"{p.phase} {p.title} at {p.served.url} on handle {p.session.handle}")
+        phase = lambda p: p.phase
+        refused = outcome(unreachable(lambda: begin(tv, "/Users/me/Music/Blue Monday.mp3", 0)), phase)
+        missing = outcome(unopenable(lambda: begin(tv, "/missing.mp3", 0)), phase)
+        print(f"{started}\\n{refused}\\n{missing}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    ok launching Blue Monday at http://192.168.1.20:5123/media on handle 1
+    error 192.168.1.20:8009: connection refused or timed out
+    error Cannot open missing.mp3. Choose the file again.
+    ```
+"""
     match Media.media_url(path, device.host):
         case Success(value=served):
             return dialed(device, served, path, now)
@@ -177,7 +284,49 @@ def beat(player, now) -> Result[Player, str]:
 def poll(player, now, wait_ms) -> Result[Player, str]:
     """The player after everything the device said within `wait_ms` (at least
     1); `lines` holds only this poll's STATE lines. An `Error` means the
-    connection is lost: the device may still be playing."""
+    connection is lost: the device may still be playing.
+
+    # Examples
+    ```osprey
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class quiet:
+            def write(_handle, _hex):
+                print("the device gets a PING")
+                return 0
+            def read(_handle, _count, _timeout_ms):
+                return ""
+            def status(_handle):
+                return 1
+
+        @handler(Wire.Wire)
+        class hung_up:
+            def write(_handle, _hex):
+                return 0
+            def read(_handle, _count, _timeout_ms):
+                return ""
+            def status(_handle):
+                return 2
+
+        fresh = outcome(quiet(lambda: poll(idle(), 100000, 16)), lambda p: f"{p.phase} lines {toString(p.lines)} beat {p.beat_at}")
+        phase = lambda p: p.phase
+        lost = outcome(hung_up(lambda: poll(idle(), 0, 16)), phase)
+        print(f"{fresh}\\n{lost}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets a PING
+    ok ended lines [] beat 100000
+    error device closed the connection
+    ```
+"""
     match Session.poll(player.session, wait_ms):
         case Success(value=messages):
             match folded(update(player, lines=[]), messages, 0, now):
@@ -191,7 +340,21 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
 
 def elapsed(player, now):
     """The position now, in seconds: the last report, advanced at the
-    reported rate while playing and held at the duration."""
+    reported rate while playing and held at the duration.
+
+    # Examples
+    ```osprey
+    def show():
+        playing = update(idle(), phase="playing", player_state="PLAYING", position=10.0, duration=180.0, rate=1.0)
+        paused = update(playing, player_state="PAUSED")
+        unbounded = update(playing, duration=0.0)
+        print(f"{elapsed(playing, 500)} {elapsed(playing, 600000)} {elapsed(paused, 5000)} {elapsed(unbounded, 2000)} {elapsed(idle(), 9000)}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    10.5 180.0 10.0 12.0 0.0
+    ```
+"""
     since = toFloat(now - player.heard_at) / 1000.0 * player.rate if player.player_state == "PLAYING" else 0.0
     moved = player.position + since
     return moved if player.duration <= 0.0 or moved < player.duration else player.duration
@@ -221,39 +384,265 @@ def command(player, kind, extra):
 
 
 def pause(player) -> Result[Player, str]:
-    """Asks the device to pause."""
+    """Asks the device to pause.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        phase = lambda p: p.phase
+        sent = outcome(recording(lambda: pause(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
+        unloaded = outcome(recording(lambda: pause(idle())), phase)
+        print(f"{sent}\\n{unloaded}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "PAUSE", "mediaSessionId": 1, "requestId": 3}
+    ok request 4
+    error nothing is playing yet
+    ```
+"""
     return command(player, "PAUSE", "")
 
 
 def play(player) -> Result[Player, str]:
-    """Asks the device to play from where it paused."""
+    """Asks the device to play from where it paused.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        phase = lambda p: p.phase
+        sent = outcome(recording(lambda: play(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
+        unloaded = outcome(recording(lambda: play(idle())), phase)
+        print(f"{sent}\\n{unloaded}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "PLAY", "mediaSessionId": 1, "requestId": 3}
+    ok request 4
+    error nothing is playing yet
+    ```
+"""
     return command(player, "PLAY", "")
 
 
 def seek(player, seconds) -> Result[Player, str]:
-    """Asks the device to play from `seconds`."""
+    """Asks the device to play from `seconds`.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        phase = lambda p: p.phase
+        sent = outcome(recording(lambda: seek(update(idle(), transport="web-7", media_session="1", request=3), 30.5)), lambda p: f"request {p.request}")
+        unloaded = outcome(recording(lambda: seek(idle(), 30.5)), phase)
+        print(f"{sent}\\n{unloaded}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "SEEK", "mediaSessionId": 1, "currentTime": 30.5, "requestId": 3}
+    ok request 4
+    error nothing is playing yet
+    ```
+"""
     return command(player, "SEEK", f"\"currentTime\": {seconds}")
 
 
 def rate(player, speed) -> Result[Player, str]:
     """Asks the device to play at `speed` (1.0 is normal); the player's
-    `rate` changes only if the device reports it."""
+    `rate` changes only if the device reports it.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        phase = lambda p: p.phase
+        sent = outcome(recording(lambda: rate(update(idle(), transport="web-7", media_session="1", request=3), 1.5)), lambda p: f"request {p.request}")
+        unloaded = outcome(recording(lambda: rate(idle(), 1.5)), phase)
+        print(f"{sent}\\n{unloaded}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "SET_PLAYBACK_RATE", "mediaSessionId": 1, "playbackRate": 1.5, "requestId": 3}
+    ok request 4
+    error nothing is playing yet
+    ```
+"""
     return command(player, "SET_PLAYBACK_RATE", f"\"playbackRate\": {speed}")
 
 
 def stop(player) -> Result[Player, str]:
-    """Asks the device to stop; it then reports IDLE, which ends the cast."""
+    """Asks the device to stop; it then reports IDLE, which ends the cast.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        phase = lambda p: p.phase
+        sent = outcome(recording(lambda: stop(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
+        unloaded = outcome(recording(lambda: stop(idle())), phase)
+        print(f"{sent}\\n{unloaded}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "STOP", "mediaSessionId": 1, "requestId": 3}
+    ok request 4
+    error nothing is playing yet
+    ```
+"""
     return command(player, "STOP", "")
 
 
 def volume(player, level) -> Result[Player, str]:
-    """Asks the receiver to set its volume, from 0 to 1."""
+    """Asks the receiver to set its volume, from 0 to 1.
+
+    # Examples
+    ```osprey
+    from chromecast import Protocol
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class recording:
+            def write(_handle, hex):
+                print(f"the device gets {Protocol.parse(drop(hex, 8)).payload}")
+                return 0
+
+        louder = outcome(recording(lambda: volume(update(idle(), transport="web-7", media_session="1", request=3), 0.25)), lambda p: f"request {p.request}")
+        print(f"{louder}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    the device gets {"type": "SET_VOLUME", "volume": {"level": 0.25}, "requestId": 3}
+    ok request 4
+    ```
+"""
     return attempt(player, Session.write(player.session, "receiver-0", "receiver", Protocol.set_volume(level, player.request)))
 
 
 def end(player):
     """Closes the session and stops serving the file; the device keeps
-    playing whatever it has buffered unless it was stopped first."""
+    playing whatever it has buffered unless it was stopped first.
+
+    # Examples
+    ```osprey
+    from chromecast import Media
+    from chromecast import Session
+
+    def outcome(result, show):
+        match result:
+            case Success(value=value):
+                return "ok " + show(value)
+            case Error(message=message):
+                return "error " + message
+
+    def show():
+        @handler(Wire.Wire)
+        class lab:
+            def route(host):
+                return host
+            def render(_audio):
+                return ""
+            def serve(_path, _content_type, _address):
+                return 5123
+            def unrender(_folder):
+                return 0
+            def unserve(port):
+                return 0 if port >= 1 else -1
+            def dial(_host, _port, _timeout_ms):
+                return 1
+            def write(_handle, _hex):
+                return 0
+            def close(_handle):
+                return 0
+
+        live = update(update(idle(), transport="web-7", media_session="1", request=3), served=Media.Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg"), session=Session.Session(handle=1))
+        ended = lab(lambda: end(live))
+        nothing = lab(lambda: end(idle()))
+        print(f"{ended} {nothing}")
+    wrappingArithmetic(show)
+    ```
+    ```output
+    0 -1
+    ```
+"""
     closed = Session.close(player.session)
     stopped = Media.unserve(player.served)
     return closed if closed < 0 else stopped

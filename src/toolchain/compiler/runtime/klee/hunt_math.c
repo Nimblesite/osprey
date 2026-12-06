@@ -156,6 +156,24 @@ double exp(double x) {
 // The binary32 GPU host helper shares this mock's concrete exponential model.
 float expf(float x) { return (float)exp((double)x); }
 
+double exp2(double x) {
+  osp_hunt_note(OSP_HUNT_CALL_MATH);
+  if (isnan(x)) {
+    return x;
+  }
+  if (x > 1024.0) {
+    return INFINITY;
+  }
+  if (x < -1075.0) {
+    return 0.0;
+  }
+  double k = round(x);
+  double r = (x - k) * LN2;
+  return ldexp(exp_reduced(r), (int)k);
+}
+
+float exp2f(float x) { return (float)exp2((double)x); }
+
 // ln m for m in [0.5, 1) through 2 atanh((m - 1) / (m + 1)).
 static double log_reduced(double m) {
   double z = (m - 1.0) / (m + 1.0);
@@ -276,5 +294,9 @@ double tanh(double x) {
 // names; without a live reference the definitions would be dropped first and
 // the lowered calls left undefined.
 __attribute__((used)) static double (*const libm_roots[])(double) = {
-    fabs, trunc, floor, ceil, round, sqrt, exp, log, log10, log2, sin, cos, tan, tanh,
+    fabs, trunc, floor, ceil, round, sqrt, exp, exp2, log, log10, log2, sin, cos, tan, tanh,
+};
+
+__attribute__((used)) static float (*const libm_roots_f[])(float) = {
+    fabsf, sqrtf, expf, exp2f, logf,
 };

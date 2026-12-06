@@ -11,11 +11,11 @@ Keep your Python libraries and habits, and add a compiled, statically typed lang
 
 There are three ways in:
 
-1. **Write Python that is Osprey.** Much ordinary Python compiles as the [Python flavor](/docs/python/flavor/), and [NumPy, SciPy, PyTorch, Transformers and more are already ported](/docs/python/flavor/#python-packages-already-ported) to it.
+1. **Write Python-flavor Osprey.** Simple, typed Python often compiles unchanged as the [Python flavor](/docs/flavors/#python-flavor), and [NumPy, SciPy, PyTorch, Transformers and more are already ported](/docs/flavors/#python-packages) to it.
 2. **Call Python from Osprey.** A `Python` effect calls into CPython, so Osprey can use any Python library.
 3. **Call Osprey from Python.** Compile Osprey to a native library and `import osprey`, without writing C.
 
-## A lot of Python is already Osprey
+## Simple Python is often already Osprey
 
 With `# osprey: flavor=python` at the top, this file prints the same three lines under `python3` and `osprey --run`:
 
@@ -43,10 +43,10 @@ bob: 12 is low
 carol: 80 is high
 ```
 
-Osprey checks the types before it runs, then compiles natively. It isn't CPython: field mutation and exceptions are rejected, failures are `Result` values, and imports name Osprey modules. See [how Python flavor differs from Python](/docs/python/flavor/#how-python-flavor-differs-from-python). A [flavor converter](/docs/python/flavor/#converting-between-flavors-coming) is planned.
+Osprey checks the types before it runs, then compiles natively. It isn't CPython: field mutation and exceptions are rejected, failures are `Result` values, and imports name Osprey modules. See [how Python flavor differs from Python](/docs/flavors/#python-flavor). A [flavor converter](/docs/flavors/#converting-between-flavors) is planned.
 
 {{ capture("/assets/images/guides/python-hello.png", "Python-flavor source compiled and executed by Osprey · a greeting appears in the output.", "Python-flavor source compiled and executed by Osprey · a greeting appears in the output.", 1440, 920) }}
-{{ capture("/assets/images/guides/python-flavor-static-types.png", "The Playground compiling row = [42, \"Ada\", 3.5] in Python flavor: compilation fails with 3:6: type mismatch: cannot unify int with string, and 3:6: type mismatch: cannot unify int with float.", "Valid Python, rejected before it runs: Osprey cannot give the list a single element type.", 1440, 520) }}
+{{ capture("/assets/images/guides/python-flavor-static-types.png", "The Playground compiling row = [42, \"Ada\", 3.5] in Python flavor: compilation fails with 3:6: The types `int` and `string, and 3:6: type mismatch: cannot unify int with float.` do not match. Change one side so both have the same type.", "Valid Python, rejected before it runs: Osprey cannot give the list a single element type.", 1440, 520) }}
 
 ## Call Python from Osprey (embed a Python library)
 
@@ -96,13 +96,13 @@ In [LLM dataset audit](https://github.com/Nimblesite/osprey/blob/main/src/toolch
 
 ## Speed: in Codon's range
 
-Codon also compiles Python-like code natively. On the [benchmarks](/benchmarks/), Osprey with ARC takes 0.84× Codon's time (geometric mean) and is faster on 19 of 24 programs. Of the rest, five are up to 3× slower. Codon ran on a busy machine, so this is approximate. Performance improves all the time.
+Codon also compiles Python-like code natively. On the [benchmarks](/benchmarks/), Osprey with ARC takes 0.69× Codon's time (geometric mean) and is faster on 20 of 24 programs. Of the rest, four are up to 1× slower. Codon ran on a busy machine, so this is approximate. Performance improves all the time.
 
 ## Limits
 
 - Linux and macOS today; Windows coming soon. Exported functions take and return scalars, strings and JSON text.
 - One loading thread, the GIL is held, and the library uses ARC.
-- Objects from CPython libraries stay in Python, as handles from `library.keep(obj)` that you `release(id)`. The [ported packages](/docs/python/flavor/#python-packages-already-ported), including `@osprey/torch` and `@osprey/transformers`, are pure Osprey and never cross this bridge.
+- Objects from CPython libraries stay in Python, as handles from `library.keep(obj)` that you `release(id)`. The [ported packages](/docs/flavors/#python-packages), including `@osprey/torch` and `@osprey/transformers`, are pure Osprey and never cross this bridge.
 - These calls cross Osprey's C memory-safety boundary.
 
 The [Python interop specification](/spec/0042-pythoninterop/) defines the exact protocol. Run the integration tests with `cargo test --manifest-path src/toolchain/Cargo.toml -p osprey-cli --test python_interop`.

@@ -52,9 +52,7 @@ module ListsCases {
             expect(made.settled, Success { value: CreatedId { value: 1 } })
         })
         let bad = TodoHarness::adminAsks([], [], newList("Impossible", "#FFF000"))
-        expect(bad.settled, Error { message: ValidationFault {
-            problems: ["UnsupportedColour: '#FFF000' is not a supported colour"]
-        } })
+        expect(bad.settled, faults(["UnsupportedColour: '#FFF000' is not a supported colour"]))
     }
 
     /// The CreateTodoList validator's rules, together: required, length,
@@ -63,18 +61,14 @@ module ListsCases {
         let long = foldList(range(0, 201) |> toList, "", fn(built, _i) => built + "x")
         let seeded = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let broken = TodoHarness::adminAsks(seeded, [], newList(long, "#HotPink"))
-        expect(broken.settled, Error { message: ValidationFault { problems: [
+        expect(broken.settled, faults([
             "'Title' must be at most 200 characters.",
             "UnsupportedColour: '#HotPink' is not a supported colour"
-        ] } })
+        ]))
         let empty = TodoHarness::adminAsks(seeded, [], newList("", ""))
-        expect(empty.settled, Error { message: ValidationFault {
-            problems: ["'Title' must not be empty."]
-        } })
+        expect(empty.settled, faults(["'Title' must not be empty."]))
         let taken = TodoHarness::adminAsks(seeded, [], newList("Shopping", ""))
-        expect(taken.settled, Error { message: ValidationFault {
-            problems: ["'Title' must be unique."]
-        } })
+        expect(taken.settled, faults(["'Title' must be unique."]))
     }
 
     /// UpdateTodoList: rename, keep the colour when none was sent, and the
@@ -95,9 +89,7 @@ module ListsCases {
             TodoHarness::seedList(1, "Groceries", "#AB47BC"),
             TodoHarness::seedList(2, "Banking", "#78909C")
         ], [], editList(1, "Banking", ""))
-        expect(clash.settled, Error { message: ValidationFault {
-            problems: ["'Title' must be unique."]
-        } })
+        expect(clash.settled, faults(["'Title' must be unique."]))
     }
 
     /// Missing lists answer the typed NotFound fault, never a fake row.

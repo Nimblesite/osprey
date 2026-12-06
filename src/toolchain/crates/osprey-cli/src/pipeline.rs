@@ -1,17 +1,11 @@
 //! Pipeline support for the compiler driver.
 
 use crate::invocation::{Cli, Warnings, TEST_COVERAGE_BUILD_ENV};
-#[cfg(test)]
-use crate::native::stem_of;
-use crate::native::{build_input, compile_ir, execute_native, NativeOptions};
-use crate::profiling::execute_profiled;
 use crate::project::CompilationInput;
 use crate::{
-    android, doctests, ios, project, report_syntax_errors, sandbox, target_capabilities, toolchain,
-    warnings, wasm,
+    doctests, driver, project, report_syntax_errors, sandbox, target_capabilities, toolchain,
+    warnings,
 };
-#[cfg(test)]
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Parse, gate (syntax → sandbox → types), and dispatch the selected mode.
@@ -164,10 +158,18 @@ fn print_ir(cli: &Cli, input: &CompilationInput) -> ExitCode {
 /// proof, so it is its own pass: only `--analyse` and `--warnings-as-errors`
 /// run it, and a plain build never pays for it.
 /// Errors are reported either way.
-pub(crate) fn report_type_errors(input: &CompilationInput, warnings: Warnings) -> usize {
-    let errors = osprey_types::check_program(input.program());
-    let count = report_errors(&errors, input);
-    count + report_warnings(input, warnings, false, None)
+pub(crate) fn report_type_errors(
+    input: &CompilationInput,
+    warnings: Warnings,
+    memory: &str,
+) -> usize {
+    match osprey_types::check_and_publish(input.program(), &[]) {
+        Ok(checked) => report_warnings(input, warnings, memory, Some(&checked)),
+        Err(errors) => {
+            let count = report_errors(&errors, input);
+            count + report_warnings(input, warnings, memory, None)
+        }
+    }
 }
 
 /// Gate a compiling mode exactly like [`report_type_errors`], retaining the
@@ -178,13 +180,7 @@ fn gate(cli: &Cli, input: &CompilationInput) -> Result<osprey_types::CheckedProg
         let _ = report_errors(&errors, input);
         ExitCode::FAILURE
     });
-    if report_warnings(
-        input,
-        cli.warnings,
-        cli.mode == "--check",
-        checked.as_ref().ok(),
-    ) > 0
-    {
+    if report_warnings(input, cli.warnings, &cli.memory, checked.as_ref().ok()) > 0 {
         return Err(ExitCode::FAILURE);
     }
     checked
@@ -204,14 +200,14 @@ fn report_errors(errors: &[osprey_types::TypeError], input: &CompilationInput) -
 fn report_warnings(
     input: &CompilationInput,
     warnings: Warnings,
-    check_examples: bool,
+    memory: &str,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> usize {
     let mut diagnostics = warnings::collect(input, warnings.analyses(), checked);
-    // [DOC-EXPORT-EXAMPLE-REQUIRED] Source checks audit examples during rollout.
-    if !check_examples {
-        diagnostics.retain(|warning| warning.rule != osprey_types::UNEXAMPLED_EXPORT);
-    }
+    diagnostics.extend(osprey_types::memory_safety_warnings(
+        input.program(),
+        memory,
+    ));
     let reported = warnings::report(input, &diagnostics, warnings == Warnings::Skip);
     reported.denied
         + if warnings == Warnings::Deny {
@@ -254,16 +250,14 @@ fn run_codegen(cli: &Cli, input: &CompilationInput) -> ExitCode {
 /// native coverage build — which instruments before lowering — is excluded.
 fn reuse_eligible(cli: &Cli, input: &CompilationInput) -> bool {
     std::ptr::eq(input.program(), input.backend_program())
-        && (cli.target != "native" || build_kind(cli) != osprey_debug::BuildKind::Coverage)
+        && (!cli.target.is_executable() || build_kind(cli) != osprey_debug::BuildKind::Coverage)
 }
 
 pub(super) fn run_check(cli: &Cli, input: &CompilationInput) -> ExitCode {
     let verdict = gated(cli, input).and_then(|()| {
         // Library checks already lower their ABI in target_error. Native and
         // WASI need lowering here to check the ownership ledger before linking.
-        if cli.memory == crate::invocation::OWNERSHIP
-            && matches!(cli.target.as_str(), "native" | "wasm32")
-        {
+        if cli.memory == crate::invocation::OWNERSHIP && !cli.target.is_library() {
             return target_ir(cli, input).map(drop).map_err(|error| {
                 eprintln!("{}: {error}", input.display_path());
                 ExitCode::FAILURE
@@ -288,73 +282,28 @@ pub(super) fn run_check(cli: &Cli, input: &CompilationInput) -> ExitCode {
 /// Capability errors are compilation diagnostics, before LLVM or linking.
 /// [IOS-TARGET-CAPABILITIES] [WASM-TARGET-CAPABILITIES]
 pub(super) fn target_error(cli: &Cli, input: &CompilationInput) -> Option<ExitCode> {
-    if let Err(error) = target_capabilities::validate(input.program(), &cli.target)
-        .and_then(|()| target_capabilities::validate_links(input.source(), &cli.target))
+    if let Err(error) = target_capabilities::validate(input.program(), cli.target)
+        .and_then(|()| target_capabilities::validate_links(input.source(), cli.target))
     {
         eprintln!("{}: {error}", input.display_path());
         return Some(ExitCode::FAILURE);
     }
-    match cli.target.as_str() {
-        "wasm32" => reject_wasm_options(cli),
-        "python" => app_target_error(&cli.mode, crate::python_target::validate(cli), || {
-            target_ir(cli, input)
-        }),
-        _ => mobile_target_error(cli, input),
-    }
-}
-
-fn mobile_target_error(cli: &Cli, input: &CompilationInput) -> Option<ExitCode> {
-    let source = || target_ir(cli, input);
-    if android::Target::parse(&cli.target).is_some() {
-        return app_target_error(&cli.mode, android::validate(cli), source);
-    }
-    if let Some(target) = ios::Target::parse(&cli.target) {
-        return app_target_error(&cli.mode, ios::validate(cli, target), source);
-    }
-    if let Some(target) = crate::desktop::Target::parse(&cli.target) {
-        return app_target_error(&cli.mode, crate::desktop::validate(cli, target), source);
-    }
-    None
-}
-
-/// The app-library targets (iOS, Android) share one order: reject the
-/// unsupported options, then — for `--check` alone — generate the C ABI and
-/// report its failure as a diagnostic. `source` stays lazy so no other mode
-/// pays for ABI generation, and so option errors always win the race.
-pub(super) fn app_target_error(
-    mode: &str,
-    validation: Result<(), ExitCode>,
-    source: impl FnOnce() -> Result<String, String>,
-) -> Option<ExitCode> {
-    if let Err(code) = validation {
+    // A library's options are refused first; `--check` alone then lowers its C
+    // ABI and reports a failure as a diagnostic, so no other mode pays for it.
+    if let Err(code) = driver::of(cli.target).options(cli) {
         return Some(code);
     }
-    if mode == "--check" {
-        return source().err().map(|error| toolchain::fail(&error));
+    if cli.target.is_library() && cli.mode == "--check" {
+        return target_ir(cli, input)
+            .err()
+            .map(|error| toolchain::fail(&error));
     }
     None
 }
 
+/// The text form of the target's emitter [TARGET-MODEL-TEXT].
 pub(super) fn target_ir(cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-    let program = input.backend_program();
-    let path = input.debug_path();
-    let scope = input.export_scope(cli.exports.entry_only());
-    if cli.target == "python" {
-        return crate::python_target::source(program, path, &scope).map(|(ir, _)| ir);
-    }
-    if let Some(target) = android::Target::parse(&cli.target) {
-        return android::source(program, path, target, &scope).map(|(ir, _)| ir);
-    }
-    if let Some(target) = ios::Target::parse(&cli.target) {
-        return ios::source(program, path, target, &scope).map(|(ir, _)| ir);
-    }
-    if let Some(target) = crate::desktop::Target::parse(&cli.target) {
-        return crate::desktop::source(program, path, target, &scope).map(|(ir, _)| ir);
-    }
-    if cli.target == "wasm32" {
-        return wasm::program_ir(program).map_err(|error| error.to_string());
-    }
-    compile_ir(|| input.debug_source(), program, build_kind(cli)).map_err(|error| error.to_string())
+    driver::of(cli.target).text(cli, input)
 }
 
 pub(super) fn reject_debug_cross_target(cli: &Cli) -> Option<ExitCode> {
@@ -367,23 +316,6 @@ pub(super) fn reject_debug_cross_target(cli: &Cli) -> Option<ExitCode> {
         return Some(crate::usage_error(message));
     }
     None
-}
-
-/// wasm32 takes the native-only build-flag rejections, but not the mobile
-/// targets' "no managed archive" one: `--memory=arc` links the ARC runtime
-/// built for wasip1, and the target defaults to it when `--memory` is omitted.
-/// `--memory=gc` is refused — the tracing collector walks a shadow stack that
-/// wasm32 does not have.
-/// Implements [WASM-TARGET-MEMORY].
-pub(super) fn reject_wasm_options(cli: &Cli) -> Option<ExitCode> {
-    if let Some(code) = reject_debug_cross_target(cli) {
-        return Some(code);
-    }
-    (cli.memory == "gc").then(|| {
-        toolchain::fail(
-            "wasm32 has no garbage-collecting runtime; use --memory=arc (the default) or --memory=ownership",
-        )
-    })
 }
 
 /// Hosted targets refuse native-only flags and unsupported tracing GC.
@@ -430,8 +362,8 @@ pub(super) fn build_kind(cli: &Cli) -> osprey_debug::BuildKind {
 
 /// `--compile`: build the executable, WASM module or iPhone C ABI archive.
 pub(super) fn compile_program_to_disk(cli: &Cli, input: &CompilationInput) -> ExitCode {
-    let out = input.output_path(cli.output.as_deref(), &cli.target);
-    match build_artifact(cli, input, &out) {
+    let out = input.output_path(cli.output.as_deref(), cli.target);
+    match driver::of(cli.target).build(cli, input, &out) {
         Ok(()) => {
             if !cli.quiet {
                 println!("{}", out.display());
@@ -442,109 +374,7 @@ pub(super) fn compile_program_to_disk(cli: &Cli, input: &CompilationInput) -> Ex
     }
 }
 
-fn build_artifact(
-    cli: &Cli,
-    input: &CompilationInput,
-    out: &std::path::Path,
-) -> Result<(), ExitCode> {
-    if cli.target == "wasm32" {
-        if let Some(code) = reject_wasm_options(cli) {
-            return Err(code);
-        }
-        return wasm::build_with_memory(
-            input.debug_path(),
-            input.backend_program(),
-            out,
-            &cli.memory,
-            &input.export_scope(cli.exports.entry_only()),
-        );
-    }
-    if cli.target != "native" {
-        return build_mobile(cli, input, out);
-    }
-    build_input(input, out, NativeOptions::from_cli(cli))
-}
-
-fn build_mobile(
-    cli: &Cli,
-    input: &CompilationInput,
-    out: &std::path::Path,
-) -> Result<(), ExitCode> {
-    let path = input.debug_path();
-    let program = input.backend_program();
-    if cli.target == "python" {
-        return crate::python_target::build(cli, input, out);
-    }
-    let scope = input.export_scope(cli.exports.entry_only());
-    if let Some(target) = android::Target::parse(&cli.target) {
-        return android::build(path, program, out, target, &scope, &cli.memory);
-    }
-    if let Some(target) = ios::Target::parse(&cli.target) {
-        ios::validate(cli, target)?;
-        return ios::build(path, program, out, target, &scope, &cli.memory);
-    }
-    if let Some(target) = crate::desktop::Target::parse(&cli.target) {
-        return crate::desktop::build(cli, path, program, out, target, &scope);
-    }
-    Err(toolchain::fail(&format!(
-        "unknown mobile target: {}",
-        cli.target
-    )))
-}
-
-/// The output artifact path: the explicit `-o` value, else the source stem in
-/// the current directory — with a `.wasm` extension for the wasm target.
-#[cfg(test)]
-pub(super) fn output_path(src: &str, output: Option<&str>, target: &str) -> PathBuf {
-    match output {
-        Some(o) => PathBuf::from(o),
-        None if target == "wasm32" => PathBuf::from(format!("{}.wasm", stem_of(src))),
-        None => PathBuf::from(stem_of(src)),
-    }
-}
-
-/// Compile to a temp artifact and run it — the `--run` end-to-end path. Native
-/// runs the executable directly; wasm runs it under a WASI host (`wasmtime`).
+/// `--run`: build to a temporary artifact and execute it, as the target's driver decides.
 pub(super) fn run_program(cli: &Cli, input: &CompilationInput) -> ExitCode {
-    match cli.target.as_str() {
-        "python" => {
-            toolchain::fail("Python libraries must run inside a Python host; use python -m osprey")
-        }
-        "wasm32" => match reject_wasm_options(cli) {
-            Some(code) => code,
-            None => wasm::run(input.debug_path(), input.backend_program(), &cli.memory, &cli.program_args),
-        },
-        "android-arm64" | "android-x64" => {
-            toolchain::fail("Android libraries must run inside a host app; use --compile")
-        }
-        "linux-x64" | "linux-arm64" | "windows-x64" => toolchain::fail(
-            "desktop app libraries must run inside a host such as src/toolchain/hosts/gpui; use --compile",
-        ),
-        name => match ios::Target::parse(name) {
-            Some(target) => ios::validate(cli, target).map_or_else(
-                |code| code,
-                |()| toolchain::fail("Apple app-logic libraries must run inside a host app"),
-            ),
-            None => run_native(cli, input),
-        },
-    }
-}
-
-fn run_native(cli: &Cli, input: &CompilationInput) -> ExitCode {
-    let result = if cli.profile {
-        execute_profiled(cli, input)
-    } else {
-        let output = (cli.debug && (cli.output.is_some() || cli.debug_options.keeps_artifacts()))
-            .then(|| input.output_path(cli.output.as_deref(), "native"));
-        execute_native(
-            input,
-            NativeOptions::from_cli(cli),
-            output.as_deref(),
-            &cli.program_args,
-        )
-    };
-    match result {
-        Ok(code) => ExitCode::from(code),
-        Err(code) => code,
-    }
+    driver::of(cli.target).run(cli, input)
 }

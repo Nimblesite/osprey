@@ -20,10 +20,10 @@ pub(super) fn validate_arithmetic_initializers(
                 .iter()
                 .any(|request| request.effect == osprey_ast::ARITH_EFFECT)
             {
-                errors.push(TypeError::new("fallible arithmetic in a file-scope initializer; move it into a handled region").with_pos(*position));
+                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Compute it inside a function or block that runs under an `Arith` handler.").with_pos(*position));
             }
         }
-        let _ = analyzer.statements(std::slice::from_ref(statement), &[], &mut env);
+        drop(analyzer.statements(std::slice::from_ref(statement), &[], &mut env));
     }
 }
 
@@ -46,30 +46,24 @@ pub(super) fn entry_errors(
 ) -> Vec<TypeError> {
     let mut errors = Vec::new();
     if !entry.required.is_empty() {
-        let operations = entry
+        let operations: Vec<String> = entry
             .required
             .iter()
             .map(|requirement| super::reports::operation_name(instances, requirement))
-            .collect::<Vec<_>>()
-            .join(", ");
-        errors.push(
-            TypeError::new(format!(
-                "unhandled effect operations at {context}: {operations}; add a matching `handle`"
-            ))
-            .with_pos(locate(UNHANDLED)),
-        );
+            .collect();
+        errors.push(TypeError::new(unhandled(&operations, context)).with_pos(locate(UNHANDLED)));
     }
     if !entry.parameter_uses.is_empty() {
         errors.push(
             TypeError::new(format!(
-            "{context} invokes an effect-polymorphic callback whose effects cannot be discharged"
+            "At {context}, a callback is called whose effects depend on its caller, so nothing can handle them. Call a specific function there instead."
         ))
             .with_pos(locate(POLYMORPHIC)),
         );
     }
     if show_dynamic && entry.unresolved_dynamic_call {
         errors.push(TypeError::new(format!(
-            "{context} invokes a dynamic callable whose effect provenance cannot be proven; preserve the callable through a statically tracked value path"
+            "At {context}, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow."
         ))
         .with_pos(locate(DYNAMIC)));
     }
@@ -98,12 +92,51 @@ pub(super) fn validate_statement_handlers(
             Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. } => {
                 let _ = env.shadowed.insert(name.clone());
                 if let Some(provenance) = analyzer.value(value, scope, env) {
-                    let _ = env.values.insert(name.clone(), provenance);
+                    drop(env.values.insert(name.clone(), provenance));
                 } else {
-                    let _ = env.values.remove(name);
+                    drop(env.values.remove(name));
                 }
             }
             _ => {}
         }
     }
+}
+
+/// What is unhandled where, then exactly which handlers and arms fix it.
+fn unhandled(operations: &[String], context: &str) -> String {
+    let named = operations
+        .iter()
+        .map(|operation| format!("`{operation}`"))
+        .collect::<Vec<_>>();
+    let mut message = format!(
+        "Nothing handles {} at {context}. Put the code that performs {} inside {}.",
+        named.join(", "),
+        if operations.len() == 1 { "it" } else { "them" },
+        handlers(operations).join(" and ")
+    );
+    if operations
+        .iter()
+        .any(|operation| operation.starts_with("Arith."))
+    {
+        message.push_str(" Each `Arith` arm returns the number to use when the arithmetic fails.");
+    }
+    message
+}
+
+/// One handler per effect, naming the arm each of its operations needs.
+fn handlers(operations: &[String]) -> Vec<String> {
+    let mut arms: std::collections::BTreeMap<&str, Vec<String>> = std::collections::BTreeMap::new();
+    for operation in operations {
+        let (effect, arm) = operation.rsplit_once('.').unwrap_or((operation, operation));
+        arms.entry(effect).or_default().push(format!("`{arm}`"));
+    }
+    arms.into_iter()
+        .map(|(effect, arms)| {
+            let noun = if arms.len() == 1 { "an arm" } else { "arms" };
+            format!(
+                "a handler for `{effect}` with {noun} for {}",
+                arms.join(" and ")
+            )
+        })
+        .collect()
 }

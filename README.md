@@ -122,7 +122,7 @@ Run these from the repository root. The compiler is written to `target/release/o
 
 - **Effects:** a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
 - **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
-- **Four flavors, one language:** Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/python/flavor/) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/typescript/flavor/) (`.ts`) share one compiler, type system and effects, and mix in one project.
+- **Your syntax, one language:** every syntax flavor shares one compiler, type system and effects, and flavors mix in one project. Today that is Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/flavors/#python-flavor) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/flavors/#typescript-flavor) (`.ts`); more flavors are on the way, and soon you will be able to bring your own syntax or invent one.
 - **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
 - **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
 

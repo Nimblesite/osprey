@@ -38,13 +38,13 @@ impl Lowerer<'_> {
     }
 
     fn check_export_context(&self, header: &Header) -> Result<()> {
-        if header.module.is_none() {
-            if let Some((name, position)) = self.exports.first_key_value() {
-                return Err(crate::SyntaxError {
-                    message: format!("export `{name}` requires a module directive"),
-                    position: *position,
-                });
-            }
+        if header.module.is_none()
+            && let Some((name, position)) = self.exports.first_key_value()
+        {
+            return Err(crate::SyntaxError {
+                message: format!("`{name}` is exported, but this file has no module directive. Add `# osprey: module=` at the top."),
+                position: *position,
+            });
         }
         Ok(())
     }
@@ -57,7 +57,7 @@ impl Lowerer<'_> {
         for (name, position) in &self.exports {
             if !names.contains(name.as_str()) {
                 return Err(crate::SyntaxError {
-                    message: format!("export `{name}` is not a declaration in this file"),
+                    message: format!("`{name}` is exported but is not declared in this file. Export a declaration from this file."),
                     position: *position,
                 });
             }
@@ -68,7 +68,10 @@ impl Lowerer<'_> {
     /// Record `name` as exported at `at`, refusing a second declaration.
     fn record_export(&mut self, name: &str, at: Node<'_>) -> Result<()> {
         if self.exports.insert(name.to_owned(), position(at)).is_some() {
-            return Err(Self::error(at, format!("duplicate export `{name}`")));
+            return Err(Self::error(
+                at,
+                format!("`{name}` is exported twice. Remove one of the exports."),
+            ));
         }
         Ok(())
     }
@@ -138,7 +141,7 @@ impl Lowerer<'_> {
         if alias.is_none() && !target.path.is_empty() {
             return Err(Self::error(
                 item,
-                "a dotted module import requires an explicit `as` alias",
+                "A dotted module import needs an `as` alias. Add one, as in `import a.b as b`.",
             ));
         }
         let binding = alias.unwrap_or(name);

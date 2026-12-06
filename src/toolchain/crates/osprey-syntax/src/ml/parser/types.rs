@@ -46,7 +46,7 @@ impl Parser<'_> {
             }
             TokKind::LParen => self.ty_paren(),
             other => {
-                self.error(format!("unexpected token {other:?} in type"));
+                self.error(format!("Osprey did not expect {} in this type. Remove it, or check the code just before it.", crate::ml::token::described(&other)));
                 MlType::Name("Unit".to_owned())
             }
         }
@@ -75,7 +75,7 @@ impl Parser<'_> {
         if matches!(self.peek(), TokKind::Op(op) if op == ">") {
             self.advance(); // `>`
         } else {
-            self.error("expected '>' to close generic arguments");
+            self.error(crate::missing(">", " to close the type arguments"));
         }
         MlType::App { head, args }
     }

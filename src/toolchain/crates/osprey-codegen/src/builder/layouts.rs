@@ -24,7 +24,7 @@ impl Codegen {
     /// concrete field types it was built with, so every construction of the
     /// same instantiation shares one owner ([`crate::aggregate`]).
     pub(crate) fn register_layout(&mut self, name: String, fields: Vec<ObjField>) -> String {
-        let _ = self.obj_layouts.insert(name.clone(), fields);
+        drop(self.obj_layouts.insert(name.clone(), fields));
         name
     }
 

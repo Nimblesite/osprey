@@ -6,7 +6,7 @@
 # libraries), or on the engine's own limit where the row says so. Fibers and
 # channels are in the module [SYMEX-MOCK-THREADS]. `--all` hunts them anyway, which is how this list was produced
 # from the corpus sweeps of 2026-10-24. The hunt app refuses to sweep while a row names a program it does not enumerate (#341).
-# Work to shrink it: docs/plans/0055-targets.md [CORPUS-TARGET-GAPS].
+# Work to shrink it: docs/plans/compile-targets-and-code-generation.md [CORPUS-TARGET-GAPS].
 #
 src/osprey/examples/db_postgres/pg_smoke.osp `PQlibVersion` is native code outside the module (not in the portable runtime)
 src/osprey/examples/llms/gpt2/generate fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
@@ -30,8 +30,8 @@ src/osprey/tests/effects/multiplicity/multiplicity.test.osp fibers and continuat
 src/osprey/tests/effects/multiplicity/multiplicity.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/answer_transform.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/answer_transform.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
-src/osprey/tests/effects/resume/resume_abort_early_exit.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
-src/osprey/tests/effects/resume/resume_abort_early_exit.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
+src/osprey/tests/effects/resume/resume_abort_early_exit.test.osp GC roots: `osprey-gc-roots` refuses the resumable driver `__resume_drive_Mixed_6` (unsupported stack control, #307) before KLEE runs
+src/osprey/tests/effects/resume/resume_abort_early_exit.test.ospml GC roots: `osprey-gc-roots` refuses the resumable driver `__resume_drive_Mixed_6` (unsupported stack control, #307) before KLEE runs
 src/osprey/tests/effects/resume/resume_error_policies.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_error_policies.test.ospml fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module
 src/osprey/tests/effects/resume/resume_lifo_audit.test.osp fibers and continuations: `__osprey_coro_new` is the native fiber runtime, outside the module

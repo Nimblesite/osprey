@@ -301,9 +301,9 @@ suite("Osprey Test Explorer", () => {
       }
     });
 
-    test("a syntax error surfaces on the file item with no children", async function () {
+    test("a parse error surfaces on the file item with no children", async function () {
       const { item } = await discovering(this, brokenUri);
-      assert.match(String(item.error), /syntax error/);
+      assert.match(String(item.error), /Osprey cannot read the code/);
       assert.strictEqual(item.children.size, 0);
     });
 
@@ -1187,7 +1187,7 @@ suite("Osprey Test Explorer", () => {
       );
       assert.match(
         String(present(sink.ofKind("errored")[0], "the errored test").message),
-        /error|syntax/i,
+        /Osprey cannot read the code/,
         "the compiler's own message is surfaced",
       );
     });
@@ -1373,7 +1373,7 @@ suite("Osprey Test Explorer", () => {
       const controller = newController();
       const file = await refreshTestFile(controller, brokenUri, osprey);
       const sink = await runWholeFile(controller, file);
-      assertVerdicts(sink, "errored", [file.id], /syntax error/);
+      assertVerdicts(sink, "errored", [file.id], /Osprey cannot read the code/);
       assert.strictEqual(sink.ofKind("passed").length, 0);
     });
 

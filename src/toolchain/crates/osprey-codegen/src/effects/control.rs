@@ -153,21 +153,19 @@ pub(super) fn gen_resuming_handler(
     // The body owns a deep snapshot. Arms execute in the enclosing scope.
     // Implements [EFFECTS-RESUME-NESTING].
     for _ in arms {
-        let _ = cg.call("i32", "__osprey_handler_pop", "", &[]);
+        drop(cg.call("i32", "__osprey_handler_pop", "", &[]));
     }
     cg.call_void(
         "__osprey_coro_start",
         "i8*, i64 (i8*)*, i8*, i8*",
         &[&coro, &format!("@{body_fn}"), &env, &snap],
     );
+    // The region's end (free the continuation, drop the env and with it the
+    // captures) is a finalizer, so it also runs when an outer region abandons
+    // this thread mid-dispatch (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
+    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
-
-    cg.call_void("__osprey_coro_free", "i8*", &[&coro]);
-    // The coro region ended: drop its env (mask releases the captures)
-    // [GC-ARC-PERCEUS].
-    if env != "null" {
-        crate::arc::release_operand(cg, &env);
-    }
+    cg.call_void("__osprey_finalizer_finish", "", &[]);
     let out = answer.restore(cg, &boxed);
     // The body fn escape-retained its answer at the boxing site: own it here.
     crate::arc::own(cg, &out);
@@ -184,6 +182,7 @@ pub(super) fn emit_resuming_body_fn(
     let saved = cg.enter_nested_body(body);
     reload_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, body)?;
+    let body = crate::listlit::escaping(cg, body);
     let answer = AnswerShape::of(&body);
     let boxed = box_codegen_value(cg, body);
     crate::arc::epilogue(cg, None);
@@ -266,7 +265,10 @@ pub(super) fn emit_resuming_arm_fn(
         answer_inferred_type: spec.answer.inferred_type.clone(),
         op_return: op_return.clone(),
     });
+    // An arm's answer and the body's both cross the coroutine boundary as the
+    // runtime list, so a literal from either reads alike [EFFECTS-HANDLER-ARMS].
     let body_raw = crate::expr::gen_body(cg, &arm.body)?;
+    let body_raw = crate::listlit::escaping(cg, body_raw);
     // Control arms answer the region even when they never invoke resume.
     // Value arms supply the operation result. Implements [EFFECTS-HANDLER-ARMS].
     let body = if spec.sig.mode.is_control() {
@@ -292,12 +294,12 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
     };
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
     let boxed_value = box_codegen_value(cg, raw_value);
-    let _ = cg.call(
+    drop(cg.call(
         "i64",
         "__osprey_coro_resume",
         "i8*, i64",
         &[&ctx.coro, &boxed_value.operand],
-    );
+    ));
     let raw = cg.emit_reg(format!(
         "call i64 @{}(i8* {}, i8* {})",
         ctx.drive_fn, ctx.env, ctx.coro

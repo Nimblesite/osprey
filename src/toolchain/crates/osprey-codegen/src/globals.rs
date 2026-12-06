@@ -118,7 +118,7 @@ fn declare_slot(cg: &mut Codegen, name: &str, slot: GlobalSlot) {
         slot.symbol,
         slot.storage().as_str()
     ));
-    let _ = cg.module_globals.insert(name.to_string(), slot);
+    drop(cg.module_globals.insert(name.to_string(), slot));
 }
 
 /// A factory capture needs a concrete global even though the returned
@@ -192,10 +192,10 @@ fn read_through_inlined_lambdas(cg: &Codegen, program: &Program, read: &mut BTre
                 value: lambda @ Expr::Lambda { .. },
                 ..
             } = statement
+                && read.contains(name)
+                && crate::stmt::binds_no_value(cg, lambda)
             {
-                if read.contains(name) && crate::stmt::binds_no_value(cg, lambda) {
-                    osprey_ast::freevars::free_idents(lambda, read);
-                }
+                osprey_ast::freevars::free_idents(lambda, read);
             }
         }
         if read.len() == before {

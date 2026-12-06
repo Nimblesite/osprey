@@ -339,19 +339,21 @@ fn collect_alias_statements(
                     .declarations
                     .get(&key)
                     .is_some_and(|declaration| declaration.opaque);
-                let _ = aliases.insert(
-                    key,
-                    AliasInfo {
-                        type_params: type_params
-                            .iter()
-                            .map(|parameter| parameter.name.clone())
-                            .collect(),
-                        value: value.clone(),
-                        opaque,
-                        owner: module.to_vec(),
-                        source,
-                        contribution,
-                    },
+                drop(
+                    aliases.insert(
+                        key,
+                        AliasInfo {
+                            type_params: type_params
+                                .iter()
+                                .map(|parameter| parameter.name.clone())
+                                .collect(),
+                            value: value.clone(),
+                            opaque,
+                            owner: module.to_vec(),
+                            source,
+                            contribution,
+                        },
+                    ),
                 );
             }
             Stmt::Module { path, body, .. } => {

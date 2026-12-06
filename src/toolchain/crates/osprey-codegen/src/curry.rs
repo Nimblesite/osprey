@@ -40,7 +40,7 @@ pub(crate) fn try_spine(
     else {
         return Ok(None);
     };
-    if !cg.fn_defs.contains_key(head) {
+    if cg.is_local_binding(head) || !cg.fn_defs.contains_key(head) {
         return Ok(None);
     }
     groups.push((arguments, named));

@@ -62,11 +62,16 @@ pub(crate) fn analyze_cached(
     cache: &crate::project_cache::ProjectCache,
     prove: bool,
 ) -> Analysis {
-    let mut analysis = analyze_every_rule(source, path, encoding, vfs, cache, prove);
     let file = file_path(path).unwrap_or_else(|| PathBuf::from(path));
+    let config = osprey_project::ProjectConfig::nearest(&file).ok().flatten();
+    let strategy = config
+        .as_ref()
+        .and_then(|config| config.memory.as_deref())
+        .unwrap_or("gc");
+    let mut analysis = analyze_every_rule(source, path, encoding, vfs, cache, prove, strategy);
     leveled(
         &mut analysis.diagnostics,
-        &osprey_project::ProjectConfig::lint_levels(&file),
+        &config.map_or_default(|config| config.lints),
     );
     analysis
 }
@@ -81,7 +86,7 @@ fn leveled(diagnostics: &mut Vec<Diagnostic>, levels: &osprey_types::LintLevels)
         let Some(code) = diagnostic.code.as_deref() else {
             return true;
         };
-        if diagnostic.severity == Severity::Error || !osprey_types::LINT_RULES.contains(&code) {
+        if diagnostic.severity == Severity::Error || !osprey_types::LintLevels::recognizes(code) {
             return true;
         }
         diagnostic.severity = match levels.level(code) {
@@ -101,6 +106,7 @@ fn analyze_every_rule(
     vfs: Option<&lspkit::vfs::Vfs>,
     cache: &crate::project_cache::ProjectCache,
     prove: bool,
+    strategy: &str,
 ) -> Analysis {
     let snapshot = cache.sources(path, vfs, Some(source));
     let view = snapshot
@@ -154,6 +160,7 @@ fn analyze_every_rule(
                 flavor,
                 Path::new(path),
                 encoding,
+                strategy,
             ));
     }
     analysis
@@ -215,23 +222,26 @@ fn type_diagnostics(
     flavor: osprey_syntax::Flavor,
     encoding: PositionEncoding,
 ) -> Analysis {
-    let diagnostics: Vec<_> = osprey_types::check_program(program)
-        .iter()
-        .map(|e| {
-            diagnostic(
-                source,
-                e.position.unwrap_or_default(),
-                &e.message,
-                "type-error",
-                encoding,
-            )
-        })
-        .collect();
-    let mut analysis = Analysis::from(diagnostics);
-    if analysis.diagnostics.is_empty() {
-        analysis.add_warnings(source, program, flavor, encoding, &Some);
+    match osprey_types::check_and_publish(program, &[]) {
+        Ok(checked) => {
+            let mut analysis = Analysis::default();
+            analysis.add_warnings_checked(source, &checked, flavor, encoding, &Some);
+            analysis
+        }
+        Err(errors) => errors
+            .iter()
+            .map(|e| {
+                diagnostic(
+                    source,
+                    e.position.unwrap_or_default(),
+                    &e.message,
+                    "type-error",
+                    encoding,
+                )
+            })
+            .collect::<Vec<_>>()
+            .into(),
     }
-    analysis
 }
 
 /// Single-source assembly for a module-bearing file that no project claims —
@@ -274,15 +284,22 @@ fn assembly_diagnostics(
     encoding: PositionEncoding,
 ) -> Analysis {
     match assembled {
-        Ok(project) => {
-            let errors = osprey_types::check_program(&project.program);
-            let warnings = if errors.is_empty() {
-                crate::warning_actions::Warnings::of_project(&project)
-            } else {
-                crate::warning_actions::Warnings::none()
-            };
-            assembled_type_errors(source, file, &project, &errors, &warnings, encoding)
-        }
+        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+            Ok(checked) => {
+                let warnings = crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
+                    project.exported_member(symbol)
+                });
+                assembled_type_errors(source, file, &project, &[], &warnings, encoding)
+            }
+            Err(errors) => assembled_type_errors(
+                source,
+                file,
+                &project,
+                &errors,
+                &crate::warning_actions::Warnings::none(),
+                encoding,
+            ),
+        },
         Err(errors) => project_errors(source, file, &errors, encoding).into(),
     }
 }
@@ -376,4 +393,6 @@ mod project;
 #[cfg(test)]
 #[path = "diagnostics/tests.rs"]
 mod tests;
+#[cfg(test)]
+use project::project_load_errors;
 use project::{assembled_type_errors, project_diagnostics, project_errors};

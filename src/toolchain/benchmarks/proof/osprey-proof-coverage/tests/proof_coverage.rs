@@ -1,0 +1,13 @@
+//! [PROOF-COVERAGE] End-to-end tests of `proof-coverage` and
+//! `proof-coverage-sum`, driving the built binaries.
+
+#[path = "cases/common.rs"]
+mod common;
+#[path = "cases/crosscheck.rs"]
+mod crosscheck;
+#[path = "cases/measure.rs"]
+mod measure;
+#[path = "cases/repo.rs"]
+mod repo;
+#[path = "cases/sum.rs"]
+mod sum;

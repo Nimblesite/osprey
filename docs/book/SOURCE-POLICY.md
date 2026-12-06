@@ -16,9 +16,9 @@ The repository README is an orientation document, not the final authority when i
 
 ## Flavor language
 
-The book teaches Default first. Osprey currently has three syntax flavors: Default, ML and Python. A syntax flavor changes how source is written, while sharing types, effects and compilation.
+The book teaches Default first. Osprey has several syntax flavors, and the set grows. A syntax flavor changes how source is written, while sharing types, effects and compilation.
 
-Default and ML are the book's teaching surfaces. Python syntax is available for real programs, including the GPT-2 port; its supported subset and remaining frontend/tooling limits are documented in the [Python flavor guide](../../src/toolchain/website/src/docs/python/flavor.md). Distinguish Osprey Python-flavor modules from CPython packages, which require explicit interop. Do not expose compiler-internal vocabulary in the first chapters.
+Default and ML are the book's teaching surfaces. Python syntax is available for real programs, including the GPT-2 port; its supported subset and remaining frontend/tooling limits are documented in the [Python flavor guide](../../src/toolchain/website/src/docs/flavors.md). Distinguish Osprey Python-flavor modules from CPython packages, which require explicit interop. Do not expose compiler-internal vocabulary in the first chapters.
 
 ## Example evidence
 
@@ -43,7 +43,7 @@ Qualify runtime claims where they are taught:
 - Native dynamic control handlers currently provide single-shot resumption. WebAssembly and mobile C ABI targets support value handlers and static discharge, and reject unsupported dynamic control operations.
 - Native compilation defaults to `gc`; `arc` selects reference counting. Both have platform limits. WebAssembly and mobile libraries default to ARC. Ownership mode accepts programs whose transfers the compiler can prove.
 - Normal native fibers use one operating-system thread each and can co-own immutable allocations. Structured scopes, fiber cancellation, `join`, and deadlines remain design work.
-- Strict static-memory checking remains unimplemented. GPU device support is kernel- and target-dependent; consult plan 0055 and the runtime implementation rather than assuming all work runs on the host or on a device.
+- Strict static-memory checking remains unimplemented. GPU device support is kernel- and target-dependent; consult the targets plan and the runtime implementation rather than assuming all work runs on the host or on a device.
 
 Check these boundaries against the relevant specifications, implementation tests, and delivery plans before describing a feature as available. The [messaging guide](../messaging/osprey.md) links the maintained status sources; it does not replace executable evidence.
 

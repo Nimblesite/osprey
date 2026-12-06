@@ -33,6 +33,8 @@ export interface CapabilityHost {
   openDocument(uri: string, line: number, column: number): Promise<unknown>;
   readConfiguration(section: string, workspaceUri: string): unknown;
   revealView(view: string): Promise<unknown>;
+  /** Records diagnostic lines (such as non-zero package-client exits) in the output channel (#479). */
+  log?(line: string): void;
 }
 
 export interface ExecutorOptions {
@@ -319,7 +321,14 @@ export function createRequestExecutor(host: CapabilityHost, options: ExecutorOpt
         const plan = processPlan(ask, host);
         return serialize(plan.cwd, async () => {
           if (!host.trusted) throw new Error("Trust this workspace before running package commands");
-          const run = await runProcess(plan);
+          const run = await runProcess(plan).catch((error: unknown) => {
+            host.log?.(`[${LOGICAL_EXECUTABLE}] failed (${plan.cwd}): ${plan.argv.join(" ")} — ${error instanceof Error ? error.message : String(error)}`);
+            throw error;
+          });
+          if (run.code !== 0) {
+            const detail = (run.stderr.trim() || run.stdout.trim()).split(/\r?\n/).slice(0, 3).join(" | ");
+            host.log?.(`[${LOGICAL_EXECUTABLE}] exit ${run.code} (${plan.cwd}): ${plan.argv.join(" ")}${detail ? ` — ${detail}` : ""}`);
+          }
           const stdout = run.stdout;
           const slice = ask.text(6);
           return slice === "" ? { detail: stdout } : { detail: stdout, slices: [{ key: slice, text: stdout }] };

@@ -19,7 +19,7 @@ pub(super) fn execute_profiled(cli: &Cli, input: &CompilationInput) -> Result<u8
         ExitCode::FAILURE
     })?;
     report_profile(cli, &exe, &raw);
-    let _ = std::fs::remove_file(&raw);
+    drop(std::fs::remove_file(&raw));
     Ok(child_exit_code(status))
 }
 

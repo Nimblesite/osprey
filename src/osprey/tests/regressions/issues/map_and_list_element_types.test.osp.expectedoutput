@@ -10,3 +10,6 @@ list result -> ok 7
 literal     -> error plain | ok 2
 mapped      -> ok 4 | error diverged at 0 | ok 7
 indexed     -> error diverged at 0 ok 7 ok 9
+mapList     -> 3: ok 4 | error diverged at 0 | ok 7 | error diverged at 0
+mapList []  -> 0
+merged      -> 3 b=Success(22) c=Success(3) d=Success(4) a=false

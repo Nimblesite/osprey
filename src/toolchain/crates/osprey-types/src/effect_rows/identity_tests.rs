@@ -42,13 +42,17 @@ const COMPETING_FIELD_ROWS: &str = "effect Alarm { ring: fn() -> int }\ntype Con
 
 #[test]
 fn an_extracted_field_keeps_its_declared_owners_row() {
-    let source = format!("{COMPETING_FIELD_ROWS}let control = Control {{ press: fn(text) => 1 }}\nlet callback = control.press\nlet answer = callback(\"x\")\n");
+    let source = format!(
+        "{COMPETING_FIELD_ROWS}let control = Control {{ press: fn(text) => 1 }}\nlet callback = control.press\nlet answer = callback(\"x\")\n"
+    );
     assert_accepted(&source);
 }
 
 #[test]
 fn an_extracted_opaque_field_keeps_its_declared_owners_row() {
-    let source = format!("{COMPETING_FIELD_ROWS}extern fn foreignControl() -> Control\nfn through(control: Control) = {{\nlet callback = control.press\ncallback(\"x\")\n}}\nlet answer = through(foreignControl())\n");
+    let source = format!(
+        "{COMPETING_FIELD_ROWS}extern fn foreignControl() -> Control\nfn through(control: Control) = {{\nlet callback = control.press\ncallback(\"x\")\n}}\nlet answer = through(foreignControl())\n"
+    );
     assert_accepted(&source);
 }
 
@@ -58,10 +62,12 @@ fn an_opaque_anonymous_field_cannot_borrow_an_unrelated_types_row() {
         "let answer = other.press(\"x\")\n",
         "let callback = other.press\nlet answer = callback(\"x\")\n",
     ] {
-        let source = format!("type Control = {{ press: fn(string) -> int ![] }}\nextern fn foreignCallback() -> fn(string) -> int\nlet other = {{ press: foreignCallback() }}\n{invocation}");
+        let source = format!(
+            "type Control = {{ press: fn(string) -> int ![] }}\nextern fn foreignCallback() -> fn(string) -> int\nlet other = {{ press: foreignCallback() }}\n{invocation}"
+        );
         crate::effect_rows_tests::assert_rejected_with(
             &source,
-            &["dynamic callable whose effect provenance cannot be proven"],
+            &["a function value is called whose effects cannot be tracked"],
         );
     }
 }
@@ -124,10 +130,20 @@ pub(super) fn with_empty_analyzer<T>(operation: impl FnOnce(Analyzer<'_>) -> T) 
 #[test]
 fn curried_declared_rows_cover_conditional_returned_functions() {
     for (flavor, source) in [
-        (osprey_syntax::Flavor::Default, "effect F { go: fn(int) -> int }\nfn pair(a) ![] = fn(b) => if b > 0 { fn(c) => perform F.go(satAdd(a, c)) } else { fn(c) => c }\n"),
-        (osprey_syntax::Flavor::Ml, "effect E\n    op : int => int\neffect F\n    go : int => int\npair : int -> int -> int -> int ! E\npair a b =\n    match b > 0\n        true => \\c => perform F.go (satAdd a c)\n        false => \\c => c\n"),
+        (
+            osprey_syntax::Flavor::Default,
+            "effect F { go: fn(int) -> int }\nfn pair(a) ![] = fn(b) => if b > 0 { fn(c) => perform F.go(satAdd(a, c)) } else { fn(c) => c }\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "effect E\n    op : int => int\neffect F\n    go : int => int\npair : int -> int -> int -> int ! E\npair a b =\n    match b > 0\n        true => \\c => perform F.go (satAdd a c)\n        false => \\c => c\n",
+        ),
     ] {
-        crate::testutil::rejects_with(flavor, source, "function `pair` performs effects outside its declared row: F.go");
+        crate::testutil::rejects_with(
+            flavor,
+            source,
+            "The function `pair` performs `F.go`, which its declared effects do not include. Add them to its declared effects, or handle them inside `pair`.",
+        );
     }
 }
 
@@ -141,7 +157,9 @@ fn a_curried_pure_factory_does_not_invoke_a_callback_erased_to_data() {
 
 #[test]
 fn extern_and_function_lookup_share_lexical_precedence() {
-    let parsed = osprey_syntax::parse_program("namespace Other { fn read(index:int)=index }\nnamespace Near { extern fn read(index:int)->int }\n");
+    let parsed = osprey_syntax::parse_program(
+        "namespace Other { fn read(index:int)=index }\nnamespace Near { extern fn read(index:int)->int }\n",
+    );
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let index = Index::collect(&parsed.program);
     assert_eq!(index.resolve(&["Near".into()], "read"), None);
@@ -330,7 +348,7 @@ fn foreign_callback_imports_cannot_inherit_builtin_provenance() {
         ));
         assert_eq!(
             diagnostics(&format!("{prefix}let result={name}(fn()=>perform Probe.value())\n")),
-            vec![TypeError::new("unhandled effect operations at program entry: Probe.value; add a matching `handle`")
+            vec![TypeError::new("Nothing handles `Probe.value` at program entry. Put the code that performs it inside a handler for `Probe` with an arm for `value`.")
                 .with_pos(Some(Position { line: 3, column: 0 }))],
             "the diagnostic names the statement that performs (#402)"
         );
@@ -341,7 +359,7 @@ fn assert_unknown_callable(source: &str) {
     assert!(
         diagnostics(source).iter().any(|error| error
             .message
-            .contains("dynamic callable whose effect provenance cannot be proven")),
+            .contains("a function value is called whose effects cannot be tracked")),
         "{source}"
     );
 }
@@ -365,10 +383,18 @@ fn structural_patterns_use_the_receivers_field_contract() {
 #[test]
 fn generic_record_updates_enforce_each_instantiated_field_row() {
     let prefix = "effect Alarm {ring:fn()->int}\ntype Control={press:fn(string)->int ![]}\ntype Other={press:fn(string)->int ![Alarm]}\nfn change(control)=control {press:fn(_)=>perform Alarm.ring()}\nlet original=Control {press:fn(_)=>1}\nlet other=Other {press:fn(_)=>1}\n";
-    for calls in ["let changed=change(original)", "let first=change(other)\nlet changed=change(original)", "let changed=change(original)\nlet last=change(other)", "let edit=change\nlet changed=edit(original)", "let cap=instance Alarm\nlet answer={handle cap {ring=>1}\nperform cap.ring()}\nlet changed=change(original)"] {
+    for calls in [
+        "let changed=change(original)",
+        "let first=change(other)\nlet changed=change(original)",
+        "let changed=change(original)\nlet last=change(other)",
+        "let edit=change\nlet changed=edit(original)",
+        "let cap=instance Alarm\nlet answer={handle cap {ring=>1}\nperform cap.ring()}\nlet changed=change(original)",
+    ] {
         crate::effect_rows_tests::assert_rejected_with(
             &format!("{prefix}{calls}"),
-            &["field `press` of `Control` declares effect row ![], but the stored function performs Alarm.ring"],
+            &[
+                "The field `press` of `Control` allows only the effects ![], but the stored function performs Alarm.ring",
+            ],
         );
     }
     assert_accepted(&format!("{prefix}let permitted=change(other)"));
@@ -386,7 +412,9 @@ fn a_field_row_must_match_the_stored_effect_instance() {
 fn a_pure_field_contract_is_checked_without_effect_declarations() {
     crate::effect_rows_tests::assert_rejected_with(
         "type Control={press:fn()->string ![]}\nextern fn callback()->fn()->string\nlet control=Control {press:callback()}",
-        &["field `press` of `Control` declares effect row ![], but the stored function calls a function whose effects cannot be proven"],
+        &[
+            "The field `press` of `Control` allows only the effects ![], but the stored function calls a function whose effects cannot be proven",
+        ],
     );
 }
 
@@ -420,11 +448,17 @@ fn generic_field_contracts_refuse_different_effect_instances() {
         "let control=GenericControl<string> {press:fn()=>perform Read<int>.get()}",
         "let original=GenericControl<string> {press:fn()=>1}\nlet control=original {press:fn()=>perform Read<int>.get()}",
     ] {
-        crate::effect_rows_tests::assert_rejected_with(&format!("{prefix}{value}"), &["the stored function performs Read<int>.get"]);
+        crate::effect_rows_tests::assert_rejected_with(
+            &format!("{prefix}{value}"),
+            &["the stored function performs Read<int>.get"],
+        );
     }
-    crate::effect_rows_tests::assert_rejected_with(&format!(
-        "{prefix}extern fn control()->GenericControl<int>\nlet answer={{handle Read<string> {{get=>\"x\"}}\ncontrol().press()}}"
-    ), &["unhandled effect operations at program entry: Read<int>.get"]);
+    crate::effect_rows_tests::assert_rejected_with(
+        &format!(
+            "{prefix}extern fn control()->GenericControl<int>\nlet answer={{handle Read<string> {{get=>\"x\"}}\ncontrol().press()}}"
+        ),
+        &["Nothing handles `Read<int>.get` at program entry"],
+    );
 }
 
 #[test]
@@ -477,7 +511,7 @@ fn generic_updates_preserve_every_instantiated_field_obligation() {
 fn phantom_field_contract_instances_cannot_be_unified() {
     crate::effect_rows_tests::assert_rejected_with(
         "effect Read<T>{get:fn()->T}\ntype Control<T>={press:fn()->int ![Read<T>]}\nfn requireInt(control:Control<int>)=1\nlet answer=requireInt(Control<string> {press:fn()=>1})",
-        &["type mismatch"],
+        &["do not match"],
     );
 }
 

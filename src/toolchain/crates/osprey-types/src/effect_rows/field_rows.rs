@@ -45,12 +45,14 @@ impl<'a> FieldRows<'a> {
     }
 
     pub(super) fn register_parameters(&mut self, name: &str, parameters: &[TypeParam]) {
-        let _ = self.parameters.insert(
-            name.to_owned(),
-            parameters
-                .iter()
-                .map(|parameter| parameter.name.clone())
-                .collect(),
+        drop(
+            self.parameters.insert(
+                name.to_owned(),
+                parameters
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect(),
+            ),
         );
     }
 
@@ -176,7 +178,7 @@ impl Index<'_> {
                 errors.push(declaration_error(
                     constructor,
                     field,
-                    "an effect row needs a function type",
+                    "has an effect row but no function type. Give it a function type, or remove the effect row.",
                     position,
                 ));
             } else if row
@@ -186,7 +188,7 @@ impl Index<'_> {
                 errors.push(declaration_error(
                     constructor,
                     field,
-                    "its effect row names an undeclared effect or a generic one without its type arguments",
+                    "lists an undeclared effect, or a generic effect without its type arguments. Check the effect's name, or add its type arguments.",
                     position,
                 ));
             }
@@ -245,7 +247,7 @@ fn declaration_error(
     position: Option<osprey_ast::Position>,
 ) -> TypeError {
     TypeError::new(format!(
-        "field `{}` of `{constructor}`: {reason}",
+        "The field `{}` of `{constructor}` {reason}",
         field.name
     ))
     .with_pos(position)
@@ -337,10 +339,10 @@ impl Analyzer<'_> {
     /// The declaration a field projection belongs to, from the receiver's
     /// resolved type at the site.
     pub(super) fn field_owner(&self, receiver: &Expr) -> FieldOwner {
-        if let Expr::TypeConstructor { name, .. } = receiver {
-            if self.index.constructors.contains_key(name) {
-                return FieldOwner::Named(self.construction_owner(receiver, name));
-            }
+        if let Expr::TypeConstructor { name, .. } = receiver
+            && self.index.constructors.contains_key(name)
+        {
+            return FieldOwner::Named(self.construction_owner(receiver, name));
         }
         let types = self.instances.expression_types.borrow();
         self.owner_of_type(types.get(&super::expression_site(receiver)))
@@ -408,10 +410,10 @@ impl Analyzer<'_> {
                 field.name.clone(),
             );
             let mut violations = self.instances.field_row_violations.borrow_mut();
-            let _ = match violation {
+            drop(match violation {
                 Some(error) => violations.insert(key, error),
                 None => violations.remove(&key),
-            };
+            });
         }
     }
 
@@ -440,7 +442,7 @@ impl Analyzer<'_> {
         };
         Some(
             TypeError::new(format!(
-                "field `{}` of `{}` declares effect row {}, but {reason}",
+                "The field `{}` of `{}` allows only the effects {}, but {reason}. Store a function that stays within them, or add the effect to the field's type.",
                 field.name,
                 constructor.name,
                 spelled(row)

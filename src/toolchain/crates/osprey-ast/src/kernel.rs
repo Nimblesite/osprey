@@ -62,10 +62,7 @@ fn verdict(facts: &Facts, region: &Region) -> Option<StageError> {
     required.sort();
     required.dedup();
     Some(StageError::new(
-        format!(
-            "{KERNEL_REGION_KEYWORD} body is not stage-legal; it requires dynamic effects: {}",
-            required.join(", ")
-        ),
+        kernel_runtime_effects(&required),
         region.position,
     ))
 }
@@ -122,4 +119,14 @@ fn regions(program: &Program) -> Vec<Region> {
         node.for_each_child(|child| pending.push((child, unresolved.clone())));
     }
     found
+}
+
+/// A kernel body that performs `required`, which only run time can do: the
+/// one message both the staging pass and the effect checker report.
+#[must_use]
+pub fn kernel_runtime_effects(required: &[String]) -> String {
+    format!(
+        "This `{KERNEL_REGION_KEYWORD}` body performs {}, which can only happen at run time, not inside a kernel. Move that work outside the kernel.",
+        required.join(", ")
+    )
 }

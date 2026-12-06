@@ -38,7 +38,9 @@ mod tests {
             "true => Viewed { text: \"new\" } false => old",
             "true => old false => Viewed { text: \"new\" }",
         ] {
-            let source = format!("type Viewed = {{ text: string }}\nfn choose(flag, old: any) = match flag {{ {arms} }}\n");
+            let source = format!(
+                "type Viewed = {{ text: string }}\nfn choose(flag, old: any) = match flag {{ {arms} }}\n"
+            );
             ok(&source);
             let parsed = parse_program(&source);
             assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
@@ -53,7 +55,10 @@ mod tests {
 
     #[test]
     fn a_match_cannot_recover_an_erased_arm_by_its_return_annotation() {
-        bad_with("type Viewed = { text: string }\nfn choose(flag, old: any) -> Viewed = match flag { true => Viewed { text: \"new\" } false => old }\n", "cannot recover");
+        bad_with(
+            "type Viewed = { text: string }\nfn choose(flag, old: any) -> Viewed = match flag { true => Viewed { text: \"new\" } false => old }\n",
+            "In the body of `choose`, an `any` value cannot be used as `Viewed`, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.",
+        );
     }
 
     #[test]
@@ -64,7 +69,7 @@ mod tests {
         ] {
             bad_with(
                 &format!("fn choose(flag, old: any) = match flag {{ {arms} }}\n"),
-                "cannot erase an anonymous record",
+                "An anonymous record cannot become `any`. Declare its fields as a named type and build the record with that type first.",
             );
         }
     }

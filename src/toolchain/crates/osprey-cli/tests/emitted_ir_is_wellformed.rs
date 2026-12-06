@@ -279,19 +279,21 @@ const RETURN_ONLY_BLOCKS: [(&str, &str, &str, usize); 3] = [
     (
         "let value = 42\nfn read() = {\n    value\n}\nfn main() = print(read())\n",
         "value = 42\nread () =\n    value\nmain () = print (read ())\n",
-        "read", 3,
+        "read",
+        3,
     ),
     (
         "fn answer() = {\n    42\n}\nfn main() = print(answer())\n",
         "answer () =\n    42\nmain () = print (answer ())\n",
-        "answer", 2,
+        "answer",
+        2,
     ),
     (
         "fn make() = fn(x) => {\n    wrapAdd(x, 0)\n}\nfn main() = {\n let f = make()\n print(f(42))\n}\n",
         "make () = \\x =>\n    wrapAdd x 0\nmain () =\n    f = make ()\n    print (f 42)\n",
-        "__closure_fn_", 2,
+        "__closure_fn_",
+        2,
     ),
-
 ];
 
 /// [DEBUGGER-LAMBDA-SCOPES] A generic function value retains its real definition.
@@ -331,8 +333,14 @@ fn generic_c_callbacks_keep_their_source_scope() -> Result<(), String> {
 }
 
 const GENERIC_C_CALLBACKS: [(&str, &str); 2] = [
-    ("extern fn invoke(f: (int) -> int, n: int) -> int\nfn identity(x) = {\n    let value = x\n    value\n}\nfn main() = print(invoke(identity, 42))\n", "osp"),
-    ("extern invoke (f : int -> int) (n : int) -> int\nidentity x =\n    value = x\n    value\nmain () = print (invoke (identity, 42))\n", "ospml"),
+    (
+        "extern fn invoke(f: (int) -> int, n: int) -> int\nfn identity(x) = {\n    let value = x\n    value\n}\nfn main() = print(invoke(identity, 42))\n",
+        "osp",
+    ),
+    (
+        "extern invoke (f : int -> int) (n : int) -> int\nidentity x =\n    value = x\n    value\nmain () = print (invoke (identity, 42))\n",
+        "ospml",
+    ),
 ];
 
 /// [DEBUGGER-SOURCE-MAP] Runtime callback instantiations keep the original definition.
@@ -358,8 +366,14 @@ const INFERRED_ML: &str = "respond (method, path, headers, body) = HttpResponse(
 #[test]
 fn generic_c_callbacks_do_not_capture_shadowing_callers() -> Result<(), String> {
     for (source, extension) in [
-        ("extern fn invoke(f: (int) -> int, n: int) -> int\nlet anchor = 2\nfn declared(ignored) = anchor\nfn main() = {\n    let anchor = 100\n    print(invoke(declared, anchor))\n}\n", "osp"),
-        ("extern invoke (f : int -> int) (n : int) -> int\nanchor = 2\ndeclared ignored = anchor\nmain () =\n    anchor = 100\n    print (invoke (declared, anchor))\n", "ospml"),
+        (
+            "extern fn invoke(f: (int) -> int, n: int) -> int\nlet anchor = 2\nfn declared(ignored) = anchor\nfn main() = {\n    let anchor = 100\n    print(invoke(declared, anchor))\n}\n",
+            "osp",
+        ),
+        (
+            "extern invoke (f : int -> int) (n : int) -> int\nanchor = 2\ndeclared ignored = anchor\nmain () =\n    anchor = 100\n    print (invoke (declared, anchor))\n",
+            "ospml",
+        ),
     ] {
         let ir = return_debug_ir(source, extension)?;
         assert!(ir.contains("load i64, i64* @osp.g.anchor"));
@@ -430,7 +444,10 @@ fn debugger_keeps_project_module_files_and_local_lines() -> DebugTestResult {
         dir.join("voice.ospml"),
         "namespace synth\n\nmodule Notes\n    export pitch n = satAdd n 7\n",
     )?;
-    fs::write(dir.join("osprey.toml"), "[project]\nname = \"debug-lines\"\nsource_roots = [\"source.ospml\", \"voice.ospml\"]\nentry = \"source.ospml\"\n")?;
+    fs::write(
+        dir.join("osprey.toml"),
+        "[project]\nname = \"debug-lines\"\nsource_roots = [\"source.ospml\", \"voice.ospml\"]\nentry = \"source.ospml\"\n",
+    )?;
     let result = compile_debug_artifact(dir, &binary, "dwarf")?;
     assert_debug_success(&result);
     assert!(!String::from_utf8_lossy(&result.stderr).contains("ignoring invalid debug info"));

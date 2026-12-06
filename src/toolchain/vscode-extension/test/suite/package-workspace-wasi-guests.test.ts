@@ -63,15 +63,12 @@ const empty = new ArrayBuffer(0);
 suite("WASI worker failure boundary", () => {
   test("the worker entry refuses execution without its private message port", () => {
     const entry = require.resolve("../../client/src/osprey-ui/wasi-worker");
-    const result = spawnSync(process.execPath, [entry], { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
-    assert.strictEqual(result.status, 1);
-    assert.ok(result.stderr.includes("requires a worker port"), result.stderr);
-  });
-
-  test("the worker entry refuses execution without its private message port (extra: no stdout is written before the refusal)", () => {
-    const entry = require.resolve("../../client/src/osprey-ui/wasi-worker");
-    const result = spawnSync(process.execPath, [entry, "--unused"], { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
-    assert.deepStrictEqual([result.status, result.stdout], [1, ""]);
+    for (const args of [[entry], [entry, "--unused"]]) {
+      const result = spawnSync(process.execPath, args, { encoding: "utf8", env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+      assert.strictEqual(result.status, 1);
+      assert.strictEqual(result.stdout, "");
+      assert.ok(result.stderr.includes("requires a worker port"), result.stderr);
+    }
   });
 
   test("worker startup failures and unexpected exits reject without a stale result", async function () {
@@ -79,8 +76,8 @@ suite("WASI worker failure boundary", () => {
     const runtime = await stub({ start: [0x00] });
     try {
       await assert.rejects(runtime.open(open), /unreachable/);
-      // Long after the worker is gone, a call must still be answered at once.
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // After the worker is gone, a call must still be answered at once.
+      await new Promise((resolve) => setTimeout(resolve, 20));
       // Refused at once means settled before the event loop turns once: no
       // timer, the call timeout included, can have fired by then.
       const call = runtime.event(touch);
@@ -125,14 +122,14 @@ suite("package workspace in-memory WASI", () => {
     const runtime = await stub({ event: [...forever, ...wide(0)] }, active.signal);
     await runtime.open(open);
     const pending = runtime.event(touch);
-    const timer = setTimeout(() => active.abort(), 100);
+    const timer = setTimeout(() => active.abort(), 20);
     try { await assert.rejects(pending, /cancelled/); } finally { clearTimeout(timer); runtime.dispose(); }
   });
 
   test("an aborted command never starts and an infinite guest can be cancelled (extra: disposal ends an infinite call)", async () => {
     const runtime = await stub({ open: [...forever, ...wide(0)] });
     const pending = runtime.open(open);
-    setTimeout(() => runtime.dispose(), 50);
+    setTimeout(() => runtime.dispose(), 15);
     await assert.rejects(pending, /disposed/);
     await assert.rejects(runtime.event(touch), /disposed/);
   });

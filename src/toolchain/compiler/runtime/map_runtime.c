@@ -32,8 +32,9 @@ void *osprey_map_calloc(size_t bytes) {
  * [GC-ARC-PERCEUS] [MEM-BACKENDS-ELEMENTS]. */
 static OspreyMap *alloc_map(OspreyKeyType key_type, int64_t length,
                             OspreyMapNode *root, int value_managed) {
-  OspreyMap *m = (OspreyMap *)osprey_map_calloc(sizeof(OspreyMap));
-  osp_mem_set_layout(m, MAP_HDR_LAYOUT);
+  OspreyMap *m = (OspreyMap *)osp_alloc_checked(
+      osp_alloc_tagged_noinit((int64_t)sizeof(OspreyMap), MAP_HDR_LAYOUT),
+      "map", sizeof(OspreyMap));
   m->key_type = key_type;
   m->length = length;
   m->root = root;
@@ -82,6 +83,14 @@ int64_t osprey_map_get(OspreyMap *m, int64_t key) {
   return out;
 }
 
+int osprey_map_try_get(OspreyMap *m, int64_t key, int64_t *out) {
+  if (m == NULL || m->root == NULL) {
+    return 0;
+  }
+  uint32_t h = osprey_map_hash_key(m->key_type, key);
+  return osprey_map_node_lookup(m->root, 0, h, key, m->key_type, out);
+}
+
 /* Insertion TRANSFERS both key and value (codegen dups each before erasing it
  * into the i64 element ABI). [GC-ARC-PERCEUS] */
 OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
@@ -92,6 +101,30 @@ OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
       m->root, 0, h, key, value, policy_of(m, value_managed), &grew);
   return alloc_map(m->key_type, m->length + (grew ? 1 : 0), new_root,
                    value_managed);
+}
+
+/* osprey_map_set_of on a map the caller gives up [GC-ARC-PERCEUS]: an entry
+ * whose whole path nothing else holds takes the new value in place and the
+ * map is returned; any other map is copied and released. The entry keeps its
+ * own key, so the equal one passed in is released. */
+OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
+                               int value_managed) {
+  OspreyMapPolicy pol = policy_of(m, value_managed);
+  OspreyMapNode *leaf = NULL;
+  if (value_managed == m->value_managed && osp_mem_sole_owner(m, MAP_HDR_LAYOUT)) {
+    leaf = osprey_map_node_sole_leaf(m->root, osprey_map_hash_key(m->key_type, key),
+                                     key, pol);
+  }
+  if (leaf == NULL) {
+    OspreyMap *next = osprey_map_set_of(m, key, value, value_managed);
+    osp_release(m);
+    return next;
+  }
+  int64_t stale = leaf->leaf_value;
+  leaf->leaf_value = value;
+  if (map_value_is_managed(pol)) osp_release((void *)(uintptr_t)stale);
+  if (map_key_is_managed(pol)) osp_release((void *)(uintptr_t)key);
+  return m;
 }
 
 OspreyMap *osprey_map_remove(OspreyMap *m, int64_t key) {
@@ -170,6 +203,28 @@ int osprey_map_iter_next(OspreyMapIter *it, int64_t *out_key,
 
 void osprey_map_iter_free(OspreyMapIter *it) { free(it); }
 
+/* Puts every entry of `m` into `bld`. Each entry is BORROWED from `m` and put
+ * TRANSFERS, so both are dup'd first. */
+static void builder_put_all(OspreyMapBuilder *bld, OspreyMap *m, int km, int vm) {
+  OspreyMapIter *it = osprey_map_iter_new(m);
+  int64_t k;
+  int64_t v;
+  while (osprey_map_iter_next(it, &k, &v)) {
+    if (km) {
+      osp_retain((void *)(uintptr_t)k);
+    }
+    if (vm) {
+      osp_retain((void *)(uintptr_t)v);
+    }
+    osprey_map_builder_put_of(bld, k, v, vm);
+  }
+  osprey_map_iter_free(it);
+}
+
+/* A fresh map holding `a`'s entries, then `b`'s over them. Deriving version
+ * after version from `a` while it is still alive would make each untouched
+ * node of `a` taken twice, a second owner under --memory=ownership (#476);
+ * the builder takes each entry once and owns every node it mints. */
 OspreyMap *osprey_map_merge(OspreyMap *a, OspreyMap *b) {
   if (a == NULL || a->length == 0) {
     osp_retain(b); /* alias return: +1 to the caller (see remove) */
@@ -179,30 +234,12 @@ OspreyMap *osprey_map_merge(OspreyMap *a, OspreyMap *b) {
     osp_retain(a);
     return a;
   }
-  OspreyMap *out = a;
-  OspreyMapIter *it = osprey_map_iter_new(b);
   int km = osprey_map_key_managed(a);
   int vm = osprey_map_value_managed(a);
-  int64_t k;
-  int64_t v;
-  while (osprey_map_iter_next(it, &k, &v)) {
-    /* The entry is BORROWED from `b` and set TRANSFERS, so dup both first. */
-    if (km) {
-      osp_retain((void *)(uintptr_t)k);
-    }
-    if (vm) {
-      osp_retain((void *)(uintptr_t)v);
-    }
-    OspreyMap *next = osprey_map_set_of(out, k, v, vm);
-    /* Intermediate headers are unaliased transients: drop each precisely
-     * (no-op under default/gc) [GC-ARC-PERCEUS]. */
-    if (out != a) {
-      osp_release(out);
-    }
-    out = next;
-  }
-  osprey_map_iter_free(it);
-  return out;
+  OspreyMapBuilder *bld = osprey_map_builder_new(a->key_type);
+  builder_put_all(bld, a, km, vm);
+  builder_put_all(bld, b, km, vm);
+  return osprey_map_builder_seal(bld);
 }
 
 /* ============ Builder ============ */

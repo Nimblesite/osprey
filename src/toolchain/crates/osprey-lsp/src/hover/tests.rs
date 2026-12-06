@@ -312,8 +312,16 @@ fn hover_on_a_parameter_shows_its_type_inside_its_own_body() {
     // [LSP-HOVER-PARAM-DOCS] A parameter is documented in its function's
     // `# Parameters` section, but hovering `work` showed only its type.
     for (uri, src, call) in [
-        ("file:///a.osp", "/// Runs work.\n///\n/// # Parameters\n/// - work: what runs under the handler.\nfn under(work) = work()\n", "work()"),
-        ("file:///a.ospml", "(** Runs work.\n\n    # Parameters\n    - work: what runs under the handler. *)\nunder work = work ()\n", "work ()"),
+        (
+            "file:///a.osp",
+            "/// Runs work.\n///\n/// # Parameters\n/// - work: what runs under the handler.\nfn under(work) = work()\n",
+            "work()",
+        ),
+        (
+            "file:///a.ospml",
+            "(** Runs work.\n\n    # Parameters\n    - work: what runs under the handler. *)\nunder work = work ()\n",
+            "work ()",
+        ),
     ] {
         let md = hover_at(src, uri, 4, call);
         shows(&md, &["what runs under the handler."]);

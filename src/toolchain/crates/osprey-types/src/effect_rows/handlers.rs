@@ -57,15 +57,35 @@ impl Analyzer<'_> {
         for (index, parameter) in arm.params.iter().enumerate() {
             let _ = local.shadowed.insert(parameter.clone());
             if let Some(value) = arguments.get(index).cloned().flatten() {
-                let _ = local.values.insert(parameter.clone(), value);
+                drop(local.values.insert(parameter.clone(), value));
             } else {
-                let _ = local.values.remove(parameter);
+                drop(local.values.remove(parameter));
                 if stage.is_compile_time() {
                     let _ = local.deferred_arm_parameters.insert(parameter.clone());
                 }
             }
         }
+        local.resume_result = self.continuation_result(body, effect, scope, env);
         local
+    }
+
+    /// The value resuming this arm's continuation produces: the handled
+    /// body's own value, with this handler's answers left unknown so an arm
+    /// that returns its own answer stays the conservative branch
+    /// ([MULTI-HANDLE-MANY]).
+    fn continuation_result(
+        &self,
+        body: &Expr,
+        effect: &str,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Option<Value> {
+        let base = osprey_ast::effect_name::base(effect).to_owned();
+        let mut outer = env.clone();
+        outer
+            .handler_returns
+            .retain(|requirement, _| osprey_ast::effect_name::base(&requirement.effect) != base);
+        self.value(body, scope, &outer)
     }
 
     pub(super) fn handler_body_env(
@@ -91,10 +111,10 @@ impl Analyzer<'_> {
             let value = self
                 .returned_value(&arm.body, scope, &mut arm_env)
                 .unwrap_or_else(Value::unknown_value);
-            let _ = local.handler_returns.insert(
+            drop(local.handler_returns.insert(
                 Requirement::new(site.effect, &arm.operation, arguments.clone()),
                 value,
-            );
+            ));
         }
         local
     }
@@ -120,27 +140,27 @@ impl Analyzer<'_> {
             named_arguments,
             ..
         } = expression
+            && performed_effect == effect
+            && performed_operation == operation
         {
-            if performed_effect == effect && performed_operation == operation {
-                for (index, argument) in arguments.iter().enumerate() {
-                    if let Some(slot) = out.get_mut(index) {
-                        merge_optional_value(
-                            slot,
-                            self.value(argument, scope, env)
-                                .unwrap_or_else(Value::unknown_value),
-                        );
-                    }
+            for (index, argument) in arguments.iter().enumerate() {
+                if let Some(slot) = out.get_mut(index) {
+                    merge_optional_value(
+                        slot,
+                        self.value(argument, scope, env)
+                            .unwrap_or_else(Value::unknown_value),
+                    );
                 }
-                for argument in named_arguments {
-                    if let Some(index) = parameters.iter().position(|name| name == &argument.name) {
-                        if let Some(slot) = out.get_mut(index) {
-                            merge_optional_value(
-                                slot,
-                                self.value(&argument.value, scope, env)
-                                    .unwrap_or_else(Value::unknown_value),
-                            );
-                        }
-                    }
+            }
+            for argument in named_arguments {
+                if let Some(index) = parameters.iter().position(|name| name == &argument.name)
+                    && let Some(slot) = out.get_mut(index)
+                {
+                    merge_optional_value(
+                        slot,
+                        self.value(&argument.value, scope, env)
+                            .unwrap_or_else(Value::unknown_value),
+                    );
                 }
             }
         }

@@ -71,7 +71,9 @@ fn match_lowers_to_phi() {
 
 #[test]
 fn mixed_match_transfers_fresh_owners_and_retains_only_borrowed_arms() {
-    let ir = module("type Node = Node(int)\nfn choose(flag: bool, old: Node) = match flag { true => old false => Node(7) }\n");
+    let ir = module(
+        "type Node = Node(int)\nfn choose(flag: bool, old: Node) = match flag { true => old false => Node(7) }\n",
+    );
     let body = function_body(&ir, "define internal i8* @choose(i1 %$p0, i8* %$p1)");
     let (arms, joined) = body.split_once(" = phi i8* ").expect("managed match join");
     // `choose` can return `old`, so it owns that parameter
@@ -89,7 +91,9 @@ fn mixed_match_transfers_fresh_owners_and_retains_only_borrowed_arms() {
     contents(joined, &[], &["call void @osp_retain("]);
     // An arm that yields a FIELD of a parameter yields a borrow: it acquires
     // its own reference before joining.
-    let ir = module("type Node = Node(int)\ntype Wrap = { node: Node }\nfn choose(flag: bool, old: Wrap) = match flag { true => old.node false => Node(7) }\n");
+    let ir = module(
+        "type Node = Node(int)\ntype Wrap = { node: Node }\nfn choose(flag: bool, old: Wrap) = match flag { true => old.node false => Node(7) }\n",
+    );
     let body = function_body(&ir, "define internal i8* @choose(i1 %$p0, i8* %$p1)");
     let (arms, joined) = body.split_once(" = phi i8* ").expect("managed match join");
     shows(arms, &["call void @osp_retain("]);
@@ -98,7 +102,9 @@ fn mixed_match_transfers_fresh_owners_and_retains_only_borrowed_arms() {
 
 #[test]
 fn repeated_owned_match_operands_are_each_given_up_on_their_own_path() {
-    let ir = module("type Node = Node(int)\nfn choose(which: int, old: Node) = match which { 0 => old 1 => old _ => Node(7) }\n");
+    let ir = module(
+        "type Node = Node(int)\nfn choose(which: int, old: Node) = match which { 0 => old 1 => old _ => Node(7) }\n",
+    );
     let body = function_body(&ir, "define internal i8* @choose(i64 %$p0, i8* %$p1)");
     let (arms, _) = body.split_once(" = phi i8* ").expect("managed match join");
     // `old` is an owned parameter read once on each path. Each arm that yields
@@ -146,7 +152,10 @@ fn bound_ffi_callbacks_use_raw_code_pointers() {
 
 #[test]
 fn foreign_ffi_callbacks_use_their_raw_code_pointer() {
-    lowers("extern fn print(callback: fn() -> int) -> int\nextern fn read() -> int\nlet answer = print(read)\n", &["declare i64 @read()", "bitcast i64 ()* @read to i8*"]);
+    lowers(
+        "extern fn print(callback: fn() -> int) -> int\nextern fn read() -> int\nlet answer = print(read)\n",
+        &["declare i64 @read()", "bitcast i64 ()* @read to i8*"],
+    );
 }
 
 #[test]

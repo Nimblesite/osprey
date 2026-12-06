@@ -8,6 +8,7 @@
 #include "http_shared.h"
 #include "io_error.h"
 #include "socket_safety.h"
+#include "tls_io.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -32,7 +33,7 @@ Transport transport_open(int timeout_ms) {
 // Tears down the TLS session (if any) and closes the socket.
 void transport_close(const Transport *t) {
   if (t->ssl) {
-    SSL_shutdown(t->ssl);
+    osp_tls_shutdown(t->ssl);
     SSL_free(t->ssl);
   }
   if (t->ctx) SSL_CTX_free(t->ctx);
@@ -168,7 +169,7 @@ int64_t transport_secure(Transport *t, char *host) {
 }
 
 static ssize_t transport_send(const Transport *t, const char *buf, int len) {
-  return t->ssl ? SSL_write(t->ssl, buf, len) : osp_socket_send(t->sock, buf, (size_t)len);
+  return t->ssl ? osp_tls_write(t->ssl, buf, len) : osp_socket_send(t->sock, buf, (size_t)len);
 }
 
 // Writes all of `buf`, however many short writes and waits it takes. Returns 0,
@@ -191,7 +192,7 @@ ssize_t transport_recv(const Transport *t, char *buf, int cap) {
   if (t->ssl) {
     // SSL_get_error reads this queue, and OpenSSL requires it empty before SSL_read.
     ERR_clear_error();
-    return SSL_read(t->ssl, buf, cap);
+    return osp_tls_read(t->ssl, buf, cap);
   }
   return recv(t->sock, buf, (size_t)cap, 0);
 }

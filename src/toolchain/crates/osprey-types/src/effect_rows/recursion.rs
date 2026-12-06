@@ -82,7 +82,7 @@ fn components(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let mut visited = vec![false; edges.len()];
     let mut order = Vec::with_capacity(edges.len());
     for root in 0..edges.len() {
-        let _ = depth_first(edges, root, &mut visited, &mut order);
+        drop(depth_first(edges, root, &mut visited, &mut order));
     }
     let reversed = reversed(edges);
     let mut assigned = vec![false; edges.len()];

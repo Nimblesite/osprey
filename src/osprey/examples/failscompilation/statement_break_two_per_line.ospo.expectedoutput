@@ -1,1 +1,1 @@
-9:0: syntax error near `print("a")`
+9:0: Osprey cannot read the code near `print("a")`. Check for a missing or extra bracket, comma, operator or keyword.

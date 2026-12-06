@@ -21,11 +21,14 @@ typedef struct OspreyListNode {
   int64_t slots[OSPREY_LIST_BRANCH];
 } OspreyListNode;
 
-/* ARC layout words: which 8-byte words hold managed pointers (via offsetof). */
+/* ARC layout words: which 8-byte words hold managed pointers (via offsetof).
+ * A header's three nodes are NULL or blocks alloc_trie_storage made, never
+ * rodata or foreign memory, so its drop reads their headers directly instead
+ * of probing the registry three times per header. */
 #define LIST_HDR_LAYOUT                                                        \
-  OSP_MEM_LAYOUT(OSP_MEM_WORD(offsetof(OspreyList, root)) |                    \
-                 OSP_MEM_WORD(offsetof(OspreyList, tail)) |                    \
-                 OSP_MEM_WORD(offsetof(OspreyList, front)))
+  OSP_MEM_LAYOUT_DIRECT(OSP_MEM_WORD(offsetof(OspreyList, root)) |             \
+                        OSP_MEM_WORD(offsetof(OspreyList, tail)) |             \
+                        OSP_MEM_WORD(offsetof(OspreyList, front)))
 /* All 32 slots are managed pointers: true of every internal node (children)
  * AND of a leaf whose ELEMENTS are managed — one layout word, so the clone's
  * dup loop and the drop walk serve both. Internal-vs-leaf is intrinsic: growth
@@ -80,6 +83,10 @@ struct OspreyListBuilder {
   OspreyListNode *root;
   OspreyListNode *tail;
   int32_t elem_managed;
+  /* The thread's other unsealed builders: an abandoned computation discards
+     them (osprey_list_builders_discard). */
+  OspreyListBuilder *live_prev;
+  OspreyListBuilder *live_next;
 };
 
 /* ARC can publish the layout at allocation. Fresh nodes need empty slots;
@@ -158,13 +165,13 @@ static inline OspreyListNode *push_tail(int32_t level, OspreyListNode *parent,
   OspreyListNode *child = parent ? as_node_ptr(parent->slots[sub_index]) : NULL;
   OspreyListNode *node_to_insert;
   if (level == OSPREY_LIST_BITS) {
-    osp_retain(tail_node);
+    osp_retain_body(tail_node);
     node_to_insert = tail_node;
   } else if (child != NULL) {
     node_to_insert =
         push_tail(level - OSPREY_LIST_BITS, child, tail_node, in_tree_count);
   } else {
-    osp_retain(tail_node);
+    osp_retain_body(tail_node);
     node_to_insert = wrap_path(tail_node, level - OSPREY_LIST_BITS);
   }
   return replace_slot(parent, NODE_PTRS_LAYOUT, OSPREY_LIST_BRANCH, sub_index,

@@ -102,9 +102,9 @@ impl Lowerer<'_> {
         let previous_type = self.bindings.insert(CASCADE_BINDER.to_owned(), ty);
         self.append_cascade_steps(CASCADE_BINDER, steps, &mut statements);
         if let Some(ty) = previous_type {
-            let _ = self.bindings.insert(CASCADE_BINDER.to_owned(), ty);
+            drop(self.bindings.insert(CASCADE_BINDER.to_owned(), ty));
         } else {
-            let _ = self.bindings.remove(CASCADE_BINDER);
+            drop(self.bindings.remove(CASCADE_BINDER));
         }
         Expr::Block {
             statements,
@@ -116,7 +116,7 @@ impl Lowerer<'_> {
     /// Keep the allocated receiver in the enclosing block across setter calls.
     pub(super) fn lower_local(&mut self, var: &super::ast::DartVar, out: &mut Vec<Stmt>) {
         let Some(init) = var.init.as_ref() else {
-            let _ = self.bindings.insert(var.name.clone(), var.ty.clone());
+            drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
             return;
         };
         let folded = self
@@ -129,7 +129,7 @@ impl Lowerer<'_> {
             .ty
             .clone()
             .or_else(|| self.expression_type_hint(receiver));
-        let _ = self.bindings.insert(var.name.clone(), receiver_type);
+        drop(self.bindings.insert(var.name.clone(), receiver_type));
         out.push(Stmt::Let {
             name: var.name.clone(),
             mutable: false,
@@ -258,7 +258,7 @@ impl Lowerer<'_> {
         if self.lower_local_index_assign(target, op, value, pos, out_stmts) {
             return None;
         }
-        let _ = (self.lower_expr(target), self.lower_expr(value));
+        drop((self.lower_expr(target), self.lower_expr(value)));
         let construct = format!("`{}=` on a field or index", op.unwrap_or(""));
         self.unlowered_stmt(&construct, pos)
     }
@@ -356,14 +356,14 @@ impl Lowerer<'_> {
         let read = self.lower_index_operator(&recv_ident, &idx_ident, None);
         let write_probe = self.lower_index_operator(&recv_ident, &idx_ident, Some(&idx_ident));
         if let Some(prev) = prev_recv {
-            let _ = self.bindings.insert(recv_name.to_owned(), prev);
+            drop(self.bindings.insert(recv_name.to_owned(), prev));
         } else {
-            let _ = self.bindings.remove(recv_name);
+            drop(self.bindings.remove(recv_name));
         }
         if let Some(prev) = prev_idx {
-            let _ = self.bindings.insert(idx_name.to_owned(), prev);
+            drop(self.bindings.insert(idx_name.to_owned(), prev));
         } else {
-            let _ = self.bindings.remove(idx_name);
+            drop(self.bindings.remove(idx_name));
         }
         let (Some(current), Some(Expr::MethodCall { method, .. })) = (read, write_probe) else {
             return None;
@@ -765,7 +765,7 @@ impl Lowerer<'_> {
 
     /// A statement form lowering does not support yet.
     pub(super) fn unlowered_stmt(&mut self, construct: &str, pos: Position) -> Option<Expr> {
-        let _ = self.unlowered(construct, pos);
+        drop(self.unlowered(construct, pos));
         None
     }
 

@@ -10,7 +10,10 @@
 //! effect operation) must also show an example. Types, modules and signatures
 //! are covered by the examples of the members that use them.
 
+use std::fmt::Write as _;
+
 use osprey_ast::{DocComment, ModuleItem, Position, Program, Stmt, Visibility};
+use osprey_syntax::Flavor;
 
 use crate::TypeWarning;
 
@@ -20,12 +23,36 @@ pub const UNDOCUMENTED_EXPORT: &str = "undocumented-export";
 /// Shared rule identifier for an export whose documentation shows no example.
 pub const UNEXAMPLED_EXPORT: &str = "unexampled-export";
 
-/// Every undocumented or unexampled export in `program`, in source order.
+/// Every undocumented or unexampled export in `program`, written in
+/// `flavor`, in source order. Each warning names the missing piece, then
+/// how to add it in the flavor's own doc comment.
 #[must_use]
-pub fn documentation_warnings(program: &Program) -> Vec<TypeWarning> {
+pub fn documentation_warnings(program: &Program, flavor: Flavor) -> Vec<TypeWarning> {
     let mut warnings = Vec::new();
     statements(&program.statements, &mut warnings);
+    let comment = doc_comment(flavor);
+    for warning in &mut warnings {
+        if warning.rule == UNEXAMPLED_EXPORT {
+            write!(warning.message, " Add a `# Examples` section to its {comment} with an ```osprey block that uses it and an ```output block showing what it prints.").unwrap_or_default();
+        } else {
+            write!(
+                warning.message,
+                " Give it a {comment} that says what it is for."
+            )
+            .unwrap_or_default();
+        }
+    }
     warnings
+}
+
+/// How `flavor` spells a documentation comment.
+const fn doc_comment(flavor: Flavor) -> &'static str {
+    match flavor {
+        Flavor::Default | Flavor::Dart => "`///` doc comment",
+        Flavor::Ml => "`(** ... *)` doc comment",
+        Flavor::Python => "docstring",
+        Flavor::TypeScript => "`/** ... */` doc comment",
+    }
 }
 
 fn statements(statements: &[Stmt], warnings: &mut Vec<TypeWarning>) {
@@ -58,7 +85,7 @@ fn module(statement: &Stmt, owner: &str, exported: bool, warnings: &mut Vec<Type
         .any(|item| item.visibility == Visibility::Exported);
     if exports && !exported && doc.is_none() && inner_doc.is_none() {
         warnings.push(warning(
-            format!("module `{name}` exports an API but has no documentation comment"),
+            format!("The module `{name}` exports code but has no doc comment."),
             *position,
             UNDOCUMENTED_EXPORT,
         ));
@@ -75,7 +102,7 @@ fn item(item: &ModuleItem, owner: &str, warnings: &mut Vec<TypeWarning>) {
         if let Some((kind, name, position)) = undocumented(declaration) {
             let name = qualified(owner, &name);
             warnings.push(warning(
-                format!("exported {kind} `{name}` has no documentation comment"),
+                format!("The exported {kind} `{name}` has no doc comment."),
                 position,
                 UNDOCUMENTED_EXPORT,
             ));
@@ -148,7 +175,7 @@ fn shows_example(doc: Option<&DocComment>) -> bool {
 
 fn no_example(kind: &str, name: &str, position: Option<Position>) -> TypeWarning {
     warning(
-        format!("exported {kind} `{name}` has no example"),
+        format!("The exported {kind} `{name}` has no example."),
         position,
         UNEXAMPLED_EXPORT,
     )

@@ -7,7 +7,7 @@
 //! [`MIN_COUNT`] times is reported once, at its first use. Pattern literals
 //! are not expressions (a pattern cannot name a constant), so they never count.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use osprey_ast::{
     stmt_meta::statement_position, walk_program, AstVisitor, Expr, Position, Program, Stmt,
@@ -41,14 +41,21 @@ pub fn repeated_literals(program: &Program) -> Vec<TypeWarning> {
     repeated.sort_by_key(|seen| seen.order);
     repeated
         .into_iter()
-        .map(|seen| TypeWarning {
-            message: format!(
-                "the literal `{}` is written {} times in this file; name it once as a constant",
-                shortened(&seen.spelled),
-                seen.count
-            ),
-            position: seen.first,
-            rule: REPEATED_LITERAL,
+        .map(|seen| {
+            let remedy = if literals.escaping.contains(&seen.spelled) {
+                "Name it once in a zero-argument function and call that."
+            } else {
+                "Name it once as a constant and use that."
+            };
+            TypeWarning {
+                message: format!(
+                    "The literal `{}` is written {} times in this file. {remedy}",
+                    shortened(&seen.spelled),
+                    seen.count
+                ),
+                position: seen.first,
+                rule: REPEATED_LITERAL,
+            }
         })
         .collect()
 }
@@ -66,6 +73,10 @@ struct Seen {
 #[derive(Default)]
 struct Literals {
     seen: BTreeMap<String, Seen>,
+    /// Literals returned from a function/lambda or passed as an argument:
+    /// hoisting them into a top-level constant is refused by `--memory=ownership`,
+    /// so the remedy suggests a zero-argument function instead.
+    escaping: HashSet<String>,
     at: Option<Position>,
 }
 
@@ -73,6 +84,9 @@ impl AstVisitor for Literals {
     fn statement(&mut self, statement: &Stmt) {
         if let Some(position) = statement_position(statement) {
             self.at = Some(position);
+        }
+        if let Stmt::Function { body, .. } = statement {
+            self.mark_escaping(body);
         }
     }
 
@@ -86,6 +100,7 @@ impl AstVisitor for Literals {
         {
             self.record(spelled, at);
         }
+        self.mark_call_or_lambda(expression);
     }
 }
 
@@ -99,6 +114,60 @@ impl Literals {
             order,
         });
         seen.count += 1;
+    }
+
+    fn mark_call_or_lambda(&mut self, expression: &Expr) {
+        match expression {
+            Expr::Lambda { body, .. } => self.mark_escaping(body),
+            Expr::Call {
+                arguments,
+                named_arguments,
+                ..
+            }
+            | Expr::MethodCall {
+                arguments,
+                named_arguments,
+                ..
+            } => {
+                for arg in arguments {
+                    self.mark_escaping(arg);
+                }
+                for named in named_arguments {
+                    self.mark_escaping(&named.value);
+                }
+            }
+            Expr::Pipe { left, .. } => self.mark_escaping(left),
+            Expr::TypeConstructor { fields, .. } => {
+                for field in fields {
+                    self.mark_escaping(&field.value);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn mark_escaping(&mut self, expression: &Expr) {
+        if let Some(spelled) =
+            spelling(expression).filter(|_| written_chars(expression) >= MIN_CHARS)
+        {
+            let _ = self.escaping.insert(spelled);
+        }
+        match expression {
+            Expr::Block {
+                value: Some(tail), ..
+            } => self.mark_escaping(tail),
+            Expr::Match { arms, .. } => {
+                for arm in arms {
+                    self.mark_escaping(&arm.body);
+                }
+            }
+            Expr::List(items, _) => {
+                for item in items {
+                    self.mark_escaping(item);
+                }
+            }
+            _ => {}
+        }
     }
 }
 

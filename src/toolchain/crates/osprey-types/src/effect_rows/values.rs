@@ -278,9 +278,9 @@ impl Analyzer<'_> {
                     .unwrap_or_default();
                 for field in fields {
                     if let Some(value) = self.value(&field.value, scope, env) {
-                        let _ = updated.fields.insert(field.name.clone(), value);
+                        drop(updated.fields.insert(field.name.clone(), value));
                     } else {
-                        let _ = updated.fields.remove(&field.name);
+                        drop(updated.fields.remove(&field.name));
                     }
                 }
                 Some(updated)
@@ -296,9 +296,9 @@ impl Analyzer<'_> {
                     .unwrap_or_default();
                 for field in fields {
                     if let Some(value) = self.value(&field.value, scope, env) {
-                        let _ = updated.fields.insert(field.name.clone(), value);
+                        drop(updated.fields.insert(field.name.clone(), value));
                     } else {
-                        let _ = updated.fields.remove(&field.name);
+                        drop(updated.fields.remove(&field.name));
                     }
                 }
                 Some(updated)
@@ -447,10 +447,10 @@ impl Analyzer<'_> {
                             .unwrap_or_else(Value::unknown_value),
                     );
                 }
-                if stage.is_compile_time() {
-                    if let Some(value) = &mut merged {
-                        self.mark_static_result(&site, value);
-                    }
+                if stage.is_compile_time()
+                    && let Some(value) = &mut merged
+                {
+                    self.mark_static_result(&site, value);
                 }
                 merged
             }
@@ -458,14 +458,28 @@ impl Analyzer<'_> {
                 statements, value, ..
             } => {
                 let mut local = env.clone();
-                let _ = self.statements(statements, scope, &mut local);
+                drop(self.statements(statements, scope, &mut local));
                 value
                     .as_deref()
                     .and_then(|value| self.value(value, scope, &local))
             }
             // A mask changes which activation answers, not the value.
             Expr::Mask { body, .. } => self.value(body, scope, env),
-            Expr::Resume(value) | Expr::Yield(value) => value
+            // Resuming runs the handled body's remainder, so the result's
+            // provenance is that body's value model; the answer the arm hands
+            // over is merged in as the branch a body that is the request
+            // itself takes ([MULTI-HANDLE-MANY]).
+            Expr::Resume(value) => {
+                let mut resumed = env.resume_result.clone();
+                if let Some(passed) = value
+                    .as_deref()
+                    .and_then(|answer| self.value(answer, scope, env))
+                {
+                    merge_optional_value(&mut resumed, passed);
+                }
+                resumed
+            }
+            Expr::Yield(value) => value
                 .as_deref()
                 .and_then(|value| self.value(value, scope, env)),
             Expr::Binary {

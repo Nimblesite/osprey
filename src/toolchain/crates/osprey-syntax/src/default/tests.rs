@@ -155,10 +155,9 @@ fn reports_missing_node_error() {
     // identifier; collect_errors reports it via the is_missing format branch.
     let parsed = parse_program("fn f() = match v { 1 => }\n");
     assert!(
-        parsed
-            .errors
-            .iter()
-            .any(|e| e.message.starts_with("missing")),
+        parsed.errors.iter().any(|e| e
+            .message
+            .ends_with(" is missing here. Add it, or check the code just before it.")),
         "expected a missing-node error, got {:?}",
         parsed.errors
     );
@@ -172,7 +171,7 @@ fn rejects_out_of_range_integer_literals_without_substituting_zero() {
     assert!(too_large
         .errors
         .iter()
-        .any(|e| e.message.contains("outside the signed 64-bit range")));
+        .any(|e| e.message.contains("does not fit in a 64-bit `int`")));
 
     let minimum = parse_program("let n = -9223372036854775808\n");
     assert!(minimum.errors.is_empty(), "errors: {:?}", minimum.errors);

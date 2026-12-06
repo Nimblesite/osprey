@@ -2,7 +2,7 @@
 //! Implements [BLOCK-SCOPE] and [MODULES-FILE-SCOPE-BINDING].
 use super::{with_lambda_captures, Codegen, CodegenError, Result, Value};
 
-pub(super) fn gen(cg: &mut Codegen, name: &str) -> Result<Value> {
+pub(super) fn r#gen(cg: &mut Codegen, name: &str) -> Result<Value> {
     if cg.cell_slots.contains_key(name) {
         return cg
             .cell_read(name)

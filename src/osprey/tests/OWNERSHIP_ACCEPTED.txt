@@ -6,6 +6,7 @@ core/arithmetic/precedence_associativity_stress.test.osp
 core/arithmetic/precedence_associativity_stress.test.ospml
 core/arithmetic/result_chain_unary_stress.test.osp
 core/arithmetic/result_chain_unary_stress.test.ospml
+core/collections/map_get_match.test.osp
 core/gpu/flavor_parity.test.osp
 core/gpu/flavor_parity.test.ospml
 core/gpu/gamedev.test.osp
@@ -137,4 +138,6 @@ regressions/issues/later_generic_callee_generalized.test.osp
 regressions/issues/map_and_list_element_types.test.osp
 regressions/issues/reperform_reaches_outer_handler.test.ospml
 regressions/issues/unannotated_record_string_payload.test.ts
+regressions/ownership/list_prepend_chunks.test.osp
+regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp

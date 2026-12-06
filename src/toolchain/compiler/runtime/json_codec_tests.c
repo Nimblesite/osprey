@@ -184,6 +184,24 @@ static void t_decode_numbers(void) {
   expect_unrepresentable("-1e400", "byte 0: number outside the float range");
 }
 
+// [BUILTIN-JSON-TYPED] [BUILTIN-JSON-NUMBER] Integer/float identity, extrema,
+// malformed numbers and unrepresentable values all have a closed post-state.
+static void t_decode_number_matrix(void) {
+  static const struct { const char *text; int kind; } cases[40] = {
+    {"0",K_INT},{"-0",K_INT},{"1",K_INT},{"-1",K_INT},{"42",K_INT},{"-42",K_INT},
+    {"9223372036854775807",K_INT},{"-9223372036854775808",K_INT},{"000",ERR_TRAILING},{"-01",ERR_TRAILING},
+    {"0.0",K_FLOAT},{"-0.0",K_FLOAT},{"1.0",K_FLOAT},{"1e0",K_FLOAT},{"1E+0",K_FLOAT},{"1e-0",K_FLOAT},
+    {"0.000001",K_FLOAT},{"1e300",K_FLOAT},{"-1e300",K_FLOAT},{"5e-324",K_FLOAT},
+    {"1.7976931348623157e308",K_FLOAT},{"2.2250738585072014e-308",K_FLOAT},{"0e999",K_FLOAT},{"-0e999",K_FLOAT},
+    {"",ERR_MALFORMED},{"-",ERR_MALFORMED},{"+1",ERR_MALFORMED},{".5",ERR_MALFORMED},{"1.",ERR_MALFORMED},
+    {"1e",ERR_MALFORMED},{"1e+",ERR_MALFORMED},{"--1",ERR_MALFORMED},{"1..2",ERR_MALFORMED},{"0x1",ERR_TRAILING},
+    {"9223372036854775808",ERR_MALFORMED},{"-9223372036854775809",ERR_MALFORMED},{"1e309",ERR_MALFORMED},
+    {"-1e309",ERR_MALFORMED},{"nan",ERR_MALFORMED},{"inf",ERR_MALFORMED}
+  };
+  for (size_t i=0;i<40;i++) { int64_t h=json_decode_open((char *)(uintptr_t)cases[i].text);
+    CHECK(cases[i].kind<0 ? h==cases[i].kind : h>0 && json_node_kind(h,0)==cases[i].kind && json_decode_close(h)==0); }
+}
+
 static void t_writer(void) {
   int64_t w = json_writer_open();
   CHECK(w > 0);
@@ -253,6 +271,7 @@ void t_codec(void) {
   t_decode_slots();
   t_decode_capacity();
   t_decode_numbers();
+  t_decode_number_matrix();
   t_writer();
   t_writer_refusals();
 }

@@ -255,7 +255,7 @@ mod tests {
         let path = stderr_path("missing");
         let error = run(Path::new("/nonexistent/klee"), &[], &path, 1).expect_err("missing klee");
         crate::testkit::shows(&error, &["could not run /nonexistent/klee"]);
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
     }
 
     #[cfg(unix)]
@@ -273,7 +273,7 @@ mod tests {
             );
             assert!(result.expect_err("crash").contains("PrintStackTrace"));
         }
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
     }
 
     #[cfg(unix)]
@@ -298,6 +298,6 @@ mod tests {
             1
         )
         .is_ok());
-        let _ = std::fs::remove_file(&path);
+        drop(std::fs::remove_file(&path));
     }
 }

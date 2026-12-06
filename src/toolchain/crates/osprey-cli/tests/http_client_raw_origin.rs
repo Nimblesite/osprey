@@ -12,11 +12,13 @@
 #[path = "common/repo_root.rs"]
 mod repo_root;
 use repo_root::repo_root;
+#[path = "../../testkit.rs"]
+mod testkit;
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -204,7 +206,7 @@ fn timeout_arms(table: &[Attack]) -> String {
     let mut arms = String::new();
     for (index, attack) in table.iter().enumerate() {
         if attack.timeout_ms != DEFAULT_TIMEOUT_MS {
-            let _ = writeln!(arms, "    {index} => {}", attack.timeout_ms);
+            writeln!(arms, "    {index} => {}", attack.timeout_ms).unwrap_or_default();
         }
     }
     arms
@@ -223,13 +225,12 @@ fn expected_line(index: usize, expect: &Expected) -> String {
 
 /// Write the client to a unique temp dir; the extension carries the flavor.
 fn write_client(source: &str, syntax: &str, memory: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "osprey_http_raw_{syntax}_{memory}_{}",
-        std::process::id()
-    ));
-    let _ = std::fs::create_dir_all(&dir);
+    static NEXT_CLIENT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
+    let dir = testkit::scratch_path(&format!("http_raw_{syntax}_{memory}_{id}"));
+    drop(std::fs::create_dir_all(&dir));
     let path = dir.join(format!("client.{syntax}"));
-    let _ = std::fs::write(&path, source);
+    drop(std::fs::write(&path, source));
     path
 }
 
@@ -253,7 +254,7 @@ fn run_client(source: &str, syntax: &str, memory: &str) -> (Option<i32>, String,
     };
     let took = started.elapsed();
     if let Some(dir) = client.parent() {
-        let _ = std::fs::remove_dir_all(dir);
+        drop(std::fs::remove_dir_all(dir));
     }
     (code, stdout, stderr, took)
 }
@@ -365,4 +366,130 @@ fn hostile_origin_answers_in_default_syntax_under_arc() {
 #[test]
 fn hostile_origin_answers_in_ml_syntax_under_arc() {
     exercise("arc", "ospml");
+}
+
+/// Binary asset replies (PNG magic + NUL + 0xFF, chunked binary, empty) for
+/// end-to-end `httpResponseBodyBytes` -> `writeFileBytes` -> `readFileBytes`
+/// (#490) [BUILTIN-HTTP-RESPONSE-BYTES] [BUILTIN-FILE-WRITE-BYTES].
+const BINARY_PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x7F, 0x80, 0xFE, 0xFF, 0x00, 0x42,
+];
+const BINARY_CHUNKED: &[u8] = &[0x00, 0xFF, 0x80, 0x01];
+const fn bin_reply(name: &'static str, reply: &'static [u8], len: usize) -> Attack {
+    Attack {
+        name,
+        reply,
+        fill_to: None,
+        hold_open: false,
+        drip_ms: 0,
+        timeout_ms: DEFAULT_TIMEOUT_MS,
+        expect: Expected::Response(200, Body::Len(len)),
+    }
+}
+
+const BINARY_REPLIES: &[Attack] = &[
+    bin_reply("binary: content-length PNG with NUL and 0xFF", b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\nContent-Type: image/png\r\n\r\n\x89PNG\r\n\x1a\n\x00\x01\x7f\x80\xfe\xff\x00B", 16),
+    bin_reply("binary: chunked NUL and 0xFF", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n\x00\xff\x80\x01\r\n0\r\n\r\n", 4),
+    bin_reply("binary: empty body", b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", 0),
+];
+
+const BINARY_OSP: &str = r#"fn save(client, idx, out) = match httpGetResponse(client, "/a/${idx}", "") {
+    Success { value } => {
+        let bytes = httpResponseBodyBytes(value)
+        let _freed = httpResponseFree(value)
+        match bytes {
+            Success { value } => match writeFileBytes(out, value) {
+                Success { value } => "ok=${toString(value)}"
+                Error { message } => "werr=${message}"
+            }
+            Error { message } => "berr=${message}"
+        }
+    }
+    Error { message } => "herr=${message}"
+}
+fn main() = match httpCreateClient("http://127.0.0.1:@@PORT@@", 5000) {
+    Success { value } => {
+        let a = save(value, 0, "@@DIR@@/png.bin")
+        let b = save(value, 1, "@@DIR@@/chunked.bin")
+        let c = save(value, 2, "@@DIR@@/empty.bin")
+        let _closed = httpCloseClient(value)
+        let d = match writeFileBytes("@@DIR@@/lit.bin", [137, 80, 78, 71, 0, 255]) {
+            Success { value } => "lit=${toString(value)}"
+            Error { message } => "lerr=${message}"
+        }
+        let e = match writeFileBytes("@@DIR@@/lit.bin", [1, 256]) {
+            Success { value } => "bad=${toString(value)}"
+            Error { message } => "refused=${toString(contains(message, "outside 0..255"))}"
+        }
+        print("${a}|${b}|${c}|${d}|${e}")
+    }
+    Error { message } => print("cerr=${message}")
+}
+"#;
+
+const BINARY_OSPML: &str = r#"save (client, idx, out) = match httpGetResponse (client, "/a/${idx}", "")
+    Success value =>
+        bytes = httpResponseBodyBytes value
+        _freed = httpResponseFree value
+        match bytes
+            Success raw => match writeFileBytes (out, raw)
+                Success n => "ok=${toString n}"
+                Error message => "werr=${message}"
+            Error message => "berr=${message}"
+    Error message => "herr=${message}"
+
+main () = match httpCreateClient ("http://127.0.0.1:@@PORT@@", 5000)
+    Success value =>
+        a = save (value, 0, "@@DIR@@/png.bin")
+        b = save (value, 1, "@@DIR@@/chunked.bin")
+        c = save (value, 2, "@@DIR@@/empty.bin")
+        _closed = httpCloseClient value
+        d = match writeFileBytes ("@@DIR@@/lit.bin", [137, 80, 78, 71, 0, 255])
+            Success n => "lit=${toString n}"
+            Error message => "lerr=${message}"
+        e = match writeFileBytes ("@@DIR@@/lit.bin", [1, 256])
+            Success n => "bad=${toString n}"
+            Error message => "refused=${toString (contains (message, "outside 0..255"))}"
+        print "${a}|${b}|${c}|${d}|${e}"
+    Error message => print "cerr=${message}"
+"#;
+
+fn exercise_binary_roundtrip(memory: &str, syntax: &str) {
+    let spawned = spawn_origin(BINARY_REPLIES);
+    assert!(spawned.is_some(), "binary origin could not bind");
+    let Some((origin, port)) = spawned else {
+        return;
+    };
+    let dir = testkit::scratch_path(&format!("http_binary_{syntax}_{memory}"));
+    drop(std::fs::create_dir_all(&dir));
+    let template = if syntax == "ospml" {
+        BINARY_OSPML
+    } else {
+        BINARY_OSP
+    };
+    let source = template
+        .replace("@@PORT@@", &port.to_string())
+        .replace("@@DIR@@", &dir.to_string_lossy());
+    let (code, stdout, stderr, _) = run_client(&source, syntax, memory);
+    origin.stop_flag.store(true, Ordering::Relaxed);
+    assert_eq!(code, Some(0), "{syntax}/{memory} stderr:\n{stderr}");
+    assert_eq!(stdout.trim(), "ok=16|ok=4|ok=0|lit=6|refused=true");
+    for (file, want) in [
+        ("png.bin", BINARY_PNG),
+        ("chunked.bin", BINARY_CHUNKED),
+        ("empty.bin", &[][..]),
+        ("lit.bin", &[137, 80, 78, 71, 0, 255][..]),
+    ] {
+        assert_eq!(std::fs::read(dir.join(file)).ok().as_deref(), Some(want));
+    }
+    drop(std::fs::remove_dir_all(&dir));
+}
+
+#[test]
+fn binary_http_body_writes_byte_exact_files_across_flavors_and_memory() {
+    for syntax in ["osp", "ospml"] {
+        for memory in ["gc", "arc", "ownership"] {
+            exercise_binary_roundtrip(memory, syntax);
+        }
+    }
 }

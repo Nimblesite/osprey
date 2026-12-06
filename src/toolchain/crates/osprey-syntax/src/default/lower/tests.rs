@@ -123,8 +123,8 @@ fn lowers_record_type_and_array_and_function_types() {
             let func = parameters[1].ty.as_ref().unwrap();
             assert!(func.is_function);
             assert_eq!(func.return_type.as_ref().unwrap().name, "bool");
-            let gen = parameters[2].ty.as_ref().unwrap();
-            assert_eq!(gen.generic_params.len(), 2);
+            let r#gen = parameters[2].ty.as_ref().unwrap();
+            assert_eq!(r#gen.generic_params.len(), 2);
             assert!(return_type.unwrap().is_array);
         }
         s => panic!("expected function, got {s:?}"),

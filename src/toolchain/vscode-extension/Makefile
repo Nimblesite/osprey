@@ -11,11 +11,10 @@ include Makefile
 .PHONY: vsix-e2e vsix-rebuild-reinstall-macos vsix-rebuild-reinstall-linux vsix-rebuild-reinstall-windows
 
 ## vsix-e2e: VSIX host E2E — package API/transport, sidebar Manage Packages,
-##   package workspace browser and SDK host, workbench document host. All selected
-##   tests pass. Workbench visual acceptance (WORKBENCH_VISUAL=1) waits on the
-##   workbench owner's app-execution hold. Compiling and packaging alone prove nothing visual.
+##   package workspace browser and SDK host. All selected tests pass. Compiling and
+##   packaging alone prove nothing visual.
 vsix-e2e: $(EXT_NODE_DEPS)
-	OSPREY_TEST_GREP='package |direct dependency reports|serialized per-project mutation|command registration|sidebar Manage Packages button|package workspace|compiled SDK renderer E2E|workbench document host wiring$(if $(WORKBENCH_VISUAL),|workbench VSIX browser|workbench VSIX visual comparison,)' npm test --prefix $(EXT_DIR)
+	OSPREY_TEST_GREP='package |direct dependency reports|serialized per-project mutation|command registration|sidebar Manage Packages button|package workspace|compiled SDK renderer E2E' npm test --prefix $(EXT_DIR)
 
 ## vsix-rebuild-reinstall-macos: Rebuild the compiler and reinstall the Osprey
 ##      VSCode extension in place on Apple Silicon macOS (darwin-arm64),

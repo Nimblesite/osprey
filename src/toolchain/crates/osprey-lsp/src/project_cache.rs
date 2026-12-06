@@ -55,7 +55,7 @@ impl osprey_ast::AstVisitor for Declared {
             ..
         } = statement
         {
-            let _ = self.0.insert((at.line, at.column), name.clone());
+            drop(self.0.insert((at.line, at.column), name.clone()));
         }
     }
 }
@@ -215,16 +215,21 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// `prove` runs the redundancy proof: only for a project with an open document.
 fn analyse(config: &ProjectConfig, sources: &[SourceFile], prove: bool) -> Checked {
     let assembled = osprey_project::assemble_erased(config, sources);
-    let errors = match &assembled {
-        Ok(project) => osprey_types::check_program(&project.program),
-        Err(_) => Vec::new(),
-    };
-    // A file with type errors reports no warnings, so proving them would be
-    // work nobody reads.
-    let warnings = match (&assembled, errors.is_empty()) {
-        (Ok(project), true) if prove => crate::warning_actions::Warnings::of_project(project),
-        (Ok(project), true) => crate::warning_actions::Warnings::unproved(project),
-        _ => crate::warning_actions::Warnings::none(),
+    let (errors, warnings) = match &assembled {
+        Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
+            Ok(checked) => {
+                let warnings = if prove {
+                    crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
+                        project.exported_member(symbol)
+                    })
+                } else {
+                    crate::warning_actions::Warnings::unproved_checked(&checked)
+                };
+                (Vec::new(), warnings)
+            }
+            Err(errors) => (errors, crate::warning_actions::Warnings::none()),
+        },
+        Err(_) => (Vec::new(), crate::warning_actions::Warnings::none()),
     };
     Checked {
         assembled,
@@ -248,7 +253,7 @@ mod tests {
             std::thread::current().id()
         ));
         let sources = root.join("src");
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         std::fs::create_dir_all(&sources).expect("create the project");
         std::fs::write(
             root.join("osprey.toml"),
@@ -297,10 +302,10 @@ mod tests {
         let (config, sources) = loaded(&root);
         let cache = ProjectCache::default();
         for _ in 0..3 {
-            let _ = cache.checked(&root, &config, &sources, true);
+            drop(cache.checked(&root, &config, &sources, true));
         }
         let performed = cache.analyses();
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         assert_eq!(
             performed, 1,
             "three open siblings analysed {performed} times"
@@ -322,7 +327,7 @@ mod tests {
         };
         let second = cache.checked(&root, &renamed, &sources, true);
         let performed = cache.analyses();
-        let _ = std::fs::remove_dir_all(&root);
+        drop(std::fs::remove_dir_all(&root));
         assert_eq!(
             performed, 2,
             "the renamed project was analysed {performed} times"
@@ -417,7 +422,12 @@ mod tests {
         let cache = ProjectCache::default();
         cache.opened(&lib, true);
         for (n, dependent) in dependents.iter().enumerate() {
-            std::fs::write(dependent.root.join("osprey.toml"), format!("[project]\nsource_roots = [\"src\", \"../{name}/src/lib.osp\"]\ndefault_namespace = \"live\"\nentry = \"src/main.osp\"\n"))?;
+            std::fs::write(
+                dependent.root.join("osprey.toml"),
+                format!(
+                    "[project]\nsource_roots = [\"src\", \"../{name}/src/lib.osp\"]\ndefault_namespace = \"live\"\nentry = \"src/main.osp\"\n"
+                ),
+            )?;
             let uri = dependent.write("main", &format!("fn main() = print(twice({n}))\n"))?;
             checked_in_turn(&cache, &[&uri, &lib])?;
             let (analyses, parsed) = cache.retained();
@@ -443,7 +453,10 @@ mod tests {
         let entry = outer.write("main", "fn main() = print(\"outer\")\n")?;
         let nested = outer.root.join(relative);
         std::fs::create_dir_all(nested.join("src"))?;
-        std::fs::write(nested.join("osprey.toml"), "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n")?;
+        std::fs::write(
+            nested.join("osprey.toml"),
+            "[project]\nsource_roots = [\"src\"]\ndefault_namespace = \"nested\"\nentry = \"src/helper.osp\"\n",
+        )?;
         let helper = nested.join("src/helper.osp");
         std::fs::write(&helper, "fn helper(x) = x\n")?;
         let uri = lspkit_server::uri::path_to_uri(&helper)?;

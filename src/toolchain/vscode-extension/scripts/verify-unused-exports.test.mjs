@@ -47,3 +47,41 @@ test("test references, recursion, unused aliases, and type queries cannot keep a
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("spread calls, brace strings, namespace imports, and star re-exports count as product uses", () => {
+  const root = mkdtempSync(join(tmpdir(), "osprey-ts-exports-edge-"));
+  const write = (file, text) => {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  try {
+    write("package.json", '{"main":"./out/client/src/entry.js"}');
+    write("tsconfig.json", '{"include":["client/src/**/*.ts"]}');
+    write("client/src/entry.ts", [
+      'import { spreadHelper, starUsed } from "./barrel";',
+      'import * as ns from "./ns";',
+      "export function activate() { return { ...spreadHelper(), a: starUsed(), b: ns.usedNs() }; }",
+      "export function deactivate() {}",
+    ].join("\n"));
+    write("client/src/barrel.ts", 'export * from "./helpers";\n');
+    write("client/src/helpers.ts", [
+      'export function withBraceString(s: string) { return s.startsWith("{"); }',
+      'export function spreadHelper() { return { ok: withBraceString("{}") }; }',
+      "export function starUsed() { return 1; }",
+      "export function deadHelper() { return 2; }",
+    ].join("\n"));
+    write("client/src/ns.ts", [
+      "export function usedNs() { return 1; }",
+      "export function unusedNs() { return 2; }",
+    ].join("\n"));
+    const res = spawnSync(process.execPath, [analyzer, root], { encoding: "utf8", timeout: 15_000 });
+    assert.equal(res.status, 1, res.error?.message ?? res.stderr);
+    assert.deepEqual(res.stderr.trim().replaceAll("\\", "/").split(/\r?\n/).sort(), [
+      "client/src/helpers.ts:4  deadHelper",
+      "client/src/ns.ts:2  unusedNs",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

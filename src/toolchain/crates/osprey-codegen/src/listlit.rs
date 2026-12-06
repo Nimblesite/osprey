@@ -105,6 +105,20 @@ fn sized_elem(cg: &Codegen, position: Option<osprey_ast::Position>) -> Option<Nu
     crate::llty::sized_of_spelling(&tag)
 }
 
+/// Emit a 1-element runtime list directly via `osprey_list_append_of(null, v, 0)`,
+/// skipping flat `{ 1, data }` allocation and builder conversion.
+fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
+    let elem = crate::llty::elem_spelling(&only);
+    let word = crate::conv::box_to_i64(cg, only);
+    let obj = cg.call(
+        "i8*",
+        "osprey_list_append_of",
+        "i8*, i64, i32",
+        &["null", &word.operand, "0"],
+    );
+    crate::collections::derived_list(cg, obj, elem.as_deref())
+}
+
 /// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
 /// own source position, which an EMPTY literal needs: with no element to lower,
 /// the element type inference published there is the only thing that can tag
@@ -117,15 +131,21 @@ pub(crate) fn gen_list(
 ) -> Result<Value> {
     let sized = sized_elem(cg, position);
     if elements.is_empty() {
+        let elem = inferred_elem(cg, position);
+        // A still-polymorphic `[]` stays a runtime list under every memory
+        // model: a flat block needs a spelling, and guessing `i8*` typed a
+        // lambda over it as taking a string (#466).
+        let Some(spelling) = elem.as_deref().filter(|_| cg.ownership.on) else {
+            let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
+            return Ok(crate::collections::derived_list(cg, obj, elem.as_deref()));
+        };
         // No data block, no elements: nothing for the drop walk to release.
         let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, "0");
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 1, LType::Str, "null");
         // An empty literal has no element to read a spelling off, so inference
-        // supplies one; `i8*` is the historical fallback when even that is
-        // still polymorphic.
-        let elem = inferred_elem(cg, position).unwrap_or_else(|| LType::Str.as_str().to_string());
-        let v = Value::handle(obj, lit_owner_of(&elem));
+        // supplies one.
+        let v = Value::handle(obj, lit_owner_of(spelling));
         crate::arc::own(cg, &v);
         return Ok(v);
     }
@@ -139,6 +159,15 @@ pub(crate) fn gen_list(
     for e in elements {
         let v = gen_expr(cg, e)?;
         vals.push(escaping(cg, v));
+    }
+    if vals.len() == 1
+        && sized.is_none()
+        && vals.first().is_some_and(|v| {
+            v.result_inner.is_none() && matches!(v.ty, LType::I64 | LType::F64 | LType::I1)
+        })
+        && let Some(only) = vals.pop()
+    {
+        return Ok(gen_singleton_scalar(cg, only));
     }
     // The first element fixes the slot type; non-empty is guaranteed above.
     let Some(first) = vals.first() else {

@@ -37,7 +37,7 @@ impl Resolver {
     /// resolution, a nested one is renamed out of the way of its siblings.
     fn bind_block(&mut self, name: &mut String, scope: &mut Scope, top: bool) {
         if top {
-            let _ = scope.insert(name.clone(), name.clone());
+            drop(scope.insert(name.clone(), name.clone()));
         } else {
             self.bind(name, scope);
         }
@@ -50,7 +50,7 @@ impl Resolver {
             .and_then(|chosen| chosen.get(name.as_str()))
             .cloned();
         let resolved = pinned.unwrap_or_else(|| self.fresh(name));
-        let _ = scope.insert(name.clone(), resolved.clone());
+        drop(scope.insert(name.clone(), resolved.clone()));
         *name = resolved;
     }
 
@@ -89,7 +89,7 @@ impl Resolver {
                 ..
             } => {
                 let labels = self.function(parameters, body, scope);
-                let _ = self.labels.insert(name.clone(), labels);
+                drop(self.labels.insert(name.clone(), labels));
             }
             Stmt::Namespace { body, .. } => self.statements(body, &mut scope.clone(), true),
             Stmt::Module { body, .. } => {
@@ -108,7 +108,7 @@ impl Resolver {
         for parameter in parameters {
             let original = parameter.name.clone();
             self.bind(&mut parameter.name, &mut nested);
-            let _ = labels.insert(original, parameter.name.clone());
+            drop(labels.insert(original, parameter.name.clone()));
         }
         self.expression(body, &nested);
         labels
@@ -129,7 +129,7 @@ impl Resolver {
             Expr::Lambda {
                 parameters, body, ..
             } => {
-                let _ = self.function(parameters, body, scope);
+                drop(self.function(parameters, body, scope));
             }
             Expr::Handler {
                 arms,
@@ -199,7 +199,7 @@ impl Resolver {
                     // the checker types by name ([PATTERN-RESULT-DEFAULT]), so
                     // they keep their spelling and shadow by scope alone.
                     for binder in fields.iter().filter(|_| sub_patterns.is_empty()) {
-                        let _ = scope.insert(binder.clone(), binder.clone());
+                        drop(scope.insert(binder.clone(), binder.clone()));
                     }
                 } else if let Some(order) = self
                     .constructors
@@ -269,11 +269,11 @@ impl Resolver {
                 Expr::TypeApply { function, .. } => function.as_ref(),
                 other => other,
             };
-            if let Expr::Identifier(name) = callee {
-                if let Some(labels) = self.labels.get(name) {
-                    for argument in named_arguments {
-                        Self::reference(&mut argument.name, labels);
-                    }
+            if let Expr::Identifier(name) = callee
+                && let Some(labels) = self.labels.get(name)
+            {
+                for argument in named_arguments {
+                    Self::reference(&mut argument.name, labels);
                 }
             }
         }
@@ -286,20 +286,22 @@ impl Resolver {
             fn statement(&mut self, statement: &Stmt) {
                 if let Stmt::Type { variants, .. } = statement {
                     for variant in variants {
-                        let _ = self.0.insert(
-                            variant.name.clone(),
-                            variant
-                                .fields
-                                .iter()
-                                .map(|field| field.name.clone())
-                                .collect(),
+                        drop(
+                            self.0.insert(
+                                variant.name.clone(),
+                                variant
+                                    .fields
+                                    .iter()
+                                    .map(|field| field.name.clone())
+                                    .collect(),
+                            ),
                         );
                     }
                 }
             }
         }
         for name in ["Success", "Error", "Some", "None"] {
-            let _ = self.constructors.insert(name.to_owned(), Vec::new());
+            drop(self.constructors.insert(name.to_owned(), Vec::new()));
         }
         crate::walk_program(program, &mut Collector(&mut self.constructors));
     }

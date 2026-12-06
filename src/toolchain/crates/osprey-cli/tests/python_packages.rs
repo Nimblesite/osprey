@@ -21,43 +21,61 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
 
-fn suites() -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(repo().join("src/osprey/packages"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|package| package.join("osprey.toml").is_file())
-        .map(|package| package.join("tests"))
-        .filter(|tests| tests.join("osprey.toml").is_file())
+/// Every package this repository ships: a split repository's package laid over the checkout for
+/// its canary ([REPO-SPLIT-CANARY]) is gitignored here, and its own CI runs its suite.
+fn packages() -> Vec<PathBuf> {
+    let root = repo().join("src/osprey/packages");
+    let Ok(listing) = Command::new("git")
+        .args(["ls-files", "--", "*/osprey.toml"])
+        .current_dir(&root)
+        .output()
+    else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .filter_map(|manifest| manifest.strip_suffix("/osprey.toml"))
+        .filter(|package| !package.contains('/'))
+        .map(|package| root.join(package))
         .collect();
     found.sort();
     found
 }
 
+fn suites() -> Vec<PathBuf> {
+    packages()
+        .into_iter()
+        .map(|package| package.join("tests"))
+        .filter(|tests| tests.join("osprey.toml").is_file())
+        .collect()
+}
+
 #[test]
-fn every_shipped_package_registers_an_execution_suite() -> std::io::Result<()> {
+fn every_shipped_package_registers_an_execution_suite() {
     let registered = suites();
-    for entry in std::fs::read_dir(repo().join("src/osprey/packages"))? {
-        let package = entry?.path();
-        if package.join("osprey.toml").is_file() {
-            assert!(
-                registered.contains(&package.join("tests")),
-                "{} must register tests/osprey.toml in the backend matrix",
-                package.display()
-            );
-        }
+    let shipped = packages();
+    assert!(
+        !shipped.is_empty(),
+        "git lists no src/osprey/packages/*/osprey.toml"
+    );
+    for package in shipped {
+        assert!(
+            registered.contains(&package.join("tests")),
+            "{} must register tests/osprey.toml in the backend matrix",
+            package.display()
+        );
     }
-    Ok(())
 }
 
 #[test]
 fn package_tooling_containers_do_not_enter_the_library_matrix() {
     let registered = suites();
     assert!(!registered.contains(&repo().join("src/osprey/packages/manager/tests")));
-    assert!(registered.iter().all(|suite| suite
-        .parent()
-        .is_some_and(|package| package.join("osprey.toml").is_file())));
+    assert!(registered.iter().all(|suite| {
+        suite
+            .parent()
+            .is_some_and(|package| package.join("osprey.toml").is_file())
+    }));
 }
 
 #[test]
@@ -199,7 +217,7 @@ fn matrix_jobs(suites: &[PathBuf]) -> Vec<(&Path, &str)> {
 }
 
 #[test]
-fn the_package_matrix_runs_all_62_suite_backend_pairs_once() {
+fn the_package_matrix_runs_all_54_suite_backend_pairs_once() {
     let suites = suites();
     let jobs = matrix_jobs(&suites);
     let unique: std::collections::BTreeSet<_> = jobs.iter().copied().collect();
@@ -207,7 +225,7 @@ fn the_package_matrix_runs_all_62_suite_backend_pairs_once() {
     assert!(suites
         .iter()
         .all(|suite| !suite.starts_with(repo().join("src/osprey/examples"))));
-    assert_eq!(jobs.len(), 62, "all 31 packages need both managed backends");
+    assert_eq!(jobs.len(), 54, "all 27 packages need both managed backends");
     assert_eq!(unique.len(), jobs.len(), "duplicate job");
     for suite in &suites {
         for memory in BACKENDS {
@@ -233,7 +251,7 @@ fn every_ported_package_matches_its_cpython_oracle_under_every_memory_backend(
     Ok(())
 }
 
-/// Plan 0045: a killed or over-cap suite logs its command, memory backend,
+/// The memory safety plan: a killed or over-cap suite logs its command, memory backend,
 /// peak RSS and elapsed time, so the runner's own log diagnoses the crash.
 #[test]
 fn a_suite_killed_at_its_budget_logs_command_backend_peak_and_time() -> std::io::Result<()> {
@@ -489,23 +507,18 @@ fn every_ported_package_is_a_publishable_python_flavor_package() {
     }
 }
 
+/// Osprey Native's suite runs in Native's CI; here its package is only laid for the casting smoke
+/// tests, so the matrix never picks it up from the laid checkout [REPO-SPLIT-CANARY].
 #[test]
-fn the_native_framework_remains_in_the_full_backend_execution_matrix() {
-    let native = repo().join("src/osprey/packages/native/tests");
+fn the_laid_native_package_stays_out_of_the_backend_matrix() {
+    let native = repo().join("src/osprey/packages/native");
     assert!(
-        suites().contains(&native),
-        "native goldens must run in every backend"
+        !packages().contains(&native),
+        "the laid native package is not one ospreylang ships"
     );
-    let manifest =
-        std::fs::read_to_string(native.join("osprey.toml")).expect("native test manifest");
     assert!(
-        manifest.contains("entry = \"main.ospml\""),
-        "the native framework suite is ML, not a CPython port"
-    );
-    assert_ne!(
-        std::fs::read_to_string(native.join("expected_output.txt")).expect("native golden"),
-        String::new(),
-        "the native framework needs an asserted output golden"
+        !suites().contains(&native.join("tests")),
+        "native's suite runs in Osprey Native's CI"
     );
 }
 
