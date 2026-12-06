@@ -613,7 +613,7 @@ impl<'a> Lowerer<'a> {
         value
     }
 
-    fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &'a DartFile) -> Vec<Stmt> {
+    fn lower_class(&mut self, class: &'a DartClass, _idx: usize, file: &'a DartFile) -> Vec<Stmt> {
         if let Some(base) = super::state::state_base(class) {
             return self.lower_state_class(class, base.widget_type());
         }
@@ -660,15 +660,32 @@ impl<'a> Lowerer<'a> {
 
     fn lower_sealed_hierarchy(
         &mut self,
-        base: &DartClass,
+        base: &'a DartClass,
         sub_indices: &[usize],
         file: &'a DartFile,
     ) -> Vec<Stmt> {
+        let base_fields: Vec<super::ast::DartField> = base
+            .fields
+            .iter()
+            .filter(|f| !f.is_static)
+            .cloned()
+            .collect();
         let mut variants = Vec::new();
+        let mut variant_field_names: Vec<(String, Vec<String>)> = Vec::new();
         let mut extra = Vec::new();
         for &sub_idx in sub_indices {
             if let Some(DartDecl::Class(sub)) = file.decls.get(sub_idx) {
-                let fields = self.instance_type_fields(&sub.fields, &base.type_params);
+                let mut combined = base_fields.clone();
+                for f in sub.fields.iter().filter(|f| !f.is_static) {
+                    if !combined.iter().any(|existing| existing.name == f.name) {
+                        combined.push(f.clone());
+                    }
+                }
+                let fields = self.instance_type_fields(&combined, &base.type_params);
+                variant_field_names.push((
+                    sub.name.clone(),
+                    combined.iter().map(|f| f.name.clone()).collect(),
+                ));
                 variants.push(TypeVariant {
                     name: sub.name.clone(),
                     fields: fields.clone(),
@@ -701,7 +718,53 @@ impl<'a> Lowerer<'a> {
             doc: self.doc_before(base.start),
             position: Some(base.pos),
         }];
-        self.lower_class_members(base, &base.name, &mut out);
+        for field in &base_fields {
+            let arms: Vec<osprey_ast::MatchArm> = variant_field_names
+                .iter()
+                .map(|(vname, fnames)| {
+                    let sub_patterns = fnames
+                        .iter()
+                        .map(|fnm| {
+                            if fnm == &field.name {
+                                osprey_ast::Pattern::Binding(field.name.clone())
+                            } else {
+                                osprey_ast::Pattern::Wildcard
+                            }
+                        })
+                        .collect();
+                    osprey_ast::MatchArm {
+                        pattern: osprey_ast::Pattern::Constructor {
+                            name: vname.clone(),
+                            fields: fnames.clone(),
+                            sub_patterns,
+                        },
+                        body: Expr::Identifier(field.name.clone()),
+                    }
+                })
+                .collect();
+            out.push(Stmt::Function {
+                name: format!("{}_{}", base.name, field.name),
+                type_params: lower_type_params(&base.type_params),
+                parameters: vec![Parameter {
+                    name: "this".to_owned(),
+                    ty: Some(TypeExpr::named(base.name.clone())),
+                    inline_constraint: false,
+                }],
+                return_type: field.ty.as_ref().map(|t| self.lower_type(t)),
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body: Expr::Match {
+                    value: Box::new(Expr::Identifier("this".to_owned())),
+                    arms,
+                },
+                doc: None,
+                position: Some(field.pos),
+            });
+        }
+        self.with_class_scope(Some(base), |this| {
+            this.lower_class_members(base, &base.name, &mut out);
+        });
         out.extend(extra);
         out
     }
@@ -1014,17 +1077,39 @@ impl<'a> Lowerer<'a> {
     fn lower_plain_named_ctor_body(
         &mut self,
         class: &DartClass,
-        owner_type: &str,
+        _owner_type: &str,
         ctor: &super::ast::DartCtor,
         resolved_params: &[DartParam],
     ) -> Expr {
-        let init_map: BTreeMap<&str, &DartExpr> = ctor
+        let mut init_map: BTreeMap<&str, &DartExpr> = ctor
             .initializers
             .iter()
             .filter_map(super::lower_init::field_initializer)
             .collect();
+        for init in &ctor.initializers {
+            if let DartExpr::Call { callee, args, .. } = init
+                && matches!(callee.as_ref(), DartExpr::Ident(n) if n == "super")
+            {
+                for arg in args {
+                    if let Some(name) = &arg.name {
+                        let _ = init_map.entry(name.as_str()).or_insert(&arg.value);
+                    }
+                }
+            }
+        }
+        let all_fields = self.project.map_or_else(
+            || {
+                class
+                    .fields
+                    .iter()
+                    .filter(|f| !f.is_static)
+                    .cloned()
+                    .collect()
+            },
+            |p| p.inherited_fields(&class.name),
+        );
         let mut assignments = Vec::new();
-        for field in class.fields.iter().filter(|f| !f.is_static) {
+        for field in &all_fields {
             let val = if let Some(init_expr) = init_map.get(field.name.as_str()) {
                 self.lower_typed_value(init_expr, field.ty.as_ref())
             } else if resolved_params.iter().any(|p| p.name == field.name) {
@@ -1044,7 +1129,7 @@ impl<'a> Lowerer<'a> {
         }
         let Some(body) = &ctor.body else {
             return Expr::TypeConstructor {
-                name: owner_type.to_owned(),
+                name: class.name.clone(),
                 type_args: Vec::new(),
                 fields: assignments,
             };
@@ -1061,16 +1146,15 @@ impl<'a> Lowerer<'a> {
                     doc: None,
                     position: Some(ctor.pos),
                 });
-                let fty = class
-                    .fields
+                let fty = all_fields
                     .iter()
-                    .find(|f| !f.is_static && f.name == a.name)
+                    .find(|f| f.name == a.name)
                     .and_then(|f| f.ty.clone());
                 field_bindings.push((a.name.clone(), fty));
             }
         }
         let init_record = Expr::TypeConstructor {
-            name: owner_type.to_owned(),
+            name: class.name.clone(),
             type_args: Vec::new(),
             fields: assignments
                 .iter()
@@ -1166,7 +1250,11 @@ impl<'a> Lowerer<'a> {
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
-        dart_type_string(&self.sealed_widened(ty))
+        let widened = self.sealed_widened(ty);
+        let padded = self
+            .project
+            .map_or_else(|| widened.clone(), |p| p.pad_raw_generics(&widened));
+        dart_type_string(&padded)
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {

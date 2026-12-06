@@ -186,7 +186,12 @@ module Core {
     export type Exception = Exception { message: string }
     export type AssertionError = AssertionError { message: Result<string, Unit> }
     export type FlutterError = FlutterError { message: string }
+    export type Expando<T> = Expando { name: string }
+    export type pragma = pragma { name: string }
     export fn FlutterError_reportError(details: any) -> Unit = {
+        let _d = details
+    }
+    export fn FlutterError_dumpErrorToConsole(details: any) -> Unit = {
         let _d = details
     }
     export let StackTrace_empty: string = ""
@@ -298,6 +303,9 @@ module Core {
             Error { message: _ } => acc
         })
     }
+    export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
+        foldList(entries, {}, fn(acc, entry) => mapSet(acc, dartMapKey(entry.key), entry.value))
+    }
     export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
         let total = listLength(items)
         match n >= total {
@@ -359,6 +367,33 @@ impl Lowerer<'_> {
                     .first()
                     .map_or_else(|| Expr::Map(Vec::new()), |a| self.lower_expr(&a.value));
                 Some(inner)
+            }
+            "Expando" => {
+                let label = args
+                    .first()
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                Some(Expr::TypeConstructor {
+                    name: "Expando".to_owned(),
+                    type_args: targs,
+                    fields: vec![FieldAssignment {
+                        name: "name".to_owned(),
+                        value: label,
+                    }],
+                })
+            }
+            "pragma" => {
+                let label = args
+                    .first()
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                Some(Expr::TypeConstructor {
+                    name: "pragma".to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "name".to_owned(),
+                        value: label,
+                    }],
+                })
             }
             "Random" => {
                 let seed = args
@@ -609,6 +644,12 @@ impl Lowerer<'_> {
             return None;
         }
         match (owner, method) {
+            ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "fromEntries") => {
+                let entries = args
+                    .first()
+                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
+                Some(positional_call("dartMapFromEntries", vec![entries]))
+            }
             ("Object", "hash" | "hashAll" | "hashAllUnordered") => {
                 for arg in args {
                     drop(self.lower_expr(&arg.value));

@@ -29,6 +29,17 @@ impl Lowerer<'_> {
                 super::stdlib_methods::list_element_of(&owner).cloned()
             })
             .map(|ty| self.lower_type(&ty));
+        let is_expando = self.expression_type_hint(target).is_some_and(|ty| {
+            matches!(
+                DartType::non_nullable(&ty),
+                DartType::Named { name, .. } if name == "Expando"
+            )
+        });
+        if is_expando {
+            drop(self.lower_expr(target));
+            drop(self.lower_expr(index));
+            return nullable::null_expr();
+        }
         let is_map = self.expression_type_hint(target).is_some_and(|ty| {
             matches!(
                 DartType::non_nullable(&ty),
@@ -1166,6 +1177,10 @@ impl Lowerer<'_> {
         }
         if self.bindings.contains_key(name) {
             Expr::Identifier(name.to_owned())
+        } else if name == "runtimeType"
+            && let Some(class) = self.class_scope
+        {
+            Expr::Str(class.name.clone())
         } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.state_effect.is_some()
@@ -1182,7 +1197,16 @@ impl Lowerer<'_> {
                 named_arguments: Vec::new(),
             }
         } else if self.current_fields.contains(name) {
-            if let Some((owner, class)) = self.own_mutable_field(name, false) {
+            if let Some(class) = self
+                .class_scope
+                .filter(|c| self.sealed_bases.contains_key(&c.name))
+            {
+                Expr::Call {
+                    function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
+                    arguments: vec![Expr::Identifier("this".to_owned())],
+                    named_arguments: Vec::new(),
+                }
+            } else if let Some((owner, class)) = self.own_mutable_field(name, false) {
                 Expr::MethodCall {
                     target: Box::new(owner),
                     method: super::mutable_store::accessor(&class, super::mutable_store::GET, name),

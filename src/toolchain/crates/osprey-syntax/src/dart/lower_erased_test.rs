@@ -64,12 +64,26 @@ impl Lowerer<'_> {
             return None;
         };
         let scalars = |args: &[DartType]| args.iter().all(|arg| scalar_name(arg).is_some());
+        if args.is_empty() && self.type_scope.contains(name) {
+            return Some((TypeExpr::named(name.clone()), true));
+        }
+        let list_any = || {
+            let mut te = TypeExpr::named("List");
+            te.generic_params = vec![TypeExpr::named("any")];
+            te
+        };
+        let map_any = || {
+            let mut te = TypeExpr::named("Map");
+            te.generic_params = vec![TypeExpr::named("string"), TypeExpr::named("any")];
+            te
+        };
         match (name.as_str(), args.as_slice()) {
-            ("List" | "Map" | "Function", []) => Some((TypeExpr::named(name.clone()), false)),
-            ("Iterable" | "Set", []) => Some((TypeExpr::named("List".to_owned()), false)),
+            ("Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("List" | "Iterable" | "Set", []) => Some((list_any(), true)),
+            ("Map", []) => Some((map_any(), true)),
             ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
-            ("List" | "Iterable" | "Set", [_]) => Some((TypeExpr::named("List".to_owned()), false)),
-            ("Map", [_, _]) => Some((TypeExpr::named("Map".to_owned()), false)),
+            ("List" | "Iterable" | "Set", [_]) => Some((list_any(), true)),
+            ("Map", [_, _]) => Some((map_any(), true)),
             _ => None,
         }
     }
@@ -82,6 +96,47 @@ impl Lowerer<'_> {
             source if is_erased(&source) => Some(false),
             _ => None,
         }
+    }
+
+    /// Type-arm target for promoting an erased `Object`/`Object?` local in `x is T && rhs`.
+    /// Returns `(arm_type, src_nullable, optional_vtable_tag_members)`.
+    pub(super) fn erased_and_promotion(
+        &self,
+        expr: &DartExpr,
+        ty: &DartType,
+    ) -> Option<(TypeExpr, bool, Option<Vec<String>>)> {
+        let src_nullable = self.erased_source(expr)?;
+        if let Some((tested, true)) = self.tested_type(ty) {
+            return Some((tested, src_nullable, None));
+        }
+        let target = DartType::non_nullable(ty);
+        let DartType::Named { name, args, .. } = target else {
+            return None;
+        };
+        if let Some(project) = self.project {
+            if let Some(root) = project.vtable_family(name)
+                && let Some((_, root_cls)) = project.classes.get(&root)
+                && root_cls.type_params.is_empty()
+            {
+                let members = project.nominal_runtime_members(target);
+                return Some((TypeExpr::named(root), src_nullable, members));
+            }
+            if let Some((_, cls)) = project.classes.get(name)
+                && !cls.is_abstract
+                && args.len() == cls.type_params.len()
+            {
+                return Some((self.lower_type(target), src_nullable, None));
+            }
+        }
+        if args.is_empty()
+            && matches!(
+                name.as_str(),
+                "Uri" | "RegExp" | "DateTime" | "StringBuffer"
+            )
+        {
+            return Some((self.lower_type(target), src_nullable, None));
+        }
+        None
     }
 
     /// `expr is ty` / `expr is! ty` as a checked scalar match.

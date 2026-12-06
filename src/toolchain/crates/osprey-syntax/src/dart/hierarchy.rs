@@ -130,7 +130,7 @@ impl ProjectIndex {
                 );
             }
         }
-        index.collect_enums(files);
+        index.collect_enums(files, libraries);
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
         index.collect_getters_and_statics();
@@ -296,8 +296,12 @@ fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
 }
 
 impl ProjectIndex {
-    fn collect_enums(&mut self, files: &[(&DartFile, &[Comment])]) {
-        for (file, _) in files {
+    fn collect_enums(
+        &mut self,
+        files: &[(&DartFile, &[Comment])],
+        libraries: &[Option<DartLibrary<'_>>],
+    ) {
+        for (file_idx, (file, comments)) in files.iter().enumerate() {
             for declaration in &file.decls {
                 if let DartDecl::Enum {
                     name,
@@ -306,6 +310,14 @@ impl ProjectIndex {
                     ..
                 } = declaration
                 {
+                    if let Some((ns, module)) = file_header_ns_mod(comments) {
+                        drop(self.class_modules.insert(name.clone(), (ns, module)));
+                    } else if let Some(Some(lib)) = libraries.get(file_idx) {
+                        drop(
+                            self.class_modules
+                                .insert(name.clone(), (lib.namespace(), "Library".to_owned())),
+                        );
+                    }
                     self.enum_members
                         .entry(name.clone())
                         .or_default()
@@ -394,16 +406,26 @@ impl ProjectIndex {
                     }) {
                         drop(self.sealed_parents.insert(sub.name.clone(), parent.clone()));
                     }
-                    if base
+                    if let Some(parent) = base
                         .as_ref()
-                        .is_some_and(|b| bases.contains(b) && self.vtable_family(b).is_none())
+                        .filter(|b| bases.contains(*b) && self.vtable_family(b).is_none())
                     {
-                        let fields: Vec<String> = sub
-                            .fields
-                            .iter()
-                            .filter(|f| !f.is_static)
-                            .map(|f| f.name.clone())
-                            .collect();
+                        let mut fields: Vec<String> = self
+                            .classes
+                            .get(parent)
+                            .map(|(_, p)| {
+                                p.fields
+                                    .iter()
+                                    .filter(|f| !f.is_static)
+                                    .map(|f| f.name.clone())
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        for f in sub.fields.iter().filter(|f| !f.is_static) {
+                            if !fields.contains(&f.name) {
+                                fields.push(f.name.clone());
+                            }
+                        }
                         drop(self.sealed_variants.insert(sub.name.clone(), fields));
                     }
                 }
@@ -470,6 +492,29 @@ impl ProjectIndex {
         }
     }
 
+    pub(super) fn effective_supertype<'a>(&self, class: &'a DartClass) -> Option<&'a DartType> {
+        if let Some(sup) = class.superclass.as_ref() {
+            return Some(sup);
+        }
+        if class.interfaces.len() == 1
+            && let Some(iface @ DartType::Named { name, .. }) = class.interfaces.first()
+            && !self.shared_class_names.contains(name)
+            && let Some((_, target)) = self.classes.get(name)
+            && target.is_abstract
+            && !target.is_sealed
+        {
+            return Some(iface);
+        }
+        None
+    }
+
+    pub(super) fn effective_superclass_name(&self, class: &DartClass) -> Option<String> {
+        match self.effective_supertype(class)? {
+            DartType::Named { name, .. } => Some(name.clone()),
+            DartType::Function { .. } | DartType::Nullable(_) => None,
+        }
+    }
+
     fn detect_cycles(&mut self) {
         let names: Vec<String> = self.classes.keys().cloned().collect();
         for start in names {
@@ -483,7 +528,7 @@ impl ProjectIndex {
                 cur = self
                     .classes
                     .get(&name)
-                    .and_then(|(_, c)| superclass_name(c));
+                    .and_then(|(_, c)| self.effective_superclass_name(c));
             }
         }
     }
@@ -574,7 +619,7 @@ impl ProjectIndex {
         let mut cur = self
             .classes
             .get(class_name)
-            .and_then(|(_, c)| superclass_name(c));
+            .and_then(|(_, c)| self.effective_superclass_name(c));
         let mut root = None;
         while let Some(base_name) = cur {
             let (base_file, base) = self.classes.get(&base_name)?;
@@ -584,7 +629,7 @@ impl ProjectIndex {
             {
                 root = Some(base.name.clone());
             }
-            cur = superclass_name(base);
+            cur = self.effective_superclass_name(base);
         }
         root
     }
@@ -642,7 +687,7 @@ impl ProjectIndex {
         let mut cur = self
             .classes
             .get(class_name)
-            .and_then(|(_, c)| superclass_name(c));
+            .and_then(|(_, c)| self.effective_superclass_name(c));
         let mut found = None;
         while let Some(name) = cur {
             if self.vtable_bases.contains_key(&name) {
@@ -651,7 +696,7 @@ impl ProjectIndex {
             cur = self
                 .classes
                 .get(&name)
-                .and_then(|(_, c)| superclass_name(c));
+                .and_then(|(_, c)| self.effective_superclass_name(c));
         }
         found
     }

@@ -34,9 +34,9 @@ impl ProjectIndex {
             let Some((_, class)) = self.classes.get(name) else {
                 break;
             };
-            next = class
-                .superclass
-                .as_ref()
+            let ty = pad_raw_type_args(ty, class);
+            next = self
+                .effective_supertype(class)
                 .map(|base| patch_type(base, class, &ty, &[]));
             // `extends S with M1, M2` runs as the chain S, M1, M2, C.
             let mixins: Vec<DartType> = class
@@ -59,6 +59,38 @@ impl ProjectIndex {
         }
         chain.reverse();
         chain
+    }
+
+    pub(super) fn pad_raw_generics(&self, ty: &DartType) -> DartType {
+        match ty {
+            DartType::Named { name, args, pos } => {
+                let mut padded: Vec<DartType> =
+                    args.iter().map(|a| self.pad_raw_generics(a)).collect();
+                if padded.is_empty()
+                    && let Some((_, cls)) = self.classes.get(name)
+                    && !cls.type_params.is_empty()
+                {
+                    padded = (0..cls.type_params.len())
+                        .map(|_| DartType::Named {
+                            name: "Object".to_owned(),
+                            args: Vec::new(),
+                            pos: *pos,
+                        })
+                        .collect();
+                }
+                DartType::Named {
+                    name: name.clone(),
+                    args: padded,
+                    pos: *pos,
+                }
+            }
+            DartType::Function { params, ret, pos } => DartType::Function {
+                params: params.iter().map(|p| self.pad_raw_generics(p)).collect(),
+                ret: Box::new(self.pad_raw_generics(ret)),
+                pos: *pos,
+            },
+            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.pad_raw_generics(inner))),
+        }
     }
 
     pub(super) fn instantiated_supertype(
@@ -89,6 +121,26 @@ impl ProjectIndex {
             }
         }
         None
+    }
+}
+
+fn pad_raw_type_args(ty: DartType, class: &DartClass) -> DartType {
+    match ty {
+        DartType::Named {
+            name,
+            mut args,
+            pos,
+        } if args.len() < class.type_params.len() => {
+            while args.len() < class.type_params.len() {
+                args.push(DartType::Named {
+                    name: "Object".to_owned(),
+                    args: Vec::new(),
+                    pos,
+                });
+            }
+            DartType::Named { name, args, pos }
+        }
+        other => other,
     }
 }
 

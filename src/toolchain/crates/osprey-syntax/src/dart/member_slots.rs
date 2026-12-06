@@ -112,7 +112,7 @@ impl MemberSlot {
     fn filled_value(&self, class: &str) -> Expr {
         match &self.member {
             SlotMember::Method(method) => super::imperative::returned(
-                super::hierarchy_lower::method_closure_expr(class, method),
+                super::hierarchy_lower::method_closure_expr(class, method, None),
             ),
             SlotMember::CellGetter(field) => {
                 let cells_cls = super::cells::cells_class_name(class);

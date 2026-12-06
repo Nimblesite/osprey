@@ -184,7 +184,7 @@ impl Lowerer<'_> {
     }
 
     fn lower_vtable_base(&mut self, class: &DartClass, vbase: &VtableBase) -> Vec<Stmt> {
-        let mut fields = fields_to_type_fields(&vbase.fields);
+        let mut fields = fields_to_type_fields(&vbase.fields, self.project);
         if vbase.nominal_runtime_type {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
@@ -285,6 +285,7 @@ impl Lowerer<'_> {
             record_fields,
             &type_params,
             class.pos,
+            Some(index),
         ));
         if let Some(cells) = &cells {
             out.extend(self.lower_mutable_class(&cells.class));
@@ -325,6 +326,8 @@ impl Lowerer<'_> {
                 cells.as_ref(),
                 vbase,
                 &signatures,
+                &methods,
+                Some(index),
             );
             out.push(from_fields);
             out.push(ctor);
@@ -346,7 +349,7 @@ impl Lowerer<'_> {
         let receiver = TypeExpr::named(format!("{}_Fields", class.name));
         let mut out = vec![
             type_alias_stmt(&class.name, TypeExpr::named("Widget"), &[], class.pos),
-            fields_record_stmt(&receiver.name, &fields, &[], class.pos),
+            fields_record_stmt(&receiver.name, &fields, &[], class.pos, Some(index)),
         ];
         self.emit_subclass_methods(class, &receiver, &[], &fields, &methods, &mut out);
         let ctor = match kind {
@@ -552,13 +555,14 @@ fn fields_record_stmt(
     fields: &[DartField],
     type_params: &[TypeParam],
     pos: Position,
+    project: Option<&ProjectIndex>,
 ) -> Stmt {
     Stmt::Type {
         name: fields_name.to_owned(),
         type_params: type_params.to_vec(),
         variants: vec![TypeVariant {
             name: fields_name.to_owned(),
-            fields: fields_to_type_fields(fields),
+            fields: fields_to_type_fields(fields, project),
         }],
         alias: None,
         validation_func: None,
@@ -568,15 +572,18 @@ fn fields_record_stmt(
     }
 }
 
-fn fields_to_type_fields(fields: &[DartField]) -> Vec<TypeField> {
+fn fields_to_type_fields(fields: &[DartField], project: Option<&ProjectIndex>) -> Vec<TypeField> {
     fields
         .iter()
         .map(|f| TypeField {
             name: f.name.clone(),
-            ty: f
-                .ty
-                .as_ref()
-                .map_or_else(|| "any".to_owned(), dart_type_string),
+            ty: f.ty.as_ref().map_or_else(
+                || "any".to_owned(),
+                |t| {
+                    let padded = project.map_or_else(|| t.clone(), |p| p.pad_raw_generics(t));
+                    dart_type_string(&padded)
+                },
+            ),
             constraint: None,
             effects: None,
         })
@@ -606,6 +613,7 @@ struct FamilyRecord {
     slots: Vec<FieldAssignment>,
 }
 
+#[expect(clippy::too_many_arguments)]
 fn vtable_ctor_fns(
     class: &DartClass,
     FamilyRecord { root, slots }: FamilyRecord,
@@ -614,6 +622,8 @@ fn vtable_ctor_fns(
     cells: Option<&super::cells::Cells>,
     vbase: &VtableBase,
     methods: &[DartFn],
+    impl_methods: &[DartFn],
+    project: Option<&ProjectIndex>,
 ) -> (Stmt, Stmt) {
     let mut ctor_fields: Vec<FieldAssignment> = vbase
         .fields
@@ -633,9 +643,10 @@ fn vtable_ctor_fns(
     }
     ctor_fields.extend(slots);
     for method in methods {
+        let impl_method = impl_methods.iter().find(|m| m.name == method.name);
         ctor_fields.push(FieldAssignment {
             name: method.name.clone(),
-            value: method_closure_expr(&class.name, method),
+            value: method_closure_expr(&class.name, method, impl_method),
         });
     }
     let from_fields_name = format!("{}_from_fields", class.name);
@@ -677,7 +688,7 @@ fn vtable_ctor_fns(
         },
         class.pos,
     );
-    let ctor_fn = ctor_fn_stmt(&class.name, fields, root, body, tparams, class.pos);
+    let ctor_fn = ctor_fn_stmt(&class.name, fields, root, body, tparams, class.pos, project);
     (from_fields_fn, ctor_fn)
 }
 
@@ -730,6 +741,7 @@ fn stateless_wrapper(
         body,
         Vec::new(),
         class.pos,
+        None,
     )
 }
 
@@ -836,10 +848,15 @@ fn inherited_ctor_fn(class: &DartClass, receiver: &TypeExpr, fields: &[DartField
         body,
         Vec::new(),
         class.pos,
+        None,
     )
 }
 
-pub(super) fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
+pub(super) fn method_closure_expr(
+    class_name: &str,
+    method: &DartFn,
+    impl_method: Option<&DartFn>,
+) -> Expr {
     let parameters: Vec<Parameter> = method
         .params
         .iter()
@@ -850,17 +867,36 @@ pub(super) fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
         })
         .collect();
     let mut arguments = vec![Expr::Identifier("__self".to_owned())];
-    for p in &method.params {
-        arguments.push(Expr::Identifier(p.name.clone()));
+    for (idx, p) in method.params.iter().enumerate() {
+        let mut arg = Expr::Identifier(p.name.clone());
+        let base_nullable = matches!(p.ty.as_ref(), Some(DartType::Nullable(_)));
+        let impl_nullable = impl_method
+            .and_then(|m| m.params.get(idx))
+            .is_some_and(|ip| matches!(ip.ty.as_ref(), Some(DartType::Nullable(_))));
+        if impl_nullable && !base_nullable {
+            arg = super::imperative::returned(arg);
+        }
+        arguments.push(arg);
+    }
+    let mut call = Expr::Call {
+        function: Box::new(Expr::Identifier(format!("{class_name}_{}", method.name))),
+        arguments,
+        named_arguments: Vec::new(),
+    };
+    let base_ret_nullable = matches!(
+        method.return_type.as_ref().map(super::lower::awaited),
+        Some(DartType::Nullable(_))
+    );
+    let impl_ret_nullable = impl_method
+        .and_then(|m| m.return_type.as_ref())
+        .is_some_and(|t| matches!(super::lower::awaited(t), DartType::Nullable(_)));
+    if base_ret_nullable && !impl_ret_nullable {
+        call = super::imperative::returned(call);
     }
     Expr::Lambda {
         parameters,
         return_type: method.return_type.as_ref().map(dart_lower_type),
-        body: Box::new(Expr::Call {
-            function: Box::new(Expr::Identifier(format!("{class_name}_{}", method.name))),
-            arguments,
-            named_arguments: Vec::new(),
-        }),
+        body: Box::new(call),
         position: Some(method.pos),
     }
 }
@@ -905,12 +941,16 @@ fn ctor_fn_stmt(
     body: Expr,
     type_params: Vec<TypeParam>,
     pos: Position,
+    project: Option<&ProjectIndex>,
 ) -> Stmt {
     let parameters: Vec<Parameter> = fields
         .iter()
         .map(|f| Parameter {
             name: f.name.clone(),
-            ty: f.ty.as_ref().map(dart_lower_type),
+            ty: f.ty.as_ref().map(|t| {
+                let padded = project.map_or_else(|| t.clone(), |p| p.pad_raw_generics(t));
+                dart_lower_type(&padded)
+            }),
             inline_constraint: false,
         })
         .collect();

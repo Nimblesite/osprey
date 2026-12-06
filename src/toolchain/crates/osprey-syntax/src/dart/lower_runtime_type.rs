@@ -473,6 +473,24 @@ impl Lowerer<'_> {
         ty: &DartType,
     ) -> Option<Expr> {
         let ty = super::lower::awaited(ty);
+        if let DartType::Named {
+            name: tgt_n,
+            args: tgt_args,
+            ..
+        } = ty
+            && tgt_args.is_empty()
+            && matches!(tgt_n.as_str(), "List" | "Iterable" | "Set")
+            && let Some(src) = self.expression_type_hint(expr)
+            && let DartType::Named { name: src_n, .. } = DartType::non_nullable(&src)
+            && matches!(src_n.as_str(), "List" | "Iterable" | "Set")
+        {
+            let value = self.lower_expr(expr);
+            return Some(if matches!(src, DartType::Nullable(_)) {
+                nullable::presence(value, !negated)
+            } else {
+                discard_and_bool(value, !negated)
+            });
+        }
         let fallback = ProjectIndex::default();
         let index = self.project.unwrap_or(&fallback);
         let shadowed: Vec<_> = self.type_scope.iter().collect();
@@ -639,6 +657,20 @@ fn static_type_test_outcome(
     target: &DartType,
 ) -> Option<StaticTestOutcome> {
     if closed_subtype(index, source, target) == Some(true) {
+        return Some(StaticTestOutcome::Always(true));
+    }
+    if let (
+        DartType::Named { name: src_n, .. },
+        DartType::Named {
+            name: tgt_n,
+            args: tgt_args,
+            ..
+        },
+    ) = (source, target)
+        && tgt_args.is_empty()
+        && matches!(src_n.as_str(), "List" | "Iterable" | "Set")
+        && matches!(tgt_n.as_str(), "List" | "Iterable" | "Set")
+    {
         return Some(StaticTestOutcome::Always(true));
     }
     if let DartType::Nullable(inner) = source {
