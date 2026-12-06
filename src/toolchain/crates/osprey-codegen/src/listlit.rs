@@ -135,17 +135,17 @@ pub(crate) fn gen_list(
         // A still-polymorphic `[]` stays a runtime list under every memory
         // model: a flat block needs a spelling, and guessing `i8*` typed a
         // lambda over it as taking a string (#466).
-        if !cg.ownership.on || elem.is_none() {
+        let Some(spelling) = elem.as_deref().filter(|_| cg.ownership.on) else {
             let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
             return Ok(crate::collections::derived_list(cg, obj, elem.as_deref()));
-        }
+        };
         // No data block, no elements: nothing for the drop walk to release.
         let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, "0");
         crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 1, LType::Str, "null");
         // An empty literal has no element to read a spelling off, so inference
         // supplies one.
-        let v = Value::handle(obj, lit_owner_of(elem.as_deref().unwrap_or_default()));
+        let v = Value::handle(obj, lit_owner_of(spelling));
         crate::arc::own(cg, &v);
         return Ok(v);
     }
