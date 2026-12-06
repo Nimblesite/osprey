@@ -11,7 +11,6 @@ With `--coverage` ([PROOF-COVERAGE-IR]) it prints, instead of Lean, one
 this translation covers it, and its Lean names.
 """
 from ir_lean import Emit
-from xdsl import Parser
 
 
 def rest(items, start):
@@ -24,9 +23,9 @@ def run(path, namespace, flags):
     allow_declared = listContains(flags, "--allow-declared")
     measure = listContains(flags, "--coverage")
     wanted = filterList(flags, lambda arg: arg != "--allow-declared" and arg != "--coverage")
-    match andThen(readFile(path), Parser.parse_module):
-        case Success(value=module):
-            return Emit.coverage(module, wanted, allow_declared) if measure else Emit.lean_module(module, namespace, wanted, allow_declared)
+    match andThen(readFile(path), lambda source: Emit.coverage(source, wanted, allow_declared) if measure else Emit.lean_module(source, namespace, wanted, allow_declared)):
+        case Success(value=text):
+            return text
         case Error(message=message):
             return f"IR-LEAN-FAILED {path}: {message}"
 

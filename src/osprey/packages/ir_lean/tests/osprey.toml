@@ -1,0 +1,6 @@
+[project]
+name = "ir_lean-tests"
+source_roots = [".", "../src", "../../xdsl/src"]
+python_sources = ["../../xdsl/src/lexer.py", "../../xdsl/src/ir.py", "../../xdsl/src/attrs.py", "../../xdsl/src/parser.py", "../src/types.py", "../src/ops.py", "../src/emit.py", "main.py"]
+default_namespace = "ir_lean_tests"
+entry = "main.py"

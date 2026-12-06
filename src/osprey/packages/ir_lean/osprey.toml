@@ -1,0 +1,20 @@
+[project]
+name = "ir_lean"
+source_roots = ["src", "../xdsl/src"]
+python_sources = ["../xdsl/src/lexer.py", "../xdsl/src/ir.py", "../xdsl/src/attrs.py", "../xdsl/src/parser.py", "src/types.py", "src/ops.py", "src/emit.py"]
+default_namespace = "ir_lean"
+
+[package]
+name = "@osprey/ir-lean"
+license = "MIT"
+summary = "IR to Lean: translate MLIR's LLVM dialect into a Lean LlvmSubset module so theorems about emitted code can be kernel-checked"
+keywords = ["developer-tools", "formal-verification", "python-flavor"]
+
+[dependencies]
+"@osprey/xdsl" = { epoch = 1, min_release = 1 }
+
+[test-dependencies]
+"@osprey/testing" = { epoch = 1, min_release = 1 }
+
+[lints]
+unexampled-export = "deny"

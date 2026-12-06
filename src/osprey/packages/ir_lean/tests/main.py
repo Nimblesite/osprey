@@ -1,0 +1,268 @@
+# osprey: flavor=python
+"""Loaded translation use cases for @osprey/ir-lean ([IR-LEAN-TRANSLATE],
+[PROOF-COVERAGE-IR]): every operation and terminator the LlvmSubset models,
+each refusal the translator names, the module's function selection, declared
+externs, signature names and coverage rows. Each case is MLIR generic syntax as
+`mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the
+compiler's own IR, and each expectation is what the translator prints for it;
+the IR to Lean proof gates (`scripts/proof/*-ir-lean.sh`) check that output
+against Osprey's proof kernel."""
+from ir_lean import Emit, Ops, Types
+from xdsl import Ir
+
+HEADER = ["import ", "/-!", "namespace ", "open ", "end "]
+"""The lines every module prints the same way, left out of each expectation."""
+
+
+def kept(line):
+    """Whether `line` says something about this module."""
+    return line != "" and not foldList(HEADER, False, lambda hit, prefix: hit or startsWith(line, prefix))
+
+
+def translated(source, wanted, allow, measure):
+    """The module's Lean (or its coverage rows) without the fixed header lines, one ` | ` per line."""
+    match Emit.coverage(source, wanted, allow) if measure else Emit.lean_module(source, "T", wanted, allow):
+        case Success(value=text):
+            return join(filterList(unwrap_or(split(text, "\n"), []), kept), " | ")
+        case Error(message=message):
+            return f"error {message}"
+
+
+def shown(result):
+    """A translator result as text: its value, or `error` and the reason."""
+    match result:
+        case Success(value=text):
+            return text
+        case Error(message=message):
+            return f"error {message}"
+
+
+def operation(name, results, operands, types):
+    """A bare operation with no properties whose operands and results all have `types`."""
+    return Ir.Operation(name=name, results=results, operands=operands, successors=[], properties=[], attributes=[], regions=[], operand_types=types, result_types=types, line=7)
+
+
+def scope():
+    """Two values and one block, for calling the translator's parts directly."""
+    return Types.Scope(values=mapSet(mapSet({}, "%a", 0), "%r", 1), consts={}, blocks=mapSet({}, "^next", 0), funcs={})
+
+
+def direct_cases():
+    """The translator's parts on inputs a reader never produces, and unreadable input."""
+    expect(translated("not mlir at all", [], False, False), "error line 1: expected an operation name in generic form, found 'not'")
+    expect(translated("not mlir at all", [], False, True), "error line 1: expected an operation name in generic form, found 'not'")
+    expect(shown(Ops.instr(scope(), operation("llvm.add", ["%r"], ["%a"], [Ir.IntegerType(width=64)]))), "error operand 1 is missing")
+    expect(shown(Ops.instr(scope(), operation("llvm.add", ["%r"], ["%a", "%a"], []))), "error type 0 is missing")
+    expect(shown(Ops.instr(scope(), operation("llvm.mlir.addressof", [], [], []))), "error operand 0 is missing")
+    expect(shown(Ops.instr(scope(), operation("llvm.mlir.zero", ["%r"], [], []))), "error a zero of an aggregate type")
+    expect(shown(Ops.term(scope(), operation("llvm.br", [], [], []))), "error operand 0 is missing")
+    expect(shown(Ops.term(scope(), operation("llvm.return", [], ["%a"], []))), ret(0))
+    expect(shown(Ops.term(scope(), operation("llvm.unreachable", [], [], []))), ".unreachable")
+    expect(Ops.is_term(operation("llvm.switch", [], [], [])), True)
+    expect(Ops.is_term(operation("llvm.store", [], [], [])), False)
+    expect(shown(Types.ty(Ir.LLVMArrayType(size=3, elt=Ir.LLVMStructType(struct_name="", elements=[Ir.IntegerType(width=1)])))), "(.array 3 (.struct [(.int 1)]))")
+    expect(shown(Types.ty(Ir.LLVMArrayType(size=3, elt=Ir.UnregisteredAttr(text="f32")))), "error type f32 is outside the subset")
+    expect(shown(Types.ty(Ir.LLVMStructType(struct_name="", elements=[Ir.IntegerType(width=8), Ir.UnregisteredAttr(text="bf16")]))), "error type bf16 is outside the subset")
+    expect(shown(Types.ty(Ir.UnitAttr())), "error an attribute that is not a first-class type")
+    expect(shown(Types.regs(scope(), ["%a", "%missing", "%r"])), "error value %missing is not defined in this function")
+    expect(shown(Types.block(scope(), "^next")), "0")
+    expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): }) : () -> () }) : () -> ()', [], False, False), "-- @f: REFUSED: block ^bb0 is empty | def fn0 : Func := ⟨[]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0")
+    expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "ext"}> : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], True, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | def «ext» : Nat := 1")
+    return expect(len(Ops.EXTERNS), 12)
+
+
+RET = '"llvm.return"(%0) : (i64) -> ()'
+"""Every single-function case returns its first result."""
+PAIR = ["i64 (i64, i64)", "%a: i64, %b: i64", "i64,i64"]
+"""The usual signature: two i64 parameters %a and %b."""
+CALL = "CConv = #llvm.cconv<ccc>, TailCallKind = #llvm.tailcallkind<none>, fastmathFlags = #llvm.fastmath<none>, op_bundle_sizes = array<i32>"
+"""The properties every `llvm.call` the compiler emits carries before its callee."""
+
+
+def func(name, sig, args, body):
+    """One `llvm.func` whose entry block takes `args` and runs `body`."""
+    return '"llvm.func"() <{function_type = !llvm.func<' + sig + '>, sym_name = "' + name + '"}> ({ ^bb0(' + args + "): " + body + " }) : () -> ()"
+
+
+def declare(name):
+    """A bodyless `llvm.func` declaration of `name`."""
+    return '"llvm.func"() <{function_type = !llvm.func<i64 (i64)>, linkage = #llvm.linkage<external>, sym_name = "' + name + '", sym_visibility = "private"}> ({ }) : () -> ()'
+
+
+def module(funcs):
+    """A module holding `funcs`."""
+    return '"builtin.module"() ({ ' + join(funcs, " ") + " }) : () -> ()"
+
+
+def lean(body, shape):
+    """The translation of one function `f` with signature `shape` running `body`."""
+    return translated(module([func("f", unwrap_or(listGet(shape, 0), ""), unwrap_or(listGet(shape, 1), ""), body)]), [], False, False)
+
+
+def names(spelled):
+    """The module and name lines of a one-function module whose signature is spelled `spelled`."""
+    return f"def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f({spelled})» : Nat := 0"
+
+
+def accepted(params, instrs, term, shape):
+    """What a translated function `f` prints."""
+    return f"/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[{params}], [{join(instrs, ', |     ')}], |     {term}⟩]⟩ | " + names(unwrap_or(listGet(shape, 2), ""))
+
+
+def refused(reason, shape):
+    """What a refused function `f` prints."""
+    return f"-- @f: REFUSED: line 1: {reason} | def fn0 : Func := ⟨[]⟩ | " + names(unwrap_or(listGet(shape, 2), ""))
+
+
+def each(items, actual, wanted):
+    """Every item's translation against its expectation, all at once."""
+    return expect(join(mapList(items, actual), "\n"), join(mapList(items, wanted), "\n"))
+
+
+def ret(n):
+    """A return of value number `n`."""
+    return f".ret (some {n})"
+
+
+def part(row, i):
+    """Column `i` of a table row."""
+    return unwrap_or(listGet(row, i), "")
+
+
+def cast_shape(row):
+    """The signature of a function that casts its one parameter as `row` says."""
+    return [part(row, 2) + " (" + part(row, 1) + ")", "%a: " + part(row, 1), part(row, 5)]
+
+
+def compare(n):
+    """A function comparing its parameters under predicate number `n`."""
+    return lean('%0 = "llvm.icmp"(%a, %b) <{predicate = ' + toString(n) + ' : i64}> : (i64, i64) -> i1 "llvm.return"(%0) : (i1) -> ()', PAIR)
+
+
+RMW = ["i64 (ptr, i64)", "%p: !llvm.ptr, %v: i64", "ptr,i64"]
+"""A pointer and the value an atomicrmw combines into it."""
+
+
+def atomic(n):
+    """A function doing atomicrmw operation number `n`."""
+    return lean('%0 = "llvm.atomicrmw"(%p, %v) <{alignment = 8 : i64, bin_op = ' + toString(n) + ' : i64, ordering = 6 : i64}> : (!llvm.ptr, i64) -> i64 ' + RET, RMW)
+
+
+def binary_cases():
+    """Every binary operation, then one outside the subset."""
+    kinds = ["add", "sub", "mul", "and", "or", "xor", "shl"]
+    each(kinds, lambda k: lean('%0 = "llvm.' + k + '"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), lambda k: accepted("0, 1", [f".bin 2 .{k} (.int 64) 0 1"], ret(2), PAIR))
+    return expect(lean('%0 = "llvm.udiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), refused("operation llvm.udiv is outside the subset", PAIR))
+
+
+def cast_cases():
+    """Every cast, each between the types the compiler casts between."""
+    casts = [["bitcast", "!llvm.ptr", "!llvm.ptr", ".ptr", ".ptr", "ptr"], ["ptrtoint", "!llvm.ptr", "i64", ".ptr", "(.int 64)", "ptr"], ["inttoptr", "i64", "!llvm.ptr", "(.int 64)", ".ptr", "i64"], ["zext", "i1", "i64", "(.int 1)", "(.int 64)", "i1"], ["sext", "i8", "i64", "(.int 8)", "(.int 64)", "i8"], ["trunc", "i64", "i32", "(.int 64)", "(.int 32)", "i64"]]
+    return each(casts, lambda c: lean('%0 = "llvm.' + part(c, 0) + '"(%a) : (' + part(c, 1) + ") -> " + part(c, 2) + ' "llvm.return"(%0) : (' + part(c, 2) + ") -> ()", cast_shape(c)), lambda c: accepted("0", [f".cast 1 .{part(c, 0)} {part(c, 3)} 0 {part(c, 4)}"], ret(1), cast_shape(c)))
+
+
+def icmp_cases():
+    """Every predicate the subset names, one past them, and none."""
+    predicates = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
+    each(toList(range(0, 10)), compare, lambda n: accepted("0, 1", [f".icmp 2 .{unwrap_or(listGet(predicates, n), '')} (.int 64) 0 1"], ret(2), PAIR))
+    expect(compare(10), refused("an icmp whose predicate 10 is outside the subset", PAIR))
+    return expect(lean('%0 = "llvm.icmp"(%a, %b) : (i64, i64) -> i1 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("an icmp without a predicate", PAIR))
+
+
+def constant_cases():
+    """Integer, zero and address constants, and the constants outside the subset."""
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 7 : i64}> : () -> i64 %1 = "llvm.mlir.constant"() <{value = -3 : i64}> : () -> i64 %2 = "llvm.mlir.constant"() <{value = 0 : i32}> : () -> i32 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 7", ".const 3 (-3)", ".const 4 0"], ret(3), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.5 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
+    expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.ptr %1 = "llvm.mlir.zero"() : () -> i64 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 0"], ret(3), PAIR))
+    expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.struct<(i64, i64)> "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a zero of an aggregate type", PAIR))
+    return expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 1"], ret(0), PAIR))
+
+
+def memory_cases():
+    """Allocation, stores, loads and address arithmetic, with every refusal."""
+    one = '%c = "llvm.mlir.constant"() <{value = 1 : i32}> : () -> i32 '
+    pointer = ["i64 (ptr)", "%p: !llvm.ptr", "ptr"]
+    expect(lean(one + '%p = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = i64}> : (i32) -> !llvm.ptr "llvm.store"(%a, %p) <{alignment = 8 : i64, ordering = 0 : i64}> : (i64, !llvm.ptr) -> () %0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> i64 ' + RET, PAIR), accepted("0, 1", [".const 2 1", ".alloca 3 (.int 64)", ".store (.int 64) 0 3", ".load 4 (.int 64) 3"], ret(4), PAIR))
+    expect(lean(one + '%p = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = !llvm.struct<(i64, i8, ptr)>}> : (i32) -> !llvm.ptr %q = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = !llvm.array<4 x i64>}> : (i32) -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 1", ".alloca 3 (.struct [(.int 64), (.int 8), .ptr])", ".alloca 4 (.array 4 (.int 64))"], ret(0), PAIR))
+    each(["2", "%a"], lambda count: lean(('%c = "llvm.mlir.constant"() <{value = 2 : i32}> : () -> i32 %p = "llvm.alloca"(%c)' if count == "2" else '%p = "llvm.alloca"(%a)') + ' <{alignment = 8 : i64, elem_type = i64}> : (' + ("i32" if count == "2" else "i64") + ') -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), lambda _count: refused("an alloca whose element count is not the constant 1", PAIR))
+    expect(lean('%0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> f64 "llvm.return"(%p) : (!llvm.ptr) -> ()', pointer), refused("type f64 is outside the subset", pointer))
+    indexed = ["ptr (ptr, i32)", "%p: !llvm.ptr, %i: i32", "ptr,i32"]
+    expect(lean('%0 = "llvm.getelementptr"(%p, %i) <{elem_type = !llvm.struct<(i64, i8, ptr)>, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -2147483648, 1>}> : (!llvm.ptr, i32) -> !llvm.ptr %1 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -3>}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', indexed), accepted("0, 1", [".gep 2 (.struct [(.int 64), (.int 8), .ptr]) 0 [.reg 1, .const 1]", ".gep 3 (.int 64) 0 [.const (-3)]"], ret(2), indexed))
+    return expect(lean('%0 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', pointer), refused("a getelementptr without rawConstantIndices", pointer))
+
+
+def overflow_cases():
+    """Checked arithmetic and both fields of its result, `smax`, and malformed field reads."""
+    pair = '%s = "llvm.intr.sadd.with.overflow"(%a, %b) : (i64, i64) -> !llvm.struct<(i64, i1)> '
+    each(["sadd", "ssub", "smul"], lambda k: lean('%s = "llvm.intr.' + k + '.with.overflow"(%a, %b) : (i64, i64) -> !llvm.struct<(i64, i1)> %0 = "llvm.extractvalue"(%s) <{position = array<i64: 0>}> : (!llvm.struct<(i64, i1)>) -> i64 %1 = "llvm.extractvalue"(%s) <{position = array<i64: 1>}> : (!llvm.struct<(i64, i1)>) -> i1 ' + RET, PAIR), lambda k: accepted("0, 1", [f".ovf 2 .{k} (.int 64) 0 1", ".extract 3 2 0", ".extract 4 2 1"], ret(3), PAIR))
+    expect(lean('%0 = "llvm.intr.smax"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .smax (.int 64) 0 1"], ret(2), PAIR))
+    expect(lean(pair + '%0 = "llvm.extractvalue"(%s) : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue without position", PAIR))
+    return expect(lean(pair + '%0 = "llvm.extractvalue"(%s) <{position = array<i64>}> : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue with empty position", PAIR))
+
+
+def select_cases():
+    """`select` and every `atomicrmw` operation, with the one outside the subset."""
+    choice = ["i64 (i1, i64, i64)", "%c: i1, %a: i64, %b: i64", "i1,i64,i64"]
+    expect(lean('%0 = "llvm.select"(%c, %a, %b) <{fastmathFlags = #llvm.fastmath<none>}> : (i1, i64, i64) -> i64 ' + RET, choice), accepted("0, 1, 2", [".select 3 0 1 2"], ret(3), choice))
+    each([0, 1, 2], atomic, lambda n: accepted("0, 1", [f".atomicrmw 2 .{unwrap_or(listGet(['xchg', 'add', 'sub'], n), '')} (.int 64) 0 1"], ret(2), RMW))
+    return expect(atomic(3), refused("an atomicrmw whose operation is not xchg, add or sub", RMW))
+
+
+def call(callee, arg, result):
+    """An `llvm.call` of `callee` with one argument, binding `result` when it is not empty."""
+    bound = "" if result == "" else result + " = "
+    returns = "()" if result == "" else ("!llvm.ptr" if callee == "osp_alloc" else "i64")
+    return bound + '"llvm.call"(' + arg + ") <{" + CALL + ", callee = @" + callee + ", operandSegmentSizes = array<i32: 1, 0>}> : (" + ("!llvm.ptr" if arg == "%1" else "i64") + ") -> " + returns + " "
+
+
+def call_cases():
+    """Calls to defined functions, modelled and unmodelled externs, through a pointer, and declared functions."""
+    g = func("g", "i64 (i64)", "%x: i64", '"llvm.return"(%x) : (i64) -> ()')
+    f = func("f", part(PAIR, 0), part(PAIR, 1), call("g", "%a", "%0") + call("osp_alloc", "%a", "%1") + call("osp_release", "%1", "") + RET)
+    expect(translated(module([g, f]), [], False, False), "/-- `@g` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@f` -/ | def fn1 : Func := ⟨[ |   ⟨[0, 1], [.call (some 2) (.fn 0) [0], |     .call (some 3) (.ext .osp_alloc) [0], |     .call none (.ext .osp_release) [3]], |     .ret (some 2)⟩]⟩ | def module : Module := ⟨[fn0, fn1]⟩ | def «g» : Nat := 0 | def «f» : Nat := 1 | def «g(i64)» : Nat := 0 | def «f(i64,i64)» : Nat := 1")
+    expect(lean(call("printf", "%a", "%0") + RET, PAIR), refused("extern @printf has no model in LlvmSubset.Ext", PAIR))
+    pointer = ["i64 (ptr, i64)", "%t: !llvm.ptr, %a: i64", "ptr,i64"]
+    expect(lean('%0 = "llvm.call"(%t, %a) <{' + CALL + ', operandSegmentSizes = array<i32: 2, 0>}> : (!llvm.ptr, i64) -> i64 ' + RET, pointer), accepted("0, 1", [".call (some 2) (.reg 0) [1]"], ret(2), pointer))
+    declared = module([declare("ext"), declare("osp_alloc"), func("f", part(PAIR, 0), part(PAIR, 1), call("ext", "%a", "%0") + RET)])
+    expect(translated(declared, [], False, False), refused("extern @ext has no model in LlvmSubset.Ext", PAIR))
+    return expect(translated(declared, [], True, False), accepted("0, 1", [".call (some 2) (.fn 1) [0]"], ret(2), PAIR) + " | def «ext» : Nat := 1")
+
+
+def terminator_cases():
+    """Every terminator, with arguments where it passes them, and every malformed block."""
+    expect(lean('"llvm.return"() : () -> ()', ["void ()", "", ""]), accepted("", [], ".ret none", ["", "", ""]))
+    single = ["i64 (i64)", "%a: i64", "i64"]
+    expect(lean('"llvm.br"(%a)[^bb1] : (i64) -> () ^bb1(%x: i64): "llvm.return"(%x) : (i64) -> ()', single), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .br 1 [0]⟩, |   ⟨[1], [], |     .ret (some 1)⟩]⟩ | " + names("i64"))
+    choice = ["i64 (i1, i64, i64)", "%c: i1, %a: i64, %b: i64", "i1,i64,i64"]
+    expect(lean('"llvm.cond_br"(%c, %a, %b)[^bb1, ^bb2] <{operandSegmentSizes = array<i32: 1, 1, 1>}> : (i1, i64, i64) -> () ^bb1(%x: i64): "llvm.return"(%x) : (i64) -> () ^bb2(%y: i64): "llvm.return"(%y) : (i64) -> ()', choice), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0, 1, 2], [], |     .condBr 0 1 [1] 2 [2]⟩, |   ⟨[3], [], |     .ret (some 3)⟩, |   ⟨[4], [], |     .ret (some 4)⟩]⟩ | " + names("i1,i64,i64"))
+    flag = ["i64 (i1, i64)", "%c: i1, %a: i64", "i1,i64"]
+    expect(lean('"llvm.cond_br"(%c)[^bb1, ^bb1] : (i1) -> () ^bb1: "llvm.return"(%a) : (i64) -> ()', flag), refused("a cond_br without operandSegmentSizes", flag))
+    selector = ["i64 (i32, i64)", "%s: i32, %a: i64", "i32,i64"]
+    expect(lean('"llvm.switch"(%s, %a, %a)[^bb1, ^bb2, ^bb3] <{case_operand_segments = array<i32: 1, 0>, case_values = dense<[1, -2]> : vector<2xi32>, operandSegmentSizes = array<i32: 1, 1, 1>}> : (i32, i64, i64) -> () ^bb1(%x: i64): "llvm.return"(%x) : (i64) -> () ^bb2(%y: i64): "llvm.return"(%y) : (i64) -> () ^bb3: "llvm.unreachable"() : () -> ()', selector), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0, 1], [], |     .switch 0 1 [1] [(1, 2, [1]), ((-2), 3, [])]⟩, |   ⟨[2], [], |     .ret (some 2)⟩, |   ⟨[3], [], |     .ret (some 3)⟩, |   ⟨[], [], |     .unreachable⟩]⟩ | " + names("i32,i64"))
+    expect(lean('"llvm.switch"(%s)[^bb1] <{operandSegmentSizes = array<i32: 1, 0, 0>}> : (i32) -> () ^bb1: "llvm.return"(%a) : (i64) -> ()', selector), refused("a switch without case_values", selector))
+    expect(lean('"llvm.return"(%a) : (i64) -> () "llvm.return"(%b) : (i64) -> ()', PAIR), refused("terminator llvm.return is not the last operation of its block", PAIR))
+    expect(lean('%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64', PAIR), refused("a block ends in llvm.add, which is not a terminator", PAIR))
+    expect(lean('%0 = "llvm.add"(%a, %zz) : (i64, i64) -> i64 ' + RET, PAIR), refused("value %zz is not defined in this function", PAIR))
+    return expect(lean('"llvm.br"()[^nowhere] : () -> ()', single), refused("block ^nowhere is not defined in this function", single))
+
+
+def module_cases():
+    """Function selection by prefix, signature names, and coverage rows."""
+    same = '"llvm.return"(%a) : (i64) -> ()'
+    expect(translated(module([func("keep_one", "i64 (i64)", "%a: i64", same), func("drop", "i64 (i64)", "%a: i64", same), func("keep_two", "ptr (ptr)", "%p: !llvm.ptr", '"llvm.return"(%p) : (!llvm.ptr) -> ()')]), ["keep"], False, False), "/-- `@keep_one` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | -- @drop: not requested | def fn1 : Func := ⟨[]⟩ | /-- `@keep_two` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2]⟩ | def «keep_one» : Nat := 0 | def «drop» : Nat := 1 | def «keep_two» : Nat := 2 | def «keep_one(i64)» : Nat := 0 | def «drop(i64)» : Nat := 1 | def «keep_two(ptr)» : Nat := 2")
+    expect(translated(module([func("id$mono", "i64 (i64)", "%a: i64", same), func("twin", "i64 (i64)", "%a: i64", same), func("other", "i64 (i64)", "%a: i64", same), func("nothing", "void ()", "", '"llvm.return"() : () -> ()')]), [], False, False), "/-- `@id$mono` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@twin` -/ | def fn1 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@other` -/ | def fn2 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | /-- `@nothing` -/ | def fn3 : Func := ⟨[ |   ⟨[], [], |     .ret none⟩]⟩ | def module : Module := ⟨[fn0, fn1, fn2, fn3]⟩ | def «id$mono» : Nat := 0 | def «twin» : Nat := 1 | def «other» : Nat := 2 | def «nothing» : Nat := 3 | def «id(i64)» : Nat := 0 | def «twin(i64)» : Nat := 1 | def «other(i64)» : Nat := 2 | def «nothing()» : Nat := 3")
+    return expect(translated(module([func("good", part(PAIR, 0), part(PAIR, 1), '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %k = "llvm.mlir.constant"() <{value = 1 : i64}> : () -> i64 ' + RET), func("bad", "i64 (i64)", "%a: i64", '%0 = "llvm.udiv"(%a, %a) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> ()'), func("skipped", "f64 (f64)", "%a: f64", '"llvm.return"(%a) : (f64) -> ()')]), ["good", "bad"], False, True), "IR-LEAN-COVERAGE\t2\t1\tgood\tgood(i64,i64) | IR-LEAN-COVERAGE\t2\t0\tbad\tbad(i64) | IR-LEAN-COVERAGE\t1\t0\tskipped\tskipped(other)")
+
+
+def main():
+    test("binary operations translate as the proof gates check them, one outside the subset refused", binary_cases)
+    test("every cast translates with its source and target types", cast_cases)
+    test("every icmp predicate translates; an unknown or missing one is refused", icmp_cases)
+    test("integer, zero and address constants translate; float and aggregate constants are refused", constant_cases)
+    test("allocation, stores, loads and address arithmetic translate, with every refusal named", memory_cases)
+    test("checked arithmetic, its result fields and smax translate; malformed field reads are refused", overflow_cases)
+    test("select and every modelled atomicrmw translate; other read-modify-writes are refused", select_cases)
+    test("calls to defined functions, modelled externs, pointers and declared functions translate", call_cases)
+    test("every terminator translates with its arguments; malformed blocks and names are refused", terminator_cases)
+    test("function selection, signature names and coverage rows", module_cases)
+    return test("the translator's parts and unreadable input", direct_cases)
