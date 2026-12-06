@@ -514,6 +514,39 @@ fn partlyKnownCase() = checkAll("partly known values over any", [
     "${forward(Some { value: None })}" == "Some { value: None }"
 ])
 
+/// [TYPE-ANY-REIFIED] A later entry that fixes the hole an earlier `None` left
+/// open decides the literal's type: a string arm must not read an int payload.
+fn fixedLater(v: any) = match v {
+    m: Map<string, Opt<string>> => match m["b"] {
+        Success { value } => match value {
+            Some { value: text } => "text ${length(text)}"
+            None => "text none"
+        }
+        Error { message: _ } => "text missing"
+    }
+    m: Map<string, Opt<int>> => match m["b"] {
+        Success { value } => match value {
+            Some { value: n } => "int ${n + 1}"
+            None => "int none"
+        }
+        Error { message: _ } => "int missing"
+    }
+    xs: List<Opt<string>> => "text list ${length(xs)}"
+    xs: List<Opt<int>> => "int list ${length(xs)}"
+    _ => "other"
+}
+
+fn fixedLaterCase() = checkAll("a later entry fixes an open hole", [
+    fixedLater({ "a": None, "b": Some { value: 65 } }) == "int 66",
+    fixedLater({ "b": Some { value: 65 }, "a": None }) == "int 66",
+    fixedLater({ "a": None, "c": None, "b": Some { value: 7 } }) == "int 8",
+    fixedLater({ "a": None, "b": Some { value: "hey" } }) == "text 3",
+    fixedLater({ "b": None }) == "text none",
+    fixedLater([None, Some { value: 65 }]) == "int list 2",
+    fixedLater([Some { value: "x" }, None]) == "text list 2",
+    fixedLater([None]) == "text list 1"
+])
+
 /// [TYPE-ANY-REIFIED] A range is the iterator that is a value.
 fn iteratorName(v: any) = match v {
     s: Iterator<string> => "strings"
@@ -532,3 +565,4 @@ fn iteratorCase() = checkAll("iterator arms over any", [
 test("an arm naming a type parameter tests the type the call gives it", exactly(typeParameterCase))
 test("a value with an unfixed type argument matches the first type that fills it", exactly(partlyKnownCase))
 test("an iterator arm over any selects a range", exactly(iteratorCase))
+test("a later literal entry fixes the hole an earlier one left open", exactly(fixedLaterCase))
