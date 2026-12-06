@@ -1,1 +1,1 @@
-codegen: invalid program: cannot convert a value of type `Result<_, _>` to `any`: its type arguments are not all known here; bind it to a name with its type first
+This program cannot be compiled: cannot convert a value of type `Result<_, _>` to `any`: its type arguments are not all known here; bind it to a name with its type first. Fix that code, and report it as a compiler bug if the checker accepted it.

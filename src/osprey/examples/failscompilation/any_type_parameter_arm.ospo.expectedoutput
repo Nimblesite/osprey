@@ -1,1 +1,1 @@
-a value of type `U` cannot be selected from an erased `any` by its type
+An arm over an `any` value cannot test for type `U`, because Osprey cannot tell that type apart at run time. Match it with a `_` arm instead.

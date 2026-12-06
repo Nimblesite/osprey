@@ -1,1 +1,1 @@
-record type `failscompilation::Shape` has no field `r`
+The record type `failscompilation::Shape` has no field `r`. Use one of its declared fields, or add `r` to the type.
