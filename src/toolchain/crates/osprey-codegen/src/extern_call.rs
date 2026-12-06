@@ -95,6 +95,8 @@ fn lookup(name: &str) -> Option<Sig> {
             &[Str, I64, I64],
             Ret::ResultInts(Some("readFileBytes: could not read the file")),
         ),
+        // [BUILTIN-FILE-WRITE-BYTES] (tensor_list.c): a List<int> of 0..=255 as a binary file.
+        "writeFileBytes" => sig("osprey_write_file_bytes", &[Str, Ptr], Ret::ResultInt),
         // [BUILTIN-FILE-SIZE] (tensor_list.c): a regular file's byte length.
         "fileSize" => sig("osprey_file_size", &[Str], Ret::ResultInt),
         // [BUILTIN-FILE-LISTDIR] (file_runtime.c): one directory's entries as
@@ -135,6 +137,11 @@ fn lookup(name: &str) -> Option<Sig> {
         "httpPostResponse" => sig("http_post_response", &[I64, Str, Str, Str], Ret::ResultInt),
         "httpResponseStatus" => sig("http_response_status", &[I64], Ret::Int),
         "httpResponseBody" => sig("http_response_body", &[I64], Ret::ResultStr(None)),
+        "httpResponseBodyBytes" => sig(
+            "http_response_body_bytes",
+            &[I64],
+            Ret::ResultInts(Some("httpResponseBodyBytes: no response with that handle")),
+        ),
         "httpResponseHeader" => sig("http_response_header", &[I64, Str], Ret::ResultStr(None)),
         "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt),
         // --- WebSocket text transport (websocket_*_runtime.c) [BUILTIN-WEBSOCKET] ---

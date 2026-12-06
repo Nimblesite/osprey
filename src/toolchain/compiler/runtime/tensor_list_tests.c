@@ -15,6 +15,7 @@
 
 OspreyList *osprey_load_tensor(const char *path, const char *name);
 OspreyList *osprey_read_file_bytes(const char *path, int64_t offset, int64_t count);
+int64_t osprey_write_file_bytes(const char *path, OspreyList *bytes);
 int64_t osprey_file_size(const char *path);
 const char *osp_io_error(void);
 void osp_io_error_clear(void);
@@ -79,6 +80,60 @@ static void t_half_tensor_matches_numeric_widening(void) {
   CHECK(unlink(path) == 0);
 }
 
+// A List<int> holding `count` values, value i being (i * 31 + seed) & 255, with
+// `bad` (when not -1) replacing the element at `at`.
+static OspreyList *byte_list(int64_t count, int seed, int64_t at, int64_t bad) {
+  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+  for (int64_t i = 0; i < count; i++) {
+    osprey_list_builder_push_of(builder, i == at ? bad : (i * 31 + seed) & 255, 0);
+  }
+  return osprey_list_builder_seal(builder);
+}
+
+// [BUILTIN-FILE-WRITE-BYTES] Every length across the 64 KiB buffer boundary
+// writes and reads back exactly; an element outside 0..=255 is refused before
+// the file is touched; no path, a missing folder and a directory are errors
+// naming the operation.
+static void t_write_file_bytes(void) {
+  const char *path = temp_file((const unsigned char *)"x", 1);
+  static const int64_t lengths[] = {0, 1, 2, 65535, 65536, 65537, 70000};
+  for (size_t n = 0; n < sizeof lengths / sizeof lengths[0]; n++) {
+    OspreyList *bytes = byte_list(lengths[n], (int)n, -1, 0);
+    osp_io_error_clear();
+    CHECK(osprey_write_file_bytes(path, bytes) == lengths[n]);
+    CHECK(osp_io_error() == NULL);
+    OspreyList *back = osprey_read_file_bytes(path, 0, lengths[n] + 10);
+    CHECK(back != NULL && osprey_list_length(back) == lengths[n]);
+    for (int64_t i = 0; back != NULL && i < lengths[n]; i++) {
+      CHECK(osprey_list_get(back, i) == osprey_list_get(bytes, i));
+    }
+    osp_release(back);
+    osp_release(bytes);
+  }
+  static const struct { int64_t count, at, bad; } refused[] = {
+      {3, 0, 256}, {3, 2, -1}, {70000, 69999, INT64_MIN}, {1, 0, INT64_MAX},
+  };
+  for (size_t r = 0; r < sizeof refused / sizeof refused[0]; r++) {
+    OspreyList *bytes = byte_list(refused[r].count, 1, refused[r].at, refused[r].bad);
+    osp_io_error_clear();
+    CHECK(osprey_write_file_bytes(path, bytes) == -1);
+    CHECK(strstr(osp_io_error(), "writeFileBytes") != NULL);
+    CHECK(strstr(osp_io_error(), "outside 0..255") != NULL);
+    OspreyList *kept = osprey_read_file_bytes(path, 0, 100000);
+    CHECK(kept != NULL && osprey_list_length(kept) == 70000);
+    osp_release(kept);
+    osp_release(bytes);
+  }
+  OspreyList *one = byte_list(1, 0, -1, 0);
+  static const char *const failing[] = {NULL, "/nonexistent/osprey/out.bin", "/tmp"};
+  for (size_t f = 0; f < sizeof failing / sizeof failing[0]; f++) {
+    osp_io_error_clear();
+    CHECK(osprey_write_file_bytes(failing[f], one) == -1);
+    CHECK(strstr(osp_io_error(), "writeFileBytes") != NULL);
+  }
+  osp_release(one);
+}
+
 // [BUILTIN-FILE-BYTES] Bytes come back unsigned and whole through every NUL; a
 // count past the end stops at the end; the caller's bad numbers and a missing
 // file are errors naming the operation and the subject.
@@ -140,6 +195,7 @@ static void t_read_file_bytes(void) {
 int main(void) {
   t_tensor_loader(&(TensorLoader){"loadTensor", load, length, at});
   t_read_file_bytes();
+  t_write_file_bytes();
   t_half_tensor_matches_numeric_widening();
   printf("[ok] tensor_list: %ld assertions\n", g_checks);
   return 0;

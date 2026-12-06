@@ -61,6 +61,7 @@ pub(crate) const HTTP_FNS: &[&str] = &[
     "httpPostResponse",
     "httpResponseStatus",
     "httpResponseBody",
+    "httpResponseBodyBytes",
     "httpResponseHeader",
     "httpResponseFree",
 ];
@@ -78,6 +79,7 @@ const FS_FNS: &[&str] = &[
     "readFileBytes",
     "fileSize",
     "writeFile",
+    "writeFileBytes",
     "loadTensor",
     "gpuLoadTensor",
     "gpuLoad",

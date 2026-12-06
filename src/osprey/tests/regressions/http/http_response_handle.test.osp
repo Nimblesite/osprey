@@ -29,6 +29,14 @@ fn headerLine(h, name) = {
     }
 }
 
+fn bytesLine(h) = {
+    let r = httpResponseBodyBytes(h)
+    match r {
+        Success { value } => "bytes=${toString(value)}"
+        Error { message } => "nobytes:${toString(contains(message, "httpResponseBodyBytes"))}"
+    }
+}
+
 fn freeLine(h) = {
     let r = httpResponseFree(h)
     match r {
@@ -48,9 +56,11 @@ fn run() = {
             let body = bodyLine(h: value)
             let header = headerLine(h: value, name: "X-Demo")
             let missing = headerLine(h: value, name: "Nope")
+            let bytes = bytesLine(h: value)
             let freed = freeLine(h: value)
             let doubleFreed = freeLine(h: value)
-            "${status}|${body}|${header}|${missing}|${freed}|${doubleFreed}"
+            let freedBytes = bytesLine(h: value)
+            "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}"
         }
         Error { message } => "request-error:${message}"
     }
@@ -63,9 +73,9 @@ fn run() = {
 fn responseHandleCase() = {
     let summary = run()
     checkAll("response handle lifecycle", [
-        summary == "200|body=hello body|hdr=hi|missing-ok|free-ok|free-err-double",
+        summary == "200|body=hello body|bytes=[104, 101, 108, 108, 111, 32, 98, 111, 100, 121]|hdr=hi|missing-ok|free-ok|free-err-double|nobytes:true",
         startsWith(summary, "200|body=hello body"),
-        endsWith(summary, "free-err-double")
+        endsWith(summary, "free-err-double|nobytes:true")
     ])
 }
 test("HTTP response handles expose data and reject double free", responseHandleCase)

@@ -1,3 +1,4 @@
+#include "collection_runtime.h"
 #include "http_client_internal.h"
 #include "http_shared.h"
 #include "string_runtime.h"
@@ -122,6 +123,27 @@ char *http_response_body(int64_t handle) {
   }
   pthread_mutex_unlock(&g_http_resp_mutex);
   return copy;
+}
+
+// [BUILTIN-HTTP-RESPONSE-BYTES] The body as a fresh List<int> of bytes
+// 0..=255, so a binary body, NUL included, arrives exactly. NULL for an unknown
+// or freed handle.
+OspreyList *http_response_body_bytes(int64_t handle) {
+  if (!valid_response_handle(handle)) {
+    return NULL;
+  }
+  pthread_mutex_lock(&g_http_resp_mutex);
+  OspreyList *bytes = NULL;
+  if (g_http_responses[handle].in_use) {
+    HttpBody body = g_http_responses[handle].body;
+    OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+    for (size_t i = 0; i < body.length; i++) {
+      osprey_list_builder_push_of(builder, (unsigned char)body.data[i], 0);
+    }
+    bytes = osprey_list_builder_seal(builder);
+  }
+  pthread_mutex_unlock(&g_http_resp_mutex);
+  return bytes;
 }
 
 // The value of the first field named `name` in a head, a fresh copy: the names

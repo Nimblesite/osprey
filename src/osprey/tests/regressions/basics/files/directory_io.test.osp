@@ -5,6 +5,9 @@
 // separator, dot entries never appear and no path ever doubles a separator.
 // `makeDir` is idempotent. Refusals print whether the reason names its
 // operation, never raw strerror text, because reasons vary per platform.
+// [BUILTIN-FILE-WRITE-BYTES] `writeFileBytes` writes bytes 0..=255 exactly, NUL
+// and 0xFF included, replaces a longer file, and refuses an out-of-range byte
+// before touching the disk.
 
 let root = "osprey_directory_io_${random()}_${random()}"
 
@@ -51,3 +54,25 @@ listing("${root}/leaf.txt")
 listing("${root}/absent")
 made("${root}/leaf.txt")
 made("${root}/absent/deeper")
+
+fn wroteBytes(path, bytes) = match writeFileBytes(path, bytes) {
+    Success { value } => print("wrote ${toString(value)} raw bytes to ${shown(path)}")
+    Error { message } => print("writeFileBytes refused: ${toString(contains(message, "writeFileBytes"))} ${toString(contains(message, "outside 0..255"))}")
+}
+
+fn readBack(path) = match readFileBytes(path, 0, 16) {
+    Success { value } => print("read ${shown(path)}: ${toString(value)}")
+    Error { message } => print("readFileBytes refused: ${toString(contains(message, "readFileBytes"))}")
+}
+
+wroteBytes("${root}/blob.bin", [0, 255, 10, 13, 128, 0, 65])
+readBack("${root}/blob.bin")
+wroteBytes("${root}/blob.bin", [1, 2])
+readBack("${root}/blob.bin")
+wroteBytes("${root}/none.bin", [])
+readBack("${root}/none.bin")
+wroteBytes("${root}/bad.bin", [1, 256])
+wroteBytes("${root}/bad.bin", [0 - 1])
+kind("${root}/bad.bin")
+wroteBytes("${root}/absent/deeper.bin", [1])
+wroteBytes(root, [1])

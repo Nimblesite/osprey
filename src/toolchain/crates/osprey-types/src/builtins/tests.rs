@@ -117,6 +117,15 @@ fn file_builtins_include_the_host_tensor_loader() {
             "readFileBytes : (string, int, int) -> Result<List<int>, string>",
         ),
         ("fileSize", "fileSize : (string) -> Result<int, string>"),
+        // [BUILTIN-FILE-WRITE-BYTES] [BUILTIN-HTTP-RESPONSE-BYTES] Bytes out, both ways.
+        (
+            "writeFileBytes",
+            "writeFileBytes : (string, List<int>) -> Result<int, string>",
+        ),
+        (
+            "httpResponseBodyBytes",
+            "httpResponseBodyBytes : (int) -> Result<List<int>, string>",
+        ),
     ]);
 }
 

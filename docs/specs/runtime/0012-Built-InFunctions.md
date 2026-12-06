@@ -890,6 +890,17 @@ match readFileBytes("model.gguf", 0, 4) {
 }
 ```
 
+### `writeFileBytes(path: string, bytes: List<int>) -> Result<int, string>` — [BUILTIN-FILE-WRITE-BYTES]
+
+Writes `bytes` to the file at `path` as binary, replacing any file there, and returns how many bytes it wrote. Each element must be from 0 to 255; NUL is an ordinary byte, which `writeFile`'s text cannot hold. An element outside 0 to 255 is an `Error` naming its index and value (`writeFileBytes: logo.png: element 3 is 256, outside 0..255`), and it is refused before the file is opened, so nothing on disk changes. A path that can't be opened or a failed write is an `Error` naming the system's reason, never a partial success. `--no-fs` refuses it.
+
+```osprey
+match writeFileBytes("logo.png", [137, 80, 78, 71]) {
+    Success { value } => print("${value} bytes written")
+    Error { message } => print(message)
+}
+```
+
 ### `fileSize(path: string) -> Result<int, string>` — [BUILTIN-FILE-SIZE]
 
 The byte length of the regular file at `path`, as `stat` reports it, so a reader of a large binary file (a GGUF header, a tensor table) knows where the file ends before its first `readFileBytes`. A path that cannot be stated is an `Error` naming the system's reason; a path that is not a regular file (a directory, FIFO, socket or device, whose length `stat` cannot vouch for) is `fileSize: <path>: not a regular file`. It never returns a guessed or negative length. `--no-fs` refuses it.

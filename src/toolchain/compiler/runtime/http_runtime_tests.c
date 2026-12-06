@@ -174,6 +174,8 @@ void test_response_handle_rejection(void) {
   assert(http_response_status(-1) == -1);
   assert(http_response_status(999999) == -1);
   assert(http_response_body(-1) == NULL);
+  assert(http_response_body_bytes(-1) == NULL);
+  assert(http_response_body_bytes(999999) == NULL);
   assert(http_response_header(-1, (char *)(uintptr_t) "X") == NULL);
   assert(http_response_free(-1) == -1);
   assert(http_response_free(999999) == -1);
@@ -376,6 +378,7 @@ void run_all_http_tests(void) {
   test_socket_interrupted();
   test_response_handle_rejection();
   test_client_chunked_response();
+  test_client_binary_response_body_bytes();
   test_client_status_line_handling();
   test_client_methods_and_body();
   test_client_large_request_body();
