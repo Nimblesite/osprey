@@ -1,8 +1,7 @@
-(** #279 with an accumulator: a generic helper that recurses from inside the
-    lambda it passes to `fold`, threading the result list through the fold
-    instead of concatenating per child as the basics twin does, keeps the
-    `List<Shape<T>>` element owner tag for strings and floats, at three depths
-    and for empty groups.
+(** #279 measured: generic helpers that recurse from inside the lambda they pass
+    to `fold`, reading `List<Shape<T>>` elements with `listGet`, count the solos
+    and the nesting depth of string and float shapes, empty groups included,
+    where the basics twin collects the values.
     Implements [TYPE-UNION-REC], [BUILTIN-LIST-GET], [TYPE-GENERICS-FN]. *)
 namespace shapes
 
@@ -12,17 +11,23 @@ type Shape T =
     Group
         members : List<Shape<T>>
 
-module Collect
-    export values<T> : Shape<T> -> List<T>
-    values shape = gather ([], shape)
+module Measure
+    export solos<T> : Shape<T> -> int
+    solos shape = match shape
+        Solo _ => 1
+        Group members => range (0, length members) |> fold 0 (\(total, at) => satAdd total (solos (listGet members at ?: Group(members = []))))
 
-    gather (acc, shape) = match shape
-        Solo value => listConcat acc [value]
-        Group members => range (0, length members) |> fold acc (\(sofar, at) => gather (sofar, listGet members at ?: Group(members = [])))
+    export depth<T> : Shape<T> -> int
+    depth shape = match shape
+        Solo _ => 0
+        Group members => range (0, length members) |> fold 1 (\(deepest, at) => deeper (deepest, satAdd 1 (depth (listGet members at ?: Group(members = [])))))
 
-words = Collect::values (Group(members = [Solo(value = "a"), Group(members = [Solo(value = "b"), Group(members = [Solo(value = "c")])]), Group(members = [])]))
-empty : List<string>
-empty = Collect::values (Group(members = [Group(members = []), Group(members = [])]))
-deep = Collect::values (Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)]))
+    deeper (a, b) = match a > b
+        true => a
+        false => b
 
-print "words ${length words}: ${listGet words 0 ?: "?"}${listGet words 1 ?: "?"}${listGet words 2 ?: "?"} | empty ${length empty} | deep ${length deep}: ${listGet deep 0 ?: 0.0} ${listGet deep 1 ?: 0.0}"
+words = Group(members = [Solo(value = "a"), Group(members = [Solo(value = "b"), Group(members = [Solo(value = "c")])]), Group(members = [])])
+hollow = Group(members = [Group(members = []), Group(members = [])])
+floats = Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)])
+
+print "words ${Measure::solos words} deep ${Measure::depth words} | hollow ${Measure::solos hollow} deep ${Measure::depth hollow} | floats ${Measure::solos floats} deep ${Measure::depth floats} | solo ${Measure::depth (Solo(value = 1))}"

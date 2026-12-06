@@ -18,7 +18,7 @@ mod testkit;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -225,9 +225,9 @@ fn expected_line(index: usize, expect: &Expected) -> String {
 
 /// Write the client to a unique temp dir; the extension carries the flavor.
 fn write_client(source: &str, syntax: &str, memory: &str) -> PathBuf {
-    // Never cleared: parallel attacks with the same flavor and memory mode
-    // share this directory, and each run removes it when it is done.
-    let dir = testkit::scratch_path(&format!("http_raw_{syntax}_{memory}"));
+    static NEXT_CLIENT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT_CLIENT.fetch_add(1, Ordering::Relaxed);
+    let dir = testkit::scratch_path(&format!("http_raw_{syntax}_{memory}_{id}"));
     drop(std::fs::create_dir_all(&dir));
     let path = dir.join(format!("client.{syntax}"));
     drop(std::fs::write(&path, source));
