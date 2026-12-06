@@ -23,6 +23,9 @@ published=0
 refused=0
 mistakes=0
 for manifest in "$packages"/*/osprey.toml; do
+  # A gitignored lay from a split-out repository (osprey-native, osprey-packages)
+  # is not one of this repository's own packages [REPO-SPLIT] [PACKAGE-LOCAL-REGISTRY].
+  git check-ignore -q "$manifest" 2>/dev/null && continue
   project="$(dirname "$manifest")"
   grep -q '^\[package\]' "$manifest" || continue
   key="$(sed -n 's/^name = "\(@[^"]*\)"/\1/p' "$manifest" | head -1)"
