@@ -57,24 +57,29 @@ impl MemberSlot {
     /// The slot's record field: the member's type, made nullable, with
     /// every family member it names written as its family root, which the
     /// member's own name aliases.
-    pub(super) fn type_field(&self, index: &ProjectIndex) -> TypeField {
+    pub(super) fn type_field(&self, index: &ProjectIndex, root: &str) -> TypeField {
         let ty = match &self.member {
             SlotMember::Method(method) => {
                 let mut method = method.clone();
                 for param in &mut method.params {
-                    param.ty = param.ty.as_ref().map(|ty| index.as_family_root(ty));
+                    param.ty = param
+                        .ty
+                        .as_ref()
+                        .map(|ty| index.resolve_slot_type(root, ty, 0));
                 }
                 method.return_type = method
                     .return_type
                     .as_ref()
-                    .map(|ty| index.as_family_root(ty));
+                    .map(|ty| index.resolve_slot_type(root, ty, 0));
                 format!(
                     "Result<{}, Unit>",
                     super::hierarchy_lower::method_fn_type_string(&method)
                 )
             }
-            SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index),
-            SlotMember::Field(_) => format!("Result<{}, Unit>", self.field_type_string(index)),
+            SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index, root),
+            SlotMember::Field(_) => {
+                format!("Result<{}, Unit>", self.field_type_string(index, root))
+            }
         };
         TypeField {
             name: self.name(),
@@ -86,12 +91,13 @@ impl MemberSlot {
 }
 
 impl MemberSlot {
-    fn field_type_string(&self, index: &ProjectIndex) -> String {
+    fn field_type_string(&self, index: &ProjectIndex, root: &str) -> String {
         let SlotMember::Field(field) = &self.member else {
             return "Unit".to_owned();
         };
         let ty = field.ty.clone().unwrap_or_else(|| named("Object"));
-        super::lower::dart_type_string(&index.sealed_widened(&index.as_family_root(&ty)))
+        let resolved = index.resolve_slot_type(root, &index.sealed_widened(&ty), 0);
+        super::lower::dart_type_string(&resolved)
     }
 
     /// The slot's value in a constructed `class` that has the member.
@@ -173,34 +179,78 @@ impl ProjectIndex {
         self.member_slots = slots;
     }
 
-    /// `ty` with each non-generic vtable family member it names written as
-    /// the family's root.
-    fn as_family_root(&self, ty: &DartType) -> DartType {
-        match ty {
+    /// `ty` expanded for `root`'s module: typedefs expanded, non-generic vtable
+    /// family members written as their family root, raw generic classes padded,
+    /// and cross-module public classes qualified as `ns::Module::Name`.
+    fn resolve_slot_type(&self, root: &str, ty: &DartType, depth: usize) -> DartType {
+        match super::lower::awaited(ty) {
             DartType::Named { name, args, pos } => {
-                let root = self
+                if matches!(name.as_str(), "Future" | "FutureOr" | "SynchronousFuture") {
+                    return named("Object");
+                }
+                if depth < 4
+                    && let Some((tparams, target)) = self.typedefs.get(name)
+                {
+                    let mut expanded = target.clone();
+                    if !tparams.is_empty() {
+                        let map: BTreeMap<String, DartType> = tparams
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| {
+                                (p.clone(), args.get(i).cloned().unwrap_or_else(|| named("Object")))
+                            })
+                            .collect();
+                        expanded = super::lower_context::substitute_type(&expanded, &map);
+                    }
+                    return self.resolve_slot_type(root, &expanded, depth + 1);
+                }
+                let canonical = self
                     .vtable_root_of(name)
                     .filter(|_| args.is_empty())
                     .filter(|_| {
                         self.classes
                             .get(name)
                             .is_some_and(|(_, c)| c.type_params.is_empty())
-                    });
+                    })
+                    .unwrap_or_else(|| name.clone());
+                let mut resolved_args: Vec<DartType> = args
+                    .iter()
+                    .map(|arg| self.resolve_slot_type(root, arg, depth))
+                    .collect();
+                if resolved_args.is_empty()
+                    && let Some((_, cls)) = self.classes.get(&canonical)
+                    && !cls.type_params.is_empty()
+                {
+                    resolved_args = (0..cls.type_params.len()).map(|_| named("Object")).collect();
+                }
+                let root_mod = self.class_modules.get(root);
+                let qualified = match self.class_modules.get(&canonical) {
+                    Some(target_mod) if root_mod != Some(target_mod) => {
+                        if canonical.starts_with('_') {
+                            "Object".to_owned()
+                        } else {
+                            format!("{}::{}::{canonical}", target_mod.0, target_mod.1)
+                        }
+                    }
+                    _ => canonical,
+                };
                 DartType::Named {
-                    name: root.unwrap_or_else(|| name.clone()),
-                    args: args.iter().map(|arg| self.as_family_root(arg)).collect(),
+                    name: qualified,
+                    args: resolved_args,
                     pos: *pos,
                 }
             }
             DartType::Function { params, ret, pos } => DartType::Function {
                 params: params
                     .iter()
-                    .map(|param| self.as_family_root(param))
+                    .map(|param| self.resolve_slot_type(root, param, depth))
                     .collect(),
-                ret: Box::new(self.as_family_root(ret)),
+                ret: Box::new(self.resolve_slot_type(root, ret, depth)),
                 pos: *pos,
             },
-            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.as_family_root(inner))),
+            DartType::Nullable(inner) => {
+                DartType::Nullable(Box::new(self.resolve_slot_type(root, inner, depth)))
+            }
         }
     }
 

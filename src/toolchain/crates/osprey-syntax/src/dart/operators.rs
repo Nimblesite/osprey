@@ -161,10 +161,19 @@ impl Lowerer<'_> {
             let use_structural = !is_key && inner_ty.is_some_and(|t| self.needs_structural_eq(t));
             let cmp = |a: Expr, b: Expr| {
                 if is_key {
+                    let key_label = |arg: Expr| Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                            "flutter",
+                            "Foundation",
+                            "keyLabel",
+                        ]))),
+                        arguments: vec![arg],
+                        named_arguments: Vec::new(),
+                    };
                     Expr::Binary {
                         op: "==".to_owned(),
-                        left: Box::new(super::lower_forms::positional_call("keyLabel", vec![a])),
-                        right: Box::new(super::lower_forms::positional_call("keyLabel", vec![b])),
+                        left: Box::new(key_label(a)),
+                        right: Box::new(key_label(b)),
                         position: None,
                     }
                 } else if use_structural {
@@ -328,16 +337,19 @@ impl Lowerer<'_> {
             pos: osprey_ast::Position::default(),
         };
         if is_key_type(&named_ty) {
+            let key_label = |arg: Expr| Expr::Call {
+                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                    "flutter",
+                    "Foundation",
+                    "keyLabel",
+                ]))),
+                arguments: vec![arg],
+                named_arguments: Vec::new(),
+            };
             let eq = Expr::Binary {
                 op: "==".to_owned(),
-                left: Box::new(super::lower_forms::positional_call(
-                    "keyLabel",
-                    vec![self.lower_expr(left)],
-                )),
-                right: Box::new(super::lower_forms::positional_call(
-                    "keyLabel",
-                    vec![self.lower_expr(right)],
-                )),
+                left: Box::new(key_label(self.lower_expr(left))),
+                right: Box::new(key_label(self.lower_expr(right))),
                 position: None,
             };
             return Some(if operator == "!=" {
@@ -372,7 +384,19 @@ impl Lowerer<'_> {
         };
         matches!(
             name.as_str(),
-            "Uri" | "AdaptiveWindowType" | "Duration" | "Size" | "Offset" | "EdgeInsets"
+            "Uri"
+                | "AdaptiveWindowType"
+                | "Duration"
+                | "Size"
+                | "Offset"
+                | "EdgeInsets"
+                | "Map"
+                | "HashMap"
+                | "LinkedHashMap"
+                | "SplayTreeMap"
+                | "List"
+                | "Set"
+                | "Iterable"
         )
     }
 

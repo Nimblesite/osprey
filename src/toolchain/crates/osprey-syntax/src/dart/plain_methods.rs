@@ -157,7 +157,13 @@ impl Lowerer<'_> {
             _ => None,
         };
         let scoped = match owner.as_deref() {
-            Some(owner) => project.scoped_member(owner, member),
+            Some(owner) => project.scoped_member(owner, member).or_else(|| {
+                project
+                    .enum_methods
+                    .get(owner)
+                    .is_some_and(|methods| methods.contains(member))
+                    .then(|| member_fn_name(owner, member))
+            }),
             None => project.sole_scoped_member(member),
         };
         scoped

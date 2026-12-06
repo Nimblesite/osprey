@@ -308,18 +308,17 @@ impl Lowerer<'_> {
                     }
                 })
                 .collect();
-            let is_void_ret = matches!(
-                super::lower::awaited(&expected_ret),
-                DartType::Named { name, .. } if name == "void"
-            );
+            let awaited_ret = super::lower::awaited(&expected_ret);
+            let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
+            let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
             if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body.as_ref() {
                 let discarded = super::ast::DartFnBody::Block(
                     vec![super::ast::DartStmt::Expr(expr.clone(), *pos)],
                     *pos,
                 );
-                return self.lower_lambda_expr(&typed_params, &discarded, *pos);
+                return self.lower_lambda_expr(&typed_params, &discarded, false, *pos);
             }
-            return self.lower_lambda_expr(&typed_params, body, *pos);
+            return self.lower_lambda_expr(&typed_params, body, is_nullable_ret, *pos);
         }
         self.lower_expr(value)
     }
@@ -351,7 +350,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn substitute_type(ty: &DartType, map: &BTreeMap<String, DartType>) -> DartType {
+pub(super) fn substitute_type(ty: &DartType, map: &BTreeMap<String, DartType>) -> DartType {
     match ty {
         DartType::Named { name, args, pos } => {
             if args.is_empty()

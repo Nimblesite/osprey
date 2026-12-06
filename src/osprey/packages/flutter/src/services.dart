@@ -76,9 +76,17 @@ class MethodChannel {
   }
 }
 
+/// How route information updates are reported to the engine.
+enum RouteInformationReportingType {
+  none,
+  neglect,
+  navigate,
+}
+
 /// Controls specific aspects of the system navigation stack, ported from
 /// `packages/flutter/lib/src/services/system_navigator.dart`.
 class SystemNavigator {
+  static void selectMultiEntryHistory() {}
   static void routeInformationUpdated({
     String? location,
     Object? uri,

@@ -372,21 +372,23 @@ impl Lowerer<'_> {
         &mut self,
         params: &[super::ast::DartParam],
         body: &super::ast::DartFnBody,
+        returns_nullable: bool,
         pos: Position,
     ) -> Expr {
-        self.lower_lambda(params, body, pos)
+        self.lower_lambda(params, body, returns_nullable, pos)
     }
 
     fn lower_lambda(
         &mut self,
         params: &[super::ast::DartParam],
         body: &super::ast::DartFnBody,
+        returns_nullable: bool,
         pos: Position,
     ) -> Expr {
         let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
         let previous = self.install_parameter_types(params);
         let prev_pending = self.pending_stmts.take();
-        let lowered_body = self.lower_fn_body(body, false);
+        let lowered_body = self.lower_fn_body(body, returns_nullable);
         self.pending_stmts = prev_pending;
         self.bindings = previous;
         Expr::Lambda {
@@ -479,7 +481,7 @@ impl Lowerer<'_> {
                 args,
                 pos,
             } => self.lower_call(callee, type_args, args, *pos),
-            DartExpr::Lambda { params, body, pos } => self.lower_lambda(params, body, *pos),
+            DartExpr::Lambda { params, body, pos } => self.lower_lambda(params, body, false, *pos),
             DartExpr::SwitchExpr {
                 scrutinee,
                 arms,

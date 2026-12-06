@@ -948,12 +948,30 @@ impl<'a> Lowerer<'a> {
     fn pad_raw_generic_type(&self, ty: &DartType, mut te: TypeExpr) -> TypeExpr {
         match awaited(ty) {
             DartType::Named { name, args, .. } if args.is_empty() => {
-                if let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name))
+                if matches!(
+                    name.as_str(),
+                    "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                ) {
+                    te.generic_params = vec![TypeExpr::named("string"), TypeExpr::named("any")];
+                } else if let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name))
                     && !cls.type_params.is_empty()
                 {
                     te.generic_params = (0..cls.type_params.len())
                         .map(|_| TypeExpr::named("any"))
                         .collect();
+                }
+            }
+            DartType::Named { name, args, .. }
+                if matches!(
+                    name.as_str(),
+                    "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                ) && args.len() == 2 =>
+            {
+                if let (Some(val_arg), Some(val_slot)) =
+                    (args.get(1), te.generic_params.get_mut(1))
+                {
+                    let owned = std::mem::replace(val_slot, TypeExpr::named("any"));
+                    *val_slot = self.pad_raw_generic_type(val_arg, owned);
                 }
             }
             DartType::Named { args, .. } => {
@@ -1010,6 +1028,12 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
+            if mapped == "Map" {
+                let val = args
+                    .get(1)
+                    .map_or_else(|| "any".to_owned(), dart_type_string);
+                return format!("Map<string, {val}>");
+            }
             if args.is_empty() {
                 mapped.to_owned()
             } else {
@@ -1047,7 +1071,14 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
         } => {
             let mapped = map_primitive(name);
             let mut te = TypeExpr::named(mapped);
-            te.generic_params = args.iter().map(dart_lower_type).collect();
+            if mapped == "Map" {
+                let val = args
+                    .get(1)
+                    .map_or_else(|| TypeExpr::named("any"), dart_lower_type);
+                te.generic_params = vec![TypeExpr::named("string"), val];
+            } else {
+                te.generic_params = args.iter().map(dart_lower_type).collect();
+            }
             te.position = Some(*pos);
             te
         }

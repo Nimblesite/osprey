@@ -255,6 +255,21 @@ module Core {
         })
         res
     }
+    export fn dartMapKey(k: any) -> string = {
+        match k {
+            s: string => s
+            i: int => toString(i)
+            f: float => toString(f)
+            b: bool => toString(b)
+            _ => ""
+        }
+    }
+    export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = {
+        foldList(mapKeys(m), [], fn(acc, k) => match mapGet(m, k) {
+            Success { value: v } => listAppend(acc, MapEntry { key: k, value: v })
+            Error { message: _ } => acc
+        })
+    }
     export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
         let total = listLength(items)
         match n >= total {
@@ -305,6 +320,12 @@ impl Lowerer<'_> {
             return None;
         }
         match name {
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
+                for arg in args {
+                    drop(self.lower_expr(&arg.value));
+                }
+                Some(Expr::Map(Vec::new()))
+            }
             "Random" => {
                 let seed = args
                     .first()

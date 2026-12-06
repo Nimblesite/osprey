@@ -463,7 +463,8 @@ fn target_sum_variants(index: &ProjectIndex, target: &DartType) -> Option<Vec<St
     let (parent_file, parent_cls) = index.classes.get(&parent_name)?;
     if parent_file != tgt_file
         || (!parent_cls.is_abstract && !parent_cls.is_sealed)
-        || index.vtable_bases.contains_key(&parent_name)
+        || index.vtable_family(&parent_name).is_some()
+        || index.vtable_family(tgt_name).is_some()
     {
         return None;
     }
@@ -498,7 +499,7 @@ fn same_file_sum_variants(
         return None;
     };
     let (src_file, src_cls) = index.classes.get(src_name)?;
-    if (!src_cls.is_abstract && !src_cls.is_sealed) || index.vtable_bases.contains_key(src_name) {
+    if (!src_cls.is_abstract && !src_cls.is_sealed) || index.vtable_family(src_name).is_some() {
         return None;
     }
     let (tgt_file, _) = index.classes.get(tgt_name)?;

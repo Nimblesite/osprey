@@ -41,6 +41,14 @@ impl Lowerer<'_> {
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "values") => {
                 Some(positional_call("mapValues", vec![self.lower_expr(target)]))
             }
+            ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "entries")
+                if self.project.is_some() =>
+            {
+                Some(positional_call(
+                    "dartMapEntries",
+                    vec![self.lower_expr(target)],
+                ))
+            }
             ("StringBuffer", "isEmpty") => Some(Expr::Binary {
                 op: "==".to_owned(),
                 left: Box::new(positional_call(
@@ -309,7 +317,7 @@ impl Lowerer<'_> {
             "containsKey" => first_pos.map(|k| {
                 positional_call(
                     "mapContains",
-                    vec![self.lower_expr(target), self.lower_expr(k)],
+                    vec![self.lower_expr(target), self.lower_map_key(k)],
                 )
             }),
             "containsValue" => first_pos.map(|v| {
@@ -319,12 +327,12 @@ impl Lowerer<'_> {
             "remove" => first_pos.map(|k| {
                 let get = positional_call(
                     "mapGet",
-                    vec![self.lower_expr(target), self.lower_expr(k)],
+                    vec![self.lower_expr(target), self.lower_map_key(k)],
                 );
                 nullable_from_result(get)
             }),
             "putIfAbsent" => {
-                let key = args.first().map(|a| self.lower_expr(&a.value))?;
+                let key = args.first().map(|a| self.lower_map_key(&a.value))?;
                 let if_absent = args.get(1).map(|a| self.lower_expr(&a.value))?;
                 let get = positional_call("mapGet", vec![self.lower_expr(target), key]);
                 Some(Expr::Match {

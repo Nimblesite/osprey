@@ -187,7 +187,7 @@ impl Lowerer<'_> {
                 index
                     .family_slots(&class.name)
                     .iter()
-                    .map(|slot| slot.type_field(index)),
+                    .map(|slot| slot.type_field(index, &class.name)),
             );
         }
         for method in &vbase.methods {

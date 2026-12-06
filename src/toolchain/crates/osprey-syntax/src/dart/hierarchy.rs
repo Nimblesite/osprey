@@ -64,6 +64,8 @@ pub(super) struct ProjectIndex {
     pub(super) mutable_statics: BTreeSet<(String, String)>,
     /// Defining library namespace for each class (`Author` -> mangled `author.dart` namespace).
     pub(super) class_namespaces: BTreeMap<String, String>,
+    /// Defining `(namespace, module)` for each class (for cross-namespace vtable slots).
+    pub(super) class_modules: BTreeMap<String, (String, String)>,
     /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
     pub(super) top_var_types: BTreeMap<String, DartType>,
     /// Positional parameter Dart types for top-level functions (e.g. `expect`, `isNot`).
@@ -71,6 +73,8 @@ pub(super) struct ProjectIndex {
     /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
     pub(super) top_fn_returns: BTreeMap<String, DartType>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
+    /// Instance methods and getters declared on each enum (`EnumName` -> member names).
+    pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
@@ -112,8 +116,18 @@ impl ProjectIndex {
         );
         index.collect_classes(files);
         for (name, (file_idx, _)) in &index.classes {
-            if let Some(Some(lib)) = libraries.get(*file_idx) {
-                drop(index.class_namespaces.insert(name.clone(), lib.namespace()));
+            if let Some((_, comments)) = files.get(*file_idx)
+                && let Some((ns, module)) = file_header_ns_mod(comments)
+            {
+                drop(index.class_modules.insert(name.clone(), (ns, module)));
+            } else if let Some(Some(lib)) = libraries.get(*file_idx) {
+                let ns = lib.namespace();
+                drop(index.class_namespaces.insert(name.clone(), ns.clone()));
+                drop(
+                    index
+                        .class_modules
+                        .insert(name.clone(), (ns, "Library".to_owned())),
+                );
             }
         }
         index.collect_enums(files);
@@ -296,6 +310,12 @@ impl ProjectIndex {
                         .entry(name.clone())
                         .or_default()
                         .extend(variants.iter().cloned());
+                    self.enum_methods.entry(name.clone()).or_default().extend(
+                        methods
+                            .iter()
+                            .filter(|method| !method.is_static)
+                            .map(|method| method.name.clone()),
+                    );
                     self.getters.extend(
                         methods
                             .iter()
@@ -374,7 +394,10 @@ impl ProjectIndex {
                     }) {
                         drop(self.sealed_parents.insert(sub.name.clone(), parent.clone()));
                     }
-                    if base.is_some_and(|b| bases.contains(&b)) {
+                    if base
+                        .as_ref()
+                        .is_some_and(|b| bases.contains(b) && self.vtable_family(b).is_none())
+                    {
                         let fields: Vec<String> = sub
                             .fields
                             .iter()

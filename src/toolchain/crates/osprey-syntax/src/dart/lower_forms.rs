@@ -29,6 +29,45 @@ impl Lowerer<'_> {
                 super::stdlib_methods::list_element_of(&owner).cloned()
             })
             .map(|ty| self.lower_type(&ty));
+        let is_map = self.expression_type_hint(target).is_some_and(|ty| {
+            matches!(
+                DartType::non_nullable(&ty),
+                DartType::Named { name, .. }
+                    if matches!(
+                        name.as_str(),
+                        "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                    )
+            )
+        });
+        if is_map {
+            let map_expr = self.lower_expr(target);
+            let key_expr = self.lower_map_key(index);
+            let get = positional_call("mapGet", vec![map_expr, key_expr]);
+            return Expr::Match {
+                value: Box::new(get),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec!["value".to_owned()],
+                            sub_patterns: Vec::new(),
+                        },
+                        body: Expr::TypeConstructor {
+                            name: "Success".to_owned(),
+                            type_args: Vec::new(),
+                            fields: vec![FieldAssignment {
+                                name: "value".to_owned(),
+                                value: Expr::Identifier("value".to_owned()),
+                            }],
+                        },
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: nullable::null_expr(),
+                    },
+                ],
+            };
+        }
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
         if let Some(ty) = item_type {
@@ -497,7 +536,10 @@ impl Lowerer<'_> {
         elem_ty: Option<osprey_ast::TypeExpr>,
         pos: Position,
     ) -> Expr {
-        let key_expr = self.lower_expr(index);
+        let key_expr = match kind {
+            LocalIndexKind::Map => self.lower_map_key(index),
+            LocalIndexKind::List => self.lower_expr(index),
+        };
         let val_expr = self.lower_expr(value);
         match kind {
             LocalIndexKind::Map => {
