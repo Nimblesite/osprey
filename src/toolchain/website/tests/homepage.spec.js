@@ -238,6 +238,7 @@ test("the homepage features Osprey Native, Osprey Packages and Perception after 
     await expect(products.getByRole("link", { name: `${name} ↗`, exact: true })).toHaveAttribute("href", href);
     await expect(products).toContainText(phrase);
   }
+  await expect(products.locator('a[href="/blog/2026-12-06-splitting-osprey-into-four-repositories/"]')).toBeVisible();
 });
 
 test("the homepage presents Osprey Native in one panel with the showcase film and the phone captures", async ({ page }) => {
@@ -289,7 +290,7 @@ test("the homepage's effects panel is short and the build panel covers LLMs, mat
   await expect(page.locator("#gpt2")).toHaveCount(0);
   const build = page.locator("section#build");
   await expect(build.locator("h2")).toContainText("LLMs");
-  for (const [name, href] of [["LLMs", "/docs/flavors/#local-llms"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/mathlib-port/"], ["Python", "/docs/python/interop/"]]) {
+  for (const [name, href] of [["LLMs", "/docs/flavors/#local-llms"], ["Mathematics", "/docs/proofs/"], ["Mathematics", "/docs/proofs/#where-it-stands"], ["Python", "/docs/python/interop/"]]) {
     const item = build.locator("article", { has: page.locator("h3", { hasText: name }) });
     await expect(item, name).toHaveCount(1);
     await expect(item.locator(`a[href="${href}"]`), name).toHaveCount(1);

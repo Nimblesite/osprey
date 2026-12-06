@@ -182,4 +182,14 @@ async function openInstallation(page) {
   await expect(page.locator("#install .section-title")).toBeInViewport();
 }
 
-module.exports = { SITE, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };
+// A moved page serves only a redirect to `to` ([WEBSITE-REDIRECTS]); returns its HTML.
+async function expectRedirect(request, from, to) {
+  const response = await request.get(from);
+  expect(response.status(), from).toBe(200);
+  const html = await response.text();
+  expect(html, from).toContain(`<meta http-equiv="refresh" content="0; url=${to}">`);
+  expect(html, from).not.toContain("docs-nav");
+  return html;
+}
+
+module.exports = { SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };

@@ -284,7 +284,7 @@ const APPS = [
     licenseUrl: "https://github.com/leanprover/lean4",
     ospreyUrl: `${REPO}/tree/main/src/osprey/examples/proof`,
     relationship: "port",
-    basis: "src/toolchain/website/src/docs/mathlib-port.md",
+    basis: "src/toolchain/website/src/docs/proofs/index.md",
   },
   {
     name: "Local coding model",

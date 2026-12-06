@@ -8,7 +8,7 @@ Contributions are welcome, including vibe-coded ones, but the gates are strict: 
 
 ## Start by building an app
 
-The best first contribution is a cool app in Osprey. It shows where the language is strong and where it needs work, which is the feedback we want most. See these real apps:
+The best first contribution is a cool app in Osprey. It shows where the language is strong and where it needs work, which is the feedback we want most. Build it with [Osprey Native](https://github.com/Nimblesite/osprey-native): one Osprey app, drawn natively by SwiftUI, WinUI, GPUI, FerroUI, Android views and the web. Its [first app guide](https://ospreynative.dev/docs/first-app/) walks you through it. See these real apps:
 
 - [Vigil](https://github.com/Nimblesite/vigil)
 - [Perception](https://perceptionsynth.studio/)
