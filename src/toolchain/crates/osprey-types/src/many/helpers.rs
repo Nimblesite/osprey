@@ -86,13 +86,9 @@ fn __manyFilterList(items, keep) = __manyFoldList(items, [], fn(kept, item) =>
 fn __manyForEachList(items, step) = __manyFoldList(items, __manyUnit(), fn(done, item) =>
     __manyBind(step(item), fn(ignored) => Many__Done { value: done }))
 
-fn __manyForce(step) = match step {
-    Many__Jump { thunk } => __manyForce(thunk())
-    _ => step
-}
-
-fn __manyRun(step) = match __manyForce(step) {
+fn __manyRun(step) = match step {
     Many__Done { value } => value
+    Many__Jump { thunk } => __manyRun(thunk())
     _ => perform Many__Open.request()
 }
 ";
@@ -177,9 +173,9 @@ pub(super) fn source(table: &Table<'_>, facts: &Facts) -> String {
     forwarding(
         &mut out,
         "__manyBind(step, next)",
-        "__manyForce(step)",
+        "step",
         "next(value)",
-        "Many__Jump { thunk: fn() => __manyBind(next_thunk(), next) }",
+        "__manyBind(next_thunk(), next)",
         &all,
         |request| request.rebuilt("fn(x) => __manyBind(k(x), next)", "drop"),
     );
@@ -280,12 +276,17 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
     );
     writeln!(
         out,
-        "\nfn {handle}(step, ret, {}) = match __manyForce(step) {{",
+        "\nfn {handle}(step, ret, {}) = match step {{",
         arms.join(", ")
     )
     .unwrap_or_default();
     out.push_str("    Many__Done { value } => ret(value)\n");
-    out.push_str("    Many__Jump { thunk } => Many__Jump { thunk: thunk }\n");
+    writeln!(
+        out,
+        "    Many__Jump {{ thunk }} => {handle}(thunk(), ret, {})",
+        arms.join(", ")
+    )
+    .unwrap_or_default();
     for (owner, request) in all {
         let own = effect
             .ops
