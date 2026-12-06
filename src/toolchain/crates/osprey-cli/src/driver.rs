@@ -158,8 +158,12 @@ impl Driver for Direct {
     }
 }
 
-type TargetSourceFn<M> =
-    fn(&osprey_ast::Program, &str, &Target, &crate::ios_abi::ExportScope) -> Result<(String, M), String>;
+type TargetSourceFn<M> = fn(
+    &osprey_ast::Program,
+    &str,
+    &Target,
+    &crate::ios_abi::ExportScope,
+) -> Result<(String, M), String>;
 
 /// Emit LLVM IR text through a target backend's `(ir, metadata)` builder.
 fn target_ir<M>(
