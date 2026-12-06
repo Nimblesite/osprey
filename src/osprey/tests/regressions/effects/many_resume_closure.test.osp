@@ -9,16 +9,14 @@ fn body() = {
     fn(z) => satAdd(z, a)
 }
 
-fn main() = {
-    let combined = {
-        handle Choice {
-            pick _n => {
-                let f = resume(1)
-                let g = resume(2)
-                fn(z) => satAdd(f(z), g(z))
-            }
+let combined = {
+    handle Choice {
+        pick _n => {
+            let f = resume(1)
+            let g = resume(2)
+            fn(z) => satAdd(f(z), g(z))
         }
-        body()
     }
-    print("combined=${combined(100)}")
+    body()
 }
+print("combined=${combined(100)}")

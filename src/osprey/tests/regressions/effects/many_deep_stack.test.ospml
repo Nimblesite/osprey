@@ -13,13 +13,12 @@ walkTail (n, acc) = match n
     0 => acc
     _ => walkTail (satSub n 1, satAdd acc (perform Choice.pick 1))
 
-main () =
-    nonTail =
-        handle Choice
-            pick x => resume x
-        walkNonTail 10000
-    tail =
-        handle Choice
-            pick x => resume x
-        walkTail (20000, 0)
-    print "nonTail=${nonTail} tail=${tail}"
+nonTail =
+    handle Choice
+        pick x => resume x
+    walkNonTail 10000
+tail =
+    handle Choice
+        pick x => resume x
+    walkTail (20000, 0)
+print "nonTail=${nonTail} tail=${tail}"

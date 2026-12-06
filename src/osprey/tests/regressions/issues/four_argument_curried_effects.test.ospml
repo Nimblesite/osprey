@@ -23,8 +23,8 @@ audit name age score email =
     r = validate name age score email
     "${r} ${count}"
 
-// #466: a lambda over [] whose parameter reaches a module function's float
-// parameter compiles once --check accepts it, and so does a non-empty list.
+(** #466: a lambda over [] whose parameter reaches a module function's float
+    parameter compiles once --check accepts it, and so does a non-empty list. *)
 type Quad =
     b0 : float
     b1 : float

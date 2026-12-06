@@ -7,9 +7,7 @@ fn run(helper) = helper(5)
 
 fn pipeRun(helper) = 5 |> helper
 
-fn main() = {
-    let a = run(fn(n) => satMul(n, 7))
-    let b = pipeRun(fn(n) => satMul(n, 3))
-    let c = helper(9)
-    print("${a}:${b}:${c}")
-}
+let a = run(fn(n) => satMul(n, 7))
+let b = pipeRun(fn(n) => satMul(n, 3))
+let c = helper(9)
+print("${a}:${b}:${c}")

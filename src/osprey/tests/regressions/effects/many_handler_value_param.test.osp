@@ -19,13 +19,11 @@ fn runWithOffset(offset, h) = {
     satAdd(r, offset)
 }
 
-fn main() = {
-    let doubler = handler Choice {
-        pick n => {
-            let x = resume(n)
-            let y = resume(satAdd(n, 1))
-            satAdd(x, y)
-        }
+let doubler = handler Choice {
+    pick n => {
+        let x = resume(n)
+        let y = resume(satAdd(n, 1))
+        satAdd(x, y)
     }
-    print("${run(doubler)}\n${runWithOffset(200, doubler)}")
 }
+print("${run(doubler)}\n${runWithOffset(200, doubler)}")

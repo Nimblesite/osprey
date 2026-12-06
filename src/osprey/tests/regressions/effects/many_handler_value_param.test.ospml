@@ -17,10 +17,9 @@ runWithOffset (offset, h) =
     r = h (\() => body ())
     satAdd r offset
 
-main () =
-    doubler = handler Choice
-        pick n =>
-            x = resume n
-            y = resume (satAdd n 1)
-            satAdd x y
-    print "${run doubler}\n${runWithOffset (200, doubler)}"
+doubler = handler Choice
+    pick n =>
+        x = resume n
+        y = resume (satAdd n 1)
+        satAdd x y
+print "${run doubler}\n${runWithOffset (200, doubler)}"

@@ -14,18 +14,16 @@ fn walkTail(n, acc) = match n {
     _ => walkTail(satSub(n, 1), satAdd(acc, perform Choice.pick(1)))
 }
 
-fn main() = {
-    let nonTail = {
-        handle Choice {
-            pick x => resume(x)
-        }
-        walkNonTail(10000)
+let nonTail = {
+    handle Choice {
+        pick x => resume(x)
     }
-    let tail = {
-        handle Choice {
-            pick x => resume(x)
-        }
-        walkTail(20000, 0)
-    }
-    print("nonTail=${nonTail} tail=${tail}")
+    walkNonTail(10000)
 }
+let tail = {
+    handle Choice {
+        pick x => resume(x)
+    }
+    walkTail(20000, 0)
+}
+print("nonTail=${nonTail} tail=${tail}")

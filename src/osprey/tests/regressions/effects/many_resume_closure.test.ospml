@@ -9,12 +9,11 @@ body () =
     a = perform Choice.pick 0
     \z => satAdd z a
 
-main () =
-    combined =
-        handle Choice
-            pick _n =>
-                f = resume 1
-                g = resume 2
-                \z => satAdd (f z) (g z)
-        body ()
-    print "combined=${combined 100}"
+combined =
+    handle Choice
+        pick _n =>
+            f = resume 1
+            g = resume 2
+            \z => satAdd (f z) (g z)
+    body ()
+print "combined=${combined 100}"
