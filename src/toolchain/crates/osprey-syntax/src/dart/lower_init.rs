@@ -1,0 +1,489 @@
+//! [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS] Evaluate field initializers in their declaring library.
+use super::ast::{DartArg, DartClass, DartCtor, DartExpr};
+use super::hierarchy::ProjectIndex;
+use super::lower::Lowerer;
+use osprey_ast::{Expr, FieldAssignment, Parameter, Stmt, TypeExpr};
+use std::collections::BTreeMap;
+
+impl ProjectIndex {
+    pub(super) fn initialized_constructor(&self, name: &str) -> Option<&DartCtor> {
+        let (_, class) = self.classes.get(name)?;
+        let ctor = class.unnamed_constructor()?;
+        if class.is_abstract
+            || class.is_sealed
+            || !class.type_params.is_empty()
+            || !class.mixins.is_empty()
+            || ctor.is_factory
+            || ctor.initializers.is_empty()
+            || ctor.body.is_some()
+            || ctor.redirect.is_some()
+            || ctor.params.iter().any(|p| {
+                p.is_named
+                    || (p.is_optional && constructor_default(class, p, &DartExpr::Null).is_none())
+            })
+        {
+            return None;
+        }
+        if class.superclass.is_some() && !self.noop_parent_construction(name) {
+            return None;
+        }
+        ctor.initializers
+            .iter()
+            .all(|initializer| field_initializer(initializer).is_some())
+            .then_some(ctor)
+    }
+
+    fn noop_parent_construction(&self, name: &str) -> bool {
+        if self.vtable_root_of(name).is_none() || !self.subclass_ctors.contains_key(name) {
+            return false;
+        }
+        self.instantiated_ancestors(name).into_iter()
+            .filter(|(ancestor, _)| ancestor.name != name)
+            .all(|(ancestor, _)| {
+                ancestor.mixins.is_empty()
+                    && ancestor.superclass.as_ref().is_none_or(|base| matches!(
+                        base, super::ast::DartType::Named { name, .. } if self.classes.contains_key(name)
+                    ))
+                    && ancestor.fields.iter().all(|field| field.is_static)
+                    && (ancestor.constructors.is_empty() || ancestor.constructors.iter().any(|ctor| {
+                        !ctor.is_factory && ctor.named.is_none() && ctor.params.is_empty() && ctor.initializers.is_empty()
+                            && ctor.body.is_none() && ctor.redirect.is_none()
+                    }))
+            })
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn lower_initialized_call(
+        &mut self,
+        name: &str,
+        args: &[DartArg],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        let index = self.project?;
+        let ctor = index.initialized_constructor(name)?;
+        let (_, class) = index.classes.get(name)?;
+        let absent = DartExpr::Null;
+        let Some(bound) = bind_constructor_arguments(class, ctor, args, &absent) else {
+            return Some(
+                self.unlowered("arguments for a constructor with field initializers", pos),
+            );
+        };
+        let arguments = bound
+            .into_iter()
+            .zip(&ctor.params)
+            .map(|((_, value), param)| {
+                self.lower_constructor_arg(value, constructor_parameter_type(class, param))
+            })
+            .collect();
+        Some(Expr::Call {
+            function: Box::new(Expr::Identifier(initializer_name(name))),
+            arguments,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    pub(super) fn lower_initialized_constructor(&mut self, class: &DartClass) -> Option<Stmt> {
+        let project = self.project?;
+        let ctor = project.initialized_constructor(&class.name)?;
+        let parameters = ctor
+            .params
+            .iter()
+            .map(|param| Parameter {
+                name: param.name.clone(),
+                ty: constructor_parameter_type(class, param).map(|ty| self.lower_type(ty)),
+                inline_constraint: false,
+            })
+            .collect();
+        let previous = self.install_parameter_types(&ctor.params);
+        let body = self.initialized_body(class, ctor);
+        self.bindings = previous;
+        Some(Stmt::Function {
+            name: initializer_name(&class.name),
+            type_params: Vec::new(),
+            parameters,
+            return_type: Some(TypeExpr::named(&class.name)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body,
+            doc: None,
+            position: Some(ctor.pos),
+        })
+    }
+
+    fn initialized_body(&mut self, class: &DartClass, ctor: &DartCtor) -> Expr {
+        let mut values: BTreeMap<String, Expr> = ctor
+            .params
+            .iter()
+            .filter(|p| p.initializes_field())
+            .map(|p| (p.name.clone(), Expr::Identifier(p.name.clone())))
+            .collect();
+        let mut statements = Vec::new();
+        for (index, initializer) in ctor.initializers.iter().enumerate() {
+            let Some((name, value)) = field_initializer(initializer) else {
+                return self.unlowered("non-field constructor initializers", ctor.pos);
+            };
+            let Some(field) = class
+                .fields
+                .iter()
+                .find(|field| !field.is_static && field.name == name)
+            else {
+                return self.unlowered(
+                    "a constructor initializer for an undeclared instance field",
+                    ctor.pos,
+                );
+            };
+            let binding = format!("__dart.fieldInit{index}");
+            if values
+                .insert(name.to_owned(), Expr::Identifier(binding.clone()))
+                .is_some()
+            {
+                return self.unlowered("multiple initializers for one instance field", ctor.pos);
+            }
+            statements.push(Stmt::Let {
+                name: binding,
+                mutable: false,
+                ty: field.ty.as_ref().map(|ty| self.lower_type(ty)),
+                value: self.lower_typed_value(value, field.ty.as_ref()),
+                doc: None,
+                position: Some(ctor.pos),
+            });
+        }
+        let fields = self.initialized_fields(class, ctor, &mut values);
+        let value = self.initialized_allocation(class, fields);
+        Expr::Block {
+            statements,
+            value: Some(Box::new(value)),
+            position: Some(ctor.pos),
+        }
+    }
+
+    fn initialized_fields(
+        &mut self,
+        class: &DartClass,
+        ctor: &DartCtor,
+        values: &mut BTreeMap<String, Expr>,
+    ) -> Vec<FieldAssignment> {
+        class
+            .fields
+            .iter()
+            .filter(|field| !field.is_static)
+            .map(|field| {
+                let value = if field.init.is_some() {
+                    self.unlowered(
+                        "declaration defaults combined with constructor initializers",
+                        ctor.pos,
+                    )
+                } else {
+                    values.remove(&field.name).unwrap_or_else(|| {
+                        self.unlowered("a field missing its constructor initializer", ctor.pos)
+                    })
+                };
+                FieldAssignment {
+                    name: field.name.clone(),
+                    value,
+                }
+            })
+            .collect()
+    }
+
+    fn initialized_allocation(&self, class: &DartClass, mut fields: Vec<FieldAssignment>) -> Expr {
+        if let Some(ctor) = self
+            .project
+            .and_then(|index| index.subclass_ctors.get(&class.name))
+        {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier(ctor.fn_name.clone())),
+                arguments: fields.into_iter().map(|field| field.value).collect(),
+                named_arguments: Vec::new(),
+            };
+        }
+        fields.extend(self.runtime_tag_assignment(&class.name));
+        Expr::TypeConstructor {
+            name: class.name.clone(),
+            type_args: Vec::new(),
+            fields,
+        }
+    }
+}
+
+fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
+    let DartExpr::Assign {
+        target,
+        op: None,
+        value,
+        ..
+    } = expr
+    else {
+        return None;
+    };
+    let name = match target.as_ref() {
+        DartExpr::Ident(name) => name,
+        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(name) if name == "this") => {
+            field
+        }
+        _ => return None,
+    };
+    Some((name, value))
+}
+
+fn initializer_name(name: &str) -> String {
+    format!("{name}.dartInitializer")
+}
+
+// [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS] A bodyless constructor whose
+// formals initialize all stored fields needs only a constructor expression.
+impl Lowerer<'_> {
+    pub(super) fn lower_direct_named_ctor(
+        &mut self,
+        owner: &str,
+        name: &str,
+        args: &[DartArg],
+        pos: osprey_ast::Position,
+    ) -> Option<Expr> {
+        let index = self.project?;
+        let (_, class) = index.classes.get(owner)?;
+        let ctor = class
+            .constructors
+            .iter()
+            .find(|ctor| ctor.named.as_deref() == Some(name))?;
+        if index.mutable_classes.contains(owner) || !direct_constructor(class, ctor) {
+            return None;
+        }
+        let absent = DartExpr::Null;
+        let fields = bind_constructor_arguments(class, ctor, args, &absent)?
+            .into_iter()
+            .map(|(field, value)| FieldAssignment {
+                name: field.to_owned(),
+                value: self.lower_direct_field_arg(owner, field, value),
+            })
+            .collect();
+        Some(self.ordered_direct_construction(owner, Vec::new(), fields, pos))
+    }
+
+    pub(super) fn lower_direct_field_arg(
+        &mut self,
+        owner: &str,
+        field: &str,
+        value: &DartExpr,
+    ) -> Expr {
+        let expected = self
+            .project
+            .and_then(|index| index.classes.get(owner))
+            .and_then(|(_, class)| {
+                class
+                    .fields
+                    .iter()
+                    .find(|entry| !entry.is_static && entry.name == field)
+            })
+            .and_then(|entry| entry.ty.as_ref());
+        self.lower_constructor_arg(value, expected)
+    }
+
+    fn lower_constructor_arg(
+        &mut self,
+        value: &DartExpr,
+        expected: Option<&super::ast::DartType>,
+    ) -> Expr {
+        if matches!(expected, Some(super::ast::DartType::Named { name, .. }) if name == "double") {
+            self.lower_numeric_arg(value, true)
+        } else {
+            self.lower_typed_value(value, expected)
+        }
+    }
+}
+
+fn direct_constructor(class: &DartClass, ctor: &DartCtor) -> bool {
+    use super::ast::ParamFormal;
+    use std::collections::BTreeSet;
+
+    if class.is_abstract
+        || class.is_sealed
+        || class.superclass.is_some()
+        || !class.mixins.is_empty()
+        || !class.type_params.is_empty()
+        || ctor.is_factory
+        || ctor.body.is_some()
+        || ctor.redirect.is_some()
+        || !ctor.initializers.is_empty()
+        || ctor
+            .params
+            .iter()
+            .any(|param| param.formal != ParamFormal::This)
+    {
+        return false;
+    }
+    let formals: BTreeSet<_> = ctor
+        .params
+        .iter()
+        .map(|param| param.name.as_str())
+        .collect();
+    let mut fields = class.fields.iter().filter(|field| !field.is_static);
+    fields.clone().count() == formals.len()
+        && fields.all(|field| field.init.is_none() && formals.contains(field.name.as_str()))
+}
+
+fn bind_constructor_arguments<'a>(
+    class: &'a DartClass,
+    ctor: &'a DartCtor,
+    args: &'a [DartArg],
+    absent: &'a DartExpr,
+) -> Option<Vec<(&'a str, &'a DartExpr)>> {
+    use std::collections::BTreeSet;
+
+    let mut positional = ctor.params.iter().filter(|param| !param.is_named);
+    let mut seen = BTreeSet::new();
+    let mut fields = Vec::with_capacity(ctor.params.len());
+    for arg in args {
+        let param = if let Some(name) = arg.name.as_deref() {
+            ctor.params
+                .iter()
+                .find(|param| param.is_named && param.argument_label() == name)?
+        } else {
+            positional.next()?
+        };
+        if !seen.insert(param.name.as_str()) {
+            return None;
+        }
+        fields.push((param.name.as_str(), &arg.value));
+    }
+    for param in ctor
+        .params
+        .iter()
+        .filter(|param| !seen.contains(param.name.as_str()))
+    {
+        let default = constructor_default(class, param, absent)?;
+        fields.push((param.name.as_str(), default));
+    }
+    Some(fields)
+}
+
+fn constructor_parameter_type<'a>(
+    class: &'a DartClass,
+    param: &'a super::ast::DartParam,
+) -> Option<&'a super::ast::DartType> {
+    param.ty.as_ref().or_else(|| {
+        class
+            .fields
+            .iter()
+            .find(|field| param.initializes_field() && !field.is_static && field.name == param.name)
+            .and_then(|field| field.ty.as_ref())
+    })
+}
+
+fn constructor_default<'a>(
+    class: &DartClass,
+    param: &'a super::ast::DartParam,
+    absent: &'a DartExpr,
+) -> Option<&'a DartExpr> {
+    use super::ast::DartType;
+
+    if !param.is_optional {
+        return None;
+    }
+    match param.default.as_ref() {
+        Some(
+            value @ (DartExpr::Int(_)
+            | DartExpr::Float(_)
+            | DartExpr::Bool(_)
+            | DartExpr::Str(_)
+            | DartExpr::Null),
+        ) => Some(value),
+        Some(_) => None,
+        None => matches!(
+            constructor_parameter_type(class, param),
+            Some(DartType::Nullable(_))
+        )
+        .then_some(absent),
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn ordered_direct_construction(
+        &mut self,
+        name: &str,
+        type_args: Vec<TypeExpr>,
+        mut fields: Vec<FieldAssignment>,
+        pos: osprey_ast::Position,
+    ) -> Expr {
+        let mut bindings = Vec::new();
+        for field in &mut fields {
+            if !inline_constructor_field(&field.value) {
+                self.synth_seq = self.synth_seq.saturating_add(1);
+                let name = format!("__dart#ctorArgument{}", self.synth_seq);
+                let value = std::mem::replace(&mut field.value, Expr::Identifier(name.clone()));
+                bindings.push(capture_constructor_argument(
+                    name,
+                    value,
+                    pos,
+                    self.synth_seq,
+                ));
+            }
+        }
+        fields.extend(self.runtime_tag_assignment(name));
+        let value = Expr::TypeConstructor {
+            name: name.to_owned(),
+            type_args,
+            fields,
+        };
+        super::lower_expr::finish_block(bindings, Some(value), pos)
+    }
+}
+
+fn capture_constructor_argument(
+    name: String,
+    value: Expr,
+    pos: osprey_ast::Position,
+    sequence: u32,
+) -> Stmt {
+    Stmt::Let {
+        name,
+        mutable: false,
+        ty: None,
+        value,
+        doc: None,
+        position: Some(osprey_ast::Position {
+            line: pos.line.max(1),
+            column: 300_000_u32.saturating_add(sequence),
+        }),
+    }
+}
+
+fn inline_constructor_field(value: &Expr) -> bool {
+    match value {
+        Expr::Bool(_) | Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Identifier(_) => {
+            true
+        }
+        Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => fields
+            .iter()
+            .all(|field| inline_constructor_field(&field.value)),
+        Expr::Unary { operand, .. }
+        | Expr::FieldAccess {
+            target: operand, ..
+        } => inline_constructor_field(operand),
+        Expr::Binary { left, right, .. } => {
+            inline_constructor_field(left) && inline_constructor_field(right)
+        }
+        _ => false,
+    }
+}
+
+impl Lowerer<'_> {
+    pub(super) fn lower_double_constant(&self, target: &DartExpr, field: &str) -> Option<Expr> {
+        let DartExpr::Ident(name) = target else {
+            return None;
+        };
+        if name != "double"
+            || self.bindings.contains_key(name)
+            || self.current_fields.contains(name)
+        {
+            return None;
+        }
+        match field {
+            "infinity" => Some(Expr::Float(f64::INFINITY)),
+            "negativeInfinity" => Some(Expr::Float(f64::NEG_INFINITY)),
+            _ => None,
+        }
+    }
+}

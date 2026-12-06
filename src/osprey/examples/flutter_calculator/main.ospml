@@ -1,0 +1,102 @@
+// iOS/Native GPU canvas host boundary for the Dart-flavor Flutter Calculator App.
+namespace app
+
+import ui::Views
+import ui::Scenes
+import ui::Runtime
+import ui::Hosting
+import flutter::Painting
+import flutter::Rendering
+import calc::App
+
+type SurfaceAct = CanvasEvent
+
+type Live =
+    store : App::CalcState
+    width : float
+    height : float
+    root : Rendering::RenderNode
+    bound : List<App::CalcAction>
+
+effect Keep
+    keep : Live => Unit
+
+argbToRgba argb =
+    r = (intDiv argb 65536) % 256
+    g = (intDiv argb 256) % 256
+    b = argb % 256
+    a = (intDiv argb 16777216) % 256
+    Scenes::rgba (r, g, b, a)
+
+toPrimitives ops = Rendering::mapDrawOps (
+    ops,
+    \(x, y, w, h, c, d) => Scenes::rect (x + w / 2.0, y + h / 2.0, w, h, 0.0, argbToRgba c, d),
+    \(cx, cy, r, c, d) => Scenes::disc (cx, cy, r, argbToRgba c, d),
+    \(t, x, y, sz, c, wt, d) => Scenes::lettering (t, x, y - sz * 0.65, sz, argbToRgba c, 1, toFloat wt, d)
+)
+
+initialStep () = Rendering::layoutWidget (
+    App::buildCalcApp (App::initialCalcState ()),
+    Painting::boxConstraintsTight (393.0, 852.0),
+    []
+)
+
+mut live = Live(
+    store = App::initialCalcState (),
+    width = 393.0,
+    height = 852.0,
+    root = (initialStep ()).node,
+    bound = (initialStep ()).bindings
+)
+
+canvasLook = ui::Look(ink = 0, fill = 0, points = 0.0, inset = 0.0, gap = 0.0, corner = 0.0, heft = 400)
+
+shown (store, w, h) =
+    step = Rendering::layoutWidget (
+        App::buildCalcApp store,
+        Painting::boxConstraintsTight (w, h),
+        []
+    )
+    shapes = toPrimitives (Rendering::paintRenderTree step.node)
+    sketch = ui::Sketch(
+        sketchWidth = w,
+        sketchHeight = h,
+        sketchZoom = 1.0,
+        sketchAtlas = [],
+        sketchShapes = shapes,
+        sketchAccess = []
+    )
+    _ = Views::render (ui::Drawing(drawingLook = canvasLook, drawingSketch = sketch, drawingAction = CanvasEvent))
+    perform Keep.keep (Live(store = store, width = w, height = h, root = step.node, bound = step.bindings))
+    0
+
+onPointer (held, x, y, down) = match down
+    false => shown (held.store, held.width, held.height)
+    true =>
+        hit = Rendering::hitTestRenderTree (held.root, x, y)
+        match hit >= 0
+            false => shown (held.store, held.width, held.height)
+            true => match listGet held.bound hit
+                Error _ => shown (held.store, held.width, held.height)
+                Success action => shown (App::updateCalc (held.store, action), held.width, held.height)
+
+onViewed (held, w, h) = match w > 0.0 && h > 0.0
+    true => shown (held.store, w, h)
+    false => shown (held.store, held.width, held.height)
+
+touched (held, kind, x, y, down) = match kind == Hosting::pointer
+    true => onPointer (held, x, y, down)
+    false => match kind == Hosting::viewed
+        true => onViewed (held, x, y)
+        false => shown (held.store, held.width, held.height)
+
+hosted work =
+    handle Keep
+        keep next => live := next
+    Runtime::guarded (\() => Views::shared work)
+
+argument (_ : string) = 0
+
+open (_ : int, _ : int, _ : string, _ : string, _ : bool) = hosted (\() => shown (App::initialCalcState (), 393.0, 852.0))
+
+event (_ : int, kind, _ : int, _ : string, _ : string, x, y, down, _ : bool) = hosted (\() => touched (live, kind, x, y, down))

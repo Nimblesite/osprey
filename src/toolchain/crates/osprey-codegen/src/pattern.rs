@@ -9,10 +9,13 @@
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::expr::gen_expr;
-use crate::llty::Value;
+use crate::llty::{LType, Value};
 use osprey_ast::{Expr, MatchArm, Pattern};
 
 mod alternatives;
+mod erased;
+mod erased_record;
+mod erased_result;
 mod list;
 mod literal;
 mod nested;
@@ -77,6 +80,16 @@ pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Re
             || union_owner(cg, arms).is_none_or(|owner| owner == "Result"))
     {
         return gen_result_match(cg, &disc, arms);
+    }
+    if disc.ty == LType::Any
+        && any_arm(arms, |p| {
+            matches!(
+                p,
+                Pattern::Structural { .. } | Pattern::Literal(_) | Pattern::TypeAnnotated { .. }
+            )
+        })
+    {
+        return erased::gen_erased_match(cg, &disc, arms);
     }
     if any_arm(arms, |p| matches!(p, Pattern::List { .. })) {
         return gen_list_match(cg, &disc, arms);

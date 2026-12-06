@@ -1,8 +1,5 @@
 //! Structural pattern lowering.
-use super::{
-    bind_value, close_chain, emit_arm, finish_phi, match_state, nested, open_guarded_arm,
-    take_catch_all,
-};
+use super::{bind_value, emit_arm, finish_phi, match_state, nested, take_catch_all};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -23,7 +20,7 @@ pub(super) fn gen_structural_match(
     arms: &[MatchArm],
 ) -> Result<Value> {
     if disc.ty == LType::Any {
-        return gen_any_match(cg, disc, arms);
+        return super::erased::gen_erased_match(cg, disc, arms);
     }
     let record = disc
         .osp_ty
@@ -133,50 +130,10 @@ pub(super) fn row_field(cg: &mut Codegen, record: Record<'_>, fname: &str) -> Op
     ))
 }
 
-/// Narrow an erased box: load its descriptor once, then test each structural
-/// arm's candidate descriptors by pointer identity. Every candidate row is a
-/// DECLARED record shape ([`crate::anybox::candidate_rows`]), so the set is
-/// complete at compile time and no name is compared at run time. Bound fields
-/// are the row's child boxes — each binder stays `any`, exactly as inference
-/// typed it.
-fn gen_any_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]) -> Result<Value> {
-    let (desc_ptr, payload) = crate::anybox::open_box(cg, disc);
-    let (end, mut phi_in, _, mark) = match_state(cg, arms);
-    for arm in arms {
-        let Pattern::Structural { fields, open } = &arm.pattern else {
-            close_chain(
-                cg,
-                &arm.pattern,
-                arm,
-                disc,
-                &mut phi_in,
-                "non-structural arm over an erased `any`",
-            )?;
-            break;
-        };
-        let names: Vec<String> = fields.iter().map(|(f, _)| f.clone()).collect();
-        for row in crate::anybox::candidate_rows(cg, &names, *open) {
-            let global = crate::anybox::descriptor(cg, &crate::anybox::DescKey::Row(row.clone()))?;
-            let cond = cg.emit_reg(format!(
-                "icmp eq i8* {desc_ptr}, {}",
-                crate::anybox::desc_operand(&global)
-            ));
-            let next_lbl = open_guarded_arm(cg, &cond);
-            emit_arm(cg, arm, &mut phi_in, |cg| {
-                bind_row_children(cg, &payload, &row, fields);
-            })?;
-            cg.start_block(&next_lbl);
-        }
-    }
-    // The checker requires a catch-all over `any`, so control never falls out.
-    cg.emit("unreachable");
-    finish_phi(cg, &phi_in, &end, mark)
-}
-
 /// Bind each named field of a matched candidate row: slot index comes from
 /// THAT row's layout order, and the loaded child box is bound as `any`,
 /// borrowing the scrutinee's storage exactly as a variant bind does.
-fn bind_row_children(
+pub(super) fn bind_row_children(
     cg: &mut Codegen,
     payload: &str,
     row: &[String],

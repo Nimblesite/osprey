@@ -119,12 +119,14 @@ fn side_arms<'a>(arms: &'a [MatchArm], variant: &'a str) -> impl Iterator<Item =
 }
 
 /// The payload pattern of a `Success`/`Error` arm that tests its payload
-/// ([PATTERN-NESTED]); `None` when the arm takes every payload.
-fn refutable_payload(arm: &MatchArm) -> Option<&Pattern> {
+/// ([PATTERN-NESTED]); `None` when the arm takes every payload. Over an
+/// erased payload a scalar-typed slot tests the box's descriptor
+/// ([TYPE-ANY-REIFIED]), so it is refutable too.
+fn refutable_payload(arm: &MatchArm, erased: bool) -> Option<&Pattern> {
     match &arm.pattern {
-        Pattern::Constructor { sub_patterns, .. } => {
-            sub_patterns.first().filter(|slot| !slot.is_irrefutable())
-        }
+        Pattern::Constructor { sub_patterns, .. } => sub_patterns.first().filter(|slot| {
+            !slot.is_irrefutable() || (erased && matches!(slot, Pattern::TypeAnnotated { .. }))
+        }),
         _ => None,
     }
 }
@@ -148,7 +150,7 @@ fn emit_result_side(
 ) -> Result<()> {
     cg.start_block(side.label);
     for arm in side_arms(arms, side.variant) {
-        match refutable_payload(arm) {
+        match refutable_payload(arm, side.bound.ty == LType::Any) {
             Some(slot) => nested::refutable_slot(cg, arm, &side.bound, slot, phi_in)?,
             None => return emit_result_body(cg, Some(arm), side.bound, Some(disc), phi_in),
         }
@@ -162,7 +164,7 @@ fn emit_result_side(
 fn fusible(arms: &[MatchArm]) -> bool {
     arms.iter().all(|arm| {
         (is_result_arm(&arm.pattern) || matches!(arm.pattern, Pattern::Wildcard))
-            && refutable_payload(arm).is_none()
+            && refutable_payload(arm, false).is_none()
     })
 }
 
@@ -359,7 +361,7 @@ fn payload_binder(arm: &MatchArm) -> Option<&String> {
         return fields.first();
     }
     sub_patterns.first().and_then(|pattern| match pattern {
-        Pattern::Binding(name) => Some(name),
+        Pattern::Binding(name) | Pattern::TypeAnnotated { name, .. } => Some(name),
         _ => None,
     })
 }

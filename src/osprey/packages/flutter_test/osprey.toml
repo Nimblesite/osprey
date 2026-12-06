@@ -1,0 +1,14 @@
+[project]
+name = "flutter_test"
+source_roots = ["src"]
+dart_sources = ["src/finders.dart", "src/matchers.dart", "src/widget_tester.dart"]
+default_namespace = "flutter_test"
+
+[package]
+name = "@osprey/flutter_test"
+license = "MIT"
+summary = "Widget testing framework for Dart-flavor Osprey Flutter"
+keywords = ["ui", "flutter", "dart", "testing"]
+
+[modules]
+allow_wildcard_imports = true

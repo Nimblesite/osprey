@@ -107,7 +107,7 @@ fn recognizes_directory_and_manifest_project_inputs() {
 #[test]
 fn lexical_and_absolute_project_roots_have_one_identity() {
     let lexical = project_root(Path::new("."));
-    let absolute = normalize_path(Path::new("."));
+    let absolute = project_root(&spelled_path(Path::new(".")));
     assert_eq!(lexical, absolute);
     assert_eq!(
         ProjectConfig::for_root(&lexical).name,

@@ -96,6 +96,7 @@ pub(crate) fn specialize_values(
     body: &Expr,
     values: Vec<Value>,
 ) -> Result<Value> {
+    let values = crate::anybox::erased_arguments(cg, parameters, values)?;
     let values = kept_values(cg, name, values);
     let key = format!(
         "{}{}",
@@ -300,6 +301,12 @@ fn return_slot(
     name: &str,
 ) -> Result<(LType, Option<LType>, Option<String>, osprey_types::Type)> {
     let ty = cg.prog.return_type(name).ok_or_else(|| unresolved(name))?;
+    let unit = osprey_types::Type::unit();
+    let ty = if never_returned(cg, name, ty) {
+        &unit
+    } else {
+        ty
+    };
     if !crate::types::abi_shape_concrete(ty) {
         return Err(unresolved(name));
     }
@@ -309,6 +316,26 @@ fn return_slot(
         return_owner(cg, ty),
         ty.clone(),
     ))
+}
+
+/// Whether `name` is declared to return one of its own type parameters and
+/// that variable is one none of its parameters mention, as in
+/// `fn fail<T>(code: int) -> T`. A return type inference left open is not
+/// this case: it keeps the annotation diagnostic. No argument can supply a
+/// `T`, so the body only "returns" one by diverging or recursing, and a call
+/// that leaves `T` free never receives a value: the result has no
+/// representation to choose and travels as `Unit` ([TYPE-GENERICS-FN]).
+fn never_returned(cg: &Codegen, name: &str, ty: &osprey_types::Type) -> bool {
+    let osprey_types::Type::Var(var) = ty else {
+        return false;
+    };
+    if !cg.param_returns.contains(source_name(name)) {
+        return false;
+    }
+    let params = cg.prog.param_types(name).unwrap_or(&[]);
+    !params
+        .iter()
+        .any(|param| osprey_types::any_type_var(param, &|found| found == *var))
 }
 
 /// Share the closure ABI's Result payload and ordinary return ownership rules.

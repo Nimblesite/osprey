@@ -311,6 +311,9 @@ jobs:
           tag_name: v${{ needs.version.outputs.version }}
           files: dist/*.tar.gz
           fail_on_unmatched_files: true
+          # Every merged pull request since the previous tag: the notes the website's
+          # release list shows ([WEBSITE-RELEASES]).
+          generate_release_notes: true
 
   # --------------------------------------------------------------------------
   # Credential preflight — brew/scoop (BREW_SCOOP_PAT) and Open VSX

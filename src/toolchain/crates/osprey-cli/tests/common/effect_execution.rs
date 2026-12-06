@@ -15,14 +15,21 @@ pub(crate) fn execute(
     std::fs::create_dir_all(&directory)?;
     let path = directory.join(format!("{name}_{memory}.{extension}"));
     std::fs::write(&path, source)?;
-    let mut command = Command::new(env!("CARGO_BIN_EXE_osprey"));
-    let _ = command
-        .arg(&path)
-        .args(["--run", &format!("--memory={memory}")]);
-    runtime_environment(&mut command, memory);
-    let output = command.output();
+    let output = execute_path(&path, memory);
     drop(std::fs::remove_file(&path));
     output
+}
+
+pub(crate) fn execute_path(
+    path: &std::path::Path,
+    memory: &str,
+) -> std::io::Result<std::process::Output> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_osprey"));
+    let _ = command
+        .arg(path)
+        .args(["--run", &format!("--memory={memory}")]);
+    runtime_environment(&mut command, memory);
+    command.output()
 }
 
 pub(crate) fn assert_flavored_output(name: &str, extension: &str, source: &str, expected: &str) {

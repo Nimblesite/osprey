@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 /// The concrete type `expr` has before it is generated, or `None` when
 /// nothing short of generating it can tell.
-pub(super) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
+pub(crate) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
     let ty = match expr {
         Expr::TypeConstructor { name, fields, .. } => constructed_type(cg, name, fields),
         // A local's published type, else a payload-free constructor (`Open`),
@@ -31,15 +31,39 @@ pub(super) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
 /// declared field against its written expression's type binds the parameters.
 /// A parameter no field mentions (`None` of `Option<T>`) leaves it open.
 fn constructed_type(cg: &Codegen, name: &str, fields: &[FieldAssignment]) -> Option<Type> {
+    built_type(cg, name, |field| written_type(cg, fields, field))
+}
+
+/// The owner type of constructor `name` when `written` gives the type of the
+/// value stored in each field.
+pub(crate) fn built_type(
+    cg: &Codegen,
+    name: &str,
+    written: impl Fn(&str) -> Option<Type>,
+) -> Option<Type> {
     let layout = cg.prog.ctors.get(name)?;
     let mut args = vec![None; layout.type_params.len()];
     for (field, declared) in &layout.fields {
-        if let Some(actual) = written_type(cg, fields, field) {
+        if let Some(actual) = written(field) {
             bind(declared, &actual, &mut args);
         }
     }
     let args: Option<Vec<Type>> = args.into_iter().collect();
     Some(Type::con(layout.owner.clone(), args?))
+}
+
+/// The owner type of the constructor `name` with every type parameter left
+/// open, when no field of the constructor holds a value of one: the type of
+/// `None` before anything fixes `T`.
+pub(crate) fn open_type(cg: &Codegen, name: &str) -> Option<Type> {
+    let layout = cg.prog.ctors.get(name)?;
+    let holds_parameter = layout
+        .fields
+        .iter()
+        .any(|(_, ty)| osprey_types::has_type_var(ty));
+    let parameters = 0..layout.type_params.len();
+    let open = parameters.filter_map(|index| u32::try_from(index).ok().map(Type::Var));
+    (!holds_parameter).then(|| Type::con(layout.owner.clone(), open.collect()))
 }
 
 fn written_type(cg: &Codegen, fields: &[FieldAssignment], field: &str) -> Option<Type> {

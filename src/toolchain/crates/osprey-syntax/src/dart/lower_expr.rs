@@ -1,0 +1,1179 @@
+//! Statement, expression, and pattern lowering for the Dart flavor frontend.
+use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase};
+use super::lower::{enum_variant_name, Lowerer};
+use super::nullable;
+use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
+
+/// The matcher `expect` wraps a non-`Matcher` expected value in; lowering
+/// calls it though the source never names it.
+pub(super) const MATCHER_WRAPPER: &str = "equals";
+
+impl Lowerer<'_> {
+    pub(super) fn lower_block(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
+        self.lower_stmts_tail(stmts, pos)
+    }
+
+    pub(super) fn lower_stmts_tail(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
+        self.lower_stmts_into(stmts, Vec::new(), pos)
+    }
+
+    /// `stmts` lowered after the already-lowered `out_stmts`.
+    pub(super) fn lower_stmts_into(
+        &mut self,
+        stmts: &[DartStmt],
+        out_stmts: Vec<Stmt>,
+        pos: Position,
+    ) -> Expr {
+        let previous = self.bindings.clone();
+        let value = self.lower_scoped_stmts(stmts, out_stmts, pos);
+        self.bindings = previous;
+        value
+    }
+
+    fn lower_scoped_stmts(
+        &mut self,
+        stmts: &[DartStmt],
+        mut out_stmts: Vec<Stmt>,
+        pos: Position,
+    ) -> Expr {
+        for (i, stmt) in stmts.iter().enumerate() {
+            let is_last = i + 1 == stmts.len();
+            let rest = stmts.get(i + 1..).unwrap_or(&[]);
+            let start = out_stmts.len();
+            let prev_pending = self.pending_stmts.replace(Vec::new());
+            let result = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts);
+            let pending =
+                std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+            if let Some(mut done) = result {
+                if !pending.is_empty() {
+                    if let Expr::Block { statements, .. } = &mut done {
+                        let insert_at = start.min(statements.len());
+                        drop(statements.splice(insert_at..insert_at, pending));
+                    } else {
+                        done = Expr::Block {
+                            statements: pending,
+                            value: Some(Box::new(done)),
+                            position: Some(pos),
+                        };
+                    }
+                }
+                return done;
+            }
+            if !pending.is_empty() {
+                drop(out_stmts.splice(start..start, pending));
+            }
+        }
+        finish_block(out_stmts, Some(unit_expr()), pos)
+    }
+
+    /// A `switch` statement: a match whose value ends the block when last.
+    fn lower_switch_stmt(
+        &mut self,
+        scrutinee: &DartExpr,
+        cases: &[DartSwitchCase],
+        spos: Position,
+        is_last: bool,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        let value = self.lower_expr(scrutinee);
+        let arms = cases
+            .iter()
+            .map(|c| MatchArm {
+                pattern: self.lower_value_pattern(&c.pattern, scrutinee),
+                body: self.with_pattern_bindings(&c.pattern, |lowerer| {
+                    lowerer.lower_stmts_tail(&c.body, spos)
+                }),
+            })
+            .collect();
+        let matched = Expr::Match {
+            value: Box::new(value),
+            arms,
+        };
+        expression_statement(matched, spos, is_last, out_stmts)
+    }
+
+    pub(super) fn lower_one_stmt(
+        &mut self,
+        stmt: &DartStmt,
+        is_last: bool,
+        rest: &[DartStmt],
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        let joinable = match stmt {
+            DartStmt::Loop(lp) => Some(lp.pos),
+            DartStmt::ForIn(each) => Some(each.pos),
+            DartStmt::Try(t) => Some(t.pos),
+            DartStmt::If { pos, .. } | DartStmt::Switch { pos, .. } if !is_last => Some(*pos),
+            _ => None,
+        };
+        if let Some(pos) = joinable {
+            match self.lower_joined_stmt(stmt, is_last, rest, out_stmts, pos) {
+                super::imperative::Joined::Done(value) => return Some(value),
+                super::imperative::Joined::Continues => return None,
+                super::imperative::Joined::Plain => {}
+            }
+        }
+        match stmt {
+            DartStmt::Loop(lp) => Some(self.unlowered("a loop", lp.pos)),
+            DartStmt::Try(t) => Some(self.unlowered("a `try` statement", t.pos)),
+            DartStmt::Rethrow(pos) => {
+                let value = self.lower_rethrow(*pos);
+                Some(value)
+            }
+            DartStmt::Break(pos) | DartStmt::Continue(pos) => {
+                self.unlowered_stmt("`break` or `continue` inside `for`-`in`", *pos)
+            }
+            DartStmt::ForIn(each) => Some(self.unlowered("a `for`-`in` loop", each.pos)),
+            DartStmt::Assert {
+                condition,
+                message,
+                pos,
+            } => {
+                let checked = self.lower_assert(condition, message.as_ref());
+                expression_statement(checked, *pos, false, out_stmts)
+            }
+            DartStmt::MemberAssign {
+                target,
+                op,
+                value,
+                pos,
+            } => self.lower_member_assign(target, op.as_deref(), value, *pos, out_stmts),
+            DartStmt::Unlowered { construct, pos } => self.unlowered_stmt(construct, *pos),
+            DartStmt::Block(inner, bpos) => self.lower_block_stmt(inner, rest, *bpos, out_stmts),
+            DartStmt::Vars(variables) => {
+                for variable in variables {
+                    self.lower_local(variable, out_stmts);
+                }
+                None
+            }
+            DartStmt::Assign {
+                name,
+                op,
+                value,
+                pos: apos,
+            } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
+            DartStmt::Return(expr, rpos) => {
+                let val = expr
+                    .as_ref()
+                    .map_or_else(unit_expr, |e| self.lower_returned(e));
+                Some(finish_block(std::mem::take(out_stmts), Some(val), *rpos))
+            }
+            DartStmt::If {
+                cond,
+                then_branch,
+                else_branch,
+                pos: ipos,
+            } => self.lower_if_stmt(
+                cond,
+                then_branch,
+                else_branch.as_deref(),
+                *ipos,
+                is_last,
+                rest,
+                out_stmts,
+            ),
+            DartStmt::Switch {
+                scrutinee,
+                cases,
+                pos: spos,
+            } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
+            DartStmt::Expr(expr, epos) => {
+                expression_statement(self.lower_expr(expr), *epos, is_last, out_stmts)
+            }
+        }
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn lower_if_stmt(
+        &mut self,
+        cond: &DartExpr,
+        then_branch: &[DartStmt],
+        else_branch: Option<&[DartStmt]>,
+        ipos: Position,
+        is_last: bool,
+        rest: &[DartStmt],
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        let rest_is_else = else_branch.is_none() && !is_last && ends_in_return(then_branch);
+        let else_stmts = else_branch.unwrap_or(if rest_is_else { rest } else { &[] });
+        if let Some(matched) =
+            self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
+                this.lower_stmts_tail(stmts, ipos)
+            })
+        {
+            if rest_is_else || is_last {
+                return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
+            }
+            out_stmts.push(Stmt::Expr {
+                value: matched,
+                doc: None,
+                position: Some(ipos),
+            });
+            return None;
+        }
+        let c = self.lower_expr(cond);
+        let t = self.lower_stmts_tail(then_branch, ipos);
+        let e = if let Some(el) = else_branch {
+            self.lower_stmts_tail(el, ipos)
+        } else if !is_last && ends_in_return(then_branch) {
+            let tail = self.lower_stmts_tail(rest, ipos);
+            return Some(finish_block(
+                std::mem::take(out_stmts),
+                Some(bool_match(c, t, tail)),
+                ipos,
+            ));
+        } else {
+            unit_expr()
+        };
+        let matched = bool_match(c, t, e);
+        if is_last {
+            return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
+        }
+        out_stmts.push(Stmt::Expr {
+            value: matched,
+            doc: None,
+            position: Some(ipos),
+        });
+        None
+    }
+
+    fn lower_assign_expr(
+        &mut self,
+        target: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        postfix: bool,
+        pos: Position,
+    ) -> Expr {
+        if let DartExpr::Ident(name) = target {
+            if self.bindings.contains_key(name) && self.pending_stmts.is_some() {
+                let rhs = self.lower_expr(value);
+                let bound = match op {
+                    Some(bin_op) => super::lower_forms::apply_compound_op(
+                        bin_op,
+                        Expr::Identifier(name.clone()),
+                        rhs,
+                        pos,
+                    ),
+                    None => rhs,
+                };
+                if postfix {
+                    self.synth_seq = self.synth_seq.saturating_add(1);
+                    let old = format!("__dart#post_{}", self.synth_seq);
+                    if let Some(pending) = self.pending_stmts.as_mut() {
+                        pending.push(Stmt::Let {
+                            name: old.clone(),
+                            mutable: false,
+                            ty: None,
+                            value: Expr::Identifier(name.clone()),
+                            doc: None,
+                            position: Some(pos),
+                        });
+                        pending.push(Stmt::Let {
+                            name: name.clone(),
+                            mutable: false,
+                            ty: None,
+                            value: bound,
+                            doc: None,
+                            position: Some(pos),
+                        });
+                    }
+                    return Expr::Identifier(old);
+                }
+                if let Some(pending) = self.pending_stmts.as_mut() {
+                    pending.push(Stmt::Let {
+                        name: name.clone(),
+                        mutable: false,
+                        ty: None,
+                        value: bound,
+                        doc: None,
+                        position: Some(pos),
+                    });
+                }
+                return Expr::Identifier(name.clone());
+            }
+            if let Some(state_stmt) = self.lower_state_assign(name, op, value, pos) {
+                if postfix {
+                    if let Some(read) = self.lower_state_read(name) {
+                        self.synth_seq = self.synth_seq.saturating_add(1);
+                        let old = format!("__dart#post_{}", self.synth_seq);
+                        return Expr::Block {
+                            statements: vec![
+                                Stmt::Let {
+                                    name: old.clone(),
+                                    mutable: false,
+                                    ty: None,
+                                    value: read,
+                                    doc: None,
+                                    position: Some(pos),
+                                },
+                                state_stmt,
+                            ],
+                            value: Some(Box::new(Expr::Identifier(old))),
+                            position: Some(pos),
+                        };
+                    }
+                }
+                if let Some(read) = self.lower_state_read(name) {
+                    return Expr::Block {
+                        statements: vec![state_stmt],
+                        value: Some(Box::new(read)),
+                        position: Some(pos),
+                    };
+                }
+            }
+        }
+        self.unlowered("assignment expressions", pos)
+    }
+
+    /// `f<T>` as a value: a declared top-level generic function is the
+    /// function itself, whose type argument inference supplies at its use;
+    /// anything else is a type literal ([FLAVOR-DART-INSTANTIATION]).
+    fn lower_instantiation(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let function = matches!(target, DartExpr::Ident(name)
+            if self.project.is_some_and(|p| p.top_fn_params.contains_key(name)));
+        if function {
+            return self.lower_expr(target);
+        }
+        self.unlowered("generic type literals", pos)
+    }
+
+    pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
+        match expr {
+            DartExpr::ConstructorTearOff { target, pos } => {
+                self.lower_constructor_tear_off(target, *pos)
+            }
+            DartExpr::Instantiation { target, pos } => self.lower_instantiation(target, *pos),
+            DartExpr::DotShorthand { pos, .. } => {
+                self.unlowered("dot shorthand without a declared enum context", *pos)
+            }
+            DartExpr::Int(n) => Expr::Integer(*n),
+            DartExpr::Float(f) => Expr::Float(*f),
+            DartExpr::Bool(b) => Expr::Bool(*b),
+            DartExpr::Null => nullable::null_expr(),
+            DartExpr::Throw(value) => {
+                self.raises_null_check = true;
+                nullable::raise_string(self.lower_expr(value))
+            }
+            DartExpr::Str(s) => Expr::Str(s.clone()),
+            DartExpr::Interpolated(parts) => self.lower_interpolated(parts),
+            DartExpr::Assign {
+                target,
+                op,
+                value,
+                postfix,
+                pos,
+            } => self.lower_assign_expr(target, op.as_deref(), value, *postfix, *pos),
+            DartExpr::Ident(name) => self.lower_ident(name),
+            DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
+            DartExpr::Record(values) => self.lower_record(values),
+            DartExpr::NamedRecord(fields) => self.lower_named_record(fields),
+            DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
+            DartExpr::CollectionIf { pos, .. }
+            | DartExpr::CollectionFor { pos, .. }
+            | DartExpr::CollectionForLoop { pos, .. } => {
+                self.unlowered("control-flow element outside a list", *pos)
+            }
+            DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
+            DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
+            DartExpr::Map(entries) => self.lower_map(entries),
+            DartExpr::Unary { op, operand } if op == "~" => Expr::Call {
+                function: Box::new(Expr::Identifier("bitNot".to_owned())),
+                arguments: vec![self.lower_expr(operand)],
+                named_arguments: Vec::new(),
+            },
+            DartExpr::Unary { op, operand } => Expr::Unary {
+                op: op.clone(),
+                operand: Box::new(self.lower_expr(operand)),
+            },
+            DartExpr::Binary {
+                op,
+                left,
+                right,
+                pos,
+            } => self.lower_binary(op, left, right, *pos),
+            DartExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+            } => self.lower_ternary(cond, then_expr, else_expr),
+            DartExpr::Field { target, field } => self.lower_field(target, field),
+            DartExpr::RuntimeType { target, pos } => self.lower_runtime_type(target, *pos),
+            DartExpr::Cast { expr, ty, pos } => self.lower_cast(expr, ty, *pos),
+            DartExpr::Is {
+                expr,
+                ty,
+                negated,
+                pos,
+            } => self.lower_type_test(expr, if *negated { "is!" } else { "is" }, ty, *pos),
+            DartExpr::Unlowered { construct, pos } => self.unlowered(construct, *pos),
+            DartExpr::NullCheck(inner, pos) => self.lower_null_check(inner, *pos),
+            DartExpr::NullAware {
+                target,
+                binder,
+                rest,
+            } => self.lower_null_aware(target, binder, rest),
+            DartExpr::Index { target, index, pos } => self.lower_index(target, index, *pos),
+            DartExpr::Call {
+                callee,
+                type_args,
+                args,
+                pos,
+            } => self.lower_call(callee, type_args, args, *pos),
+            DartExpr::Lambda { params, body, pos } => {
+                let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
+                let previous = self.install_parameter_types(params);
+                let prev_pending = self.pending_stmts.take();
+                let lowered_body = self.lower_fn_body(body, false);
+                self.pending_stmts = prev_pending;
+                self.bindings = previous;
+                Expr::Lambda {
+                    parameters: lowered_params,
+                    return_type: None,
+                    body: Box::new(lowered_body),
+                    position: Some(*pos),
+                }
+            }
+            DartExpr::SwitchExpr {
+                scrutinee,
+                arms,
+                pos,
+            } => self.lower_switch_expr(scrutinee, arms, *pos),
+            DartExpr::Cascade { pos, .. } => self.lower_cascade(expr, *pos),
+            DartExpr::CascadeReceiver(pos) => match &self.cascade_receiver {
+                Some(name) => Expr::Identifier(name.clone()),
+                None => self.unlowered("a selector without a cascade receiver", *pos),
+            },
+        }
+    }
+
+    /// `target?.rest` ([FLAVOR-DART-NULLABLE]).
+    fn lower_null_aware(&mut self, target: &DartExpr, binder: &str, rest: &DartExpr) -> Expr {
+        self.lifts_nullable = true;
+        let target = self.lower_expr(target);
+        nullable::null_aware(target, binder, self.lower_expr(rest))
+    }
+
+    pub(super) fn narrow_sealed_var(
+        &mut self,
+        declared: Option<&super::ast::DartType>,
+        value: Expr,
+    ) -> (Expr, Option<osprey_ast::TypeExpr>) {
+        let Some(super::ast::DartType::Named { name, args, .. }) = declared else {
+            return (value, declared.map(|t| self.lower_type(t)));
+        };
+        if !args.is_empty() {
+            return (value, declared.map(|t| self.lower_type(t)));
+        }
+        let Some(fields) = self
+            .project
+            .and_then(|p| p.sealed_variants.get(name))
+            .cloned()
+        else {
+            return (value, declared.map(|t| self.lower_type(t)));
+        };
+        self.raises_null_check = true;
+        let data_name = format!("{name}_Data");
+        let assigns: Vec<FieldAssignment> = fields
+            .iter()
+            .map(|f| FieldAssignment {
+                name: f.clone(),
+                value: Expr::Identifier(f.clone()),
+            })
+            .collect();
+        let matched = Expr::Match {
+            value: Box::new(value),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: name.clone(),
+                        fields,
+                        sub_patterns: Vec::new(),
+                    },
+                    body: Expr::TypeConstructor {
+                        name: data_name,
+                        type_args: Vec::new(),
+                        fields: assigns,
+                    },
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: nullable::raise_error(&format!("type cast failed: expected {name}")),
+                },
+            ],
+        };
+        (matched, None)
+    }
+
+    /// `c ? a : b`, lifting the non-`null` branch when the other is `null`.
+    fn lower_ternary(
+        &mut self,
+        cond: &DartExpr,
+        then_expr: &DartExpr,
+        else_expr: &DartExpr,
+    ) -> Expr {
+        let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
+        self.lifts_nullable |= lift_then || lift_else;
+        let lifted = |this: &mut Self, expr: &DartExpr| {
+            let lift = if std::ptr::eq(expr, then_expr) {
+                lift_then
+            } else {
+                lift_else
+            };
+            let lowered = this.lower_expr(expr);
+            if lift {
+                nullable::lift(lowered)
+            } else {
+                lowered
+            }
+        };
+        if let Some(promoted) = self.lower_promoting_ternary(cond, then_expr, else_expr, lifted) {
+            return promoted;
+        }
+        let mut branch = |expr: &DartExpr, lift: bool| {
+            let saved_pending = self.pending_stmts.take();
+            let lowered = self.lower_expr(expr);
+            self.pending_stmts = saved_pending;
+            if lift {
+                nullable::lift(lowered)
+            } else {
+                lowered
+            }
+        };
+        let (then_value, else_value) = (branch(then_expr, lift_then), branch(else_expr, lift_else));
+        bool_match(self.lower_expr(cond), then_value, else_value)
+    }
+
+    /// Lower custom comparisons, integer bit masks and nullable operations.
+    fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
+        if let Some(call) = self.lower_equality_operator(op, left, right) {
+            return call;
+        }
+        if let Some(call) = self.lower_ordering_operator(op, left, right) {
+            return call;
+        }
+        if let Some(call) = self.lower_shift(op, left, right, pos) {
+            return call;
+        }
+        if let Some(function) = bitwise_builtin(op) {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier(function.to_owned())),
+                arguments: vec![self.lower_expr(left), self.lower_expr(right)],
+                named_arguments: Vec::new(),
+            };
+        }
+        match nullable::null_test(op, left, right) {
+            Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
+            None if op == "??" => {
+                crate::desugar::result_default(self.lower_expr(left), self.lower_expr(right))
+            }
+            None => Expr::Binary {
+                op: op.to_owned(),
+                left: Box::new(self.lower_expr(left)),
+                right: Box::new(self.lower_expr(right)),
+                position: Some(pos),
+            },
+        }
+    }
+
+    /// `name = value` / `name op= value`: a `State` field write, an implicit
+    /// `this.name` write, or a rebinding of the local `name`.
+    fn lower_assign_stmt(
+        &mut self,
+        name: &str,
+        op: Option<&str>,
+        value: &DartExpr,
+        apos: Position,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        if let Some(stmt) = self.lower_state_assign(name, op, value, apos) {
+            out_stmts.push(stmt);
+            return None;
+        }
+        if self.current_fields.contains(name) && !self.bindings.contains_key(name) {
+            // An implicit `this.name = value` writes the field; it never
+            // declares a local that shadows it.
+            let field = DartExpr::Field {
+                target: Box::new(DartExpr::Ident("this".to_owned())),
+                field: name.to_owned(),
+            };
+            return self.lower_member_assign(&field, op, value, apos, out_stmts);
+        }
+        let rhs = self.lower_expr(value);
+        let bound = match op {
+            Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
+            Some(bin_op) => Expr::Binary {
+                op: bin_op.to_owned(),
+                left: Box::new(Expr::Identifier(name.to_owned())),
+                right: Box::new(rhs),
+                position: Some(apos),
+            },
+            None => rhs,
+        };
+        out_stmts.push(Stmt::Let {
+            name: name.to_owned(),
+            mutable: false,
+            ty: None,
+            value: bound,
+            doc: None,
+            position: Some(apos),
+        });
+        None
+    }
+
+    fn lower_list(
+        &mut self,
+        items: &[DartExpr],
+        pos: Position,
+        ty: Option<&super::ast::DartType>,
+    ) -> Expr {
+        let value = self.lower_list_elements(items, pos);
+        let Some(ty) = ty else { return value };
+        let name = "__dartList".to_owned();
+        finish_block(
+            vec![Stmt::Let {
+                name: name.clone(),
+                mutable: false,
+                ty: Some(self.lower_type(ty)),
+                value,
+                doc: None,
+                position: Some(pos),
+            }],
+            Some(Expr::Identifier(name)),
+            pos,
+        )
+    }
+
+    pub(super) fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+        if let Some(expr) = self.lower_stdlib_field(target, field) {
+            return expr;
+        }
+        if let Some(expr) = self.lower_mutable_field_read(target, field) {
+            return expr;
+        }
+        if let Some(expr) = self.lower_double_constant(target, field) {
+            return expr;
+        }
+        if let DartExpr::Ident(name) = target {
+            if self.enum_names.contains(name)
+                || self.static_modules.contains(name)
+                || is_upper(name)
+            {
+                return self.lower_static_member_reference(name, field);
+            }
+        }
+        if let Some(expr) = self.lower_member_slot_read(target, field) {
+            return expr;
+        }
+        if self.project.is_some_and(|p| p.getters.contains(field)) {
+            return Expr::MethodCall {
+                target: Box::new(self.lower_expr(target)),
+                method: self.receiver_member(target, field),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            };
+        }
+        Expr::FieldAccess {
+            target: Box::new(self.lower_expr(target)),
+            field: self.receiver_member(target, field),
+        }
+    }
+
+    pub(super) fn lower_static_member_reference(&self, owner: &str, member: &str) -> Expr {
+        let name = enum_variant_name(owner, member);
+        if self.local_top_getters.contains(&name)
+            || self
+                .project
+                .is_some_and(|index| index.top_getters.contains(&name))
+        {
+            Expr::Call {
+                function: Box::new(Expr::Identifier(name)),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
+        } else {
+            Expr::Identifier(name)
+        }
+    }
+
+    fn lower_static_call_args(
+        &mut self,
+        key: &str,
+        args: &[DartArg],
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        self.lower_static_call_args_with(key, args, |value| value)
+    }
+
+    pub(super) fn lower_static_call_args_with(
+        &mut self,
+        key: &str,
+        args: &[DartArg],
+        mut bind: impl FnMut(Expr) -> Expr,
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        let Some(sig) = self.project.and_then(|p| p.static_sigs.get(key)).cloned() else {
+            return self.lower_args(args);
+        };
+        let mut by_name: std::collections::BTreeMap<String, Expr> =
+            std::collections::BTreeMap::new();
+        let mut pos_idx = 0;
+        for arg in args {
+            let (pname, is_double) = if let Some(n) = &arg.name {
+                let dbl = sig
+                    .params
+                    .iter()
+                    .find(|(pn, _, _)| pn == n)
+                    .is_some_and(|(_, d, _)| *d);
+                (n.clone(), dbl)
+            } else if let Some((pn, dbl, _)) = sig.params.get(pos_idx) {
+                pos_idx += 1;
+                (pn.clone(), *dbl)
+            } else {
+                pos_idx += 1;
+                (format!("_{pos_idx}"), false)
+            };
+            let val = bind(self.lower_numeric_arg(&arg.value, is_double));
+            drop(by_name.insert(pname, val));
+        }
+        let mut ordered = Vec::with_capacity(sig.params.len());
+        for (pname, is_double, default) in &sig.params {
+            if let Some(val) = by_name.remove(pname) {
+                ordered.push(val);
+            } else if let Some(def) = default {
+                let val = self.lower_numeric_arg(def, *is_double);
+                ordered.push(val);
+            }
+        }
+        (ordered, Vec::new())
+    }
+
+    fn lower_call(
+        &mut self,
+        callee: &DartExpr,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Expr {
+        if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
+            return call;
+        }
+        if type_args.is_empty() {
+            if let Some(call) = self.lower_self_call(callee, args, pos) {
+                return call;
+            }
+        }
+        if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
+            if let Some(expr) = self.lower_mutable_list_call(target, field, args) {
+                return expr;
+            }
+            if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
+                return expr;
+            }
+            if let DartExpr::Ident(name) = target.as_ref() {
+                if name == "super" {
+                    if let Some(expr) = self.lower_state_super_call(field, pos) {
+                        return expr;
+                    }
+                }
+                if self.static_modules.contains(name) || is_upper(name) {
+                    if let Some(value) = self.lower_direct_named_ctor(name, field, args, pos) {
+                        return value;
+                    }
+                    let key = format!("{name}_{field}");
+                    let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+                    return Expr::Call {
+                        function: Box::new(Expr::Identifier(key)),
+                        arguments: pos_args,
+                        named_arguments: named_args,
+                    };
+                }
+            }
+            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
+                return expr;
+            }
+            let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
+            return Expr::MethodCall {
+                target: Box::new(self.lower_expr(target)),
+                method: self.receiver_member(target, field),
+                arguments: pos_args,
+                named_arguments: named_args,
+            };
+        }
+
+        if let DartExpr::Ident(name) = callee {
+            if let Some(expr) = self.lower_initialized_call(name, args, pos) {
+                return expr;
+            }
+            if name == "setState" {
+                if let Some(expr) = self.lower_set_state(args, pos) {
+                    return expr;
+                }
+            }
+            if name == "notifyListeners" {
+                if let Some(expr) = self.lower_notify_listeners(pos) {
+                    return expr;
+                }
+            }
+            if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
+                return expr;
+            }
+            if type_args.is_empty() {
+                if let Some(expr) = self.lower_mutable_ctor_call(name, args) {
+                    return expr;
+                }
+            }
+            if let Some(ctor) = self.ctors.get(name).cloned() {
+                return self.lower_ctor_call(name, type_args, args, &ctor, pos);
+            }
+            if is_upper(name) && args.iter().all(|a| a.name.is_some()) && !args.is_empty() {
+                let tag = self.runtime_tag_assignment(name);
+                let fields = args
+                    .iter()
+                    .filter_map(|a| {
+                        a.name.as_ref().map(|n| FieldAssignment {
+                            name: n.clone(),
+                            value: self.lower_expr(&a.value),
+                        })
+                    })
+                    .chain(tag)
+                    .collect();
+                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                return Expr::TypeConstructor {
+                    name: name.clone(),
+                    type_args: targs,
+                    fields,
+                };
+            }
+        }
+
+        let (mut pos_args, named_args) = self.lower_args(args);
+        if let DartExpr::Ident(name) = callee {
+            if let Some(param_tys) = self
+                .project
+                .and_then(|p| p.top_fn_params.get(name))
+                .cloned()
+            {
+                let mut pos_i = 0;
+                for arg in args {
+                    if arg.name.is_some() {
+                        continue;
+                    }
+                    let expects_matcher = param_tys.get(pos_i).and_then(Option::as_ref).is_some_and(
+                        |t| matches!(t, super::ast::DartType::Named { name, .. } if name == "Matcher"),
+                    );
+                    if expects_matcher {
+                        let is_matcher = self.expression_type_hint(&arg.value).is_some_and(|t| {
+                            matches!(t, super::ast::DartType::Named { name, .. } if name == "Matcher")
+                        });
+                        if !is_matcher {
+                            if let Some(slot) = pos_args.get_mut(pos_i) {
+                                let raw = std::mem::replace(slot, unit_expr());
+                                *slot = Expr::Call {
+                                    function: Box::new(Expr::Identifier(
+                                        MATCHER_WRAPPER.to_owned(),
+                                    )),
+                                    arguments: vec![raw],
+                                    named_arguments: Vec::new(),
+                                };
+                            }
+                        }
+                    }
+                    pos_i += 1;
+                }
+            }
+        }
+        let mut func = self.lower_expr(callee);
+        if !type_args.is_empty() {
+            let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+            func = Expr::TypeApply {
+                function: Box::new(func),
+                type_args: targs,
+                position: Some(pos),
+            };
+        }
+        Expr::Call {
+            function: Box::new(func),
+            arguments: pos_args,
+            named_arguments: named_args,
+        }
+    }
+
+    /// [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF] Make a callable without constructing a value.
+    fn lower_constructor_tear_off(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let DartExpr::Ident(name) = target else {
+            return self.unlowered("prefixed constructor tear-offs", pos);
+        };
+        let Some(params) = self.constructor_tear_off_params(name) else {
+            return self.unlowered(
+                "constructor tear-offs with initializers or unsupported signatures",
+                pos,
+            );
+        };
+        let arguments: Vec<_> = params
+            .iter()
+            .map(|parameter| DartArg {
+                name: None,
+                value: DartExpr::Ident(parameter.name.clone()),
+            })
+            .collect();
+        let body = self.lower_call(target, &[], &arguments, pos);
+        Expr::Lambda {
+            parameters: params,
+            return_type: None,
+            body: Box::new(body),
+            position: Some(pos),
+        }
+    }
+
+    fn constructor_tear_off_params(&self, name: &str) -> Option<Vec<osprey_ast::Parameter>> {
+        let (_, class) = self.project?.classes.get(name)?;
+        let ctor = class.unnamed_constructor()?;
+        if ctor.params.iter().any(|param| param.is_optional) {
+            return None;
+        }
+        if self.project?.initialized_constructor(name).is_none()
+            && (class.is_abstract
+                || class.superclass.is_some()
+                || ctor.is_factory
+                || !class.type_params.is_empty()
+                || !ctor.initializers.is_empty()
+                || ctor.body.is_some()
+                || ctor.redirect.is_some()
+                || ctor
+                    .params
+                    .iter()
+                    .any(|p| p.is_named || p.is_optional || !p.initializes_field()))
+        {
+            return None;
+        }
+        Some(
+            ctor.params
+                .iter()
+                .enumerate()
+                .map(|(index, param)| osprey_ast::Parameter {
+                    name: format!("__dart#ctorArg{index}"),
+                    ty: param.ty.as_ref().map(|ty| self.lower_type(ty)),
+                    inline_constraint: false,
+                })
+                .collect(),
+        )
+    }
+
+    fn lower_ctor_call(
+        &mut self,
+        name: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        ctor: &super::lower::CtorSig,
+        pos: Position,
+    ) -> Expr {
+        let mut fields = Vec::new();
+        let mut pos_idx = 0;
+        for arg in args {
+            let field_name = if let Some(n) = &arg.name {
+                n.clone()
+            } else if let Some(n) = ctor.positional.get(pos_idx) {
+                pos_idx += 1;
+                n.clone()
+            } else {
+                pos_idx += 1;
+                format!("_{pos_idx}")
+            };
+            fields.push(FieldAssignment {
+                value: self.lower_direct_field_arg(name, &field_name, &arg.value),
+                name: field_name,
+            });
+        }
+        for (def_name, def_expr) in &ctor.defaults {
+            if !fields.iter().any(|f| f.name == *def_name) {
+                fields.push(FieldAssignment {
+                    name: def_name.clone(),
+                    value: self.lower_direct_field_arg(name, def_name, def_expr),
+                });
+            }
+        }
+        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+        self.ordered_direct_construction(name, targs, fields, pos)
+    }
+
+    pub(super) fn lower_args(&mut self, args: &[DartArg]) -> (Vec<Expr>, Vec<NamedArgument>) {
+        let mut pos_args = Vec::new();
+        let mut named_args = Vec::new();
+        for arg in args {
+            let value = self.lower_expr(&arg.value);
+            if let Some(name) = &arg.name {
+                named_args.push(NamedArgument {
+                    name: name.clone(),
+                    value,
+                });
+            } else {
+                pos_args.push(value);
+            }
+        }
+        (pos_args, named_args)
+    }
+
+    pub(super) fn lower_pattern(
+        &mut self,
+        pattern: &DartPattern,
+        context: Option<&str>,
+    ) -> Pattern {
+        match pattern {
+            DartPattern::Wildcard => Pattern::Wildcard,
+            DartPattern::Unlowered { construct, pos } => {
+                Pattern::Literal(Box::new(self.unlowered(construct, *pos)))
+            }
+            DartPattern::Binding(name) => Pattern::Binding(name.clone()),
+            DartPattern::TypedBinding { pos, .. } => Pattern::Literal(Box::new(self.unlowered(
+                "a typed pattern without a matching declared slot type",
+                *pos,
+            ))),
+            DartPattern::Record(slots) => osprey_ast::tuple_pattern(
+                slots
+                    .iter()
+                    .map(|slot| self.lower_pattern(slot, None))
+                    .collect(),
+            ),
+            DartPattern::Or(alternatives) => Pattern::Or(
+                alternatives
+                    .iter()
+                    .map(|alternative| self.lower_pattern(alternative, context))
+                    .collect(),
+            ),
+            DartPattern::Qualified(enum_name, variant) => Pattern::Constructor {
+                name: enum_variant_name(enum_name, variant),
+                fields: Vec::new(),
+                sub_patterns: Vec::new(),
+            },
+            DartPattern::Variant { name, fields } => {
+                let field_names = fields.iter().map(|(f, _)| f.clone()).collect();
+                let sub_patterns = fields
+                    .iter()
+                    .map(|(_, b)| {
+                        if b == "_" {
+                            Pattern::Wildcard
+                        } else {
+                            Pattern::Binding(b.clone())
+                        }
+                    })
+                    .collect();
+                Pattern::Constructor {
+                    name: name.clone(),
+                    fields: field_names,
+                    sub_patterns,
+                }
+            }
+            DartPattern::Literal(expr) => {
+                if matches!(expr, DartExpr::Null) {
+                    return Pattern::Constructor {
+                        name: "Error".to_owned(),
+                        fields: Vec::new(),
+                        sub_patterns: Vec::new(),
+                    };
+                }
+                if let DartExpr::DotShorthand { member, pos } = expr {
+                    if let Some(name) = context.filter(|name| self.enum_has_member(name, member)) {
+                        return self.lower_pattern(
+                            &DartPattern::Qualified(name.to_owned(), member.clone()),
+                            None,
+                        );
+                    }
+                    return Pattern::Literal(Box::new(
+                        self.unlowered(
+                            "dot shorthand pattern without a matching enum member",
+                            *pos,
+                        ),
+                    ));
+                }
+                if let DartExpr::Ident(name) = expr {
+                    if let Some(qualified) = self.enum_case(name) {
+                        return self.lower_pattern(&qualified, None);
+                    }
+                    if is_upper(name) {
+                        return Pattern::Constructor {
+                            name: name.clone(),
+                            fields: Vec::new(),
+                            sub_patterns: Vec::new(),
+                        };
+                    }
+                    return Pattern::Binding(name.clone());
+                }
+                Pattern::Literal(Box::new(self.lower_expr(expr)))
+            }
+        }
+    }
+}
+
+fn bitwise_builtin(op: &str) -> Option<&'static str> {
+    match op {
+        "&" => Some("bitAnd"),
+        "|" => Some("bitOr"),
+        "^" => Some("bitXor"),
+        _ => None,
+    }
+}
+
+fn expression_statement(
+    value: Expr,
+    pos: Position,
+    is_last: bool,
+    statements: &mut Vec<Stmt>,
+) -> Option<Expr> {
+    if is_last {
+        return Some(finish_block(std::mem::take(statements), Some(value), pos));
+    }
+    // Dart discards an expression statement's value, whatever its type.
+    statements.push(Stmt::Let {
+        name: "_".to_owned(),
+        mutable: false,
+        ty: None,
+        value,
+        doc: None,
+        position: Some(pos),
+    });
+    None
+}
+
+pub(super) fn finish_block(statements: Vec<Stmt>, value: Option<Expr>, pos: Position) -> Expr {
+    if statements.is_empty() {
+        if let Some(v) = value {
+            return v;
+        }
+    }
+    Expr::Block {
+        statements,
+        value: value.map(Box::new),
+        position: Some(pos),
+    }
+}
+
+fn bool_match(cond: Expr, then_branch: Expr, else_branch: Expr) -> Expr {
+    Expr::Match {
+        value: Box::new(cond),
+        arms: vec![
+            MatchArm {
+                pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
+                body: then_branch,
+            },
+            MatchArm {
+                pattern: Pattern::Literal(Box::new(Expr::Bool(false))),
+                body: else_branch,
+            },
+        ],
+    }
+}
+
+pub(super) fn unit_expr() -> Expr {
+    Expr::Block {
+        statements: Vec::new(),
+        value: None,
+        position: None,
+    }
+}
+
+fn ends_in_return(stmts: &[DartStmt]) -> bool {
+    matches!(stmts.last(), Some(DartStmt::Return(..)))
+}
+
+fn is_upper(name: &str) -> bool {
+    name.chars().next().is_some_and(char::is_uppercase)
+}

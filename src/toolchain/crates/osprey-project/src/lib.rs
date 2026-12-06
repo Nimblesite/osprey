@@ -15,6 +15,7 @@ mod collect_support;
 mod constructor_resolve;
 mod contract;
 mod contribution;
+mod dart_packages;
 pub mod discipline;
 mod field_resolve;
 mod imports;
@@ -280,7 +281,7 @@ pub fn load_selected(
 ) -> Result<(ProjectConfig, Vec<SourceFile>), Vec<ProjectError>> {
     let (config, mut paths) = discover(root)?;
     paths.retain(|path| keep(path));
-    let sources = parse_sources(paths, config.flavor, config.types.as_deref())?;
+    let sources = parse_sources(paths, &config)?;
     erase_disciplines(&config, sources).map(|sources| (config, sources))
 }
 
@@ -409,21 +410,122 @@ fn load_config(root: &Path, manifest_path: &Path) -> Result<ProjectConfig, Vec<P
 
 fn parse_sources(
     paths: Vec<PathBuf>,
-    configured: Option<Flavor>,
-    types: Option<&str>,
+    config: &ProjectConfig,
 ) -> Result<Vec<SourceFile>, Vec<ProjectError>> {
-    let mut sources = Vec::new();
+    let configured = config.flavor;
+    let types = config.types.as_deref();
+    let mut dart_entries: Vec<(usize, PathBuf, String)> = Vec::new();
+    let mut results: Vec<Option<SourceFile>> = vec![None; paths.len()];
     let mut errors = Vec::new();
-    for path in paths {
-        match parse_source(path, configured, types) {
-            Ok(source) => sources.push(source),
-            Err(mut source_errors) => errors.append(&mut source_errors),
+    for (idx, path) in paths.into_iter().enumerate() {
+        if math::is_math(&path) {
+            match parse_source(path, configured, types) {
+                Ok(source) => {
+                    if let Some(slot) = results.get_mut(idx) {
+                        *slot = Some(source);
+                    }
+                }
+                Err(mut source_errors) => errors.append(&mut source_errors),
+            }
+            continue;
+        }
+        let source = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                errors.push(ProjectError::io(&path, &error));
+                continue;
+            }
+        };
+        let label = path.to_string_lossy();
+        match osprey_syntax::resolve_flavor(configured, &label, &source) {
+            Ok(Flavor::Dart) => dart_entries.push((idx, path, source)),
+            Ok(_) => match parse_text_in(path, source, configured, types) {
+                Ok(parsed) => {
+                    if let Some(slot) = results.get_mut(idx) {
+                        *slot = Some(parsed);
+                    }
+                }
+                Err(mut source_errors) => errors.append(&mut source_errors),
+            },
+            Err(message) => errors.push(ProjectError {
+                message,
+                path: Some(path),
+                line: None,
+                column: None,
+            }),
         }
     }
+    parse_dart_batch(dart_entries, config, &mut results, &mut errors);
     if errors.is_empty() {
-        Ok(sources)
+        Ok(results.into_iter().flatten().collect())
     } else {
         Err(errors)
+    }
+}
+
+fn parse_dart_batch(
+    entries: Vec<(usize, PathBuf, String)>,
+    config: &ProjectConfig,
+    results: &mut [Option<SourceFile>],
+    errors: &mut Vec<ProjectError>,
+) {
+    if entries.is_empty() {
+        return;
+    }
+    let types = config.types.as_deref();
+    let roots = match dart_packages::package_roots(config) {
+        Ok(roots) => roots,
+        Err(error) => {
+            errors.push(error);
+            return;
+        }
+    };
+    let entry = config
+        .entry
+        .as_ref()
+        .map(|p| paths::canonical_or_given(&config.directory.join(p)));
+    let identities: Vec<_> = entries
+        .iter()
+        .map(|(_, path, _)| dart_packages::identity(&roots, path))
+        .collect();
+    let inputs: Vec<_> = entries
+        .iter()
+        .zip(&identities)
+        .map(|((_, path, source), identity)| {
+            let library = identity
+                .as_ref()
+                .map(|(package, name)| osprey_syntax::DartLibrary {
+                    package,
+                    path: name,
+                    entry: entry.as_ref().map(|configured| path == configured),
+                });
+            (source.as_str(), library)
+        })
+        .collect();
+    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs);
+    for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
+        let outline_only = discipline::marker(&source)
+            .or(types)
+            .unwrap_or(discipline::HM)
+            != discipline::HM;
+        if !file.errors.is_empty() && !outline_only {
+            errors.extend(file.errors.into_iter().map(|error| ProjectError {
+                message: error.message,
+                path: Some(path.clone()),
+                line: usize::try_from(error.position.line).ok(),
+                column: usize::try_from(error.position.column).ok(),
+            }));
+            continue;
+        }
+        if let Some(slot) = results.get_mut(idx) {
+            *slot = Some(SourceFile {
+                path,
+                flavor: Flavor::Dart,
+                source: batch.joined.remove(&input).unwrap_or(source),
+                program: file.program,
+                discipline: None,
+            });
+        }
     }
 }
 

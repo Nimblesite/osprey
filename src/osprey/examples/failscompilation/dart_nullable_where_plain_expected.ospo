@@ -1,0 +1,8 @@
+// osprey: flavor=dart
+// [FLAVOR-DART-NULLABLE]: a plain `T` satisfies `T?`, never the reverse; decode the nullable with `??` or `== null` first.
+String shout(String s) => '$s!';
+void main() {
+  final String? maybe = null;
+  print(shout(maybe ?? 'quiet'));
+  print(shout(maybe));
+}

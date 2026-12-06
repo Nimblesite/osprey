@@ -1,0 +1,600 @@
+//! AST lowering for cross-file Dart class hierarchies, vtable bases, and
+//! Flutter `StatelessWidget` subclasses ([FLAVOR-DART-SUBCLASS]).
+use super::ast::{DartArg, DartClass, DartField, DartFn, DartType};
+use super::hierarchy::{is_stateless_widget_sub, ProjectIndex, VtableBase};
+use super::lower::{dart_lower_type, dart_type_string, lower_type_params, Lowerer};
+use osprey_ast::{
+    Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeParam, TypeVariant,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+impl Lowerer<'_> {
+    /// Lower a constructor call to a cross-file subclass (`Dog(...)` -> `Dog_new(...)`).
+    pub(super) fn lower_subclass_ctor_call(
+        &mut self,
+        name: &str,
+        type_args: &[DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        let ctor = self.project?.subclass_ctors.get(name)?.clone();
+        let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
+        let mut pos_idx = 0;
+        for arg in args {
+            let key = if let Some(n) = &arg.name {
+                n.clone()
+            } else if let Some(n) = ctor.positional.get(pos_idx) {
+                pos_idx += 1;
+                n.clone()
+            } else {
+                pos_idx += 1;
+                format!("_{pos_idx}")
+            };
+            drop(by_name.insert(key, self.lower_expr(&arg.value)));
+        }
+        for (def_name, def_expr) in &ctor.defaults {
+            if !by_name.contains_key(def_name) {
+                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
+            }
+        }
+        let mut ordered: Vec<Expr> = ctor
+            .param_order
+            .iter()
+            .filter_map(|p| by_name.remove(p))
+            .collect();
+        let forwarded = self
+            .project?
+            .receiver_witnesses
+            .get(name)
+            .and_then(|targets| {
+                (0..targets.len())
+                    .map(|slot| by_name.remove(&super::receiver_witness::witness_field(slot)))
+                    .collect::<Option<Vec<_>>>()
+            });
+        ordered.extend(
+            forwarded.unwrap_or_else(|| self.receiver_witness_arguments(name, type_args, pos)),
+        );
+        let function = Expr::Identifier(ctor.fn_name);
+        let function = if ctor.generic_vtable && !type_args.is_empty() {
+            Expr::TypeApply {
+                function: Box::new(function),
+                type_args: type_args.iter().map(dart_lower_type).collect(),
+                position: Some(pos),
+            }
+        } else {
+            function
+        };
+        Some(Expr::Call {
+            function: Box::new(function),
+            arguments: ordered,
+            named_arguments: Vec::new(),
+        })
+    }
+
+    /// Try lowering `class` via the cross-file hierarchy index. Returns `None`
+    /// when standard single-file class lowering should handle `class`.
+    pub(super) fn lower_hierarchy_class(&mut self, class: &DartClass) -> Option<Vec<Stmt>> {
+        let index = self.project?;
+        if index.cycles.contains(&class.name) {
+            self.errors.push(crate::SyntaxError {
+                message: format!("cyclic inheritance involving class `{}`", class.name),
+                position: class.pos,
+            });
+            return Some(Vec::new());
+        }
+        if let Some(vbase) = index.vtable_bases.get(&class.name) {
+            return Some(self.lower_vtable_base(class, vbase));
+        }
+        if !class.is_abstract && !class.is_sealed && is_stateless_widget_sub(index, &class.name) {
+            return Some(self.lower_stateless_subclass(class, index));
+        }
+        if !class.is_abstract && !class.is_sealed {
+            if let Some(root) = index.vtable_root_of(&class.name) {
+                return Some(self.lower_vtable_subclass(class, &root, index));
+            }
+        }
+        None
+    }
+
+    fn lower_vtable_base(&mut self, class: &DartClass, vbase: &VtableBase) -> Vec<Stmt> {
+        let mut fields = fields_to_type_fields(&vbase.fields);
+        if vbase.nominal_runtime_type {
+            fields.push(super::lower_runtime_type::runtime_type_field());
+        }
+        if let Some(index) = self.project {
+            fields.extend(
+                index
+                    .family_slots(&class.name)
+                    .iter()
+                    .map(|slot| slot.type_field(index)),
+            );
+        }
+        for method in &vbase.methods {
+            fields.push(TypeField {
+                name: method.name.clone(),
+                ty: method_fn_type_string(method),
+                constraint: None,
+                effects: None,
+            });
+        }
+        let mut out = vec![Stmt::Type {
+            name: class.name.clone(),
+            type_params: lower_type_params(&class.type_params),
+            variants: vec![TypeVariant {
+                name: class.name.clone(),
+                fields,
+            }],
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: None,
+            position: Some(class.pos),
+        }];
+        self.lower_class_static_members(class, &mut out);
+        out
+    }
+
+    fn lower_vtable_subclass(
+        &mut self,
+        class: &DartClass,
+        root: &str,
+        index: &ProjectIndex,
+    ) -> Vec<Stmt> {
+        let mut fields = index.inherited_fields(&class.name);
+        fields.extend(index.receiver_witness_fields(class));
+        let methods = index.inherited_methods(&class.name);
+        let type_params = lower_type_params(&class.type_params);
+        let class_type = super::generic_hierarchy::declared_instance(class);
+        let mut receiver = dart_lower_type(&class_type);
+        receiver.name = format!("{}_Fields", class.name);
+        let ancestor = index
+            .instantiated_ancestors(&class.name)
+            .into_iter()
+            .find(|(base, _)| base.name == root);
+        let Some((base, instance)) = ancestor else {
+            self.errors.push(crate::SyntaxError {
+                message: format!(
+                    "Dart flavor: could not instantiate {root} for {}",
+                    class.name
+                ),
+                position: class.pos,
+            });
+            return Vec::new();
+        };
+        let root_type = dart_lower_type(&instance);
+        let cells = super::cells::Cells::of(index, class, &fields);
+        let record_fields = cells.as_ref().map_or(&fields, |cells| &cells.record_fields);
+        let mut out = vec![
+            type_alias_stmt(&class.name, root_type.clone(), &type_params, class.pos),
+            fields_record_stmt(&receiver.name, record_fields, &type_params, class.pos),
+        ];
+        if let Some(cells) = &cells {
+            out.extend(self.lower_mutable_class(&cells.class));
+        }
+        let previous_owner = std::mem::replace(
+            &mut self.current_mutable,
+            cells.as_ref().map(super::cells::Cells::owner),
+        );
+        let previous = self.vtable_receiver_type.replace(class_type);
+        let scope = self.type_scope.len();
+        self.type_scope.extend(
+            index
+                .instantiated_ancestors(&class.name)
+                .into_iter()
+                .filter(|(ancestor, _)| ancestor.name != class.name)
+                .flat_map(|(ancestor, _)| ancestor.type_params.iter().cloned()),
+        );
+        self.emit_subclass_methods(class, &receiver, &type_params, &fields, &methods, &mut out);
+        self.type_scope.truncate(scope);
+        self.vtable_receiver_type = previous;
+        self.current_mutable = previous_owner;
+        if let Some(vbase) = index.vtable_bases.get(root) {
+            let signatures: Vec<_> = vbase
+                .methods
+                .iter()
+                .cloned()
+                .map(|method| super::generic_hierarchy::specialize_method(method, base, &instance))
+                .collect();
+            let family = FamilyRecord {
+                root: root_type,
+                slots: index.slot_assignments(&class.name, root),
+            };
+            out.push(vtable_ctor_fn(
+                class,
+                family,
+                &receiver,
+                &fields,
+                cells.as_ref(),
+                vbase,
+                &signatures,
+            ));
+        }
+        self.lower_class_static_members(class, &mut out);
+        out
+    }
+
+    fn lower_stateless_subclass(&mut self, class: &DartClass, index: &ProjectIndex) -> Vec<Stmt> {
+        let fields = index.inherited_fields(&class.name);
+        let methods = index.inherited_methods(&class.name);
+        let receiver = TypeExpr::named(format!("{}_Fields", class.name));
+        let mut out = vec![
+            type_alias_stmt(&class.name, TypeExpr::named("Widget"), &[], class.pos),
+            fields_record_stmt(&receiver.name, &fields, &[], class.pos),
+        ];
+        self.emit_subclass_methods(class, &receiver, &[], &fields, &methods, &mut out);
+        out.push(stateless_ctor_fn(
+            class,
+            &receiver,
+            &fields,
+            index.stateless_fields.as_deref(),
+        ));
+        self.lower_class_static_members(class, &mut out);
+        out
+    }
+
+    fn emit_subclass_methods(
+        &mut self,
+        class: &DartClass,
+        receiver: &TypeExpr,
+        class_params: &[TypeParam],
+        fields: &[DartField],
+        methods: &[DartFn],
+        out: &mut Vec<Stmt>,
+    ) {
+        let field_names: BTreeSet<String> = fields.iter().map(|f| f.name.clone()).collect();
+        let old_types = self.install_field_types(fields);
+        let prev = std::mem::replace(&mut self.current_fields, field_names);
+        let dispatch = super::super_calls::SelfDispatch::new(&class.name, methods);
+        let previous_dispatch = self.self_dispatch.replace(dispatch);
+        let index = self.project;
+        for method in methods {
+            let owner = index
+                .and_then(|p| p.method_definer(&class.name, &method.name))
+                .unwrap_or_else(|| class.name.clone());
+            let name = format!("{}_{}", class.name, method.name);
+            self.emit_method_copy(method, &owner, name, receiver, class_params, out);
+        }
+        let mut emitted = BTreeSet::new();
+        loop {
+            let pending = self.take_super_needs(&emitted);
+            if pending.is_empty() {
+                break;
+            }
+            for (definer, method_name) in pending {
+                let found = index.and_then(|p| p.method_in(&class.name, &definer, &method_name));
+                if let Some(method) = found {
+                    let name =
+                        super::super_calls::super_fn_name(&class.name, &definer, &method_name);
+                    self.emit_method_copy(&method, &definer, name, receiver, class_params, out);
+                }
+                let _ = emitted.insert((definer, method_name));
+            }
+        }
+        self.self_dispatch = previous_dispatch;
+        self.current_fields = prev;
+        self.field_types = old_types;
+    }
+
+    /// `method`, written in `owner`, lowered against `receiver` as `name`.
+    fn emit_method_copy(
+        &mut self,
+        method: &DartFn,
+        owner: &str,
+        name: String,
+        receiver: &TypeExpr,
+        class_params: &[TypeParam],
+        out: &mut Vec<Stmt>,
+    ) {
+        let lowered = self.with_method_owner(owner, |this| {
+            this.lower_function(method, Some(&receiver.name))
+        });
+        let Some(mut stmt) = lowered else {
+            return;
+        };
+        let reads_receiver = super::super_calls::reads_this(&stmt);
+        if let Stmt::Function {
+            name: fn_name,
+            parameters,
+            type_params,
+            ..
+        } = &mut stmt
+        {
+            *fn_name = name;
+            if let Some(first) = parameters.first_mut() {
+                first.ty = Some(receiver.clone());
+                if !reads_receiver {
+                    // A body that never reads its receiver binds it unnamed.
+                    "_this".clone_into(&mut first.name);
+                }
+            }
+            drop(type_params.splice(0..0, class_params.iter().cloned()));
+        }
+        out.push(stmt);
+    }
+
+    fn lower_class_static_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {
+        for field in class.fields.iter().filter(|f| f.is_static) {
+            self.lower_static_field(&class.name, field, out);
+        }
+        for method in class.methods.iter().filter(|m| m.is_static) {
+            if let Some(mut stmt) = self.lower_function(method, None) {
+                if let Stmt::Function { name, .. } = &mut stmt {
+                    *name = format!("{}_{name}", class.name);
+                }
+                out.push(stmt);
+            }
+        }
+    }
+}
+
+fn type_alias_stmt(name: &str, target: TypeExpr, type_params: &[TypeParam], pos: Position) -> Stmt {
+    Stmt::Type {
+        name: name.to_owned(),
+        type_params: type_params.to_vec(),
+        variants: Vec::new(),
+        alias: Some(target),
+        validation_func: None,
+        opaque: false,
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+fn fields_record_stmt(
+    fields_name: &str,
+    fields: &[DartField],
+    type_params: &[TypeParam],
+    pos: Position,
+) -> Stmt {
+    Stmt::Type {
+        name: fields_name.to_owned(),
+        type_params: type_params.to_vec(),
+        variants: vec![TypeVariant {
+            name: fields_name.to_owned(),
+            fields: fields_to_type_fields(fields),
+        }],
+        alias: None,
+        validation_func: None,
+        opaque: false,
+        doc: None,
+        position: Some(pos),
+    }
+}
+
+fn fields_to_type_fields(fields: &[DartField]) -> Vec<TypeField> {
+    fields
+        .iter()
+        .map(|f| TypeField {
+            name: f.name.clone(),
+            ty: f
+                .ty
+                .as_ref()
+                .map_or_else(|| "any".to_owned(), dart_type_string),
+            constraint: None,
+            effects: None,
+        })
+        .collect()
+}
+
+pub(super) fn method_fn_type_string(method: &DartFn) -> String {
+    let params: Vec<String> = method
+        .params
+        .iter()
+        .map(|p| {
+            p.ty.as_ref()
+                .map_or_else(|| "any".to_owned(), dart_type_string)
+        })
+        .collect();
+    let ret = method
+        .return_type
+        .as_ref()
+        .map_or_else(|| "Unit".to_owned(), dart_type_string);
+    format!("fn({}) -> {ret}", params.join(", "))
+}
+
+/// The family record a vtable constructor builds, and the member slot values
+/// it fills ([FLAVOR-DART-MEMBER-SLOTS]).
+struct FamilyRecord {
+    root: TypeExpr,
+    slots: Vec<FieldAssignment>,
+}
+
+fn vtable_ctor_fn(
+    class: &DartClass,
+    FamilyRecord { root, slots }: FamilyRecord,
+    receiver: &TypeExpr,
+    fields: &[DartField],
+    cells: Option<&super::cells::Cells>,
+    vbase: &VtableBase,
+    methods: &[DartFn],
+) -> Stmt {
+    let mut ctor_fields: Vec<FieldAssignment> = vbase
+        .fields
+        .iter()
+        .map(|f| FieldAssignment {
+            name: f.name.clone(),
+            value: Expr::FieldAccess {
+                target: Box::new(Expr::Identifier("__self".to_owned())),
+                field: f.name.clone(),
+            },
+        })
+        .collect();
+    if vbase.nominal_runtime_type {
+        ctor_fields.push(super::lower_runtime_type::runtime_type_assignment(
+            &class.name,
+        ));
+    }
+    ctor_fields.extend(slots);
+    for method in methods {
+        ctor_fields.push(FieldAssignment {
+            name: method.name.clone(),
+            value: method_closure_expr(&class.name, method),
+        });
+    }
+    let mut record: Vec<FieldAssignment> = cells
+        .map_or(fields, |cells| cells.record_fields.as_slice())
+        .iter()
+        .filter(|f| f.name != super::cells::CELLS_FIELD)
+        .map(field_from_param)
+        .collect();
+    record.extend(cells.map(super::cells::Cells::handle_assignment));
+    let body = build_self_then_return(
+        receiver,
+        record,
+        Expr::TypeConstructor {
+            name: root.name.clone(),
+            type_args: root.generic_params.clone(),
+            fields: ctor_fields,
+        },
+        class.pos,
+    );
+    ctor_fn_stmt(
+        &class.name,
+        fields,
+        root,
+        body,
+        lower_type_params(&class.type_params),
+        class.pos,
+    )
+}
+
+fn stateless_ctor_fn(
+    class: &DartClass,
+    receiver: &TypeExpr,
+    fields: &[DartField],
+    stateless_fields: Option<&[String]>,
+) -> Stmt {
+    let build_closure = Expr::Lambda {
+        parameters: vec![Parameter {
+            name: "context".to_owned(),
+            ty: Some(TypeExpr::named("BuildContext")),
+            inline_constraint: false,
+        }],
+        return_type: Some(TypeExpr::named("Widget")),
+        body: Box::new(Expr::Call {
+            function: Box::new(Expr::Identifier(format!("{}_build", class.name))),
+            arguments: vec![
+                Expr::Identifier("__self".to_owned()),
+                Expr::Identifier("context".to_owned()),
+            ],
+            named_arguments: Vec::new(),
+        }),
+        position: Some(class.pos),
+    };
+    let mut assigns = Vec::new();
+    let expected = stateless_fields.unwrap_or(&[]);
+    if expected.is_empty() || expected.iter().any(|n| n == "typeName") {
+        assigns.push(FieldAssignment {
+            name: "typeName".to_owned(),
+            value: Expr::Str(class.name.clone()),
+        });
+    }
+    assigns.push(FieldAssignment {
+        name: "build".to_owned(),
+        value: build_closure,
+    });
+    let value = Expr::TypeConstructor {
+        name: "Stateless".to_owned(),
+        type_args: Vec::new(),
+        fields: assigns,
+    };
+    let record = fields.iter().map(field_from_param).collect();
+    let body = build_self_then_return(receiver, record, value, class.pos);
+    ctor_fn_stmt(
+        &class.name,
+        fields,
+        TypeExpr::named("Widget"),
+        body,
+        Vec::new(),
+        class.pos,
+    )
+}
+
+pub(super) fn method_closure_expr(class_name: &str, method: &DartFn) -> Expr {
+    let parameters: Vec<Parameter> = method
+        .params
+        .iter()
+        .map(|p| Parameter {
+            name: p.name.clone(),
+            ty: p.ty.as_ref().map(dart_lower_type),
+            inline_constraint: false,
+        })
+        .collect();
+    let mut arguments = vec![Expr::Identifier("__self".to_owned())];
+    for p in &method.params {
+        arguments.push(Expr::Identifier(p.name.clone()));
+    }
+    Expr::Lambda {
+        parameters,
+        return_type: method.return_type.as_ref().map(dart_lower_type),
+        body: Box::new(Expr::Call {
+            function: Box::new(Expr::Identifier(format!("{class_name}_{}", method.name))),
+            arguments,
+            named_arguments: Vec::new(),
+        }),
+        position: Some(method.pos),
+    }
+}
+
+/// A record field set from the constructor parameter of the same name.
+fn field_from_param(field: &DartField) -> FieldAssignment {
+    FieldAssignment {
+        name: field.name.clone(),
+        value: Expr::Identifier(field.name.clone()),
+    }
+}
+
+fn build_self_then_return(
+    receiver: &TypeExpr,
+    assigns: Vec<FieldAssignment>,
+    result: Expr,
+    pos: Position,
+) -> Expr {
+    let self_let = Stmt::Let {
+        name: "__self".to_owned(),
+        mutable: false,
+        ty: None,
+        value: Expr::TypeConstructor {
+            name: receiver.name.clone(),
+            type_args: receiver.generic_params.clone(),
+            fields: assigns,
+        },
+        doc: None,
+        position: Some(pos),
+    };
+    Expr::Block {
+        statements: vec![self_let],
+        value: Some(Box::new(result)),
+        position: Some(pos),
+    }
+}
+
+fn ctor_fn_stmt(
+    class_name: &str,
+    fields: &[DartField],
+    ret_type: TypeExpr,
+    body: Expr,
+    type_params: Vec<TypeParam>,
+    pos: Position,
+) -> Stmt {
+    let parameters: Vec<Parameter> = fields
+        .iter()
+        .map(|f| Parameter {
+            name: f.name.clone(),
+            ty: f.ty.as_ref().map(dart_lower_type),
+            inline_constraint: false,
+        })
+        .collect();
+    Stmt::Function {
+        name: format!("{class_name}_new"),
+        type_params,
+        parameters,
+        return_type: Some(ret_type),
+        effects: Vec::new(),
+        effect_tail: None,
+        effect_row_present: false,
+        body,
+        doc: None,
+        position: Some(pos),
+    }
+}

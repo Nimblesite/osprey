@@ -1,6 +1,28 @@
 # AGENTS.md
 
+⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
+
 ⚠️ ANYTHING THAT CAN BE FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL ***MUST** BER FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
+
+⚠️ This type of code is illegal. REPLACE NOW
+
+```dart
+bool _isTextBearing(String kind) {
+  return kind == 'Text' ||
+      kind == 'ElevatedButton' ||
+      kind == 'TextButton' ||
+      kind == 'OutlinedButton' ||
+      kind == 'Chip' ||
+      kind == 'SnackBarAction' ||
+      kind == 'BottomNavigationBarItem' ||
+      kind == 'BadgeLabel';
+}
+``` 
+⚠️
+
+⚠️ WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE ⚠️
+
+⚠️ WHEN PORTING TESTS FOR THESE LIBRARIES FROM OTHER LANGUAGES, THE TESTS MUST RUN THROUGH THE EXACT SAME SCENARIOS AND APPLY THE EXACT SAME ASSERTIONS. THE TESTS ARE THE BEDROCK OF THE PROCESS ⚠️
 
 **Stabilization mode:** harden existing features until tests prove them complete. ❌ new features.
 

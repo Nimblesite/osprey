@@ -1,0 +1,9 @@
+[project]
+name = "flutter-tests"
+source_roots = [".", "../src"]
+dart_sources = ["../src/foundation.dart", "../src/painting.dart", "../src/widgets.dart", "../src/rendering.dart", "../src/material.dart", "main.dart"]
+default_namespace = "flutter_tests"
+entry = "main.dart"
+
+[modules]
+allow_wildcard_imports = true

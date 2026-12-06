@@ -1,0 +1,18 @@
+ok 1 - literal and scalar-typed arms over any test the descriptor first
+ok 2 - list, map, union and function arms over any test the type tag
+ok 3 - generic type arms over any test the type arguments
+ok 4 - record type arms over any test the row and every field
+ok 5 - the type survives an any return and a generic parameter
+ok 6 - an empty or annotated value over any matches by its type
+ok 7 - handle, function and any arms over any select by type
+ok 8 - an untyped Result or a map literal over any matches by what it holds
+ok 9 - sized numeric arms over any are their own types
+ok 10 - Result arms over any test both type arguments
+ok 11 - family arms over any select every instantiation
+ok 12 - an arm naming a type parameter tests the type the call gives it
+ok 13 - a value with an unfixed type argument matches the first type that fills it
+ok 14 - an iterator arm over any selects a range
+ok 15 - a later literal entry fixes the hole an earlier one left open
+ok 16 - a nested arm selects a Result erased before its type was known
+1..16
+# tests=16 passed=16 failed=0 skipped=0

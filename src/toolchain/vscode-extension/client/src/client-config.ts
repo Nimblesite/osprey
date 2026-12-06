@@ -188,3 +188,11 @@ export function defaultDebugOutputPath(program: string): string {
     `${path.basename(program, path.extname(program))}${exe}`,
   );
 }
+
+/** The nearest folder at or above `file`'s folder that holds an `osprey.toml`. */
+export function enclosingProject(file: string): string | undefined {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, "osprey.toml"))) return dir;
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}

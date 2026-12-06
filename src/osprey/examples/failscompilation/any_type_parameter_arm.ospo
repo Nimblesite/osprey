@@ -1,0 +1,9 @@
+// [TYPE-ANY-REIFIED] An arm over `any` can name a type parameter of the
+// function it is written in: each call gives it a type. `U` is a parameter
+// of no function here, so no call does and the arm names no type.
+fn isA<T>(v: any, like: T) -> string = match v {
+    x: U => "the type"
+    _ => "another"
+}
+
+print(isA(5, 1))

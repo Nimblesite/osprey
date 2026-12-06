@@ -137,18 +137,37 @@ impl Analyzer<'_> {
         CallArguments {
             positional: arguments
                 .iter()
-                .map(|argument| self.value(argument, scope, env))
+                .map(|argument| self.argument_value(argument, scope, env))
                 .collect(),
             named: named
                 .iter()
                 .map(|argument| {
                     (
                         argument.name.clone(),
-                        self.value(&argument.value, scope, env),
+                        self.argument_value(&argument.value, scope, env),
                     )
                 })
                 .collect(),
         }
+    }
+
+    /// An argument's value, marked when its static type proves it is not a
+    /// function. Such a value reaches a call only through an `any` parameter,
+    /// where the arm that would call it tests its type first
+    /// ([TYPE-ANY-REIFIED]).
+    fn argument_value(
+        &self,
+        argument: &Expr,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Option<Value> {
+        let value = self.value(argument, scope, env);
+        if self.may_be_callable(argument) {
+            return value;
+        }
+        let mut value = value.unwrap_or_else(Value::unknown_value);
+        value.never_callable = true;
+        Some(value)
     }
 
     pub(super) fn builtin_call_value(
