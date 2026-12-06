@@ -277,50 +277,89 @@ impl Lowerer<'_> {
         let (name_a, expr_a, true) = null_check_ident(left)? else {
             return None;
         };
-        let (name_b, expr_b, true) = null_check_ident(right)? else {
-            return None;
-        };
-        if name_a == name_b || assigns(else_branch, name_a) || assigns(else_branch, name_b) {
-            return None;
-        }
         let Some(Some(DartType::Nullable(inner_a))) = self.bindings.get(name_a).cloned() else {
             return None;
         };
-        let Some(Some(DartType::Nullable(inner_b))) = self.bindings.get(name_b).cloned() else {
+        if let Some((name_b, expr_b, true)) = null_check_ident(right) {
+            if name_a == name_b || assigns(else_branch, name_a) || assigns(else_branch, name_b) {
+                return None;
+            }
+            let Some(Some(DartType::Nullable(inner_b))) = self.bindings.get(name_b).cloned() else {
+                return None;
+            };
+            let binder_a = "__dart#promotedA";
+            let binder_b = "__dart#promotedB";
+            let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
+                this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
+            });
+            let promoted = Expr::Block {
+                statements: vec![
+                    Stmt::Let {
+                        name: name_a.to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: Expr::Identifier(binder_a.to_owned()),
+                        doc: None,
+                        position: Some(pos),
+                    },
+                    Stmt::Let {
+                        name: name_b.to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: Expr::Identifier(binder_b.to_owned()),
+                        doc: None,
+                        position: Some(pos),
+                    },
+                ],
+                value: Some(Box::new(promoted_body)),
+                position: Some(pos),
+            };
+            let otherwise = lower_branch(self, then_branch);
+            let val_a = self.lower_expr(expr_a);
+            let val_b = self.lower_expr(expr_b);
+            let check_b = non_null_match(val_b, binder_b, promoted, otherwise.clone());
+            return Some(non_null_match(val_a, binder_a, check_b, otherwise));
+        }
+        if assigns(else_branch, name_a) {
             return None;
-        };
+        }
         let binder_a = "__dart#promotedA";
-        let binder_b = "__dart#promotedB";
-        let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
-            this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
+        let rhs_cond = self.with_promoted(name_a, &inner_a, |this| this.lower_expr(right));
+        let promoted_else = self.with_promoted(name_a, &inner_a, |this| {
+            lower_branch(this, else_branch)
         });
-        let promoted = Expr::Block {
-            statements: vec![
-                Stmt::Let {
-                    name: name_a.to_owned(),
-                    mutable: false,
-                    ty: None,
-                    value: Expr::Identifier(binder_a.to_owned()),
-                    doc: None,
-                    position: Some(pos),
-                },
-                Stmt::Let {
-                    name: name_b.to_owned(),
-                    mutable: false,
-                    ty: None,
-                    value: Expr::Identifier(binder_b.to_owned()),
-                    doc: None,
-                    position: Some(pos),
-                },
-            ],
-            value: Some(Box::new(promoted_body)),
+        let otherwise = lower_branch(self, then_branch);
+        let check_rhs = Expr::Block {
+            statements: vec![Stmt::Let {
+                name: name_a.to_owned(),
+                mutable: false,
+                ty: None,
+                value: Expr::Identifier(binder_a.to_owned()),
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(crate::desugar::bool_match(
+                rhs_cond,
+                super::nullable::null_expr(),
+                super::imperative::returned(Expr::Identifier(binder_a.to_owned())),
+            ))),
             position: Some(pos),
         };
-        let otherwise = lower_branch(self, then_branch);
+        let promoted = Expr::Block {
+            statements: vec![Stmt::Let {
+                name: name_a.to_owned(),
+                mutable: false,
+                ty: None,
+                value: Expr::Identifier(binder_a.to_owned()),
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(promoted_else)),
+            position: Some(pos),
+        };
         let val_a = self.lower_expr(expr_a);
-        let val_b = self.lower_expr(expr_b);
-        let check_b = non_null_match(val_b, binder_b, promoted, otherwise.clone());
-        Some(non_null_match(val_a, binder_a, check_b, otherwise))
+        let kept = non_null_match(val_a, binder_a, check_rhs, super::nullable::null_expr());
+        Some(non_null_match(kept, binder_a, promoted, otherwise))
     }
 
     fn promotion_target<'a>(

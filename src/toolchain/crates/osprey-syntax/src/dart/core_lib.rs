@@ -529,6 +529,18 @@ impl Lowerer<'_> {
                 })
             }
             "SynchronousFuture" => {
+                if type_args.first().is_some_and(
+                    |t| matches!(t, DartType::Named { name, .. } if name == "void"),
+                ) {
+                    for arg in args {
+                        drop(self.lower_expr(&arg.value));
+                    }
+                    return Some(Expr::Block {
+                        statements: Vec::new(),
+                        value: None,
+                        position: Some(pos),
+                    });
+                }
                 let val = args
                     .first()
                     .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));

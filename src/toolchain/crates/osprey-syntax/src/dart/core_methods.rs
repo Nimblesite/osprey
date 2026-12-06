@@ -822,7 +822,30 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         match field {
             "toString" if args.is_empty() => {
-                Some(positional_call("Uri_toString", vec![self.lower_expr(target)]))
+                let lowered = self.lower_expr(target);
+                if matches!(self.expression_type_hint(target), Some(DartType::Nullable(_))) {
+                    return Some(Expr::Match {
+                        value: Box::new(lowered),
+                        arms: vec![
+                            MatchArm {
+                                pattern: Pattern::Constructor {
+                                    name: "Success".to_owned(),
+                                    fields: vec!["value".to_owned()],
+                                    sub_patterns: Vec::new(),
+                                },
+                                body: positional_call(
+                                    "Uri_toString",
+                                    vec![Expr::Identifier("value".to_owned())],
+                                ),
+                            },
+                            MatchArm {
+                                pattern: Pattern::Wildcard,
+                                body: Expr::Str("null".to_owned()),
+                            },
+                        ],
+                    });
+                }
+                Some(positional_call("Uri_toString", vec![lowered]))
             }
             "removeFragment" if args.is_empty() => Some(positional_call(
                 "Uri_removeFragment",

@@ -119,14 +119,23 @@ impl Summary {
             Some(row) => std::borrow::Cow::Borrowed(row),
             None => std::borrow::Cow::Owned(self.clone()),
         };
-        let joined = merge == super::solver::Merge::Join;
+        let joined = matches!(
+            merge,
+            super::solver::Merge::Join | super::solver::Merge::Terminal
+        );
         if merge == super::solver::Merge::Recompute {
             self.parameter_uses.clear();
         }
-        let resolved = actual.unresolved_dynamic_call || (joined && self.unresolved_dynamic_call);
+        if !joined {
+            self.unresolved_dynamic_call = false;
+        }
         self.union(actual);
-        self.unresolved_dynamic_call = resolved;
-        self.widen();
+        if merge == super::solver::Merge::Terminal {
+            self.parameter_uses.clear();
+            self.unresolved_dynamic_call = true;
+        } else {
+            self.widen();
+        }
         *self != *before
     }
 

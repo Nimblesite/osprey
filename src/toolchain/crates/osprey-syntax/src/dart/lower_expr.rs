@@ -1030,6 +1030,10 @@ impl Lowerer<'_> {
             {
                 drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
             }
+        } else if op.is_none()
+            && let Some(new_ty @ super::ast::DartType::Nullable(_)) = rhs_hint
+        {
+            drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
         }
         out_stmts.push(Stmt::Let {
             name: name.to_owned(),
@@ -1657,6 +1661,27 @@ impl Lowerer<'_> {
             if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
                 return expr;
             }
+            if let Some(owner_ty) = self.expression_type_hint(target)
+                && let super::ast::DartType::Named { name: owner_name, .. } =
+                    super::ast::DartType::non_nullable(&owner_ty)
+                && self.project.is_some_and(|p| {
+                    p.instantiated_ancestors(owner_name)
+                        .into_iter()
+                        .any(|(cls, _)| {
+                            cls.methods
+                                .iter()
+                                .any(|m| !m.is_static && m.is_getter && m.name == *field)
+                        })
+                })
+            {
+                let func = self.lower_field(target, field);
+                let (pos_args, named_args) = self.lower_args(args);
+                return Expr::Call {
+                    function: Box::new(func),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
@@ -1667,6 +1692,21 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if !self.bindings.contains_key(name)
+                && let Some(class) = self.class_scope
+                && class
+                    .methods
+                    .iter()
+                    .any(|m| !m.is_static && m.is_getter && m.name == *name)
+            {
+                let func = self.lower_ident(name);
+                let (pos_args, named_args) = self.lower_args(args);
+                return Expr::Call {
+                    function: Box::new(func),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
             if self.state_effect.is_some()
                 && self.multi_state_file
                 && !self.bindings.contains_key(name)

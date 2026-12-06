@@ -452,6 +452,7 @@ impl Lowerer<'_> {
                     | "Completer"
                     | "Level"
                     | "LinkTarget"
+                    | "FlutterView"
             )
     }
 

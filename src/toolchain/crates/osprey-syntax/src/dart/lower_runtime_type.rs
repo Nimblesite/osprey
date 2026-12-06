@@ -390,6 +390,30 @@ impl Lowerer<'_> {
     /// [FLAVOR-DART-CHECKED-CAST] Preserve the receiver and check its nominal tag when needed.
     pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
         let source = self.expression_type_hint(expr);
+        if let Some(DartType::Nullable(inner)) = &source
+            && !matches!(ty, DartType::Nullable(_))
+            && dart_type_string(inner) == dart_type_string(ty)
+        {
+            self.raises_null_check = true;
+            let value = self.lower_expr(expr);
+            return Expr::Match {
+                value: Box::new(value),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec!["value".to_owned()],
+                            sub_patterns: Vec::new(),
+                        },
+                        body: Expr::Identifier("value".to_owned()),
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: nullable::raise_error("Null check operator used on a null value"),
+                    },
+                ],
+            };
+        }
         if let Some(ref src) = source
             && is_erased_any(src)
             && !is_erased_any(ty)

@@ -1430,11 +1430,11 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
-            if mapped == "Map" {
+            if mapped == "Map" || mapped == "MapEntry" {
                 let val = args
                     .get(1)
                     .map_or_else(|| "any".to_owned(), dart_type_string);
-                return format!("Map<string, {val}>");
+                return format!("{mapped}<string, {val}>");
             }
             if args.is_empty() {
                 mapped.to_owned()
@@ -1473,7 +1473,7 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
         } => {
             let mapped = map_primitive(name);
             let mut te = TypeExpr::named(mapped);
-            if mapped == "Map" {
+            if mapped == "Map" || mapped == "MapEntry" {
                 let val = args
                     .get(1)
                     .map_or_else(|| TypeExpr::named("any"), dart_lower_type);
