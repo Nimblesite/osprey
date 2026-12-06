@@ -211,7 +211,7 @@ impl Lowerer<'_> {
                 } else {
                     lowered
                 };
-                expression_statement(val, *epos, is_last, out_stmts)
+                expression_statement(val, *epos, is_last && !self.returns_void, out_stmts)
             }
         }
     }
@@ -594,9 +594,15 @@ impl Lowerer<'_> {
         if let Some(promoted) = self.lower_promoting_ternary(cond, then_expr, else_expr, lifted) {
             return promoted;
         }
-        let mut branch = |expr: &DartExpr, lift: bool| {
+        let then_is_double = self.expression_type_hint(then_expr).is_some_and(|t| {
+            matches!(t, super::ast::DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
+        });
+        let else_is_double = self.expression_type_hint(else_expr).is_some_and(|t| {
+            matches!(t, super::ast::DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num"))
+        });
+        let mut branch = |expr: &DartExpr, lift: bool, coerce_double: bool| {
             let saved_pending = self.pending_stmts.take();
-            let lowered = self.lower_expr(expr);
+            let lowered = self.lower_numeric_arg(expr, coerce_double);
             self.pending_stmts = saved_pending;
             if lift {
                 nullable::lift(lowered)
@@ -604,7 +610,10 @@ impl Lowerer<'_> {
                 lowered
             }
         };
-        let (then_value, else_value) = (branch(then_expr, lift_then), branch(else_expr, lift_else));
+        let (then_value, else_value) = (
+            branch(then_expr, lift_then, else_is_double),
+            branch(else_expr, lift_else, then_is_double),
+        );
         bool_match(self.lower_expr(cond), then_value, else_value)
     }
 
@@ -677,6 +686,7 @@ impl Lowerer<'_> {
             };
             return self.lower_member_assign(&field, op, value, apos, out_stmts);
         }
+        let rhs_hint = self.expression_type_hint(value);
         let rhs = self.lower_expr(value);
         let bound = match op {
             Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
@@ -688,6 +698,18 @@ impl Lowerer<'_> {
             },
             None => rhs,
         };
+        if let Some(Some(super::ast::DartType::Nullable(inner))) =
+            self.bindings.get(name).cloned()
+        {
+            if op == Some("??") {
+                drop(self.bindings.insert(name.to_owned(), Some(*inner)));
+            } else if op.is_none()
+                && let Some(new_ty) = rhs_hint
+                && !matches!(new_ty, super::ast::DartType::Nullable(_))
+            {
+                drop(self.bindings.insert(name.to_owned(), Some(new_ty)));
+            }
+        }
         out_stmts.push(Stmt::Let {
             name: name.to_owned(),
             mutable: false,

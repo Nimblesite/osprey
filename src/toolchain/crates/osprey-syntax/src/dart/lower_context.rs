@@ -131,6 +131,15 @@ impl Lowerer<'_> {
                 {
                     return Some(elem.clone());
                 }
+                if field == "iterator"
+                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+                {
+                    return Some(DartType::Named {
+                        name: "Iterator".to_owned(),
+                        args: vec![elem.clone()],
+                        pos: osprey_ast::Position::default(),
+                    });
+                }
                 if let Some(core_ty) = core_member_type(&owner, field) {
                     return Some(core_ty);
                 }
@@ -158,6 +167,16 @@ impl Lowerer<'_> {
                     }
                 }
                 if let DartExpr::Field { target, field } = callee.as_ref() {
+                    if let DartExpr::Ident(owner) = target.as_ref()
+                        && owner == "RangeError"
+                        && matches!(field.as_str(), "checkValidRange" | "checkNotNegative")
+                    {
+                        return Some(DartType::Named {
+                            name: "int".to_owned(),
+                            args: Vec::new(),
+                            pos: *pos,
+                        });
+                    }
                     if let DartExpr::Ident(owner) = target.as_ref()
                         && let Some(ret) = self
                             .project

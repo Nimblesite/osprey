@@ -1090,6 +1090,20 @@ impl Lowerer<'_> {
                 Ok(exact) => Expr::Float(f64::from(exact)),
                 Err(_) => self.lower_expr(value),
             },
+            (DartExpr::Unary { op, operand }, true)
+                if op == "-" && matches!(operand.as_ref(), DartExpr::Int(_)) =>
+            {
+                if let DartExpr::Int(n) = operand.as_ref()
+                    && let Ok(exact) = i32::try_from(*n)
+                {
+                    Expr::Unary {
+                        op: "-".to_owned(),
+                        operand: Box::new(Expr::Float(f64::from(exact))),
+                    }
+                } else {
+                    self.lower_expr(value)
+                }
+            }
             _ => self.lower_expr(value),
         }
     }
@@ -1233,6 +1247,22 @@ impl Lowerer<'_> {
             return self.lower_stdlib_field(&DartExpr::Ident("this".to_owned()), name);
         }
         let project = self.project?;
+        if let Some(cur) = self.current_fn_name.as_deref()
+            && let Some((prefix, _)) = cur.rsplit_once('_')
+        {
+            let sibling = format!("{prefix}_{name}");
+            if project
+                .extensions
+                .iter()
+                .any(|e| e.is_getter && e.function == sibling)
+            {
+                return Some(Expr::Call {
+                    function: Box::new(Expr::Identifier(sibling)),
+                    arguments: vec![Expr::Identifier("this".to_owned())],
+                    named_arguments: Vec::new(),
+                });
+            }
+        }
         let matches: Vec<&str> = project
             .extensions
             .iter()

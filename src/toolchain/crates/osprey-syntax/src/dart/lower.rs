@@ -81,6 +81,12 @@ pub(super) struct Lowerer<'a> {
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
     pub(super) returns_nullable: bool,
+    /// Whether the function being lowered is declared to return `void` / `Future<void>`.
+    pub(super) returns_void: bool,
+    /// Whether the function being lowered is declared to return `double` / `num`.
+    pub(super) returns_double: bool,
+    /// Name of the function currently being lowered (for extension sibling lookup).
+    pub(super) current_fn_name: Option<String>,
     /// Whether this file uses `e!` ([FLAVOR-DART-NULL-CHECK]).
     pub(super) raises_null_check: bool,
     /// Whether this file declares more than one `State` subclass (so methods
@@ -120,6 +126,9 @@ impl<'a> Lowerer<'a> {
             catching: Vec::new(),
             lifts_nullable: false,
             returns_nullable: false,
+            returns_void: false,
+            returns_double: false,
+            current_fn_name: None,
             raises_null_check: false,
             multi_state_file: false,
         }
@@ -722,7 +731,9 @@ impl<'a> Lowerer<'a> {
         // Named constructors & factory constructors become `ClassName_ctorName` (or `ClassName_new`).
         for ctor in &class.constructors {
             if let Some(named) = &ctor.named {
-                if ctor.body.is_none() && ctor.initializers.is_empty() {
+                if ctor.redirect.is_some()
+                    || (ctor.is_factory && ctor.body.is_none())
+                {
                     continue;
                 }
                 out.push(self.lower_named_ctor(class, owner_type, ctor, named));
@@ -776,6 +787,8 @@ impl<'a> Lowerer<'a> {
         let prev_bindings = self.install_parameter_types(&resolved_params);
         let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
             self.lower_mutable_named_ctor_body(class, ctor)
+        } else if !ctor.is_factory {
+            self.lower_plain_named_ctor_body(class, owner_type, ctor, &resolved_params)
         } else if let Some(body) = &ctor.body {
             self.lower_fn_body(body, false)
         } else {
@@ -844,12 +857,29 @@ impl<'a> Lowerer<'a> {
         } else {
             func.return_type.as_ref().map(|t| self.lower_type(t))
         };
-        let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
+        let nullable = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Nullable(_))
+        );
+        let is_void = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Named { name, .. }) if name == "void"
+        );
+        let is_double = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
+        );
         let previous = self.install_parameter_types(&func.params);
+        let prev_fn = self.current_fn_name.replace(func.name.clone());
+        let prev_void = std::mem::replace(&mut self.returns_void, is_void);
+        let prev_double = std::mem::replace(&mut self.returns_double, is_double);
         let scope = self.type_scope.len();
         self.type_scope.extend(func.type_params.iter().cloned());
         let lowered_body = self.lower_fn_body(body, nullable);
         self.type_scope.truncate(scope);
+        self.returns_double = prev_double;
+        self.returns_void = prev_void;
+        self.current_fn_name = prev_fn;
         self.bindings = previous;
         let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
         let mut type_params = lower_type_params(&func.type_params);
@@ -962,12 +992,177 @@ impl<'a> Lowerer<'a> {
     /// A returned value, lifted into `T?` when the function returns `T?`
     /// ([FLAVOR-DART-NULLABLE]).
     pub(super) fn lower_returned(&mut self, expr: &DartExpr) -> Expr {
-        let value = self.lower_expr(expr);
+        let hint = self.expression_type_hint(expr);
+        let value = if self.returns_double {
+            self.lower_numeric_arg(expr, true)
+        } else {
+            self.lower_expr(expr)
+        };
         if !self.returns_nullable || matches!(expr, DartExpr::Null) {
             return value;
         }
-        self.lifts_nullable = true;
-        super::nullable::lift(value)
+        match hint {
+            Some(DartType::Nullable(_)) => value,
+            Some(_) => super::imperative::returned(value),
+            None => {
+                self.lifts_nullable = true;
+                super::nullable::lift(value)
+            }
+        }
+    }
+
+    fn lower_plain_named_ctor_body(
+        &mut self,
+        class: &DartClass,
+        owner_type: &str,
+        ctor: &super::ast::DartCtor,
+        resolved_params: &[DartParam],
+    ) -> Expr {
+        let init_map: BTreeMap<&str, &DartExpr> = ctor
+            .initializers
+            .iter()
+            .filter_map(super::lower_init::field_initializer)
+            .collect();
+        let mut assignments = Vec::new();
+        for field in class.fields.iter().filter(|f| !f.is_static) {
+            let val = if let Some(init_expr) = init_map.get(field.name.as_str()) {
+                self.lower_typed_value(init_expr, field.ty.as_ref())
+            } else if resolved_params.iter().any(|p| p.name == field.name) {
+                Expr::Identifier(field.name.clone())
+            } else if let Some(init_expr) = &field.init {
+                self.lower_typed_value(init_expr, field.ty.as_ref())
+            } else {
+                self.ctor_default_for_type(field.ty.as_ref(), ctor.pos)
+            };
+            assignments.push(osprey_ast::FieldAssignment {
+                name: field.name.clone(),
+                value: val,
+            });
+        }
+        if let Some(tag) = self.runtime_tag_assignment(&class.name) {
+            assignments.push(tag);
+        }
+        let Some(body) = &ctor.body else {
+            return Expr::TypeConstructor {
+                name: owner_type.to_owned(),
+                type_args: Vec::new(),
+                fields: assignments,
+            };
+        };
+        let mut stmts: Vec<Stmt> = Vec::new();
+        let mut field_bindings: Vec<(String, Option<DartType>)> = Vec::new();
+        for a in &assignments {
+            if a.name != super::lower_runtime_type::TYPE_NAME {
+                stmts.push(Stmt::Let {
+                    name: a.name.clone(),
+                    mutable: false,
+                    ty: None,
+                    value: a.value.clone(),
+                    doc: None,
+                    position: Some(ctor.pos),
+                });
+                let fty = class
+                    .fields
+                    .iter()
+                    .find(|f| !f.is_static && f.name == a.name)
+                    .and_then(|f| f.ty.clone());
+                field_bindings.push((a.name.clone(), fty));
+            }
+        }
+        let init_record = Expr::TypeConstructor {
+            name: owner_type.to_owned(),
+            type_args: Vec::new(),
+            fields: assignments
+                .iter()
+                .map(|a| osprey_ast::FieldAssignment {
+                    name: a.name.clone(),
+                    value: if a.name == super::lower_runtime_type::TYPE_NAME {
+                        a.value.clone()
+                    } else {
+                        Expr::Identifier(a.name.clone())
+                    },
+                })
+                .collect(),
+        };
+        stmts.push(Stmt::Let {
+            name: "this".to_owned(),
+            mutable: false,
+            ty: None,
+            value: init_record.clone(),
+            doc: None,
+            position: Some(ctor.pos),
+        });
+        let saved_bindings = self.bindings.clone();
+        for (fname, fty) in field_bindings {
+            drop(self.bindings.insert(fname, fty));
+        }
+        drop(self.bindings.insert(
+            "this".to_owned(),
+            Some(DartType::Named {
+                name: class.name.clone(),
+                args: Vec::new(),
+                pos: ctor.pos,
+            }),
+        ));
+        let prev_void = std::mem::replace(&mut self.returns_void, true);
+        let body_stmts_expr = match body {
+            DartFnBody::Block(body_stmts, bpos) => self.with_plain_dispatch(class, |this| {
+                this.lower_stmts_into(body_stmts, stmts, *bpos)
+            }),
+            DartFnBody::Expr(expr) => {
+                let lowered = self.with_plain_dispatch(class, |this| this.lower_expr(expr));
+                stmts.push(Stmt::Let {
+                    name: "_".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: lowered,
+                    doc: None,
+                    position: Some(ctor.pos),
+                });
+                Expr::Block {
+                    statements: stmts,
+                    value: None,
+                    position: Some(ctor.pos),
+                }
+            }
+        };
+        self.returns_void = prev_void;
+        self.bindings = saved_bindings;
+        match body_stmts_expr {
+            Expr::Block {
+                mut statements,
+                value,
+                position,
+            } => {
+                if let Some(v) = value {
+                    statements.push(Stmt::Let {
+                        name: "_".to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: *v,
+                        doc: None,
+                        position: Some(ctor.pos),
+                    });
+                }
+                Expr::Block {
+                    statements,
+                    value: Some(Box::new(init_record)),
+                    position,
+                }
+            }
+            other => Expr::Block {
+                statements: vec![Stmt::Let {
+                    name: "_".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: other,
+                    doc: None,
+                    position: Some(ctor.pos),
+                }],
+                value: Some(Box::new(init_record)),
+                position: Some(ctor.pos),
+            },
+        }
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
