@@ -131,6 +131,9 @@ impl Lowerer<'_> {
                 {
                     return Some(elem.clone());
                 }
+                if let Some(core_ty) = core_member_type(&owner, field) {
+                    return Some(core_ty);
+                }
                 self.project?.instance_member_type(&owner, field)
             }
             DartExpr::Call {
@@ -217,6 +220,11 @@ impl Lowerer<'_> {
                         if matches!(field.as_str(), "where" | "toList") {
                             return Some(owner);
                         }
+                    }
+                    if let Some(owner) = self.expression_type_hint(target)
+                        && let Some(ret) = core_method_return_type(&owner, field)
+                    {
+                        return Some(ret);
                     }
                     if let Some(owner) = self.expression_type_hint(target)
                         && let Some(ret) = self
@@ -424,6 +432,62 @@ pub(super) fn substitute_type(ty: &DartType, map: &BTreeMap<String, DartType>) -
             ret: Box::new(substitute_type(ret, map)),
             pos: *pos,
         },
+    }
+}
+
+fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
+    let pos = osprey_ast::Position::default();
+    let named = |n: &str| DartType::Named {
+        name: n.to_owned(),
+        args: Vec::new(),
+        pos,
+    };
+    let DartType::Named { name, args, .. } = DartType::non_nullable(owner) else {
+        return None;
+    };
+    match (name.as_str(), field) {
+        ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin") => {
+            Some(named("String"))
+        }
+        ("Uri", "port") => Some(named("int")),
+        ("Uri", "hasScheme" | "hasAuthority" | "hasEmptyPath" | "hasQuery" | "hasFragment") => {
+            Some(named("bool"))
+        }
+        ("Uri", "pathSegments") => Some(DartType::Named {
+            name: "List".to_owned(),
+            args: vec![named("String")],
+            pos,
+        }),
+        ("Uri", "queryParameters") => Some(DartType::Named {
+            name: "Map".to_owned(),
+            args: vec![named("String"), named("String")],
+            pos,
+        }),
+        ("Iterator", "current") => args.first().cloned(),
+        ("MapEntry", "key") => args.first().cloned(),
+        ("MapEntry", "value") => args.get(1).cloned(),
+        ("RegExpMatch", "input") => Some(named("String")),
+        ("RegExpMatch", "start" | "end" | "groupCount") => Some(named("int")),
+        ("StringBuffer", "content") => Some(named("String")),
+        ("DateTime", "millisecondsSinceEpoch" | "microsecondsSinceEpoch") => Some(named("int")),
+        _ => None,
+    }
+}
+
+fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
+    let pos = osprey_ast::Position::default();
+    let named = |n: &str| DartType::Named {
+        name: n.to_owned(),
+        args: Vec::new(),
+        pos,
+    };
+    let DartType::Named { name, .. } = DartType::non_nullable(owner) else {
+        return None;
+    };
+    match (name.as_str(), method) {
+        ("Uri", "removeFragment" | "resolve" | "resolveUri" | "replace") => Some(named("Uri")),
+        ("RegExpMatch", "group" | "namedGroup") => Some(DartType::Nullable(Box::new(named("String")))),
+        _ => None,
     }
 }
 

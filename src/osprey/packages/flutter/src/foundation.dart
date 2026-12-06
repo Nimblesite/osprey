@@ -58,6 +58,9 @@ enum DiagnosticLevel {
 /// Stable semantic identity for widgets and elements ([UI-REGIONS]).
 sealed class Key {}
 
+/// A key that is not a `GlobalKey`, ported from `foundation/key.dart`.
+typedef LocalKey = Key;
+
 /// A key that identifies a widget by a string value.
 class ValueKey extends Key {
   final String value;

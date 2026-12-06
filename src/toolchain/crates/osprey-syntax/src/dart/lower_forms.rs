@@ -163,6 +163,15 @@ impl Lowerer<'_> {
     pub(super) fn lower_local(&mut self, var: &super::ast::DartVar, out: &mut Vec<Stmt>) {
         let Some(init) = var.init.as_ref() else {
             drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
+            let default_val = self.ctor_default_for_type(var.ty.as_ref(), var.pos);
+            out.push(Stmt::Let {
+                name: var.name.clone(),
+                mutable: false,
+                ty: var.ty.as_ref().map(|t| self.lower_type(t)),
+                value: default_val,
+                doc: None,
+                position: Some(var.pos),
+            });
             return;
         };
         let folded = self

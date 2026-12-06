@@ -127,6 +127,8 @@ class Navigator extends Widget {
 
   static NavigatorState of(BuildContext context) => NavigatorState(context);
 
+  static NavigatorState? maybeOf(BuildContext context) => NavigatorState(context);
+
   static void pop(BuildContext context) {
     final _ = context;
   }
@@ -157,6 +159,10 @@ abstract class Route<T> {
   bool get willHandlePopInternally => false;
   bool get isCurrent => true;
   T? get completed => null;
+  bool didPop(Object? result) {
+    final _ = result != null;
+    return true;
+  }
 }
 
 /// Controller for hero animations between routes, ported from
@@ -417,6 +423,12 @@ abstract class BuildContext {
 /// `packages/flutter/lib/src/widgets/framework.dart`.
 class Element extends BuildContext {
   const Element(super.theme, super.viewportSize, {super.mounted = true, super.widget});
+}
+
+/// Registers a restorable property with `RestorationMixin` (no-op shim).
+void registerForRestoration(Object property, String restorationId) {
+  final _ = property;
+  final _ = restorationId;
 }
 
 /// Base class for restorable state properties, ported from

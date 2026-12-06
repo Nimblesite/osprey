@@ -1292,6 +1292,18 @@ impl Lowerer<'_> {
             {
                 return expr;
             }
+            if self.project.is_some_and(|p| {
+                p.vtable_bases.contains_key("Listenable")
+                    && p.classes.get(name).is_some_and(|(_, c)| {
+                        super::state::state_base(c).is_some_and(|b| b.widget_type().is_none())
+                    })
+            }) {
+                return Expr::Call {
+                    function: Box::new(Expr::Identifier(format!("{name}_new"))),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                };
+            }
             if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
                 return expr;
             }
@@ -1482,7 +1494,11 @@ impl Lowerer<'_> {
         }
     }
 
-    fn ctor_default_for_type(&mut self, ty: Option<&super::ast::DartType>, pos: Position) -> Expr {
+    pub(super) fn ctor_default_for_type(
+        &mut self,
+        ty: Option<&super::ast::DartType>,
+        pos: Position,
+    ) -> Expr {
         match ty {
             Some(super::ast::DartType::Nullable(_)) => nullable::null_expr(),
             Some(super::ast::DartType::Named { name, .. }) => match name.as_str() {

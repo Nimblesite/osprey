@@ -41,7 +41,13 @@ impl Lowerer<'_> {
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                let val = self.lower_typed_value(def_expr, field_tys.get(def_name));
+                let field_ty = field_tys.get(def_name);
+                if matches!(def_expr, super::ast::DartExpr::Null)
+                    && field_ty.is_some_and(|t| !matches!(t, DartType::Nullable(_)))
+                {
+                    continue;
+                }
+                let val = self.lower_typed_value(def_expr, field_ty);
                 drop(by_name.insert(def_name.clone(), val));
             }
         }

@@ -197,7 +197,22 @@ impl Lowerer<'_> {
             }
         });
         let widget_record_ty = lowered_widget_ty.as_deref();
-        let mut out = vec![
+        let is_listenable_notifier = widget_ty.is_none()
+            && self
+                .project
+                .is_some_and(|p| p.vtable_bases.contains_key("Listenable"));
+        let class_type_stmt = if is_listenable_notifier {
+            Stmt::Type {
+                name: class.name.clone(),
+                type_params: Vec::new(),
+                variants: Vec::new(),
+                alias: Some(TypeExpr::named("Listenable")),
+                validation_func: None,
+                opaque: false,
+                doc: None,
+                position: Some(class.pos),
+            }
+        } else {
             Stmt::Type {
                 name: class.name.clone(),
                 type_params: Vec::new(),
@@ -210,7 +225,10 @@ impl Lowerer<'_> {
                 opaque: false,
                 doc: None,
                 position: Some(class.pos),
-            },
+            }
+        };
+        let mut out = vec![
+            class_type_stmt,
             self.state_fields_type(class, &fields_name, widget_record_ty),
             state_effect_stmt(&eff_name, &fields_name, has_ticker, class.pos),
             self.state_init_fn(class, &fields_name, widget_record_ty),
@@ -231,6 +249,12 @@ impl Lowerer<'_> {
                 disposed_pos,
             ),
         ];
+        if is_listenable_notifier
+            && let Some(project) = self.project
+            && let Some(vbase) = project.vtable_bases.get("Listenable")
+        {
+            out.push(listenable_notifier_ctor_fn(class, project, vbase));
+        }
         if has_ticker {
             let create_pos = self.next_perform_pos(class.pos);
             let active_pos = self.next_perform_pos(class.pos);
@@ -786,6 +810,66 @@ fn state_runner_fn(
         },
         doc: None,
         position: Some(pos),
+    }
+}
+
+fn listenable_notifier_ctor_fn(
+    class: &DartClass,
+    project: &super::hierarchy::ProjectIndex,
+    vbase: &super::hierarchy::VtableBase,
+) -> Stmt {
+    let mut fields: Vec<FieldAssignment> = Vec::new();
+    if vbase.nominal_runtime_type {
+        fields.push(super::lower_runtime_type::runtime_type_assignment(
+            &class.name,
+        ));
+    }
+    for slot in project.family_slots("Listenable") {
+        fields.push(FieldAssignment {
+            name: slot.name(),
+            value: super::nullable::null_expr(),
+        });
+    }
+    for method in &vbase.methods {
+        let params: Vec<Parameter> = method
+            .params
+            .iter()
+            .map(|p| Parameter {
+                name: format!("_{}", p.name),
+                ty: p.ty.as_ref().map(super::lower::dart_lower_type),
+                inline_constraint: false,
+            })
+            .collect();
+        let unit = Expr::Block {
+            statements: Vec::new(),
+            value: None,
+            position: Some(class.pos),
+        };
+        fields.push(FieldAssignment {
+            name: method.name.clone(),
+            value: Expr::Lambda {
+                parameters: params,
+                return_type: None,
+                body: Box::new(unit),
+                position: Some(class.pos),
+            },
+        });
+    }
+    Stmt::Function {
+        name: format!("{}_new", class.name),
+        type_params: Vec::new(),
+        parameters: Vec::new(),
+        return_type: Some(TypeExpr::named("Listenable")),
+        effects: Vec::new(),
+        effect_tail: None,
+        effect_row_present: false,
+        body: Expr::TypeConstructor {
+            name: "Listenable".to_owned(),
+            type_args: Vec::new(),
+            fields,
+        },
+        doc: None,
+        position: Some(class.pos),
     }
 }
 

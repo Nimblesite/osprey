@@ -224,6 +224,11 @@ impl Lowerer<'_> {
                     "filterList",
                     vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
                 )),
+                "map" if args.len() == 1 => Some(positional_call(
+                    "mapList",
+                    vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
+                )),
+                "toList" | "toSet" if args.is_empty() => Some(self.lower_expr(target)),
                 "addAll" | "insert" | "removeWhere" | "add" | "clear" => {
                     drop(self.lower_expr(target));
                     for arg in args {
@@ -639,7 +644,78 @@ impl Lowerer<'_> {
                     ],
                 })
             }
-            "addAll" | "clear" | "forEach" => {
+            "map" if args.len() == 1 => {
+                let map_expr = self.lower_expr(target);
+                let cb = self.lower_expr(&args[0].value);
+                let entries = positional_call("dartMapEntries", vec![map_expr]);
+                let entry_call = Expr::Call {
+                    function: Box::new(cb),
+                    arguments: vec![
+                        Expr::FieldAccess {
+                            target: Box::new(Expr::Identifier("__dart#me".to_owned())),
+                            field: "key".to_owned(),
+                        },
+                        Expr::FieldAccess {
+                            target: Box::new(Expr::Identifier("__dart#me".to_owned())),
+                            field: "value".to_owned(),
+                        },
+                    ],
+                    named_arguments: Vec::new(),
+                };
+                let step = Expr::Block {
+                    statements: vec![Stmt::Let {
+                        name: "__dart#res".to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: entry_call,
+                        doc: None,
+                        position: Some(pos),
+                    }],
+                    value: Some(Box::new(positional_call(
+                        "mapSet",
+                        vec![
+                            Expr::Identifier("__dart#acc".to_owned()),
+                            positional_call(
+                                "dartMapKey",
+                                vec![Expr::FieldAccess {
+                                    target: Box::new(Expr::Identifier("__dart#res".to_owned())),
+                                    field: "key".to_owned(),
+                                }],
+                            ),
+                            Expr::FieldAccess {
+                                target: Box::new(Expr::Identifier("__dart#res".to_owned())),
+                                field: "value".to_owned(),
+                            },
+                        ],
+                    ))),
+                    position: Some(pos),
+                };
+                Some(positional_call(
+                    "foldList",
+                    vec![
+                        entries,
+                        Expr::Map(Vec::new()),
+                        Expr::Lambda {
+                            parameters: vec![
+                                Parameter {
+                                    name: "__dart#acc".to_owned(),
+                                    ty: None,
+                                    inline_constraint: false,
+                                },
+                                Parameter {
+                                    name: "__dart#me".to_owned(),
+                                    ty: None,
+                                    inline_constraint: false,
+                                },
+                            ],
+                            return_type: None,
+                            body: Box::new(step),
+                            position: Some(pos),
+                        },
+                    ],
+                ))
+            }
+            "removeWhere" | "addAll" | "clear" | "forEach" => {
                 drop(self.lower_expr(target));
                 for arg in args {
                     drop(self.lower_expr(&arg.value));
