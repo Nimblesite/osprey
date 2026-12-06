@@ -42,7 +42,17 @@ impl Lowerer<'_> {
             };
         }
         if field == "hashCode" {
-            return scalar_hash_code(&ty, self.lower_expr(target));
+            if let Some(expr) = scalar_hash_code(&ty, self.lower_expr(target)) {
+                return Some(expr);
+            }
+            let has_custom = matches!(DartType::non_nullable(&ty), DartType::Named { name, .. }
+                if self.project.is_some_and(|p| p.classes.get(name).is_some_and(|(_, c)| {
+                    c.methods.iter().any(|m| !m.is_static && m.is_getter && m.name == "hashCode")
+                })));
+            if !has_custom {
+                drop(self.lower_expr(target));
+                return Some(Expr::Integer(0));
+            }
         }
         self.lower_core_field(target, field)
     }

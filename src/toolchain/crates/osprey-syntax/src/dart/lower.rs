@@ -1057,7 +1057,8 @@ fn map_primitive(name: &str) -> &str {
         "String" | "Symbol" | "StackTrace" => "string",
         "bool" => "bool",
         "void" => "Unit",
-        "Set" => "List",
+        "Set" | "Iterable" => "List",
+        "HashMap" | "LinkedHashMap" | "SplayTreeMap" => "Map",
         "Object" | "dynamic" | "Never" => "any",
         other => other,
     }

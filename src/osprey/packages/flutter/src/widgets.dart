@@ -285,6 +285,12 @@ class WidgetsBinding {
     final _ = callback;
   }
   void scheduleFrame() {}
+  void addObserver(Object observer) {
+    final _ = observer;
+  }
+  void removeObserver(Object observer) {
+    final _ = observer;
+  }
 }
 
 /// Configuration bundle passed to `Router.withConfig` / `MaterialApp.router`,
@@ -318,7 +324,8 @@ abstract class BuildContext {
   final ThemeData theme;
   final Size viewportSize;
   final bool mounted;
-  const BuildContext(this.theme, this.viewportSize, {this.mounted = true});
+  final Widget? widget;
+  const BuildContext(this.theme, this.viewportSize, {this.mounted = true, this.widget});
   T? dependOnInheritedWidgetOfExactType<T>() => null;
   Element? getElementForInheritedWidgetOfExactType<T>() => null;
   T? findAncestorWidgetOfExactType<T>() => null;
@@ -327,7 +334,7 @@ abstract class BuildContext {
 /// Instantiation of a `Widget` at a location in the tree, ported from
 /// `packages/flutter/lib/src/widgets/framework.dart`.
 class Element extends BuildContext {
-  const Element(super.theme, super.viewportSize, {super.mounted = true});
+  const Element(super.theme, super.viewportSize, {super.mounted = true, super.widget});
 }
 
 /// Base class for restorable state properties, ported from
@@ -477,6 +484,13 @@ class Text extends Widget {
   final TextStyle? style;
   final TextDirection? textDirection;
   const Text(this.data, {this.style, this.textDirection});
+}
+
+/// A run of selectable text, ported from `packages/flutter/lib/src/material/selectable_text.dart`.
+class SelectableText extends Widget {
+  final String data;
+  final TextStyle? style;
+  const SelectableText(this.data, {this.style});
 }
 
 /// A graphical icon widget, matching Flutter's `Icon`.
@@ -1255,6 +1269,7 @@ class MaterialApp extends Widget {
   final Widget? home;
   final Object? routerConfig;
   const MaterialApp({this.title = '', this.theme, this.home, this.routerConfig});
+  static Object createMaterialHeroController() => 0;
   factory MaterialApp.router({
     String title = '',
     ThemeData? theme,

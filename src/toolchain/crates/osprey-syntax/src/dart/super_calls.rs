@@ -196,8 +196,12 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> (Vec<Expr>, Vec<osprey_ast::NamedArgument>) {
-        let declared = match self.declared_expression_type(target) {
-            Some(super::ast::DartType::Named { name, .. }) => Some(name.clone()),
+        let declared = match self.expression_type_hint(target) {
+            Some(super::ast::DartType::Named { name, .. }) => Some(name),
+            Some(super::ast::DartType::Nullable(inner)) => match *inner {
+                super::ast::DartType::Named { name, .. } => Some(name),
+                _ => None,
+            },
             _ => None,
         };
         let Some((class, definer)) = declared.and_then(|class| {

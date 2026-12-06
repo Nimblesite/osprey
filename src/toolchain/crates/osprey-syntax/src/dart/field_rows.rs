@@ -65,6 +65,11 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
     if effects.is_empty() {
         return;
     }
+    effects.push(EffectRef {
+        name: "Arith".to_owned(),
+        type_args: Vec::new(),
+        position: None,
+    });
     for output in outputs.iter_mut() {
         apply_batch_effects(&mut output.program.statements, &effects);
     }

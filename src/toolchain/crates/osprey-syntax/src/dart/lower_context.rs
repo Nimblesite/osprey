@@ -12,7 +12,13 @@ impl Lowerer<'_> {
         let types = fields
             .iter()
             .filter(|field| !field.is_static)
-            .filter_map(|field| Some((field.name.clone(), field.ty.clone()?)))
+            .filter_map(|field| {
+                let ty = field
+                    .ty
+                    .clone()
+                    .or_else(|| field.init.as_ref().and_then(|e| self.expression_type_hint(e)))?;
+                Some((field.name.clone(), ty))
+            })
             .collect();
         std::mem::replace(&mut self.field_types, types)
     }

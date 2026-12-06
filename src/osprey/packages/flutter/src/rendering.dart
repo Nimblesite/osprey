@@ -515,6 +515,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     InheritedScope(typeName: final tn, data: _, child: final ch) => _wrapChild(widget, tn, layoutWidget(ch, ctx, constraints)),
     Builder(builder: final b) => _wrapChild(widget, 'Builder', layoutWidget(b(ctx), ctx, constraints)),
     Text(data: final d, style: final s, textDirection: _) => _layoutText(widget, d, s, constraints),
+    SelectableText(data: final d, style: final s) => _layoutText(widget, d, s, constraints),
     Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),
     FadeTransition(opacity: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
     Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),

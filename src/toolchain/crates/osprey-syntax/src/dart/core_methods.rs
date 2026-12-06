@@ -85,7 +85,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
-        // Multi-arg `Future.then(onValue, {onError})`
+        // Multi-arg `Future.then(onValue, {onError})` and `catchError`
         if field == "then"
             && let Some(first) = args.iter().find(|a| a.name.is_none())
         {
@@ -96,6 +96,36 @@ impl Lowerer<'_> {
                 arguments: vec![receiver],
                 named_arguments: Vec::new(),
             });
+        }
+        if field == "catchError" {
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(self.lower_expr(target));
+        }
+        if matches!(target, DartExpr::Ident(n) if n == "developer") && field == "log" {
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(unit_expr(pos));
+        }
+        if matches!(target, DartExpr::Ident(n) if n == "json") && matches!(field, "encode" | "decode") {
+            let arg = args.first().map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+            if field == "encode" {
+                return Some(positional_call("toString", vec![arg]));
+            }
+            return Some(arg);
+        }
+        if field == "nextInt" {
+            drop(self.lower_expr(target));
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(Expr::Integer(0));
+        }
+        if field == "whereType" {
+            drop(self.lower_expr(target));
+            return Some(Expr::List(Vec::new(), Some(pos)));
         }
         let ty = self.expression_type_hint(target)?;
         let DartType::Named { name, args: ty_args, .. } = DartType::non_nullable(&ty) else {

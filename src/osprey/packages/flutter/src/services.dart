@@ -75,3 +75,19 @@ class MethodChannel {
     return null;
   }
 }
+
+/// Controls specific aspects of the system navigation stack, ported from
+/// `packages/flutter/lib/src/services/system_navigator.dart`.
+class SystemNavigator {
+  static void routeInformationUpdated({
+    String? location,
+    Object? uri,
+    Object? state,
+    bool replace = false,
+  }) {
+    final _ = location;
+    final _ = uri;
+    final _ = state;
+    final _ = replace;
+  }
+}

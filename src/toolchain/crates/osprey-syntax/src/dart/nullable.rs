@@ -196,8 +196,20 @@ impl Lowerer<'_> {
     /// An interpolated expression: a nullable one shows its value or `null`,
     /// as Dart's `toString` does, never the `Result` that carries it.
     pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
-        let nullable = matches!(self.expression_type_hint(expr), Some(DartType::Nullable(_)));
+        let hint = self.expression_type_hint(expr);
+        let nullable = matches!(hint, Some(DartType::Nullable(_)));
+        let is_uri = matches!(
+            hint.as_ref().map(DartType::non_nullable),
+            Some(DartType::Named { name, .. }) if name == "Uri"
+        );
         let lowered = self.lower_expr(expr);
+        if is_uri && !nullable && self.project.is_some() {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier("Uri_toString".to_owned())),
+                arguments: vec![lowered],
+                named_arguments: Vec::new(),
+            };
+        }
         if nullable {
             return display(lowered);
         }

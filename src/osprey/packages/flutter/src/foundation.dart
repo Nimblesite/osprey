@@ -84,6 +84,12 @@ class GlobalKey extends Key {
   const GlobalKey({this.debugLabel});
 }
 
+/// A key that takes its identity from the object used as its value.
+class GlobalObjectKey extends Key {
+  final Object value;
+  const GlobalObjectKey(this.value);
+}
+
 /// Construct a semantic string key.
 Key valueKey(String value) => ValueKey(value: value);
 
@@ -97,6 +103,7 @@ String keyLabel(Key key) {
     NoKey(unused: _) => '',
     UniqueKey(id: _) => '',
     GlobalKey(debugLabel: final lbl) => lbl ?? '',
+    GlobalObjectKey(value: _) => '',
   };
 }
 

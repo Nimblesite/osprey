@@ -185,7 +185,13 @@ module Core {
     export type RegExp = RegExp { pattern: string, caseSensitive: bool }
     export type DateTime = DateTime { millisecondsSinceEpoch: int, microsecondsSinceEpoch: int }
     export type Comparable<T> = Comparable { value: T }
+    export type MapEntry<K, V> = MapEntry { key: K, value: V }
+    export type Zone = Zone { id: int }
+    export type Random = Random { seed: int }
+    export type Codec<S, T> = Codec { id: int }
+    export type Converter<S, T> = Converter { id: int }
 
+    export fn Zone_current() -> Zone = Zone { id: 0 }
     export fn RangeError_checkValidRange(start: int, end: Result<int, Unit>, len: int) -> int = {
         match end {
             Success { value: e } => e
@@ -288,6 +294,36 @@ impl Lowerer<'_> {
             return None;
         }
         match name {
+            "Random" => {
+                let seed = args
+                    .first()
+                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                Some(Expr::TypeConstructor {
+                    name: "Random".to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "seed".to_owned(),
+                        value: seed,
+                    }],
+                })
+            }
+            "MapEntry" => {
+                let key = args
+                    .first()
+                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+                let val = args
+                    .get(1)
+                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                Some(Expr::TypeConstructor {
+                    name: "MapEntry".to_owned(),
+                    type_args: targs,
+                    fields: vec![
+                        FieldAssignment { name: "key".to_owned(), value: key },
+                        FieldAssignment { name: "value".to_owned(), value: val },
+                    ],
+                })
+            }
             "Uri" => Some(self.lower_uri_ctor(args)),
             "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
             | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
@@ -542,6 +578,7 @@ impl Lowerer<'_> {
                 Some(positional_call("Uri_parse", vec![raw]))
             }
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
+            ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
             _ => None,
         }
     }

@@ -126,6 +126,8 @@ enum FontWeight {
   w500,
   w600,
   w700,
+  normal,
+  bold,
 }
 
 /// Text styling attributes.
