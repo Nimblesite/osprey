@@ -434,7 +434,7 @@ impl Lowerer<'_> {
         }
         match field {
             "hasMatch" => Some(Expr::Bool(false)),
-            "firstMatch" | "stringMatch" => Some(nullable::null_expr()),
+            "firstMatch" | "stringMatch" | "matchAsPrefix" => Some(nullable::null_expr()),
             "allMatches" => Some(Expr::List(Vec::new(), None)),
             _ => None,
         }
@@ -448,6 +448,13 @@ impl Lowerer<'_> {
         _pos: Position,
     ) -> Option<Expr> {
         match field {
+            "namedGroup" => {
+                drop(self.lower_expr(target));
+                for arg in args {
+                    drop(self.lower_expr(&arg.value));
+                }
+                Some(nullable::null_expr())
+            }
             "group" => {
                 let idx = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
                 let groups = Expr::FieldAccess {

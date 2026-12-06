@@ -1007,6 +1007,33 @@ impl Lowerer<'_> {
 
     /// A name: a `State` field read, an implicit `this.` field, a class used
     /// as a type literal (its name), or a plain identifier.
+    fn subclass_getter_read(&self, name: &str) -> Option<Expr> {
+        let dispatch = self.self_dispatch.as_ref()?;
+        if dispatch.is_plain() {
+            return None;
+        }
+        let project = self.project?;
+        let is_getter = project
+            .instantiated_ancestors(dispatch.class())
+            .into_iter()
+            .any(|(cls, _)| {
+                cls.methods
+                    .iter()
+                    .any(|m| !m.is_static && m.is_getter && m.name == name)
+            });
+        if !is_getter {
+            return None;
+        }
+        if dispatch.has_method(name) {
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{}_{name}", dispatch.class()))),
+                arguments: vec![Expr::Identifier("this".to_owned())],
+                named_arguments: Vec::new(),
+            });
+        }
+        None
+    }
+
     pub(super) fn lower_ident(&mut self, name: &str) -> Expr {
         if self.bindings.contains_key(name) {
             Expr::Identifier(name.to_owned())
@@ -1028,6 +1055,8 @@ impl Lowerer<'_> {
             }
         } else if let Some(read) = self.plain_getter_read(name) {
             read
+        } else if let Some(read) = self.subclass_getter_read(name) {
+            read
         } else if let Some(read) = self.enum_getter_read(name) {
             read
         } else if let Some(class) = self.class_scope.filter(|class| {
@@ -1037,6 +1066,17 @@ impl Lowerer<'_> {
                 .any(|field| field.is_static && field.name == name)
         }) {
             self.lower_static_member_reference(&class.name, name)
+        } else if let Some(class) = self.class_scope.filter(|class| {
+            class
+                .methods
+                .iter()
+                .any(|m| m.is_static && m.is_getter && m.name == name)
+        }) {
+            Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            }
         } else if self.project.is_some_and(|p| p.classes.contains_key(name)) {
             Expr::Str(name.to_owned())
         } else if self.local_top_getters.contains(name)

@@ -160,6 +160,25 @@ class DiagnosticsProperty<T> extends DiagnosticsNode {
   const DiagnosticsProperty(String? name, this.value) : super(name: name);
 }
 
+/// String property node for `DiagnosticPropertiesBuilder`.
+class StringProperty extends DiagnosticsNode {
+  final String? value;
+  const StringProperty(String? name, this.value, {String? ifNull}) : super(name: name);
+}
+
+/// Boolean flag property node for `DiagnosticPropertiesBuilder`.
+class FlagProperty extends DiagnosticsNode {
+  final bool? value;
+  const FlagProperty(String? name, {this.value, String? ifTrue, String? ifFalse})
+      : super(name: name);
+}
+
+/// Human-readable description node for `FlutterError`.
+class ErrorDescription extends DiagnosticsNode {
+  final String message;
+  const ErrorDescription(this.message) : super(name: null);
+}
+
 /// Collector for `Diagnosticable.debugFillProperties`.
 class DiagnosticPropertiesBuilder {
   const DiagnosticPropertiesBuilder();

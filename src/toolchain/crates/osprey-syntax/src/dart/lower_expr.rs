@@ -692,6 +692,11 @@ impl Lowerer<'_> {
             return expr;
         }
         if let DartExpr::Ident(name) = target
+            && self.import_aliases.contains(name)
+        {
+            return Expr::Path(osprey_ast::SymbolPath::new([name.as_str(), field]));
+        }
+        if let DartExpr::Ident(name) = target
             && (self.enum_names.contains(name)
                 || self.static_modules.contains(name)
                 || is_upper(name))
@@ -801,6 +806,12 @@ impl Lowerer<'_> {
         let Some(project) = self.project else {
             return false;
         };
+        if let Some(root) = project.vtable_family(name)
+            && let Some(vbase) = project.vtable_bases.get(&root)
+            && vbase.methods.iter().any(|m| m.name == field)
+        {
+            return false;
+        }
         project
             .instantiated_ancestors(name)
             .into_iter()
@@ -867,11 +878,36 @@ impl Lowerer<'_> {
             if let Some(val) = by_name.remove(pname) {
                 ordered.push(val);
             } else if let Some(def) = default {
-                let val = self.lower_numeric_arg(def, *is_double);
+                let val = self.lower_default_arg(def, *is_double);
                 ordered.push(val);
             }
         }
         (ordered, Vec::new())
+    }
+
+    fn lower_default_arg(&mut self, def: &DartExpr, is_double: bool) -> Expr {
+        if let DartExpr::Field { target, field } = def
+            && let DartExpr::Ident(owner) = target.as_ref()
+            && let Some(project) = self.project
+            && let Some(ns) = project.class_namespaces.get(owner)
+            && self.namespace.as_deref() != Some(ns.as_str())
+        {
+            let member = enum_variant_name(owner, field);
+            let path = Expr::Path(osprey_ast::SymbolPath::new([
+                ns.as_str(),
+                "Library",
+                member.as_str(),
+            ]));
+            if project.top_getters.contains(&member) {
+                return Expr::Call {
+                    function: Box::new(path),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                };
+            }
+            return path;
+        }
+        self.lower_numeric_arg(def, is_double)
     }
 
     /// Wrap each positional argument a top-level function expects as a
@@ -955,6 +991,25 @@ impl Lowerer<'_> {
             return call;
         }
         if let DartExpr::Field { target, field } = callee {
+            if let DartExpr::Ident(prefix) = target.as_ref()
+                && self.import_aliases.contains(prefix)
+            {
+                let (pos_args, named_args) = self.lower_static_call_args(field, args);
+                let mut func = Expr::Path(osprey_ast::SymbolPath::new([prefix.as_str(), field]));
+                if !type_args.is_empty() {
+                    let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                    func = Expr::TypeApply {
+                        function: Box::new(func),
+                        type_args: targs,
+                        position: Some(pos),
+                    };
+                }
+                return Expr::Call {
+                    function: Box::new(func),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
             if let DartExpr::Ident(name) = target.as_ref()
                 && (self.static_modules.contains(name) || is_upper(name))
                 && let Some(expr) =
@@ -1015,6 +1070,30 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if !self.bindings.contains_key(name)
+                && let Some(class) = self.class_scope
+                && class
+                    .methods
+                    .iter()
+                    .any(|m| m.is_static && m.name == *name)
+            {
+                let key = format!("{}_{name}", class.name);
+                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+                let mut func = Expr::Identifier(key);
+                if !type_args.is_empty() {
+                    let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                    func = Expr::TypeApply {
+                        function: Box::new(func),
+                        type_args: targs,
+                        position: Some(pos),
+                    };
+                }
+                return Expr::Call {
+                    function: Box::new(func),
+                    arguments: pos_args,
+                    named_arguments: named_args,
+                };
+            }
             if let Some(expr) = self.lower_core_ctor_call(name, type_args, args, pos) {
                 return expr;
             }

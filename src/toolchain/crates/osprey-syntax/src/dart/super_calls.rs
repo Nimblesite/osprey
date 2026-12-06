@@ -26,6 +26,10 @@ pub(super) struct SelfDispatch {
 }
 
 impl SelfDispatch {
+    pub(super) fn has_method(&self, name: &str) -> bool {
+        self.methods.contains(name)
+    }
+
     pub(super) fn new(class: &str, methods: &[DartFn]) -> Self {
         Self {
             class: class.to_owned(),

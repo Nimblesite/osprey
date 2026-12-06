@@ -71,7 +71,11 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
 }
 
 fn is_dart_runtime_effect(name: &str) -> bool {
-    name == "DartThrow"
+    !name.starts_with('_')
+        && (name == "DartThrow"
+            || name == "Arith"
+            || name.ends_with("_Store")
+            || name.ends_with("_Cell"))
 }
 
 fn collect_dart_runtime_effects(

@@ -344,10 +344,13 @@ impl Lowerer<'_> {
             });
         }
         for f in class.fields.iter().filter(|f| !f.is_static) {
+            let inferred = f
+                .ty
+                .clone()
+                .or_else(|| f.init.as_ref().and_then(|e| self.expression_type_hint(e)));
             fields.push(TypeField {
                 name: f.name.clone(),
-                ty: f
-                    .ty
+                ty: inferred
                     .as_ref()
                     .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                 constraint: None,
@@ -389,10 +392,10 @@ impl Lowerer<'_> {
             });
         }
         for f in class.fields.iter().filter(|f| !f.is_static) {
-            let value = f.init.as_ref().map_or_else(
-                || default_zero_expr(f.ty.as_ref()),
-                |expr| self.lower_expr(expr),
-            );
+            let value = match &f.init {
+                Some(expr) => self.lower_typed_value(expr, f.ty.as_ref()),
+                None => self.default_state_field_expr(f.ty.as_ref()),
+            };
             assigns.push(FieldAssignment {
                 name: f.name.clone(),
                 value,
@@ -786,21 +789,34 @@ fn state_runner_fn(
     }
 }
 
-fn default_zero_expr(ty: Option<&DartType>) -> Expr {
-    match ty {
-        Some(DartType::Nullable(_)) => super::nullable::null_expr(),
-        Some(DartType::Named { name, .. }) => match name.as_str() {
-            "int" => Expr::Integer(0),
-            "double" | "num" => Expr::Float(0.0),
-            "bool" => Expr::Bool(false),
-            "String" => Expr::Str(String::new()),
-            "List" => Expr::List(Vec::new(), None),
-            _ => Expr::Block {
-                statements: Vec::new(),
-                value: None,
-                position: None,
+impl Lowerer<'_> {
+    fn default_state_field_expr(&mut self, ty: Option<&DartType>) -> Expr {
+        match ty {
+            Some(DartType::Nullable(_)) => super::nullable::null_expr(),
+            Some(DartType::Named { name, .. }) => match name.as_str() {
+                "int" => Expr::Integer(0),
+                "double" | "num" => Expr::Float(0.0),
+                "bool" => Expr::Bool(false),
+                "String" => Expr::Str(String::new()),
+                "List" | "Iterable" | "Set" => Expr::List(Vec::new(), None),
+                "Map" => Expr::Map(Vec::new()),
+                "void" => Expr::Block {
+                    statements: Vec::new(),
+                    value: None,
+                    position: None,
+                },
+                _ => {
+                    self.raises_null_check = true;
+                    Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                            super::nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    }
+                }
             },
-        },
-        _ => Expr::Integer(0),
+            _ => Expr::Integer(0),
+        }
     }
 }

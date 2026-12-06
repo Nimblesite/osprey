@@ -114,23 +114,56 @@ impl Lowerer<'_> {
                         });
                     }
                 }
-                if let DartExpr::Field { target, field } = callee.as_ref()
-                    && let Some(owner) = self.expression_type_hint(target)
-                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
-                {
+                if let DartExpr::Field { target, field } = callee.as_ref() {
+                    if let DartExpr::Ident(owner) = target.as_ref()
+                        && let Some(ret) = self
+                            .project
+                            .and_then(|p| p.top_fn_returns.get(&format!("{owner}_{field}")))
+                    {
+                        return Some(ret.clone());
+                    }
                     if matches!(
                         field.as_str(),
-                        "firstWhere"
-                            | "lastWhere"
-                            | "singleWhere"
-                            | "removeLast"
-                            | "removeAt"
-                            | "elementAt"
-                    ) {
-                        return Some(elem.clone());
+                        "dependOnInheritedWidgetOfExactType" | "findAncestorWidgetOfExactType"
+                    ) && let Some(first_ty) = type_args.first()
+                    {
+                        return Some(DartType::Nullable(Box::new(first_ty.clone())));
                     }
-                    if matches!(field.as_str(), "where" | "toList") {
-                        return Some(owner);
+                    if field == "cast" && !type_args.is_empty() {
+                        if let Some(owner) = self.expression_type_hint(target) {
+                            if let DartType::Named { name, .. } = DartType::non_nullable(&owner) {
+                                return Some(DartType::Named {
+                                    name: name.clone(),
+                                    args: type_args.clone(),
+                                    pos: *pos,
+                                });
+                            }
+                        }
+                    }
+                    if let Some(owner) = self.expression_type_hint(target)
+                        && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+                    {
+                        if matches!(
+                            field.as_str(),
+                            "firstWhere"
+                                | "lastWhere"
+                                | "singleWhere"
+                                | "removeLast"
+                                | "removeAt"
+                                | "elementAt"
+                        ) {
+                            return Some(elem.clone());
+                        }
+                        if matches!(field.as_str(), "where" | "toList") {
+                            return Some(owner);
+                        }
+                    }
+                    if let Some(owner) = self.expression_type_hint(target)
+                        && let Some(ret) = self
+                            .project
+                            .and_then(|p| p.instance_member_type(&owner, field))
+                    {
+                        return Some(ret);
                     }
                 }
                 self.constructor_type(expression)

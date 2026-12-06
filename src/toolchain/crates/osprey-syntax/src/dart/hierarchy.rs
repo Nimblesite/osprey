@@ -388,6 +388,11 @@ impl ProjectIndex {
                 let separator = if m.is_static { "_" } else { "#" };
                 {
                     let key = format!("{}{separator}{}", cls.name, m.name);
+                    if m.is_static
+                        && let Some(ret) = &m.return_type
+                    {
+                        drop(self.top_fn_returns.insert(key.clone(), ret.clone()));
+                    }
                     drop(
                         self.static_sigs
                             .insert(key, params_to_static_sig(&m.params)),
@@ -397,6 +402,14 @@ impl ProjectIndex {
             for ctor in &cls.constructors {
                 if let Some(named) = &ctor.named {
                     let key = format!("{}_{named}", cls.name);
+                    drop(self.top_fn_returns.insert(
+                        key.clone(),
+                        DartType::Named {
+                            name: cls.name.clone(),
+                            args: Vec::new(),
+                            pos: ctor.pos,
+                        },
+                    ));
                     let prepared = ctor
                         .redirect
                         .as_ref()

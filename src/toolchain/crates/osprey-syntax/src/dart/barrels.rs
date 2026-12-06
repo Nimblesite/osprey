@@ -64,11 +64,16 @@ impl Filter {
 
 impl Barrels {
     pub(super) fn register(&mut self, module: Module, file: &DartFile) {
-        self.declarations
-            .entry(module.clone())
-            .or_default()
-            .extend(file.decls.iter().filter_map(public_name).map(str::to_owned));
+        let entry = self.declarations.entry(module.clone()).or_default();
+        entry.extend(file.decls.iter().filter_map(public_name).map(str::to_owned));
         for decl in &file.decls {
+            if let DartDecl::Extension(members) = decl {
+                for m in members {
+                    if !m.function.starts_with('_') {
+                        let _ = entry.insert(m.function.clone());
+                    }
+                }
+            }
             if let DartDecl::Enum { name, variants, .. } = decl
                 && !name.starts_with('_')
             {
