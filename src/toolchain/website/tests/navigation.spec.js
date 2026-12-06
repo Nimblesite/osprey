@@ -1,6 +1,7 @@
 // The one documentation side panel: grouped sections, the current page, the
 // page's own headings, independent desktop scrolling and the mobile menu.
 const { test, expect } = require("@playwright/test");
+const { expectRedirect } = require("./helpers");
 
 const DOC_SECTIONS = ["Start", "Flavors", "Build applications", "Language", "Profiling", "Test and ship", "Proofs", "Reference"];
 
@@ -32,6 +33,17 @@ test.describe("documentation sub-page navigation", () => {
     await expect(reference.getByRole("link", { name: "Credits", exact: true })).toHaveAttribute("href", "/credits/");
     await expect(page.locator("h1")).toHaveText("Releases");
     await expect(page.locator(".prose a[href='https://github.com/Nimblesite/osprey/releases']")).toHaveCount(1);
+    // [WEBSITE-RELEASES] Each release is a heading linking its notes, its date, and the
+    // pull requests it shipped, titles cleaned of spec IDs and version prefixes.
+    const releases = page.locator(".prose h2 a[href^='https://github.com/Nimblesite/osprey/releases/tag/v']");
+    expect(await releases.count()).toBeGreaterThan(30);
+    await expect(page.locator(".prose h2 + p").first()).toContainText("Latest");
+    await expect(page.locator(".prose h2", { hasText: /^v0\.37\.0$/ })).toHaveCount(1);
+    const shipped = page.locator(".prose h2:has-text('v0.37.0') + p + ul li a");
+    await expect(shipped).toContainText(["Native-hosted apps use the kit/app host entry", "Publish packages from main through GitHub Actions"]);
+    await expect(shipped.first()).toHaveAttribute("href", "https://github.com/Nimblesite/osprey/pull/473");
+    await expect(page.locator(".prose ul li a", { hasText: /\[[A-Z-]+\]|^v\d+\.\d+\.\d+:/ })).toHaveCount(0);
+    await expect(page.locator(".prose table")).toHaveCount(0);
     await expect(page.locator("#site-navigation a.active")).toHaveText("Docs");
   });
 
@@ -47,6 +59,8 @@ test.describe("documentation sub-page navigation", () => {
     await expect(prose).toContainText("Every bug starts with a GitHub issue");
     await expect(prose).toContainText("NIMBLESITE PTY LTD");
     await expect(prose.locator("a[href='/docs/installation/']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey-native']")).toHaveCount(1);
+    await expect(prose.locator("a[href='https://ospreynative.dev/docs/first-app/']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/blob/main/AGENTS.md']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/tree/main/.agents/rules/']")).toHaveCount(1);
     await expect(prose.locator("a[href='https://github.com/Nimblesite/osprey/blob/main/.agents/rules/tests.md']")).toHaveCount(1);
@@ -72,7 +86,7 @@ test.describe("documentation sub-page navigation", () => {
     const src = await player.locator("source").first().getAttribute("src");
     expect((await page.request.get(src)).status(), src).toBe(200);
     await expect(page.locator('.prose img, script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
-    expect((await page.request.get("/docs/packages-in-vscode/")).status()).toBe(404);
+    await expectRedirect(page.request, "/docs/packages-in-vscode/", "https://packages.ospreylang.dev/docs/");
   });
 
   // Osprey Native, Vigil and Perception share one applications page; the split products' own
@@ -104,9 +118,12 @@ test.describe("documentation sub-page navigation", () => {
       expect((await page.request.get(src)).status(), src).toBe(200);
     }
     await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
-    for (const old of ["/docs/osprey-native/", "/docs/perception/", "/docs/osprey-native/agent/", "/docs/web-apps/", "/docs/mobile-apps/", "/docs/mac-and-iphone-apps/", "/docs/tutorials/swift-interop/", "/docs/audio-synthesis/"]) {
+    for (const [old, home] of [["/docs/osprey-native/", "https://ospreynative.dev/"], ["/docs/perception/", "https://perceptionsynth.studio/"],
+      ["/docs/osprey-native/agent/", "https://ospreynative.dev/docs/"], ["/docs/web-apps/", "https://ospreynative.dev/docs/host-web/"],
+      ["/docs/mobile-apps/", "https://ospreynative.dev/docs/hosts/"], ["/docs/mac-and-iphone-apps/", "https://ospreynative.dev/docs/host-swiftui/"],
+      ["/docs/tutorials/swift-interop/", "https://ospreynative.dev/docs/host-swiftui/"], ["/docs/audio-synthesis/", "https://perceptionsynth.studio/"]]) {
       await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
-      expect((await page.request.get(old)).status(), old).toBe(404);
+      await expectRedirect(page.request, old, home);
     }
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });

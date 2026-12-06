@@ -71,7 +71,7 @@ Short on space? Keep the one example that fits the audience.
 1. **What it's for**, with one real example.
 2. **Effects:** `effect` declares a need, `perform` requests it, a `handler` or `handle` block provides it. Show storage, logging, platform services or tests.
 3. **Types:** inference removes annotations; exhaustive matching and `Result` keep cases and failures visible.
-4. **Syntax flavors:** one language written four ways: Default (`.osp`, braces), ML (`.ospml`, indentation), Python and TypeScript. Say **syntax flavor** and define it on first mention; Default is selected first.
+4. **Syntax flavors:** one language, written in whichever syntax flavor you know. Today: Default (`.osp`, braces), ML (`.ospml`, indentation), Python and TypeScript; Dart is next. The set is open: more are on the way, and soon you will be able to bring your own syntax or invent one. ❌ Never state a fixed number of flavors ("four flavors", "three syntaxes"). Say **syntax flavor** and define it on first mention; Default is selected first.
 5. **Platforms:** Osprey Native, WebAssembly, C ABI libraries for mobile hosts.
 
 A short intro needs point 1, proof and one next step: the playground, an example or a guide. Homepage section labels are words, never numbers. A video shows one change and narrates what is on screen.

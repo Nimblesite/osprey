@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-const { SITE, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours } = require("./helpers");
+const { SITE, builtPages, PAGES, VIEWPORTS, collectProblems, paintedColours, expectRedirect } = require("./helpers");
 
 const OSPREY_CODE = /<code([^>]*)class="language-(?:osprey(?:-ml)?|ospml|osp)"[^>]*>([\s\S]*?)<\/code>/g;
 const COMMENT_TOKEN = /<span class="token comment">[\s\S]*?<\/span>/g;
@@ -317,7 +317,7 @@ test("every published docs page is reachable from documentation home", async ({ 
   const root = path.join(SITE, "docs");
   const sources = fs.readdirSync(root, { recursive: true }).filter((file) => file.endsWith(".html")).map((file) => [
     "/docs/" + file.replaceAll(path.sep, "/").replace(/index\.html$/, ""), fs.readFileSync(path.join(root, file), "utf8"),
-  ]);
+  ]).filter(([, html]) => !html.includes('http-equiv="refresh"')); // a moved page is a redirect, not a published page
   expect(sources.length).toBeGreaterThan(100);
   expect(await page.evaluate(orphanedDocs, sources)).toEqual([]);
   expect(await page.evaluate(orphanedDocs, [["/docs/", ""], ["/docs/forgotten/", ""]])).toEqual(["/docs/forgotten/"]);
@@ -345,7 +345,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }
 }
 
 test("AI section handles product failures without the removed abort helpers", async ({ page }) => {
-  expect((await page.request.get("/docs/cpu-or-gpu/")).status()).toBe(404);
+  await expectRedirect(page.request, "/docs/cpu-or-gpu/", "/docs/apps/#ai-and-machine-learning");
   await page.goto("/docs/apps/");
   const code = (await page.locator('#ai-and-machine-learning ~ div pre code, #ai-and-machine-learning ~ pre code').allTextContents()).join("\n");
   expect(code).toContain("    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:");
@@ -395,7 +395,7 @@ test("Flavors page explains flavors, runs one program in all four, and shows Pyt
   await page.goto("/docs/flavors/");
   const headings = await page.locator(".prose h2").allTextContents();
   expect(headings[0]).toBe("What a flavor is");
-  for (const heading of ["One program, four flavors", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Converting between flavors"]) expect(headings).toContain(heading);
+  for (const heading of ["One program, every flavor", "Choose a flavor", "Mix flavors in a project", "Python flavor", "TypeScript flavor", "Converting between flavors"]) expect(headings).toContain(heading);
   const intro = page.locator(".prose p").first();
   for (const phrase of ["syntax flavor", "Default", "ML", "Python", "TypeScript", "Dart"]) await expect(intro).toContainText(phrase);
   // Each flavor's Square arm; dropping it must fail with the same shared diagnostic.
@@ -439,7 +439,7 @@ test("Flavors page explains flavors, runs one program in all four, and shows Pyt
   await expect(page.locator("#local-llms")).toHaveCount(1);
   for (const phrase of ["GPT-2", "Qwen3.8-27B", "Ollama-compatible server", "local coding model plan"]) expect(text).toContain(phrase);
   await expect(page.locator('.prose a[href="/docs/tutorials/express-typescript/"]')).toHaveCount(1);
-  for (const old of ["/docs/python/flavor/", "/docs/typescript/flavor/"]) expect((await page.request.get(old)).status(), old).toBe(404);
+  for (const [old, to] of [["/docs/python/flavor/", "/docs/flavors/#python-flavor"], ["/docs/typescript/flavor/", "/docs/flavors/#typescript-flavor"]]) await expectRedirect(page.request, old, to);
 });
 
 // The agents' page states directives, maps every repository of the platform, and lists only commands
@@ -468,7 +468,7 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   }
   await expect(page.locator("article img, article video, article iframe")).toHaveCount(0);
   for (const href of ["https://ospreynative.dev/", "https://packages.ospreylang.dev/", "https://perceptionsynth.studio/"]) await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
-  expect((await page.request.get("/docs/python/for-ai/")).status()).toBe(404);
+  await expectRedirect(page.request, "/docs/python/for-ai/", "/docs/for-ai/");
   for (const href of ["/docs/flavors/", "/docs/python/interop/", "/docs/effects/", "/docs/functions/", "/spec/", "/status/", "/llms.txt"]) {
     await expect(prose.locator(`a[href="${href}"]`).first(), href).toBeAttached();
     expect((await page.request.get(href)).status(), href).toBe(200);

@@ -134,7 +134,8 @@ test("the tutorials section lists no introduction film", async ({ page }) => {
   }
   // Osprey Native's film plays on its product page, embedded, with no watch page here ([REPO-SPLIT]).
   expect(read("docs/apps/index.html")).toContain('data-video="agent-native"');
-  expect(fs.existsSync(path.join(SITE, "docs/osprey-native/agent"))).toBe(false);
+  expect(read("docs/osprey-native/agent/index.html")).toContain('<meta http-equiv="refresh" content="0; url=https://ospreynative.dev/docs/">');
+  expect(read("docs/osprey-native/agent/index.html")).not.toContain("data-video");
   // [DOC-TUTORIAL-VIDEO-FINISHED]: an unfinished feature's film stays on its own feature page.
   for (const page of ["docs/index.html", "docs/installation/index.html"]) {
     for (const id of intros) expect(read(page), `${page} plays ${id}`).not.toContain(`data-video="${id}"`);
@@ -229,8 +230,8 @@ test("proof learning paths pair all six topics and keep current port evidence se
     await expect(page.locator(`h2[id="${id}"]`)).toBeVisible();
     for (const suffix of ["", "-math"]) await expect(page.locator(`table a[href="${proofWatch(id + suffix)}"]`)).toHaveCount(1);
   }
-  await expect(page.locator('.docs-nav-desktop a[href="/docs/mathlib-port/"]')).toBeVisible();
-  await page.goto("/docs/mathlib-port/");
+  await expect(page.locator('.docs-nav-desktop a[href="/docs/proofs/"]')).toBeVisible();
+  await expect(page.locator('.docs-nav-desktop a[href="/docs/proofs/dependent-types/"]')).toBeVisible();
   await expect(page.locator("main")).toContainText("real imported proofs in the native and VS Code Workbench");
   await expect(page.locator("main")).toContainText("The dated corpus totals below describe the wider repository checkpoint");
   await expect(page.locator("main")).not.toContainText("The films show ten selected supporting lemmas");
@@ -253,20 +254,16 @@ for (const { id } of proofVideos) test(`proof film ${id} plays with real media, 
 
 for (const width of [390, 1440]) test(`proof docs fit ${width}px and provide both audience routes`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
-  for (const url of ["/docs/proofs/", proofWatch("proof-workbench"), "/docs/mathlib-port/"]) {
+  for (const url of ["/docs/proofs/", proofWatch("proof-workbench"), "/docs/proofs/dependent-types/"]) {
     await page.goto(url);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: `../../../target/film-review/proof-docs-${width}-${url.split("/").filter(Boolean).at(-1)}.png`, fullPage: true });
   }
 });
 
-for (const [route, ids] of [
-  ["proof-workbench", ["proof-workbench", "proof-workbench-math"]],
-  ["mathlib-port", ["mathlib-bridge", "mathlib-bridge-math"]],
-  ["proofs", proofVideos.map(({ id }) => id)],
-]) test(`proof guide ${route} embeds its captioned films directly`, async ({ page }) => {
-  await page.goto(`/docs/${route}/`);
-  for (const id of ids) {
+test("the proofs guide embeds every captioned film directly", async ({ page }) => {
+  await page.goto("/docs/proofs/");
+  for (const { id } of proofVideos) {
     const player = page.locator(`#video-${id}`);
     await expect(player).toHaveCount(1);
     await expect(player).toHaveAttribute("controls", "");
@@ -286,7 +283,7 @@ function expectNavierSolution(text, label) {
 
 // The Workbench lesson's own prose is tested in osprey-native (scripts/proof/test-workbench-navier-lesson.py).
 test("Navier docs credit the published OpenAI solution with its forcing hypothesis", () => {
-  for (const file of ["proof-workbench.md", "mathlib-port.md", "proofs/index.md"]) {
+  for (const file of ["proofs/index.md"]) {
     const text = fs.readFileSync(path.resolve(__dirname, "../src/docs", file), "utf8");
     expect(text, file).toContain("https://openai.com/index/navier-stokes-solution/");
     expectNavierSolution(text, file);

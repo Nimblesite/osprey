@@ -1,0 +1,24 @@
+---
+pagination:
+  data: redirects
+  size: 1
+  alias: redirect
+permalink: "{{ redirect.from }}index.html"
+layout: ""
+eleventyExcludeFromCollections: true
+---
+{%- set target = redirect.to if "://" in redirect.to else "https://www.ospreylang.dev" + redirect.to -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ redirect.title }} has moved</title>
+  <link rel="canonical" href="{{ target }}">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url={{ redirect.to }}">
+</head>
+<body>
+  <h1>{{ redirect.title }} has moved</h1>
+  <p>Continue to <a href="{{ redirect.to }}">{{ target }}</a>.</p>
+</body>
+</html>
