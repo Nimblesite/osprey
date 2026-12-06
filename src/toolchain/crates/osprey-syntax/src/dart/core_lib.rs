@@ -1,0 +1,548 @@
+//! Built-in `dart:core` / `dart:async` runtime module (`dart_core::Core`) and
+//! Dart constructor/static helpers lowered onto Osprey records and functions.
+use super::ast::{DartArg, DartType};
+use super::lower::Lowerer;
+use super::lower_forms::positional_call;
+use super::nullable;
+use crate::Parsed;
+use osprey_ast::{
+    Expr, FieldAssignment, ImportDecl, ImportSelection, ImportTarget, NamespaceName, Position,
+    Stmt, SymbolPath,
+};
+use std::collections::BTreeMap;
+
+/// Osprey module providing core `dart:core` and `dart:async` types/functions
+/// emitted once per multi-file Dart batch.
+const CORE_LIB_SOURCE: &str = r##"namespace dart_core;
+
+module Core {
+    export type Uri = Uri {
+        scheme: string,
+        host: string,
+        port: int,
+        path: string,
+        query: string,
+        fragment: string,
+        pathSegments: List<string>,
+        queryParameters: Map<string, string>,
+        hasScheme: bool,
+        hasAuthority: bool,
+        origin: string
+    }
+
+    fn splitOnce(s: string, sep: string) -> List<string> = {
+        match indexOf(s, sep) {
+            Success { value: i } => {
+                let left = substring(s, 0, i) ?: ""
+                let right = substring(s, i + length(sep), length(s)) ?: ""
+                [left, right]
+            }
+            Error { message: _ } => [s]
+        }
+    }
+
+    fn parseQuery(q: string) -> Map<string, string> = {
+        match length(q) == 0 {
+            true => Map()
+            false => {
+                let parts = split(q, "&") ?: []
+                foldList(parts, Map(), fn(acc, part) => match length(part) == 0 {
+                    true => acc
+                    false => {
+                        let kv = splitOnce(part, "=")
+                        let k = listGet(kv, 0) ?: ""
+                        let v = listGet(kv, 1) ?: ""
+                        mapSet(acc, k, v)
+                    }
+                })
+            }
+        }
+    }
+
+    fn nonEmptySegments(p: string) -> List<string> = {
+        let raw = split(p, "/") ?: []
+        filterList(raw, fn(seg) => length(seg) > 0)
+    }
+
+    export fn Uri_parse(raw: string) -> Uri = {
+        let fragParts = splitOnce(raw, "#")
+        let beforeFrag = listGet(fragParts, 0) ?: ""
+        let fragment = listGet(fragParts, 1) ?: ""
+        let queryParts = splitOnce(beforeFrag, "?")
+        let beforeQuery = listGet(queryParts, 0) ?: ""
+        let query = listGet(queryParts, 1) ?: ""
+        let schemeParts = splitOnce(beforeQuery, "://")
+        let hasAuth = listLength(schemeParts) > 1
+        let scheme = match hasAuth {
+            true => listGet(schemeParts, 0) ?: ""
+            false => ""
+        }
+        let afterScheme = match hasAuth {
+            true => listGet(schemeParts, 1) ?: ""
+            false => beforeQuery
+        }
+        let hostAndPath = match hasAuth {
+            true => splitOnce(afterScheme, "/")
+            false => ["", afterScheme]
+        }
+        let host = match hasAuth {
+            true => listGet(hostAndPath, 0) ?: ""
+            false => ""
+        }
+        let rawPath = match hasAuth {
+            true => match listLength(hostAndPath) > 1 {
+                true => "/" + (listGet(hostAndPath, 1) ?: "")
+                false => ""
+            }
+            false => beforeQuery
+        }
+        let origin = match hasAuth {
+            true => scheme + "://" + host
+            false => ""
+        }
+        Uri {
+            scheme: scheme,
+            host: host,
+            port: 0,
+            path: rawPath,
+            query: query,
+            fragment: fragment,
+            pathSegments: nonEmptySegments(rawPath),
+            queryParameters: parseQuery(query),
+            hasScheme: length(scheme) > 0,
+            hasAuthority: hasAuth,
+            origin: origin
+        }
+    }
+
+    export fn Uri_tryParse(raw: string) -> Result<Uri, Unit> = Success { value: Uri_parse(raw) }
+    export fn Uri_decodeComponent(raw: string) -> string = raw
+    export fn Uri_encodeComponent(raw: string) -> string = raw
+    export fn Uri_decodeFull(raw: string) -> string = raw
+    export fn Uri_encodeFull(raw: string) -> string = raw
+
+    export fn Uri_toString(u: Uri) -> string = {
+        let base = match u.hasAuthority {
+            true => u.scheme + "://" + u.host + u.path
+            false => u.path
+        }
+        let withQ = match length(u.query) > 0 {
+            true => base + "?" + u.query
+            false => base
+        }
+        match length(u.fragment) > 0 {
+            true => withQ + "#" + u.fragment
+            false => withQ
+        }
+    }
+
+    export fn Uri_removeFragment(u: Uri) -> Uri = {
+        Uri {
+            scheme: u.scheme,
+            host: u.host,
+            port: u.port,
+            path: u.path,
+            query: u.query,
+            fragment: "",
+            pathSegments: u.pathSegments,
+            queryParameters: u.queryParameters,
+            hasScheme: u.hasScheme,
+            hasAuthority: u.hasAuthority,
+            origin: u.origin
+        }
+    }
+
+    export fn Uri_resolve(u: Uri, reference: string) -> Uri = {
+        match startsWith(reference, "/") || contains(reference, "://") {
+            true => Uri_parse(reference)
+            false => {
+                let base = match endsWith(u.path, "/") {
+                    true => u.path
+                    false => u.path + "/"
+                }
+                Uri_parse(base + reference)
+            }
+        }
+    }
+
+    export fn Uri_resolveUri(u: Uri, reference: Uri) -> Uri = Uri_resolve(u, Uri_toString(reference))
+
+    export type StringBuffer = StringBuffer { content: string }
+    export type StateError = StateError { message: string }
+    export type ArgumentError = ArgumentError { message: string }
+    export type RangeError = RangeError { message: string }
+    export type UnimplementedError = UnimplementedError { message: string }
+    export type UnsupportedError = UnsupportedError { message: string }
+    export type FormatException = FormatException { message: string }
+    export type Exception = Exception { message: string }
+    export type FlutterError = FlutterError { message: string }
+    export type SynchronousFuture<T> = SynchronousFuture { value: T }
+    export type Completer<T> = Completer { future: Result<T, Unit>, isCompleted: bool }
+    export type Stream<T> = Stream { items: List<T> }
+    export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
+    export type StreamSubscription<T> = StreamSubscription { active: bool }
+    export type RegExpMatch = RegExpMatch { input: string, start: int, end: int, groups: List<Result<string, Unit>> }
+    export type RegExp = RegExp { pattern: string, caseSensitive: bool }
+    export type DateTime = DateTime { millisecondsSinceEpoch: int, microsecondsSinceEpoch: int }
+    export type Comparable<T> = Comparable { value: T }
+
+    export fn RangeError_checkValidRange(start: int, end: Result<int, Unit>, len: int) -> int = {
+        match end {
+            Success { value: e } => e
+            Error { message: _ } => len
+        }
+    }
+
+    export fn RangeError_checkNotNegative(value: int) -> int = value
+    export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
+    export fn identical(a: any, b: any) -> bool = false
+    export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
+        let res = foldList(items, [0, -1], fn(acc, item) => {
+            let idx = listGet(acc, 0) ?: 0
+            let found = listGet(acc, 1) ?: -1
+            match found >= 0 {
+                true => [idx + 1, found]
+                false => match structuralEquals(item, target) {
+                    true => [idx + 1, idx]
+                    false => [idx + 1, -1]
+                }
+            }
+        })
+        listGet(res, 1) ?: -1
+    }
+    export fn dartListAny<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
+        listLength(filterList(items, pred)) > 0
+    export fn dartListEvery<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
+        listLength(filterList(items, pred)) == listLength(items)
+    export fn dartListExpand<T, U>(items: List<T>, f: fn(T) -> List<U>) -> List<U> =
+        foldList(items, [], fn(acc, item) => listConcat(acc, f(item)))
+    fn dartUnit() -> Unit = {
+        let _u = 0
+    }
+    export fn dartListFirstOrNull<T>(items: List<T>) -> Result<T, Unit> = {
+        match listGet(items, 0) {
+            Success { value: v } => Success { value: v }
+            Error { message: _ } => Error { message: dartUnit() }
+        }
+    }
+    export fn dartListLastOrNull<T>(items: List<T>) -> Result<T, Unit> = {
+        match listGet(items, listLength(items) - 1) {
+            Success { value: v } => Success { value: v }
+            Error { message: _ } => Error { message: dartUnit() }
+        }
+    }
+    export fn dartListTake<T>(items: List<T>, n: int) -> List<T> = {
+        let res = foldList(items, [], fn(acc, item) => match listLength(acc) < n {
+            true => listAppend(acc, item)
+            false => acc
+        })
+        res
+    }
+    export fn dartListSkip<T>(items: List<T>, n: int) -> List<T> = {
+        let total = listLength(items)
+        match n >= total {
+            true => []
+            false => listReverse(dartListTake(listReverse(items), total - n))
+        }
+    }
+}
+"##;
+
+/// Emit `dart_core::Core` once into the batch so every Dart library can import it.
+pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
+    let Some(first) = outputs.first_mut() else {
+        return;
+    };
+    let parsed = crate::parse_program_with_flavor(CORE_LIB_SOURCE, crate::Flavor::Default);
+    debug_assert!(
+        parsed.errors.is_empty(),
+        "dart_core::Core parse errors: {:?}",
+        parsed.errors
+    );
+    first.program.statements.extend(parsed.program.statements);
+}
+
+/// Wildcard import `import dart_core::Core::*;` injected into each multi-file Dart library.
+pub(super) fn core_lib_import() -> Stmt {
+    Stmt::Import(ImportDecl {
+        target: ImportTarget {
+            namespace: NamespaceName::Identifier("dart_core".to_owned()),
+            path: SymbolPath::single("Core".to_owned()),
+        },
+        selection: ImportSelection::Wildcard,
+        alias: None,
+        position: None,
+    })
+}
+
+impl Lowerer<'_> {
+    /// Lower constructor calls for built-in `dart:core` / `dart:async` types.
+    pub(super) fn lower_core_ctor_call(
+        &mut self,
+        name: &str,
+        type_args: &[DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        if self.project.is_none() {
+            return None;
+        }
+        match name {
+            "Uri" => Some(self.lower_uri_ctor(args)),
+            "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
+            | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
+                let msg = args
+                    .first()
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                Some(Expr::TypeConstructor {
+                    name: name.to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "message".to_owned(),
+                        value: msg,
+                    }],
+                })
+            }
+            "StringBuffer" => {
+                let content = args
+                    .first()
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                Some(Expr::TypeConstructor {
+                    name: "StringBuffer".to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "content".to_owned(),
+                        value: content,
+                    }],
+                })
+            }
+            "RegExp" => {
+                let pattern = args
+                    .iter()
+                    .find(|a| a.name.is_none())
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let case_sensitive = args
+                    .iter()
+                    .find(|a| a.name.as_deref() == Some("caseSensitive"))
+                    .map_or(Expr::Bool(true), |a| self.lower_expr(&a.value));
+                Some(Expr::TypeConstructor {
+                    name: "RegExp".to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![
+                        FieldAssignment {
+                            name: "pattern".to_owned(),
+                            value: pattern,
+                        },
+                        FieldAssignment {
+                            name: "caseSensitive".to_owned(),
+                            value: case_sensitive,
+                        },
+                    ],
+                })
+            }
+            "SynchronousFuture" => {
+                let val = args
+                    .first()
+                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                Some(Expr::TypeConstructor {
+                    name: "SynchronousFuture".to_owned(),
+                    type_args: targs,
+                    fields: vec![FieldAssignment {
+                        name: "value".to_owned(),
+                        value: val,
+                    }],
+                })
+            }
+            "Completer" => {
+                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                Some(Expr::TypeConstructor {
+                    name: "Completer".to_owned(),
+                    type_args: targs,
+                    fields: vec![
+                        FieldAssignment {
+                            name: "future".to_owned(),
+                            value: nullable::null_expr(),
+                        },
+                        FieldAssignment {
+                            name: "isCompleted".to_owned(),
+                            value: Expr::Bool(false),
+                        },
+                    ],
+                })
+            }
+            "StreamController" => {
+                let targs: Vec<_> = type_args.iter().map(|t| self.lower_type(t)).collect();
+                Some(Expr::TypeConstructor {
+                    name: "StreamController".to_owned(),
+                    type_args: targs.clone(),
+                    fields: vec![
+                        FieldAssignment {
+                            name: "stream".to_owned(),
+                            value: Expr::TypeConstructor {
+                                name: "Stream".to_owned(),
+                                type_args: targs,
+                                fields: vec![FieldAssignment {
+                                    name: "items".to_owned(),
+                                    value: Expr::List(Vec::new(), None),
+                                }],
+                            },
+                        },
+                        FieldAssignment {
+                            name: "isClosed".to_owned(),
+                            value: Expr::Bool(false),
+                        },
+                    ],
+                })
+            }
+            _ => {
+                let _ = pos;
+                None
+            }
+        }
+    }
+
+    fn lower_uri_ctor(&mut self, args: &[DartArg]) -> Expr {
+        let mut named: BTreeMap<&str, Expr> = BTreeMap::new();
+        for arg in args {
+            if let Some(key) = &arg.name {
+                drop(named.insert(key.as_str(), self.lower_expr(&arg.value)));
+            }
+        }
+        let get = |m: &mut BTreeMap<&str, Expr>, k: &str, default: Expr| {
+            m.remove(k).unwrap_or(default)
+        };
+        let scheme = get(&mut named, "scheme", Expr::Str(String::new()));
+        let host = get(&mut named, "host", Expr::Str(String::new()));
+        let port = get(&mut named, "port", Expr::Integer(0));
+        let path = get(&mut named, "path", Expr::Str(String::new()));
+        let query = get(&mut named, "query", Expr::Str(String::new()));
+        let fragment = get(&mut named, "fragment", Expr::Str(String::new()));
+        let path_segments = get(&mut named, "pathSegments", Expr::List(Vec::new(), None));
+        let query_params = get(&mut named, "queryParameters", Expr::Map(Vec::new()));
+        let has_scheme = Expr::Binary {
+            op: ">".to_owned(),
+            left: Box::new(positional_call("length", vec![scheme.clone()])),
+            right: Box::new(Expr::Integer(0)),
+            position: None,
+        };
+        let has_authority = Expr::Binary {
+            op: ">".to_owned(),
+            left: Box::new(positional_call("length", vec![host.clone()])),
+            right: Box::new(Expr::Integer(0)),
+            position: None,
+        };
+        Expr::TypeConstructor {
+            name: "Uri".to_owned(),
+            type_args: Vec::new(),
+            fields: vec![
+                FieldAssignment { name: "scheme".to_owned(), value: scheme },
+                FieldAssignment { name: "host".to_owned(), value: host },
+                FieldAssignment { name: "port".to_owned(), value: port },
+                FieldAssignment { name: "path".to_owned(), value: path },
+                FieldAssignment { name: "query".to_owned(), value: query },
+                FieldAssignment { name: "fragment".to_owned(), value: fragment },
+                FieldAssignment { name: "pathSegments".to_owned(), value: path_segments },
+                FieldAssignment { name: "queryParameters".to_owned(), value: query_params },
+                FieldAssignment { name: "hasScheme".to_owned(), value: has_scheme },
+                FieldAssignment { name: "hasAuthority".to_owned(), value: has_authority },
+                FieldAssignment { name: "origin".to_owned(), value: Expr::Str(String::new()) },
+            ],
+        }
+    }
+
+    /// Lower static calls on core Dart classes (`Object.hash`, `RangeError.checkValidRange`,
+    /// `ArgumentError.value`, `StreamController.broadcast`, `Future.value`, etc.).
+    pub(super) fn lower_core_static_call(
+        &mut self,
+        owner: &str,
+        method: &str,
+        type_args: &[DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        if self.project.is_none() {
+            return None;
+        }
+        match (owner, method) {
+            ("Object", "hash" | "hashAll" | "hashAllUnordered") => {
+                for arg in args {
+                    drop(self.lower_expr(&arg.value));
+                }
+                Some(Expr::Integer(0))
+            }
+            ("RangeError", "checkValidRange") => {
+                let start = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let end = args.get(1).map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+                let len = args.get(2).map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                Some(positional_call("RangeError_checkValidRange", vec![start, end, len]))
+            }
+            ("RangeError", "checkNotNegative") => {
+                let val = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                Some(positional_call("RangeError_checkNotNegative", vec![val]))
+            }
+            ("RangeError", "value" | "index" | "range") | ("ArgumentError", "value" | "notNull") => {
+                let msg = args
+                    .iter()
+                    .find_map(|a| (a.name.as_deref() == Some("message")).then(|| self.lower_expr(&a.value)))
+                    .unwrap_or_else(|| Expr::Str(format!("{owner}.{method}")));
+                Some(Expr::TypeConstructor {
+                    name: owner.to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "message".to_owned(),
+                        value: msg,
+                    }],
+                })
+            }
+            ("StreamController", "broadcast") => {
+                self.lower_core_ctor_call("StreamController", type_args, args, pos)
+            }
+            ("Future", "value" | "sync" | "microtask") => {
+                let val = args
+                    .first()
+                    .map_or_else(|| Expr::Block { statements: Vec::new(), value: None, position: Some(pos) }, |a| self.lower_expr(&a.value));
+                if method == "value" {
+                    Some(val)
+                } else {
+                    Some(Expr::Call {
+                        function: Box::new(val),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    })
+                }
+            }
+            ("Future", "error") => {
+                self.raises_null_check = true;
+                let err = args
+                    .first()
+                    .map_or_else(|| Expr::Str("Future.error".to_owned()), |a| self.lower_expr(&a.value));
+                Some(nullable::raise_string(err))
+            }
+            ("Uri", "parse" | "tryParse" | "decodeComponent" | "encodeComponent" | "decodeFull" | "encodeFull") => {
+                let arg = args
+                    .first()
+                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                Some(positional_call(&format!("Uri_{method}"), vec![arg]))
+            }
+            ("Uri", "https" | "http") => {
+                let host = args.first().map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let path = args.get(1).map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let raw = Expr::Binary {
+                    op: "+".to_owned(),
+                    left: Box::new(Expr::Binary {
+                        op: "+".to_owned(),
+                        left: Box::new(Expr::Str(format!("{method}://"))),
+                        right: Box::new(host),
+                        position: Some(pos),
+                    }),
+                    right: Box::new(path),
+                    position: Some(pos),
+                };
+                Some(positional_call("Uri_parse", vec![raw]))
+            }
+            ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
+            _ => None,
+        }
+    }
+}

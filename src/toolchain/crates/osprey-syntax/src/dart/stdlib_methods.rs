@@ -44,7 +44,7 @@ impl Lowerer<'_> {
         if field == "hashCode" {
             return scalar_hash_code(&ty, self.lower_expr(target));
         }
-        None
+        self.lower_core_field(target, field)
     }
 
     /// Lower `int.parse(...)` and Dart `List<T>`/`Iterable<T>` method calls.
@@ -110,7 +110,7 @@ impl Lowerer<'_> {
         }
         let ty = self.expression_type_hint(target)?;
         if !is_list_type(&ty) {
-            return None;
+            return self.lower_core_call(target, field, args, pos);
         }
         let elem_ty = list_element_of(&ty).cloned();
         match field {
@@ -145,11 +145,11 @@ impl Lowerer<'_> {
                 _ => None,
             },
             "firstWhere" => self.lower_first_where(target, args, elem_ty.as_ref(), pos),
-            _ => None,
+            _ => self.lower_core_call(target, field, args, pos),
         }
     }
 
-    fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
+    pub(super) fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
         if let (DartExpr::Lambda { params, body, pos }, Some(elem_ty)) = (expr, elem_ty)
             && let Some(first) = params.first()
             && first.ty.is_none()

@@ -201,6 +201,12 @@ impl ProjectIndex {
                                 drop(self.top_var_types.insert(func.name.clone(), ret.clone()));
                             }
                         }
+                        if !func.is_getter && !func.params.is_empty() {
+                            let _ = self
+                                .static_sigs
+                                .entry(func.name.clone())
+                                .or_insert_with(|| params_to_static_sig(&func.params));
+                        }
                     }
                     DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
                         let _ = self.top_getters.insert(var.name.clone());
@@ -782,8 +788,9 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
                 Some(DartType::Named { name, .. }) if name == "double" || name == "num"
             );
             let default = p.default.clone().or_else(|| {
-                (p.is_named && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
-                    .then_some(DartExpr::Null)
+                ((p.is_named || p.is_optional)
+                    && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
+                .then_some(DartExpr::Null)
             });
             (p.name.clone(), is_double, default)
         })

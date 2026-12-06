@@ -178,7 +178,34 @@ impl Lowerer<'_> {
                 pos: spos,
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
             DartStmt::Expr(expr, epos) => {
-                expression_statement(self.lower_expr(expr), *epos, is_last, out_stmts)
+                let lowered = self.lower_expr(expr);
+                let val = if matches!(expr, DartExpr::NullAware { .. })
+                    || matches!(
+                        self.expression_type_hint(expr),
+                        Some(super::ast::DartType::Nullable(_))
+                    )
+                {
+                    Expr::Match {
+                        value: Box::new(lowered),
+                        arms: vec![
+                            MatchArm {
+                                pattern: Pattern::Constructor {
+                                    name: "Success".to_owned(),
+                                    fields: vec!["value".to_owned()],
+                                    sub_patterns: vec![Pattern::Wildcard],
+                                },
+                                body: unit_expr(),
+                            },
+                            MatchArm {
+                                pattern: Pattern::Wildcard,
+                                body: unit_expr(),
+                            },
+                        ],
+                    }
+                } else {
+                    lowered
+                };
+                expression_statement(val, *epos, is_last, out_stmts)
             }
         }
     }
@@ -927,8 +954,17 @@ impl Lowerer<'_> {
         {
             return call;
         }
-        if let (DartExpr::Field { target, field }, []) = (callee, type_args) {
-            if let Some(expr) = self.lower_mutable_list_call(target, field, args) {
+        if let DartExpr::Field { target, field } = callee {
+            if let DartExpr::Ident(name) = target.as_ref()
+                && (self.static_modules.contains(name) || is_upper(name))
+                && let Some(expr) =
+                    self.lower_core_static_call(name, field, type_args, args, pos)
+            {
+                return expr;
+            }
+            if type_args.is_empty()
+                && let Some(expr) = self.lower_mutable_list_call(target, field, args)
+            {
                 return expr;
             }
             if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
@@ -941,19 +977,32 @@ impl Lowerer<'_> {
                     return expr;
                 }
                 if self.static_modules.contains(name) || is_upper(name) {
-                    if let Some(value) = self.lower_direct_named_ctor(name, field, args, pos) {
+                    if type_args.is_empty()
+                        && let Some(value) = self.lower_direct_named_ctor(name, field, args, pos)
+                    {
                         return value;
                     }
                     let key = format!("{name}_{field}");
                     let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+                    let mut func = Expr::Identifier(key);
+                    if !type_args.is_empty() {
+                        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+                        func = Expr::TypeApply {
+                            function: Box::new(func),
+                            type_args: targs,
+                            position: Some(pos),
+                        };
+                    }
                     return Expr::Call {
-                        function: Box::new(Expr::Identifier(key)),
+                        function: Box::new(func),
                         arguments: pos_args,
                         named_arguments: named_args,
                     };
                 }
             }
-            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
+            if type_args.is_empty()
+                && let Some(expr) = self.lower_member_slot_call(target, field, args, pos)
+            {
                 return expr;
             }
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
@@ -966,6 +1015,9 @@ impl Lowerer<'_> {
         }
 
         if let DartExpr::Ident(name) = callee {
+            if let Some(expr) = self.lower_core_ctor_call(name, type_args, args, pos) {
+                return expr;
+            }
             if let Some(expr) = self.lower_initialized_call(name, args, pos) {
                 return expr;
             }
@@ -995,7 +1047,11 @@ impl Lowerer<'_> {
             }
         }
 
-        let (mut pos_args, named_args) = self.lower_args(args);
+        let (mut pos_args, named_args) = if let DartExpr::Ident(name) = callee {
+            self.lower_static_call_args(name, args)
+        } else {
+            self.lower_args(args)
+        };
         if let DartExpr::Ident(name) = callee {
             self.wrap_matcher_args(name, args, &mut pos_args);
         }

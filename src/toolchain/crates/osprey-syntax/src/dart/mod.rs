@@ -8,6 +8,8 @@ mod barrels;
 mod cells;
 mod collection_lists;
 mod collection_maps;
+mod core_lib;
+mod core_methods;
 mod dart_arith;
 mod enum_fields;
 mod extensions;
@@ -129,6 +131,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
     if throws {
         nullable::install_throw_effect(&mut lowered, sources);
     }
+    core_lib::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered);
     DartLibraryBatch {
         files: lowered,

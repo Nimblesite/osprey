@@ -226,6 +226,9 @@ impl<'a> Lowerer<'a> {
             drop(statements.splice(0..0, super::nullable::lift_declaration()));
         }
         drop(statements.splice(0..0, self.mutable_import_decls()));
+        if self.project.is_some() {
+            statements.insert(0, super::core_lib::core_lib_import());
+        }
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
@@ -1049,7 +1052,7 @@ fn map_primitive(name: &str) -> &str {
         "bool" => "bool",
         "void" => "Unit",
         "Set" => "List",
-        "Object" | "dynamic" => "any",
+        "Object" | "dynamic" | "Never" => "any",
         other => other,
     }
 }

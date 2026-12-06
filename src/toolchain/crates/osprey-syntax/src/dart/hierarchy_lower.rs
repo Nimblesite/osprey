@@ -48,11 +48,10 @@ impl Lowerer<'_> {
         let mut ordered: Vec<Expr> = ctor
             .param_order
             .iter()
-            .filter_map(|p| {
-                by_name.remove(p).or_else(|| {
-                    matches!(field_tys.get(p), Some(DartType::Nullable(_)))
-                        .then(super::nullable::null_expr)
-                })
+            .map(|p| {
+                by_name
+                    .remove(p)
+                    .unwrap_or_else(|| self.omitted_field_default(field_tys.get(p), pos))
             })
             .collect();
         let forwarded = self
@@ -82,6 +81,48 @@ impl Lowerer<'_> {
             arguments: ordered,
             named_arguments: Vec::new(),
         })
+    }
+
+    fn omitted_field_default(&mut self, ty: Option<&DartType>, pos: Position) -> Expr {
+        let Some(ty) = ty else {
+            return super::nullable::null_expr();
+        };
+        match ty {
+            DartType::Nullable(_) => super::nullable::null_expr(),
+            DartType::Named { name, .. } => match name.as_str() {
+                "int" => Expr::Integer(0),
+                "double" | "num" => Expr::Float(0.0),
+                "bool" => Expr::Bool(false),
+                "String" | "Symbol" | "StackTrace" => Expr::Str(String::new()),
+                "List" | "Iterable" | "Set" => Expr::List(Vec::new(), Some(pos)),
+                "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => Expr::Map(Vec::new()),
+                "void" => Expr::Block {
+                    statements: Vec::new(),
+                    value: None,
+                    position: Some(pos),
+                },
+                _ => {
+                    self.raises_null_check = true;
+                    Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                            super::nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    }
+                }
+            },
+            DartType::Function { .. } => {
+                self.raises_null_check = true;
+                Expr::Call {
+                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                        super::nullable::UNFILLED_PATH,
+                    ))),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }
+            }
+        }
     }
 
     /// Try lowering `class` via the cross-file hierarchy index. Returns `None`
