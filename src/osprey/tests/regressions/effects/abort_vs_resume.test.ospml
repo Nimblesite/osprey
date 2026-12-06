@@ -131,7 +131,6 @@ rethrown n =
             "never"
     risky n
 
-caught : int -> string
 caught n =
     handle Boom
         raise e => "caught ${e}"
@@ -152,7 +151,6 @@ looseRethrown n =
             "never"
     looseRisky n
 
-looseCaught : int -> string
 looseCaught n =
     handle Loose
         drop _ => "dropped"

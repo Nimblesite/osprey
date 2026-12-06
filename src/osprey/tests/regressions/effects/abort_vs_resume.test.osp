@@ -134,7 +134,7 @@ effect Loose {
 /// An arm that performs into an outer region, as a rethrow or `finally` does,
 /// is abandoned with that region, and the operands it was handed are released
 /// all the same (#470). [EFFECTS-OPERATION-MAILBOX] [GC-ARC-PERCEUS]
-fn risky(n: int) -> string = match n > 2 {
+fn risky(n) = match n > 2 {
     true => {
         perform Boom.raise("too big: ${n}")
         "never"
@@ -142,7 +142,7 @@ fn risky(n: int) -> string = match n > 2 {
     false => "ok ${n}"
 }
 
-fn rethrown(n: int) -> string = {
+fn rethrown(n) = {
     handle Boom {
         raise e => {
             perform Boom.raise("rethrown ${e}")
@@ -152,14 +152,14 @@ fn rethrown(n: int) -> string = {
     risky(n)
 }
 
-fn caught(n: int) -> string = {
+fn caught(n) = {
     handle Boom {
         raise e => "caught ${e}"
     }
     rethrown(n)
 }
 
-fn looseRisky(n: int) -> string = match n > 2 {
+fn looseRisky(n) = match n > 2 {
     true => {
         perform Loose.drop("loose ${n}")
         "never"
@@ -167,7 +167,7 @@ fn looseRisky(n: int) -> string = match n > 2 {
     false => "kept ${n}"
 }
 
-fn looseRethrown(n: int) -> string = {
+fn looseRethrown(n) = {
     handle Loose {
         drop v => {
             perform Loose.drop(v)
@@ -177,7 +177,7 @@ fn looseRethrown(n: int) -> string = {
     looseRisky(n)
 }
 
-fn looseCaught(n: int) -> string = {
+fn looseCaught(n) = {
     handle Loose {
         drop _ => "dropped"
     }
