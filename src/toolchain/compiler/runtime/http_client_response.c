@@ -110,40 +110,44 @@ int64_t http_response_status(int64_t handle) {
   return status;
 }
 
-// Returns a fresh copy of the body so it survives http_response_free.
-char *http_response_body(int64_t handle) {
+// One fresh copy of a stored body, taken under the response lock.
+typedef void *(*BodyCopy)(HttpBody body);
+
+// The copy `copy` makes of the body at `handle`, so it survives
+// http_response_free; NULL for an unknown or freed handle.
+static void *copy_response_body(int64_t handle, BodyCopy copy) {
   if (!valid_response_handle(handle)) {
     return NULL;
   }
   pthread_mutex_lock(&g_http_resp_mutex);
-  char *copy = NULL;
-  if (g_http_responses[handle].in_use) {
-    HttpBody body = g_http_responses[handle].body;
-    copy = osp_string_dup_internal(body.data, body.length);
-  }
+  void *out = g_http_responses[handle].in_use ? copy(g_http_responses[handle].body) : NULL;
   pthread_mutex_unlock(&g_http_resp_mutex);
-  return copy;
+  return out;
+}
+
+static void *body_text(HttpBody body) {
+  return osp_string_dup_internal(body.data, body.length);
+}
+
+// Every byte as a List<int> element 0..=255, NUL included.
+static void *body_bytes(HttpBody body) {
+  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+  for (size_t i = 0; i < body.length; i++) {
+    osprey_list_builder_push_of(builder, (unsigned char)body.data[i], 0);
+  }
+  return osprey_list_builder_seal(builder);
+}
+
+// Returns a fresh copy of the body so it survives http_response_free.
+char *http_response_body(int64_t handle) {
+  return copy_response_body(handle, body_text);
 }
 
 // [BUILTIN-HTTP-RESPONSE-BYTES] The body as a fresh List<int> of bytes
 // 0..=255, so a binary body, NUL included, arrives exactly. NULL for an unknown
 // or freed handle.
 OspreyList *http_response_body_bytes(int64_t handle) {
-  if (!valid_response_handle(handle)) {
-    return NULL;
-  }
-  pthread_mutex_lock(&g_http_resp_mutex);
-  OspreyList *bytes = NULL;
-  if (g_http_responses[handle].in_use) {
-    HttpBody body = g_http_responses[handle].body;
-    OspreyListBuilder *builder = osprey_list_builder_new_of(0);
-    for (size_t i = 0; i < body.length; i++) {
-      osprey_list_builder_push_of(builder, (unsigned char)body.data[i], 0);
-    }
-    bytes = osprey_list_builder_seal(builder);
-  }
-  pthread_mutex_unlock(&g_http_resp_mutex);
-  return bytes;
+  return copy_response_body(handle, body_bytes);
 }
 
 // The value of the first field named `name` in a head, a fresh copy: the names
