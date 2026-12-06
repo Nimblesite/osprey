@@ -12,7 +12,7 @@ argument-hint: "<hours> easy | hard [docs/plans/<file>.md | #<n> #<n> ...]"
 
 ```
 one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
-            → every agent DONE → captain runs /release
+            → every agent DONE → all agents run /release together
 ```
 
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
@@ -63,4 +63,4 @@ Park an item that won't finish in ~2 hours or needs a user decision: commit what
 
 ## 3. Release
 
-When every agent is DONE, the captain runs [`/release`](../release/SKILL.md).
+When every agent is DONE, all agents run [`/release`](../release/SKILL.md) together, coordinating every step on TMC.
