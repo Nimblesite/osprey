@@ -4,7 +4,6 @@
   "description": "Osprey: a safe, elegant, fast functional language with algebraic effects, inferred types and a syntax flavor for the language you know. Language server, debugger, tests, profiler and bug hunting.",
   "version": "0.0.0-dev",
   "publisher": "nimblesite",
-  "preview": true,
   "icon": "icon.png",
   "galleryBanner": {
     "color": "#1b3a5b",
