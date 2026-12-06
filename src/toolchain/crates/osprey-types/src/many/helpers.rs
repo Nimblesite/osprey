@@ -274,7 +274,10 @@ fn answerer(out: &mut String, name: &str, effect: &Effect, all: &[(String, Reque
         .map(|op| format!("arm_{}", op.name))
         .collect();
     let handle = handle_name(name);
-    let again = format!("Many__Jump {{ thunk: fn() => {handle}(k(x), ret, {}) }}", arms.join(", "));
+    let again = format!(
+        "Many__Jump {{ thunk: fn() => {handle}(k(x), ret, {}) }}",
+        arms.join(", ")
+    );
     writeln!(
         out,
         "\nfn {handle}(step, ret, {}) = match __manyForce(step) {{",
