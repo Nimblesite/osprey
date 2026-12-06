@@ -157,7 +157,7 @@ fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
             for variant in variants {
                 for field in &mut variant.fields {
                     if field.effects.as_ref().is_some_and(Vec::is_empty) {
-                        field.effects = Some(effects.to_vec());
+                        field.effects = None;
                     }
                 }
             }

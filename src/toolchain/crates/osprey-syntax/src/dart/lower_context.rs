@@ -251,6 +251,26 @@ impl Lowerer<'_> {
                     {
                         return Some(DartType::Nullable(Box::new(first_ty.clone())));
                     }
+                    if field == "split" {
+                        return Some(DartType::Named {
+                            name: "List".to_owned(),
+                            args: vec![DartType::Named {
+                                name: "String".to_owned(),
+                                args: Vec::new(),
+                                pos: *pos,
+                            }],
+                            pos: *pos,
+                        });
+                    }
+                    if field == "cast"
+                        && let Some(first_ty) = type_args.first()
+                    {
+                        return Some(DartType::Named {
+                            name: "List".to_owned(),
+                            args: vec![first_ty.clone()],
+                            pos: *pos,
+                        });
+                    }
                     if matches!(
                         field.as_str(),
                         "toString"
@@ -518,6 +538,55 @@ impl Lowerer<'_> {
             lowered = Expr::FieldAccess {
                 target: Box::new(lowered),
                 field: "value".to_owned(),
+            };
+        }
+        if !expected_nullable
+            && let Some(expected_ty) = expected_inner
+            && !matches!(value, DartExpr::Null)
+            && value_hint.as_ref().is_some_and(|actual| {
+                matches!(
+                    DartType::non_nullable(actual),
+                    DartType::Named { name, args, .. }
+                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+                )
+            })
+            && !matches!(
+                expected_ty,
+                DartType::Named { name, args, .. }
+                    if args.is_empty()
+                        && (matches!(name.as_str(), "Object" | "dynamic" | "void")
+                            || self.type_scope.contains(name))
+            )
+            && !matches!(expected_ty, DartType::Function { .. })
+        {
+            let src_nullable = matches!(value_hint, Some(DartType::Nullable(_)));
+            let target_te = self.lower_type(expected_ty);
+            let fallback = self.ctor_default_for_type(Some(expected_ty), osprey_ast::Position::default());
+            let typed_pat = osprey_ast::Pattern::TypeAnnotated {
+                name: "__dart#dyn".to_owned(),
+                ty: target_te,
+            };
+            let pat = if src_nullable {
+                osprey_ast::Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec!["value".to_owned()],
+                    sub_patterns: vec![typed_pat],
+                }
+            } else {
+                typed_pat
+            };
+            return Expr::Match {
+                value: Box::new(lowered),
+                arms: vec![
+                    osprey_ast::MatchArm {
+                        pattern: pat,
+                        body: Expr::Identifier("__dart#dyn".to_owned()),
+                    },
+                    osprey_ast::MatchArm {
+                        pattern: osprey_ast::Pattern::Wildcard,
+                        body: fallback,
+                    },
+                ],
             };
         }
         if expected_nullable

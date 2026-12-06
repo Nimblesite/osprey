@@ -357,6 +357,12 @@ pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr 
 impl Lowerer<'_> {
     /// `e.runtimeType`: the tag, when it names the whole runtime type.
     pub(super) fn lower_runtime_type(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        if let Some(ty) = self.expression_type_hint(target)
+            && matches!(DartType::non_nullable(&ty), DartType::Function { .. })
+        {
+            drop(self.lower_expr(target));
+            return Expr::Str("Function".to_owned());
+        }
         let generic = self.expression_type_hint(target).is_none_or(|ty| {
             let DartType::Named { name, .. } = ty.non_nullable() else {
                 return true;

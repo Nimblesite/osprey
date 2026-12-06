@@ -238,6 +238,7 @@ impl<'a> Lowerer<'a> {
             drop(statements.splice(0..0, super::nullable::lift_declaration()));
         }
         drop(statements.splice(0..0, self.mutable_import_decls()));
+        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
         if self.project.is_some() {
             statements.insert(0, super::core_lib::core_lib_import());
         }
@@ -263,6 +264,40 @@ impl<'a> Lowerer<'a> {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
         }
+    }
+
+    fn vtable_root_import_decls(&self, file: &DartFile) -> Vec<Stmt> {
+        let Some(project) = self.project else {
+            return Vec::new();
+        };
+        let mut seen: BTreeSet<(String, String, String)> = BTreeSet::new();
+        let mut out = Vec::new();
+        for decl in &file.decls {
+            let DartDecl::Class(class) = decl else {
+                continue;
+            };
+            let Some(root) = project.vtable_root_of(&class.name) else {
+                continue;
+            };
+            let Some((ns, module)) = project.class_modules.get(&root) else {
+                continue;
+            };
+            if self.namespace.as_deref() == Some(ns.as_str()) {
+                continue;
+            }
+            if seen.insert((ns.clone(), module.clone(), root.clone())) {
+                out.push(import_stmt(
+                    (ns.clone(), module.clone()),
+                    ImportSelection::Members(vec![ImportMember {
+                        name: root,
+                        alias: None,
+                    }]),
+                    None,
+                    class.pos,
+                ));
+            }
+        }
+        out
     }
 
     fn read_directives(&mut self, file: &DartFile) -> Directives {
@@ -899,6 +934,38 @@ impl<'a> Lowerer<'a> {
             let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
             if let Some(stmt) = self.lower_instance_method(class, method) {
                 out.push(stmt);
+            } else if class.is_abstract && method.body.is_none() && method.is_getter {
+                self.raises_null_check = true;
+                let fn_name = if self
+                    .project
+                    .is_some_and(|p| p.scopes_members(&class.name))
+                {
+                    super::plain_methods::member_fn_name(&class.name, &method.name)
+                } else {
+                    method.name.clone()
+                };
+                out.push(Stmt::Function {
+                    name: fn_name,
+                    type_params: lower_type_params(&class.type_params),
+                    parameters: vec![Parameter {
+                        name: "this".to_owned(),
+                        ty: Some(TypeExpr::named(owner_type.to_owned())),
+                        inline_constraint: false,
+                    }],
+                    return_type: method.return_type.as_ref().map(|t| self.lower_type(t)),
+                    effects: Vec::new(),
+                    effect_tail: None,
+                    effect_row_present: false,
+                    body: Expr::Call {
+                        function: Box::new(Expr::Path(SymbolPath::new(
+                            super::nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    },
+                    doc: None,
+                    position: Some(method.pos),
+                });
             }
             self.current_fields = prev;
             self.field_types = old_types;

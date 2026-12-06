@@ -96,9 +96,31 @@ impl Lowerer<'_> {
             ));
         }
         body.extend(each.body.iter().cloned());
+        let mut iter_expr = each.iterable.clone();
+        if let Some(iter_ty) = self.expression_type_hint(&each.iterable)
+            && matches!(
+                DartType::non_nullable(&iter_ty),
+                DartType::Named { name, args, .. }
+                    if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+            )
+        {
+            iter_expr = DartExpr::Cast {
+                expr: Box::new(each.iterable.clone()),
+                ty: DartType::Named {
+                    name: "List".to_owned(),
+                    args: vec![DartType::Named {
+                        name: "Object".to_owned(),
+                        args: Vec::new(),
+                        pos: site(0),
+                    }],
+                    pos: site(0),
+                },
+                pos: site(0),
+            };
+        }
         let walk = DartLoop {
             init: vec![
-                local(EACH_LIST, list_ty, each.iterable.clone(), site(3)),
+                local(EACH_LIST, list_ty, iter_expr, site(3)),
                 local(EACH_INDEX, None, DartExpr::Int(0), site(4)),
             ],
             condition: Some(index_in_range(site(5))),
@@ -164,6 +186,43 @@ impl Lowerer<'_> {
             && self.narrows_within_family(expr, ty)
         {
             self.with_promoted(var, ty, |this| this.lower_region(&lp.body, body, lp.pos))
+        } else if !lp.test_after
+            && let Some(DartExpr::Binary {
+                op, left, right, ..
+            }) = lp.condition.as_ref()
+            && op == "!="
+            && let Some(var) = match (left.as_ref(), right.as_ref()) {
+                (DartExpr::Ident(n), DartExpr::Null) | (DartExpr::Null, DartExpr::Ident(n)) => {
+                    Some(n.as_str())
+                }
+                _ => None,
+            }
+            && let Some(Some(DartType::Nullable(inner))) = self.bindings.get(var).cloned()
+        {
+            let binder = "__dart#loopnn";
+            let inner_region =
+                self.with_promoted(var, &inner, |this| this.lower_region(&lp.body, body, lp.pos));
+            Expr::Match {
+                value: Box::new(Expr::Identifier(var.to_owned())),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec![binder.to_owned()],
+                            sub_patterns: Vec::new(),
+                        },
+                        body: Expr::Block {
+                            statements: vec![let_stmt(var, Expr::Identifier(binder.to_owned()))],
+                            value: Some(Box::new(inner_region)),
+                            position: Some(lp.pos),
+                        },
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: self.outcome(body, Flow::Break.code(), None),
+                    },
+                ],
+            }
         } else {
             self.lower_region(&lp.body, body, lp.pos)
         };

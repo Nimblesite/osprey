@@ -233,7 +233,26 @@ impl Lowerer<'_> {
             let s = self.lower_expr(target);
             let from = self.lower_expr(&args[0].value);
             let to = self.lower_expr(&args[1].value);
-            return Some(positional_call("replace", vec![s, from, to]));
+            let binder = "__dart#rf";
+            let call = positional_call(
+                "replace",
+                vec![Expr::Identifier(binder.to_owned()), from, to],
+            );
+            return Some(Expr::Block {
+                statements: vec![Stmt::Let {
+                    name: binder.to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: s,
+                    doc: None,
+                    position: Some(pos),
+                }],
+                value: Some(Box::new(crate::desugar::result_default(
+                    call,
+                    Expr::Identifier(binder.to_owned()),
+                ))),
+                position: Some(pos),
+            });
         }
         if field == "convert" && args.len() == 1 {
             drop(self.lower_expr(target));

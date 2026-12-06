@@ -560,6 +560,7 @@ impl Lowerer<'_> {
                 Some(perform_op(&eff, "dispose", Vec::new(), dispose_pos))
             }
             "initState"
+            | "build"
             | "didUpdateWidget"
             | "didChangeDependencies"
             | "reassemble"

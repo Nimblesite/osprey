@@ -70,6 +70,75 @@ impl Lowerer<'_> {
             drop(self.lower_expr(index));
             return nullable::null_expr();
         }
+        let is_erased_map = self.expression_type_hint(target).is_some_and(|ty| {
+            matches!(
+                DartType::non_nullable(&ty),
+                DartType::Named { name, args, .. }
+                    if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+            )
+        }) && self.expression_type_hint(index).is_some_and(|ty| {
+            matches!(DartType::non_nullable(&ty), DartType::Named { name, .. } if name == "String")
+        });
+        if is_erased_map {
+            let src_nullable = matches!(
+                self.expression_type_hint(target),
+                Some(DartType::Nullable(_))
+            );
+            let map_expr = self.lower_expr(target);
+            let key_expr = self.lower_map_key(index);
+            let mut map_ty = osprey_ast::TypeExpr::named("Map");
+            map_ty.generic_params = vec![
+                osprey_ast::TypeExpr::named("string"),
+                osprey_ast::TypeExpr::named("any"),
+            ];
+            let typed = Pattern::TypeAnnotated {
+                name: "__dart#em".to_owned(),
+                ty: map_ty,
+            };
+            let pat = if src_nullable {
+                Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec!["value".to_owned()],
+                    sub_patterns: vec![typed],
+                }
+            } else {
+                typed
+            };
+            let lookup = positional_call(
+                "mapGet",
+                vec![Expr::Identifier("__dart#em".to_owned()), key_expr],
+            );
+            let wrapped = Expr::Match {
+                value: Box::new(lookup),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec!["value".to_owned()],
+                            sub_patterns: Vec::new(),
+                        },
+                        body: super::imperative::returned(Expr::Identifier("value".to_owned())),
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: nullable::null_expr(),
+                    },
+                ],
+            };
+            return Expr::Match {
+                value: Box::new(map_expr),
+                arms: vec![
+                    MatchArm {
+                        pattern: pat,
+                        body: wrapped,
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: nullable::null_expr(),
+                    },
+                ],
+            };
+        }
         let is_map = self.expression_type_hint(target).is_some_and(|ty| {
             matches!(
                 DartType::non_nullable(&ty),
