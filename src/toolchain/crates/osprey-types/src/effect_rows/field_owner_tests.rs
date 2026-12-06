@@ -389,9 +389,31 @@ fn nested_callback_values_do_not_revisit_the_same_leaf_exponentially() {
     }
 }
 
+#[test]
+fn block_wrapped_nested_callbacks_do_not_revisit_the_same_leaf_exponentially() {
+    for depth in [2, 4, 6, 8, 12] {
+        let body = block_wrapped_callback_body(depth, "leaf");
+        let source = format!("let leaf=7\nfn main()={body}\nlet answer=main()\n");
+        crate::effect_rows_tests::assert_accepted(&source);
+        let visits: usize = fixture_function_values(&source, |_, body| pure_callback_visits(body))
+            .into_iter()
+            .sum();
+        assert!(
+            visits <= depth + 1,
+            "block-wrapped depth {depth} revisited one leaf {visits} times"
+        );
+    }
+}
+
 pub(in crate::effect_rows) fn nested_callback_body(depth: usize, leaf: &str) -> String {
     (0..depth).fold(leaf.to_owned(), |inner, _| {
         format!("(fn(work)=>work())(fn()=>{inner})")
+    })
+}
+
+fn block_wrapped_callback_body(depth: usize, leaf: &str) -> String {
+    (0..depth).fold(leaf.to_owned(), |inner, _| {
+        format!("(fn(work)=>work())(fn()=>{{ {inner} }})")
     })
 }
 
@@ -441,6 +463,12 @@ fn seed_callback_scalar_types(expression: &Expr, instances: &Instances) {
             seed_callback_arguments(function, arguments, instances);
         }
         Expr::Lambda { body, .. } => seed_callback_scalar_types(body, instances),
+        Expr::Block {
+            value: Some(value), ..
+        } => {
+            record_callback_scalar_type(expression, instances);
+            seed_callback_scalar_types(value, instances);
+        }
         Expr::Identifier(name) if name == "leaf" => {
             record_callback_scalar_type(expression, instances);
         }
@@ -467,6 +495,9 @@ pub(in crate::effect_rows) fn nested_callback_leaf(expression: &Expr) -> &Expr {
     match expression {
         Expr::Call { arguments, .. } => arguments.first().map_or(expression, nested_callback_leaf),
         Expr::Lambda { body, .. } => nested_callback_leaf(body),
+        Expr::Block {
+            value: Some(value), ..
+        } => nested_callback_leaf(value),
         _ => expression,
     }
 }
