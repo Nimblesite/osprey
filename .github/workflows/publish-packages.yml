@@ -5,6 +5,8 @@
 # names this file, the registry-release environment (deployable from main only) and refs/heads/main. Two of three @osprey reviewers approve before the
 # scanner publishes. Run: gh workflow run publish-packages.yml -f packages="graphics json"
 name: Publish packages
+# The run name lists its packages, so the plan can find each package's last publish.
+run-name: Publish ${{ inputs.packages }}
 
 on:
   workflow_dispatch:
@@ -21,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: publish-packages
@@ -36,24 +39,35 @@ jobs:
       packages: ${{ steps.list.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - id: list
-        name: Refuse a package that is not one of ours
+        name: Refuse a package that is not one of ours; skip one unchanged since its last publish
         env:
           REQUESTED: ${{ inputs.packages }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           names=()
           for name in $REQUESTED; do
             case "$name" in *[!a-z0-9_]*|'') echo "::error::package name '$name' is not a directory name"; exit 1;; esac
             [ -f "src/osprey/packages/$name/osprey.toml" ] || { echo "::error::src/osprey/packages/$name has no osprey.toml"; exit 1; }
+            # [PACKAGE-PUBLISH-ON-CHANGE] The commit of the last successful run that published $name.
+            last=$(gh run list --workflow publish-packages.yml --status success --limit 100 --json headSha,displayTitle \
+              --jq "[.[] | select(.displayTitle | split(\" \") | index(\"$name\"))][0].headSha // empty")
+            if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null && git diff --quiet "$last" HEAD -- "src/osprey/packages/$name"; then
+              echo "::notice::$name is unchanged since its last publish at $last; skipped"
+              continue
+            fi
             names+=("\"$name\"")
           done
-          [ ${#names[@]} -gt 0 ] || { echo "::error::no packages requested"; exit 1; }
+          [ ${#names[@]} -gt 0 ] || { echo "::notice::nothing to publish: every requested package is unchanged"; echo "packages=[]" >> "$GITHUB_OUTPUT"; exit 0; }
           echo "packages=[$(IFS=,; echo "${names[*]}")]" >> "$GITHUB_OUTPUT"
 
   publish:
     name: Publish @osprey/${{ matrix.package }}
     needs: plan
+    if: needs.plan.outputs.packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: registry-release
