@@ -91,8 +91,8 @@ pub(super) struct ProjectIndex {
     /// Each set of record field names to the record typedefs declaring
     /// exactly those fields ([FLAVOR-DART-RECORDS]).
     pub(super) record_typedefs: BTreeMap<BTreeSet<String>, Vec<String>>,
-    /// Function/type aliases declared via `typedef Name = Target;`.
-    pub(super) typedefs: BTreeMap<String, DartType>,
+    /// Function/type aliases declared via `typedef Name<P> = Target;`.
+    pub(super) typedefs: BTreeMap<String, (Vec<String>, DartType)>,
     /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
     pub(super) factory_ctors: BTreeSet<String>,
 }
@@ -238,11 +238,15 @@ impl ProjectIndex {
                     }
                     DartDecl::Typedef {
                         name,
+                        type_params,
                         target,
                         record: None,
                         ..
                     } => {
-                        drop(self.typedefs.insert(name.clone(), target.clone()));
+                        drop(
+                            self.typedefs
+                                .insert(name.clone(), (type_params.clone(), target.clone())),
+                        );
                     }
                     _ => {}
                 }

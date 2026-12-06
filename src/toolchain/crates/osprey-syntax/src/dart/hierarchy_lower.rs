@@ -425,6 +425,31 @@ impl Lowerer<'_> {
                 .and_then(|p| p.method_definer(&class.name, &method.name))
                 .unwrap_or_else(|| class.name.clone());
             let name = format!("{}_{}", class.name, method.name);
+            if method.body.is_none()
+                && method.is_getter
+                && fields.iter().any(|f| !f.is_static && f.name == method.name)
+            {
+                out.push(Stmt::Function {
+                    name,
+                    type_params: class_params.to_vec(),
+                    parameters: vec![Parameter {
+                        name: "this".to_owned(),
+                        ty: Some(receiver.clone()),
+                        inline_constraint: false,
+                    }],
+                    return_type: method.return_type.as_ref().map(dart_lower_type),
+                    effects: Vec::new(),
+                    effect_tail: None,
+                    effect_row_present: false,
+                    body: Expr::FieldAccess {
+                        target: Box::new(Expr::Identifier("this".to_owned())),
+                        field: method.name.clone(),
+                    },
+                    doc: None,
+                    position: Some(method.pos),
+                });
+                continue;
+            }
             self.emit_method_copy(method, &owner, name, receiver, class_params, out);
         }
         let mut emitted = BTreeSet::new();

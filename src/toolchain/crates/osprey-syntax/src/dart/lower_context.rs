@@ -293,7 +293,7 @@ impl Lowerer<'_> {
             return Expr::Identifier(enum_variant_name(name, member));
         }
         if let (DartExpr::Lambda { params, body, pos }, Some(expected)) = (value, ty)
-            && let Some(expected_params) = self.resolve_fn_param_types(expected)
+            && let Some((expected_params, expected_ret)) = self.resolve_fn_signature(expected)
         {
             let typed_params: Vec<DartParam> = params
                 .iter()
@@ -308,26 +308,69 @@ impl Lowerer<'_> {
                     }
                 })
                 .collect();
+            let is_void_ret = matches!(
+                super::lower::awaited(&expected_ret),
+                DartType::Named { name, .. } if name == "void"
+            );
+            if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body.as_ref() {
+                let discarded = super::ast::DartFnBody::Block(
+                    vec![super::ast::DartStmt::Expr(expr.clone(), *pos)],
+                    *pos,
+                );
+                return self.lower_lambda_expr(&typed_params, &discarded, *pos);
+            }
             return self.lower_lambda_expr(&typed_params, body, *pos);
         }
         self.lower_expr(value)
     }
 
-    fn resolve_fn_param_types(&self, ty: &DartType) -> Option<Vec<DartType>> {
-        let mut cur = DartType::non_nullable(ty);
+    fn resolve_fn_signature(&self, ty: &DartType) -> Option<(Vec<DartType>, DartType)> {
+        let mut cur = DartType::non_nullable(ty).clone();
         let mut depth = 0;
         while depth < 4 {
             match cur {
-                DartType::Function { params, .. } => return Some(params.clone()),
-                DartType::Named { name, .. } => {
-                    let target = self.project?.typedefs.get(name)?;
-                    cur = DartType::non_nullable(target);
+                DartType::Function { params, ret, .. } => return Some((params, *ret)),
+                DartType::Named { name, args, .. } => {
+                    let (tparams, target) = self.project?.typedefs.get(&name)?;
+                    let mut sub = target.clone();
+                    if !tparams.is_empty() && !args.is_empty() {
+                        let map: BTreeMap<String, DartType> = tparams
+                            .iter()
+                            .cloned()
+                            .zip(args.iter().cloned())
+                            .collect();
+                        sub = substitute_type(&sub, &map);
+                    }
+                    cur = DartType::non_nullable(&sub).clone();
                     depth += 1;
                 }
-                DartType::Nullable(inner) => cur = inner,
+                DartType::Nullable(inner) => cur = *inner,
             }
         }
         None
+    }
+}
+
+fn substitute_type(ty: &DartType, map: &BTreeMap<String, DartType>) -> DartType {
+    match ty {
+        DartType::Named { name, args, pos } => {
+            if args.is_empty()
+                && let Some(bound) = map.get(name)
+            {
+                return bound.clone();
+            }
+            DartType::Named {
+                name: name.clone(),
+                args: args.iter().map(|a| substitute_type(a, map)).collect(),
+                pos: *pos,
+            }
+        }
+        DartType::Nullable(inner) => DartType::Nullable(Box::new(substitute_type(inner, map))),
+        DartType::Function { params, ret, pos } => DartType::Function {
+            params: params.iter().map(|p| substitute_type(p, map)).collect(),
+            ret: Box::new(substitute_type(ret, map)),
+            pos: *pos,
+        },
     }
 }
 

@@ -232,9 +232,9 @@ class FadeTransition extends Widget {
 /// A piece of routing information, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
 class RouteInformation {
-  final Object? uri;
+  final Uri uri;
   final Object? state;
-  const RouteInformation({this.uri, this.state});
+  const RouteInformation({required this.uri, this.state});
 }
 
 /// Parses `RouteInformation` into a configuration of type `T`, ported from
@@ -249,7 +249,7 @@ abstract class RouteInformationParser<T> {
 /// `packages/flutter/lib/src/widgets/router.dart`.
 abstract class RouteInformationProvider extends ChangeNotifier {
   final RouteInformation value;
-  RouteInformationProvider({this.value = const RouteInformation()});
+  RouteInformationProvider({required this.value});
   void routerReportsNewRouteInformation(RouteInformation routeInformation) {
     final _ = routeInformation;
   }

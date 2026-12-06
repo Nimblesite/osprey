@@ -157,9 +157,17 @@ impl Lowerer<'_> {
                 .as_ref()
                 .map(DartType::non_nullable)
                 .or_else(|| right_ty.as_ref().map(DartType::non_nullable));
-            let use_structural = inner_ty.is_some_and(|t| self.needs_structural_eq(t));
+            let is_key = inner_ty.is_some_and(|t| is_key_type(t));
+            let use_structural = !is_key && inner_ty.is_some_and(|t| self.needs_structural_eq(t));
             let cmp = |a: Expr, b: Expr| {
-                if use_structural {
+                if is_key {
+                    Expr::Binary {
+                        op: "==".to_owned(),
+                        left: Box::new(super::lower_forms::positional_call("keyLabel", vec![a])),
+                        right: Box::new(super::lower_forms::positional_call("keyLabel", vec![b])),
+                        position: None,
+                    }
+                } else if use_structural {
                     super::lower_forms::positional_call("structuralEquals", vec![a, b])
                 } else {
                     Expr::Binary {
@@ -314,11 +322,34 @@ impl Lowerer<'_> {
                 });
             }
         }
-        if self.needs_structural_eq(&DartType::Named {
+        let named_ty = DartType::Named {
             name,
             args,
             pos: osprey_ast::Position::default(),
-        }) {
+        };
+        if is_key_type(&named_ty) {
+            let eq = Expr::Binary {
+                op: "==".to_owned(),
+                left: Box::new(super::lower_forms::positional_call(
+                    "keyLabel",
+                    vec![self.lower_expr(left)],
+                )),
+                right: Box::new(super::lower_forms::positional_call(
+                    "keyLabel",
+                    vec![self.lower_expr(right)],
+                )),
+                position: None,
+            };
+            return Some(if operator == "!=" {
+                Expr::Unary {
+                    op: "!".to_owned(),
+                    operand: Box::new(eq),
+                }
+            } else {
+                eq
+            });
+        }
+        if self.needs_structural_eq(&named_ty) {
             let eq = super::lower_forms::positional_call(
                 "structuralEquals",
                 vec![self.lower_expr(left), self.lower_expr(right)],
@@ -341,7 +372,7 @@ impl Lowerer<'_> {
         };
         matches!(
             name.as_str(),
-            "Key" | "ValueKey" | "GlobalKey" | "UniqueKey" | "LocalKey" | "Uri" | "RouteSettings"
+            "Uri" | "AdaptiveWindowType" | "Duration" | "Size" | "Offset" | "EdgeInsets"
         )
     }
 
@@ -436,4 +467,14 @@ fn receiver_class<'a>(project: &'a ProjectIndex, expr: &'a DartExpr) -> Option<&
         }
         _ => None,
     }
+}
+
+fn is_key_type(ty: &DartType) -> bool {
+    let DartType::Named { name, .. } = DartType::non_nullable(ty) else {
+        return false;
+    };
+    matches!(
+        name.as_str(),
+        "Key" | "ValueKey" | "GlobalKey" | "UniqueKey" | "LocalKey" | "GlobalObjectKey"
+    )
 }

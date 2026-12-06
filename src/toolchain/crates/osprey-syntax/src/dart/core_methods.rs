@@ -281,7 +281,8 @@ impl Lowerer<'_> {
                     "RangeError: list is empty",
                 ))
             }
-            "sort" | "setRange" | "insert" | "clear" | "addAll" | "add" | "remove" => {
+            "sort" | "setRange" | "insert" | "clear" | "addAll" | "add" | "remove"
+            | "removeWhere" => {
                 drop(self.lower_expr(target));
                 for arg in args {
                     drop(self.lower_expr(&arg.value));

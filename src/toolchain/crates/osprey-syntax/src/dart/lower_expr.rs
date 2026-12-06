@@ -1214,9 +1214,10 @@ impl Lowerer<'_> {
                     named_arguments: named_args,
                 };
             }
-            if self
-                .project
-                .is_some_and(|p| p.factory_ctors.contains(name))
+            if !self.is_mutable_class(name)
+                && self
+                    .project
+                    .is_some_and(|p| p.factory_ctors.contains(name))
             {
                 let key = format!("{name}_new");
                 let (pos_args, named_args) = self.lower_static_call_args(&key, args);

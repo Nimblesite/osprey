@@ -27,6 +27,7 @@ module Core {
         queryParameters: Map<string, string>,
         hasScheme: bool,
         hasAuthority: bool,
+        hasEmptyPath: bool,
         origin: string
     }
 
@@ -111,6 +112,7 @@ module Core {
             queryParameters: parseQuery(query),
             hasScheme: length(scheme) > 0,
             hasAuthority: hasAuth,
+            hasEmptyPath: length(rawPath) == 0,
             origin: origin
         }
     }
@@ -148,6 +150,7 @@ module Core {
             queryParameters: u.queryParameters,
             hasScheme: u.hasScheme,
             hasAuthority: u.hasAuthority,
+            hasEmptyPath: u.hasEmptyPath,
             origin: u.origin
         }
     }
@@ -200,6 +203,13 @@ module Core {
     }
 
     export fn RangeError_checkNotNegative(value: int) -> int = value
+    export fn String_fromCharCodes(codes: List<int>) -> string = ""
+    export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = {
+        match count <= 0 {
+            true => []
+            false => [gen(0)]
+        }
+    }
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
     export fn identical(a: any, b: any) -> bool = false
     export fn identityHashCode(a: any) -> int = 0
@@ -381,15 +391,7 @@ impl Lowerer<'_> {
                 let val = args
                     .first()
                     .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
-                let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-                Some(Expr::TypeConstructor {
-                    name: "SynchronousFuture".to_owned(),
-                    type_args: targs,
-                    fields: vec![FieldAssignment {
-                        name: "value".to_owned(),
-                        value: val,
-                    }],
-                })
+                Some(val)
             }
             "Completer" => {
                 let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
@@ -476,13 +478,22 @@ impl Lowerer<'_> {
                 FieldAssignment { name: "scheme".to_owned(), value: scheme },
                 FieldAssignment { name: "host".to_owned(), value: host },
                 FieldAssignment { name: "port".to_owned(), value: port },
-                FieldAssignment { name: "path".to_owned(), value: path },
+                FieldAssignment { name: "path".to_owned(), value: path.clone() },
                 FieldAssignment { name: "query".to_owned(), value: query },
                 FieldAssignment { name: "fragment".to_owned(), value: fragment },
                 FieldAssignment { name: "pathSegments".to_owned(), value: path_segments },
                 FieldAssignment { name: "queryParameters".to_owned(), value: query_params },
                 FieldAssignment { name: "hasScheme".to_owned(), value: has_scheme },
                 FieldAssignment { name: "hasAuthority".to_owned(), value: has_authority },
+                FieldAssignment {
+                    name: "hasEmptyPath".to_owned(),
+                    value: Expr::Binary {
+                        op: "==".to_owned(),
+                        left: Box::new(positional_call("length", vec![path.clone()])),
+                        right: Box::new(Expr::Integer(0)),
+                        position: None,
+                    },
+                },
                 FieldAssignment { name: "origin".to_owned(), value: Expr::Str(String::new()) },
             ],
         }
@@ -580,6 +591,29 @@ impl Lowerer<'_> {
             }
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
             ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
+            ("String", "fromCharCodes") => {
+                let codes = args
+                    .first()
+                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
+                Some(positional_call("String_fromCharCodes", vec![codes]))
+            }
+            ("List", "generate") => {
+                let count = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let generator = args.get(1).map(|a| self.lower_expr(&a.value))?;
+                Some(positional_call("List_generate", vec![count, generator]))
+            }
+            ("List", "from" | "of" | "unmodifiable") => {
+                let src = args
+                    .first()
+                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
+                Some(src)
+            }
+            ("Map", "from" | "of" | "unmodifiable") => {
+                let src = args
+                    .first()
+                    .map_or_else(|| Expr::Map(Vec::new()), |a| self.lower_expr(&a.value));
+                Some(src)
+            }
             _ => None,
         }
     }

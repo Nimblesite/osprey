@@ -137,6 +137,7 @@ class ValueNotifier<T> extends ChangeNotifier {
 /// API, ported from `packages/flutter/lib/src/foundation/change_notifier.dart`.
 class ChangeNotifier {
   const ChangeNotifier();
+  bool get hasListeners => false;
   void addListener(void Function() listener) {
     final _ = listener;
   }

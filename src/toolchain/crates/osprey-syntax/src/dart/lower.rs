@@ -1029,7 +1029,8 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
 /// value is already there.
 pub(super) fn awaited(ty: &DartType) -> &DartType {
     match ty {
-        DartType::Named { name, args, .. } if name == "Future" || name == "FutureOr" => {
+        DartType::Named { name, args, .. }
+            if matches!(name.as_str(), "Future" | "FutureOr" | "SynchronousFuture") => {
             match args.as_slice() {
                 [inner] => awaited(inner),
                 _ => ty,
