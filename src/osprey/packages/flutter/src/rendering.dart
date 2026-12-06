@@ -726,6 +726,15 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       drawerDragStartBehavior: _,
     ) =>
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
+    HeroControllerScope(controller: _, child: final ch) => _wrapChild(widget, 'HeroControllerScope', layoutWidget(ch, ctx, constraints)),
+    PopScope(canPop: _, child: final ch) => _wrapChild(widget, 'PopScope', layoutWidget(ch, ctx, constraints)),
+    Semantics(container: _, explicitChildNodes: _, link: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
+    TickerMode(enabled: _, child: final ch) => _wrapChild(widget, 'TickerMode', layoutWidget(ch, ctx, constraints)),
+    Offstage(offstage: final off, child: final ch) => off ? _emptyNode(constraints) : _layoutOptional(ch, ctx, constraints),
+    IndexedStack(index: final idx, children: final chs) => switch (idx) {
+      Success(value: final i) => (i >= 0 && i < chs.length) ? layoutWidget(chs[i], ctx, constraints) : _emptyNode(constraints),
+      Error(message: _) => _emptyNode(constraints),
+    },
     MaterialApp(title: _, theme: final th, home: final h, routerConfig: _) => RenderNode(
       widget: widget,
       kind: 'MaterialApp',

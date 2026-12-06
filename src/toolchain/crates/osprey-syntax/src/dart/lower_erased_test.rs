@@ -154,13 +154,18 @@ impl Lowerer<'_> {
         assigns: impl Fn(&B, &str) -> bool,
         mut lower_branch: impl FnMut(&mut Self, &B) -> Expr,
     ) -> Option<Expr> {
+        if let Some(or_null) =
+            self.lower_or_null_promotion(cond, then_branch, else_branch, pos, &assigns, &mut lower_branch)
+        {
+            return Some(or_null);
+        }
         let (name, expr, ty, negated, promotion) = self.promotion_target(cond)?;
         let (guarded, unguarded) = if negated {
             (else_branch, then_branch)
         } else {
             (then_branch, else_branch)
         };
-        if assigns(guarded, &name) {
+        if !matches!(promotion, Promotion::Family) && assigns(guarded, &name) {
             return None;
         }
         let promoted = self.with_promoted(&name, &ty, |this| lower_branch(this, guarded));
@@ -196,10 +201,90 @@ impl Lowerer<'_> {
         })
     }
 
+    fn lower_or_null_promotion<B: ?Sized>(
+        &mut self,
+        cond: &DartExpr,
+        then_branch: &B,
+        else_branch: &B,
+        pos: Position,
+        assigns: &impl Fn(&B, &str) -> bool,
+        lower_branch: &mut impl FnMut(&mut Self, &B) -> Expr,
+    ) -> Option<Expr> {
+        let DartExpr::Binary {
+            op, left, right, ..
+        } = cond
+        else {
+            return None;
+        };
+        if op != "||" {
+            return None;
+        }
+        let (name_a, expr_a, true) = null_check_ident(left)? else {
+            return None;
+        };
+        let (name_b, expr_b, true) = null_check_ident(right)? else {
+            return None;
+        };
+        if name_a == name_b || assigns(else_branch, name_a) || assigns(else_branch, name_b) {
+            return None;
+        }
+        let Some(Some(DartType::Nullable(inner_a))) = self.bindings.get(name_a).cloned() else {
+            return None;
+        };
+        let Some(Some(DartType::Nullable(inner_b))) = self.bindings.get(name_b).cloned() else {
+            return None;
+        };
+        let binder_a = "__dart#promotedA";
+        let binder_b = "__dart#promotedB";
+        let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
+            this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
+        });
+        let promoted = Expr::Block {
+            statements: vec![
+                Stmt::Let {
+                    name: name_a.to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: Expr::Identifier(binder_a.to_owned()),
+                    doc: None,
+                    position: Some(pos),
+                },
+                Stmt::Let {
+                    name: name_b.to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: Expr::Identifier(binder_b.to_owned()),
+                    doc: None,
+                    position: Some(pos),
+                },
+            ],
+            value: Some(Box::new(promoted_body)),
+            position: Some(pos),
+        };
+        let otherwise = lower_branch(self, then_branch);
+        let val_a = self.lower_expr(expr_a);
+        let val_b = self.lower_expr(expr_b);
+        let check_b = non_null_match(val_b, binder_b, promoted, otherwise.clone());
+        Some(non_null_match(val_a, binder_a, check_b, otherwise))
+    }
+
     fn promotion_target<'a>(
         &self,
         cond: &'a DartExpr,
     ) -> Option<(String, &'a DartExpr, DartType, bool, Promotion)> {
+        if let DartExpr::Binary { op, left, .. } = cond
+            && op == "&&"
+            && let DartExpr::Is {
+                expr,
+                ty,
+                negated: false,
+                ..
+            } = left.as_ref()
+            && let DartExpr::Ident(name) = expr.as_ref()
+            && self.narrows_within_family(expr, ty)
+        {
+            return Some((name.clone(), expr, ty.clone(), false, Promotion::Family));
+        }
         if let DartExpr::Is {
             expr, ty, negated, ..
         } = cond
@@ -235,7 +320,7 @@ impl Lowerer<'_> {
     }
 
     /// Run `lower` with the local `name` typed as `ty`.
-    fn with_promoted<T>(
+    pub(super) fn with_promoted<T>(
         &mut self,
         name: &str,
         ty: &DartType,

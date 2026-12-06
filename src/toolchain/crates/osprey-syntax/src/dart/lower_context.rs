@@ -53,6 +53,14 @@ impl Lowerer<'_> {
                 None => self
                     .field_types
                     .get(name)
+                    .or_else(|| {
+                        self.class_scope.and_then(|cls| {
+                            cls.methods
+                                .iter()
+                                .find(|m| !m.is_static && m.is_getter && m.name == *name)
+                                .and_then(|m| m.return_type.as_ref())
+                        })
+                    })
                     .or_else(|| self.project.and_then(|p| p.top_var_types.get(name))),
             },
             DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(name) if name == "this") => {

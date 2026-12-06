@@ -16,7 +16,7 @@ use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, TypeField};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// The binder a filled slot's value is matched into.
 const SLOT_VALUE: &str = "__dart#slotValue";
@@ -139,7 +139,6 @@ impl ProjectIndex {
     /// slot; neither does a field of a generic member, whose type the
     /// family record cannot name.
     pub(super) fn collect_member_slots(&mut self) {
-        let assigned: BTreeSet<&String> = self.cells.values().flatten().collect();
         let mut slots: BTreeMap<String, Vec<MemberSlot>> = BTreeMap::new();
         for (name, (_, class)) in &self.classes {
             let Some(root) = self.vtable_root_of(name) else {
@@ -151,10 +150,11 @@ impl ProjectIndex {
             if !class.type_params.is_empty() {
                 continue;
             }
+            let own_cells = self.cells.get(name);
             let fields = class.fields.iter().filter(|field| {
                 !field.is_static
                     && field.ty.is_some()
-                    && !assigned.contains(&field.name)
+                    && !own_cells.is_some_and(|cells| cells.contains(&field.name))
                     && !base.fields.iter().any(|shared| shared.name == field.name)
             });
             let methods = class.methods.iter().filter(|method| {
@@ -272,13 +272,20 @@ impl ProjectIndex {
         })
     }
 
-    /// Whether a superclass of `class` already declares `method`, so the
-    /// slot of the class that first declares it serves it.
+    /// Whether a non-generic superclass of `class` already provides a slot for `method`.
     fn inherits_method(&self, class: &str, method: &str) -> bool {
         self.instantiated_ancestors(class)
             .into_iter()
             .any(|(ancestor, _)| {
-                ancestor.name != class && ancestor.methods.iter().any(|m| m.name == method)
+                ancestor.name != class
+                    && ancestor.type_params.is_empty()
+                    && ancestor.methods.iter().any(|m| {
+                        !m.is_static
+                            && !m.is_setter
+                            && m.type_params.is_empty()
+                            && m.body.is_some()
+                            && m.name == method
+                    })
             })
     }
 

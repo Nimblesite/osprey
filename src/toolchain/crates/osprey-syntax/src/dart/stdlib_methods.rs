@@ -19,7 +19,13 @@ impl Lowerer<'_> {
                 _ => None,
             };
         }
-        let ty = self.expression_type_hint(target)?;
+        let Some(ty) = self.expression_type_hint(target) else {
+            if field == "hashCode" {
+                drop(self.lower_expr(target));
+                return Some(Expr::Integer(0));
+            }
+            return None;
+        };
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
             return size_member(field, size, self.lower_expr(target));
         }
@@ -118,7 +124,9 @@ impl Lowerer<'_> {
                 named_arguments: Vec::new(),
             });
         }
-        let ty = self.expression_type_hint(target)?;
+        let Some(ty) = self.expression_type_hint(target) else {
+            return self.lower_core_call(target, field, args, pos);
+        };
         if !is_list_type(&ty) {
             return self.lower_core_call(target, field, args, pos);
         }

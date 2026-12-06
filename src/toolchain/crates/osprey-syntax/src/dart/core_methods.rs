@@ -35,6 +35,26 @@ impl Lowerer<'_> {
             ("List" | "Iterable" | "Set", "singleOrNull") if self.project.is_some() => Some(
                 positional_call("dartListFirstOrNull", vec![self.lower_expr(target)]),
             ),
+            ("List" | "Iterable" | "Set", "iterator") if self.project.is_some() => Some(
+                positional_call("dartIterator", vec![self.lower_expr(target)]),
+            ),
+            ("Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey", "currentContext" | "currentState") => {
+                drop(self.lower_expr(target));
+                Some(nullable::null_expr())
+            }
+            ("Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey", "value")
+                if self.project.is_some() =>
+            {
+                Some(Expr::Call {
+                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                        "flutter",
+                        "Foundation",
+                        "keyLabel",
+                    ]))),
+                    arguments: vec![self.lower_expr(target)],
+                    named_arguments: Vec::new(),
+                })
+            }
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "keys") => {
                 Some(positional_call("mapKeys", vec![self.lower_expr(target)]))
             }
@@ -134,6 +154,17 @@ impl Lowerer<'_> {
         if field == "whereType" {
             drop(self.lower_expr(target));
             return Some(Expr::List(Vec::new(), Some(pos)));
+        }
+        if field == "cast" && args.is_empty() {
+            return Some(self.lower_expr(target));
+        }
+        if field == "convert" && args.len() == 1 {
+            drop(self.lower_expr(target));
+            return Some(self.lower_expr(&args[0].value));
+        }
+        if field == "moveNext" && args.is_empty() {
+            drop(self.lower_expr(target));
+            return Some(Expr::Bool(false));
         }
         let ty = self.expression_type_hint(target)?;
         let DartType::Named { name, args: ty_args, .. } = DartType::non_nullable(&ty) else {

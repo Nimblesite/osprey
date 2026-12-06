@@ -152,7 +152,20 @@ impl Lowerer<'_> {
 
     /// The body as a region, then what its exit asks for.
     fn loop_step(&mut self, lp: &DartLoop, body: &Shape, result: &Shape, next: Expr) -> Expr {
-        let region = self.lower_region(&lp.body, body, lp.pos);
+        let region = if !lp.test_after
+            && let Some(DartExpr::Is {
+                expr,
+                ty,
+                negated: false,
+                ..
+            }) = lp.condition.as_ref()
+            && let DartExpr::Ident(var) = expr.as_ref()
+            && self.narrows_within_family(expr, ty)
+        {
+            self.with_promoted(var, ty, |this| this.lower_region(&lp.body, body, lp.pos))
+        } else {
+            self.lower_region(&lp.body, body, lp.pos)
+        };
         let mut statements = vec![let_stmt(STEP, region)];
         statements.extend(body.carried.iter().map(|n| let_stmt(n, field(STEP, n))));
         let value = if body.flow {

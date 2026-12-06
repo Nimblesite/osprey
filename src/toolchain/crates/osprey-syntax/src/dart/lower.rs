@@ -403,6 +403,40 @@ impl<'a> Lowerer<'a> {
         show: &[String],
         pos: Position,
     ) -> Vec<Stmt> {
+        if uri == "dart:ui" {
+            let has_flutter_painting = self.project.is_some_and(|index| {
+                index
+                    .class_modules
+                    .values()
+                    .any(|(ns, m)| ns == "flutter" && m == "Painting")
+            });
+            if has_flutter_painting {
+                if let Some(prefix) = alias {
+                    let _ = self.import_aliases.insert(prefix.to_owned());
+                }
+                let selection = if !show.is_empty() {
+                    ImportSelection::Members(
+                        show.iter()
+                            .map(|name| ImportMember {
+                                name: name.clone(),
+                                alias: None,
+                            })
+                            .collect(),
+                    )
+                } else if alias.is_some() {
+                    ImportSelection::Whole
+                } else {
+                    ImportSelection::Wildcard
+                };
+                return vec![import_stmt(
+                    ("flutter".to_owned(), "Painting".to_owned()),
+                    selection,
+                    alias,
+                    pos,
+                )];
+            }
+            return Vec::new();
+        }
         if uri.starts_with("dart:") {
             return Vec::new();
         }

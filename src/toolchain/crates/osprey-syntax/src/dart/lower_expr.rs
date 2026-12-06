@@ -594,6 +594,20 @@ impl Lowerer<'_> {
 
     /// Lower custom comparisons, integer bit masks and nullable operations.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
+        if op == "&&"
+            && let DartExpr::Is {
+                expr,
+                ty,
+                negated: false,
+                ..
+            } = left
+            && let DartExpr::Ident(name) = expr.as_ref()
+            && self.narrows_within_family(expr, ty)
+        {
+            let lhs = self.lower_expr(left);
+            let rhs = self.with_promoted(name, ty, |this| this.lower_expr(right));
+            return bool_match(lhs, rhs, Expr::Bool(false));
+        }
         if let Some(call) = self.lower_equality_operator(op, left, right) {
             return call;
         }
@@ -729,6 +743,7 @@ impl Lowerer<'_> {
         }
         if self.project.is_some_and(|p| p.getters.contains(field))
             && !self.receiver_has_instance_field(target, field)
+            && self.receiver_allows_getter_call(target, field)
         {
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
@@ -854,6 +869,20 @@ impl Lowerer<'_> {
             }],
             value: Some(Box::new(call)),
             position: Some(pos),
+        })
+    }
+
+    fn receiver_allows_getter_call(&self, target: &DartExpr, field: &str) -> bool {
+        let Some(project) = self.project else {
+            return false;
+        };
+        if self.expression_type_hint(target).is_some() {
+            return true;
+        }
+        !project.classes.values().any(|(_, cls)| {
+            cls.fields
+                .iter()
+                .any(|f| !f.is_static && f.name == field)
         })
     }
 

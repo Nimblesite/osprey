@@ -159,6 +159,11 @@ impl Lowerer<'_> {
                 .or_else(|| right_ty.as_ref().map(DartType::non_nullable));
             let is_key = inner_ty.is_some_and(|t| is_key_type(t));
             let use_structural = !is_key && inner_ty.is_some_and(|t| self.needs_structural_eq(t));
+            let use_identity = !is_key
+                && !use_structural
+                && self.project.is_some_and(|p| {
+                    inner_ty.is_some_and(|t| self.needs_identity_eq(p, t))
+                });
             let cmp = |a: Expr, b: Expr| {
                 if is_key {
                     let key_label = |arg: Expr| Expr::Call {
@@ -178,6 +183,8 @@ impl Lowerer<'_> {
                     }
                 } else if use_structural {
                     super::lower_forms::positional_call("structuralEquals", vec![a, b])
+                } else if use_identity {
+                    super::lower_forms::positional_call("identical", vec![a, b])
                 } else {
                     Expr::Binary {
                         op: "==".to_owned(),
@@ -298,18 +305,16 @@ impl Lowerer<'_> {
             });
         }
         let project = self.project?;
-        let Some(DartType::Named { name, args, .. }) = left_ty else {
-            return None;
-        };
-        let Some(DartType::Named {
-            name: other,
-            args: other_args,
-            ..
-        }) = right_ty
-        else {
-            return None;
-        };
-        if let Some((_, class)) = project.classes.get(&name) {
+        if let (
+            Some(DartType::Named { name, args, .. }),
+            Some(DartType::Named {
+                name: other,
+                args: other_args,
+                ..
+            }),
+        ) = (&left_ty, &right_ty)
+            && let Some((_, class)) = project.classes.get(name)
+        {
             let overrides = class
                 .methods
                 .iter()
@@ -331,11 +336,8 @@ impl Lowerer<'_> {
                 });
             }
         }
-        let named_ty = DartType::Named {
-            name,
-            args,
-            pos: osprey_ast::Position::default(),
-        };
+        let some_ty = left_ty.or(right_ty)?;
+        let named_ty = DartType::non_nullable(&some_ty).clone();
         if is_key_type(&named_ty) {
             let key_label = |arg: Expr| Expr::Call {
                 function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
@@ -375,7 +377,40 @@ impl Lowerer<'_> {
                 eq
             });
         }
+        if self.needs_identity_eq(project, &named_ty) {
+            let eq = super::lower_forms::positional_call(
+                "identical",
+                vec![self.lower_expr(left), self.lower_expr(right)],
+            );
+            return Some(if operator == "!=" {
+                Expr::Unary {
+                    op: "!".to_owned(),
+                    operand: Box::new(eq),
+                }
+            } else {
+                eq
+            });
+        }
         None
+    }
+
+    fn needs_identity_eq(&self, project: &ProjectIndex, ty: &DartType) -> bool {
+        let DartType::Named { name, .. } = DartType::non_nullable(ty) else {
+            return false;
+        };
+        project.vtable_family(name).is_some()
+            || matches!(
+                name.as_str(),
+                "Object"
+                    | "dynamic"
+                    | "RouteInformation"
+                    | "RouteMatchList"
+                    | "GoRouterState"
+                    | "GoException"
+                    | "Completer"
+                    | "Level"
+                    | "LinkTarget"
+            )
     }
 
     fn needs_structural_eq(&self, ty: &DartType) -> bool {

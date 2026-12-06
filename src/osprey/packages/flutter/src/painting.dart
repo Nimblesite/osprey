@@ -431,3 +431,16 @@ BoxConstraints deflateConstraints(BoxConstraints constraints, EdgeInsets insets)
     maxHeight: clampedMaxH,
   );
 }
+
+/// Platform channel buffer queue stub, ported from `dart:ui`.
+class ChannelBuffers {
+  const ChannelBuffers();
+  void push(String name, Object? data, void Function(Object?)? callback) {
+    final _ = name;
+    final _ = data;
+    final _ = callback;
+  }
+}
+
+/// Global channel buffer singleton, ported from `dart:ui`.
+final ChannelBuffers channelBuffers = const ChannelBuffers();

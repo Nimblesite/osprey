@@ -13,11 +13,6 @@ export 'widgets.dart';
 
 /// Cupertino widgets and pages ported from `packages/flutter/lib/cupertino.dart`.
 
-/// Coordinates hero transitions between routes.
-class HeroController {
-  const HeroController();
-}
-
 /// Top-level Cupertino application widget.
 class CupertinoApp extends StatelessWidget {
   final Widget? home;

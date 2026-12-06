@@ -119,11 +119,17 @@ abstract class Listenable {
   void removeListener(void Function() listener);
 }
 
-/// An interface for subclasses of `Listenable` that expose a `value`, ported
+/// An interface for objects that expose a `value` and notify listeners, ported
 /// from `packages/flutter/lib/src/foundation/change_notifier.dart`.
-abstract class ValueListenable<T> extends Listenable {
+abstract class ValueListenable<T> {
   const ValueListenable();
   T get value;
+  void addListener(void Function() listener) {
+    final _ = listener;
+  }
+  void removeListener(void Function() listener) {
+    final _ = listener;
+  }
 }
 
 /// A `ChangeNotifier` that holds a single value, ported from
@@ -148,11 +154,19 @@ class ChangeNotifier {
   void dispose() {}
 }
 
-/// Error thrown by the runtime system when an assert statement fails, ported
-/// from `dart:core`.
-class AssertionError {
-  final String? message;
-  const AssertionError([this.message]);
+/// Details for a Flutter framework error report, ported from
+/// `packages/flutter/lib/src/foundation/assertions.dart`.
+class FlutterErrorDetails {
+  final Object? exception;
+  final StackTrace? stack;
+  final String? library;
+  final DiagnosticsNode? context;
+  const FlutterErrorDetails({
+    required this.exception,
+    this.stack,
+    this.library,
+    this.context,
+  });
 }
 
 /// Synchronous `Future.delayed` shim for Dart-flavor Osprey where `async`/`await`

@@ -147,6 +147,54 @@ class RouteSettings {
 abstract class Route<T> {
   final RouteSettings settings;
   const Route({this.settings = const RouteSettings()});
+  bool get willHandlePopInternally => false;
+  bool get isCurrent => true;
+  T? get completed => null;
+}
+
+/// Controller for hero animations between routes, ported from
+/// `packages/flutter/lib/src/widgets/heroes.dart`.
+class HeroController {
+  const HeroController();
+}
+
+/// Imperative navigator state handle, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+class NavigatorState {
+  final BuildContext context;
+  const NavigatorState(this.context);
+  bool canPop() => false;
+  void pop([Object? result]) {
+    final _ = result;
+  }
+  bool maybePop([Object? result]) {
+    final _ = result;
+    return false;
+  }
+}
+
+/// Material adaptive page that builds a `MaterialPageRoute`, ported from
+/// `packages/flutter/lib/src/material/page.dart`.
+class MaterialPage<T> extends Page<T> {
+  final Widget child;
+  final bool maintainState;
+  final bool fullscreenDialog;
+  final bool allowSnapshotting;
+  const MaterialPage({
+    required this.child,
+    this.maintainState = true,
+    this.fullscreenDialog = false,
+    this.allowSnapshotting = true,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  });
+  @override
+  Route<T> createRoute(BuildContext context) => MaterialPageRoute<T>(
+    builder: (ctx) => child,
+    settings: this,
+  );
 }
 
 /// Modal route that replaces the entire screen, ported from
@@ -277,10 +325,18 @@ class RootBackButtonDispatcher extends BackButtonDispatcher {
   const RootBackButtonDispatcher();
 }
 
+/// Platform dispatcher metadata, ported from `dart:ui`.
+class PlatformDispatcher {
+  const PlatformDispatcher();
+  String get defaultRouteName => '/';
+}
+
 /// Widgets framework binding singleton, ported from
 /// `packages/flutter/lib/src/widgets/binding.dart`.
 class WidgetsBinding {
   static final WidgetsBinding instance = WidgetsBinding();
+  PlatformDispatcher get platformDispatcher => const PlatformDispatcher();
+  List<Object> get renderViews => const <Object>[];
   void addPostFrameCallback(void Function(Duration) callback) {
     final _ = callback;
   }
@@ -1278,7 +1334,7 @@ class MaterialApp extends Widget {
   final Widget? home;
   final Object? routerConfig;
   const MaterialApp({this.title = '', this.theme, this.home, this.routerConfig});
-  static Object createMaterialHeroController() => 0;
+  static HeroController createMaterialHeroController() => const HeroController();
   factory MaterialApp.router({
     String title = '',
     ThemeData? theme,
@@ -1288,6 +1344,57 @@ class MaterialApp extends Widget {
     final _ = builder != null;
     return MaterialApp(title: title, theme: theme, routerConfig: routerConfig);
   }
+}
+
+/// Supplies a `HeroController` to descendant `Navigator`s.
+class HeroControllerScope extends Widget {
+  final HeroController? controller;
+  final Widget child;
+  const HeroControllerScope({this.controller, required this.child});
+  factory HeroControllerScope.none({required Widget child}) =>
+      HeroControllerScope(controller: null, child: child);
+}
+
+/// Manages back navigation gestures, ported from `widgets/pop_scope.dart`.
+class PopScope extends Widget {
+  final bool canPop;
+  final Widget child;
+  const PopScope({this.canPop = true, required this.child});
+}
+
+/// Annotates the widget tree with accessibility semantics.
+class Semantics extends Widget {
+  final bool container;
+  final bool explicitChildNodes;
+  final bool? link;
+  final Widget? child;
+  const Semantics({
+    this.container = false,
+    this.explicitChildNodes = false,
+    this.link,
+    this.child,
+  });
+}
+
+/// Enables or disables tickers for a subtree.
+class TickerMode extends Widget {
+  final bool enabled;
+  final Widget child;
+  const TickerMode({required this.enabled, required this.child});
+}
+
+/// Lays out a child as if visible while hiding it when `offstage` is true.
+class Offstage extends Widget {
+  final bool offstage;
+  final Widget? child;
+  const Offstage({this.offstage = true, this.child});
+}
+
+/// Displays a single child from a list of children by `index`.
+class IndexedStack extends Widget {
+  final int? index;
+  final List<Widget> children;
+  const IndexedStack({this.index = 0, this.children = const <Widget>[]});
 }
 
 /// Construct a `Material` widget from `rendering.dart` without colliding with

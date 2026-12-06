@@ -28,6 +28,8 @@ module Core {
         hasScheme: bool,
         hasAuthority: bool,
         hasEmptyPath: bool,
+        hasQuery: bool,
+        hasFragment: bool,
         origin: string
     }
 
@@ -113,6 +115,8 @@ module Core {
             hasScheme: length(scheme) > 0,
             hasAuthority: hasAuth,
             hasEmptyPath: length(rawPath) == 0,
+            hasQuery: length(query) > 0,
+            hasFragment: length(fragment) > 0,
             origin: origin
         }
     }
@@ -151,6 +155,8 @@ module Core {
             hasScheme: u.hasScheme,
             hasAuthority: u.hasAuthority,
             hasEmptyPath: u.hasEmptyPath,
+            hasQuery: u.hasQuery,
+            hasFragment: false,
             origin: u.origin
         }
     }
@@ -178,7 +184,11 @@ module Core {
     export type UnsupportedError = UnsupportedError { message: string }
     export type FormatException = FormatException { message: string }
     export type Exception = Exception { message: string }
+    export type AssertionError = AssertionError { message: Result<string, Unit> }
     export type FlutterError = FlutterError { message: string }
+    export type Iterator<T> = Iterator { items: List<T>, index: int, current: Result<T, Unit> }
+    export fn dartIterator<T>(items: List<T>) -> Iterator<T> =
+        Iterator { items: items, index: -1, current: dartListFirstOrNull(items) }
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
     export type Completer<T> = Completer { future: Result<T, Unit>, isCompleted: bool }
     export type Stream<T> = Stream { items: List<T> }
@@ -357,6 +367,29 @@ impl Lowerer<'_> {
                 })
             }
             "Uri" => Some(self.lower_uri_ctor(args)),
+            "AssertionError" => {
+                let msg = args
+                    .first()
+                    .map_or_else(nullable::null_expr, |a| {
+                        let lowered = self.lower_expr(&a.value);
+                        Expr::TypeConstructor {
+                            name: "Success".to_owned(),
+                            type_args: Vec::new(),
+                            fields: vec![FieldAssignment {
+                                name: "value".to_owned(),
+                                value: lowered,
+                            }],
+                        }
+                    });
+                Some(Expr::TypeConstructor {
+                    name: "AssertionError".to_owned(),
+                    type_args: Vec::new(),
+                    fields: vec![FieldAssignment {
+                        name: "message".to_owned(),
+                        value: msg,
+                    }],
+                })
+            }
             "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
             | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
                 let msg = args
@@ -500,8 +533,8 @@ impl Lowerer<'_> {
                 FieldAssignment { name: "host".to_owned(), value: host },
                 FieldAssignment { name: "port".to_owned(), value: port },
                 FieldAssignment { name: "path".to_owned(), value: path.clone() },
-                FieldAssignment { name: "query".to_owned(), value: query },
-                FieldAssignment { name: "fragment".to_owned(), value: fragment },
+                FieldAssignment { name: "query".to_owned(), value: query.clone() },
+                FieldAssignment { name: "fragment".to_owned(), value: fragment.clone() },
                 FieldAssignment { name: "pathSegments".to_owned(), value: path_segments },
                 FieldAssignment { name: "queryParameters".to_owned(), value: query_params },
                 FieldAssignment { name: "hasScheme".to_owned(), value: has_scheme },
@@ -510,7 +543,25 @@ impl Lowerer<'_> {
                     name: "hasEmptyPath".to_owned(),
                     value: Expr::Binary {
                         op: "==".to_owned(),
-                        left: Box::new(positional_call("length", vec![path.clone()])),
+                        left: Box::new(positional_call("length", vec![path])),
+                        right: Box::new(Expr::Integer(0)),
+                        position: None,
+                    },
+                },
+                FieldAssignment {
+                    name: "hasQuery".to_owned(),
+                    value: Expr::Binary {
+                        op: ">".to_owned(),
+                        left: Box::new(positional_call("length", vec![query])),
+                        right: Box::new(Expr::Integer(0)),
+                        position: None,
+                    },
+                },
+                FieldAssignment {
+                    name: "hasFragment".to_owned(),
+                    value: Expr::Binary {
+                        op: ">".to_owned(),
+                        left: Box::new(positional_call("length", vec![fragment])),
                         right: Box::new(Expr::Integer(0)),
                         position: None,
                     },
