@@ -382,7 +382,20 @@ impl Lowerer<'_> {
             }
             return self.lower_lambda_expr(&typed_params, body, is_nullable_ret, *pos);
         }
-        self.lower_expr(value)
+        let lowered = self.lower_expr(value);
+        if matches!(ty, Some(DartType::Nullable(_)))
+            && !matches!(value, DartExpr::Null)
+            && self.expression_type_hint(value).is_some_and(|actual| {
+                matches!(
+                    actual,
+                    DartType::Named { name, args, .. }
+                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+                )
+            })
+        {
+            return super::imperative::returned(lowered);
+        }
+        lowered
     }
 
     fn resolve_fn_signature(&self, ty: &DartType) -> Option<(Vec<DartType>, DartType)> {

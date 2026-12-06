@@ -395,9 +395,18 @@ impl Lowerer<'_> {
     }
 
     fn needs_identity_eq(&self, project: &ProjectIndex, ty: &DartType) -> bool {
-        let DartType::Named { name, .. } = DartType::non_nullable(ty) else {
+        let DartType::Named { name, args, .. } = DartType::non_nullable(ty) else {
             return false;
         };
+        if matches!(name.as_str(), "List" | "Set" | "Iterable") {
+            return args.first().is_some_and(|e| !is_structural_leaf(e));
+        }
+        if matches!(
+            name.as_str(),
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+        ) {
+            return args.get(1).is_some_and(|v| !is_structural_leaf(v));
+        }
         project.vtable_family(name).is_some()
             || matches!(
                 name.as_str(),
@@ -414,25 +423,17 @@ impl Lowerer<'_> {
     }
 
     fn needs_structural_eq(&self, ty: &DartType) -> bool {
-        let DartType::Named { name, .. } = DartType::non_nullable(ty) else {
+        let DartType::Named { name, args, .. } = DartType::non_nullable(ty) else {
             return false;
         };
-        matches!(
-            name.as_str(),
-            "Uri"
-                | "AdaptiveWindowType"
-                | "Duration"
-                | "Size"
-                | "Offset"
-                | "EdgeInsets"
-                | "Map"
-                | "HashMap"
-                | "LinkedHashMap"
-                | "SplayTreeMap"
-                | "List"
-                | "Set"
-                | "Iterable"
-        )
+        match name.as_str() {
+            "Uri" | "AdaptiveWindowType" | "Duration" | "Size" | "Offset" | "EdgeInsets" => true,
+            "List" | "Set" | "Iterable" => args.first().is_some_and(is_structural_leaf),
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
+                args.get(1).is_some_and(is_structural_leaf)
+            }
+            _ => false,
+        }
     }
 
     pub(super) fn lower_ordering_operator(
@@ -535,6 +536,17 @@ fn receiver_class<'a>(project: &'a ProjectIndex, expr: &'a DartExpr) -> Option<&
         }
         _ => None,
     }
+}
+
+fn is_structural_leaf(ty: &DartType) -> bool {
+    matches!(
+        ty,
+        DartType::Named { name, .. }
+            if matches!(
+                name.as_str(),
+                "int" | "double" | "num" | "bool" | "String" | "string"
+            )
+    )
 }
 
 fn is_key_type(ty: &DartType) -> bool {

@@ -201,7 +201,8 @@ impl Lowerer<'_> {
                 name: method.name.clone(),
                 ty: method_fn_type_string(method),
                 constraint: None,
-                effects: None,
+                effects: super::field_rows::method_closes_row(method, &class.type_params)
+                    .then(Vec::new),
             });
         }
         let mut out = vec![Stmt::Type {

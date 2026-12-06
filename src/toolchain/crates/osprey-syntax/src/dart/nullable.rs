@@ -202,10 +202,25 @@ impl Lowerer<'_> {
             hint.as_ref().map(DartType::non_nullable),
             Some(DartType::Named { name, .. }) if name == "Uri"
         );
+        let needs_show = self.project.is_some()
+            && !nullable
+            && !is_uri
+            && matches!(
+                hint.as_ref().map(DartType::non_nullable),
+                Some(DartType::Named { name, .. })
+                    if !matches!(name.as_str(), "String" | "string" | "int" | "double" | "num" | "float" | "bool" | "Object" | "dynamic")
+            );
         let lowered = self.lower_expr(expr);
         if is_uri && !nullable && self.project.is_some() {
             return Expr::Call {
                 function: Box::new(Expr::Identifier("Uri_toString".to_owned())),
+                arguments: vec![lowered],
+                named_arguments: Vec::new(),
+            };
+        }
+        if needs_show {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier("dartShow".to_owned())),
                 arguments: vec![lowered],
                 named_arguments: Vec::new(),
             };

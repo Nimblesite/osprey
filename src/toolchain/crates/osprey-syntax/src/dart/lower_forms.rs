@@ -282,12 +282,64 @@ impl Lowerer<'_> {
         if let Some(result) = self.lower_tagged_test(expr, op == "is!", ty) {
             return result;
         }
+        let source_ty = self.expression_type_hint(expr);
         let value = self.lower_expr(expr);
         if let Some(members) = self
             .project
             .and_then(|index| index.nominal_runtime_members(ty))
         {
-            return super::lower_runtime_type::matches_runtime_type(value, members, op == "is!");
+            let negated = op == "is!";
+            let src_nullable = matches!(source_ty, Some(DartType::Nullable(_)));
+            let src_erased = source_ty.as_ref().is_some_and(|s| {
+                matches!(
+                    DartType::non_nullable(s),
+                    DartType::Named { name, args, .. }
+                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+                )
+            });
+            if src_erased || src_nullable {
+                let target_root = match DartType::non_nullable(ty) {
+                    DartType::Named { name, .. } => self
+                        .project
+                        .and_then(|p| p.vtable_family(name))
+                        .unwrap_or_else(|| name.clone()),
+                    _ => String::new(),
+                };
+                let binder = "__dart#rtv";
+                let inner_pat = if src_erased && !target_root.is_empty() {
+                    Pattern::TypeAnnotated {
+                        name: binder.to_owned(),
+                        ty: osprey_ast::TypeExpr::named(target_root),
+                    }
+                } else {
+                    Pattern::Binding(binder.to_owned())
+                };
+                let pattern = if src_nullable {
+                    Pattern::Constructor {
+                        name: "Success".to_owned(),
+                        fields: vec!["value".to_owned()],
+                        sub_patterns: vec![inner_pat],
+                    }
+                } else {
+                    inner_pat
+                };
+                let body = super::lower_runtime_type::matches_runtime_type(
+                    Expr::Identifier(binder.to_owned()),
+                    members,
+                    negated,
+                );
+                return Expr::Match {
+                    value: Box::new(value),
+                    arms: vec![
+                        MatchArm { pattern, body },
+                        MatchArm {
+                            pattern: Pattern::Wildcard,
+                            body: Expr::Bool(negated),
+                        },
+                    ],
+                };
+            }
+            return super::lower_runtime_type::matches_runtime_type(value, members, negated);
         }
         let construct = format!(
             "`{op} {}` (needs [FLAVOR-DART-RUNTIME-TYPE])",

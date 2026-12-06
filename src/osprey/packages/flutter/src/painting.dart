@@ -446,8 +446,8 @@ class ChannelBuffers {
   const ChannelBuffers();
   void push(String name, Object? data, void Function(Object?)? callback) {
     final _ = name;
-    final _ = data;
-    final _ = callback;
+    final _ = data != null;
+    final _ = callback != null;
   }
 }
 

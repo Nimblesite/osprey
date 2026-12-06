@@ -237,19 +237,23 @@ module Core {
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
     export fn identical(a: any, b: any) -> bool = false
     export fn identityHashCode(a: any) -> int = 0
-    export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
+    export fn dartShow(v: any) -> string = dartMapKey(v)
+    export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
         let res = foldList(items, [0, -1], fn(acc, item) => {
             let idx = listGet(acc, 0) ?: 0
             let found = listGet(acc, 1) ?: -1
             match found >= 0 {
                 true => [idx + 1, found]
-                false => match structuralEquals(item, target) {
+                false => match pred(item) {
                     true => [idx + 1, idx]
                     false => [idx + 1, -1]
                 }
             }
         })
         listGet(res, 1) ?: -1
+    }
+    export fn dartListIndexOf<T>(items: List<T>, target: T) -> int = {
+        dartListIndexOfBy(items, fn(item) => identical(item, target))
     }
     export fn dartListAny<T>(items: List<T>, pred: fn(T) -> bool) -> bool =
         listLength(filterList(items, pred)) > 0

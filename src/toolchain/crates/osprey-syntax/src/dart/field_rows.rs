@@ -37,6 +37,14 @@ impl Lowerer<'_> {
     }
 }
 
+/// Whether a vtable method's signature can carry a closed effect row.
+pub(super) fn method_closes_row(method: &super::ast::DartFn, type_params: &[String]) -> bool {
+    !method
+        .params
+        .iter()
+        .any(|param| param.ty.as_ref().is_none_or(|ty| may_be_called(ty, type_params)))
+}
+
 /// Whether a field of type `ty` gets the closed row `![]`.
 fn closes_row(ty: &DartType, type_params: &[String]) -> bool {
     let DartType::Function { params, .. } = ty else {
@@ -80,7 +88,8 @@ fn is_dart_runtime_effect(name: &str) -> bool {
         && (name == "DartThrow"
             || name == "Arith"
             || name.ends_with("_Store")
-            || name.ends_with("_Cell"))
+            || name.ends_with("_Cell")
+            || name.ends_with("_State"))
 }
 
 fn collect_dart_runtime_effects(

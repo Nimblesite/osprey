@@ -297,6 +297,13 @@ fn matched_arguments(
     Some(args.len() == expected_args.len())
 }
 
+fn is_erased_any(ty: &DartType) -> bool {
+    matches!(
+        DartType::non_nullable(ty),
+        DartType::Named { name, args, .. } if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+    )
+}
+
 fn named(ty: &DartType, expected: &str) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == expected && args.is_empty())
 }
@@ -377,6 +384,12 @@ impl Lowerer<'_> {
     /// [FLAVOR-DART-CHECKED-CAST] Preserve the receiver and check its nominal tag when needed.
     pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
         let source = self.expression_type_hint(expr);
+        if let Some(ref src) = source
+            && is_erased_any(src)
+            && !is_erased_any(ty)
+        {
+            return self.lower_erased_cast(expr, src, ty);
+        }
         let shadowed: Vec<_> = self.type_scope.iter().collect();
         let members = match self.project.map_or(Ok(None), |project| {
             project.vtable_cast_members(source.as_ref(), ty, &shadowed)
@@ -403,6 +416,51 @@ impl Lowerer<'_> {
             statements,
             value: Some(Box::new(bound)),
             position: Some(pos),
+        }
+    }
+
+    fn lower_erased_cast(&mut self, expr: &DartExpr, src: &DartType, ty: &DartType) -> Expr {
+        let src_nullable = matches!(src, DartType::Nullable(_));
+        let tgt_nullable = matches!(ty, DartType::Nullable(_));
+        let tgt_inner = DartType::non_nullable(ty);
+        let target_te = self.lower_type(tgt_inner);
+        let value = self.lower_expr(expr);
+        let typed_pat = Pattern::TypeAnnotated {
+            name: CAST_BINDER.to_owned(),
+            ty: target_te,
+        };
+        let pattern = if src_nullable {
+            Pattern::Constructor {
+                name: "Success".to_owned(),
+                fields: vec!["value".to_owned()],
+                sub_patterns: vec![typed_pat],
+            }
+        } else {
+            typed_pat
+        };
+        let matched = if tgt_nullable {
+            super::imperative::returned(Expr::Identifier(CAST_BINDER.to_owned()))
+        } else {
+            Expr::Identifier(CAST_BINDER.to_owned())
+        };
+        let fallback = if tgt_nullable {
+            nullable::null_expr()
+        } else {
+            self.raises_null_check = true;
+            nullable::raise_error("type cast failed")
+        };
+        Expr::Match {
+            value: Box::new(value),
+            arms: vec![
+                MatchArm {
+                    pattern,
+                    body: matched,
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: fallback,
+                },
+            ],
         }
     }
 

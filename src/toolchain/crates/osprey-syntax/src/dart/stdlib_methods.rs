@@ -206,10 +206,64 @@ impl Lowerer<'_> {
                 )
             }),
             "contains" => only.map(|item| {
-                positional_call(
-                    "listContains",
-                    vec![self.lower_expr(target), self.lower_expr(item)],
-                )
+                let list_expr = self.lower_expr(target);
+                let item_expr = self.lower_expr(item);
+                let is_prim = elem_ty.as_ref().is_none_or(|t| {
+                    matches!(
+                        t,
+                        DartType::Named { name, .. }
+                            if matches!(name.as_str(), "int" | "double" | "num" | "bool" | "String" | "string")
+                    )
+                });
+                if is_prim || self.project.is_none() {
+                    positional_call("listContains", vec![list_expr, item_expr])
+                } else {
+                    let is_key = elem_ty.as_ref().is_some_and(|t| {
+                        matches!(
+                            DartType::non_nullable(t),
+                            DartType::Named { name, .. }
+                                if matches!(name.as_str(), "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey")
+                        )
+                    });
+                    let cmp = if is_key {
+                        let key_label = |arg: Expr| Expr::Call {
+                            function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                                "flutter",
+                                "Foundation",
+                                "keyLabel",
+                            ]))),
+                            arguments: vec![arg],
+                            named_arguments: Vec::new(),
+                        };
+                        Expr::Binary {
+                            op: "==".to_owned(),
+                            left: Box::new(key_label(Expr::Identifier("__dart#el".to_owned()))),
+                            right: Box::new(key_label(item_expr)),
+                            position: None,
+                        }
+                    } else {
+                        positional_call(
+                            "identical",
+                            vec![Expr::Identifier("__dart#el".to_owned()), item_expr],
+                        )
+                    };
+                    positional_call(
+                        "dartListAny",
+                        vec![
+                            list_expr,
+                            Expr::Lambda {
+                                parameters: vec![osprey_ast::Parameter {
+                                    name: "__dart#el".to_owned(),
+                                    ty: None,
+                                    inline_constraint: false,
+                                }],
+                                return_type: None,
+                                body: Box::new(cmp),
+                                position: Some(pos),
+                            },
+                        ],
+                    )
+                }
             }),
             "toList" if args.is_empty() => Some(self.lower_expr(target)),
             "sublist" => match args {

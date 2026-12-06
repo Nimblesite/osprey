@@ -179,12 +179,18 @@ impl Lowerer<'_> {
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
             DartStmt::Expr(expr, epos) => {
                 let lowered = self.lower_expr(expr);
-                let val = if matches!(expr, DartExpr::NullAware { .. })
+                let is_discarded_result = matches!(expr, DartExpr::NullAware { .. })
                     || matches!(
                         self.expression_type_hint(expr),
                         Some(super::ast::DartType::Nullable(_))
                     )
-                {
+                    || matches!(
+                        expr,
+                        DartExpr::Call { callee, .. }
+                            if matches!(callee.as_ref(), DartExpr::Ident(n) if n == "runZonedGuarded")
+                                || matches!(callee.as_ref(), DartExpr::Field { field, .. } if field == "remove")
+                    );
+                let val = if is_discarded_result {
                     Expr::Match {
                         value: Box::new(lowered),
                         arms: vec![
