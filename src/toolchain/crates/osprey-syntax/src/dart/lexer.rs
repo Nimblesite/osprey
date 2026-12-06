@@ -69,6 +69,18 @@ impl<'a> Lexer<'a> {
         Some(byte)
     }
 
+    /// The source from `start` to the cursor. The lexer steps byte by byte, so
+    /// a span may end inside a multi-byte character; it is decoded lossily
+    /// instead of panicking [FAILURE-EXPLICIT].
+    fn span(&self, start: usize) -> std::borrow::Cow<'a, str> {
+        let bytes = self
+            .text
+            .as_bytes()
+            .get(start..self.idx)
+            .unwrap_or_default();
+        String::from_utf8_lossy(bytes)
+    }
+
     fn bump(&mut self) {
         let _ = self.advance();
     }
@@ -105,7 +117,7 @@ impl<'a> Lexer<'a> {
                 }
                 self.bump();
             }
-            let text = self.text[start..self.idx].to_owned();
+            let text = self.span(start).into_owned();
             self.comments.push(Comment {
                 text,
                 is_doc,
@@ -130,7 +142,7 @@ impl<'a> Lexer<'a> {
                 position: pos,
             });
         }
-        let text = self.text[start..self.idx].to_owned();
+        let text = self.span(start).into_owned();
         self.comments.push(Comment {
             text,
             is_doc,
@@ -186,8 +198,8 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        let word = &self.text[start..self.idx];
-        keyword(word).unwrap_or_else(|| TokenKind::Ident(word.to_owned()))
+        let word = self.span(start);
+        keyword(&word).unwrap_or_else(|| TokenKind::Ident(word.into_owned()))
     }
 
     fn scan_number(&mut self, pos: Position) -> TokenKind {
@@ -200,7 +212,7 @@ impl<'a> Lexer<'a> {
             {
                 self.bump();
             }
-            let digits = self.text[start + 2..self.idx].replace('_', "");
+            let digits = self.span(start + 2).replace('_', "");
             return if let Ok(n) = i64::from_str_radix(&digits, 16) {
                 TokenKind::IntLit(n)
             } else {
@@ -232,7 +244,7 @@ impl<'a> Lexer<'a> {
                 self.bump();
             }
         }
-        let raw = self.text[start..self.idx].replace('_', "");
+        let raw = self.span(start).replace('_', "");
         if is_float {
             TokenKind::FloatLit(raw.parse::<f64>().unwrap_or(0.0))
         } else {
@@ -286,7 +298,7 @@ impl<'a> Lexer<'a> {
             while self.idx < self.src.len() && !self.text.is_char_boundary(self.idx) {
                 self.idx += 1;
             }
-            buf.push_str(&self.text[ch_start..self.idx]);
+            buf.push_str(&self.span(ch_start));
         }
         if !closed {
             self.errors.push(SyntaxError {
@@ -332,7 +344,7 @@ impl<'a> Lexer<'a> {
                 } else if b == b'}' {
                     depth -= 1;
                     if depth == 0 {
-                        let expr_src = self.text[start..self.idx].to_owned();
+                        let expr_src = self.span(start).into_owned();
                         self.bump();
                         parts.push(StrPart::Expr(expr_src, expr_pos));
                         return;
@@ -354,7 +366,7 @@ impl<'a> Lexer<'a> {
         {
             self.bump();
         }
-        let ident = self.text[start..self.idx].to_owned();
+        let ident = self.span(start).into_owned();
         if ident.is_empty() {
             parts.push(StrPart::Text("$".to_owned()));
         } else {
@@ -382,7 +394,7 @@ impl<'a> Lexer<'a> {
             {
                 self.bump();
             }
-            return Some(TokenKind::Symbol(self.text[start..self.idx].to_owned()));
+            return Some(TokenKind::Symbol(self.span(start).into_owned()));
         }
         if byte == b'?' && next == Some(b'?') && self.peek_at(2) == Some(b'=') {
             self.bump();

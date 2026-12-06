@@ -118,6 +118,27 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// The imports of every mutable-store member this file uses.
+    fn mutable_import_decls(&self) -> Vec<Stmt> {
+        self.mutable_imports
+            .iter()
+            .map(|(ns, member)| {
+                Stmt::Import(ImportDecl {
+                    target: ImportTarget {
+                        namespace: NamespaceName::Identifier(ns.clone()),
+                        path: SymbolPath::single("Library".to_owned()),
+                    },
+                    selection: ImportSelection::Members(vec![ImportMember {
+                        name: member.clone(),
+                        alias: None,
+                    }]),
+                    alias: None,
+                    position: None,
+                })
+            })
+            .collect()
+    }
+
     fn lower_file(&mut self, file: &'a DartFile) -> Program {
         let mut header = self.read_directives(file);
         self.index_declarations(file);
@@ -200,27 +221,7 @@ impl<'a> Lowerer<'a> {
         if self.lifts_nullable {
             drop(statements.splice(0..0, super::nullable::lift_declaration()));
         }
-        if !self.mutable_imports.is_empty() {
-            let extra_imports: Vec<Stmt> = self
-                .mutable_imports
-                .iter()
-                .map(|(ns, member)| {
-                    Stmt::Import(ImportDecl {
-                        target: ImportTarget {
-                            namespace: NamespaceName::Identifier(ns.clone()),
-                            path: SymbolPath::single("Library".to_owned()),
-                        },
-                        selection: ImportSelection::Members(vec![ImportMember {
-                            name: member.clone(),
-                            alias: None,
-                        }]),
-                        alias: None,
-                        position: None,
-                    })
-                })
-                .collect();
-            drop(statements.splice(0..0, extra_imports));
-        }
+        drop(statements.splice(0..0, self.mutable_import_decls()));
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
@@ -228,20 +229,8 @@ impl<'a> Lowerer<'a> {
         let in_module = header.module.is_some();
         let mut statements =
             header.module_contribution(statements, |name| !name.starts_with('_'), None);
-        if self.library.is_some_and(|lib| lib.entry != Some(false))
-            && file
-                .decls
-                .iter()
-                .any(|d| matches!(d, DartDecl::Function(f) if f.name == "main"))
-        {
-            statements.extend(
-                crate::parse_program_with_flavor(
-                    "fn main() = Library::main()\n",
-                    crate::Flavor::Default,
-                )
-                .program
-                .statements,
-            );
+        if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
+            statements.extend(library_main_forwarder());
         }
         Program {
             statements: header.namespace_contribution(statements),
@@ -288,15 +277,15 @@ impl<'a> Lowerer<'a> {
             if let DartDecl::Enum { name, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
             }
-            if let DartDecl::Function(func) = decl {
-                if func.is_getter {
-                    let _ = self.local_top_getters.insert(func.name.clone());
-                }
+            if let DartDecl::Function(func) = decl
+                && func.is_getter
+            {
+                let _ = self.local_top_getters.insert(func.name.clone());
             }
-            if let DartDecl::Var(var) = decl {
-                if !is_const_top_var(var) {
-                    let _ = self.local_top_getters.insert(var.name.clone());
-                }
+            if let DartDecl::Var(var) = decl
+                && !is_const_top_var(var)
+            {
+                let _ = self.local_top_getters.insert(var.name.clone());
             }
             if let DartDecl::Class(class) = decl {
                 if (class.is_sealed || class.is_abstract)
@@ -329,10 +318,10 @@ impl<'a> Lowerer<'a> {
                 if class.is_abstract {
                     continue;
                 }
-                if let Some(base) = superclass_name(class) {
-                    if let Some(subs) = self.sealed_bases.get_mut(&base) {
-                        subs.push(idx);
-                    }
+                if let Some(base) = superclass_name(class)
+                    && let Some(subs) = self.sealed_bases.get_mut(&base)
+                {
+                    subs.push(idx);
                 }
             }
         }
@@ -566,10 +555,10 @@ impl<'a> Lowerer<'a> {
         if self.is_mutable_class(&class.name) {
             return self.lower_mutable_class(class);
         }
-        if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned() {
-            if !sub_indices.is_empty() {
-                return self.lower_sealed_hierarchy(class, &sub_indices, file);
-            }
+        if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned()
+            && !sub_indices.is_empty()
+        {
+            return self.lower_sealed_hierarchy(class, &sub_indices, file);
         }
         if is_static_only_class(class) {
             return self.lower_static_class(class);
@@ -1070,4 +1059,18 @@ pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `file` declares a top-level `main`.
+fn declares_main(file: &DartFile) -> bool {
+    file.decls
+        .iter()
+        .any(|d| matches!(d, DartDecl::Function(f) if f.name == "main"))
+}
+
+/// The program entry that forwards to a library's own `main`.
+fn library_main_forwarder() -> Vec<Stmt> {
+    crate::parse_program_with_flavor("fn main() = Library::main()\n", crate::Flavor::Default)
+        .program
+        .statements
 }

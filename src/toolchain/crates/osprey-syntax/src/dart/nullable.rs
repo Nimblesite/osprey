@@ -267,11 +267,11 @@ fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
 pub(super) fn wrap_dart_main(statements: &mut Vec<Stmt>) {
     let mut has_main = false;
     for stmt in statements.iter_mut() {
-        if let Stmt::Function { name, .. } = stmt {
-            if name == "main" {
-                DART_MAIN.clone_into(name);
-                has_main = true;
-            }
+        if let Stmt::Function { name, .. } = stmt
+            && name == "main"
+        {
+            DART_MAIN.clone_into(name);
+            has_main = true;
         }
     }
     if has_main {
@@ -307,22 +307,22 @@ fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary
         return;
     };
     for stmt in statements {
-        if let Stmt::Namespace { name, body, .. } = stmt {
-            if name.label() == namespace {
-                install_entry_handlers(body);
-                return;
-            }
+        if let Stmt::Namespace { name, body, .. } = stmt
+            && name.label() == namespace
+        {
+            install_entry_handlers(body);
+            return;
         }
     }
 }
 
 fn install_entry_handlers(statements: &mut [Stmt]) {
     for stmt in statements {
-        if let Stmt::Function { name, body, .. } = stmt {
-            if name == "main" {
-                *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
-                return;
-            }
+        if let Stmt::Function { name, body, .. } = stmt
+            && name == "main"
+        {
+            *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
+            return;
         }
     }
 }

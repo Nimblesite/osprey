@@ -352,11 +352,11 @@ fn fill_recursion(expr: &mut Expr, name: &str, params: &[String]) {
         arguments,
         ..
     } = expr
+        && matches!(function.as_ref(), Expr::Identifier(f) if f == name)
+        && arguments.is_empty()
     {
-        if matches!(function.as_ref(), Expr::Identifier(f) if f == name) && arguments.is_empty() {
-            *arguments = params.iter().map(|p| Expr::Identifier(p.clone())).collect();
-            return;
-        }
+        *arguments = params.iter().map(|p| Expr::Identifier(p.clone())).collect();
+        return;
     }
     osprey_ast::mutate::children_mut(expr, &mut |child| fill_recursion(child, name, params));
 }

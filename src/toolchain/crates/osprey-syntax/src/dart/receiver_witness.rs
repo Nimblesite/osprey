@@ -29,10 +29,10 @@ impl ProjectIndex {
             .into_iter()
             .flat_map(|m| m.receiver_tests)
         {
-            if let Some((_, false)) = self.specialized_receiver_view(&receiver, &test) {
-                if let Some(key) = witness_key(&test) {
-                    drop(targets.insert(key, test));
-                }
+            if let Some((_, false)) = self.specialized_receiver_view(&receiver, &test)
+                && let Some(key) = witness_key(&test)
+            {
+                drop(targets.insert(key, test));
             }
         }
         targets.into_iter().collect()

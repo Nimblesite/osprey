@@ -97,11 +97,11 @@ impl Lowerer<'_> {
             if let Some(exit) = self.region_exit(stmt, shape) {
                 return finish_block(std::mem::take(prefix), Some(exit), pos);
             }
-            if let DartStmt::Block(inner, _) = stmt {
-                if !inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
-                    let joined = [inner.as_slice(), rest].concat();
-                    return self.region_tail(&joined, shape, prefix, pos);
-                }
+            if let DartStmt::Block(inner, _) = stmt
+                && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
+            {
+                let joined = [inner.as_slice(), rest].concat();
+                return self.region_tail(&joined, shape, prefix, pos);
             }
             if let Some(inner) = self.push_join(stmt, prefix) {
                 let after = self.region_tail(rest, shape, &mut Vec::new(), pos);

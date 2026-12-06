@@ -232,7 +232,8 @@ pub(super) fn receiver_typed_equality(
         return None;
     }
     let mut typed = method.clone();
-    typed.params[0].ty = Some(DartType::Named {
+    let typed_param = typed.params.first_mut()?;
+    typed_param.ty = Some(DartType::Named {
         name: class.name.clone(),
         args: Vec::new(),
         pos: method.pos,

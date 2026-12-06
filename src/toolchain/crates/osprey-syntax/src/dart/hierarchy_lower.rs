@@ -88,10 +88,11 @@ impl Lowerer<'_> {
         if !class.is_abstract && !class.is_sealed && is_stateless_widget_sub(index, &class.name) {
             return Some(self.lower_stateless_subclass(class, index));
         }
-        if !class.is_abstract && !class.is_sealed {
-            if let Some(root) = index.vtable_root_of(&class.name) {
-                return Some(self.lower_vtable_subclass(class, &root, index));
-            }
+        if !class.is_abstract
+            && !class.is_sealed
+            && let Some(root) = index.vtable_root_of(&class.name)
+        {
+            return Some(self.lower_vtable_subclass(class, &root, index));
         }
         None
     }

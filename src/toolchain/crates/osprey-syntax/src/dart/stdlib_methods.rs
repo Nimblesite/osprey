@@ -64,13 +64,14 @@ impl Lowerer<'_> {
                 "FormatException: Invalid radix-10 number",
             ));
         }
-        if matches!(target, DartExpr::Ident(name) if name == "math")
+        if let [first, second] = args
+            && matches!(target, DartExpr::Ident(name) if name == "math")
             && matches!(field, "min" | "max")
-            && args.len() == 2
-            && args.iter().all(|a| a.name.is_none())
+            && first.name.is_none()
+            && second.name.is_none()
         {
-            let a = self.lower_expr(&args[0].value);
-            let b = self.lower_expr(&args[1].value);
+            let a = self.lower_expr(&first.value);
+            let b = self.lower_expr(&second.value);
             return Some(lower_min_max(a, b, field == "min", pos));
         }
         if field == "call" {
@@ -94,9 +95,13 @@ impl Lowerer<'_> {
                 named_arguments: named_args,
             });
         }
-        if field == "then" && args.len() == 1 && args[0].name.is_none() {
+        let only = match args {
+            [only] if only.name.is_none() => Some(&only.value),
+            _ => None,
+        };
+        if let Some(callback) = only.filter(|_| field == "then") {
             let receiver = self.lower_expr(target);
-            let callback = self.lower_expr(&args[0].value);
+            let callback = self.lower_expr(callback);
             return Some(Expr::Call {
                 function: Box::new(callback),
                 arguments: vec![receiver],
@@ -109,56 +114,60 @@ impl Lowerer<'_> {
         }
         let elem_ty = list_element_of(&ty).cloned();
         match field {
-            "where" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
-                "filterList",
-                vec![
-                    self.lower_expr(target),
-                    self.lower_list_callback(&args[0].value, elem_ty.as_ref()),
-                ],
-            )),
-            "map" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
-                "mapList",
-                vec![
-                    self.lower_expr(target),
-                    self.lower_list_callback(&args[0].value, elem_ty.as_ref()),
-                ],
-            )),
-            "contains" if args.len() == 1 && args[0].name.is_none() => Some(positional_call(
-                "listContains",
-                vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
-            )),
+            "where" | "map" => only.map(|callback| {
+                let name = if field == "where" {
+                    "filterList"
+                } else {
+                    "mapList"
+                };
+                positional_call(
+                    name,
+                    vec![
+                        self.lower_expr(target),
+                        self.lower_list_callback(callback, elem_ty.as_ref()),
+                    ],
+                )
+            }),
+            "contains" => only.map(|item| {
+                positional_call(
+                    "listContains",
+                    vec![self.lower_expr(target), self.lower_expr(item)],
+                )
+            }),
             "toList" if args.is_empty() => Some(self.lower_expr(target)),
-            "sublist" if (1..=2).contains(&args.len()) && args.iter().all(|a| a.name.is_none()) => {
-                let list = self.lower_expr(target);
-                let start = self.lower_expr(&args[0].value);
-                let end = args.get(1).map(|a| self.lower_expr(&a.value));
-                Some(lower_sublist(list, start, end, pos))
-            }
+            "sublist" => match args {
+                [first, rest @ ..] if rest.len() <= 1 && args.iter().all(|a| a.name.is_none()) => {
+                    let list = self.lower_expr(target);
+                    let start = self.lower_expr(&first.value);
+                    let end = rest.first().map(|a| self.lower_expr(&a.value));
+                    Some(lower_sublist(list, start, end, pos))
+                }
+                _ => None,
+            },
             "firstWhere" => self.lower_first_where(target, args, elem_ty.as_ref(), pos),
             _ => None,
         }
     }
 
     fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
-        if let (DartExpr::Lambda { params, body, pos }, Some(elem_ty)) = (expr, elem_ty) {
-            if let Some(first) = params.first() {
-                if first.ty.is_none() {
-                    let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
-                    let previous = self.install_parameter_types(params);
-                    drop(
-                        self.bindings
-                            .insert(first.name.clone(), Some(elem_ty.clone())),
-                    );
-                    let lowered_body = self.lower_fn_body(body, false);
-                    self.bindings = previous;
-                    return Expr::Lambda {
-                        parameters: lowered_params,
-                        return_type: None,
-                        body: Box::new(lowered_body),
-                        position: Some(*pos),
-                    };
-                }
-            }
+        if let (DartExpr::Lambda { params, body, pos }, Some(elem_ty)) = (expr, elem_ty)
+            && let Some(first) = params.first()
+            && first.ty.is_none()
+        {
+            let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
+            let previous = self.install_parameter_types(params);
+            drop(
+                self.bindings
+                    .insert(first.name.clone(), Some(elem_ty.clone())),
+            );
+            let lowered_body = self.lower_fn_body(body, false);
+            self.bindings = previous;
+            return Expr::Lambda {
+                parameters: lowered_params,
+                return_type: None,
+                body: Box::new(lowered_body),
+                position: Some(*pos),
+            };
         }
         self.lower_expr(expr)
     }
@@ -182,16 +191,15 @@ impl Lowerer<'_> {
                 self.lower_list_callback(&predicate.value, elem_ty),
             ],
         );
-        let fallback = match or_else {
-            Some(cb) => Expr::Call {
+        let fallback = if let Some(cb) = or_else {
+            Expr::Call {
                 function: Box::new(self.lower_expr(cb)),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
-            },
-            None => {
-                self.raises_null_check = true;
-                nullable::raise_error("Bad state: No element")
             }
+        } else {
+            self.raises_null_check = true;
+            nullable::raise_error("Bad state: No element")
         };
         let binder = "__dart#found";
         let first = positional_call(

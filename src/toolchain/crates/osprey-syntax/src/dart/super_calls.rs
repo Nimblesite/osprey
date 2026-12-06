@@ -313,11 +313,9 @@ fn unpositioned(default: Option<&DartExpr>) -> String {
     let text = format!("{default:?}");
     let mut out = String::with_capacity(text.len());
     let mut rest = text.as_str();
-    while let Some(start) = rest.find("Position {") {
-        out.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find('}')
-            .map_or("", |end| &rest[start + end + 1..]);
+    while let Some((before, after)) = rest.split_once("Position {") {
+        out.push_str(before);
+        rest = after.split_once('}').map_or("", |(_, tail)| tail);
     }
     out.push_str(rest);
     out

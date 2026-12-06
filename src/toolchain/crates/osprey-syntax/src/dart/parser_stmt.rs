@@ -425,12 +425,12 @@ pub(super) fn assignment_stmt(
         postfix: false,
         ..
     } = &value
+        && op.is_none()
+        && super::assign_hoist::reads_back(inner)
     {
-        if op.is_none() && super::assign_hoist::reads_back(inner) {
-            let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
-            let second = assignment_stmt(target, None, *inner.clone(), pos);
-            return DartStmt::Block(vec![first, second], pos);
-        }
+        let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
+        let second = assignment_stmt(target, None, *inner.clone(), pos);
+        return DartStmt::Block(vec![first, second], pos);
     }
     match target {
         DartExpr::Ident(name) => DartStmt::Assign {

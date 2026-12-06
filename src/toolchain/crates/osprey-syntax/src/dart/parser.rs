@@ -835,10 +835,9 @@ impl Parser {
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
+                    && let Some(stmt) = self.try_parse_local_fn_stmt(pos, start)
                 {
-                    if let Some(stmt) = self.try_parse_local_fn_stmt(pos, start) {
-                        return stmt;
-                    }
+                    return stmt;
                 }
             }
             self.idx = saved;

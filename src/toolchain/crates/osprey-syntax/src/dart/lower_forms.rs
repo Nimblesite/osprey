@@ -764,10 +764,10 @@ impl Lowerer<'_> {
         op: Option<&str>,
         value: &DartExpr,
     ) -> Option<Expr> {
-        if op.is_none() {
-            if let DartExpr::Index { target, index, .. } = target {
-                return self.lower_index_operator(target, index, Some(value));
-            }
+        if op.is_none()
+            && let DartExpr::Index { target, index, .. } = target
+        {
+            return self.lower_index_operator(target, index, Some(value));
         }
         let (
             DartExpr::Field {
@@ -866,10 +866,8 @@ fn inner_block_escapes(
                     return true;
                 }
             }
-            DartStmt::Block(inner, _) => {
-                if inner_block_escapes(inner, outer) {
-                    return true;
-                }
+            DartStmt::Block(inner, _) if inner_block_escapes(inner, outer) => {
+                return true;
             }
             _ => {}
         }

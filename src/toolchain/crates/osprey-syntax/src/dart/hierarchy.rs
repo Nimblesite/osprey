@@ -148,14 +148,13 @@ impl ProjectIndex {
                     record: Some(fields),
                     ..
                 } = decl
+                    && type_params.is_empty()
                 {
-                    if type_params.is_empty() {
-                        let names = fields.iter().map(|(field, _)| field.clone()).collect();
-                        self.record_typedefs
-                            .entry(names)
-                            .or_default()
-                            .push(name.clone());
-                    }
+                    let names = fields.iter().map(|(field, _)| field.clone()).collect();
+                    self.record_typedefs
+                        .entry(names)
+                        .or_default()
+                        .push(name.clone());
                 }
             }
         }
@@ -244,16 +243,14 @@ fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
         pos,
         ..
     } = expr
+        && let DartExpr::Ident(name) = callee.as_ref()
+        && name.chars().next().is_some_and(char::is_uppercase)
     {
-        if let DartExpr::Ident(name) = callee.as_ref() {
-            if name.chars().next().is_some_and(char::is_uppercase) {
-                return Some(DartType::Named {
-                    name: name.clone(),
-                    args: type_args.clone(),
-                    pos: *pos,
-                });
-            }
-        }
+        return Some(DartType::Named {
+            name: name.clone(),
+            args: type_args.clone(),
+            pos: *pos,
+        });
     }
     None
 }
@@ -372,10 +369,10 @@ impl ProjectIndex {
                 if m.is_getter {
                     let _ = self.getters.insert(m.name.clone());
                 }
-                if m.is_setter {
-                    if let Some(prop) = m.name.strip_prefix("set_") {
-                        let _ = self.setters.insert(prop.to_owned());
-                    }
+                if m.is_setter
+                    && let Some(prop) = m.name.strip_prefix("set_")
+                {
+                    let _ = self.setters.insert(prop.to_owned());
                 }
                 // Instance methods are called directly from method copies ([FLAVOR-DART-SUBCLASS]).
                 let separator = if m.is_static { "_" } else { "#" };

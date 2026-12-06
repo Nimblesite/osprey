@@ -86,29 +86,28 @@ impl Lowerer<'_> {
             },
             DartExpr::Field { target, field } => {
                 let owner = self.expression_type_hint(target)?;
-                if matches!(field.as_str(), "first" | "last") {
-                    if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
-                        return Some(elem.clone());
-                    }
+                if matches!(field.as_str(), "first" | "last")
+                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+                {
+                    return Some(elem.clone());
                 }
                 self.project?.instance_member_type(&owner, field)
             }
             DartExpr::Call { callee, .. } => {
-                if let DartExpr::Ident(name) = callee.as_ref() {
-                    if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
-                        return Some(ret.clone());
-                    }
+                if let DartExpr::Ident(name) = callee.as_ref()
+                    && let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name))
+                {
+                    return Some(ret.clone());
                 }
-                if let DartExpr::Field { target, field } = callee.as_ref() {
-                    if let Some(owner) = self.expression_type_hint(target) {
-                        if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
-                            if field == "firstWhere" {
-                                return Some(elem.clone());
-                            }
-                            if matches!(field.as_str(), "where" | "toList") {
-                                return Some(owner);
-                            }
-                        }
+                if let DartExpr::Field { target, field } = callee.as_ref()
+                    && let Some(owner) = self.expression_type_hint(target)
+                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+                {
+                    if field == "firstWhere" {
+                        return Some(elem.clone());
+                    }
+                    if matches!(field.as_str(), "where" | "toList") {
+                        return Some(owner);
                     }
                 }
                 self.constructor_type(expression)
@@ -227,10 +226,9 @@ impl Lowerer<'_> {
         }
         if let (DartExpr::DotShorthand { member, .. }, Some(DartType::Named { name, .. })) =
             (value, ty)
+            && self.enum_has_member(name, member)
         {
-            if self.enum_has_member(name, member) {
-                return Expr::Identifier(enum_variant_name(name, member));
-            }
+            return Expr::Identifier(enum_variant_name(name, member));
         }
         self.lower_expr(value)
     }

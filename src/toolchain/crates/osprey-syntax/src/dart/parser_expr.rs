@@ -195,10 +195,10 @@ impl Parser {
                 self.bump();
                 let negated = self.eat(&TokenKind::Bang);
                 let ty = self.parse_test_type();
-                if matches!(&left, DartExpr::Ident(name) if name == "this") {
-                    if let Some(tests) = &mut self.receiver_tests {
-                        tests.push(ty.clone());
-                    }
+                if matches!(&left, DartExpr::Ident(name) if name == "this")
+                    && let Some(tests) = &mut self.receiver_tests
+                {
+                    tests.push(ty.clone());
                 }
                 left = DartExpr::Is {
                     expr: Box::new(left),
@@ -350,33 +350,33 @@ impl Parser {
                 };
                 continue;
             }
-            if self.peek() == &TokenKind::Lt {
-                if let Some(type_args) = self.try_parse_call_type_args() {
-                    if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
-                        // `identity<E>` or `PopupMenuButton<String>` as a value.
-                        expr = DartExpr::Instantiation {
-                            target: Box::new(expr),
-                            pos,
-                        };
-                        continue;
-                    }
-                    // `List<int>.generate(…)`: the class's type arguments
-                    // apply to the named constructor call that follows.
-                    if self.eat(&TokenKind::Dot) {
-                        expr = DartExpr::Field {
-                            target: Box::new(expr),
-                            field: self.expect_ident("constructor name"),
-                        };
-                    }
-                    let args = self.parse_call_args();
-                    expr = DartExpr::Call {
-                        callee: Box::new(expr),
-                        type_args,
-                        args,
+            if self.peek() == &TokenKind::Lt
+                && let Some(type_args) = self.try_parse_call_type_args()
+            {
+                if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
+                    // `identity<E>` or `PopupMenuButton<String>` as a value.
+                    expr = DartExpr::Instantiation {
+                        target: Box::new(expr),
                         pos,
                     };
                     continue;
                 }
+                // `List<int>.generate(…)`: the class's type arguments
+                // apply to the named constructor call that follows.
+                if self.eat(&TokenKind::Dot) {
+                    expr = DartExpr::Field {
+                        target: Box::new(expr),
+                        field: self.expect_ident("constructor name"),
+                    };
+                }
+                let args = self.parse_call_args();
+                expr = DartExpr::Call {
+                    callee: Box::new(expr),
+                    type_args,
+                    args,
+                    pos,
+                };
+                continue;
             }
             if self.eat(&TokenKind::LBracket) {
                 let index = self.parse_expr();
@@ -677,13 +677,14 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         drop(self.parse_type_params());
-        if self.peek() == &TokenKind::LParen && self.errors.len() == saved_errs {
-            if let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos) {
-                return Some(DartExpr::Unlowered {
-                    construct: "generic function literals",
-                    pos,
-                });
-            }
+        if self.peek() == &TokenKind::LParen
+            && self.errors.len() == saved_errs
+            && let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos)
+        {
+            return Some(DartExpr::Unlowered {
+                construct: "generic function literals",
+                pos,
+            });
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);

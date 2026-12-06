@@ -377,29 +377,24 @@ impl Lowerer<'_> {
         if let Some(source) = self
             .expression_type_hint(expr)
             .map(|hint| super::lower::awaited(&hint).clone())
+            && closed_avoiding(index, &source, &shadowed)
         {
-            if closed_avoiding(index, &source, &shadowed) {
-                if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
-                    let value = self.lower_expr(expr);
-                    return Some(match outcome {
-                        StaticTestOutcome::Always(answer) => {
-                            discard_and_bool(value, answer ^ negated)
-                        }
-                        StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
-                        StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
-                    });
-                }
-                if let Some((variants, source_nullable)) =
-                    same_file_sum_variants(index, &source, ty)
-                {
-                    let value = self.lower_expr(expr);
-                    return Some(match_sum_variants(
-                        value,
-                        variants,
-                        source_nullable,
-                        negated,
-                    ));
-                }
+            if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
+                let value = self.lower_expr(expr);
+                return Some(match outcome {
+                    StaticTestOutcome::Always(answer) => discard_and_bool(value, answer ^ negated),
+                    StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
+                    StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
+                });
+            }
+            if let Some((variants, source_nullable)) = same_file_sum_variants(index, &source, ty) {
+                let value = self.lower_expr(expr);
+                return Some(match_sum_variants(
+                    value,
+                    variants,
+                    source_nullable,
+                    negated,
+                ));
             }
         }
         let variants = target_sum_variants(index, ty)?;

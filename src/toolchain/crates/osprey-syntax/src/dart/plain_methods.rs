@@ -76,15 +76,13 @@ impl Lowerer<'_> {
     /// The method name `target.member` calls: its plain declaring class's
     /// function when `target`'s declared class is known, else `member`.
     pub(super) fn receiver_member(&self, target: &DartExpr, member: &str) -> String {
-        if matches!(target, DartExpr::Ident(name) if name == "this") {
-            if let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| d.is_plain()) {
-                if let Some(scoped) = self
-                    .project
-                    .and_then(|project| project.scoped_member(dispatch.class(), member))
-                {
-                    return scoped;
-                }
-            }
+        if matches!(target, DartExpr::Ident(name) if name == "this")
+            && let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| d.is_plain())
+            && let Some(scoped) = self
+                .project
+                .and_then(|project| project.scoped_member(dispatch.class(), member))
+        {
+            return scoped;
         }
         let Some(project) = self.project else {
             return member.to_owned();
@@ -137,12 +135,11 @@ impl Lowerer<'_> {
     ) -> Option<Stmt> {
         let mut stmt =
             self.with_plain_dispatch(class, |this| this.lower_function(method, Some(&class.name)))?;
-        if let Stmt::Function { name, .. } = &mut stmt {
-            if let Some(scoped) = super::operators::scoped_index_operator(&class.name, name)
+        if let Stmt::Function { name, .. } = &mut stmt
+            && let Some(scoped) = super::operators::scoped_index_operator(&class.name, name)
                 .or_else(|| self.plain_member_name(&class.name, name))
-            {
-                *name = scoped;
-            }
+        {
+            *name = scoped;
         }
         Some(stmt)
     }

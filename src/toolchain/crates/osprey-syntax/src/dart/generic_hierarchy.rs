@@ -50,10 +50,10 @@ impl ProjectIndex {
                 let DartType::Named { name, .. } = &mixin else {
                     continue;
                 };
-                if let Some((_, applied)) = self.classes.get(name) {
-                    if seen.insert(name.clone()) {
-                        chain.push((applied, mixin));
-                    }
+                if let Some((_, applied)) = self.classes.get(name)
+                    && seen.insert(name.clone())
+                {
+                    chain.push((applied, mixin));
                 }
             }
         }
@@ -75,17 +75,17 @@ impl ProjectIndex {
             if name == expected {
                 return Some(ty);
             }
-            if seen.insert(name.clone()) {
-                if let Some((_, class)) = self.classes.get(name) {
-                    pending.extend(
-                        class
-                            .superclass
-                            .iter()
-                            .chain(&class.mixins)
-                            .chain(&class.interfaces)
-                            .map(|base| patch_type(base, class, &ty, &[])),
-                    );
-                }
+            if seen.insert(name.clone())
+                && let Some((_, class)) = self.classes.get(name)
+            {
+                pending.extend(
+                    class
+                        .superclass
+                        .iter()
+                        .chain(&class.mixins)
+                        .chain(&class.interfaces)
+                        .map(|base| patch_type(base, class, &ty, &[])),
+                );
             }
         }
         None
@@ -179,10 +179,10 @@ pub(super) fn patch_type(
 fn substitute(ty: &DartType, lookup: &impl Fn(&str) -> Option<DartType>) -> DartType {
     match ty {
         DartType::Named { name, args, pos } => {
-            if args.is_empty() {
-                if let Some(mapped) = lookup(name) {
-                    return mapped;
-                }
+            if args.is_empty()
+                && let Some(mapped) = lookup(name)
+            {
+                return mapped;
             }
             DartType::Named {
                 name: name.clone(),
