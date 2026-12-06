@@ -5,6 +5,7 @@
 import { editorPath } from "./coverage-files";
 import { claimedFlavorFile } from "./flavor-documents";
 import { existsSync } from "fs";
+import { enclosingProject } from "./client-config";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -326,15 +327,7 @@ function isSharedSuite(uri: vscode.Uri): boolean {
  * `osprey.toml`, or the file's own directory when no manifest encloses it.
  */
 export function projectRootOf(uri: vscode.Uri): string {
-  const start = path.dirname(uri.fsPath);
-  for (let dir = start; ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, "osprey.toml"))) {
-      return dir;
-    }
-    if (path.dirname(dir) === dir) {
-      return start;
-    }
-  }
+  return enclosingProject(uri.fsPath) ?? path.dirname(uri.fsPath);
 }
 
 /** Parallel `--list-tests` processes; discovery is a parse, so cores bound it. */

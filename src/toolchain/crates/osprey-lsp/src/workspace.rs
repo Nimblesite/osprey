@@ -120,24 +120,7 @@ fn includes(root: &Path, file: &Path) -> Option<bool> {
         .map(|(config, _)| config.contains_source(root, file))
 }
 
-/// `path` without `.` components and with `..` folded, so two spellings of
-/// one file (`app/./main.osp`) produce one editor location; symlinks are left
-/// alone so the result still names the file as the editor opened it.
-#[must_use]
-pub(crate) fn lexical(path: &Path) -> PathBuf {
-    use std::path::Component;
-    let mut normal = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir if normal.parent().is_some() => {
-                let _ = normal.pop();
-            }
-            other => normal.push(other.as_os_str()),
-        }
-    }
-    normal
-}
+pub(crate) use osprey_project::paths::lexical;
 
 /// Whether two paths name the same file, resolving `..` and symlinks when the
 /// filesystem can. A path that cannot be canonicalized (an unsaved buffer)

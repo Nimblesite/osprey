@@ -27,7 +27,7 @@ pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
 pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
     let mut paths = Vec::new();
     for source_root in &config.source_roots {
-        let path = root.join(source_root);
+        let path = crate::paths::lexical(&root.join(source_root));
         if !path.exists() {
             return Err(missing_source_root(root, source_root));
         }
@@ -110,13 +110,13 @@ pub(crate) fn is_native_source(path: &Path) -> bool {
 }
 
 pub(crate) fn contains(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
-    let path = normalize(path);
+    let path = crate::paths::lexical(path);
     (is_source(&path) || opt_in_selected(root, config, &path)) && inside_roots(root, config, &path)
 }
 
 fn inside_roots(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
     config.source_roots.iter().any(|source_root| {
-        let source_root = normalize(&root.join(source_root));
+        let source_root = crate::paths::lexical(&root.join(source_root));
         path == source_root
             || path.strip_prefix(&source_root).is_ok_and(|relative| {
                 relative
@@ -162,7 +162,7 @@ fn opt_in_selected(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
         flavor.is(path)
             && flavor
                 .selections(config)
-                .any(|selected| normalize(&root.join(selected)) == path)
+                .any(|selected| crate::paths::lexical(&root.join(selected)) == path)
     })
 }
 
@@ -243,7 +243,7 @@ impl OptIn {
         config: &ProjectConfig,
         source: &Path,
     ) -> Result<PathBuf, ProjectError> {
-        let path = normalize(&root.join(source));
+        let path = crate::paths::lexical(&root.join(source));
         if source.is_absolute() || !self.is(&path) || !inside_roots(root, config, &path) {
             let message = format!(
                 "{} source must be a manifest-relative .{} file inside a declared source root",
@@ -280,24 +280,13 @@ fn selection_error(path: &Path, message: &str) -> ProjectError {
 
 /// Whether `path` lies under `directory`, however either spells `..`.
 pub(crate) fn within(directory: &Path, path: &Path) -> bool {
-    let directory = normalize(directory);
+    let directory = crate::paths::lexical(directory);
     if directory == Path::new(".") {
         return !path
             .components()
             .any(|part| part == std::path::Component::ParentDir);
     }
-    normalize(path).starts_with(directory)
-}
-
-fn normalize(path: &Path) -> PathBuf {
-    path.components().fold(PathBuf::new(), |mut result, part| {
-        if part == std::path::Component::ParentDir {
-            let _ = result.pop();
-        } else {
-            result.push(part);
-        }
-        result
-    })
+    crate::paths::lexical(path).starts_with(directory)
 }
 
 fn hidden(path: &Path) -> bool {
