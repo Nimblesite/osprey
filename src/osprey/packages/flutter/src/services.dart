@@ -53,3 +53,25 @@ class PlatformException {
   @override
   String toString() => 'PlatformException($code, $message, $details, $stacktrace)';
 }
+
+/// A named channel for communicating with platform plugins using asynchronous
+/// method calls, ported from `packages/flutter/lib/src/services/platform_channel.dart`.
+class MethodChannel {
+  final String name;
+  const MethodChannel(this.name);
+  T? invokeMethod<T>(String method, [Object? arguments]) {
+    final _ = method;
+    final _ = arguments;
+    return null;
+  }
+  List<T>? invokeListMethod<T>(String method, [Object? arguments]) {
+    final _ = method;
+    final _ = arguments;
+    return null;
+  }
+  Map<K, V>? invokeMapMethod<K, V>(String method, [Object? arguments]) {
+    final _ = method;
+    final _ = arguments;
+    return null;
+  }
+}

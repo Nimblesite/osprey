@@ -263,11 +263,28 @@ class BackButtonDispatcher {
 
 /// Delegate that builds the widget tree for a `Router`, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
-abstract class RouterDelegate<T> extends ChangeNotifier {
+abstract class RouterDelegate<T> extends Listenable {
+  const RouterDelegate();
   Widget build(BuildContext context);
   bool popRoute();
   void setNewRoutePath(T configuration);
   T? get currentConfiguration => null;
+}
+
+/// Root back button dispatcher, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+class RootBackButtonDispatcher extends BackButtonDispatcher {
+  const RootBackButtonDispatcher();
+}
+
+/// Widgets framework binding singleton, ported from
+/// `packages/flutter/lib/src/widgets/binding.dart`.
+class WidgetsBinding {
+  static final WidgetsBinding instance = WidgetsBinding();
+  void addPostFrameCallback(void Function(Duration) callback) {
+    final _ = callback;
+  }
+  void scheduleFrame() {}
 }
 
 /// Configuration bundle passed to `Router.withConfig` / `MaterialApp.router`,
@@ -300,13 +317,17 @@ T? showDialog<T>({
 abstract class BuildContext {
   final ThemeData theme;
   final Size viewportSize;
-  const BuildContext(this.theme, this.viewportSize);
+  final bool mounted;
+  const BuildContext(this.theme, this.viewportSize, {this.mounted = true});
+  T? dependOnInheritedWidgetOfExactType<T>() => null;
+  Element? getElementForInheritedWidgetOfExactType<T>() => null;
+  T? findAncestorWidgetOfExactType<T>() => null;
 }
 
 /// Instantiation of a `Widget` at a location in the tree, ported from
 /// `packages/flutter/lib/src/widgets/framework.dart`.
 class Element extends BuildContext {
-  const Element(super.theme, super.viewportSize);
+  const Element(super.theme, super.viewportSize, {super.mounted = true});
 }
 
 /// Base class for restorable state properties, ported from
@@ -396,9 +417,51 @@ class Stateless extends Widget {
   const Stateless(this.typeName, this.build);
 }
 
+/// Lowered target for any `class Foo extends InheritedWidget` / `InheritedNotifier`.
+class InheritedScope extends Widget {
+  final String typeName;
+  final Object? data;
+  final Widget child;
+  const InheritedScope(this.typeName, this.data, this.child);
+}
+
 /// Abstract base class for user-defined stateless widgets.
 abstract class StatelessWidget extends Widget {
+  final Key? key;
+  const StatelessWidget({this.key});
   Widget build(BuildContext context);
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// Abstract base class for user-defined stateful widgets.
+abstract class StatefulWidget extends Widget {
+  final Key? key;
+  const StatefulWidget({this.key});
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// Abstract base class for widgets that propagate information down the tree.
+abstract class InheritedWidget extends Widget {
+  final Key? key;
+  final Widget child;
+  const InheritedWidget({this.key, required this.child});
+  bool updateShouldNotify(InheritedWidget oldWidget);
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// An inherited widget for a `Listenable` notifier, ported from
+/// `packages/flutter/lib/src/widgets/inherited_notifier.dart`.
+abstract class InheritedNotifier<T> extends InheritedWidget {
+  final T? notifier;
+  const InheritedNotifier({super.key, this.notifier, required super.child});
+  @override
+  bool updateShouldNotify(InheritedNotifier<T> oldWidget) => false;
 }
 
 /// A widget that delegates its build to a callback, ported from

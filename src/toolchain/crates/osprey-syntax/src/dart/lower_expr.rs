@@ -677,6 +677,9 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_member_slot_read(target, field) {
             return expr;
         }
+        if let Some(expr) = self.lower_inherited_widget_field(target, field) {
+            return expr;
+        }
         if self.project.is_some_and(|p| p.getters.contains(field))
             && !self.receiver_has_instance_field(target, field)
         {
@@ -691,6 +694,73 @@ impl Lowerer<'_> {
             target: Box::new(self.lower_expr(target)),
             field: self.receiver_member(target, field),
         }
+    }
+
+    fn lower_inherited_widget_field(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
+        let owner = self.expression_type_hint(target)?;
+        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
+        else {
+            return None;
+        };
+        let project = self.project?;
+        if super::hierarchy::widget_subclass_kind(project, name)
+            != Some(super::hierarchy::WidgetKind::Inherited)
+        {
+            return None;
+        }
+        if !project
+            .inherited_fields(name)
+            .iter()
+            .any(|f| f.name == field)
+        {
+            return None;
+        }
+        let fields_ty = format!("{name}_Fields");
+        let lowered_target = self.lower_expr(target);
+        self.raises_null_check = true;
+        let binder = "__dart#inh";
+        let payload_pat = Pattern::Constructor {
+            name: "Success".to_owned(),
+            fields: vec!["value".to_owned()],
+            sub_patterns: vec![Pattern::TypeAnnotated {
+                name: binder.to_owned(),
+                ty: osprey_ast::TypeExpr::named(fields_ty),
+            }],
+        };
+        Some(Expr::Match {
+            value: Box::new(lowered_target),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Constructor {
+                        name: "InheritedScope".to_owned(),
+                        fields: vec![
+                            "typeName".to_owned(),
+                            "data".to_owned(),
+                            "child".to_owned(),
+                        ],
+                        sub_patterns: vec![
+                            Pattern::Wildcard,
+                            payload_pat,
+                            Pattern::Wildcard,
+                        ],
+                    },
+                    body: Expr::FieldAccess {
+                        target: Box::new(Expr::Identifier(binder.to_owned())),
+                        field: field.to_owned(),
+                    },
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                            nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    },
+                },
+            ],
+        })
     }
 
     fn receiver_has_instance_field(&self, target: &DartExpr, field: &str) -> bool {
@@ -834,7 +904,7 @@ impl Lowerer<'_> {
             })
             .chain(tag)
             .collect();
-        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+        let targs = self.clamped_ctor_type_args(name, type_args);
         Some(Expr::TypeConstructor {
             name: name.to_owned(),
             type_args: targs,
@@ -1014,10 +1084,11 @@ impl Lowerer<'_> {
         ctor: &super::lower::CtorSig,
         pos: Position,
     ) -> Expr {
+        let rename_map = self.simple_init_renames(name);
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
-            let field_name = if let Some(n) = &arg.name {
+            let raw_name = if let Some(n) = &arg.name {
                 n.clone()
             } else if let Some(n) = ctor.positional.get(pos_idx) {
                 pos_idx += 1;
@@ -1026,21 +1097,74 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 format!("_{pos_idx}")
             };
+            let field_name = rename_map
+                .get(&raw_name)
+                .cloned()
+                .unwrap_or(raw_name);
             fields.push(FieldAssignment {
                 value: self.lower_direct_field_arg(name, &field_name, &arg.value),
                 name: field_name,
             });
         }
         for (def_name, def_expr) in &ctor.defaults {
-            if !fields.iter().any(|f| f.name == *def_name) {
+            let field_name = rename_map
+                .get(def_name)
+                .cloned()
+                .unwrap_or_else(|| def_name.clone());
+            if !fields.iter().any(|f| f.name == field_name) {
                 fields.push(FieldAssignment {
-                    name: def_name.clone(),
-                    value: self.lower_direct_field_arg(name, def_name, def_expr),
+                    value: self.lower_direct_field_arg(name, &field_name, def_expr),
+                    name: field_name,
                 });
             }
         }
-        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+        let targs = self.clamped_ctor_type_args(name, type_args);
         self.ordered_direct_construction(name, targs, fields, pos)
+    }
+
+    fn clamped_ctor_type_args(
+        &self,
+        name: &str,
+        type_args: &[super::ast::DartType],
+    ) -> Vec<osprey_ast::TypeExpr> {
+        if type_args.is_empty() {
+            return Vec::new();
+        }
+        let arity = self.project.and_then(|p| {
+            let (_, cls) = p.classes.get(name)?;
+            if let Some(base) = super::lower::superclass_name(cls)
+                && let Some((_, base_cls)) = p.classes.get(&base)
+                && (base_cls.is_sealed || base_cls.is_abstract)
+                && !p.vtable_bases.contains_key(&base)
+            {
+                return Some(base_cls.type_params.len());
+            }
+            Some(cls.type_params.len())
+        });
+        let limit = arity.unwrap_or(type_args.len());
+        type_args
+            .iter()
+            .take(limit)
+            .map(|t| self.lower_type(t))
+            .collect()
+    }
+
+    fn simple_init_renames(&self, name: &str) -> std::collections::BTreeMap<String, String> {
+        let mut out = std::collections::BTreeMap::new();
+        let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name)) else {
+            return out;
+        };
+        let Some(ctor) = cls.unnamed_constructor() else {
+            return out;
+        };
+        for init in &ctor.initializers {
+            if let Some((field, DartExpr::Ident(param))) = super::lower_init::field_initializer(init)
+                && field != param
+            {
+                drop(out.insert(param.clone(), field.to_owned()));
+            }
+        }
+        out
     }
 
     pub(super) fn lower_args(&mut self, args: &[DartArg]) -> (Vec<Expr>, Vec<NamedArgument>) {

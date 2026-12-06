@@ -152,6 +152,11 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
     if let Some(ctor) = index.subclass_ctors.get(&class.name) {
         let _ = out.insert(ctor.fn_name.clone());
     }
+    if super::hierarchy::widget_subclass_kind(index, &class.name)
+        .is_some_and(|k| k != super::hierarchy::WidgetKind::Stateless)
+    {
+        let _ = out.insert(format!("{}_Fields", class.name));
+    }
     for field in class
         .fields
         .iter()

@@ -56,10 +56,14 @@ pub(super) fn collect_mutable_classes(
                         .collect();
                     let is_candidate = candidates.contains_key(&class.name);
                     for method in &class.methods {
+                        if method.is_static {
+                            continue;
+                        }
                         if let Some(body) = &method.body {
+                            let visible = unshadowed_fields(&own_fields, method, body);
                             scan_fn_body(
                                 body,
-                                is_candidate.then_some((class.name.as_str(), &own_fields)),
+                                is_candidate.then_some((class.name.as_str(), &visible)),
                                 &mut mutable_classes,
                                 &mut mutated_list_fields,
                                 &mut mutated_assign_fields,
@@ -126,21 +130,49 @@ fn inherits_only_methods(
             .is_some_and(|(_, base)| super::inherit_concrete::is_inheritable(base))
 }
 
-/// Whether `class`'s methods assign its own field `field`.
+/// Whether `class`'s instance methods assign its own (unshadowed) field `field`.
 pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
     let only: BTreeSet<&str> = [field].into_iter().collect();
     let mut marked = BTreeSet::new();
     let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
-    for body in class.methods.iter().filter_map(|m| m.body.as_ref()) {
-        scan_fn_body(
-            body,
-            Some((&class.name, &only)),
-            &mut marked,
-            &mut lists,
-            &mut assigns,
-        );
+    for method in class.methods.iter().filter(|m| !m.is_static) {
+        if let Some(body) = &method.body {
+            let visible = unshadowed_fields(&only, method, body);
+            if visible.is_empty() {
+                continue;
+            }
+            scan_fn_body(
+                body,
+                Some((&class.name, &visible)),
+                &mut marked,
+                &mut lists,
+                &mut assigns,
+            );
+        }
     }
     !marked.is_empty()
+}
+
+fn unshadowed_fields<'a>(
+    fields: &BTreeSet<&'a str>,
+    method: &super::ast::DartFn,
+    body: &super::ast::DartFnBody,
+) -> BTreeSet<&'a str> {
+    let mut locals: BTreeSet<&str> = method.params.iter().map(|p| p.name.as_str()).collect();
+    if let super::ast::DartFnBody::Block(stmts, _) = body {
+        for stmt in stmts {
+            if let DartStmt::Vars(vars) = stmt {
+                for var in vars {
+                    let _ = locals.insert(var.name.as_str());
+                }
+            }
+        }
+    }
+    fields
+        .iter()
+        .copied()
+        .filter(|name| !locals.contains(name))
+        .collect()
 }
 
 fn is_list_field(field: &DartField) -> bool {

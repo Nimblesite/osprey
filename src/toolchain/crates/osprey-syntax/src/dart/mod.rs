@@ -129,6 +129,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
     if throws {
         nullable::install_throw_effect(&mut lowered, sources);
     }
+    field_rows::populate_batch_effects(&mut lowered);
     DartLibraryBatch {
         files: lowered,
         joined,

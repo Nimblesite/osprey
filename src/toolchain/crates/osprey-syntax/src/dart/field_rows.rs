@@ -7,7 +7,8 @@
 //! function that calls that parameter could never be proven to fit `![]`.
 use super::ast::{DartField, DartType};
 use super::lower::Lowerer;
-use osprey_ast::TypeField;
+use crate::Parsed;
+use osprey_ast::{EffectRef, Stmt, TypeField};
 
 impl Lowerer<'_> {
     /// The record fields of a class's instance fields, with their rows.
@@ -50,5 +51,99 @@ fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
         DartType::Function { .. } => true,
         DartType::Nullable(inner) => may_be_called(inner, type_params),
         DartType::Named { name, args, .. } => args.is_empty() && type_params.contains(name),
+    }
+}
+
+/// Populate closed Dart function-typed record fields (`effects == Some([])`)
+/// with the batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`,
+/// `*_State`) when any exist in the batch. Pure batches stay `![]`.
+pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
+    let mut effects = Vec::new();
+    for output in outputs.iter() {
+        collect_dart_runtime_effects(&output.program.statements, None, None, &mut effects);
+    }
+    if effects.is_empty() {
+        return;
+    }
+    for output in outputs.iter_mut() {
+        apply_batch_effects(&mut output.program.statements, &effects);
+    }
+}
+
+fn is_dart_runtime_effect(name: &str) -> bool {
+    name == "DartThrow"
+}
+
+fn collect_dart_runtime_effects(
+    stmts: &[Stmt],
+    ns: Option<&str>,
+    module: Option<&str>,
+    out: &mut Vec<EffectRef>,
+) {
+    for stmt in stmts {
+        collect_stmt_effects(stmt, ns, module, out);
+    }
+}
+
+fn collect_stmt_effects(
+    stmt: &Stmt,
+    ns: Option<&str>,
+    module: Option<&str>,
+    out: &mut Vec<EffectRef>,
+) {
+    match stmt {
+        Stmt::Namespace { name, body, .. } => {
+            let label = name.label();
+            collect_dart_runtime_effects(body, Some(&label), module, out);
+        }
+        Stmt::Module { path, body, .. } => {
+            let mod_name = path.segments.join("::");
+            for item in body {
+                collect_stmt_effects(&item.declaration, ns, Some(&mod_name), out);
+            }
+        }
+        Stmt::Effect { name, .. } if is_dart_runtime_effect(name) => {
+            let full = match (ns, module) {
+                (Some(n), Some(m)) => format!("{n}::{m}::{name}"),
+                (Some(n), None) => format!("{n}::{name}"),
+                (None, Some(m)) => format!("{m}::{name}"),
+                (None, None) => name.clone(),
+            };
+            if !out.iter().any(|e| e.name == full) {
+                out.push(EffectRef {
+                    name: full,
+                    type_args: Vec::new(),
+                    position: None,
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+fn apply_batch_effects(stmts: &mut [Stmt], effects: &[EffectRef]) {
+    for stmt in stmts {
+        apply_stmt_effects(stmt, effects);
+    }
+}
+
+fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
+    match stmt {
+        Stmt::Namespace { body, .. } => apply_batch_effects(body, effects),
+        Stmt::Module { body, .. } => {
+            for item in body {
+                apply_stmt_effects(&mut item.declaration, effects);
+            }
+        }
+        Stmt::Type { variants, .. } => {
+            for variant in variants {
+                for field in &mut variant.fields {
+                    if field.effects.as_ref().is_some_and(Vec::is_empty) {
+                        field.effects = Some(effects.to_vec());
+                    }
+                }
+            }
+        }
+        _ => {}
     }
 }

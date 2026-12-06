@@ -133,7 +133,14 @@ impl Summary {
     pub(super) fn union(&mut self, other: Self) {
         self.required.extend(other.required);
         self.runtime_builtins.extend(other.runtime_builtins);
-        self.parameter_uses.extend(other.parameter_uses);
+        if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
+            self.parameter_uses.extend(other.parameter_uses);
+        } else {
+            let room = MAX_PROVENANCE_NODES.saturating_sub(self.parameter_uses.len());
+            self.parameter_uses
+                .extend(other.parameter_uses.into_iter().take(room));
+            self.unresolved_dynamic_call = true;
+        }
         self.unresolved_dynamic_call |= other.unresolved_dynamic_call;
     }
 
@@ -257,6 +264,12 @@ impl Summary {
         let before = self.parameter_uses.len();
         self.parameter_uses
             .retain(|use_| bounded_parameter_use(use_, depth));
+        if self.parameter_uses.len() > MAX_PROVENANCE_NODES {
+            self.parameter_uses = std::mem::take(&mut self.parameter_uses)
+                .into_iter()
+                .take(MAX_PROVENANCE_NODES)
+                .collect();
+        }
         if self.parameter_uses.len() != before {
             self.unresolved_dynamic_call = true;
         }

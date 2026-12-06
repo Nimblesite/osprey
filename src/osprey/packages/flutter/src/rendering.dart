@@ -512,6 +512,7 @@ RenderNode _wrapMaterial(Widget w, MaterialProps mp, BuildContext ctx, BoxConstr
 RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constraints) {
   return switch (widget) {
     Stateless(typeName: final tn, build: final b) => _wrapChild(widget, tn, layoutWidget(b(ctx), ctx, constraints)),
+    InheritedScope(typeName: final tn, data: _, child: final ch) => _wrapChild(widget, tn, layoutWidget(ch, ctx, constraints)),
     Builder(builder: final b) => _wrapChild(widget, 'Builder', layoutWidget(b(ctx), ctx, constraints)),
     Text(data: final d, style: final s, textDirection: _) => _layoutText(widget, d, s, constraints),
     Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),

@@ -1,7 +1,7 @@
 //! AST lowering for cross-file Dart class hierarchies, vtable bases, and
 //! Flutter `StatelessWidget` subclasses ([FLAVOR-DART-SUBCLASS]).
 use super::ast::{DartArg, DartClass, DartField, DartFn, DartType};
-use super::hierarchy::{is_stateless_widget_sub, ProjectIndex, VtableBase};
+use super::hierarchy::{widget_subclass_kind, ProjectIndex, VtableBase, WidgetKind};
 use super::lower::{dart_lower_type, dart_type_string, lower_type_params, Lowerer};
 use osprey_ast::{
     Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField, TypeParam, TypeVariant,
@@ -98,8 +98,11 @@ impl Lowerer<'_> {
         if let Some(vbase) = index.vtable_bases.get(&class.name) {
             return Some(self.lower_vtable_base(class, vbase));
         }
-        if !class.is_abstract && !class.is_sealed && is_stateless_widget_sub(index, &class.name) {
-            return Some(self.lower_stateless_subclass(class, index));
+        if !class.is_abstract
+            && !class.is_sealed
+            && let Some(kind) = widget_subclass_kind(index, &class.name)
+        {
+            return Some(self.lower_widget_subclass(class, kind, index));
         }
         if class.is_abstract
             && !class.is_sealed
@@ -278,23 +281,87 @@ impl Lowerer<'_> {
         }
     }
 
-    fn lower_stateless_subclass(&mut self, class: &DartClass, index: &ProjectIndex) -> Vec<Stmt> {
+    fn lower_widget_subclass(
+        &mut self,
+        class: &DartClass,
+        kind: WidgetKind,
+        index: &ProjectIndex,
+    ) -> Vec<Stmt> {
         let fields = index.inherited_fields(&class.name);
-        let methods = index.inherited_methods(&class.name);
+        let methods: Vec<DartFn> = index
+            .inherited_methods(&class.name)
+            .into_iter()
+            .filter(|m| kind != WidgetKind::Stateful || m.name != "createState")
+            .collect();
         let receiver = TypeExpr::named(format!("{}_Fields", class.name));
         let mut out = vec![
             type_alias_stmt(&class.name, TypeExpr::named("Widget"), &[], class.pos),
             fields_record_stmt(&receiver.name, &fields, &[], class.pos),
         ];
         self.emit_subclass_methods(class, &receiver, &[], &fields, &methods, &mut out);
-        out.push(stateless_ctor_fn(
-            class,
-            &receiver,
-            &fields,
-            index.stateless_fields.as_deref(),
-        ));
+        let ctor = match kind {
+            WidgetKind::Stateless => stateless_ctor_fn(
+                class,
+                &receiver,
+                &fields,
+                index.stateless_fields.as_deref(),
+            ),
+            WidgetKind::Stateful => {
+                let companion = self.find_companion_state(class, index);
+                if companion.is_none() {
+                    self.raises_null_check = true;
+                }
+                stateful_ctor_fn(
+                    class,
+                    &receiver,
+                    &fields,
+                    index.stateless_fields.as_deref(),
+                    companion.as_ref(),
+                )
+            }
+            WidgetKind::Inherited => inherited_ctor_fn(class, &receiver, &fields),
+        };
+        out.push(ctor);
         self.lower_class_static_members(class, &mut out);
         out
+    }
+
+    fn find_companion_state(
+        &self,
+        class: &DartClass,
+        index: &ProjectIndex,
+    ) -> Option<CompanionState> {
+        let (own_file, _) = index.classes.get(&class.name)?;
+        let (_, state_cls) = index.classes.values().find(|(file_idx, candidate)| {
+            file_idx == own_file
+                && super::state::state_base(candidate)
+                    .and_then(|base| base.widget_type().map(str::to_owned))
+                    .as_deref()
+                    == Some(class.name.as_str())
+        })?;
+        let has_build = state_cls
+            .methods
+            .iter()
+            .any(|m| !m.is_static && m.name == "build" && m.body.is_some());
+        if !has_build {
+            return None;
+        }
+        let has_init = state_cls
+            .methods
+            .iter()
+            .any(|m| !m.is_static && m.name == "initState" && m.body.is_some());
+        let qualify = |name: &str| {
+            if self.multi_state_file {
+                format!("{}_{name}", state_cls.name)
+            } else {
+                name.to_owned()
+            }
+        };
+        Some(CompanionState {
+            runner: format!("{}_run", state_cls.name),
+            build_fn: qualify("build"),
+            init_fn: has_init.then(|| qualify("initState")),
+        })
     }
 
     fn emit_subclass_methods(
@@ -523,11 +590,18 @@ fn vtable_ctor_fn(
     )
 }
 
-fn stateless_ctor_fn(
+struct CompanionState {
+    runner: String,
+    build_fn: String,
+    init_fn: Option<String>,
+}
+
+fn stateless_wrapper(
     class: &DartClass,
     receiver: &TypeExpr,
     fields: &[DartField],
     stateless_fields: Option<&[String]>,
+    build_body: Expr,
 ) -> Stmt {
     let build_closure = Expr::Lambda {
         parameters: vec![Parameter {
@@ -536,14 +610,7 @@ fn stateless_ctor_fn(
             inline_constraint: false,
         }],
         return_type: Some(TypeExpr::named("Widget")),
-        body: Box::new(Expr::Call {
-            function: Box::new(Expr::Identifier(format!("{}_build", class.name))),
-            arguments: vec![
-                Expr::Identifier("__self".to_owned()),
-                Expr::Identifier("context".to_owned()),
-            ],
-            named_arguments: Vec::new(),
-        }),
+        body: Box::new(build_body),
         position: Some(class.pos),
     };
     let mut assigns = Vec::new();
@@ -562,6 +629,112 @@ fn stateless_ctor_fn(
         name: "Stateless".to_owned(),
         type_args: Vec::new(),
         fields: assigns,
+    };
+    let record = fields.iter().map(field_from_param).collect();
+    let body = build_self_then_return(receiver, record, value, class.pos);
+    ctor_fn_stmt(
+        &class.name,
+        fields,
+        TypeExpr::named("Widget"),
+        body,
+        Vec::new(),
+        class.pos,
+    )
+}
+
+fn stateless_ctor_fn(
+    class: &DartClass,
+    receiver: &TypeExpr,
+    fields: &[DartField],
+    stateless_fields: Option<&[String]>,
+) -> Stmt {
+    let build_body = Expr::Call {
+        function: Box::new(Expr::Identifier(format!("{}_build", class.name))),
+        arguments: vec![
+            Expr::Identifier("__self".to_owned()),
+            Expr::Identifier("context".to_owned()),
+        ],
+        named_arguments: Vec::new(),
+    };
+    stateless_wrapper(class, receiver, fields, stateless_fields, build_body)
+}
+
+fn stateful_ctor_fn(
+    class: &DartClass,
+    receiver: &TypeExpr,
+    fields: &[DartField],
+    stateless_fields: Option<&[String]>,
+    companion: Option<&CompanionState>,
+) -> Stmt {
+    let build_body = if let Some(state) = companion {
+        let build_call = Expr::Call {
+            function: Box::new(Expr::Identifier(state.build_fn.clone())),
+            arguments: vec![Expr::Identifier("context".to_owned())],
+            named_arguments: Vec::new(),
+        };
+        let work_body = if let Some(init_fn) = &state.init_fn {
+            Expr::Block {
+                statements: vec![Stmt::Expr {
+                    value: Expr::Call {
+                        function: Box::new(Expr::Identifier(init_fn.clone())),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    },
+                    doc: None,
+                    position: Some(class.pos),
+                }],
+                value: Some(Box::new(build_call)),
+                position: Some(class.pos),
+            }
+        } else {
+            build_call
+        };
+        Expr::Call {
+            function: Box::new(Expr::Identifier(state.runner.clone())),
+            arguments: vec![
+                Expr::Identifier("__self".to_owned()),
+                Expr::Lambda {
+                    parameters: Vec::new(),
+                    return_type: Some(TypeExpr::named("Widget")),
+                    body: Box::new(work_body),
+                    position: Some(class.pos),
+                },
+            ],
+            named_arguments: Vec::new(),
+        }
+    } else {
+        Expr::Call {
+            function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                super::nullable::UNFILLED_PATH,
+            ))),
+            arguments: Vec::new(),
+            named_arguments: Vec::new(),
+        }
+    };
+    stateless_wrapper(class, receiver, fields, stateless_fields, build_body)
+}
+
+fn inherited_ctor_fn(class: &DartClass, receiver: &TypeExpr, fields: &[DartField]) -> Stmt {
+    let value = Expr::TypeConstructor {
+        name: "InheritedScope".to_owned(),
+        type_args: Vec::new(),
+        fields: vec![
+            FieldAssignment {
+                name: "typeName".to_owned(),
+                value: Expr::Str(class.name.clone()),
+            },
+            FieldAssignment {
+                name: "data".to_owned(),
+                value: super::imperative::returned(Expr::Identifier("__self".to_owned())),
+            },
+            FieldAssignment {
+                name: "child".to_owned(),
+                value: Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__self".to_owned())),
+                    field: "child".to_owned(),
+                },
+            },
+        ],
     };
     let record = fields.iter().map(field_from_param).collect();
     let body = build_self_then_return(receiver, record, value, class.pos);

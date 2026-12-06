@@ -186,6 +186,17 @@ impl Lowerer<'_> {
         let dirty_pos = self.next_perform_pos(class.pos);
         let disposed_pos = self.next_perform_pos(class.pos);
         let has_ticker = has_ticker_mixin(class);
+        let lowered_widget_ty: Option<String> = widget_ty.map(|wt| {
+            if self.project.is_some_and(|p| {
+                super::hierarchy::widget_subclass_kind(p, wt)
+                    == Some(super::hierarchy::WidgetKind::Stateful)
+            }) {
+                format!("{wt}_Fields")
+            } else {
+                wt.to_owned()
+            }
+        });
+        let widget_record_ty = lowered_widget_ty.as_deref();
         let mut out = vec![
             Stmt::Type {
                 name: class.name.clone(),
@@ -200,13 +211,13 @@ impl Lowerer<'_> {
                 doc: None,
                 position: Some(class.pos),
             },
-            self.state_fields_type(class, &fields_name, widget_ty),
+            self.state_fields_type(class, &fields_name, widget_record_ty),
             state_effect_stmt(&eff_name, &fields_name, has_ticker, class.pos),
-            self.state_init_fn(class, &fields_name, widget_ty),
+            self.state_init_fn(class, &fields_name, widget_record_ty),
             state_runner_fn(
                 &class.name,
                 &eff_name,
-                widget_ty,
+                widget_record_ty,
                 has_ticker,
                 class.pos,
                 handler_pos,

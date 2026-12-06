@@ -43,7 +43,14 @@ impl ProjectIndex {
     /// The function `member` lowers to through a receiver whose class is not
     /// known statically, when exactly one plain class declares it.
     pub(super) fn sole_scoped_member(&self, member: &str) -> Option<String> {
-        if is_stdlib_member(member) {
+        if is_stdlib_member(member)
+            || self.classes.values().any(|(_, class)| {
+                class
+                    .fields
+                    .iter()
+                    .any(|field| !field.is_static && field.name == member)
+            })
+        {
             return None;
         }
         let mut declarers = self.classes.values().filter(|(_, class)| {

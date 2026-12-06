@@ -299,7 +299,13 @@ impl<'a> Lowerer<'a> {
             }
             if let DartDecl::Class(class) = decl {
                 if (class.is_sealed || class.is_abstract)
-                    && class.name != "StatelessWidget"
+                    && !matches!(
+                        class.name.as_str(),
+                        "StatelessWidget"
+                            | "StatefulWidget"
+                            | "InheritedWidget"
+                            | "InheritedNotifier"
+                    )
                     && !self
                         .project
                         .is_some_and(|index| index.vtable_family(&class.name).is_some())

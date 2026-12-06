@@ -440,7 +440,7 @@ impl ProjectIndex {
             if self.cycles.contains(&sub.name) || sub.is_abstract || sub.is_sealed {
                 continue;
             }
-            if is_stateless_widget_sub(self, &sub.name) || is_state_sub(sub) {
+            if widget_subclass_kind(self, &sub.name).is_some() || is_state_sub(sub) {
                 continue;
             }
             let Some(root) = self.cross_file_abstract_root(&sub.name, *sub_file) else {
@@ -546,8 +546,8 @@ impl ProjectIndex {
         if class.is_abstract || class.is_sealed || is_state_sub(class) {
             return None;
         }
-        let stateless = is_stateless_widget_sub(self, &class.name);
-        if !stateless
+        let is_widget = widget_subclass_kind(self, &class.name).is_some();
+        if !is_widget
             && self.vtable_root_of(&class.name).is_none()
             && !self.vtable_bases.contains_key(&class.name)
         {
@@ -564,7 +564,7 @@ impl ProjectIndex {
             param_order,
             positional,
             defaults: self.with_super_param_defaults(class, defaults),
-            generic_vtable: !stateless && !class.type_params.is_empty(),
+            generic_vtable: !is_widget && !class.type_params.is_empty(),
         })
     }
 
@@ -631,7 +631,14 @@ fn is_state_sub(class: &DartClass) -> bool {
     super::state::state_base(class).is_some()
 }
 
-pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WidgetKind {
+    Stateless,
+    Stateful,
+    Inherited,
+}
+
+pub(super) fn widget_subclass_kind(index: &ProjectIndex, class_name: &str) -> Option<WidgetKind> {
     let mut seen = BTreeSet::new();
     let mut cur = index
         .classes
@@ -639,17 +646,29 @@ pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) ->
         .and_then(|(_, c)| superclass_name(c));
     while let Some(name) = cur {
         if name == "StatelessWidget" {
-            return true;
+            return Some(WidgetKind::Stateless);
+        }
+        if name == "StatefulWidget" && index.classes.contains_key("StatefulWidget") {
+            return Some(WidgetKind::Stateful);
+        }
+        if matches!(name.as_str(), "InheritedWidget" | "InheritedNotifier")
+            && index.classes.contains_key("InheritedWidget")
+        {
+            return Some(WidgetKind::Inherited);
         }
         if !seen.insert(name.clone()) {
-            return false;
+            return None;
         }
         cur = index
             .classes
             .get(&name)
             .and_then(|(_, c)| superclass_name(c));
     }
-    false
+    None
+}
+
+pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) -> bool {
+    widget_subclass_kind(index, class_name).is_some()
 }
 
 pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
