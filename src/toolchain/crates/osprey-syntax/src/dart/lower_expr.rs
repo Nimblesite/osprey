@@ -2,9 +2,11 @@
 use super::ast::{DartArg, DartExpr, DartPattern, DartStmt, DartSwitchCase};
 use super::lower::{enum_variant_name, Lowerer};
 use super::nullable;
-use osprey_ast::{
-    Expr, FieldAssignment, MapEntry, MatchArm, NamedArgument, Pattern, Position, Stmt,
-};
+use osprey_ast::{Expr, FieldAssignment, MatchArm, NamedArgument, Pattern, Position, Stmt};
+
+/// The matcher `expect` wraps a non-`Matcher` expected value in; lowering
+/// calls it though the source never names it.
+pub(super) const MATCHER_WRAPPER: &str = "equals";
 
 impl Lowerer<'_> {
     pub(super) fn lower_block(&mut self, stmts: &[DartStmt], pos: Position) -> Expr {
@@ -40,7 +42,8 @@ impl Lowerer<'_> {
             let start = out_stmts.len();
             let prev_pending = self.pending_stmts.replace(Vec::new());
             let result = self.lower_one_stmt(stmt, is_last, rest, &mut out_stmts);
-            let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+            let pending =
+                std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
             if let Some(mut done) = result {
                 if !pending.is_empty() {
                     if let Expr::Block { statements, .. } = &mut done {
@@ -148,34 +151,7 @@ impl Lowerer<'_> {
                 op,
                 value,
                 pos: apos,
-            } => {
-                if let Some(stmt) = self.lower_state_assign(name, op.as_deref(), value, *apos) {
-                    out_stmts.push(stmt);
-                    return None;
-                }
-                let rhs = self.lower_expr(value);
-                let bound = match op {
-                    Some(bin_op) if bin_op == "??" => {
-                        crate::desugar::result_default(Expr::Identifier(name.clone()), rhs)
-                    }
-                    Some(bin_op) => Expr::Binary {
-                        op: bin_op.clone(),
-                        left: Box::new(Expr::Identifier(name.clone())),
-                        right: Box::new(rhs),
-                        position: Some(*apos),
-                    },
-                    None => rhs,
-                };
-                out_stmts.push(Stmt::Let {
-                    name: name.clone(),
-                    mutable: false,
-                    ty: None,
-                    value: bound,
-                    doc: None,
-                    position: Some(*apos),
-                });
-                None
-            }
+            } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
             DartStmt::Return(expr, rpos) => {
                 let val = expr
                     .as_ref()
@@ -220,9 +196,11 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         let rest_is_else = else_branch.is_none() && !is_last && ends_in_return(then_branch);
         let else_stmts = else_branch.unwrap_or(if rest_is_else { rest } else { &[] });
-        if let Some(matched) = self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
-            this.lower_stmts_tail(stmts, ipos)
-        }) {
+        if let Some(matched) =
+            self.lower_promoting_if(cond, then_branch, else_stmts, ipos, |this, stmts| {
+                this.lower_stmts_tail(stmts, ipos)
+            })
+        {
             if rest_is_else || is_last {
                 return Some(finish_block(std::mem::take(out_stmts), Some(matched), ipos));
             }
@@ -348,11 +326,24 @@ impl Lowerer<'_> {
         self.unlowered("assignment expressions", pos)
     }
 
+    /// `f<T>` as a value: a declared top-level generic function is the
+    /// function itself, whose type argument inference supplies at its use;
+    /// anything else is a type literal ([FLAVOR-DART-INSTANTIATION]).
+    fn lower_instantiation(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        let function = matches!(target, DartExpr::Ident(name)
+            if self.project.is_some_and(|p| p.top_fn_params.contains_key(name)));
+        if function {
+            return self.lower_expr(target);
+        }
+        self.unlowered("generic type literals", pos)
+    }
+
     pub(super) fn lower_expr(&mut self, expr: &DartExpr) -> Expr {
         match expr {
             DartExpr::ConstructorTearOff { target, pos } => {
                 self.lower_constructor_tear_off(target, *pos)
             }
+            DartExpr::Instantiation { target, pos } => self.lower_instantiation(target, *pos),
             DartExpr::DotShorthand { pos, .. } => {
                 self.unlowered("dot shorthand without a declared enum context", *pos)
             }
@@ -376,22 +367,16 @@ impl Lowerer<'_> {
             DartExpr::Ident(name) => self.lower_ident(name),
             DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
+            DartExpr::NamedRecord(fields) => self.lower_named_record(fields),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
             DartExpr::CollectionIf { pos, .. }
             | DartExpr::CollectionFor { pos, .. }
             | DartExpr::CollectionForLoop { pos, .. } => {
                 self.unlowered("control-flow element outside a list", *pos)
             }
-            DartExpr::Map(entries) => {
-                let lowered = entries
-                    .iter()
-                    .map(|(k, v)| MapEntry {
-                        key: self.lower_expr(k),
-                        value: self.lower_expr(v),
-                    })
-                    .collect();
-                Expr::Map(lowered)
-            }
+            DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
+            DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
+            DartExpr::Map(entries) => self.lower_map(entries),
             DartExpr::Unary { op, operand } if op == "~" => Expr::Call {
                 function: Box::new(Expr::Identifier("bitNot".to_owned())),
                 arguments: vec![self.lower_expr(operand)],
@@ -413,6 +398,7 @@ impl Lowerer<'_> {
                 else_expr,
             } => self.lower_ternary(cond, then_expr, else_expr),
             DartExpr::Field { target, field } => self.lower_field(target, field),
+            DartExpr::RuntimeType { target, pos } => self.lower_runtime_type(target, *pos),
             DartExpr::Cast { expr, ty, pos } => self.lower_cast(expr, ty, *pos),
             DartExpr::Is {
                 expr,
@@ -528,6 +514,22 @@ impl Lowerer<'_> {
     ) -> Expr {
         let (lift_then, lift_else) = nullable::null_branches(then_expr, else_expr);
         self.lifts_nullable |= lift_then || lift_else;
+        let lifted = |this: &mut Self, expr: &DartExpr| {
+            let lift = if std::ptr::eq(expr, then_expr) {
+                lift_then
+            } else {
+                lift_else
+            };
+            let lowered = this.lower_expr(expr);
+            if lift {
+                nullable::lift(lowered)
+            } else {
+                lowered
+            }
+        };
+        if let Some(promoted) = self.lower_promoting_ternary(cond, then_expr, else_expr, lifted) {
+            return promoted;
+        }
         let mut branch = |expr: &DartExpr, lift: bool| {
             let saved_pending = self.pending_stmts.take();
             let lowered = self.lower_expr(expr);
@@ -574,6 +576,51 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `name = value` / `name op= value`: a `State` field write, an implicit
+    /// `this.name` write, or a rebinding of the local `name`.
+    fn lower_assign_stmt(
+        &mut self,
+        name: &str,
+        op: Option<&str>,
+        value: &DartExpr,
+        apos: Position,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        if let Some(stmt) = self.lower_state_assign(name, op, value, apos) {
+            out_stmts.push(stmt);
+            return None;
+        }
+        if self.current_fields.contains(name) && !self.bindings.contains_key(name) {
+            // An implicit `this.name = value` writes the field; it never
+            // declares a local that shadows it.
+            let field = DartExpr::Field {
+                target: Box::new(DartExpr::Ident("this".to_owned())),
+                field: name.to_owned(),
+            };
+            return self.lower_member_assign(&field, op, value, apos, out_stmts);
+        }
+        let rhs = self.lower_expr(value);
+        let bound = match op {
+            Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
+            Some(bin_op) => Expr::Binary {
+                op: bin_op.to_owned(),
+                left: Box::new(Expr::Identifier(name.to_owned())),
+                right: Box::new(rhs),
+                position: Some(apos),
+            },
+            None => rhs,
+        };
+        out_stmts.push(Stmt::Let {
+            name: name.to_owned(),
+            mutable: false,
+            ty: None,
+            value: bound,
+            doc: None,
+            position: Some(apos),
+        });
+        None
+    }
+
     fn lower_list(
         &mut self,
         items: &[DartExpr],
@@ -597,7 +644,7 @@ impl Lowerer<'_> {
         )
     }
 
-    fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
+    pub(super) fn lower_field(&mut self, target: &DartExpr, field: &str) -> Expr {
         if let Some(expr) = self.lower_stdlib_field(target, field) {
             return expr;
         }
@@ -615,20 +662,20 @@ impl Lowerer<'_> {
                 return self.lower_static_member_reference(name, field);
             }
         }
+        if let Some(expr) = self.lower_member_slot_read(target, field) {
+            return expr;
+        }
         if self.project.is_some_and(|p| p.getters.contains(field)) {
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
-                method: field.to_owned(),
+                method: self.receiver_member(target, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             };
         }
-        if field == "runtimeType" {
-            return super::lower_runtime_type::runtime_type_of(self.lower_expr(target));
-        }
         Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
-            field: field.to_owned(),
+            field: self.receiver_member(target, field),
         }
     }
 
@@ -740,10 +787,13 @@ impl Lowerer<'_> {
                     };
                 }
             }
+            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
+                return expr;
+            }
             let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
-                method: field.clone(),
+                method: self.receiver_member(target, field),
                 arguments: pos_args,
                 named_arguments: named_args,
             };
@@ -775,6 +825,7 @@ impl Lowerer<'_> {
                 return self.lower_ctor_call(name, type_args, args, &ctor, pos);
             }
             if is_upper(name) && args.iter().all(|a| a.name.is_some()) && !args.is_empty() {
+                let tag = self.runtime_tag_assignment(name);
                 let fields = args
                     .iter()
                     .filter_map(|a| {
@@ -783,6 +834,7 @@ impl Lowerer<'_> {
                             value: self.lower_expr(&a.value),
                         })
                     })
+                    .chain(tag)
                     .collect();
                 let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
                 return Expr::TypeConstructor {
@@ -816,7 +868,9 @@ impl Lowerer<'_> {
                             if let Some(slot) = pos_args.get_mut(pos_i) {
                                 let raw = std::mem::replace(slot, unit_expr());
                                 *slot = Expr::Call {
-                                    function: Box::new(Expr::Identifier("equals".to_owned())),
+                                    function: Box::new(Expr::Identifier(
+                                        MATCHER_WRAPPER.to_owned(),
+                                    )),
                                     arguments: vec![raw],
                                     named_arguments: Vec::new(),
                                 };

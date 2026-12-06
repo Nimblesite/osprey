@@ -1,7 +1,9 @@
-//! `e is T` over an erased `Object`/`Object?` value for the scalar types
+//! `e is T` over an erased `Object`/`Object?` value
 //! ([FLAVOR-DART-RUNTIME-TYPE]). `Object` lowers to `any`, so the test is a
-//! checked scalar arm ([TYPE-ANY-SCALAR-ARMS]): the box's descriptor decides
-//! it, and a `Object?` value is first unwrapped from its `Success`. An `if`
+//! type arm: an exact one for a scalar and a collection of scalars
+//! ([TYPE-ANY-REIFIED]), a family one for `List`, `Map` and `Function`
+//! ([TYPE-ANY-FAMILY]). An `Object?` value is first unwrapped from its
+//! `Success`. An `if`
 //! whose condition tests a local promotes that local to `T` in the branch the
 //! test guards, as Dart's flow analysis does.
 
@@ -12,26 +14,69 @@ use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt, TypeExpr};
 /// The binder a promoted value is matched into before it shadows the local.
 const PROMOTED: &str = "__dart#promoted";
 
-/// A scalar test on an erased value.
-#[derive(Clone, Copy)]
+/// How a test on an erased value promotes the tested local.
+enum Promotion {
+    Scalar(ErasedTest),
+    Tagged(super::runtime_tag::TaggedRecovery),
+    /// A vtable family value narrowed to one of its members: the value is
+    /// already the family record, so only its static type changes
+    /// ([FLAVOR-DART-MEMBER-SLOTS]).
+    Family,
+}
+
+/// A type test on an erased value.
+#[derive(Clone)]
 pub(super) struct ErasedTest {
-    /// The Osprey scalar the descriptor is tested for.
-    scalar: &'static str,
+    /// The Osprey type the arm tests for.
+    tested: TypeExpr,
     /// Whether the value is `Object?`, held in a `Result`.
     nullable: bool,
+    /// Whether the arm proves the whole type, so the tested local can be
+    /// read at it. A family arm proves no type argument.
+    promotes: bool,
 }
 
 impl Lowerer<'_> {
     /// The scalar test `expr is ty` is, when `expr` is statically
     /// `Object`/`dynamic` (nullable or not) and `ty` a non-nullable scalar.
     pub(super) fn erased_scalar_test(&self, expr: &DartExpr, ty: &DartType) -> Option<ErasedTest> {
-        let scalar = scalar_name(ty)?;
-        let nullable = match self.expression_type_hint(expr)? {
-            DartType::Nullable(inner) if is_erased(&inner) => true,
-            source if is_erased(&source) => false,
-            _ => return None,
+        let (tested, promotes) = self.tested_type(ty)?;
+        let nullable = self.erased_source(expr)?;
+        Some(ErasedTest {
+            tested,
+            nullable,
+            promotes,
+        })
+    }
+
+    /// The Osprey type `is ty` tests an erased value for, and whether the
+    /// test proves all of it. Dart's `List` is a list of any element, which
+    /// is the list family; `List<int>` has no subtype but itself, so it is
+    /// exact. A collection of a type that has subtypes is left to the other
+    /// lowerings.
+    fn tested_type(&self, ty: &DartType) -> Option<(TypeExpr, bool)> {
+        if let Some(scalar) = scalar_name(ty) {
+            return Some((TypeExpr::named(scalar), true));
+        }
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
         };
-        Some(ErasedTest { scalar, nullable })
+        let scalars = |args: &[DartType]| args.iter().all(|arg| scalar_name(arg).is_some());
+        match (name.as_str(), args.as_slice()) {
+            ("List" | "Map" | "Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
+            _ => None,
+        }
+    }
+
+    /// Whether `expr` is statically `Object?`/`dynamic?` (`Some(true)`) or
+    /// `Object`/`dynamic` (`Some(false)`).
+    pub(super) fn erased_source(&self, expr: &DartExpr) -> Option<bool> {
+        match self.expression_type_hint(expr)? {
+            DartType::Nullable(inner) if is_erased(&inner) => Some(true),
+            source if is_erased(&source) => Some(false),
+            _ => None,
+        }
     }
 
     /// `expr is ty` / `expr is! ty` as a checked scalar match.
@@ -62,7 +107,45 @@ impl Lowerer<'_> {
         then_branch: &[DartStmt],
         else_branch: &[DartStmt],
         pos: Position,
-        mut lower_branch: impl FnMut(&mut Self, &[DartStmt]) -> Expr,
+        lower_branch: impl FnMut(&mut Self, &[DartStmt]) -> Expr,
+    ) -> Option<Expr> {
+        let branches = [then_branch, else_branch];
+        self.lower_promoting(
+            cond,
+            branches,
+            pos,
+            super::imperative::assigns,
+            lower_branch,
+        )
+    }
+
+    /// `x is T ? a : b` / `x is! T ? a : b` over a local `x`, promoting `x`
+    /// in the guarded branch as [`Self::lower_promoting_if`] does.
+    pub(super) fn lower_promoting_ternary(
+        &mut self,
+        cond: &DartExpr,
+        then_expr: &DartExpr,
+        else_expr: &DartExpr,
+        mut lower_branch: impl FnMut(&mut Self, &DartExpr) -> Expr,
+    ) -> Option<Expr> {
+        let DartExpr::Is { pos, .. } = cond else {
+            return None;
+        };
+        let assigns = |expr: &DartExpr, name: &str| {
+            super::imperative::assigns(&[DartStmt::Expr(expr.clone(), Position::default())], name)
+        };
+        self.lower_promoting(cond, [then_expr, else_expr], *pos, assigns, |this, expr| {
+            lower_branch(this, expr)
+        })
+    }
+
+    fn lower_promoting<B: ?Sized>(
+        &mut self,
+        cond: &DartExpr,
+        [then_branch, else_branch]: [&B; 2],
+        pos: Position,
+        assigns: impl Fn(&B, &str) -> bool,
+        mut lower_branch: impl FnMut(&mut Self, &B) -> Expr,
     ) -> Option<Expr> {
         let DartExpr::Is {
             expr, ty, negated, ..
@@ -73,17 +156,26 @@ impl Lowerer<'_> {
         let DartExpr::Ident(name) = expr.as_ref() else {
             return None;
         };
-        let test = self.erased_scalar_test(expr, ty)?;
+        let promotion = self.promotion(expr, ty)?;
         let (guarded, unguarded) = if *negated {
             (else_branch, then_branch)
         } else {
             (then_branch, else_branch)
         };
-        if super::imperative::assigns(guarded, name) {
+        if assigns(guarded, name) {
             return None;
         }
         let promoted = self.with_promoted(name, ty, |this| lower_branch(this, guarded));
         let otherwise = lower_branch(self, unguarded);
+        if matches!(promotion, Promotion::Family) {
+            let test = self.lower_expr(cond);
+            let (then, other) = if *negated {
+                (otherwise, promoted)
+            } else {
+                (promoted, otherwise)
+            };
+            return Some(crate::desugar::bool_match(test, then, other));
+        }
         let shadow = Stmt::Let {
             name: name.clone(),
             mutable: false,
@@ -98,7 +190,22 @@ impl Lowerer<'_> {
             position: Some(pos),
         };
         let value = self.lower_expr(expr);
-        Some(scalar_match(value, test, PROMOTED, promoted, otherwise))
+        Some(match promotion {
+            Promotion::Scalar(test) => scalar_match(value, test, PROMOTED, promoted, otherwise),
+            Promotion::Tagged(recovery) => recovery.build(value, PROMOTED, promoted, otherwise),
+            Promotion::Family => return None,
+        })
+    }
+
+    fn promotion(&self, expr: &DartExpr, ty: &DartType) -> Option<Promotion> {
+        if let Some(test) = self.erased_scalar_test(expr, ty) {
+            return test.promotes.then_some(Promotion::Scalar(test));
+        }
+        if let Some(recovery) = self.tagged_recovery(expr, ty) {
+            return Some(Promotion::Tagged(recovery));
+        }
+        self.narrows_within_family(expr, ty)
+            .then_some(Promotion::Family)
     }
 
     /// Run `lower` with the local `name` typed as `ty`.
@@ -129,7 +236,7 @@ fn scalar_match(
 ) -> Expr {
     let typed = Pattern::TypeAnnotated {
         name: binder.to_owned(),
-        ty: TypeExpr::named(test.scalar),
+        ty: test.tested,
     };
     let pattern = if test.nullable {
         Pattern::Constructor {
@@ -160,7 +267,7 @@ fn is_erased(ty: &DartType) -> bool {
         if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
 }
 
-fn scalar_name(ty: &DartType) -> Option<&'static str> {
+pub(super) fn scalar_name(ty: &DartType) -> Option<&'static str> {
     let DartType::Named { name, args, .. } = ty else {
         return None;
     };

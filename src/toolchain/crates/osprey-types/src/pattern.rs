@@ -11,13 +11,13 @@ use crate::check::Checker;
 use crate::convert::type_expr_to_type;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
-use crate::ty::{names, Scheme, Type};
+use crate::ty::{has_type_var, names, Scheme, Type};
 use osprey_ast::{Expr, MatchArm, Pattern};
 use std::collections::{BTreeMap, HashMap};
 
 mod alternatives;
 mod constructors;
-mod erased_scalar;
+mod erased_type;
 mod exhaustive;
 mod joins;
 mod structural;
@@ -48,6 +48,23 @@ fn starts_uppercase(name: &str) -> bool {
 }
 
 impl Checker {
+    /// Which parts of the discriminant are erased: the whole value, or a
+    /// `Result`'s `Success` or `Error` payload.
+    fn erasure(&mut self, disc: &Type) -> usefulness::Erasure {
+        let exposed = self.ctx.expose(disc);
+        let args = match &exposed {
+            Type::Con { name, args } if name == names::RESULT => args.clone(),
+            _ => Vec::new(),
+        };
+        let mut erased =
+            |ty: Option<&Type>| ty.is_some_and(|ty| self.ctx.expose(ty).is_named(names::ANY));
+        usefulness::Erasure {
+            whole: exposed.is_named(names::ANY),
+            success: erased(args.first()),
+            error: erased(args.get(1)),
+        }
+    }
+
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let disc = self.infer_expr(value, env);
         let result = self.ctx.fresh();
@@ -56,9 +73,12 @@ impl Checker {
             .map(|arm| self.infer_arm(arm, &disc, env))
             .collect::<Vec<_>>();
         let result = self.match_result(result, &bodies);
-        if arms.iter().any(|arm| usefulness::nested(&arm.pattern)) {
-            let erased = self.ctx.expose(&disc).is_named(names::ANY);
-            self.check_nested_match(arms, erased);
+        let erasure = self.erasure(&disc);
+        if arms
+            .iter()
+            .any(|arm| usefulness::nested(&arm.pattern, erasure))
+        {
+            self.check_nested_match(arms, erasure);
         } else {
             self.check_exhaustive(&disc, arms);
             self.check_redundant_arms(arms, &disc);
@@ -145,13 +165,12 @@ impl Checker {
         }
     }
 
-    /// Every pattern that READS a value's shape without a runtime test — a
-    /// variant tag, a list length, a type-annotated binding of a non-scalar
-    /// type — is an unchecked read over an erased `any`: the same recovery
-    /// [TYPE-ANY] rejects at annotations, respelled as a pattern. A structural
-    /// arm carries a row test, and a literal or scalar-annotated arm a
-    /// descriptor test ([TYPE-ANY-SCALAR-ARMS]); everything else is rejected. `Success`/`Error` stay legal:
-    /// auto-wrap binds the erased value whole and reads nothing through it.
+    /// A pattern that READS an erased `any` needs a runtime test. A structural
+    /// arm carries a row test; a literal or type-annotated arm compares the
+    /// value's type tag ([TYPE-ANY-REIFIED]). A list, variant or constructor
+    /// arm carries neither and is rejected: annotate the type and match the
+    /// typed binder. `Success`/`Error` stay legal: auto-wrap binds the erased
+    /// value whole and reads nothing through it.
     fn reject_reading_erased(
         &mut self,
         pattern: &Pattern,
@@ -161,16 +180,11 @@ impl Checker {
         if !self.ctx.expose(disc).is_named(names::ANY) {
             return false;
         }
-        if let Some(scalar) = erased_scalar::checked_scalar(pattern) {
-            if let Pattern::TypeAnnotated { name, .. } = pattern {
-                local.insert(name.clone(), Scheme::mono(scalar));
-            }
-            return true;
+        if let Some(tested) = self.arm_tested(pattern) {
+            return self.bind_checked_arm(pattern, tested, local);
         }
         let offending = match pattern {
-            Pattern::Literal(_) => "A literal pattern",
             Pattern::List { .. } => "A list pattern",
-            Pattern::TypeAnnotated { .. } => "A type-annotated binding",
             Pattern::Constructor { name, .. } if !is_result_variant(name) => {
                 "A constructor pattern"
             }
@@ -183,8 +197,27 @@ impl Checker {
             local.insert(binder, Scheme::mono(Type::any()));
         }
         self.errors.push(TypeError::new(format!(
-            "{offending} cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
+            "{offending} cannot match an `any` value, because `any` hides its type. Bind it with its type, as in `x: T`, then match `x`."
         )));
+        true
+    }
+
+    /// Bind a checked arm's name at the type its tag test proves; an arm
+    /// whose type no tag names is an error. A family arm proves no type
+    /// arguments, so its name stays `any` ([TYPE-ANY-FAMILY]).
+    fn bind_checked_arm(&mut self, pattern: &Pattern, tested: Type, local: &mut TypeEnv) -> bool {
+        let family = self.is_family(&tested);
+        if let Some(reason) = self.untestable(&tested).filter(|_| !family) {
+            self.errors.push(TypeError::new(reason));
+        }
+        if let Pattern::TypeAnnotated { name, ty } = pattern {
+            if let Some(at) = ty.position.filter(|_| has_type_var(&tested)) {
+                self.arm_tys
+                    .push(((self.current_fn.clone(), at), tested.clone()));
+            }
+            let bound = if family { Type::any() } else { tested };
+            local.insert(name.clone(), Scheme::mono(bound));
+        }
         true
     }
 

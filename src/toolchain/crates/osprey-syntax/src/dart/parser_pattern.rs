@@ -36,12 +36,10 @@ impl Parser {
         (pattern, guard)
     }
 
-    /// `case p when g` after an `if` condition; whether one was there.
-    pub(super) fn parse_if_case(&mut self) -> bool {
-        self.eat(&TokenKind::Case) && {
-            drop(self.parse_guarded_pattern());
-            true
-        }
+    /// `case p when g` after an `if` condition, when one is there.
+    pub(super) fn parse_if_case(&mut self) -> Option<(DartPattern, Option<DartExpr>)> {
+        self.eat(&TokenKind::Case)
+            .then(|| self.parse_guarded_pattern())
     }
 
     fn parse_and_pattern(&mut self) -> DartPattern {
@@ -306,5 +304,64 @@ fn qualified_expr(path: Vec<String>) -> DartExpr {
     parts.fold(first, |target, field| DartExpr::Field {
         target: Box::new(target),
         field,
+    })
+}
+
+/// `if (value case pattern when guard) then else otherwise` as the switch
+/// `pattern => if (guard) then else otherwise; _ => otherwise`, without the
+/// fallback arm when `pattern` matches every value
+/// ([FLAVOR-DART-IF-CASE]). A `break` or `continue` would leave the switch
+/// instead of the enclosing loop, so a branch holding one stays unlowered.
+pub(super) fn if_case_switch(
+    scrutinee: DartExpr,
+    pattern: DartPattern,
+    guard: Option<DartExpr>,
+    then_branch: Vec<super::ast::DartStmt>,
+    else_branch: Option<Vec<super::ast::DartStmt>>,
+    pos: Position,
+) -> super::ast::DartStmt {
+    let otherwise = else_branch.unwrap_or_default();
+    if jumps_out(&then_branch) || jumps_out(&otherwise) {
+        return super::ast::DartStmt::Unlowered {
+            construct: "`if`-`case` statements that `break` or `continue`",
+            pos,
+        };
+    }
+    let matched = match guard {
+        None => then_branch,
+        Some(cond) => vec![super::ast::DartStmt::If {
+            cond,
+            then_branch,
+            else_branch: Some(otherwise.clone()),
+            pos,
+        }],
+    };
+    let irrefutable = matches!(pattern, DartPattern::Wildcard | DartPattern::Binding(_));
+    let mut cases = vec![super::ast::DartSwitchCase {
+        pattern,
+        body: matched,
+    }];
+    if !irrefutable {
+        cases.push(super::ast::DartSwitchCase {
+            pattern: DartPattern::Wildcard,
+            body: otherwise,
+        });
+    }
+    super::ast::DartStmt::Switch {
+        scrutinee,
+        cases,
+        pos,
+    }
+}
+
+/// Whether a `break` or `continue` in `stmts` targets a loop around them.
+fn jumps_out(stmts: &[super::ast::DartStmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        super::ast::DartStmt::Break(_) | super::ast::DartStmt::Continue(_) => true,
+        super::ast::DartStmt::Loop(_) | super::ast::DartStmt::ForIn(_) => false,
+        other => other
+            .nested_statements()
+            .into_iter()
+            .any(|inner| jumps_out(std::slice::from_ref(inner))),
     })
 }

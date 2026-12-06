@@ -128,6 +128,9 @@ impl Lowerer<'_> {
                 (Flow::Return, Some(returned(value)))
             }
             DartStmt::Rethrow(pos) => return Some(self.lower_rethrow(*pos)),
+            // A `throw` ends its region: its generic `raise` takes the
+            // region's outcome type rather than leaving an untyped fallthrough.
+            DartStmt::Expr(thrown @ DartExpr::Throw(_), _) => return Some(self.lower_expr(thrown)),
             DartStmt::Break(_) => (Flow::Break, None),
             DartStmt::Continue(_) => (Flow::Continue, None),
             _ => return None,
@@ -393,7 +396,13 @@ struct Exits {
 /// Whether `stmts` assign the local `name` anywhere, nested blocks included.
 pub(super) fn assigns(stmts: &[DartStmt], name: &str) -> bool {
     let (mut assigned, mut declared) = (BTreeSet::new(), BTreeSet::new());
-    scan(stmts, &mut assigned, &mut declared, &mut Exits::default(), false);
+    scan(
+        stmts,
+        &mut assigned,
+        &mut declared,
+        &mut Exits::default(),
+        false,
+    );
     assigned.contains(name)
 }
 

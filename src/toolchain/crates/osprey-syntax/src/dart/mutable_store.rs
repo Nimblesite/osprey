@@ -6,6 +6,7 @@
 //! UFCS field getters/setters/list mutators (`__get_f`, `__set_f`, `__add_f`,
 //! `__clear_f`), and an entry handler `C_Store_run` installed around `main()`.
 use super::ast::{DartArg, DartClass, DartDecl, DartExpr, DartField, DartFile, DartStmt, DartType};
+use super::collection_maps::literal_children;
 use super::hierarchy::ProjectIndex;
 use super::library::DartLibrary;
 use super::lower::Lowerer;
@@ -34,7 +35,7 @@ pub(super) fn collect_mutable_classes(
             !c.is_abstract
                 && !c.is_sealed
                 && c.type_params.is_empty()
-                && c.superclass.is_none()
+                && inherits_only_methods(c, classes)
                 && !vtable_bases.contains_key(*name)
                 && c.fields.iter().any(|f| !f.is_static)
         })
@@ -110,6 +111,38 @@ pub(super) fn collect_mutable_classes(
     mutable_classes
 }
 
+/// A class with no superclass, or one whose superclass's methods were copied
+/// into it ([FLAVOR-DART-INHERIT-CONCRETE]): its fields are all its own.
+fn inherits_only_methods(
+    class: &DartClass,
+    classes: &BTreeMap<String, (usize, DartClass)>,
+) -> bool {
+    let Some(DartType::Named { name, .. }) = class.superclass.as_ref() else {
+        return class.superclass.is_none();
+    };
+    super::state::state_base(class).is_none()
+        && classes
+            .get(name)
+            .is_some_and(|(_, base)| super::inherit_concrete::is_inheritable(base))
+}
+
+/// Whether `class`'s methods assign its own field `field`.
+pub(super) fn methods_assign(class: &DartClass, field: &str) -> bool {
+    let only: BTreeSet<&str> = [field].into_iter().collect();
+    let mut marked = BTreeSet::new();
+    let (mut lists, mut assigns) = (BTreeSet::new(), BTreeSet::new());
+    for body in class.methods.iter().filter_map(|m| m.body.as_ref()) {
+        scan_fn_body(
+            body,
+            Some((&class.name, &only)),
+            &mut marked,
+            &mut lists,
+            &mut assigns,
+        );
+    }
+    !marked.is_empty()
+}
+
 fn is_list_field(field: &DartField) -> bool {
     if let Some(DartType::Named { name, .. }) = &field.ty {
         return name == "List";
@@ -160,6 +193,11 @@ fn scan_stmt(
             scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
         }
         DartStmt::MemberAssign { target, value, .. } => {
+            if let (Some((cls, fields)), Some(field)) = (owner, indexed_own_field(target)) {
+                if fields.contains(field) {
+                    let _ = mutable_classes.insert(cls.to_owned());
+                }
+            }
             if let DartExpr::Field {
                 target: recv,
                 field,
@@ -181,40 +219,34 @@ fn scan_stmt(
         DartStmt::Return(Some(expr), _) | DartStmt::Expr(expr, _) => {
             scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
         }
-        DartStmt::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            scan_expr(cond, owner, mutable_classes, list_fields, assign_fields);
-            for s in then_branch {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-            }
-            if let Some(else_stmts) = else_branch {
-                for s in else_stmts {
-                    scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-                }
-            }
-        }
-        DartStmt::Block(stmts, _) => {
-            for s in stmts {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
-            }
-        }
-        DartStmt::ForIn(loop_stmt) => {
-            scan_expr(
-                &loop_stmt.iterable,
-                owner,
-                mutable_classes,
-                list_fields,
-                assign_fields,
-            );
-            for s in &loop_stmt.body {
-                scan_stmt(s, owner, mutable_classes, list_fields, assign_fields);
+        DartStmt::If { cond: expr, .. }
+        | DartStmt::ForIn(super::ast::DartForIn { iterable: expr, .. })
+        | DartStmt::Switch {
+            scrutinee: expr, ..
+        } => scan_expr(expr, owner, mutable_classes, list_fields, assign_fields),
+        DartStmt::Loop(lp) => {
+            for expr in lp.condition.iter().chain(&lp.updates) {
+                scan_expr(expr, owner, mutable_classes, list_fields, assign_fields);
             }
         }
         _ => {}
+    }
+    for nested in stmt.nested_statements() {
+        scan_stmt(nested, owner, mutable_classes, list_fields, assign_fields);
+    }
+}
+
+/// The field `field[k] = v` or `this.field[k] = v` writes into.
+fn indexed_own_field(target: &DartExpr) -> Option<&str> {
+    let DartExpr::Index { target, .. } = target else {
+        return None;
+    };
+    match target.as_ref() {
+        DartExpr::Ident(field) => Some(field),
+        DartExpr::Field { target, field } if matches!(target.as_ref(), DartExpr::Ident(n) if n == "this") => {
+            Some(field)
+        }
+        _ => None,
     }
 }
 
@@ -270,6 +302,7 @@ fn scan_expr(
             scan_fn_body(body, owner, mutable_classes, list_fields, assign_fields);
         }
         DartExpr::Field { target, .. }
+        | DartExpr::RuntimeType { target, .. }
         | DartExpr::Unary {
             operand: target, ..
         }
@@ -314,13 +347,23 @@ fn scan_expr(
                 assign_fields,
             );
         }
-        DartExpr::List(items, _, _) | DartExpr::Record(items) => {
-            for item in items {
-                scan_expr(item, owner, mutable_classes, list_fields, assign_fields);
+        _ => {
+            for child in literal_children(expr) {
+                scan_expr(child, owner, mutable_classes, list_fields, assign_fields);
             }
         }
-        _ => {}
     }
+}
+
+/// The getter accessor kind.
+pub(super) const GET: &str = "dartGet";
+/// The setter accessor kind.
+pub(super) const SET: &str = "dartSet";
+
+/// The accessor `kind` of mutable class `class`'s `field`: per class, so two
+/// mutable classes may declare a field of the same name.
+pub(super) fn accessor(class: &str, kind: &str, field: &str) -> String {
+    format!("{class}_{kind}_{field}")
 }
 
 pub(super) fn store_effect_name(class_name: &str) -> String {
@@ -383,7 +426,39 @@ fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> E
     }
 }
 
+/// The mutable store a class's own fields live in while its members lower.
+#[derive(Clone)]
+pub(super) struct MutableOwner {
+    /// The store class whose accessors read and write the fields.
+    pub(super) class: String,
+    /// For a vtable subclass ([FLAVOR-DART-CELLS]): the receiver field that
+    /// holds the store's handle, and the fields the store holds. `None` when
+    /// the receiver is itself the handle and holds every field.
+    pub(super) cells: Option<(String, BTreeSet<String>)>,
+}
+
 impl Lowerer<'_> {
+    /// The handle and store class of own field `field` when it lives in a
+    /// mutable store; `explicit` for `this.field`, which no local shadows.
+    pub(super) fn own_mutable_field(&self, field: &str, explicit: bool) -> Option<(Expr, String)> {
+        let owner = self.current_mutable.as_ref()?;
+        if !self.current_fields.contains(field) || (!explicit && self.bindings.contains_key(field))
+        {
+            return None;
+        }
+        let this = Expr::Identifier("this".to_owned());
+        match &owner.cells {
+            None => Some((this, owner.class.clone())),
+            Some((via, held)) => held.contains(field).then(|| {
+                let handle = Expr::FieldAccess {
+                    target: Box::new(this),
+                    field: via.clone(),
+                };
+                (handle, owner.class.clone())
+            }),
+        }
+    }
+
     pub(super) fn is_mutable_class(&self, name: &str) -> bool {
         self.project
             .is_some_and(|p| p.mutable_classes.contains(name))
@@ -468,15 +543,18 @@ impl Lowerer<'_> {
             instance_fields.iter().map(|f| f.name.clone()).collect(),
         );
         let prev_types = self.install_field_types(&class.fields);
-        let prev_mutable = self.current_mutable_class.replace(class.name.clone());
+        let prev_mutable = self.current_mutable.replace(MutableOwner {
+            class: class.name.clone(),
+            cells: None,
+        });
         for method in &class.methods {
             if !method.is_static {
-                if let Some(stmt) = self.lower_function(method, Some(&class.name)) {
+                if let Some(stmt) = self.lower_instance_method(class, method) {
                     out.push(stmt);
                 }
             }
         }
-        self.current_mutable_class = prev_mutable;
+        self.current_mutable = prev_mutable;
         self.current_fields = prev_fields;
         self.field_types = prev_types;
         out
@@ -763,7 +841,7 @@ impl Lowerer<'_> {
         };
         let get_pos = self.next_synth_pos(field.pos);
         out.push(Stmt::Function {
-            name: format!("dartGet_{}", field.name),
+            name: accessor(&class.name, GET, &field.name),
             type_params: Vec::new(),
             parameters: vec![Parameter {
                 name: "this".to_owned(),
@@ -785,7 +863,7 @@ impl Lowerer<'_> {
         let set_write_pos = self.next_synth_pos(field.pos);
         out.push(self.build_update_fn(
             class,
-            format!("dartSet_{}", field.name),
+            accessor(&class.name, SET, &field.name),
             Some(Parameter {
                 name: "value".to_owned(),
                 ty: field_ty.as_ref().map(|t| self.lower_type(t)),
@@ -937,7 +1015,9 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Lower a constructor call `C(...)` for a mutable-store class to `C_alloc(...)`.
+    /// Lower a constructor call `C(...)` for a mutable-store class to
+    /// `C_alloc(...)`, its arguments in the unnamed constructor's parameter
+    /// order (named ones included), with defaults for those left out.
     pub(super) fn lower_mutable_ctor_call(&mut self, name: &str, args: &[DartArg]) -> Option<Expr> {
         if !self.is_mutable_class(name) {
             return None;
@@ -962,10 +1042,12 @@ impl Lowerer<'_> {
                 drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
             }
         }
-        let ordered: Vec<Expr> = ctor
-            .positional
-            .iter()
-            .filter_map(|p| by_name.remove(p))
+        let (_, class) = self.project?.classes.get(name)?;
+        let unnamed = class.constructors.iter().find(|c| c.named.is_none());
+        let ordered: Vec<Expr> = unnamed
+            .into_iter()
+            .flat_map(|c| &c.params)
+            .filter_map(|p| by_name.remove(&p.name))
             .collect();
         Some(Expr::Call {
             function: Box::new(Expr::Identifier(alloc_fn_name(name))),
@@ -990,7 +1072,7 @@ impl Lowerer<'_> {
         if !cls.fields.iter().any(|f| !f.is_static && f.name == field) {
             return None;
         }
-        let method = format!("dartGet_{field}");
+        let method = accessor(&name, GET, field);
         self.record_mutable_import(&name, &method);
         Some(Expr::MethodCall {
             target: Box::new(self.lower_expr(target)),
@@ -1000,7 +1082,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn record_mutable_import(&mut self, class_name: &str, member: &str) {
+    pub(super) fn record_mutable_import(&mut self, class_name: &str, member: &str) {
         let Some(ns) = self
             .project
             .and_then(|p| p.class_namespaces.get(class_name))
@@ -1022,16 +1104,14 @@ impl Lowerer<'_> {
         args: &[DartArg],
     ) -> Option<Expr> {
         let prefix = match method {
-            "add" if args.len() == 1 && args[0].name.is_none() => "dartAdd_",
+            "add" if matches!(args, [only] if only.name.is_none()) => "dartAdd_",
             "clear" if args.is_empty() => "dartClear_",
             _ => return None,
         };
         let (owner_expr, field_name, owner_class) = match target {
-            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
-                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
-                    return None;
-                }
-                (Expr::Identifier("this".to_owned()), field.as_str(), None)
+            DartExpr::Ident(field) => {
+                let (owner, _) = self.own_mutable_field(field, false)?;
+                (owner, field.as_str(), None)
             }
             DartExpr::Field {
                 target: recv,
@@ -1067,26 +1147,22 @@ impl Lowerer<'_> {
         })
     }
 
-    fn resolve_mutable_field_target(
+    pub(super) fn resolve_mutable_field_target(
         &mut self,
         target: &DartExpr,
-    ) -> Option<(Expr, String, Option<String>)> {
+    ) -> Option<(Expr, String, String)> {
         match target {
-            DartExpr::Ident(field) if self.current_mutable_class.is_some() => {
-                if !self.current_fields.contains(field) || self.bindings.contains_key(field) {
-                    return None;
-                }
-                Some((Expr::Identifier("this".to_owned()), field.clone(), None))
+            DartExpr::Ident(field) => {
+                let (owner, class) = self.own_mutable_field(field, false)?;
+                Some((owner, field.clone(), class))
             }
             DartExpr::Field {
                 target: recv,
                 field,
             } => {
-                if matches!(recv.as_ref(), DartExpr::Ident(id) if id == "this")
-                    && self.current_mutable_class.is_some()
-                    && self.current_fields.contains(field)
-                {
-                    return Some((Expr::Identifier("this".to_owned()), field.clone(), None));
+                if matches!(recv.as_ref(), DartExpr::Ident(id) if id == "this") {
+                    let (owner, class) = self.own_mutable_field(field, true)?;
+                    return Some((owner, field.clone(), class));
                 }
                 let DartType::Named { name, args, .. } = self.expression_type_hint(recv)? else {
                     return None;
@@ -1098,7 +1174,7 @@ impl Lowerer<'_> {
                 if !cls.fields.iter().any(|f| !f.is_static && f.name == *field) {
                     return None;
                 }
-                Some((self.lower_expr(recv), field.clone(), Some(name)))
+                Some((self.lower_expr(recv), field.clone(), name))
             }
             _ => None,
         }
@@ -1111,10 +1187,8 @@ impl Lowerer<'_> {
         value: &DartExpr,
     ) -> Option<Expr> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
-        let setter = format!("dartSet_{field_name}");
-        if let Some(cls) = owner_class {
-            self.record_mutable_import(&cls, &setter);
-        }
+        let setter = accessor(&owner_class, SET, &field_name);
+        self.record_mutable_import(&owner_class, &setter);
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
             method: setter,
@@ -1132,12 +1206,10 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<Expr> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
-        let getter = format!("dartGet_{field_name}");
-        let setter = format!("dartSet_{field_name}");
-        if let Some(cls) = owner_class {
-            self.record_mutable_import(&cls, &getter);
-            self.record_mutable_import(&cls, &setter);
-        }
+        let getter = accessor(&owner_class, GET, &field_name);
+        let setter = accessor(&owner_class, SET, &field_name);
+        self.record_mutable_import(&owner_class, &getter);
+        self.record_mutable_import(&owner_class, &setter);
         let recv_name = "__dart#mut_recv";
         let current = Expr::MethodCall {
             target: Box::new(Expr::Identifier(recv_name.to_owned())),
@@ -1209,9 +1281,6 @@ pub(super) fn install_store_handlers(
             .iter()
             .filter_map(|(ns, runner)| {
                 let ns = ns.as_ref()?;
-                if entry_lib.is_some_and(|l| l.namespace() == *ns) {
-                    return None;
-                }
                 Some(Stmt::Import(ImportDecl {
                     target: ImportTarget {
                         namespace: NamespaceName::Identifier(ns.clone()),

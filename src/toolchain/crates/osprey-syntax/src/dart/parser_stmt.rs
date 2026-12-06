@@ -2,7 +2,7 @@
 //! `try`, jumps, `assert` and assignment to fields or indexes. Each parses to
 //! the Dart CST; lowering rejects any it cannot lower yet ([FLAVOR-DART-CST]).
 use super::ast::{
-    DartCatch, DartExpr, DartForIn, DartForParts, DartLoop, DartParam, DartStmt, DartTry,
+    DartCatch, DartExpr, DartForIn, DartForParts, DartLoop, DartParam, DartStmt, DartTry, DartType,
 };
 use super::parser::Parser;
 use super::token::TokenKind;
@@ -10,6 +10,9 @@ use osprey_ast::Position;
 
 pub(super) enum ForHead {
     ForIn(DartParam, DartExpr, bool),
+    /// `for (final (i, x) in xs.indexed)`: the index binder, the element
+    /// binder and `xs` ([FLAVOR-DART-FOR-INDEXED]).
+    ForInIndexed(DartParam, DartParam, DartExpr),
     CStyle(DartForParts),
 }
 
@@ -50,11 +53,21 @@ impl Parser {
                 DartStmt::ForIn(DartForIn {
                     variable,
                     iterable,
+                    index: None,
                     body,
                     pos,
                 })
             }
-            ForHead::ForIn(_, _, _) => DartStmt::Unlowered {
+            ForHead::ForInIndexed(index, variable, iterable) if !asynchronous => {
+                DartStmt::ForIn(DartForIn {
+                    variable,
+                    iterable,
+                    index: Some(Box::new(index)),
+                    body,
+                    pos,
+                })
+            }
+            ForHead::ForIn(_, _, _) | ForHead::ForInIndexed(..) => DartStmt::Unlowered {
                 construct: "`for`-`in` with an existing variable or asynchronous iterator",
                 pos,
             },
@@ -82,7 +95,7 @@ impl Parser {
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let head = match self.for_in_head() {
-            Some((variable, iterable, declares)) => ForHead::ForIn(variable, iterable, declares),
+            Some(head) => head,
             None => ForHead::CStyle(self.parse_for_parts()),
         };
         self.expect(&TokenKind::RParen, "`)`");
@@ -90,7 +103,7 @@ impl Parser {
     }
 
     /// `for (final x in xs)` / `for (T x in xs)` / `for (x in xs)`.
-    fn for_in_head(&mut self) -> Option<(DartParam, DartExpr, bool)> {
+    fn for_in_head(&mut self) -> Option<ForHead> {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         let declares = matches!(self.peek(), TokenKind::Final | TokenKind::Var) && {
@@ -102,15 +115,8 @@ impl Parser {
             let name = self.expect_ident("loop variable");
             if self.eat(&TokenKind::In) {
                 let declares = declares || ty.is_some();
-                let variable = DartParam {
-                    name,
-                    ty,
-                    is_named: false,
-                    is_optional: false,
-                    formal: super::ast::ParamFormal::Plain,
-                    default: None,
-                };
-                return Some((variable, self.parse_expr(), declares));
+                let variable = plain_param(name, ty);
+                return Some(ForHead::ForIn(variable, self.parse_expr(), declares));
             }
         }
         self.idx = saved;
@@ -118,25 +124,23 @@ impl Parser {
         self.pattern_for_in_head(saved_errs)
     }
 
-    /// `for (final (a, b) in xs)` or `for (final T(:x) in xs)`: lowering has
-    /// no destructuring loop variable, so the head reports as not declaring.
-    fn pattern_for_in_head(&mut self, saved_errs: usize) -> Option<(DartParam, DartExpr, bool)> {
+    /// `for (final (i, x) in xs.indexed)` walks `xs` with its index; any
+    /// other pattern reports as not declaring.
+    fn pattern_for_in_head(&mut self, saved_errs: usize) -> Option<ForHead> {
         let saved = self.idx;
         if !matches!(self.peek(), TokenKind::Final | TokenKind::Var) || !self.pattern_follows(1) {
             return None;
         }
         self.bump();
-        drop(self.parse_pattern());
+        let pattern = self.parse_pattern();
         if self.errors.len() == saved_errs && self.eat(&TokenKind::In) {
-            let variable = DartParam {
-                name: "_".to_owned(),
-                ty: None,
-                is_named: false,
-                is_optional: false,
-                formal: super::ast::ParamFormal::Plain,
-                default: None,
-            };
-            return Some((variable, self.parse_expr(), false));
+            let iterable = self.parse_expr();
+            return Some(match (record_binders(&pattern), iterable) {
+                (Some([index, item]), DartExpr::Field { target, field }) if field == "indexed" => {
+                    ForHead::ForInIndexed(index, item, *target)
+                }
+                (_, iterable) => ForHead::ForIn(plain_param("_".to_owned(), None), iterable, false),
+            });
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);
@@ -275,7 +279,9 @@ impl Parser {
     fn parse_catch(&mut self) -> DartCatch {
         let on = self.at_word("on").then(|| {
             self.bump();
-            self.parse_type()
+            let ty = self.parse_type();
+            self.record_tested_type(&ty);
+            ty
         });
         let (mut exception, mut stack) = (None, None);
         if self.at_word("catch") {
@@ -338,21 +344,10 @@ impl Parser {
         let stmt = match self.parse_expr() {
             DartExpr::Assign {
                 target, op, value, ..
-            } => match *target {
-                DartExpr::Ident(name) => DartStmt::Assign {
-                    name,
-                    op,
-                    value: *value,
-                    pos,
-                },
-                target => DartStmt::MemberAssign {
-                    target,
-                    op,
-                    value: *value,
-                    pos,
-                },
-            },
-            expr => DartStmt::Expr(expr, pos),
+            } => assignment_stmt(*target, op, *value, pos),
+            expr => super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
+                DartStmt::Expr(expr, pos)
+            }),
         };
         self.expect(&TokenKind::Semi, "`;`");
         stmt
@@ -410,5 +405,78 @@ impl Parser {
                 self.peek_at(2),
                 Some(TokenKind::LParen | TokenKind::Dot | TokenKind::Lt)
             )
+    }
+}
+
+/// [FLAVOR-DART-CHAINED-ASSIGN] The assignment statement `target op= value`.
+/// A chain `a = b = v;` whose inner target reads back without side effects
+/// (a variable, or a field of one) desugars to `{ b = v; a = b; }`; a block's
+/// assignments reach the code after it, as Dart's do.
+pub(super) fn assignment_stmt(
+    target: DartExpr,
+    op: Option<String>,
+    value: DartExpr,
+    pos: Position,
+) -> DartStmt {
+    if let DartExpr::Assign {
+        target: inner,
+        op: None,
+        value: inner_value,
+        postfix: false,
+        ..
+    } = &value
+    {
+        if op.is_none() && super::assign_hoist::reads_back(inner) {
+            let first = assignment_stmt(*inner.clone(), None, *inner_value.clone(), pos);
+            let second = assignment_stmt(target, None, *inner.clone(), pos);
+            return DartStmt::Block(vec![first, second], pos);
+        }
+    }
+    match target {
+        DartExpr::Ident(name) => DartStmt::Assign {
+            name,
+            op,
+            value,
+            pos,
+        },
+        target => DartStmt::MemberAssign {
+            target,
+            op,
+            value,
+            pos,
+        },
+    }
+}
+
+fn plain_param(name: String, ty: Option<DartType>) -> DartParam {
+    DartParam {
+        name,
+        ty,
+        is_named: false,
+        is_optional: false,
+        formal: super::ast::ParamFormal::Plain,
+        default: None,
+    }
+}
+
+/// The two binders of `(i, x)` / `(int i, T x)`; a bare name binds in a
+/// `final`/`var` declaration.
+fn record_binders(pattern: &super::ast::DartPattern) -> Option<[DartParam; 2]> {
+    use super::ast::DartPattern;
+    let DartPattern::Record(slots) = pattern else {
+        return None;
+    };
+    let binder = |slot: &DartPattern| match slot {
+        DartPattern::Binding(name) | DartPattern::Literal(DartExpr::Ident(name)) => {
+            Some(plain_param(name.clone(), None))
+        }
+        DartPattern::TypedBinding { name, ty, .. } => {
+            Some(plain_param(name.clone(), Some(ty.clone())))
+        }
+        _ => None,
+    };
+    match slots.as_slice() {
+        [index, item] => Some([binder(index)?, binder(item)?]),
+        _ => None,
     }
 }

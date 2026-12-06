@@ -433,7 +433,9 @@ fn project_root(path: &Path) -> PathBuf {
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
     };
-    normalize_path(root)
+    // Spelled, not canonical: every source path joins onto this root and its
+    // debug metadata must name the files as the editor opened them (#499).
+    osprey_project::paths::lexical(&spelled_path(root))
 }
 
 fn normalize_path(path: &Path) -> PathBuf {

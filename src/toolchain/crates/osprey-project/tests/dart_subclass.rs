@@ -245,16 +245,23 @@ allow_wildcard_imports = true
 
 #[test]
 fn dart_ordering_operators_dispatch_on_instance_type() -> Result<(), String> {
-    load_and_check("dart_ordering", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_ordering",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "ordering"
 source_roots = ["lib"]
 dart_sources = ["lib/size.dart", "lib/main.dart"]
 entry = "lib/main.dart"
 [modules]
 allow_wildcard_imports = true
-"#),
-        ("lib/size.dart", r"
+"#,
+            ),
+            (
+                "lib/size.dart",
+                r"
 class WindowSize {
   const WindowSize(this.order);
   final int order;
@@ -265,8 +272,11 @@ class WindowSize {
   bool operator >(WindowSize other) => order > other.order;
   bool operator >=(WindowSize other) => order >= other.order;
 }
-"),
-        ("lib/main.dart", r"
+",
+            ),
+            (
+                "lib/main.dart",
+                r"
 import 'size.dart';
 bool conjunction(bool a, bool b, bool c, bool d, bool e) => a && b && c && d && e;
 void main() {
@@ -278,38 +288,56 @@ void main() {
     1 <= 2,
   ));
 }
-"),
-    ])
+",
+            ),
+        ],
+    )
 }
 
 #[test]
 fn dart_list_spreads_preserve_the_declared_element_type() -> Result<(), String> {
-    load_and_check("dart_list_spreads", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_list_spreads",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "spreads"
 source_roots = ["lib"]
 entry = "lib/main.dart"
-"#),
-        ("lib/main.dart", r"
+"#,
+            ),
+            (
+                "lib/main.dart",
+                r"
 List<int> collect(List<int> values, List<int>? optional) =>
     <int>[0, ...values, ...?optional, 9];
 void main() {
   print(collect([1, 2], null));
   print(collect([1, 2], [3, 4]));
 }
-"),
-    ])
+",
+            ),
+        ],
+    )
 }
 
 #[test]
 fn dart_switch_guards_can_bind_and_fall_through() -> Result<(), String> {
-    load_and_check("dart_switch_guards", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_switch_guards",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "guards"
 source_roots = ["lib"]
 entry = "lib/main.dart"
-"#),
-        ("lib/main.dart", r"
+"#,
+            ),
+            (
+                "lib/main.dart",
+                r"
 int selector(int value) { print('selector'); return value; }
 bool reject() { print('guard'); return false; }
 int classify(int value) {
@@ -322,19 +350,28 @@ int classify(int value) {
   };
 }
 void main() { print([classify(-1), classify(5), classify(10)]); }
-"),
-    ])
+",
+            ),
+        ],
+    )
 }
 
 #[test]
 fn dart_string_throw_is_valid_in_a_guard_block() -> Result<(), String> {
-    load_and_check("dart_string_throw", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_string_throw",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "throw_example"
 source_roots = ["lib"]
 entry = "lib/main.dart"
-"#),
-        ("lib/main.dart", r"
+"#,
+            ),
+            (
+                "lib/main.dart",
+                r"
 int guarded(bool missing, String message) {
   if (missing) { throw (message); }
   return 7;
@@ -343,8 +380,10 @@ void main() {
   print([guarded(false, 'present'), guarded(true, 'missing')]);
   print('unreachable');
 }
-"),
-    ])
+",
+            ),
+        ],
+    )
 }
 
 #[test]
@@ -378,13 +417,20 @@ entry = "lib/main.dart"
 
 #[test]
 fn dart_for_in_can_return_to_the_enclosing_function() -> Result<(), String> {
-    load_and_check("dart_for_in", &[
-        ("osprey.toml", r#"[project]
+    load_and_check(
+        "dart_for_in",
+        &[
+            (
+                "osprey.toml",
+                r#"[project]
 name = "dart_loop"
 source_roots = ["lib"]
 entry = "lib/main.dart"
-"#),
-        ("lib/main.dart", r"
+"#,
+            ),
+            (
+                "lib/main.dart",
+                r"
 int firstOver(List<int> items, int limit) {
   for (final int item in items) {
     print(item);
@@ -393,14 +439,16 @@ int firstOver(List<int> items, int limit) {
   return -1;
 }
 void main() { print([firstOver([1, 3, 5], 2), firstOver([], 2), firstOver([1, 2], 2)]); }
-"),
-    ])
+",
+            ),
+        ],
+    )
 }
 
-#[path = "dart_subclass/libraries.rs"]
-mod libraries;
 #[path = "dart_subclass/index_operators.rs"]
 mod index_operators;
+#[path = "dart_subclass/libraries.rs"]
+mod libraries;
 #[path = "dart_subclass/parts.rs"]
 mod parts;
 

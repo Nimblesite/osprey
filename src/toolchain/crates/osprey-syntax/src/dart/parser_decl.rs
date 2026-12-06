@@ -1,6 +1,7 @@
 //! Class-like declarations: classes with their modifiers, mixins, extensions,
 //! enhanced enums, typedefs and `part` directives.
 use super::ast::{DartClass, DartDecl, DartType};
+use super::enum_fields::EnumConstant;
 use super::parser::Parser;
 use super::token::TokenKind;
 
@@ -60,7 +61,7 @@ impl Parser {
     }
 
     /// `keyword T, U` clause of types, or empty.
-    fn parse_type_clause(&mut self, keyword: &TokenKind) -> Vec<DartType> {
+    pub(super) fn parse_type_clause(&mut self, keyword: &TokenKind) -> Vec<DartType> {
         if !self.eat(keyword) {
             return Vec::new();
         }
@@ -110,24 +111,9 @@ impl Parser {
         })
     }
 
-    /// `extension Name on Type { … }` or `extension type Name(Value value) { … }`:
-    /// members that apply to another type, which lowering does not support yet.
-    pub(super) fn parse_extension(&mut self) -> DartDecl {
-        let pos = self.pos();
-        self.bump();
-        let construct = if self.at_word("type") && self.peek_at(1) != Some(&TokenKind::Lt) {
-            self.parse_extension_type();
-            "extension type declarations"
-        } else {
-            self.parse_extension_body();
-            "extension declarations"
-        };
-        DartDecl::Unlowered { construct, pos }
-    }
-
     /// `type const Name<T>.named(Value representation) on Type implements … {}`
     /// after `extension`.
-    fn parse_extension_type(&mut self) {
+    pub(super) fn parse_extension_type(&mut self) {
         self.bump();
         let _is_const = self.eat(&TokenKind::Const);
         let name = self.expect_ident("extension type name");
@@ -151,25 +137,6 @@ impl Parser {
         drop(self.parse_members(&name));
     }
 
-    /// `[Name<TypeParams>] on Type implements … { … }` after `extension`.
-    fn parse_extension_body(&mut self) {
-        let name = if self.at_identifier() && !self.at_word("on") {
-            self.expect_ident("extension name")
-        } else {
-            String::new()
-        };
-        drop(self.parse_type_params());
-        if self.at_word("on") {
-            self.bump();
-            drop(self.parse_type());
-        } else {
-            self.error_here("expected `on`");
-        }
-        let _interfaces = self.parse_type_clause(&TokenKind::Implements);
-        self.expect(&TokenKind::LBrace, "`{`");
-        drop(self.parse_members(&name));
-    }
-
     /// `typedef Name<T> = Type;`.
     pub(super) fn parse_typedef(&mut self) -> DartDecl {
         let pos = self.pos();
@@ -177,13 +144,67 @@ impl Parser {
         let name = self.expect_ident("typedef name");
         let type_params = self.parse_type_params();
         self.expect(&TokenKind::Eq, "`=`");
-        let target = self.parse_type();
+        let record = self.try_parse_record_fields();
+        let target = if record.is_some() {
+            DartType::Named {
+                name: "Record".to_owned(),
+                args: Vec::new(),
+                pos,
+            }
+        } else {
+            self.parse_type()
+        };
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Typedef {
             name,
             type_params,
             target,
+            record,
             pos,
+        }
+    }
+
+    /// `(A, B b, {C c})` followed by `;`: a record type's fields in order,
+    /// positional ones named by slot; else `None` with the parser rewound.
+    fn try_parse_record_fields(&mut self) -> Option<Vec<(String, DartType)>> {
+        if self.peek() != &TokenKind::LParen {
+            return None;
+        }
+        let (saved, saved_errs) = (self.idx, self.errors.len());
+        self.bump();
+        let mut fields = Vec::new();
+        self.parse_record_field_group(&TokenKind::RParen, &mut fields);
+        self.expect(&TokenKind::RParen, "`)`");
+        if self.peek() == &TokenKind::Semi && self.errors.len() == saved_errs {
+            return Some(fields);
+        }
+        self.idx = saved;
+        self.errors.truncate(saved_errs);
+        None
+    }
+
+    fn parse_record_field_group(
+        &mut self,
+        close: &TokenKind,
+        fields: &mut Vec<(String, DartType)>,
+    ) {
+        while self.peek() != close && self.peek() != &TokenKind::Eof {
+            if self.eat(&TokenKind::LBrace) {
+                self.parse_record_field_group(&TokenKind::RBrace, fields);
+                self.expect(&TokenKind::RBrace, "`}`");
+            } else {
+                let _ = self.eat(&TokenKind::Required);
+                let ty = self.parse_type();
+                let name = if self.at_identifier() {
+                    self.expect_ident("record field name")
+                } else {
+                    osprey_ast::positional_field_name(fields.len())
+                };
+                fields.push((name, ty));
+            }
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
         }
     }
 
@@ -229,21 +250,21 @@ impl Parser {
         enhanced |= !self.parse_type_clause(&TokenKind::With).is_empty();
         enhanced |= !self.parse_type_clause(&TokenKind::Implements).is_empty();
         self.expect(&TokenKind::LBrace, "`{`");
-        let mut variants = Vec::new();
+        let mut constants = Vec::new();
         while !matches!(
             self.peek(),
             TokenKind::Semi | TokenKind::RBrace | TokenKind::Eof
         ) {
-            let (variant, has_args) = self.parse_enum_variant();
-            enhanced |= has_args;
-            if !variant.is_empty() {
-                variants.push(variant);
+            let (constant, other) = self.parse_enum_variant();
+            enhanced |= other;
+            if !constant.name.is_empty() {
+                constants.push(constant);
             }
             if !self.eat(&TokenKind::Comma) {
                 break;
             }
         }
-        let methods = self.parse_enum_members(&name, &mut enhanced);
+        let methods = self.parse_enum_members(&name, &constants, pos, &mut enhanced);
         if enhanced {
             return DartDecl::Unlowered {
                 construct: "enum fields, constructors, mixins, interfaces or static members",
@@ -252,7 +273,10 @@ impl Parser {
         }
         DartDecl::Enum {
             name,
-            variants,
+            variants: constants
+                .into_iter()
+                .map(|constant| constant.name)
+                .collect(),
             methods,
             pos,
             start,
@@ -262,38 +286,51 @@ impl Parser {
     fn parse_enum_members(
         &mut self,
         name: &str,
+        constants: &[EnumConstant],
+        pos: osprey_ast::Position,
         unsupported: &mut bool,
     ) -> Vec<super::ast::DartFn> {
+        let has_args = constants.iter().any(|constant| !constant.args.is_empty());
         if !self.eat(&TokenKind::Semi) {
             self.expect(&TokenKind::RBrace, "`}`");
+            *unsupported |= has_args;
             return Vec::new();
         }
-        let members = self.parse_members(name);
-        *unsupported |= !members.fields.is_empty()
-            || !members.constructors.is_empty()
+        let mut members = self.parse_members(name);
+        let getters = if members.constructors.is_empty() && members.fields.is_empty() {
+            (!has_args).then(Vec::new)
+        } else {
+            super::enum_fields::field_getters(name, constants, &members, pos)
+        };
+        *unsupported |= getters.is_none()
             || members
                 .methods
                 .iter()
                 .any(|method| method.is_static || method.is_setter);
+        members.methods.extend(getters.unwrap_or_default());
         members.methods
     }
 
-    /// One enum constant: its name, and whether it takes type or constructor
-    /// arguments.
-    fn parse_enum_variant(&mut self) -> (String, bool) {
+    /// One enum constant with its constructor arguments, and whether it
+    /// takes type arguments or names a constructor.
+    fn parse_enum_variant(&mut self) -> (EnumConstant, bool) {
         self.skip_annotations();
         let has_type_args = !self.parse_type_params().is_empty();
         let mut name = self.expect_ident("enum value");
         let named = self
             .eat(&TokenKind::Dot)
             .then(|| self.expect_ident("constructor name"));
-        let args = self.peek() == &TokenKind::LParen;
-        if args {
-            drop(self.parse_call_args());
-        }
+        let args = if self.peek() == &TokenKind::LParen {
+            self.parse_call_args()
+        } else {
+            Vec::new()
+        };
         if let Some(ref named) = named {
             name = format!("{name}.{named}");
         }
-        (name, has_type_args || named.is_some() || args)
+        (
+            EnumConstant { name, args },
+            has_type_args || named.is_some(),
+        )
     }
 }

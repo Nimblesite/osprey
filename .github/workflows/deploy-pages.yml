@@ -99,6 +99,8 @@ jobs:
       - name: Build website (regenerates reference docs from the compiler)
         working-directory: ./src/toolchain/website
         run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       # No tests here: the website's Playwright suite gates every PR in ci.yml
       # ("Tests: Website E2E"), so what reaches main has already passed it.

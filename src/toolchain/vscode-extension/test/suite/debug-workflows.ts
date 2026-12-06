@@ -1,6 +1,7 @@
 // Existing debugger workflows, mounted in the same suite and sharing its real launch setup.
 import * as assert from "assert";
 import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { selectedProfileVariable } from "@nimblesite/lsp-profiler-ui/out/src/debug-selection";
 import {
@@ -17,6 +18,7 @@ import {
   type DapStop,
 } from "./dap-harness";
 import { present } from "./osprey-test-env";
+import { defaultDebugOutputPath } from "../../client/src/client-config";
 
 type Launch = (
   specs: Parameters<typeof setSourceBreakpoints>[1],
@@ -155,4 +157,64 @@ export function registerDebugTailTests(
       "the debug launch compiled a native binary for the adapter",
     );
   });
+  // #499: a file inside a project is debugged as that project, so a module
+  // from another source root resolves and its breakpoints bind.
+  for (const fixture of PROJECT_FIXTURES) {
+    test(`debugging a project file loads its other source roots (${fixture.extension})`, async function () {
+      this.timeout(TEST_TIMEOUT_MS);
+      const root = fs.mkdtempSync(path.join(path.dirname(getSource()), "project-"));
+      const app = path.join(root, "app");
+      const shared = path.join(root, "shared");
+      fs.mkdirSync(app);
+      fs.mkdirSync(shared);
+      const program = path.join(app, `main.${fixture.extension}`);
+      const module = path.join(shared, `tax.${fixture.extension}`);
+      fs.writeFileSync(program, fixture.main);
+      fs.writeFileSync(module, fixture.module);
+      fs.writeFileSync(path.join(app, "osprey.toml"), projectManifest(`main.${fixture.extension}`));
+      const output = defaultDebugOutputPath(program);
+      const { session, stop } = await launchToFirstStop([fixture.mainLine], {
+        program,
+        cwd: app,
+        debugOutput: output,
+      });
+      assert.ok(fs.existsSync(output), "the debug build produced a binary");
+      assert.ok(hasFrame(stop, "main"), "first stop is in main");
+      assertCurrentLine(stop.stack, fixture.mainLine, program);
+      await assertTopLocal(session, stop, "start", /\b41\b/);
+      vscode.debug.addBreakpoints([
+        new vscode.SourceBreakpoint(
+          new vscode.Location(vscode.Uri.file(module), new vscode.Position(fixture.moduleLine - 1, 0)),
+        ),
+      ]);
+      await continueExecution(session, stop.threadId);
+      const inModule = await waitForStop(session, LAUNCH_TIMEOUT_MS);
+      assertCurrentLine(inModule.stack, fixture.moduleLine, module);
+      assert.ok(hasFrame(inModule, "billing::Tax::add"), "the module frame keeps its name");
+      assert.ok(hasFrame(inModule, "main"), "main is still on the stack below the module call");
+      await assertTopLocal(session, inModule, "n", /\b41\b/);
+      await assertTopLocal(session, inModule, "bumped", /\b42\b/);
+      await finishSession(session, inModule.threadId);
+    });
+  }
 }
+
+const projectManifest = (entry: string): string =>
+  `[project]\nname = "app"\nsource_roots = [".", "../shared"]\ndefault_namespace = "app"\nentry = "${entry}"\n`;
+
+const PROJECT_FIXTURES = [
+  {
+    extension: "osp",
+    main: "import billing::Tax::{add}\nfn main() = {\n    let start = 41\n    print(add(start))\n}\n",
+    mainLine: 4,
+    module: "namespace billing;\n\nmodule Tax {\n    export fn add(n) = {\n        let bumped = satAdd(n, 1)\n        bumped\n    }\n}\n",
+    moduleLine: 6,
+  },
+  {
+    extension: "ospml",
+    main: "import billing::Tax\nmain () =\n    start = 41\n    print (Tax::add start)\n",
+    mainLine: 4,
+    module: "namespace billing\n\nmodule Tax\n    export add n =\n        bumped = satAdd n 1\n        bumped\n",
+    moduleLine: 6,
+  },
+];

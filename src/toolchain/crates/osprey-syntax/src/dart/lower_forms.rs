@@ -21,7 +21,14 @@ impl Lowerer<'_> {
         if let Some(call) = self.lower_index_operator(target, index, None) {
             return call;
         }
-        let item_type = self.list_element_type(target).map(|ty| self.lower_type(ty));
+        let item_type = self
+            .list_element_type(target)
+            .cloned()
+            .or_else(|| {
+                let owner = self.expression_type_hint(target)?;
+                super::stdlib_methods::list_element_of(&owner).cloned()
+            })
+            .map(|ty| self.lower_type(&ty));
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
         if let Some(ty) = item_type {
@@ -224,6 +231,9 @@ impl Lowerer<'_> {
         if let Some(result) = self.lower_static_type_test(expr, op == "is!", ty) {
             return result;
         }
+        if let Some(result) = self.lower_tagged_test(expr, op == "is!", ty) {
+            return result;
+        }
         let value = self.lower_expr(expr);
         if let Some(members) = self
             .project
@@ -256,6 +266,17 @@ impl Lowerer<'_> {
             return None;
         }
         if self.lower_local_index_assign(target, op, value, pos, out_stmts) {
+            return None;
+        }
+        if let Some(write) = self
+            .lower_mutable_index_assign(target, op, value, pos)
+            .or_else(|| self.lower_state_index_assign(target, op, value, pos))
+        {
+            out_stmts.push(Stmt::Expr {
+                value: write,
+                doc: None,
+                position: Some(pos),
+            });
             return None;
         }
         drop((self.lower_expr(target), self.lower_expr(value)));
@@ -304,7 +325,7 @@ impl Lowerer<'_> {
         let current = if project.getters.contains(field) {
             Expr::MethodCall {
                 target: Box::new(Expr::Identifier(recv_name.to_owned())),
-                method: field.clone(),
+                method: self.receiver_member(receiver, field),
                 arguments: Vec::new(),
                 named_arguments: Vec::new(),
             }
@@ -315,7 +336,8 @@ impl Lowerer<'_> {
             }
         };
         let next = apply_compound_op(op, current, self.lower_expr(value), pos);
-        let write = setter_call(Expr::Identifier(recv_name.to_owned()), field, next);
+        let setter = self.receiver_member(receiver, &format!("set_{field}"));
+        let write = setter_call(Expr::Identifier(recv_name.to_owned()), setter, next);
         Some(Expr::Block {
             statements: vec![Stmt::Let {
                 name: recv_name.to_owned(),
@@ -423,47 +445,10 @@ impl Lowerer<'_> {
         let Some(bound_ty) = self.bindings.get(name).cloned() else {
             return false;
         };
-        let (kind, elem_ty) = match bound_ty.as_ref() {
-            Some(DartType::Named {
-                name: ty_name,
-                args,
-                ..
-            }) if ty_name == "Map" => {
-                (LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))
-            }
-            Some(DartType::Named {
-                name: ty_name,
-                args,
-                ..
-            }) if matches!(
-                ty_name.as_str(),
-                "List"
-                    | "Float64List"
-                    | "Float32List"
-                    | "Int32List"
-                    | "Uint32List"
-                    | "Uint8List"
-                    | "Uint16List"
-                    | "Int64List"
-            ) =>
-            {
-                (
-                    LocalIndexKind::List,
-                    args.first().map(|t| self.lower_type(t)),
-                )
-            }
-            _ => return false,
+        let Some((kind, elem_ty)) = bound_ty.as_ref().and_then(|ty| self.index_kind(ty)) else {
+            return false;
         };
-        let key_expr = self.lower_expr(index);
-        let val_expr = self.lower_expr(value);
-        let updated = match kind {
-            LocalIndexKind::Map => {
-                self.build_map_index_update(name, key_expr, op, val_expr, elem_ty, pos)
-            }
-            LocalIndexKind::List => {
-                self.build_list_index_update(name, key_expr, op, val_expr, elem_ty, pos)
-            }
-        };
+        let updated = self.indexed_update(kind, name, index, op, value, elem_ty, pos);
         out_stmts.push(Stmt::Let {
             name: name.clone(),
             mutable: false,
@@ -473,6 +458,50 @@ impl Lowerer<'_> {
             position: Some(pos),
         });
         true
+    }
+
+    /// Whether `ty` is a map or list a local or field index write updates,
+    /// and its element type.
+    pub(super) fn index_kind(
+        &self,
+        ty: &DartType,
+    ) -> Option<(LocalIndexKind, Option<osprey_ast::TypeExpr>)> {
+        let DartType::Named { name, args, .. } = ty else {
+            return None;
+        };
+        match name.as_str() {
+            "Map" => Some((LocalIndexKind::Map, args.get(1).map(|t| self.lower_type(t)))),
+            "List" | "Float64List" | "Float32List" | "Int32List" | "Uint32List" | "Uint8List"
+            | "Uint16List" | "Int64List" => Some((
+                LocalIndexKind::List,
+                args.first().map(|t| self.lower_type(t)),
+            )),
+            _ => None,
+        }
+    }
+
+    /// The collection bound to `name` with `[index] op= value` applied.
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn indexed_update(
+        &mut self,
+        kind: LocalIndexKind,
+        name: &str,
+        index: &DartExpr,
+        op: Option<&str>,
+        value: &DartExpr,
+        elem_ty: Option<osprey_ast::TypeExpr>,
+        pos: Position,
+    ) -> Expr {
+        let key_expr = self.lower_expr(index);
+        let val_expr = self.lower_expr(value);
+        match kind {
+            LocalIndexKind::Map => {
+                self.build_map_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
+            LocalIndexKind::List => {
+                self.build_list_index_update(name, key_expr, op, val_expr, elem_ty, pos)
+            }
+        }
     }
 
     fn build_map_index_update(
@@ -756,9 +785,10 @@ impl Lowerer<'_> {
         {
             return None;
         }
+        let setter = self.receiver_member(receiver, &format!("set_{field}"));
         Some(setter_call(
             self.lower_expr(receiver),
-            field,
+            setter,
             self.lower_expr(value),
         ))
     }
@@ -848,7 +878,7 @@ fn inner_block_escapes(
 }
 
 #[derive(Clone, Copy)]
-enum LocalIndexKind {
+pub(super) enum LocalIndexKind {
     List,
     Map,
 }
@@ -935,10 +965,10 @@ fn cascade_assignment_diagnostic(
     }
 }
 
-fn setter_call(receiver: Expr, field: &str, value: Expr) -> Expr {
+fn setter_call(receiver: Expr, setter: String, value: Expr) -> Expr {
     Expr::MethodCall {
         target: Box::new(receiver),
-        method: format!("set_{field}"),
+        method: setter,
         arguments: vec![value],
         named_arguments: Vec::new(),
     }
@@ -966,7 +996,7 @@ impl Lowerer<'_> {
             .iter()
             .map(|part| match part {
                 DartInterpPart::Text(text) => InterpolatedPart::Text(text.clone()),
-                DartInterpPart::Expr(expr) => InterpolatedPart::Expr(self.lower_expr(expr)),
+                DartInterpPart::Expr(expr) => InterpolatedPart::Expr(self.lower_shown(expr)),
             })
             .collect();
         Expr::InterpolatedStr(lowered)
@@ -980,10 +1010,10 @@ impl Lowerer<'_> {
         } else if let Some(read) = self.lower_state_read(name) {
             read
         } else if self.current_fields.contains(name) {
-            if self.current_mutable_class.is_some() {
+            if let Some((owner, class)) = self.own_mutable_field(name, false) {
                 Expr::MethodCall {
-                    target: Box::new(Expr::Identifier("this".to_owned())),
-                    method: format!("dartGet_{name}"),
+                    target: Box::new(owner),
+                    method: super::mutable_store::accessor(&class, super::mutable_store::GET, name),
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
                 }
@@ -993,6 +1023,10 @@ impl Lowerer<'_> {
                     field: name.to_owned(),
                 }
             }
+        } else if let Some(read) = self.plain_getter_read(name) {
+            read
+        } else if let Some(read) = self.enum_getter_read(name) {
+            read
         } else if let Some(class) = self.class_scope.filter(|class| {
             class
                 .fields

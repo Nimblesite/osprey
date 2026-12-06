@@ -19,6 +19,32 @@ impl Lowerer<'_> {
         )
     }
 
+    /// `(a: 1, b: 2)`: the one record typedef with exactly these fields when
+    /// the project declares one, else an anonymous record
+    /// ([FLAVOR-DART-RECORDS]).
+    pub(super) fn lower_named_record(&mut self, fields: &[(String, DartExpr)]) -> Expr {
+        let lowered: Vec<FieldAssignment> = fields
+            .iter()
+            .map(|(name, value)| FieldAssignment {
+                name: name.clone(),
+                value: self.lower_expr(value),
+            })
+            .collect();
+        let names = fields.iter().map(|(name, _)| name.clone()).collect();
+        match self
+            .project
+            .and_then(|index| index.record_typedefs.get(&names))
+            .map(Vec::as_slice)
+        {
+            Some([typedef]) => Expr::TypeConstructor {
+                name: typedef.clone(),
+                type_args: Vec::new(),
+                fields: lowered,
+            },
+            _ => Expr::Object(lowered),
+        }
+    }
+
     pub(super) fn lower_value_pattern(
         &mut self,
         pattern: &DartPattern,

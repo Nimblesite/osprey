@@ -16,7 +16,10 @@ pub(super) fn parse_tokens(tokens: Vec<Token>) -> ParseOutput {
     let mut parser = Parser::new(tokens);
     let decls = parser.parse_file();
     ParseOutput {
-        file: DartFile { decls },
+        file: DartFile {
+            decls,
+            tested_types: parser.tested_types,
+        },
         errors: parser.errors,
     }
 }
@@ -27,6 +30,10 @@ pub(super) struct Parser {
     pub(super) depth: usize,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) receiver_tests: Option<Vec<DartType>>,
+    /// Inside a map literal: an element's leaf is a `key: value` entry.
+    pub(super) map_elements: bool,
+    /// Classes named by runtime type tests so far ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) tested_types: Vec<String>,
 }
 
 impl Parser {
@@ -37,6 +44,8 @@ impl Parser {
             depth: 0,
             errors: Vec::new(),
             receiver_tests: None,
+            map_elements: false,
+            tested_types: Vec::new(),
         }
     }
 
@@ -246,7 +255,7 @@ impl Parser {
             }
             _ if self.class_ahead() => vec![DartDecl::Class(self.parse_class())],
             _ if self.at_word("mixin") => vec![self.parse_mixin()],
-            _ if self.at_word("extension") => vec![self.parse_extension()],
+            _ if self.at_word("extension") => self.parse_extension(),
             _ if self.at_word("part") => vec![self.parse_part()],
             TokenKind::Const | TokenKind::Final | TokenKind::Var => self
                 .parse_var_decls()
@@ -680,7 +689,9 @@ impl Parser {
         }
         let expr = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");
-        DartStmt::Return(Some(expr), pos)
+        super::assign_hoist::hoist_leading_assign(expr, pos, |expr| {
+            DartStmt::Return(Some(expr), pos)
+        })
     }
 
     fn parse_if_stmt(&mut self) -> DartStmt {
@@ -696,11 +707,15 @@ impl Parser {
         } else {
             None
         };
-        if if_case {
-            return DartStmt::Unlowered {
-                construct: "`if`-`case` statements",
+        if let Some((pattern, guard)) = if_case {
+            return super::parser_pattern::if_case_switch(
+                cond,
+                pattern,
+                guard,
+                then_branch,
+                else_branch,
                 pos,
-            };
+            );
         }
         DartStmt::If {
             cond,

@@ -42,9 +42,10 @@ void main() {
   print('${a == b} ${b == a} ${a == a}');
   const p = Point(1, 2);
   print('${p == const Point(1, 2)} ${p == Point(2, 1)} ${p != Point(1, 3)} ${Point(0, 0) == Point(0, 0)}');
+  print('${a.hashCode} ${Auth('dan').hashCode} ${p.hashCode} ${7.hashCode} ${(-3).hashCode}');
 }";
 
-const EXPECTED: &str = "true false false true\nfalse true true false\ntrue true true\ntrue false true true\n";
+const EXPECTED: &str = "true false false true\nfalse true true false\ntrue true true\ntrue false true true\n1231 1237 33 7 -3\n";
 
 #[test]
 fn equality_override_tests_its_erased_object_operand_against_the_class() {

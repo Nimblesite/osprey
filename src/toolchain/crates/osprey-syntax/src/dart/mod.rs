@@ -2,15 +2,23 @@
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
+mod assign_hoist;
 mod ast;
 mod barrels;
+mod cells;
 mod collection_lists;
+mod collection_maps;
 mod dart_arith;
+mod enum_fields;
+mod extensions;
+mod field_rows;
 mod fresh_cascade;
 mod generic_hierarchy;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
+mod index_writes;
+mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
 mod library_parts;
@@ -24,6 +32,7 @@ mod lower_factory;
 mod lower_forms;
 mod lower_init;
 mod lower_runtime_type;
+mod member_slots;
 mod mutable_store;
 mod nullable;
 mod operators;
@@ -34,8 +43,11 @@ mod parser_member;
 mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
+mod plain_methods;
+mod reachability;
 mod receiver_witness;
 mod record_patterns;
+mod runtime_tag;
 mod sealed;
 mod state;
 mod stdlib_methods;
@@ -75,6 +87,9 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
     }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
+    let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    reachability::prune(&mut parsed_files, &all_libraries);
+    inherit_concrete::copy_inherited_methods(&mut parsed_files);
     let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
         .iter()
         .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))

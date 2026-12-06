@@ -2,7 +2,7 @@ import * as path from "path";
 import * as fs from "fs";
 import { execFile, execFileSync } from "child_process";
 import { workspace } from "vscode";
-import { looksLikePath } from "./client-config";
+import { enclosingProject, looksLikePath } from "./client-config";
 
 export interface LldbDapResolutionHost {
   env?: NodeJS.ProcessEnv;
@@ -192,7 +192,11 @@ export function missingLldbDapMessage(config: any = {}): string {
   );
 }
 
-/** Compile the exact debug artifact selected by this launch. [DEBUGGER-EDITOR-LAUNCH] */
+/**
+ * Compile the exact debug artifact selected by this launch. A file inside a
+ * project builds as that project, so its other source roots resolve (#499).
+ * [DEBUGGER-EDITOR-LAUNCH]
+ */
 export function compileDebugProgram(
   compilerCommand: string,
   sourceProgram: string,
@@ -204,7 +208,7 @@ export function compileDebugProgram(
   fs.mkdirSync(path.dirname(debugOutput), { recursive: true });
   return new Promise((resolve, reject) => {
     const args = debugBuildArguments(
-      sourceProgram,
+      enclosingProject(sourceProgram) ?? sourceProgram,
       debugOutput,
       preserveArtifacts,
     );

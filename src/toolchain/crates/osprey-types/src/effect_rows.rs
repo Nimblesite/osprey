@@ -330,6 +330,9 @@ struct Value {
     field_owner: Option<field_rows::FieldInstance>,
     empty_case: Option<EmptyCase>,
     unknown_structure: bool,
+    /// The value's static type proves it is not a function, so no call ever
+    /// invokes it. Joining it with a value that lacks the proof drops it.
+    never_callable: bool,
     /// The result of a perform whose provider is selected only when its
     /// enclosing callback runs. This is value provenance, not a requirement
     /// discharge: the ordinary effect summary still tracks the operation.

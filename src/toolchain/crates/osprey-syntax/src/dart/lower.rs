@@ -8,7 +8,7 @@ use crate::file_header::{identifier, Directives};
 use crate::SyntaxError;
 use osprey_ast::{
     DocComment, DocScope, Expr, ImportDecl, ImportMember, ImportSelection, ImportTarget,
-    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeField, TypeParam,
+    NamespaceName, Parameter, Position, Program, Stmt, SymbolPath, TypeExpr, TypeParam,
     TypeVariant, Variance,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +51,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
-    pub(super) enum_scope: Option<(&'a str, &'a [String])>,
+    pub(super) enum_scope: Option<(&'a str, &'a [String], &'a [DartFn])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) local_top_getters: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
@@ -63,7 +63,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) cascade_receiver: Option<String>,
     pub(super) bindings: BTreeMap<String, Option<DartType>>,
     pub(super) state_effect: Option<String>,
-    pub(super) current_mutable_class: Option<String>,
+    pub(super) current_mutable: Option<super::mutable_store::MutableOwner>,
     pub(super) mutable_imports: BTreeSet<(String, String)>,
     pub(super) synth_seq: u32,
     /// Functions a body's loops lowered to, emitted after the file's
@@ -106,7 +106,7 @@ impl<'a> Lowerer<'a> {
             cascade_receiver: None,
             bindings: BTreeMap::new(),
             state_effect: None,
-            current_mutable_class: None,
+            current_mutable: None,
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
             hoisted: Vec::new(),
@@ -142,7 +142,10 @@ impl<'a> Lowerer<'a> {
                 } => {
                     statements.extend(self.lower_import(uri, alias.as_deref(), show, *pos));
                 }
-                DartDecl::Export { .. } | DartDecl::Part { .. } | DartDecl::PartOf { .. } => {}
+                DartDecl::Export { .. }
+                | DartDecl::Part { .. }
+                | DartDecl::PartOf { .. }
+                | DartDecl::Extension(_) => {}
                 DartDecl::Unlowered { construct, pos } => {
                     drop(self.unlowered(construct, *pos));
                 }
@@ -150,8 +153,10 @@ impl<'a> Lowerer<'a> {
                     name,
                     type_params,
                     target,
+                    record,
                     pos,
                 } => {
+                    let target = record.as_deref().ok_or(target);
                     statements.push(self.lower_typedef(name, type_params, target, *pos));
                 }
                 DartDecl::Enum {
@@ -294,7 +299,12 @@ impl<'a> Lowerer<'a> {
                 }
             }
             if let DartDecl::Class(class) = decl {
-                if (class.is_sealed || class.is_abstract) && class.name != "StatelessWidget" {
+                if (class.is_sealed || class.is_abstract)
+                    && class.name != "StatelessWidget"
+                    && !self
+                        .project
+                        .is_some_and(|index| index.vtable_bases.contains_key(&class.name))
+                {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
                 if is_static_only_class(class) {
@@ -466,18 +476,45 @@ impl<'a> Lowerer<'a> {
         &self,
         name: &str,
         type_params: &[String],
-        target: &DartType,
+        target: Result<&[(String, DartType)], &DartType>,
         pos: Position,
     ) -> Stmt {
+        let (variants, alias) = match target {
+            Ok(fields) => (vec![self.record_variant(name, fields, pos)], None),
+            Err(target) => (Vec::new(), Some(self.lower_type(target))),
+        };
         Stmt::Type {
             name: name.to_owned(),
             type_params: lower_type_params(type_params),
-            variants: Vec::new(),
-            alias: Some(self.lower_type(target)),
+            variants,
+            alias,
             validation_func: None,
             opaque: false,
             doc: None,
             position: Some(pos),
+        }
+    }
+
+    /// A record typedef's one variant ([FLAVOR-DART-RECORDS]).
+    fn record_variant(
+        &self,
+        name: &str,
+        fields: &[(String, DartType)],
+        pos: Position,
+    ) -> TypeVariant {
+        let fields: Vec<super::ast::DartField> = fields
+            .iter()
+            .map(|(field, ty)| super::ast::DartField {
+                is_static: false,
+                name: field.clone(),
+                ty: Some(ty.clone()),
+                init: None,
+                pos,
+            })
+            .collect();
+        TypeVariant {
+            name: name.to_owned(),
+            fields: self.instance_type_fields(&fields, &[]),
         }
     }
 
@@ -538,24 +575,10 @@ impl<'a> Lowerer<'a> {
             return self.lower_static_class(class);
         }
         let mut out = Vec::new();
-        let fields: Vec<TypeField> = class
-            .fields
-            .iter()
-            .filter(|f| !f.is_static)
-            .map(|f| TypeField {
-                name: f.name.clone(),
-                ty: f
-                    .ty
-                    .as_ref()
-                    .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
-                constraint: None,
-                effects: f
-                    .ty
-                    .as_ref()
-                    .is_some_and(|t| matches!(t, DartType::Function { .. }))
-                    .then(Vec::new),
-            })
-            .collect();
+        let mut fields = self.instance_type_fields(&class.fields, &class.type_params);
+        if self.has_runtime_tag(&class.name) {
+            fields.push(super::lower_runtime_type::runtime_type_field());
+        }
         if !fields.is_empty() || !class.is_abstract {
             out.push(Stmt::Type {
                 name: class.name.clone(),
@@ -585,24 +608,7 @@ impl<'a> Lowerer<'a> {
         let mut extra = Vec::new();
         for &sub_idx in sub_indices {
             if let Some(DartDecl::Class(sub)) = file.decls.get(sub_idx) {
-                let fields: Vec<TypeField> = sub
-                    .fields
-                    .iter()
-                    .filter(|f| !f.is_static)
-                    .map(|f| TypeField {
-                        name: f.name.clone(),
-                        ty: f
-                            .ty
-                            .as_ref()
-                            .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
-                        constraint: None,
-                        effects: f
-                            .ty
-                            .as_ref()
-                            .is_some_and(|t| matches!(t, DartType::Function { .. }))
-                            .then(Vec::new),
-                    })
-                    .collect();
+                let fields = self.instance_type_fields(&sub.fields, &base.type_params);
                 variants.push(TypeVariant {
                     name: sub.name.clone(),
                     fields: fields.clone(),
@@ -719,14 +725,7 @@ impl<'a> Lowerer<'a> {
             } else {
                 let old_types = self.install_field_types(&class.fields);
                 let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
-                if let Some(mut stmt) = self.lower_function(method, Some(&class.name)) {
-                    if let Stmt::Function { name, .. } = &mut stmt {
-                        if let Some(scoped) =
-                            super::operators::scoped_index_operator(&class.name, name)
-                        {
-                            *name = scoped;
-                        }
-                    }
+                if let Some(stmt) = self.lower_instance_method(class, method) {
                     out.push(stmt);
                 }
                 self.current_fields = prev;
@@ -995,6 +994,7 @@ fn first_decl_start(file: &DartFile) -> usize {
         | DartDecl::Part { .. }
         | DartDecl::PartOf { .. }
         | DartDecl::Unlowered { .. }
+        | DartDecl::Extension(_)
         | DartDecl::Typedef { .. } => usize::MAX,
     })
 }
@@ -1006,7 +1006,7 @@ pub(super) fn superclass_name(class: &DartClass) -> Option<String> {
     }
 }
 
-fn is_static_only_class(class: &DartClass) -> bool {
+pub(super) fn is_static_only_class(class: &DartClass) -> bool {
     !class.is_sealed
         && !class.is_abstract
         && class.superclass.is_none()

@@ -23,6 +23,9 @@ use common::{bound_symbols, repo_root, sources, symbol_at, undefined_symbols};
 use std::fs;
 use std::path::Path;
 
+#[path = "cases/project_debug_paths.rs"]
+mod project_debug_paths;
+
 /// Lower `source`, or `None` if it never got as far as IR.
 fn ir_for(path: &Path, source: &str) -> Option<String> {
     let parsed = osprey_syntax::parse_program_for_path(&path.to_string_lossy(), source);

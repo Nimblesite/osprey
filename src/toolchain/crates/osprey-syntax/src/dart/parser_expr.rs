@@ -327,9 +327,16 @@ impl Parser {
                     continue;
                 }
                 let field = self.expect_ident("member name");
-                expr = DartExpr::Field {
-                    target: Box::new(expr),
-                    field,
+                expr = if field == "runtimeType" {
+                    DartExpr::RuntimeType {
+                        target: Box::new(expr),
+                        pos,
+                    }
+                } else {
+                    DartExpr::Field {
+                        target: Box::new(expr),
+                        field,
+                    }
                 };
                 continue;
             }
@@ -346,11 +353,12 @@ impl Parser {
             if self.peek() == &TokenKind::Lt {
                 if let Some(type_args) = self.try_parse_call_type_args() {
                     if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
-                        // `PopupMenuButton<String>` as a value.
-                        return DartExpr::Unlowered {
-                            construct: "generic type literals",
+                        // `identity<E>` or `PopupMenuButton<String>` as a value.
+                        expr = DartExpr::Instantiation {
+                            target: Box::new(expr),
                             pos,
                         };
+                        continue;
                     }
                     // `List<int>.generate(…)`: the class's type arguments
                     // apply to the named constructor call that follows.
@@ -636,13 +644,14 @@ impl Parser {
         self.errors.truncate(saved_errs);
         self.expect(&TokenKind::LParen, "`(`");
         let mut items = Vec::new();
-        let mut named = false;
+        let mut names = Vec::new();
         let mut comma = false;
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                names.push(Some(self.expect_ident("record field name")));
                 self.bump();
-                self.bump();
-                named = true;
+            } else {
+                names.push(None);
             }
             items.push(self.parse_expr());
             comma = self.eat(&TokenKind::Comma);
@@ -651,11 +660,12 @@ impl Parser {
             }
         }
         self.expect(&TokenKind::RParen, "`)`");
+        if names.iter().any(Option::is_some) {
+            return DartExpr::NamedRecord(
+                record_field_names(names).into_iter().zip(items).collect(),
+            );
+        }
         match items.len() {
-            _ if named => DartExpr::Unlowered {
-                construct: "records with named fields",
-                pos,
-            },
             1 if !comma => items.pop().unwrap_or(DartExpr::Null),
             _ => DartExpr::Record(items),
         }
@@ -702,6 +712,7 @@ impl Parser {
     /// `flags is int ? a : b`.
     fn parse_test_type(&mut self) -> super::ast::DartType {
         let ty = self.parse_type();
+        self.record_tested_type(&ty);
         let ends_in_question = self.idx > 0
             && self.tokens.get(self.idx - 1).map(|t| &t.kind) == Some(&TokenKind::Question);
         match ty {
@@ -712,6 +723,13 @@ impl Parser {
                 *inner
             }
             ty => ty,
+        }
+    }
+
+    /// Remember the class a runtime type test names ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) fn record_tested_type(&mut self, ty: &super::ast::DartType) {
+        if let super::ast::DartType::Named { name, .. } = ty.non_nullable() {
+            self.tested_types.push(name.clone());
         }
     }
 
@@ -783,4 +801,19 @@ fn starts_operand(kind: &TokenKind) -> bool {
             | TokenKind::Symbol(_)
             | TokenKind::Bang
     )
+}
+
+/// Each record literal field's name: its label, or its positional slot
+/// counted among the unlabelled fields ([FLAVOR-DART-RECORDS]).
+fn record_field_names(names: Vec<Option<String>>) -> Vec<String> {
+    let mut slot = 0;
+    names
+        .into_iter()
+        .map(|name| {
+            name.unwrap_or_else(|| {
+                slot += 1;
+                osprey_ast::positional_field_name(slot - 1)
+            })
+        })
+        .collect()
 }

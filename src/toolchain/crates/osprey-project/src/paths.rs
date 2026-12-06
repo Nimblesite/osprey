@@ -28,6 +28,27 @@ pub fn canonical_or_given(path: &Path) -> PathBuf {
     canonical(path).unwrap_or_else(|_| plain(path))
 }
 
+/// `path` without `.` components and with `..` folded, so two spellings of one file
+/// (`app/./main.osp`, `app/../shared/tax.osp`) name one location; symlinks are left alone so the
+/// result still names the file as the editor opened it. Debug metadata depends on this: LLDB
+/// matches a breakpoint's path literally [DEBUGGER-SOURCE-MAP].
+#[must_use]
+pub fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir if normal.parent().is_some() => _ = normal.pop(),
+            other => normal.push(other.as_os_str()),
+        }
+    }
+    if normal.as_os_str().is_empty() {
+        normal.push(".");
+    }
+    normal
+}
+
 /// `path` without the verbatim prefix of a Windows drive path. A verbatim UNC or device path
 /// (`\\?\UNC\…`, `\\?\GLOBALROOT\…`) has no plain drive spelling and is returned as it is, as is
 /// every path on a system without the prefix.

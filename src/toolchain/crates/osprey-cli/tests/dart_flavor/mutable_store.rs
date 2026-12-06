@@ -178,12 +178,14 @@ fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
     Ok(())
 }
 
-/// [FLAVOR-DART-CLASSES]
+/// [FLAVOR-DART-CLASSES] [FLAVOR-DART-CHAINED-ASSIGN]
 #[test]
 fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_dart_compound_assign_{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "osprey_dart_compound_assign_{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&root)?;
     std::fs::write(
         root.join("osprey.toml"),
@@ -206,6 +208,80 @@ class Counter {
   void bump(int delta) {
     this.value += delta;
   }
+}
+
+class ChangeNotifier {
+  const ChangeNotifier();
+  void notifyListeners() {
+    print('notify');
+  }
+}
+
+class Tally extends ChangeNotifier {
+  int count;
+  int shown = 0;
+  final String label;
+  Tally({this.count = 2, this.label = 'c'});
+
+  void sync(int v) {
+    shown = count = v;
+  }
+
+  void tick() {
+    count++;
+    notifyListeners();
+  }
+
+  int doubled() => count * 2;
+}
+
+class Cache {
+  List<int>? items;
+  int last = 0;
+
+  int size() {
+    return (items ??= [1, 2, 3]).length;
+  }
+
+  int store(int next) {
+    return last = next;
+  }
+}
+
+int lookup(Map<String, int> memo, String key) {
+  return (memo[key] ??= key.length) as int;
+}
+
+class Registry {
+  final Map<String, int> paths = <String, int>{};
+  final List<int> marks = [0, 0];
+  int hits = 0;
+
+  void add(List<String> names) {
+    for (final name in names) {
+      paths[name] = name.length;
+    }
+  }
+
+  void bump() {
+    try {
+      hits = hits + 1;
+      marks[1] += 5;
+    } finally {
+      this.paths['z'] = hits;
+    }
+  }
+}
+
+class Info {
+  final int n;
+  const Info({this.n = 0});
+}
+
+class Provider extends ChangeNotifier {
+  final Info value;
+  Provider({this.value = const Info()});
+  int read() => value.n;
 }
 
 Counter makeCounter() {
@@ -233,13 +309,37 @@ void main() {
   scores['b'] += 8;
 
   print('${c.value}|${c.label!}|${nums[0]},${nums[1]},${nums[2]}|${scores['a']!},${scores['b']!},${scores['c']!}');
+
+  final a = Tally();
+  final b = Tally(count: 10, label: 'b');
+  b.tick();
+  b.notifyListeners();
+  print('${a.label} ${a.count} ${b.label} ${b.count} ${b.doubled()}|${Provider(value: const Info(n: 7)).read()} ${Provider().read()}');
+  var p = 1;
+  var q = 2;
+  p = q = 5;
+  if (p > 0) {
+    p = q = p + 4;
+  }
+  a.sync(q);
+  print('$p $q ${a.shown} ${a.count}');
+  final cache = Cache();
+  print('${cache.size()} ${cache.store(7)} ${cache.last}');
+  cache.items = [4];
+  var memo = <String, int>{'a': 9};
+  print('${cache.size()} ${lookup(memo, 'a')} ${lookup(memo, 'abc')}');
+  final registry = Registry();
+  registry.add(['ab', 'cde']);
+  registry.bump();
+  registry.bump();
+  print('${registry.paths['ab']!} ${registry.paths['cde']!} ${registry.paths['z']!} ${registry.hits} ${registry.marks[1]}');
 }
 "#,
     )?;
     let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
     std::fs::remove_dir_all(root)?;
     for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\n", memory, memory);
+        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n2 3 2 2 10\n", memory, memory);
     }
     Ok(())
 }
@@ -247,8 +347,7 @@ void main() {
 /// [FLAVOR-DART-CST]
 #[test]
 fn dart_set_literals_and_scoped_var_blocks_gc_and_arc() -> Result<(), Box<dyn std::error::Error>> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
     std::fs::create_dir_all(&root)?;
     std::fs::write(
         root.join("osprey.toml"),

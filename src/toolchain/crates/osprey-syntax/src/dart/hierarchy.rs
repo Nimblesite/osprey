@@ -25,6 +25,9 @@ pub(super) struct VtableBase {
     pub(super) fields: Vec<DartField>,
     pub(super) methods: Vec<DartFn>,
     pub(super) nominal_runtime_type: bool,
+    /// A concrete member declares type parameters, so its tag names the
+    /// class without the arguments `runtimeType` must show.
+    pub(super) generic_members: bool,
 }
 
 /// Signature metadata for a static method or named/factory constructor.
@@ -70,6 +73,22 @@ pub(super) struct ProjectIndex {
     pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
     pub(super) static_sigs: BTreeMap<String, StaticCallSig>,
+    /// Class names two libraries each declare: `classes` holds only one of
+    /// them, so neither is resolved through it.
+    pub(super) shared_class_names: BTreeSet<String>,
+    /// Each vtable subclass's own fields its methods assign, kept in a cell
+    /// store ([FLAVOR-DART-CELLS]).
+    pub(super) cells: BTreeMap<String, BTreeSet<String>>,
+    /// Each vtable family's subclass-field slots, by root ([FLAVOR-DART-MEMBER-SLOTS]).
+    pub(super) member_slots: BTreeMap<String, Vec<super::member_slots::MemberSlot>>,
+    /// Every extension member in the project ([FLAVOR-DART-EXTENSIONS]).
+    pub(super) extensions: Vec<super::extensions::ExtensionMember>,
+    /// Plain record classes carrying a runtime type tag
+    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) runtime_tags: BTreeSet<String>,
+    /// Each set of record field names to the record typedefs declaring
+    /// exactly those fields ([FLAVOR-DART-RECORDS]).
+    pub(super) record_typedefs: BTreeMap<BTreeSet<String>, Vec<String>>,
 }
 
 impl ProjectIndex {
@@ -95,6 +114,7 @@ impl ProjectIndex {
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
         index.collect_getters_and_statics();
+        index.collect_extensions(files);
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
@@ -104,19 +124,53 @@ impl ProjectIndex {
             &index.classes,
             &index.vtable_bases,
         );
-        index.exclude_open_runtime_types();
+        index.cells = super::cells::collect_cells(&index);
+        let stores = index
+            .cells
+            .keys()
+            .map(|name| super::cells::cells_class_name(name));
+        index.mutable_classes.extend(stores);
+        index.mark_generic_members();
+        index.collect_member_slots();
         index.collect_ctors();
         index.collect_receiver_witnesses();
+        index.collect_runtime_tags(files);
+        index.collect_record_typedefs(files);
         index
+    }
+
+    fn collect_record_typedefs(&mut self, files: &[(&DartFile, &[Comment])]) {
+        for (file, _) in files {
+            for decl in &file.decls {
+                if let DartDecl::Typedef {
+                    name,
+                    type_params,
+                    record: Some(fields),
+                    ..
+                } = decl
+                {
+                    if type_params.is_empty() {
+                        let names = fields.iter().map(|(field, _)| field.clone()).collect();
+                        self.record_typedefs
+                            .entry(names)
+                            .or_default()
+                            .push(name.clone());
+                    }
+                }
+            }
+        }
     }
 
     fn collect_classes(&mut self, files: &[(&DartFile, &[Comment])]) {
         for (file_idx, (file, _)) in files.iter().enumerate() {
             for decl in &file.decls {
                 if let DartDecl::Class(class) = decl {
-                    drop(self
+                    let previous = self
                         .classes
-                        .insert(class.name.clone(), (file_idx, class.clone())));
+                        .insert(class.name.clone(), (file_idx, class.clone()));
+                    if previous.is_some_and(|(earlier, _)| earlier != file_idx) {
+                        let _ = self.shared_class_names.insert(class.name.clone());
+                    }
                 }
             }
         }
@@ -327,9 +381,10 @@ impl ProjectIndex {
                 let separator = if m.is_static { "_" } else { "#" };
                 {
                     let key = format!("{}{separator}{}", cls.name, m.name);
-                    drop(self
-                        .static_sigs
-                        .insert(key, params_to_static_sig(&m.params)));
+                    drop(
+                        self.static_sigs
+                            .insert(key, params_to_static_sig(&m.params)),
+                    );
                 }
             }
             for ctor in &cls.constructors {
@@ -399,13 +454,14 @@ impl ProjectIndex {
                         fields,
                         methods,
                         nominal_runtime_type: true,
+                        generic_members: false,
                     },
                 ));
             }
         }
     }
 
-    fn exclude_open_runtime_types(&mut self) {
+    fn mark_generic_members(&mut self) {
         let generic_roots: Vec<_> = self
             .classes
             .values()
@@ -416,7 +472,7 @@ impl ProjectIndex {
             .collect();
         for root in generic_roots {
             if let Some(base) = self.vtable_bases.get_mut(&root) {
-                base.nominal_runtime_type = false;
+                base.generic_members = true;
             }
         }
     }
@@ -443,7 +499,7 @@ impl ProjectIndex {
         let mut root = None;
         while let Some(base_name) = cur {
             let (base_file, base) = self.classes.get(&base_name)?;
-            if (base.is_abstract || base.is_sealed) && *base_file != sub_file {
+            if (base.is_abstract && !base.is_sealed) || (base.is_sealed && *base_file != sub_file) {
                 root = Some(base.name.clone());
             }
             cur = superclass_name(base);
@@ -597,7 +653,7 @@ pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Opt
             }
             if let Some(def) = &p.default {
                 defaults.push((p.name.clone(), def.clone()));
-            } else if p.is_named && param_nullable_any(class, all_fields, p) {
+            } else if (p.is_named || p.is_optional) && param_nullable_any(class, all_fields, p) {
                 defaults.push((p.name.clone(), DartExpr::Null));
             }
         }

@@ -66,7 +66,11 @@ impl Lowerer<'_> {
             .clone()
             .unwrap_or_else(|| CAUGHT.to_owned());
         let saved = self.bindings.clone();
-        drop(self.bindings.insert(binder.clone(), None));
+        // The thrown value is erased: `raise` takes `any`.
+        drop(
+            self.bindings
+                .insert(binder.clone(), Some(erased_object(pos))),
+        );
         self.catching.push(binder.clone());
         let body = self.lower_region(&clause.body, shape, pos);
         drop(self.catching.pop());
@@ -103,6 +107,14 @@ fn unsupported(t: &DartTry) -> Option<&'static str> {
         return Some("`catch` stack traces");
     }
     None
+}
+
+fn erased_object(pos: Position) -> super::ast::DartType {
+    super::ast::DartType::Named {
+        name: "Object".to_owned(),
+        args: Vec::new(),
+        pos,
+    }
 }
 
 fn catches_everything(ty: &super::ast::DartType) -> bool {

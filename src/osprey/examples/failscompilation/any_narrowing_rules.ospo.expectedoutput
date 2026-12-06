@@ -1,5 +1,6 @@
-A variant pattern cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
-A type-annotated binding cannot match an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+A variant pattern cannot match an `any` value, because `any` hides its type. Bind it with its type, as in `x: T`, then match `x`.
+An arm over an `any` value cannot test for type `Channel`, because Osprey cannot tell that type apart at run time. Match it with a `_` arm instead.
+An arm over an `any` value cannot test for type `Map<int, int>`, because Osprey cannot tell that type apart at run time. Match it with a `_` arm instead.
 A match over `any` can never cover every value. Add a `_` arm.
 This match arm can never run because an earlier `{ x, .. }` arm already covers this row. Remove it, or move it above that arm.
 structural pattern names `x` more than once; each field may be bound at most once
@@ -9,6 +10,7 @@ Osprey cannot apply unary `!` to an `any` value, because `any` hides its type. M
 Osprey cannot index an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
 Osprey cannot access field `name` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
 A match over `any` can never cover every value. Add a `_` arm.
-74:0: In the binding `viaAnon`, an anonymous record cannot become `any`. Declare its fields as a named type and build the record with that type first.
-81:3: The types `string` and `int` do not match. Change one side so both have the same type.
+77:0: In the binding `viaAnon`, an anonymous record cannot become `any`. Declare its fields as a named type and build the record with that type first.
+84:3: The types `string` and `int` do not match. Change one side so both have the same type.
 A match over `any` can never cover every value. Add a `_` arm.
+This match has no arm for `Success { value: _ }`. Add an arm for it, or a `_` arm.

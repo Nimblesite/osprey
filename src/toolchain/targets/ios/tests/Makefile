@@ -9,6 +9,10 @@ include Makefile
 
 .PHONY: apps corpus examples flutter-impeller
 
+## flutter-impeller: Compare the Osprey Material frame on Impeller Metal with the same Dart widget on Flutter.
+flutter-impeller: _runtime_ios_sim_arc
+	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-ios-flutter-impeller.sh
+
 ## examples: Validate C ABI calls, language goldens and the SwiftUI simulator app: corpus and apps together.
 examples: _ios-examples
 	$(MAKE) _test_ios
@@ -20,7 +24,4 @@ corpus: _runtime_ios_sim
 ## apps: The runtime memory checks, the C ABI fixture and the SwiftUI app's smoke, without the corpus.
 apps: _ios-examples
 	$(MAKE) _test_ios_apps
-## flutter-impeller: Compare the Osprey Material frame on Impeller Metal with the same Dart widget on Flutter.
-flutter-impeller: _runtime_ios_sim_arc
-	OSPREY_BIN="$(CURDIR)/$(BIN)" bash scripts/mobile/test-ios-flutter-impeller.sh
 endif

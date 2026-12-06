@@ -55,7 +55,10 @@ fn allowed_wildcard_imports_track_only_the_selected_module() {
 fn wildcard_and_alias_member_collisions_never_choose_an_import() {
     for (imports, eager) in [
         ("import shared::One::*\nimport shared::Two::*", false),
-        ("import shared::One as answer\nimport shared::Two::{answer}", true),
+        (
+            "import shared::One as answer\nimport shared::Two::{answer}",
+            true,
+        ),
     ] {
         let messages = support::error_messages(&wildcard_config(), &wildcard_sources(imports));
         assert_eq!(

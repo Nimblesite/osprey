@@ -40,11 +40,43 @@ const OPEN_ROW: &str = "..{";
 const LIST_NIL: &str = "[]";
 const LIST_CONS: &str = "::";
 
+/// Which parts of a scrutinee are erased `any`: the whole value, or the
+/// payload of its `Success` or `Error` side. A checked arm over an
+/// erased part tests the value's type tag, so it covers only that type
+/// ([TYPE-ANY-REIFIED], [PATTERN-NESTED]).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Erasure {
+    pub(super) whole: bool,
+    pub(super) success: bool,
+    pub(super) error: bool,
+}
+
+impl Erasure {
+    /// The erasure of a `Result` variant's payload slot.
+    fn payload(self, variant: &str) -> Self {
+        let erased = if variant == "Success" {
+            self.success
+        } else {
+            self.error
+        };
+        Self {
+            whole: erased,
+            ..Self::default()
+        }
+    }
+}
+
 /// Whether a pattern tests a value below its top: a constructor slot or a row
-/// field that is not a binding or `_`.
-pub(super) fn nested(pattern: &Pattern) -> bool {
+/// field that is not a binding or `_`, or a checked scalar slot over an
+/// erased `Result` payload.
+pub(super) fn nested(pattern: &Pattern, erasure: Erasure) -> bool {
     match pattern {
         Pattern::Or(_) => true,
+        Pattern::Constructor {
+            name, sub_patterns, ..
+        } if is_result_variant(name) && erasure.payload(name).whole => sub_patterns
+            .iter()
+            .any(|slot| !slot.is_irrefutable() || super::erased_type::checked_type(slot).is_some()),
         Pattern::Constructor { sub_patterns, .. } => {
             sub_patterns.iter().any(|slot| !slot.is_irrefutable())
         }
@@ -56,10 +88,11 @@ pub(super) fn nested(pattern: &Pattern) -> bool {
 impl Checker {
     /// Reject each arm earlier arms already cover, then a match some value
     /// escapes, naming one such value.
-    pub(super) fn check_nested_match(&mut self, arms: &[MatchArm], erased: bool) {
+    pub(super) fn check_nested_match(&mut self, arms: &[MatchArm], erasure: Erasure) {
+        let erased = erasure.whole;
         let rows: Vec<Row> = arms
             .iter()
-            .map(|arm| vec![self.pattern_space(&arm.pattern, erased)])
+            .map(|arm| vec![self.pattern_space(&arm.pattern, erasure)])
             .collect();
         for (index, row) in rows.iter().enumerate() {
             let earlier = rows.get(..index).unwrap_or_default();
@@ -115,10 +148,11 @@ impl Checker {
 
     /// The value space of one pattern.
     fn space(&self, pattern: &Pattern) -> Space {
-        self.pattern_space(pattern, false)
+        self.pattern_space(pattern, Erasure::default())
     }
 
-    fn pattern_space(&self, pattern: &Pattern, erased: bool) -> Space {
+    fn pattern_space(&self, pattern: &Pattern, erasure: Erasure) -> Space {
+        let erased = erasure.whole;
         match pattern {
             Pattern::Binding(name) if is_result_variant(name) => {
                 Space::Ctor(name.clone(), vec![Space::Any])
@@ -137,7 +171,7 @@ impl Checker {
                 name,
                 fields,
                 sub_patterns,
-            } => self.constructor_space(name, fields, sub_patterns),
+            } => self.constructor_space(name, fields, sub_patterns, erasure),
             Pattern::Structural { fields, open } => self.row_space(fields, *open),
             // An or-pattern directly inside another is spliced in, so every
             // alternative is checked in its own context ([PATTERN-OR-EXHAUSTIVE]).
@@ -145,7 +179,7 @@ impl Checker {
                 alternatives
                     .iter()
                     .flat_map(
-                        |alternative| match self.pattern_space(alternative, erased) {
+                        |alternative| match self.pattern_space(alternative, erasure) {
                             Space::Or(nested) => nested,
                             single => vec![single],
                         },
@@ -170,9 +204,17 @@ impl Checker {
 
     /// A constructor's slots in declared order: positional slots by column,
     /// labelled ones by field, and an unwritten slot matches anything.
-    fn constructor_space(&self, name: &str, fields: &[String], slots: &[Pattern]) -> Space {
+    fn constructor_space(
+        &self,
+        name: &str,
+        fields: &[String],
+        slots: &[Pattern],
+        erasure: Erasure,
+    ) -> Space {
         if is_result_variant(name) {
-            let payload = slots.first().map_or(Space::Any, |slot| self.space(slot));
+            let payload = slots.first().map_or(Space::Any, |slot| {
+                self.pattern_space(slot, erasure.payload(name))
+            });
             return Space::Ctor(name.to_owned(), vec![payload]);
         }
         let Some(info) = self.ctors.get(name) else {

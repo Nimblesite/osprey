@@ -3,6 +3,8 @@ use super::effect_execution::assert_flavored_output;
 /// [FLAVOR-DART-IMPERATIVE]: assignments inside `if` branches reach the code
 /// after the `if`, and `while` and C-style `for` loops run with `break`,
 /// `continue` and `return`, as stock Dart does, under GC and ARC.
+/// [FLAVOR-DART-IF-CASE]: `if (v case p when g)` runs its branch when `p`
+/// matches and `g` holds, else its `else`, with `p`'s bindings in scope.
 #[test]
 fn dart_branch_assignments_and_loops_match_dart() {
     let source = r"
@@ -47,6 +49,26 @@ int nested(int n) {
   return count;
 }
 
+enum Dir { up, down }
+
+String grade(int score, Dir dir) {
+  var label = 'none';
+  if (score case 100) {
+    label = 'perfect';
+  } else if (score case final v when v > 50) {
+    label = 'pass $v';
+  } else {
+    label = 'fail';
+  }
+  if (dir case Dir.up) {
+    label = '$label^';
+  }
+  for (int i = 0; i < 3; i++) {
+    if (i case final n when n == score) return '$label@$n';
+  }
+  return label;
+}
+
 int sumLarge() {
   int big = 0;
   for (int k = 0; k < 1000000; k++) {
@@ -68,16 +90,16 @@ void main() {
     y = y * 2;
   }
   print('$x $y ${sumTo(10)} ${firstSquareOver(50)} ${firstSquareOver(100000)} ${classify(3)} ${classify(7)} ${classify(20)} ${nested(5)} ${sumLarge()}');
+  print('${grade(100, Dir.up)} ${grade(60, Dir.down)} ${grade(2, Dir.up)} ${grade(1, Dir.down)}');
 }
 ";
     assert_flavored_output(
         "dart_imperative",
         "dart",
         source,
-        "1 10 25 8 -1 small medium big 10 499999500000\n",
+        "1 10 25 8 -1 small medium big 10 499999500000\nperfect^ pass 60 fail^@2 fail@1\n",
     );
 }
-
 
 /// [FLAVOR-DART-IMPERATIVE]: `for`-`in` walks its list through the same
 /// hoisted loop as C-style `for`, so bodies that assign outer locals, nest
@@ -160,6 +182,17 @@ int guarded(List<int> items) {
   return ok * 100 + failed;
 }
 
+String numbered(List<String> words) {
+  var out = '';
+  for (final (int index, String word) in words.indexed) {
+    if (index == 2) {
+      break;
+    }
+    out = '$out$index=$word ';
+  }
+  return out;
+}
+
 int shadow() {
   var total = 0;
   for (var i = 0; i < 3; i++) {
@@ -180,7 +213,13 @@ void main() {
   print(grade([0, 1, 7, 0]));
   print(guarded([1, 2, 3, 4, 3]));
   print(shadow());
+  print(numbered(['a', 'b', 'c']));
 }
 ";
-    assert_flavored_output("dart_for_each", "dart", source, "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n");
+    assert_flavored_output(
+        "dart_for_each",
+        "dart",
+        source,
+        "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n0=a 1=b \n",
+    );
 }

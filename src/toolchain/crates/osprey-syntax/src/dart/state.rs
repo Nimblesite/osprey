@@ -1,6 +1,7 @@
 //! Lowering of Flutter `State<T>` subclasses and `setState(VoidCallback)` onto
 //! Osprey algebraic effects ([FLAVOR-DART-STATE]).
 use super::ast::{DartArg, DartClass, DartExpr, DartType};
+use super::collection_maps::literal_children;
 use super::lower::Lowerer;
 use osprey_ast::{
     EffectOperation, Expr, FieldAssignment, HandlerArm, OperationMode, Parameter, Position, Stage,
@@ -33,9 +34,23 @@ pub(super) fn state_base(class: &DartClass) -> Option<StateBase> {
             });
             Some(widget.map_or(StateBase::Untyped, StateBase::Typed))
         }
-        DartType::Named { name, .. } if name == "ChangeNotifier" => Some(StateBase::Untyped),
+        DartType::Named { name, .. } if name == "ChangeNotifier" && !takes_arguments(class) => {
+            Some(StateBase::Untyped)
+        }
         _ => None,
     }
+}
+
+/// Whether a constructor of `class` takes parameters. A `State` is built by
+/// its widget and keeps every field in its effect handler, initialised from
+/// the field's own initializer; a `ChangeNotifier` whose constructor fills
+/// fields from arguments is an ordinary object instead, lowered like any
+/// other subclass ([FLAVOR-DART-STATE]).
+fn takes_arguments(class: &DartClass) -> bool {
+    class
+        .constructors
+        .iter()
+        .any(|ctor| !ctor.params.is_empty())
 }
 
 fn method_uses_this(method: &super::ast::DartFn) -> bool {
@@ -82,6 +97,7 @@ fn expr_uses_this(expr: &DartExpr) -> bool {
             expr_uses_this(callee) || args.iter().any(|a| expr_uses_this(&a.value))
         }
         DartExpr::Field { target, .. }
+        | DartExpr::RuntimeType { target, .. }
         | DartExpr::Unary {
             operand: target, ..
         }
@@ -94,7 +110,6 @@ fn expr_uses_this(expr: &DartExpr) -> bool {
             then_expr,
             else_expr,
         } => expr_uses_this(cond) || expr_uses_this(then_expr) || expr_uses_this(else_expr),
-        DartExpr::List(items, _, _) | DartExpr::Record(items) => items.iter().any(expr_uses_this),
         DartExpr::Cascade {
             target, section, ..
         } => expr_uses_this(target) || expr_uses_this(section),
@@ -102,7 +117,7 @@ fn expr_uses_this(expr: &DartExpr) -> bool {
             super::ast::DartFnBody::Expr(e) => expr_uses_this(e),
             super::ast::DartFnBody::Block(s, _) => s.iter().any(stmt_uses_this),
         },
-        _ => false,
+        _ => literal_children(expr).into_iter().any(expr_uses_this),
     }
 }
 
@@ -114,7 +129,7 @@ fn fields_type_name(class_name: &str) -> String {
     format!("{class_name}_Fields")
 }
 
-fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Position) -> Expr {
+pub(super) fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Position) -> Expr {
     Expr::Perform {
         effect: effect.to_owned(),
         operation: operation.to_owned(),
@@ -150,7 +165,7 @@ fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> E
 }
 
 impl Lowerer<'_> {
-    fn next_perform_pos(&mut self, base: Position) -> Position {
+    pub(super) fn next_perform_pos(&mut self, base: Position) -> Position {
         self.synth_seq = self.synth_seq.saturating_add(1);
         Position {
             line: base.line.max(1),
@@ -234,6 +249,7 @@ impl Lowerer<'_> {
         }
         let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
         let prev_effect = self.state_effect.replace(eff_name);
+        let prev_types = self.install_field_types(&class.fields);
         // The fields live in the effect handler, so no `==` dispatch reaches
         // an equality override ([FLAVOR-DART-EQUALITY]).
         for method in class
@@ -276,6 +292,7 @@ impl Lowerer<'_> {
         }
         self.state_effect = prev_effect;
         self.current_fields = prev_fields;
+        self.field_types = prev_types;
         out
     }
 

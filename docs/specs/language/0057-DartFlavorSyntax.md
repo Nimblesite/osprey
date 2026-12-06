@@ -56,11 +56,15 @@ List literals may mix ordinary elements and `...values` spreads of a `List<T>`. 
 
 ### Conditional list elements — [FLAVOR-DART-LIST-CONDITIONALS]
 
-A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, an iteration or another conditional element. Pattern conditions and conditional map and set elements remain open.
+A list literal may include `if (condition) element` with an optional `else element`. Conditions execute once in source order. Only the selected element contributes values, and a missing `else` contributes an empty list. Each branch can be an ordinary element, a spread, an iteration or another conditional element. Pattern conditions and conditional set elements remain open; map literals take the same elements ([FLAVOR-DART-MAP-ELEMENTS]).
 
 ### List iteration elements — [FLAVOR-DART-LIST-FOR-IN]
 
-A list literal may include `for (final value in values) element`, or use a typed declaration or `var` for the loop variable. The list-backed iterable evaluates once before the binding enters scope. Each item contributes its element in iteration order. A conditional body can omit items, a spread can contribute several, and iteration elements can nest. C-style headers, assignment into existing variables, general Dart `Iterable` values, and map and set iteration elements remain open.
+A list literal may include `for (final value in values) element`, or use a typed declaration or `var` for the loop variable. The list-backed iterable evaluates once before the binding enters scope. Each item contributes its element in iteration order. A conditional body can omit items, a spread can contribute several, and iteration elements can nest. C-style headers, assignment into existing variables, general Dart `Iterable` values, and set iteration elements remain open.
+
+### Map literal elements — [FLAVOR-DART-MAP-ELEMENTS]
+
+A map literal may mix `key: value` entries with `...map` and `...?map` spreads, `if`/`else` elements and both forms of iteration element, nested as in a list. Each entry contributes a one-entry map and each spread its map, collected in source order through the list forms above, then merged left to right, so a later entry for a key replaces an earlier one. A `...?map` of a `null` map contributes nothing. `length`, `isEmpty` and `isNotEmpty` of a `Map` read its size. Null-aware entries (`?key: value`) remain open. Tested under GC and ARC by `dart_list_iteration_preserves_order_and_lexical_scope`.
 
 ### List iteration — [FLAVOR-DART-FOR-IN]
 
@@ -86,6 +90,10 @@ A dot-prefixed enum constant in a typed local declaration uses that declaration'
 
 A local initializer such as `final value = receiver()..property = rhs();` evaluates the receiver once, keeps it in the local binding, and executes each cascade step in source order. A setter step evaluates its right-hand side once and calls the declared setter. Reads and method calls in the chain use the same receiver. Setter cascades in other expression positions and writes to fields without a declared setter still produce diagnostics. [Dart cascade notation](https://dart.dev/language/operators#cascade-notation)
 
+### Chained assignment statements — [FLAVOR-DART-CHAINED-ASSIGN]
+
+The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back without side effects (a variable, or a field of one), the frontend desugars it to the block `{ b = v; a = b; }`, whose assignments reach the code after it as Dart's do. An assignment a statement evaluates first, such as the receiver of `(cache ??= make()).length` or the whole value of `return last = next;`, is hoisted into a statement before the rest, which reads the target back (`target!` after `??=`, which Dart types as non-null). Its target must read back without side effects: a variable, a field of one, or an index of one by a variable. Other assignments used as values remain unsupported.
+
 ### Indexed cascade reads — [FLAVOR-DART-INDEX-CASCADE]
 
 A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and raises a Dart error on an invalid index. Reading a cascade section discards the selected value and preserves the original receiver.
@@ -104,7 +112,11 @@ An unqualified name in a class can refer to a static field of its declaring clas
 
 ### Enhanced enum instance members — [FLAVOR-DART-ENUM-MEMBERS]
 
-An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields, constructors, static members, mixins, and interface clauses still produce diagnostics.
+An enum with payload-free cases can declare instance methods and getters after the case list. The cases lower to variants of the existing Osprey sum type. Member lowering binds `this` to the enum value and resolves bare case names in member expressions and switch patterns. Enum case arguments, fields and constructors lower only in the form [FLAVOR-DART-ENUM-FIELDS] describes; static members, setters, mixins, and interface clauses still produce diagnostics.
+
+### Enum fields — [FLAVOR-DART-ENUM-FIELDS]
+
+An enum may declare final instance fields without initializers and one unnamed, generative constructor without a body or initializer list whose positional parameters are exactly those fields as `this.field`. Every case then passes the field values positionally, as in `leaf('└─', 1)`. The parser desugars each field into a getter, `T get field => switch (this) { E.a => …, E.b => … }`, so the enum keeps its payload-free Osprey sum type and a field read matches on the case. Inside the enum's own members a bare field name reads that getter. Named or optional constructor parameters, factory or named constructors, and field initializers remain open.
 
 ### Direct named constructors — [FLAVOR-DART-DIRECT-NAMED-CONSTRUCTORS]
 
@@ -117,6 +129,10 @@ A named factory can forward positional and named arguments to a supported constr
 ### Unnamed constructor tear-offs — [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
 
 `Class.new` produces a callable that constructs a value only when invoked. This lowering supports explicit unnamed constructors whose parameters are required positional field formals on a non-generic class without a superclass, as well as the field initializer constructors described in [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]. Other constructor signatures still produce diagnostics. [Dart constructor tear-offs](https://dart.dev/language/constructors#constructor-tear-offs)
+
+### Generic function instantiation — [FLAVOR-DART-INSTANTIATION]
+
+`f<T>` written as a value, without a call, instantiates a top-level generic function: `identity<E>` passed as an argument or bound to a local is the function `f` itself, and type inference supplies the type argument where the value is used, so the explicit arguments add no check. A generic type literal, such as `List<int>` or a class name with type arguments used as a value, still fails compilation as unsupported. [Dart generic function instantiation](https://dart.dev/language/generics#using-generic-methods)
 
 ### Constructor field initializers — [FLAVOR-DART-CONSTRUCTOR-INITIALIZERS]
 
@@ -139,7 +155,29 @@ Dart exceptions are an algebraic effect. A program has exactly one throw effect,
 
 ### Nominal runtime identity — [FLAVOR-DART-RUNTIME-TYPE]
 
-The Dart frontend records the concrete class name in each vtable family whose concrete classes declare no type parameters. On those values, `runtimeType` reads that name, and `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
+The Dart frontend records the concrete class name in every vtable family. `runtimeType` reads that name when the value's static type is known and no concrete class of its family declares type parameters; otherwise the name would drop type arguments Dart shows, so the frontend rejects `runtimeType` there. `is` checks the class and its declared supertypes, including fully specified generic supertypes. The frontend substitutes type arguments through superclass, mixin, and interface declarations and checks the resulting arguments covariantly. `is!` negates the check. The tested expression is evaluated once. Runtime tests that need a general generic witness or an erased `Object` or `dynamic` representation remain open.
+
+### `if`-`case` statements — [FLAVOR-DART-IF-CASE]
+
+`if (value case pattern when guard) then else otherwise` desugars before lowering to `switch (value) { case pattern: if (guard) then else otherwise; default: otherwise }`. `value` evaluates once, and `pattern`'s bindings are in scope in `guard` and `then`. A pattern that matches every value, a plain binding or `_`, gets no `default` arm. Patterns follow `switch` statements' rules. A branch with a `break` or `continue` for an enclosing loop stays unsupported, since inside the `switch` it would leave the `switch` instead.
+
+### Indexed iteration — [FLAVOR-DART-FOR-INDEXED]
+
+`for (final (i, x) in xs.indexed)` and its typed form `for (final (int i, T x) in xs.indexed)` walk `xs` by index, as a plain `for`-`in` over `xs` does, and bind `i` to the current index before the body. `xs` evaluates once. Other record patterns in a `for`-`in` head, and `indexed` in a collection `for`, remain open.
+
+### Named records — [FLAVOR-DART-RECORDS]
+
+A `typedef` whose target is a record type, such as `typedef Named = ({String path, bool caseSensitive});` or `typedef Mixed = (int, {String label});`, lowers to an Osprey record type with one field per record field. A positional field is named by its slot, as in a positional record literal. A record literal with labelled fields, such as `(path: '/', caseSensitive: false)`, lowers to an Osprey record. Dart records are structural, so when exactly one non-generic record typedef in the project has exactly the literal's field names, the literal constructs that type; otherwise it stays an anonymous record, which Osprey accepts only where the expected record type is annotated. Generic record typedefs, record types written outside a `typedef`, `$1`-style positional field access and record patterns with labelled fields remain open.
+
+### Dependency tree-shaking — [FLAVOR-DART-REACHABILITY]
+
+A project's root packages are the packages no other package imports through a `package:` URI, together with any file outside a package. Every declaration of a root package is lowered. A top-level function, class or extension member of any other package is lowered only when a lowered declaration names it, directly or through a chain of such declarations; the functions lowering itself calls, such as the `equals` matcher `expect` wraps a plain expected value in, always count as named. Names are matched conservatively: every identifier in a declaration counts, so a declaration that might be reached is kept. An unsupported construct in a dependency declaration that nothing reaches therefore does not fail the program, while the same construct in a reached declaration still does. Enums, typedefs, top-level variables and directives are always kept.
+
+### Runtime tags on plain classes — [FLAVOR-DART-RUNTIME-TAG]
+
+A plain Dart class lowers to an Osprey record, and records are structural: an `Object` value, erased to `any`, carries its field names but not its class. So the frontend gives a hidden `__dart#typeName` string field to every plain record class that an `is`, `as` or `on` test anywhere in the project names, directly or through a supertype it extends or implements. Every constructor sets the field to the class name.
+
+`e is C` and `e is! C`, where `e` is statically `Object`, `Object?`, `dynamic` or a `catch` binder, match the open row `{ __dart#typeName, .. }` and compare the tag with each tagged class that is a `C`. A record of the same shape without the tag, such as an untested class with the same fields, never passes the test. `null` and scalar values fail it. A thrown value is erased, so `catch (e) { e is C }` tests what was thrown. When the test names exactly one tagged class and every field of that class is a non-nullable `String`, `int`, `double` or `bool`, an `if` or `?:` whose condition tests a local promotes that local to `C` in the branch the test guards: the frontend matches the class's exact row, checks the tag and reads each field back through a checked scalar arm, so `e is C ? e.message : …` reads the real field. The program is closed, so when `C` names an abstract class or mixin that no concrete class extends, implements or mixes in, `e is C` is `false` (and `e is! C` is `true`) for every `e`; `e` is still evaluated. A test that would need any other field, `as C` from an erased source, and `on C` clauses remain open.
 
 ### Equality overrides — [FLAVOR-DART-EQUALITY]
 
@@ -147,7 +185,11 @@ A non-generic class outside a vtable family can override `operator ==(Object oth
 
 ### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
 
-`as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Failure raises a Dart type-cast error naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source, and access to subclass-only fields through the shared vtable, remain open.
+`as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Failure raises a Dart type-cast error naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source remain open. A subclass's own fields read through the shared record as [FLAVOR-DART-MEMBER-SLOTS] describes.
+
+### Subclass fields through a vtable family — [FLAVOR-DART-MEMBER-SLOTS]
+
+Every member of a vtable family is the family's one record, which holds the root's fields and one closure per method. A field `f` that a non-generic member `C` declares beyond the root gets a slot `__dart#C#f` in that record. The slot is `f`'s type made nullable, or `f`'s own type when `f` is already nullable. Every constructor fills the slots of each class it is a subtype of, including inherited ones, and sets the rest to `null`. `x.f` reads the slot when `x`'s static type is a class that declares or inherits `f`. The static type guarantees the slot is filled, so the read is the field's value. `if (x is C)` and `x is C ? a : b` narrow a local `x` of a family type to `C` in the guarded branch, and so does `if (x is! C) return …;` for the statements after it. The value is unchanged, since every member is the same record, and `x as C` checks as [FLAVOR-DART-CHECKED-CAST] describes. A field that some member's methods assign lives in that member's cell store ([FLAVOR-DART-CELLS]) and gets no slot, and a generic member's fields get none either. A non-generic method or getter that a member declares beyond the root, and that no superclass declares, gets a slot holding its closure over the constructed object. That closure runs the constructed class's own override. `x.m(…)` calls it and `x.g` reads it, with the same static-type rule. Setters, operators, generic methods and calls with named arguments remain open. Record field types name each non-generic family member as its family root, since the member's own name is an alias of the root's record.
 
 ### Generic vtable specialization — [FLAVOR-DART-GENERIC-VTABLES]
 
@@ -178,11 +220,18 @@ For a generic vtable constructor called with closed type arguments, the frontend
 Dart's immutable data modeling maps directly onto Osprey's closed records, algebraic sum types, and modules:
 
 - **`enum Name { a, b, c }`** lowers to a `Stmt::Type` sum type with unit variants `Name_a`, `Name_b`, `Name_c`. Member access `Name.a` lowers to `Name_a`, and `case Name.a:` in `switch` lowers to `Pattern::Constructor`.
-- **`sealed class Base` / `abstract class Base` with subclasses `class Sub extends Base`** in the same file lowers to a single `Stmt::Type` sum type `Base` whose variants are each subclass with its instance fields. `switch` on `Base` checks exhaustiveness through Osprey's HM checker.
+- **`sealed class Base` with subclasses `class Sub extends Base`** in the same file lowers to a single `Stmt::Type` sum type `Base` whose variants are each subclass with its instance fields. `switch` on `Base` checks exhaustiveness through Osprey's HM checker.
+- **[FLAVOR-DART-SUBCLASS]** A non-sealed `abstract class Base` is open to subclasses anywhere, so its concrete subclasses form a vtable family, whether they are declared in its file or another one. The family record carries each instance field and one closure per instance method. Every concrete subclass's constructor fills the closures with its own overrides, so a call dispatches by receiver, and `super.m(…)` reaches the superclass's member.
 - **Plain `class Name` with instance `final` fields** lowers to a `Stmt::Type` closed record.
 - **Static-only `class Icons` / `class Colors`** (only `static` fields and methods, no constructors or instance fields) lowers to a `Stmt::Module`, so `Icons.add` and `Colors.blue` lower to `Icons::add` and `Colors::blue`.
 - **Constructors**: `const Foo(...)` and `new Foo(...)` drop the `const`/`new` modifier. Positional `this.field` constructor parameters map to record field names; optional named parameters with default values fill in omitted defaults at call sites. Named/factory constructors (`EdgeInsets.all(...)`) lower to `ClassName_ctorName(...)` functions.
-- **Instance methods**: lower to functions taking `this: ClassName` as first parameter (enabling Osprey UFCS `obj.method(args)`), with bare instance field names resolved to `this.field`.
+- **Instance methods**: lower to functions taking `this: ClassName` as first parameter (enabling Osprey UFCS `obj.method(args)`), with bare instance field names resolved to `this.field`. A bare `field = value` inside a method writes the field; it never declares a local that shadows it.
+- **[FLAVOR-DART-METHODS]** An instance member (method, getter, setter or `operator ==`) of a plain class, one that is outside every vtable family, mutable store, sealed hierarchy and `State`, lowers to the function `Class_member`. Two classes may then declare the same member in one library or in two imported libraries. `x.m(…)`, `x.g`, `x.s = v` and `x == y` call the member of the class that declares it in `x`'s static class chain. When that class is unknown, the call uses the only plain class that declares the member, if exactly one does. Inside the class, `m(…)`, `this.m(…)` and a bare getter `g` reach its own member. A class name declared by two libraries keeps its bare member names, because the project index cannot tell the two classes apart.
+- **[FLAVOR-DART-INHERIT-CONCRETE]** A subclass of a concrete class declared once in the project inherits that class's instance methods when the class has no instance fields, type parameters or superclass of its own (Flutter's `ChangeNotifier` is the model). The frontend desugars this before lowering: each base method the subclass does not override is copied into the subclass, which then lowers with its own `Sub_method` and sees its own fields. A subclass kept in a `State` handler ([FLAVOR-DART-STATE]) is left as it was. A class with mutable fields that inherits only methods this way keeps them in a mutable store like any other mutable class, and its constructor call passes its named arguments, defaults filled in, in the constructor's parameter order.
+- **[FLAVOR-DART-FIELD-ROWS]** A function-typed instance field lowers with the closed empty effect row `![]` ([EFFECTS-FIELD-ROWS](0017-AlgebraicEffects.md)), so a call through the field is provably pure wherever the value travels. The row is left off when a parameter of the field's function type is itself a function, or a type parameter of the class that a construction may instantiate with a function (flutter_test's `Matcher<T Function()>` for `throwsA`). Osprey writes no row on a parameter's function type, so a stored function that calls that parameter could never be proven to fit `![]`.
+- **[FLAVOR-DART-EXTENSIONS]** `extension Name<T> on Type { … }` desugars to top-level functions: each instance method or getter `m` becomes `Name_m`, generic over the extension's type parameters then its own, whose first parameter `this` has the `on` type. A call `x.m(…)` or getter read `x.g` that no member of `x`'s declared class answers reaches `Name_m` when `x`'s declared type is the `on` type. With `x`'s type unknown, it does so when `Name_m` is the only extension member named `m` and no project class declares an instance member `m`. Osprey's uniform call syntax passes `x` as `this`, across libraries too. Static members, setters, operators and fields of an extension, extensions on function or nullable types, and extension types remain unsupported.
+- **[FLAVOR-DART-MUTABLE-INDEX]** `field[k] op= v` (or `this.field[k] op= v`) inside a class writes into its own map or list field. The field is read once, updated at `k` with the same update a local index write uses, and written back, so the object holds the updated collection. Such a write makes a plain class a mutable store, as a field assignment does. A mutable-store class reads and writes through its accessors (also for `obj.field[k] = v` from outside), and a `State` class ([FLAVOR-DART-STATE]) through its state effect. The scan for field writes covers loop, `try`, `catch`, `finally` and `switch` bodies. Another holder of the same collection does not see the write, because Osprey collections are values.
+- **[FLAVOR-DART-CELLS]** A concrete, non-generic class in a cross-file vtable family whose methods assign its own instance fields keeps those fields in a mutable store of their own, `C_Cells`. The family record holds the store's handle, and the constructor allocates it from the fields' initial values. Inside `C`'s methods a read or write of such a field goes through the store's accessors, so every vtable closure, each holding a copy of the record, sees the same field. Fields the methods never assign stay in the record, and fields the vtable base declares are not moved. Every mutable store's handler is imported into the program entry, the entry library's own included.
 - **Visibility**: Dart's leading-underscore rule governs module exports — names starting with `_` are `Visibility::Private`, all other declarations are `Visibility::Exported`.
 
 ## Functions and bindings — [FLAVOR-DART-FUNCTIONS]
@@ -213,6 +262,7 @@ Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey
 - `e?.m…` evaluates the whole selector chain after `?.` on the present value and is `null` otherwise; a chain that is already `T?` (`a?.b?.c`, a nullable field) stays `T?`, never `T??`.
 - `c ? x : null` (and `c ? null : x`) is `T?`: the non-`null` branch is lifted.
 - `e!` ([FLAVOR-DART-NULL-CHECK]) is `e`'s value; on `null` it performs the `control` operation `DartError.raise` that no handler resumes, so nothing after it runs. The generated `main` handles it by printing Dart's `Unhandled exception:` report and ending the program. This is a desugaring in the Dart frontend only.
+- An interpolated `T?` whose type the frontend knows (a declared `T?`, a function returning one, a `Map` index read) shows its value, or `null`, as Dart's `toString` does.
 - A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
 
 Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.

@@ -158,11 +158,33 @@ looseCaught n =
 
 print "rethrow: ${caught 5}, ${caught 1}, ${looseCaught 7}, ${looseCaught 2}"
 
+(** A generic abort whose `T` appears only in its result: no call can bind
+    `T`, so a call whose value is discarded leaves it free. The function never
+    returns a value, so a free `T` has no representation to choose and
+    compiles like any other instantiation ([TYPE-GENERICS-FN]). *)
+effect Quit
+    control quit : int => Unit
+
+fail<T> : int -> T ! Quit
+fail (code) =
+    perform Quit.quit code
+    fail code
+
+halting : int -> string
+halting (code) =
+    handle Quit
+        quit reached => "halted ${reached}"
+    _ = fail code
+    "unreached"
+
+print "discarded abort: ${halting 7}"
+
 // Verify both continuation policies and their exact operation counts.
 
 test "resuming completes while returning aborts the pipeline" (\() => exactArithmetic ((\() => checkAll "abort versus resume state" [
     structuralEquals [recovered, counter, counter2] [60, 3, 2],
     aborted == sentinel,
     recovered != aborted,
-    stoppedAnswer == "stopped"
+    stoppedAnswer == "stopped",
+    halting 7 == "halted 7"
 ])))

@@ -82,7 +82,12 @@ fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) 
         })
         .collect();
     let owner = cg.register_layout(format!("{name}#{}", shape.join(",")), layout_of(&vals));
-    Ok(build_tagged_object(cg, owner, &vals))
+    let types: Vec<_> = vals
+        .iter()
+        .map(|(f, v)| (f.clone(), v.semantic_type()))
+        .collect();
+    let built = build_tagged_object(cg, owner, &vals);
+    Ok(construct::typed_by_fields(cg, name, &types, built))
 }
 
 /// The nominal type a field value carries: its owner tag, else the name of its
@@ -201,6 +206,15 @@ fn own_struct_handle(
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].
+/// The half-known type of an `Error` whose payload is not a string: its
+/// success type is open until something names it ([TYPE-ANY-REIFIED]).
+fn untyped_error_type(payload: &Value) -> Option<osprey_types::Type> {
+    use osprey_types::{names, Type};
+    let text = payload.ty == LType::Str && payload.result_inner.is_none();
+    let error = payload.semantic_type().unwrap_or(Type::Var(1));
+    (!text).then(|| Type::con(names::RESULT, vec![Type::Var(0), error]))
+}
+
 fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
     let fa = fields
         .first()
@@ -210,7 +224,10 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     let v = gen_expr(cg, &fa.value)?;
     let v = crate::listlit::escaping(cg, v);
     if name == "Error" {
-        return Ok(crate::result::make_error(cg, v)?.with_result_inner_placeholder());
+        let untyped = untyped_error_type(&v);
+        let mut made = crate::result::make_error(cg, v)?.with_result_inner_placeholder();
+        made.reified = untyped;
+        return Ok(made);
     }
     let inner = v.ty;
     crate::result::make_ok(cg, v, inner)

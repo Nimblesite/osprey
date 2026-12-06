@@ -5,6 +5,8 @@
 mod casts;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
+#[path = "common/effect_execution.rs"]
+mod effect_execution;
 #[path = "dart_flavor/equality.rs"]
 mod equality;
 #[path = "dart_flavor/erased_tests.rs"]
@@ -13,8 +15,6 @@ mod erased_tests;
 mod exceptions;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
-#[path = "common/effect_execution.rs"]
-mod effect_execution;
 #[path = "dart_flavor/imperative.rs"]
 mod imperative;
 #[path = "dart_flavor/mutable_store.rs"]
@@ -143,7 +143,8 @@ void main() {
 
 /// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
 /// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
-/// both GC and ARC.
+/// both GC and ARC. Index writes into map and list fields update the state
+/// ([FLAVOR-DART-MUTABLE-INDEX]).
 #[test]
 fn state_and_set_state_run_under_gc_and_arc() {
     assert_flavored_output(
@@ -158,10 +159,14 @@ class Counter {
 class _CounterState extends State<Counter> {
   int _counter = 0;
   bool _dark = false;
+  Map<String, int> _seen = <String, int>{};
+  List<int> _marks = [0, 0];
 
   void _increment() {
     setState(() {
       _counter = satAdd(_counter, 1);
+      _seen['inc'] = _counter;
+      _marks[0] += 1;
     });
   }
 
@@ -169,11 +174,13 @@ class _CounterState extends State<Counter> {
     setState(() {
       _counter = satAdd(_counter, 5);
       _dark = !_dark;
+      this._seen['five'] ??= _counter;
+      _seen['five'] ??= 99;
     });
   }
 
   String describe() {
-    return '${widget.title}:$_counter:$_dark';
+    return '${widget.title}:$_counter:$_dark:${_seen['inc'] ?? 0}:${_seen['five'] ?? 0}:${_marks[0]}';
   }
 }
 
@@ -197,7 +204,7 @@ void main() {
   print(out);
 }
 ",
-        "false|Demo:0:false|true|Demo:1:false|Demo:7:true\n",
+        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\n",
     );
 }
 
@@ -333,7 +340,7 @@ void main() {
     );
 }
 
-/// [FLAVOR-DART-ENUM-SHORTHAND]
+/// [FLAVOR-DART-ENUM-SHORTHAND] [FLAVOR-DART-ENUM-FIELDS]
 #[test]
 fn dart_dot_enum_patterns_follow_the_typed_scrutinee() {
     assert_flavored_output(
@@ -342,6 +349,18 @@ fn dart_dot_enum_patterns_follow_the_typed_scrutinee() {
         r"
 enum Direction { forward, reverse, stopped }
 enum Other { forward, reverse }
+enum Decoration {
+  branch('├─', 2),
+  leaf('└─', 1),
+  none('  ', 0);
+
+  const Decoration(this.glyph, this.weight);
+
+  final String glyph;
+  final int weight;
+
+  String twice() => glyph + glyph;
+}
 
 class Motor {
   final Direction _direction;
@@ -368,9 +387,11 @@ void main() {
     .forward => 'selected-forward',
     _ => 'selected-other',
   });
+  final Decoration leaf = Decoration.leaf;
+  print('[${Decoration.branch.glyph}] [${leaf.glyph}] ${leaf.twice()} ${Decoration.none.weight + leaf.weight}');
 }
 ",
-        "moving\nstill\nother-forward\nselected-forward\n",
+        "moving\nstill\nother-forward\nselected-forward\n[├─] [└─] └─└─ 1\n",
     );
 }
 

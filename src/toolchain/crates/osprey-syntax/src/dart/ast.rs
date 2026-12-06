@@ -4,6 +4,9 @@ use osprey_ast::Position;
 #[derive(Debug, Clone)]
 pub(super) struct DartFile {
     pub(super) decls: Vec<DartDecl>,
+    /// Every class named by an `is`, `as` or `on` test in the file
+    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    pub(super) tested_types: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -35,6 +38,9 @@ pub(super) enum DartDecl {
         name: String,
         type_params: Vec<String>,
         target: DartType,
+        /// A record type target's fields, positional ones named by slot
+        /// ([FLAVOR-DART-RECORDS]).
+        record: Option<Vec<(String, DartType)>>,
         pos: Position,
     },
     Enum {
@@ -47,6 +53,9 @@ pub(super) enum DartDecl {
     Class(DartClass),
     Function(DartFn),
     Var(DartVar),
+    /// The members an extension's functions implement, for call resolution
+    /// ([FLAVOR-DART-EXTENSIONS]); the functions are their own declarations.
+    Extension(Vec<super::extensions::ExtensionMember>),
     /// A declaration the parser accepts but lowering does not support yet;
     /// lowering reports `construct` at `pos` ([FLAVOR-DART-CST]).
     Unlowered {
@@ -196,6 +205,16 @@ pub(super) enum DartType {
     Nullable(Box<DartType>),
 }
 
+impl DartType {
+    /// `T` for `T?`, else the type itself.
+    pub(super) fn non_nullable(&self) -> &Self {
+        match self {
+            Self::Nullable(inner) => inner,
+            other => other,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) enum DartStmt {
     Vars(Vec<DartVar>),
@@ -255,8 +274,39 @@ pub(super) enum DartStmt {
 pub(super) struct DartForIn {
     pub(super) variable: DartParam,
     pub(super) iterable: DartExpr,
+    /// `for (final (i, x) in xs.indexed)`: the index binder; `iterable` is
+    /// then `xs` and `variable` is `x` ([FLAVOR-DART-FOR-INDEXED]).
+    pub(super) index: Option<Box<DartParam>>,
     pub(super) body: Vec<DartStmt>,
     pub(super) pos: Position,
+}
+
+impl DartStmt {
+    /// The statements nested directly in this one: branches, loop and `try`
+    /// bodies, `catch` and `finally` clauses, and `switch` cases.
+    pub(super) fn nested_statements(&self) -> Vec<&DartStmt> {
+        match self {
+            DartStmt::If {
+                then_branch,
+                else_branch,
+                ..
+            } => then_branch
+                .iter()
+                .chain(else_branch.iter().flatten())
+                .collect(),
+            DartStmt::Block(stmts, _) => stmts.iter().collect(),
+            DartStmt::ForIn(each) => each.body.iter().collect(),
+            DartStmt::Loop(lp) => lp.init.iter().chain(&lp.body).collect(),
+            DartStmt::Try(t) => t
+                .body
+                .iter()
+                .chain(t.catches.iter().flat_map(|c| &c.body))
+                .chain(t.finally.iter().flatten())
+                .collect(),
+            DartStmt::Switch { cases, .. } => cases.iter().flat_map(|c| &c.body).collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// `while (condition) body`, `do body while (condition);` or
@@ -347,6 +397,12 @@ pub(super) enum DartExpr {
         target: Box<DartExpr>,
         pos: Position,
     },
+    /// `f<T>` written as a value without a call: a generic function
+    /// instantiated, or a generic type literal ([FLAVOR-DART-INSTANTIATION]).
+    Instantiation {
+        target: Box<DartExpr>,
+        pos: Position,
+    },
     DotShorthand {
         member: String,
         pos: Position,
@@ -361,6 +417,9 @@ pub(super) enum DartExpr {
     Ident(String),
     List(Vec<DartExpr>, Position, Option<DartType>),
     Record(Vec<DartExpr>),
+    /// `(a: 1, b: 2)`: a record with labelled fields, positional ones named
+    /// by slot ([FLAVOR-DART-RECORDS]).
+    NamedRecord(Vec<(String, DartExpr)>),
     Spread {
         value: Box<DartExpr>,
         null_aware: bool,
@@ -384,6 +443,13 @@ pub(super) enum DartExpr {
         pos: Position,
     },
     Map(Vec<(DartExpr, DartExpr)>),
+    /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
+    MapElements(Vec<DartExpr>, Position),
+    /// One `key: value` element of a map literal.
+    MapEntry {
+        key: Box<DartExpr>,
+        value: Box<DartExpr>,
+    },
     Unary {
         op: String,
         operand: Box<DartExpr>,
@@ -402,6 +468,12 @@ pub(super) enum DartExpr {
     Field {
         target: Box<DartExpr>,
         field: String,
+    },
+    /// `e.runtimeType`, positioned for its diagnostic
+    /// ([FLAVOR-DART-RUNTIME-TYPE]).
+    RuntimeType {
+        target: Box<DartExpr>,
+        pos: Position,
     },
     /// `e as T`.
     Cast {

@@ -1,6 +1,6 @@
 // [TYPE-ANY] An erased value is read ONLY through a checked match: a
-// structural arm tests its row, a literal or scalar-annotated arm its
-// descriptor ([TYPE-ANY-SCALAR-ARMS], pinned green by
+// structural arm tests its row, a literal or type-annotated arm its type
+// tag ([TYPE-ANY-REIFIED], pinned green by
 // `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`).
 // Every spelling below reads the erased word some other way, and each was
 // accepted before this rule with a silent wrong answer behind it: a variant
@@ -20,11 +20,14 @@ fn viaVariant() -> int = match erased() {
     _ => 6
 }
 
-/// Only a scalar annotation carries a descriptor test; annotating a union
-/// would rename the erased word as a `Color` with no check behind it.
-fn viaUnionAnnotation() -> int = match erased() {
-    c: Color => 3
-    _ => 4
+/// A type-annotated arm compares the value's type tag with the arm's type
+/// ([TYPE-ANY-REIFIED]), so the arm names a type a tag names. An iterator's
+/// type does not say which iterator it is, and a map has string keys only:
+/// no tag names either.
+fn viaOpenAnnotation() -> int = match erased() {
+    it: Channel => 3
+    m: Map<int, int> => 4
+    _ => 5
 }
 
 fn noCatchAll() -> int = match erased() {
@@ -73,11 +76,21 @@ fn viaAlternatives(v: any) = match v {
 
 let viaAnon: any = { x: 1, y: 2 }
 
-print("${viaVariant()} ${viaUnionAnnotation()} ${noCatchAll()} ${shadowed()} ${viaOperator()} ${viaField()} ${viaAnon} ${viaAlternatives(viaAnon)}")
+print("${viaVariant()} ${viaOpenAnnotation()} ${noCatchAll()} ${shadowed()} ${viaOperator()} ${viaField()} ${viaAnon} ${viaAlternatives(viaAnon)}")
 
 // [PATTERN-OR-TYPE] A binder has one type in every alternative, so `item`
 // cannot be a string in one and an int in the other. Even together the
 // checked annotations require a catch-all.
 fn annotatedAlternatives(input: any) = match input {
     item: string | item: int => 1
+}
+
+// [PATTERN-NESTED] A type-annotated `Success` payload over an erased value
+// tests the value's type tag, so it covers only that type: a `Result<any, E>`
+// (Dart's `Object?`) matched by `s: string` and `Error` still misses every
+// other payload. This match was accepted as exhaustive while codegen dropped
+// the binder.
+fn onlyText(v: Result<any, string>) = match v {
+    Success { value: s: string } => s
+    Error { message } => message
 }

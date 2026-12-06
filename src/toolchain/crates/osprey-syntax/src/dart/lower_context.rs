@@ -77,6 +77,9 @@ impl Lowerer<'_> {
         }
         match expression {
             DartExpr::Cast { ty, .. } => Some(ty.clone()),
+            DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
+                self.map_type_hint(expression)
+            }
             DartExpr::NullCheck(value, _) => match self.expression_type_hint(value)? {
                 DartType::Nullable(inner) => Some(*inner),
                 existing => Some(existing),
@@ -130,22 +133,6 @@ impl Lowerer<'_> {
                         pos: *pos,
                     }),
             }),
-            DartExpr::Map(entries) => {
-                let args = entries
-                    .first()
-                    .and_then(|(k, v)| {
-                        Some(vec![
-                            self.expression_type_hint(k)?,
-                            self.expression_type_hint(v)?,
-                        ])
-                    })
-                    .unwrap_or_default();
-                Some(DartType::Named {
-                    name: "Map".to_owned(),
-                    args,
-                    pos: osprey_ast::Position { line: 1, column: 1 },
-                })
-            }
             DartExpr::Int(_) => Some(DartType::Named {
                 name: "int".to_owned(),
                 args: Vec::new(),
@@ -167,6 +154,10 @@ impl Lowerer<'_> {
                 pos: osprey_ast::Position { line: 1, column: 1 },
             }),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
+            // Unary minus and `~` keep their numeric operand's type.
+            DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
+                self.expression_type_hint(operand)
+            }
             _ => self.constructor_type(expression),
         }
     }

@@ -100,6 +100,29 @@ pub(super) fn null_aware(target: Expr, binder: &str, rest: Expr) -> Expr {
     }
 }
 
+/// A `T?` as Dart shows it in a string: the present value, else `null`.
+pub(super) fn display(value: Expr) -> Expr {
+    const SHOWN: &str = "__dart#shown";
+    let shown = Expr::InterpolatedStr(vec![InterpolatedPart::Expr(Expr::Identifier(
+        SHOWN.to_owned(),
+    ))]);
+    let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
+        pattern: Pattern::Constructor {
+            name: name.to_owned(),
+            fields,
+            sub_patterns: Vec::new(),
+        },
+        body,
+    };
+    Expr::Match {
+        value: Box::new(value),
+        arms: vec![
+            arm("Success", vec![SHOWN.to_owned()], shown),
+            arm("Error", Vec::new(), Expr::Str("null".to_owned())),
+        ],
+    }
+}
+
 /// Ternary branches where one side is a literal `null`: the other side is
 /// lifted so both arms are `T?`.
 pub(super) fn null_branches(then_expr: &DartExpr, else_expr: &DartExpr) -> (bool, bool) {
@@ -124,7 +147,12 @@ const RAISE_PATH: [&str; 3] = ["dart_core", "Errors", "raise"];
 const CORE_SOURCE: &str = "namespace dart_core;\n\nmodule Errors {\n    \
     export effect DartThrow {\n        control raise: fn(any) -> Unit\n    }\n    \
     export fn raise<T>(value: any) -> T !DartThrow = {\n        \
-    perform DartThrow.raise(value)\n        raise(value)\n    }\n}\n";
+    perform DartThrow.raise(value)\n        raise(value)\n    }\n    \
+    export fn unfilled<T>() -> T !DartThrow = raise(\"Dart flavor: an unfilled member slot was read\")\n}\n";
+
+/// The function a read of a member slot its static type guarantees is
+/// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
+pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];
 
 /// The name Dart's own `main` takes when the generated `main` wraps it.
 const DART_MAIN: &str = "__dartMain";
@@ -165,6 +193,17 @@ fn raise_typed_string(message: Expr, ty: Option<(TypeExpr, Position)>) -> Expr {
 
 impl Lowerer<'_> {
     /// `value!`: the present value, else Dart's uncaught null-check error.
+    /// An interpolated expression: a nullable one shows its value or `null`,
+    /// as Dart's `toString` does, never the `Result` that carries it.
+    pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
+        let nullable = matches!(self.expression_type_hint(expr), Some(DartType::Nullable(_)));
+        let lowered = self.lower_expr(expr);
+        if nullable {
+            return display(lowered);
+        }
+        lowered
+    }
+
     pub(super) fn lower_null_check(&mut self, inner: &DartExpr, pos: Position) -> Expr {
         self.raises_null_check = true;
         let ty = match self.expression_type_hint(inner) {

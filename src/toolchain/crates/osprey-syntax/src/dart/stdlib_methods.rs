@@ -20,17 +20,11 @@ impl Lowerer<'_> {
             };
         }
         let ty = self.expression_type_hint(target)?;
+        if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
+            return size_member(field, size, self.lower_expr(target));
+        }
         if is_list_type(&ty) {
             return match field {
-                "length" => Some(positional_call("listLength", vec![self.lower_expr(target)])),
-                "isEmpty" => Some(eq_zero(positional_call(
-                    "listLength",
-                    vec![self.lower_expr(target)],
-                ))),
-                "isNotEmpty" => Some(ne_zero(positional_call(
-                    "listLength",
-                    vec![self.lower_expr(target)],
-                ))),
                 "first" => {
                     self.raises_null_check = true;
                     let list = self.lower_expr(target);
@@ -47,19 +41,8 @@ impl Lowerer<'_> {
                 _ => None,
             };
         }
-        if is_string_type(&ty) {
-            return match field {
-                "length" => Some(positional_call("length", vec![self.lower_expr(target)])),
-                "isEmpty" => Some(eq_zero(positional_call(
-                    "length",
-                    vec![self.lower_expr(target)],
-                ))),
-                "isNotEmpty" => Some(ne_zero(positional_call(
-                    "length",
-                    vec![self.lower_expr(target)],
-                ))),
-                _ => None,
-            };
+        if field == "hashCode" {
+            return scalar_hash_code(&ty, self.lower_expr(target));
         }
         None
     }
@@ -162,9 +145,10 @@ impl Lowerer<'_> {
                 if first.ty.is_none() {
                     let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
                     let previous = self.install_parameter_types(params);
-                    drop(self
-                        .bindings
-                        .insert(first.name.clone(), Some(elem_ty.clone())));
+                    drop(
+                        self.bindings
+                            .insert(first.name.clone(), Some(elem_ty.clone())),
+                    );
                     let lowered_body = self.lower_fn_body(body, false);
                     self.bindings = previous;
                     return Expr::Lambda {
@@ -266,8 +250,61 @@ fn is_list_type(ty: &DartType) -> bool {
     )
 }
 
+/// Dart's `hashCode` of a scalar: an `int` is its own hash and a `bool` the
+/// Dart VM's `1231` for `true` and `1237` for `false`.
+fn scalar_hash_code(ty: &DartType, value: Expr) -> Option<Expr> {
+    let DartType::Named { name, args, .. } = ty else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    match name.as_str() {
+        "int" => Some(value),
+        "bool" => Some(Expr::Match {
+            value: Box::new(value),
+            arms: vec![
+                MatchArm {
+                    pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
+                    body: Expr::Integer(1231),
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: Expr::Integer(1237),
+                },
+            ],
+        }),
+        _ => None,
+    }
+}
+
 fn is_string_type(ty: &DartType) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == "String" && args.is_empty())
+}
+
+/// The members every sized Dart collection and `String` share.
+const SIZE_MEMBERS: [&str; 3] = ["length", "isEmpty", "isNotEmpty"];
+
+/// The builtin that counts a `List`/`Iterable`/`Set`, `String` or `Map`.
+fn size_builtin(ty: &DartType) -> Option<&'static str> {
+    if is_list_type(ty) {
+        return Some("listLength");
+    }
+    if is_string_type(ty) {
+        return Some("length");
+    }
+    matches!(ty, DartType::Named { name, .. } if name == "Map").then_some("mapLength")
+}
+
+/// `length`, `isEmpty` or `isNotEmpty` of `receiver` through its `size` builtin.
+fn size_member(field: &str, size: &str, receiver: Expr) -> Option<Expr> {
+    let length = positional_call(size, vec![receiver]);
+    match field {
+        "length" => Some(length),
+        "isEmpty" => Some(eq_zero(length)),
+        "isNotEmpty" => Some(ne_zero(length)),
+        _ => None,
+    }
 }
 
 fn eq_zero(expr: Expr) -> Expr {
