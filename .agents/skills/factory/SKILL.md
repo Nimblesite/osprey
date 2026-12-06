@@ -12,7 +12,7 @@ argument-hint: "<hours> easy | hard [docs/plans/<file>.md | #<n> #<n> ...]"
 
 ```
 one branch → join or set the SHARED deadline on TMC → loop { choose → do → check → commit } until deadline
-            → deadline: finish up, document what's left, DONE → captain runs /release
+            → every agent DONE → captain runs /release
 ```
 
 🛑 **Never stop early, never ask.** A failed item is parked; only the deadline ends the loop.
@@ -51,7 +51,7 @@ Run the [one-branch step](../choose-work-item/SKILL.md#0-one-branch-first) of `c
 
 Each turn:
 
-1. **Sync:** read TMC messages. Past the deadline in `target/factory/deadline` → step 3.
+1. **Sync:** read TMC messages. Past the deadline in `target/factory/deadline` → finish what you're doing, write what's left into its plan checklist or GitHub issue, send the captain "FACTORY[<F>] DONE <name> <last SHA | none>" and stop looping.
 2. **Choose:** next unclaimed item in the scope, claimed per [choose-work-item step 4](../choose-work-item/SKILL.md#4-claim); no scope or scope exhausted → `/choose-work-item <mode>`. Mode exhausted → switch modes.
 3. **Do it.** Bugs through `/fix-bug`. Mid-item, run only the item's own test or repro.
 4. **Check once when done:** the tests that cover the code you touched, plus build, format and lint of the touched crate or package. Fix red, rerun only what failed, commit locally. ❌ weakened, skipped or deleted tests.
@@ -61,10 +61,6 @@ Each turn:
 
 Park an item that won't finish in ~2 hours or needs a user decision: commit what passes, patch the rest to `target/parked/`, comment its state on the issue, unclaim it. Physically blocked → iMessage the user, keep going.
 
-## 3. Deadline
-
-At the deadline, finish what you're doing and write what's left into its plan checklist or GitHub issue, then send the captain "FACTORY[<F>] DONE <name> <last SHA | none>".
-
-## 4. Release
+## 3. Release
 
 When every agent is DONE, the captain runs [`/release`](../release/SKILL.md).
