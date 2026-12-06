@@ -1,7 +1,7 @@
 (** #279 measured: generic helpers that recurse from inside the lambda they pass
     to `fold`, reading `List<Shape<T>>` elements with `listGet`, count the solos
     and the nesting depth of string and float shapes, empty groups included,
-    where the basics twin collects the values.
+    where the basics twin collects the leaves.
     Implements [TYPE-UNION-REC], [BUILTIN-LIST-GET], [TYPE-GENERICS-FN]. *)
 namespace shapes
 
@@ -13,14 +13,17 @@ type Shape T =
 
 module Measure
     export solos<T> : Shape<T> -> int
-    solos shape = match shape
-        Solo _ => 1
-        Group members => range (0, length members) |> fold 0 (\(total, at) => satAdd total (solos (listGet members at ?: Group(members = []))))
+    solos shape = length (leaves shape)
 
     export depth<T> : Shape<T> -> int
     depth shape = match shape
         Solo _ => 0
-        Group members => range (0, length members) |> fold 1 (\(deepest, at) => deeper (deepest, satAdd 1 (depth (listGet members at ?: Group(members = [])))))
+        Group members => range (0, length members) |> fold 1 (\(deepest, at) => deeper (deepest, 1 + depth (listGet members at ?: Group(members = []))))
+
+    export leaves<T> : Shape<T> -> List<int>
+    leaves shape = match shape
+        Solo _ => [0]
+        Group members => range (0, length members) |> fold [] (\(out, at) => listConcat out (leaves (listGet members at ?: Group(members = []))))
 
     deeper (a, b) = match a > b
         true => a
@@ -30,4 +33,11 @@ words = Group(members = [Solo(value = "a"), Group(members = [Solo(value = "b"), 
 hollow = Group(members = [Group(members = []), Group(members = [])])
 floats = Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)])
 
-print "words ${Measure::solos words} deep ${Measure::depth words} | hollow ${Measure::solos hollow} deep ${Measure::depth hollow} | floats ${Measure::solos floats} deep ${Measure::depth floats} | solo ${Measure::depth (Solo(value = 1))}"
+run () =
+    handle Arith
+        overflow _ _ _ w => w
+        divideByZero _ _ => 0.0
+        remainderByZero _ => 0
+    print "words ${Measure::solos words} deep ${Measure::depth words} | hollow ${Measure::solos hollow} deep ${Measure::depth hollow} | floats ${Measure::solos floats} deep ${Measure::depth floats} | solo ${Measure::depth (Solo(value = 1))}"
+
+run ()
