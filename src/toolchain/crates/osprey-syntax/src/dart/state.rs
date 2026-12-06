@@ -285,9 +285,10 @@ impl Lowerer<'_> {
                     ..
                 } = &mut stmt
                 {
-                    if method.is_static {
+                    if method.is_static || self.multi_state_file {
                         *name = format!("{}_{name}", class.name);
-                    } else if method_uses_this(method) {
+                    }
+                    if !method.is_static && method_uses_this(method) {
                         let inner = body.clone();
                         *body = Expr::Block {
                             statements: vec![Stmt::Let {

@@ -81,6 +81,9 @@ pub(super) struct Lowerer<'a> {
     pub(super) returns_nullable: bool,
     /// Whether this file uses `e!` ([FLAVOR-DART-NULL-CHECK]).
     pub(super) raises_null_check: bool,
+    /// Whether this file declares more than one `State` subclass (so methods
+    /// must be prefixed by class name to avoid top-level collisions).
+    pub(super) multi_state_file: bool,
 }
 
 impl<'a> Lowerer<'a> {
@@ -115,6 +118,7 @@ impl<'a> Lowerer<'a> {
             lifts_nullable: false,
             returns_nullable: false,
             raises_null_check: false,
+            multi_state_file: false,
         }
     }
 
@@ -268,6 +272,12 @@ impl<'a> Lowerer<'a> {
     }
 
     fn index_declarations(&mut self, file: &DartFile) {
+        let state_count = file
+            .decls
+            .iter()
+            .filter(|d| matches!(d, DartDecl::Class(c) if super::state::state_base(c).is_some()))
+            .count();
+        self.multi_state_file = state_count > 1;
         if let Some(project) = self.project {
             for (name, sig) in &project.ctors {
                 drop(self.ctors.insert(name.clone(), sig.clone()));
@@ -292,7 +302,7 @@ impl<'a> Lowerer<'a> {
                     && class.name != "StatelessWidget"
                     && !self
                         .project
-                        .is_some_and(|index| index.vtable_bases.contains_key(&class.name))
+                        .is_some_and(|index| index.vtable_family(&class.name).is_some())
                 {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
@@ -568,21 +578,24 @@ impl<'a> Lowerer<'a> {
         if self.has_runtime_tag(&class.name) {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
-        if !fields.is_empty() || !class.is_abstract {
-            out.push(Stmt::Type {
-                name: class.name.clone(),
-                type_params: lower_type_params(&class.type_params),
-                variants: vec![TypeVariant {
-                    name: class.name.clone(),
-                    fields,
-                }],
-                alias: None,
-                validation_func: None,
-                opaque: false,
-                doc: self.doc_before(class.start),
-                position: Some(class.pos),
-            });
-        }
+        let variant_name = if class.is_abstract && fields.is_empty() {
+            format!("{}__Abstract", class.name)
+        } else {
+            class.name.clone()
+        };
+        out.push(Stmt::Type {
+            name: class.name.clone(),
+            type_params: lower_type_params(&class.type_params),
+            variants: vec![TypeVariant {
+                name: variant_name,
+                fields,
+            }],
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: self.doc_before(class.start),
+            position: Some(class.pos),
+        });
         self.lower_class_members(class, &class.name, &mut out);
         out
     }
@@ -870,7 +883,46 @@ impl<'a> Lowerer<'a> {
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
-        dart_lower_type(&self.sealed_widened(ty))
+        let widened = self.sealed_widened(ty);
+        self.pad_raw_generic_type(&widened, dart_lower_type(&widened))
+    }
+
+    fn pad_raw_generic_type(&self, ty: &DartType, mut te: TypeExpr) -> TypeExpr {
+        match awaited(ty) {
+            DartType::Named { name, args, .. } if args.is_empty() => {
+                if let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name))
+                    && !cls.type_params.is_empty()
+                {
+                    te.generic_params = (0..cls.type_params.len())
+                        .map(|_| TypeExpr::named("any"))
+                        .collect();
+                }
+            }
+            DartType::Named { args, .. } => {
+                te.generic_params = args
+                    .iter()
+                    .zip(te.generic_params)
+                    .map(|(arg, lowered)| self.pad_raw_generic_type(arg, lowered))
+                    .collect();
+            }
+            DartType::Nullable(inner) => {
+                if let Some(first) = te.generic_params.first_mut() {
+                    let owned = std::mem::replace(first, TypeExpr::named("Unit"));
+                    *first = self.pad_raw_generic_type(inner, owned);
+                }
+            }
+            DartType::Function { params, ret, .. } => {
+                te.parameter_types = params
+                    .iter()
+                    .zip(te.parameter_types)
+                    .map(|(p, lowered)| self.pad_raw_generic_type(p, lowered))
+                    .collect();
+                if let Some(ret_box) = te.return_type.take() {
+                    te.return_type = Some(Box::new(self.pad_raw_generic_type(ret, *ret_box)));
+                }
+            }
+        }
+        te
     }
 
     fn sealed_widened(&self, ty: &DartType) -> DartType {
@@ -1052,11 +1104,7 @@ pub(super) fn is_const_top_var(var: &DartVar) -> bool {
 
 pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
     match expr {
-        DartExpr::Int(_)
-        | DartExpr::Float(_)
-        | DartExpr::Bool(_)
-        | DartExpr::Str(_)
-        | DartExpr::Null => true,
+        DartExpr::Int(_) | DartExpr::Float(_) | DartExpr::Bool(_) | DartExpr::Str(_) => true,
         DartExpr::Unary { operand, .. } => is_const_dart_expr(operand),
         DartExpr::Binary { left, right, .. } => {
             is_const_dart_expr(left) && is_const_dart_expr(right)

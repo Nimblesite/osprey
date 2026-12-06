@@ -894,7 +894,7 @@ impl Lowerer<'_> {
             );
             out.push(Self::build_update_fn(
                 class,
-                format!("dartAdd_{}", field.name),
+                accessor(&class.name, "dartAdd", &field.name),
                 Some(Parameter {
                     name: "item".to_owned(),
                     ty: Some(self.lower_type(elem_ty)),
@@ -913,7 +913,7 @@ impl Lowerer<'_> {
             let clr_write_pos = self.next_synth_pos(field.pos);
             out.push(Self::build_update_fn(
                 class,
-                format!("dartClear_{}", field.name),
+                accessor(&class.name, "dartClear", &field.name),
                 None,
                 &field.name,
                 &Expr::List(Vec::new(), Some(field.pos)),
@@ -1100,15 +1100,15 @@ impl Lowerer<'_> {
         method: &str,
         args: &[DartArg],
     ) -> Option<Expr> {
-        let prefix = match method {
-            "add" if matches!(args, [only] if only.name.is_none()) => "dartAdd_",
-            "clear" if args.is_empty() => "dartClear_",
+        let kind = match method {
+            "add" if matches!(args, [only] if only.name.is_none()) => "dartAdd",
+            "clear" if args.is_empty() => "dartClear",
             _ => return None,
         };
-        let (owner_expr, field_name, owner_class) = match target {
+        let (owner_expr, field_name, owner_class, external) = match target {
             DartExpr::Ident(field) => {
-                let (owner, _) = self.own_mutable_field(field, false)?;
-                (owner, field.as_str(), None)
+                let (owner, cls) = self.own_mutable_field(field, false)?;
+                (owner, field.as_str(), cls, false)
             }
             DartExpr::Field {
                 target: recv,
@@ -1123,18 +1123,18 @@ impl Lowerer<'_> {
                 if !targs.is_empty() || !self.is_mutable_class(&name) {
                     return None;
                 }
-                (self.lower_expr(recv), field.as_str(), Some(name))
+                (self.lower_expr(recv), field.as_str(), name, true)
             }
             _ => return None,
         };
         let lowered_args = match args {
-            [first, ..] if prefix == "dartAdd_" => vec![self.lower_expr(&first.value)],
-            _ if prefix == "dartAdd_" => return None,
+            [first, ..] if kind == "dartAdd" => vec![self.lower_expr(&first.value)],
+            _ if kind == "dartAdd" => return None,
             _ => Vec::new(),
         };
-        let full_method = format!("{prefix}{field_name}");
-        if let Some(cls) = owner_class {
-            self.record_mutable_import(&cls, &full_method);
+        let full_method = accessor(&owner_class, kind, field_name);
+        if external {
+            self.record_mutable_import(&owner_class, &full_method);
         }
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),

@@ -121,6 +121,7 @@ impl ProjectIndex {
         index.detect_stateless_variant();
         index.collect_vtable_bases();
         index.collect_sealed_variants(files);
+        index.widen_vtable_bases();
         index.mutable_classes = super::mutable_store::collect_mutable_classes(
             files,
             &index.classes,
@@ -347,7 +348,7 @@ impl ProjectIndex {
                     let base = superclass_name(sub);
                     if let Some(parent) = base.as_ref().filter(|b| {
                         sealed.contains(*b)
-                            || (bases.contains(*b) && !self.vtable_bases.contains_key(*b))
+                            || (bases.contains(*b) && self.vtable_family(b).is_none())
                     }) {
                         drop(self.sealed_parents.insert(sub.name.clone(), parent.clone()));
                     }
@@ -457,6 +458,18 @@ impl ProjectIndex {
                         generic_members: false,
                     },
                 ));
+            }
+        }
+    }
+
+    fn widen_vtable_bases(&mut self) {
+        let roots: Vec<String> = self.vtable_bases.keys().cloned().collect();
+        for root in roots {
+            let fields = self.inherited_fields(&root);
+            let methods = self.inherited_methods(&root);
+            if let Some(base) = self.vtable_bases.get_mut(&root) {
+                base.fields = fields;
+                base.methods = methods;
             }
         }
     }

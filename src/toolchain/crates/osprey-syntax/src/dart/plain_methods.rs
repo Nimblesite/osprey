@@ -63,11 +63,10 @@ fn non_nullable(ty: DartType) -> DartType {
     }
 }
 
-/// A class `lower_class` lowers as a record with free member functions.
+/// A class `lower_class` lowers as a record (or standalone abstract/mixin type)
+/// with free member functions.
 fn is_plain(class: &DartClass) -> bool {
-    !class.is_abstract
-        && !class.is_sealed
-        && !class.is_mixin
+    !class.is_sealed
         && super::state::state_base(class).is_none()
         && !super::lower::is_static_only_class(class)
 }

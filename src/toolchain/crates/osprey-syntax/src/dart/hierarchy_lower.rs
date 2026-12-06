@@ -58,7 +58,7 @@ impl Lowerer<'_> {
         let function = if ctor.generic_vtable && !type_args.is_empty() {
             Expr::TypeApply {
                 function: Box::new(function),
-                type_args: type_args.iter().map(dart_lower_type).collect(),
+                type_args: type_args.iter().map(|ty| self.lower_type(ty)).collect(),
                 position: Some(pos),
             }
         } else {
@@ -88,6 +88,12 @@ impl Lowerer<'_> {
         if !class.is_abstract && !class.is_sealed && is_stateless_widget_sub(index, &class.name) {
             return Some(self.lower_stateless_subclass(class, index));
         }
+        if class.is_abstract
+            && !class.is_sealed
+            && let Some(root) = index.vtable_root_of(&class.name)
+        {
+            return Some(self.lower_vtable_intermediate_abstract(class, &root, index));
+        }
         if !class.is_abstract
             && !class.is_sealed
             && let Some(root) = index.vtable_root_of(&class.name)
@@ -95,6 +101,23 @@ impl Lowerer<'_> {
             return Some(self.lower_vtable_subclass(class, &root, index));
         }
         None
+    }
+
+    fn lower_vtable_intermediate_abstract(
+        &mut self,
+        class: &DartClass,
+        root: &str,
+        index: &ProjectIndex,
+    ) -> Vec<Stmt> {
+        let type_params = lower_type_params(&class.type_params);
+        let root_type = index
+            .instantiated_ancestors(&class.name)
+            .into_iter()
+            .find(|(base, _)| base.name == root)
+            .map_or_else(|| TypeExpr::named(root), |(_, inst)| dart_lower_type(&inst));
+        let mut out = vec![type_alias_stmt(&class.name, root_type, &type_params, class.pos)];
+        self.lower_class_static_members(class, &mut out);
+        out
     }
 
     fn lower_vtable_base(&mut self, class: &DartClass, vbase: &VtableBase) -> Vec<Stmt> {

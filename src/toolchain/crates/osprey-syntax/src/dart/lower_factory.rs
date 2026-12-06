@@ -195,7 +195,7 @@ fn redirecting_factory(
 ) -> Result<DartFn, &'static str> {
     let fn_name = match ctor.named.as_deref() {
         Some(named) => format!("{}_{named}", class.name),
-        None => class.name.clone(),
+        None => format!("{}_new", class.name),
     };
     let (mut body, mut params) = prepare_redirect(index, ctor)?;
     forward_witnesses(index, ctor, &mut body, &mut params);

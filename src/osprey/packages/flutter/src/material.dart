@@ -4,22 +4,14 @@
 // osprey: module=Material
 
 import 'foundation.dart';
+import 'gestures.dart';
 import 'painting.dart';
 import 'widgets.dart';
 import 'rendering.dart';
 
-export 'foundation.dart';
-export 'painting.dart';
-export 'rendering.dart';
-export 'widgets.dart';
-
 /// Barrel exports matching `packages/flutter/lib/material.dart`.
 export 'foundation.dart';
-export 'painting.dart';
-export 'widgets.dart';
-export 'rendering.dart';
-
-export 'foundation.dart';
+export 'gestures.dart';
 export 'painting.dart';
 export 'widgets.dart';
 export 'rendering.dart';

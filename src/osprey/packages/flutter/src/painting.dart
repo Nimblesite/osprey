@@ -374,13 +374,6 @@ class BoxConstraints {
 BoxConstraints boxConstraintsTight(double width, double height) =>
     BoxConstraints(minWidth: width, maxWidth: width, minHeight: height, maxHeight: height);
 
-/// Configuration of offset passed to DragStartDetails, ported from
-/// `packages/flutter/lib/src/gestures/recognizer.dart`.
-enum DragStartBehavior {
-  down,
-  start,
-}
-
 /// How a flexible child is inscribed into the available space, ported from
 /// `packages/flutter/lib/src/rendering/flex.dart`.
 enum FlexFit {
@@ -394,13 +387,6 @@ enum StackFit {
   loose,
   expand,
   passthrough,
-}
-
-/// Defines the layout and behavior of a `BottomNavigationBar`, ported from
-/// `packages/flutter/lib/src/material/bottom_navigation_bar.dart`.
-enum BottomNavigationBarType {
-  fixed,
-  shifting,
 }
 
 /// Loose constraints from `0` up to `(maxWidth, maxHeight)`.

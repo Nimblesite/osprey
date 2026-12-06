@@ -91,7 +91,7 @@ impl MemberSlot {
             return "Unit".to_owned();
         };
         let ty = field.ty.clone().unwrap_or_else(|| named("Object"));
-        super::lower::dart_type_string(&index.as_family_root(&ty))
+        super::lower::dart_type_string(&index.sealed_widened(&index.as_family_root(&ty)))
     }
 
     /// The slot's value in a constructed `class` that has the member.
@@ -163,11 +163,11 @@ impl ProjectIndex {
             let entry = slots.entry(root).or_default();
             entry.extend(fields.map(|field| MemberSlot {
                 owner: name.clone(),
-                member: SlotMember::Field(field.clone()),
+                member: SlotMember::Field(self.sealed_widened_field(field.clone())),
             }));
             entry.extend(methods.map(|method| MemberSlot {
                 owner: name.clone(),
-                member: SlotMember::Method(method.clone()),
+                member: SlotMember::Method(self.sealed_widened_method(method.clone())),
             }));
         }
         self.member_slots = slots;
