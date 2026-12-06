@@ -44,6 +44,8 @@ impl Flow {
 #[derive(Clone, Default)]
 pub(super) struct Shape {
     pub(super) carried: Vec<String>,
+    /// Carried locals whose type before the branch/loop was `T?`.
+    pub(super) carried_nullable: BTreeSet<String>,
     /// Whether the region can leave other than by falling through.
     pub(super) flow: bool,
     /// Whether the region can return from the enclosing function.
@@ -60,12 +62,23 @@ impl Lowerer<'_> {
         for branch in branches {
             scan(branch, &mut assigned, &mut declared, &mut exits, false);
         }
-        let carried = assigned
+        let carried: Vec<String> = assigned
             .into_iter()
             .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
             .collect();
+        let carried_nullable: BTreeSet<String> = carried
+            .iter()
+            .filter(|name| {
+                matches!(
+                    self.bindings.get(*name),
+                    Some(Some(super::ast::DartType::Nullable(_)))
+                )
+            })
+            .cloned()
+            .collect();
         Shape {
             carried,
+            carried_nullable,
             flow: exits.ret || exits.jump,
             ret: exits.ret,
         }
@@ -377,9 +390,18 @@ impl Lowerer<'_> {
         let mut fields: Vec<FieldAssignment> = shape
             .carried
             .iter()
-            .map(|name| FieldAssignment {
-                name: name.clone(),
-                value: Expr::Identifier(name.clone()),
+            .map(|name| {
+                let mut value = Expr::Identifier(name.clone());
+                if shape.carried_nullable.contains(name)
+                    && let Some(Some(cur)) = self.bindings.get(name)
+                    && !matches!(cur, super::ast::DartType::Nullable(_))
+                {
+                    value = returned(value);
+                }
+                FieldAssignment {
+                    name: name.clone(),
+                    value,
+                }
             })
             .collect();
         if shape.carried.is_empty() && !shape.flow && !shape.ret {

@@ -97,6 +97,17 @@ impl Lowerer<'_> {
         }
         match expression {
             DartExpr::Ident(name) => {
+                if self.class_scope.is_none()
+                    && matches!(name.as_str(), "first" | "last" | "single")
+                    && let Some(Some(DartType::Named {
+                        name: on_name,
+                        args,
+                        ..
+                    })) = self.bindings.get("this")
+                    && matches!(on_name.as_str(), "List" | "Iterable" | "Set")
+                {
+                    return args.first().cloned();
+                }
                 let cls = self.class_scope?;
                 let field = cls.fields.iter().find(|f| f.is_static && f.name == *name)?;
                 if let Some(ty) = &field.ty {
@@ -171,6 +182,15 @@ impl Lowerer<'_> {
                 ..
             } => {
                 if let DartExpr::Ident(name) = callee.as_ref() {
+                    if let Some(cls) = self.class_scope
+                        && let Some(ret) = cls
+                            .methods
+                            .iter()
+                            .find(|m| m.name == *name)
+                            .and_then(|m| m.return_type.as_ref())
+                    {
+                        return Some(ret.clone());
+                    }
                     if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
                         return Some(ret.clone());
                     }

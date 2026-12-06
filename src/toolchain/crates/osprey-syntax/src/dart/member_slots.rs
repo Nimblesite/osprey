@@ -465,26 +465,37 @@ impl Lowerer<'_> {
             return None;
         };
         let slot = self.project?.member_slot(&name, method)?;
-        let SlotMember::Method(declared) = &slot.member else {
-            return None;
-        };
-        if declared.is_getter {
-            return None;
+        match &slot.member {
+            SlotMember::Method(declared) => {
+                if declared.is_getter {
+                    return None;
+                }
+                let slot = slot.name();
+                let (arguments, named) = self.lower_method_call_args(target, method, args, pos);
+                if !named.is_empty() {
+                    return None;
+                }
+                let read = Expr::FieldAccess {
+                    target: Box::new(self.lower_expr(target)),
+                    field: slot,
+                };
+                Some(Expr::Call {
+                    function: Box::new(read),
+                    arguments,
+                    named_arguments: Vec::new(),
+                })
+            }
+            SlotMember::Field(_) => {
+                let func = self.lower_member_slot_read(target, method)?;
+                let (arguments, named) = self.lower_args(args);
+                Some(Expr::Call {
+                    function: Box::new(func),
+                    arguments,
+                    named_arguments: named,
+                })
+            }
+            SlotMember::CellGetter(_) => None,
         }
-        let slot = slot.name();
-        let (arguments, named) = self.lower_method_call_args(target, method, args, pos);
-        if !named.is_empty() {
-            return None;
-        }
-        let read = Expr::FieldAccess {
-            target: Box::new(self.lower_expr(target)),
-            field: slot,
-        };
-        Some(Expr::Call {
-            function: Box::new(read),
-            arguments,
-            named_arguments: Vec::new(),
-        })
     }
 
     /// Whether `x is ty` narrows a family value `x` to a member of its

@@ -153,6 +153,21 @@ impl Lowerer<'_> {
                 pos: apos,
             } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
             DartStmt::Return(expr, rpos) => {
+                if self.returns_void
+                    && let Some(e) = expr
+                {
+                    drop(self.lower_one_stmt(
+                        &DartStmt::Expr(e.clone(), *rpos),
+                        false,
+                        &[],
+                        out_stmts,
+                    ));
+                    return Some(finish_block(
+                        std::mem::take(out_stmts),
+                        Some(unit_expr()),
+                        *rpos,
+                    ));
+                }
                 let val = expr
                     .as_ref()
                     .map_or_else(unit_expr, |e| self.lower_returned(e));

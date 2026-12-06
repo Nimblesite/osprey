@@ -193,6 +193,15 @@ impl Lowerer<'_> {
                 .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
             return Some(positional_call("dartCompareTo", vec![lhs, rhs]));
         }
+        if field == "push"
+            && matches!(target, DartExpr::Field { field: f, .. } if f == "channelBuffers")
+        {
+            drop(self.lower_expr(target));
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(unit_expr(pos));
+        }
         if field == "encodeMethodCall" && self.project.is_some() {
             drop(self.lower_expr(target));
             for arg in args {
@@ -220,8 +229,7 @@ impl Lowerer<'_> {
                 return Some(positional_call("dartListFirstOrNull", vec![filtered]));
             }
         }
-        if field == "replaceFirst" && args.len() >= 2 && self.expression_type_hint(target).is_none()
-        {
+        if field == "replaceFirst" && args.len() >= 2 {
             let s = self.lower_expr(target);
             let from = self.lower_expr(&args[0].value);
             let to = self.lower_expr(&args[1].value);
@@ -241,16 +249,6 @@ impl Lowerer<'_> {
         }
         if matches!(field, "trimLeft" | "trimRight") && args.is_empty() {
             return Some(positional_call("trim", vec![self.lower_expr(target)]));
-        }
-        if field == "replaceFirst" && args.len() == 2 {
-            return Some(positional_call(
-                "replace",
-                vec![
-                    self.lower_expr(target),
-                    self.lower_expr(&args[0].value),
-                    self.lower_expr(&args[1].value),
-                ],
-            ));
         }
         if field == "replaceFirstMapped" && args.len() >= 2 {
             for arg in args {

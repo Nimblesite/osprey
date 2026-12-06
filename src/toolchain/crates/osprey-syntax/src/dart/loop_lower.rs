@@ -42,6 +42,7 @@ impl Lowerer<'_> {
         }
         let result = Shape {
             carried: body.carried.clone(),
+            carried_nullable: body.carried_nullable.clone(),
             flow: body.ret,
             ret: body.ret,
         };
