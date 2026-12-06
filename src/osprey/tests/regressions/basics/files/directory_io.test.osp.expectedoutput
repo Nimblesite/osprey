@@ -30,3 +30,9 @@ writeFileBytes refused: true true
 kindOf refused: true
 writeFileBytes refused: true false
 writeFileBytes refused: true false
+wrote 6 raw bytes to <root>/direct.bin
+read <root>/direct.bin: [137, 80, 78, 71, 0, 255]
+wrote 4 raw bytes to <root>/direct.bin
+read <root>/direct.bin: [0, 128, 255, 0]
+writeFileBytes refused: true true
+read <root>/direct.bin: [0, 128, 255, 0]

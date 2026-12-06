@@ -69,3 +69,15 @@ wroteBytes ("${root}/bad.bin", [0 - 1])
 kind "${root}/bad.bin"
 wroteBytes ("${root}/absent/deeper.bin", [1])
 wroteBytes (root, [1])
+
+showWrite (path, result) = match result
+    Success value => print "wrote ${toString value} raw bytes to ${shown path}"
+    Error message => print "writeFileBytes refused: ${toString (contains (message, "writeFileBytes"))} ${toString (contains (message, "outside 0..255"))}"
+
+showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", [137, 80, 78, 71, 0, 255]))
+readBack "${root}/direct.bin"
+localBytes = [0, 128, 255, 0]
+showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", localBytes))
+readBack "${root}/direct.bin"
+showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", [1, 256]))
+readBack "${root}/direct.bin"

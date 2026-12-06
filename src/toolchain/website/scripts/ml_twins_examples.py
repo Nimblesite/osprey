@@ -169,7 +169,7 @@ HAND_TWINS.update({
     "functions/httppost.md": http_example('toString (httpPost (client, "/", "hello", "Content-Type: text/plain"))'),
     "functions/httpput.md": http_example('toString (httpPut (client, "/", "updated", "Content-Type: text/plain"))'),
     "functions/httpdelete.md": http_example('toString (httpDelete (client, "/", ""))'),
-    **pages(["httpGetResponse", "httpResponseStatus", "httpResponseBody", "httpResponseHeader", "httpResponseFree"], http_example(HTTP_RESPONSE_ACTION, HTTP_RESPONSE_HELPER)),
+    **pages(["httpGetResponse", "httpResponseStatus", "httpResponseBody", "httpResponseBodyBytes", "httpResponseHeader", "httpResponseFree"], http_example(HTTP_RESPONSE_ACTION, HTTP_RESPONSE_HELPER)),
     **pages(["websocketCreateServer", "websocketServerListen", "websocketServerBroadcast", "websocketConnect", "websocketSend", "websocketClose"], WEBSOCKET),
     "functions/websocketkeepalive.md": WEBSOCKET_KEEP_ALIVE,
     **pages(["signalDependencies", "signalSnapshot", "signalRefresh"], SIGNAL),

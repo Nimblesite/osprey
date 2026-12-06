@@ -110,8 +110,21 @@ int64_t http_response_status(int64_t handle) {
   return status;
 }
 
-// One fresh copy of a stored body, taken under the response lock.
+// One fresh copy of a stored body, built outside the response lock from a raw
+// snapshot so managed allocations never run while g_http_resp_mutex is held.
 typedef void *(*BodyCopy)(HttpBody body);
+
+static bool snapshot_body(HttpBody src, HttpBody *dst) {
+  dst->data = malloc(src.length > 0 ? src.length : 1);
+  if (!dst->data) {
+    return false;
+  }
+  if (src.length > 0) {
+    memcpy(dst->data, src.data, src.length);
+  }
+  dst->length = src.length;
+  return true;
+}
 
 // The copy `copy` makes of the body at `handle`, so it survives
 // http_response_free; NULL for an unknown or freed handle.
@@ -119,9 +132,15 @@ static void *copy_response_body(int64_t handle, BodyCopy copy) {
   if (!valid_response_handle(handle)) {
     return NULL;
   }
+  HttpBody snap = {0};
   pthread_mutex_lock(&g_http_resp_mutex);
-  void *out = g_http_responses[handle].in_use ? copy(g_http_responses[handle].body) : NULL;
+  bool ok = g_http_responses[handle].in_use && snapshot_body(g_http_responses[handle].body, &snap);
   pthread_mutex_unlock(&g_http_resp_mutex);
+  if (!ok) {
+    return NULL;
+  }
+  void *out = copy(snap);
+  free(snap.data);
   return out;
 }
 
