@@ -18,6 +18,12 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Option<Expr> {
         let ctor = self.project?.subclass_ctors.get(name)?.clone();
+        let field_tys: BTreeMap<String, DartType> = self
+            .project?
+            .inherited_fields(name)
+            .into_iter()
+            .filter_map(|f| Some((f.name, f.ty?)))
+            .collect();
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
@@ -30,17 +36,24 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 format!("_{pos_idx}")
             };
-            drop(by_name.insert(key, self.lower_expr(&arg.value)));
+            let val = self.lower_typed_value(&arg.value, field_tys.get(&key));
+            drop(by_name.insert(key, val));
         }
         for (def_name, def_expr) in &ctor.defaults {
             if !by_name.contains_key(def_name) {
-                drop(by_name.insert(def_name.clone(), self.lower_expr(def_expr)));
+                let val = self.lower_typed_value(def_expr, field_tys.get(def_name));
+                drop(by_name.insert(def_name.clone(), val));
             }
         }
         let mut ordered: Vec<Expr> = ctor
             .param_order
             .iter()
-            .filter_map(|p| by_name.remove(p))
+            .filter_map(|p| {
+                by_name.remove(p).or_else(|| {
+                    matches!(field_tys.get(p), Some(DartType::Nullable(_)))
+                        .then(super::nullable::null_expr)
+                })
+            })
             .collect();
         let forwarded = self
             .project?

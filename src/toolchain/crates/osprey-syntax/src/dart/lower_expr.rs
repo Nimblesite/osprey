@@ -677,7 +677,9 @@ impl Lowerer<'_> {
         if let Some(expr) = self.lower_member_slot_read(target, field) {
             return expr;
         }
-        if self.project.is_some_and(|p| p.getters.contains(field)) {
+        if self.project.is_some_and(|p| p.getters.contains(field))
+            && !self.receiver_has_instance_field(target, field)
+        {
             return Expr::MethodCall {
                 target: Box::new(self.lower_expr(target)),
                 method: self.receiver_member(target, field),
@@ -689,6 +691,23 @@ impl Lowerer<'_> {
             target: Box::new(self.lower_expr(target)),
             field: self.receiver_member(target, field),
         }
+    }
+
+    fn receiver_has_instance_field(&self, target: &DartExpr, field: &str) -> bool {
+        let Some(owner) = self.expression_type_hint(target) else {
+            return false;
+        };
+        let super::ast::DartType::Named { name, .. } = super::ast::DartType::non_nullable(&owner)
+        else {
+            return false;
+        };
+        let Some(project) = self.project else {
+            return false;
+        };
+        project
+            .instantiated_ancestors(name)
+            .into_iter()
+            .any(|(cls, _)| cls.fields.iter().any(|f| !f.is_static && f.name == field))
     }
 
     pub(super) fn lower_static_member_reference(&self, owner: &str, member: &str) -> Expr {

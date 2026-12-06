@@ -209,7 +209,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
+pub(super) fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
     let DartExpr::Assign {
         target,
         op: None,

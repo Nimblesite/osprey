@@ -43,6 +43,9 @@ impl ProjectIndex {
     /// The function `member` lowers to through a receiver whose class is not
     /// known statically, when exactly one plain class declares it.
     pub(super) fn sole_scoped_member(&self, member: &str) -> Option<String> {
+        if is_stdlib_member(member) {
+            return None;
+        }
         let mut declarers = self.classes.values().filter(|(_, class)| {
             class
                 .methods
@@ -53,6 +56,62 @@ impl ProjectIndex {
         (declarers.next().is_none() && self.scopes_members(&only.name))
             .then(|| member_fn_name(&only.name, member))
     }
+}
+
+fn is_stdlib_member(member: &str) -> bool {
+    matches!(
+        member,
+        "isEmpty"
+            | "isNotEmpty"
+            | "length"
+            | "first"
+            | "last"
+            | "single"
+            | "reversed"
+            | "indexed"
+            | "add"
+            | "addAll"
+            | "clear"
+            | "contains"
+            | "containsKey"
+            | "containsValue"
+            | "map"
+            | "where"
+            | "expand"
+            | "fold"
+            | "reduce"
+            | "any"
+            | "every"
+            | "forEach"
+            | "toList"
+            | "toSet"
+            | "toString"
+            | "hashCode"
+            | "indexOf"
+            | "sublist"
+            | "join"
+            | "split"
+            | "trim"
+            | "startsWith"
+            | "endsWith"
+            | "replaceAll"
+            | "remove"
+            | "removeAt"
+            | "insert"
+            | "sort"
+            | "keys"
+            | "values"
+            | "entries"
+            | "putIfAbsent"
+            | "update"
+            | "cast"
+            | "skip"
+            | "take"
+            | "firstWhere"
+            | "lastWhere"
+            | "singleWhere"
+            | "value"
+    )
 }
 
 /// `T` for `T?`.

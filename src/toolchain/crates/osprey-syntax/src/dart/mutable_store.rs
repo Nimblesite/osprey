@@ -538,6 +538,7 @@ impl Lowerer<'_> {
         for field in &instance_fields {
             self.emit_field_accessors(class, field, &instance_fields, &eff, &fields_name, &mut out);
         }
+        self.lower_static_and_named_members(class, &class.name, &mut out);
         let prev_fields = std::mem::replace(
             &mut self.current_fields,
             instance_fields.iter().map(|f| f.name.clone()).collect(),
@@ -558,6 +559,111 @@ impl Lowerer<'_> {
         self.current_fields = prev_fields;
         self.field_types = prev_types;
         out
+    }
+
+    fn build_alloc_handle(
+        &mut self,
+        class: &DartClass,
+        eff: &str,
+        fields_name: &str,
+        instance_fields: &[&DartField],
+        ctor: Option<&super::ast::DartCtor>,
+    ) -> Expr {
+        let param_names: BTreeSet<String> = ctor
+            .map(|c| c.params.iter().map(|p| p.name.clone()).collect())
+            .unwrap_or_default();
+        let init_map: BTreeMap<&str, &DartExpr> = ctor
+            .map(|c| {
+                c.initializers
+                    .iter()
+                    .filter_map(super::lower_init::field_initializer)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let field_assigns: Vec<FieldAssignment> = instance_fields
+            .iter()
+            .map(|f| {
+                let value = if let Some(expr) = init_map.get(f.name.as_str()) {
+                    self.lower_typed_value(expr, f.ty.as_ref())
+                } else if param_names.contains(&f.name) {
+                    Expr::Identifier(f.name.clone())
+                } else if let Some(init) = &f.init {
+                    self.lower_typed_value(init, f.ty.as_ref())
+                } else {
+                    nullable::null_expr()
+                };
+                FieldAssignment {
+                    name: f.name.clone(),
+                    value,
+                }
+            })
+            .collect();
+        let alloc_pos = self.next_synth_pos(class.pos);
+        let id_expr = perform_op(
+            eff,
+            "alloc",
+            vec![Expr::TypeConstructor {
+                name: fields_name.to_owned(),
+                type_args: Vec::new(),
+                fields: field_assigns,
+            }],
+            alloc_pos,
+        );
+        Expr::TypeConstructor {
+            name: class.name.clone(),
+            type_args: Vec::new(),
+            fields: vec![FieldAssignment {
+                name: HANDLE_FIELD.to_owned(),
+                value: id_expr,
+            }],
+        }
+    }
+
+    pub(super) fn lower_mutable_named_ctor_body(
+        &mut self,
+        class: &DartClass,
+        ctor: &super::ast::DartCtor,
+    ) -> Expr {
+        let eff = store_effect_name(&class.name);
+        let fields_name = fields_type_name(&class.name);
+        let instance_fields: Vec<&DartField> =
+            class.fields.iter().filter(|f| !f.is_static).collect();
+        let handle = self.build_alloc_handle(class, &eff, &fields_name, &instance_fields, Some(ctor));
+        let Some(body) = &ctor.body else {
+            return handle;
+        };
+        let prev_fields = std::mem::replace(
+            &mut self.current_fields,
+            instance_fields.iter().map(|f| f.name.clone()).collect(),
+        );
+        let prev_types = self.install_field_types(&class.fields);
+        let prev_mutable = self.current_mutable.replace(MutableOwner {
+            class: class.name.clone(),
+            cells: None,
+        });
+        let run = self.lower_fn_body(body, false);
+        self.current_mutable = prev_mutable;
+        self.current_fields = prev_fields;
+        self.field_types = prev_types;
+        Expr::Block {
+            statements: vec![
+                Stmt::Let {
+                    name: "this".to_owned(),
+                    mutable: false,
+                    ty: Some(TypeExpr::named(&class.name)),
+                    value: handle,
+                    doc: None,
+                    position: Some(ctor.pos),
+                },
+                Stmt::Expr {
+                    value: run,
+                    doc: None,
+                    position: Some(ctor.pos),
+                },
+            ],
+            value: Some(Box::new(Expr::Identifier("this".to_owned()))),
+            position: Some(ctor.pos),
+        }
     }
 
     fn build_alloc_fn(
@@ -586,34 +692,18 @@ impl Lowerer<'_> {
                 })
                 .collect()
         });
-        let param_names: BTreeSet<String> = params.iter().map(|p| p.name.clone()).collect();
-        let field_assigns: Vec<FieldAssignment> = instance_fields
-            .iter()
-            .map(|f| {
-                let value = if param_names.contains(&f.name) {
-                    Expr::Identifier(f.name.clone())
-                } else if let Some(init) = &f.init {
-                    self.lower_expr(init)
-                } else {
-                    nullable::null_expr()
-                };
-                FieldAssignment {
-                    name: f.name.clone(),
-                    value,
-                }
-            })
-            .collect();
-        let alloc_pos = self.next_synth_pos(class.pos);
-        let id_expr = perform_op(
-            eff,
-            "alloc",
-            vec![Expr::TypeConstructor {
-                name: fields_name.to_owned(),
-                type_args: Vec::new(),
-                fields: field_assigns,
-            }],
-            alloc_pos,
-        );
+        let prev_bindings = ctor
+            .map(|c| self.install_parameter_types(&c.params))
+            .unwrap_or_else(|| self.bindings.clone());
+        let body = if let Some(c) = ctor
+            && c.is_factory
+            && let Some(factory_body) = &c.body
+        {
+            self.lower_fn_body(factory_body, false)
+        } else {
+            self.build_alloc_handle(class, eff, fields_name, instance_fields, ctor)
+        };
+        self.bindings = prev_bindings;
         Stmt::Function {
             name: alloc_fn_name(&class.name),
             type_params: Vec::new(),
@@ -622,14 +712,7 @@ impl Lowerer<'_> {
             effects: Vec::new(),
             effect_tail: None,
             effect_row_present: false,
-            body: Expr::TypeConstructor {
-                name: class.name.clone(),
-                type_args: Vec::new(),
-                fields: vec![FieldAssignment {
-                    name: HANDLE_FIELD.to_owned(),
-                    value: id_expr,
-                }],
-            },
+            body,
             doc: None,
             position: Some(class.pos),
         }

@@ -447,7 +447,7 @@ impl<'a> Lowerer<'a> {
         if let Some(selections) = self
             .project
             .filter(|_| alias.is_none())
-            .and_then(|project| project.exports.import_surface(&root, show))
+            .and_then(|project| project.exports.import_surface(&root, show, project))
         {
             return selections
                 .into_iter()
@@ -651,17 +651,7 @@ impl<'a> Lowerer<'a> {
     fn lower_static_class(&mut self, class: &DartClass) -> Vec<Stmt> {
         let mut out = Vec::new();
         for field in &class.fields {
-            if let Some(init) = &field.init {
-                let val = self.lower_expr(init);
-                out.push(Stmt::Let {
-                    name: format!("{}_{}", class.name, field.name),
-                    mutable: false,
-                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
-                    value: val,
-                    doc: None,
-                    position: Some(field.pos),
-                });
-            }
+            self.lower_static_field(&class.name, field, &mut out);
         }
         for method in &class.methods {
             if let Some(mut stmt) = self.lower_function(method, None) {
@@ -674,65 +664,100 @@ impl<'a> Lowerer<'a> {
         out
     }
 
-    fn lower_class_members(&mut self, class: &DartClass, owner_type: &str, out: &mut Vec<Stmt>) {
+    pub(super) fn lower_static_and_named_members(
+        &mut self,
+        class: &DartClass,
+        owner_type: &str,
+        out: &mut Vec<Stmt>,
+    ) {
         // Named constructors & factory constructors become `ClassName_ctorName` functions.
         for ctor in &class.constructors {
             let Some(named) = &ctor.named else {
                 continue;
             };
-            let Some(body) = &ctor.body else {
+            if ctor.body.is_none() && ctor.initializers.is_empty() {
                 continue;
-            };
-            let params: Vec<Parameter> = ctor
-                .params
-                .iter()
-                .map(|p| Parameter {
-                    name: p.name.clone(),
-                    ty: p.ty.as_ref().map(|t| self.lower_type(t)),
-                    inline_constraint: false,
-                })
-                .collect();
-            let lowered_body = self.lower_fn_body(body, false);
-            out.push(Stmt::Function {
-                name: format!("{}_{named}", class.name),
-                type_params: lower_type_params(&class.type_params),
-                parameters: params,
-                return_type: Some(TypeExpr::named(owner_type.to_owned())),
-                effects: Vec::new(),
-                effect_tail: None,
-                effect_row_present: false,
-                body: lowered_body,
-                doc: None,
-                position: Some(ctor.pos),
-            });
+            }
+            out.push(self.lower_named_ctor(class, owner_type, ctor, named));
         }
-        // Static fields become `ClassName_field` bindings (or 0-arg functions when non-const).
         for field in class.fields.iter().filter(|f| f.is_static) {
             self.lower_static_field(&class.name, field, out);
         }
+        for method in class.methods.iter().filter(|m| m.is_static) {
+            if let Some(mut stmt) = self.lower_function(method, None) {
+                if let Stmt::Function { name, .. } = &mut stmt {
+                    *name = format!("{}_{name}", class.name);
+                }
+                out.push(stmt);
+            }
+        }
+    }
+
+    fn lower_named_ctor(
+        &mut self,
+        class: &DartClass,
+        owner_type: &str,
+        ctor: &super::ast::DartCtor,
+        named: &str,
+    ) -> Stmt {
+        let resolved_params: Vec<DartParam> = ctor
+            .params
+            .iter()
+            .map(|p| {
+                let mut cloned = p.clone();
+                if cloned.ty.is_none() {
+                    cloned.ty = class
+                        .fields
+                        .iter()
+                        .find(|f| !f.is_static && f.name == p.name)
+                        .and_then(|f| f.ty.clone());
+                }
+                cloned
+            })
+            .collect();
+        let params: Vec<Parameter> = resolved_params
+            .iter()
+            .map(|p| self.lower_param(p))
+            .collect();
+        let prev_bindings = self.install_parameter_types(&resolved_params);
+        let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
+            self.lower_mutable_named_ctor_body(class, ctor)
+        } else if let Some(body) = &ctor.body {
+            self.lower_fn_body(body, false)
+        } else {
+            Expr::Identifier(owner_type.to_owned())
+        };
+        self.bindings = prev_bindings;
+        Stmt::Function {
+            name: format!("{}_{named}", class.name),
+            type_params: lower_type_params(&class.type_params),
+            parameters: params,
+            return_type: Some(TypeExpr::named(owner_type.to_owned())),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: lowered_body,
+            doc: None,
+            position: Some(ctor.pos),
+        }
+    }
+
+    fn lower_class_members(&mut self, class: &DartClass, owner_type: &str, out: &mut Vec<Stmt>) {
+        self.lower_static_and_named_members(class, owner_type, out);
         let field_names: BTreeSet<String> = class
             .fields
             .iter()
             .filter(|f| !f.is_static)
             .map(|f| f.name.clone())
             .collect();
-        for method in &class.methods {
-            if method.is_static {
-                if let Some(mut stmt) = self.lower_function(method, None) {
-                    if let Stmt::Function { name, .. } = &mut stmt {
-                        *name = format!("{}_{name}", class.name);
-                    }
-                    out.push(stmt);
-                }
-            } else {
-                let old_types = self.install_field_types(&class.fields);
-                let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
-                if let Some(stmt) = self.lower_instance_method(class, method) {
-                    out.push(stmt);
-                }
-                self.current_fields = prev;
-                self.field_types = old_types;
+        for method in class.methods.iter().filter(|m| !m.is_static) {
+            let old_types = self.install_field_types(&class.fields);
+            let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
+            if let Some(stmt) = self.lower_instance_method(class, method) {
+                out.push(stmt);
             }
+            self.current_fields = prev;
+            self.field_types = old_types;
         }
     }
 

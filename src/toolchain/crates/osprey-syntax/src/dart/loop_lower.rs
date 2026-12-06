@@ -213,9 +213,16 @@ impl Lowerer<'_> {
     }
 
     fn hoist_loop(&mut self, name: &str, params: &[String], body: Expr, pos: Position) {
+        let mut seen = BTreeSet::new();
+        let type_params: Vec<String> = self
+            .type_scope
+            .iter()
+            .filter(|t| seen.insert((*t).clone()))
+            .cloned()
+            .collect();
         self.hoisted.push(Stmt::Function {
             name: name.to_owned(),
-            type_params: Vec::new(),
+            type_params: super::lower::lower_type_params(&type_params),
             parameters: params
                 .iter()
                 .map(|param| Parameter {

@@ -43,8 +43,10 @@ class CupertinoPage<T> extends Page<T> {
   });
 
   @override
-  Route<T> createRoute(BuildContext context) =>
-      MaterialPageRoute<T>(builder: (_) => child, settings: this);
+  Route<T> createRoute(BuildContext context) => MaterialPageRoute<T>(
+    builder: (_) => child,
+    settings: RouteSettings(name: name, arguments: arguments),
+  );
 }
 
 /// Cupertino navigation bar widget.

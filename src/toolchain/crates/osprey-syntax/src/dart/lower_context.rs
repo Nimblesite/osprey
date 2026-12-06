@@ -118,7 +118,15 @@ impl Lowerer<'_> {
                     && let Some(owner) = self.expression_type_hint(target)
                     && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
                 {
-                    if field == "firstWhere" {
+                    if matches!(
+                        field.as_str(),
+                        "firstWhere"
+                            | "lastWhere"
+                            | "singleWhere"
+                            | "removeLast"
+                            | "removeAt"
+                            | "elementAt"
+                    ) {
                         return Some(elem.clone());
                     }
                     if matches!(field.as_str(), "where" | "toList") {

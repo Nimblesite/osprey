@@ -287,11 +287,12 @@ class RouterConfig<T> {
 
 /// Display a Material dialog above the current contents of the app, ported from
 /// `packages/flutter/lib/src/material/dialog.dart`.
-void showDialog({
+T? showDialog<T>({
   required BuildContext context,
   required Widget Function(BuildContext) builder,
 }) {
   final _ = builder(context);
+  return null;
 }
 
 /// Inherited build context passed to widget `build` methods, ported from

@@ -85,6 +85,19 @@ impl Lowerer<'_> {
         value
     }
 
+    fn flush_pending(
+        &mut self,
+        prev_pending: Option<Vec<Stmt>>,
+        prefix: &mut Vec<Stmt>,
+        start: usize,
+    ) {
+        let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+        if !pending.is_empty() {
+            let at = start.min(prefix.len());
+            drop(prefix.splice(at..at, pending));
+        }
+    }
+
     fn region_tail(
         &mut self,
         stmts: &[DartStmt],
@@ -94,7 +107,10 @@ impl Lowerer<'_> {
     ) -> Expr {
         for (index, stmt) in stmts.iter().enumerate() {
             let rest = stmts.get(index + 1..).unwrap_or(&[]);
+            let start = prefix.len();
+            let prev_pending = self.pending_stmts.replace(Vec::new());
             if let Some(exit) = self.region_exit(stmt, shape) {
+                self.flush_pending(prev_pending, prefix, start);
                 return finish_block(std::mem::take(prefix), Some(exit), pos);
             }
             if let DartStmt::If {
@@ -119,24 +135,29 @@ impl Lowerer<'_> {
                     let otherwise = self.lower_region(rest, shape, *ipos);
                     crate::desugar::bool_match(condition, then, otherwise)
                 });
+                self.flush_pending(prev_pending, prefix, start);
                 return finish_block(std::mem::take(prefix), Some(value), *ipos);
             }
             if let DartStmt::Block(inner, _) = stmt
                 && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
             {
+                self.pending_stmts = prev_pending;
                 let joined = [inner.as_slice(), rest].concat();
                 return self.region_tail(&joined, shape, prefix, pos);
             }
             if let Some(inner) = self.push_join(stmt, prefix) {
+                self.flush_pending(prev_pending, prefix, start);
                 let after = self.region_tail(rest, shape, &mut Vec::new(), pos);
                 let value = self.propagate(&inner, shape, after);
                 return finish_block(std::mem::take(prefix), Some(value), pos);
             }
             if let Some(done) = self.lower_one_stmt(stmt, false, rest, prefix) {
+                self.flush_pending(prev_pending, prefix, start);
                 let construct = "a statement that ends its block inside a joined branch";
                 drop(done);
                 return self.unlowered(construct, pos);
             }
+            self.flush_pending(prev_pending, prefix, start);
         }
         let normal = self.outcome(shape, Flow::Normal.code(), None);
         finish_block(std::mem::take(prefix), Some(normal), pos)
