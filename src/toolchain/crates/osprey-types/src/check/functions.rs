@@ -219,10 +219,7 @@ impl Checker {
         self.expr_position = pos.or(outer_position);
         let reported = self.errors.len();
         let body_ty = self.infer_expr(body, &local);
-        // A field relation the body's trailing expression fixed the receiver
-        // of names this function ([TYPE-ERROR-LOCATED]).
-        self.resolve_field_uses();
-        self.locate_errors_since(reported, self.expr_position);
+        self.settle_located(reported);
         // Release the body's snapshot before publishing into the parent scope.
         drop(local);
         self.expr_position = outer_position;

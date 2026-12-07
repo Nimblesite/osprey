@@ -29,6 +29,15 @@ impl Checker {
         self.record_unify(outcome);
     }
 
+    /// Settle the field relations whose receiver the statement or function
+    /// body just checked has fixed, and anchor every error reported since
+    /// `reported` at it, so a field error raised through a generic helper
+    /// names where it was written. Implements [TYPE-ERROR-LOCATED].
+    pub(crate) fn settle_located(&mut self, reported: usize) {
+        self.resolve_field_uses();
+        self.locate_errors_since(reported, self.expr_position);
+    }
+
     /// Check a statement appearing inside a block expression, threading new
     /// bindings into the block's local scope. The statement's own position
     /// anchors diagnostics from expressions that carry none of their own.
@@ -37,10 +46,7 @@ impl Checker {
         self.expr_position = statement_position(s).or(outer);
         let reported = self.errors.len();
         self.infer_positioned_stmt(s, env);
-        // A field relation this statement fixed the receiver of is settled
-        // here, so its error names this statement ([TYPE-ERROR-LOCATED]).
-        self.resolve_field_uses();
-        self.locate_errors_since(reported, self.expr_position);
+        self.settle_located(reported);
         self.expr_position = outer;
     }
 

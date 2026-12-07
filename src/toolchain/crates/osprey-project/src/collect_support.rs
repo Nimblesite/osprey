@@ -18,10 +18,19 @@ pub(crate) trait Diagnostics {
         errors.push(source_error(sources, source, position, message));
     }
 
-    /// Give every error recorded since `reported` that names no line the
-    /// position of the statement it was raised in, so none is shown on line 1
-    /// of the entry file. Implements [TYPE-ERROR-LOCATED].
-    fn locate_since(&mut self, reported: usize, source: usize, position: Option<Position>) {
+    /// Where the errors of `statement` belong: how many errors precede it, and
+    /// its position. Taken before the statement is rewritten.
+    fn error_site(&mut self, statement: &Stmt) -> (usize, Option<Position>) {
+        (
+            self.sink().1.len(),
+            stmt_meta::statement_position(statement),
+        )
+    }
+
+    /// Give every error recorded since `site` was taken that names no line
+    /// the position of its statement, so none is shown on line 1 of the entry
+    /// file. Implements [TYPE-ERROR-LOCATED].
+    fn locate_since(&mut self, (reported, position): (usize, Option<Position>), source: usize) {
         let (sources, errors) = self.sink();
         let Some(metadata) = sources.get(source) else {
             return;
