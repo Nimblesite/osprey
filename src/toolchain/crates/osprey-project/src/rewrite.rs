@@ -90,6 +90,8 @@ impl Resolver<'_> {
         if let Some(annotation) = &annotation {
             self.apply_annotation(statement, annotation, context);
         }
+        let reported = self.sink().1.len();
+        let position = osprey_ast::stmt_meta::statement_position(statement);
         match statement {
             Stmt::Function {
                 name,
@@ -202,6 +204,7 @@ impl Resolver<'_> {
             }
             _ => {}
         }
+        self.locate_since(reported, context.source, position);
     }
 
     pub(crate) fn rewrite_local_statement(
@@ -210,6 +213,8 @@ impl Resolver<'_> {
         context: &Context,
         locals: &mut Locals,
     ) {
+        let reported = self.sink().1.len();
+        let position = osprey_ast::stmt_meta::statement_position(statement);
         match statement {
             Stmt::Let {
                 name, ty, value, ..
@@ -242,6 +247,7 @@ impl Resolver<'_> {
             Stmt::Expr { value, .. } => self.rewrite_expr(value, context, locals),
             _ => {}
         }
+        self.locate_since(reported, context.source, position);
     }
 
     /// Whether `key` is a file-scope cell of the entry source, assigned from

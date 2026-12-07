@@ -17,6 +17,23 @@ pub(crate) trait Diagnostics {
         let (sources, errors) = self.sink();
         errors.push(source_error(sources, source, position, message));
     }
+
+    /// Give every error recorded since `reported` that names no line the
+    /// position of the statement it was raised in, so none is shown on line 1
+    /// of the entry file. Implements [TYPE-ERROR-LOCATED].
+    fn locate_since(&mut self, reported: usize, source: usize, position: Option<Position>) {
+        let (sources, errors) = self.sink();
+        let Some(metadata) = sources.get(source) else {
+            return;
+        };
+        let at = ProjectError::source(metadata, position, String::new());
+        for error in errors.iter_mut().skip(reported) {
+            if error.line.is_none() && error.path == at.path {
+                error.line = at.line;
+                error.column = at.column;
+            }
+        }
+    }
 }
 
 pub(crate) fn primary_name(statement: &Stmt) -> Option<String> {
