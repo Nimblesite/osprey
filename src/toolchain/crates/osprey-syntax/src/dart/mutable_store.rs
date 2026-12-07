@@ -1381,15 +1381,12 @@ impl Lowerer<'_> {
 }
 
 /// Wrap the Dart entry `main()` in every `C_Store_run` handler needed by
-/// mutable-store classes across all project libraries.
+/// mutable-store classes and every `State` scope across all project libraries.
 pub(super) fn install_store_handlers(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<DartLibrary<'_>>)],
     index: &ProjectIndex,
 ) {
-    if index.mutable_classes.is_empty() && index.mutable_statics.is_empty() {
-        return;
-    }
     let Some(entry) = find_entry_index(outputs, sources) else {
         return;
     };
@@ -1407,6 +1404,14 @@ pub(super) fn install_store_handlers(
         for (class_name, field_name) in &index.mutable_statics {
             let runner = super::static_cells::static_cell_runner(class_name, field_name);
             if has_runner_fn(&output.program.statements, &runner) {
+                runners.push((library.map(DartLibrary::namespace), runner));
+            }
+        }
+        for (_, class) in index.classes.values() {
+            let runner = super::state_cells::scope_name(&class.name);
+            if super::state::state_base(class).is_some()
+                && has_runner_fn(&output.program.statements, &runner)
+            {
                 runners.push((library.map(DartLibrary::namespace), runner));
             }
         }

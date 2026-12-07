@@ -423,6 +423,7 @@ impl Lowerer<'_> {
         };
         Some(CompanionState {
             runner: format!("{}_run", state_cls.name),
+            fresh_fn: super::state_cells::fresh_name(&state_cls.name),
             build_fn: qualify("build"),
             init_fn: has_init.then(|| qualify("initState")),
         })
@@ -710,6 +711,7 @@ fn vtable_ctor_fns(
 
 struct CompanionState {
     runner: String,
+    fresh_fn: String,
     build_fn: String,
     init_fn: Option<String>,
 }
@@ -792,12 +794,24 @@ fn stateful_ctor_fn(
             named_arguments: Vec::new(),
         };
         let work_body = if let Some(init_fn) = &state.init_fn {
+            let call = |name: &str| Expr::Call {
+                function: Box::new(Expr::Identifier(name.to_owned())),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            };
+            let once = |answer: bool, body: Expr| osprey_ast::MatchArm {
+                pattern: osprey_ast::Pattern::Literal(Box::new(Expr::Bool(answer))),
+                body,
+            };
+            // Flutter calls `initState` once, when the `State` is created.
             Expr::Block {
                 statements: vec![Stmt::Expr {
-                    value: Expr::Call {
-                        function: Box::new(Expr::Identifier(init_fn.clone())),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
+                    value: Expr::Match {
+                        value: Box::new(call(&state.fresh_fn)),
+                        arms: vec![
+                            once(true, call(init_fn)),
+                            once(false, super::lower_expr::unit_expr()),
+                        ],
                     },
                     doc: None,
                     position: Some(class.pos),
