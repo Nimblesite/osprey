@@ -6,7 +6,7 @@ default_namespace = "flutter"
 
 [package]
 name = "@osprey/flutter"
-license = "MIT"
+license = "MIT AND BSD-3-Clause"
 summary = "Foundational Flutter framework port in Dart flavor Osprey"
 keywords = ["ui", "flutter", "dart"]
 

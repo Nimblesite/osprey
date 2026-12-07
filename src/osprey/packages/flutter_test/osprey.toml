@@ -6,7 +6,7 @@ default_namespace = "flutter_test"
 
 [package]
 name = "@osprey/flutter_test"
-license = "MIT"
+license = "MIT AND BSD-3-Clause"
 summary = "Widget testing framework for Dart-flavor Osprey Flutter"
 keywords = ["ui", "flutter", "dart", "testing"]
 

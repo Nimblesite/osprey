@@ -2,7 +2,7 @@
 name = "go_router"
 version = "0.1.0"
 description = "Declarative router for @osprey/flutter ported from flutter/packages go_router-16.3.0 (BSD-3-Clause)"
-license = "BSD-3-Clause"
+license = "MIT AND BSD-3-Clause"
 
 [project]
 name = "go-router"

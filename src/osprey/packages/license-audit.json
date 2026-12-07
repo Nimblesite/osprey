@@ -25,31 +25,59 @@
       "source_notices": {}
     },
     "flutter": {
-      "license": "MIT",
+      "license": "MIT AND BSD-3-Clause",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [
+      "upstreams": [
         {
           "component": "flutter",
           "repository": "https://github.com/flutter/flutter",
-          "reference": "main"
+          "reference": "d3dd271dd42ddc96885bbb1a085665a12dd3a290",
+          "file": "LICENSES/Flutter-BSD-3-Clause.txt",
+          "sha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20",
+          "source": "https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/LICENSE",
+          "git_blob_sha1": "aea51a336a305bd31e4e50af448679ed0c73b95e",
+          "applies_to": [
+            "lib",
+            "src",
+            "tests",
+            "README.md"
+          ],
+          "basis": "lib/ is the upstream flutter source (commit d3dd271dd) reproduced unchanged, blob-checked against d3dd271dd42ddc96885bbb1a085665a12dd3a290, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
+          "notice_attribution": [
+            "The Flutter Authors"
+          ]
         }
       ],
-      "review": "Original Dart-flavor Osprey port of foundational Flutter widget/layout APIs; no third-party implementation or data.",
+      "references": [],
+      "review": "Upstream flutter (commit d3dd271dd) vendored unchanged as the porting target; its BSD-3-Clause notice is retained in LICENSES/Flutter-BSD-3-Clause.txt, verified byte-for-byte against https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/LICENSE.",
       "source_notices": {}
     },
     "flutter_test": {
-      "license": "MIT",
+      "license": "MIT AND BSD-3-Clause",
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
-      "upstreams": [],
-      "references": [
+      "upstreams": [
         {
-          "component": "flutter",
+          "component": "flutter_test",
           "repository": "https://github.com/flutter/flutter",
-          "reference": "main"
+          "reference": "d3dd271dd42ddc96885bbb1a085665a12dd3a290",
+          "file": "LICENSES/Flutter-BSD-3-Clause.txt",
+          "sha256": "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20",
+          "source": "https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/LICENSE",
+          "git_blob_sha1": "aea51a336a305bd31e4e50af448679ed0c73b95e",
+          "applies_to": [
+            "lib",
+            "src",
+            "tests",
+            "README.md"
+          ],
+          "basis": "lib/ is the upstream flutter_test source (commit d3dd271dd) reproduced unchanged, blob-checked against d3dd271dd42ddc96885bbb1a085665a12dd3a290, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
+          "notice_attribution": [
+            "The Flutter Authors"
+          ]
         }
       ],
-      "review": "Original Dart-flavor Osprey port of Flutter widget testing APIs; no third-party implementation or data.",
+      "references": [],
+      "review": "Upstream flutter_test (commit d3dd271dd) vendored unchanged as the porting target; its BSD-3-Clause notice is retained in LICENSES/Flutter-BSD-3-Clause.txt, verified byte-for-byte against https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/LICENSE.",
       "source_notices": {}
     },
     "fs": {
@@ -822,6 +850,91 @@
         "src/attrs.py": "# Ported from xDSL (Apache-2.0 WITH LLVM-exception); required attribution and terms: ../NOTICE.md.",
         "src/parser.py": "# Ported from xDSL (Apache-2.0 WITH LLVM-exception); required attribution and terms: ../NOTICE.md."
       }
+    },
+    "go_router": {
+      "license": "MIT AND BSD-3-Clause",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [
+        {
+          "component": "go_router",
+          "repository": "https://github.com/flutter/packages",
+          "reference": "go_router-v16.3.0",
+          "file": "LICENSES/go_router-BSD-3-Clause.txt",
+          "sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+          "source": "https://github.com/flutter/packages/blob/go_router-v16.3.0/packages/go_router/LICENSE",
+          "git_blob_sha1": "29b709dac6c7a8ce696d35c375f603afd808d205",
+          "applies_to": [
+            "lib",
+            "src",
+            "tests",
+            "README.md",
+            "pubspec.yaml"
+          ],
+          "basis": "lib/ is the upstream go_router source (16.3.0) reproduced unchanged, blob-checked against go_router-v16.3.0, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
+          "notice_attribution": [
+            "The Flutter Authors"
+          ]
+        }
+      ],
+      "references": [],
+      "review": "Upstream go_router (16.3.0) vendored unchanged as the porting target; its BSD-3-Clause notice is retained in LICENSES/go_router-BSD-3-Clause.txt, verified byte-for-byte against https://github.com/flutter/packages/blob/go_router-v16.3.0/packages/go_router/LICENSE.",
+      "source_notices": {}
+    },
+    "url_launcher": {
+      "license": "MIT AND BSD-3-Clause",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [
+        {
+          "component": "url_launcher",
+          "repository": "https://github.com/flutter/packages",
+          "reference": "url_launcher-v6.3.3",
+          "file": "LICENSES/url_launcher-BSD-3-Clause.txt",
+          "sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+          "source": "https://github.com/flutter/packages/blob/url_launcher-v6.3.3/packages/url_launcher/url_launcher/LICENSE",
+          "git_blob_sha1": "29b709dac6c7a8ce696d35c375f603afd808d205",
+          "applies_to": [
+            "lib",
+            "src",
+            "README.md",
+            "pubspec.yaml"
+          ],
+          "basis": "lib/ is the upstream url_launcher source (6.3.3) reproduced unchanged, blob-checked against url_launcher-v6.3.3, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
+          "notice_attribution": [
+            "The Flutter Authors"
+          ]
+        }
+      ],
+      "references": [],
+      "review": "Upstream url_launcher (6.3.3) vendored unchanged as the porting target; its BSD-3-Clause notice is retained in LICENSES/url_launcher-BSD-3-Clause.txt, verified byte-for-byte against https://github.com/flutter/packages/blob/url_launcher-v6.3.3/packages/url_launcher/url_launcher/LICENSE.",
+      "source_notices": {}
+    },
+    "window_size": {
+      "license": "MIT AND Apache-2.0",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [
+        {
+          "component": "window_size",
+          "repository": "https://github.com/google/flutter-desktop-embedding",
+          "reference": "eb3964990cf19629c89ff8cb4a37640c7b3d5601",
+          "file": "LICENSES/window_size-Apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "source": "https://github.com/google/flutter-desktop-embedding/blob/eb3964990cf19629c89ff8cb4a37640c7b3d5601/plugins/window_size/LICENSE",
+          "git_blob_sha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+          "applies_to": [
+            "lib",
+            "src",
+            "README.md",
+            "pubspec.yaml"
+          ],
+          "basis": "lib/ is the upstream window_size source (0.1.0) reproduced unchanged, blob-checked against eb3964990cf19629c89ff8cb4a37640c7b3d5601, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
+          "notice_attribution": [
+            "Google LLC"
+          ]
+        }
+      ],
+      "references": [],
+      "review": "Upstream window_size (0.1.0) vendored unchanged as the porting target; its Apache-2.0 notice is retained in LICENSES/window_size-Apache-2.0.txt, verified byte-for-byte against https://github.com/google/flutter-desktop-embedding/blob/eb3964990cf19629c89ff8cb4a37640c7b3d5601/plugins/window_size/LICENSE.",
+      "source_notices": {}
     }
   }
 }

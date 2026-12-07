@@ -6,7 +6,7 @@ default_namespace = "url_launcher"
 
 [package]
 name = "@osprey/url_launcher"
-license = "BSD-3-Clause"
+license = "MIT AND BSD-3-Clause"
 summary = "URL launcher Link widget ported from flutter/packages url_launcher"
 keywords = ["flutter", "url_launcher", "dart"]
 
