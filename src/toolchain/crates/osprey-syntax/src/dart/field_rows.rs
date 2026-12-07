@@ -64,7 +64,7 @@ fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
 
 /// Populate closed Dart function-typed record fields (`effects == Some([])`)
 /// with the batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`,
-/// `*_State`) when any exist in the batch. Pure batches stay `![]`.
+/// `*_State`, `*_Effect`, `*_Widget`) when any exist in the batch. Pure batches stay `![]`.
 pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
     let mut effects = Vec::new();
     for output in outputs.iter() {
@@ -83,13 +83,14 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
     }
 }
 
+/// Effects the Dart lowering declares itself, by exact name or by suffix.
+const RUNTIME_EFFECTS: [&str; 2] = ["DartThrow", "Arith"];
+const RUNTIME_EFFECT_SUFFIXES: [&str; 5] = ["_Store", "_Cell", "_State", "_Effect", "_Widget"];
+
 fn is_dart_runtime_effect(name: &str) -> bool {
     !name.starts_with("__")
-        && (name == "DartThrow"
-            || name == "Arith"
-            || name.ends_with("_Store")
-            || name.ends_with("_Cell")
-            || name.ends_with("_State"))
+        && (RUNTIME_EFFECTS.contains(&name)
+            || RUNTIME_EFFECT_SUFFIXES.iter().any(|s| name.ends_with(s)))
 }
 
 fn collect_dart_runtime_effects(

@@ -227,15 +227,13 @@ impl Lowerer<'_> {
                 position: Some(class.pos),
             }
         };
-        let mount_pos = self.next_perform_pos(class.pos);
         let fresh_pos = self.next_perform_pos(class.pos);
         let run_pos = self.next_perform_pos(class.pos);
-        let scope_mount_pos = self.next_perform_pos(class.pos);
+        let widget_pos = self.next_perform_pos(class.pos);
         let take_pos = self.next_perform_pos(class.pos);
         let give_pos = self.next_perform_pos(class.pos);
-        self.raises_null_check = true;
-        let fields_type = self.state_fields_type(class, &fields_name, widget_record_ty);
-        let init_fn = self.state_init_fn(class, &fields_name, widget_record_ty);
+        let fields_type = self.state_fields_type(class, &fields_name);
+        let init_fn = self.state_init_fn(class, &fields_name);
         let cells = super::state_cells::StateCells {
             class: &class.name,
             effect: &eff_name,
@@ -247,11 +245,12 @@ impl Lowerer<'_> {
         };
         let mut out = vec![class_type_stmt, fields_type, cells.snapshot_type()];
         out.extend(cells.snapshot_fns(take_pos, give_pos));
+        out.extend(cells.widget_stmts(widget_pos));
         out.extend([
             cells.effect_stmt(),
             init_fn,
-            cells.scope_fn(handler_pos, scope_mount_pos),
-            cells.run_fn(run_pos, mount_pos),
+            cells.scope_fn(handler_pos),
+            cells.run_fn(run_pos),
             state_flag_fn(&class.name, "takeFresh", &eff_name, "takeFresh", fresh_pos),
             state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
             state_flag_fn(
@@ -376,21 +375,8 @@ impl Lowerer<'_> {
         out
     }
 
-    fn state_fields_type(
-        &self,
-        class: &DartClass,
-        fields_name: &str,
-        widget_ty: Option<&str>,
-    ) -> Stmt {
+    fn state_fields_type(&self, class: &DartClass, fields_name: &str) -> Stmt {
         let mut fields = Vec::new();
-        if let Some(wt) = widget_ty {
-            fields.push(TypeField {
-                name: "widget".to_owned(),
-                ty: wt.to_owned(),
-                constraint: None,
-                effects: None,
-            });
-        }
         for f in class.fields.iter().filter(|f| !f.is_static) {
             let inferred = f
                 .ty
@@ -420,25 +406,8 @@ impl Lowerer<'_> {
         }
     }
 
-    fn state_init_fn(
-        &mut self,
-        class: &DartClass,
-        fields_name: &str,
-        widget_ty: Option<&str>,
-    ) -> Stmt {
-        let mut params = Vec::new();
+    fn state_init_fn(&mut self, class: &DartClass, fields_name: &str) -> Stmt {
         let mut assigns = Vec::new();
-        if let Some(wt) = widget_ty {
-            params.push(Parameter {
-                name: "widget".to_owned(),
-                ty: Some(TypeExpr::named(wt)),
-                inline_constraint: false,
-            });
-            assigns.push(FieldAssignment {
-                name: "widget".to_owned(),
-                value: Expr::Identifier("widget".to_owned()),
-            });
-        }
         for f in class.fields.iter().filter(|f| !f.is_static) {
             let value = match &f.init {
                 Some(expr) => self.lower_typed_value(expr, f.ty.as_ref()),
@@ -452,7 +421,7 @@ impl Lowerer<'_> {
         Stmt::Function {
             name: format!("{}_init", class.name),
             type_params: Vec::new(),
-            parameters: params,
+            parameters: Vec::new(),
             return_type: Some(TypeExpr::named(fields_name)),
             effects: Vec::new(),
             effect_tail: None,
@@ -474,6 +443,13 @@ impl Lowerer<'_> {
             return None;
         }
         let pos = self.next_perform_pos(Position::default());
+        // `widget` is the widget of the build that is running, not a stored field.
+        if name == "widget"
+            && let Some(class) = eff.strip_suffix("_Effect")
+        {
+            let effect = super::state_cells::widget_effect(class);
+            return Some(perform_op(&effect, "get", Vec::new(), pos));
+        }
         Some(Expr::FieldAccess {
             target: Box::new(perform_op(&eff, "read", Vec::new(), pos)),
             field: name.to_owned(),
