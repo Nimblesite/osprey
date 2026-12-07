@@ -11,6 +11,7 @@ one implementation: edit the gate and this runs the edited gate. If the step's
 shape changes so the body can no longer be found, that is a failure too — a test
 that silently stops testing is worse than no test.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -174,9 +175,10 @@ def package_failures(text):
     # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT].
     if re.search(r"cp [^\n]*(osprey-pkg|osprey-registry|package-workspace)|packages/manager|actions/downstream|package-workspace-wasm", text):
         failures.append("the release builds or ships the package manager, which osprey-packages ships")
-    # The proof workbench and @osprey/native are Nimblesite/osprey-native's to ship [REPO-SPLIT-NATIVE-APPS].
-    if re.search(r"native-source|src/osprey/workbench|workbench\.wasm|workbench-proof-assets", text):
-        failures.append("the release builds or ships the proof workbench, which osprey-native ships")
+    # The proof workbench and @osprey/native are Nimblesite/osprey-native's [REPO-SPLIT-NATIVE-APPS]:
+    # the release never builds them, it only picks up the pinned deployed release [WORKBENCH-VSIX-PICKUP].
+    if re.search(r"native-source|src/osprey/workbench|workbench-proof-assets|osprey [^\n]*workbench", text):
+        failures.append("the release builds the proof workbench, which osprey-native builds and deploys")
     return failures
 
 
@@ -192,19 +194,45 @@ def stage_fixture(root, target, version):
         archive.add(payload, arcname=payload.name)
     (root/".github").mkdir(exist_ok=True)
     (root/".github/shipwright.json").write_text('{"product": {"version": "0.0.0"}, "components": []}')
+    return workbench_fixture(root)
+
+
+WORKBENCH_ABI = "ab" * 32
+WORKBENCH_PARTS = {"workbench.wasm": "module", "workbench/lessons/catalogue.json": "{}",
+                   "vscode-host.json": '{"key": "workbench"}', "bundle.json": json.dumps({"abi": WORKBENCH_ABI})}
+
+
+def workbench_fixture(root, abi=WORKBENCH_ABI):
+    """Lay out a stand-in deployed workbench release, the real pickup script, its pin and this compiler's ABI."""
+    release = root/"release"
+    for name, content in WORKBENCH_PARTS.items():
+        (release/name).parent.mkdir(parents=True, exist_ok=True)
+        (release/name).write_text(content)
+    archive = root/"osprey-workbench-any.tar.gz"
+    with tarfile.open(archive, "w:gz") as packed:
+        for name in WORKBENCH_PARTS:
+            packed.add(release/name, arcname=name)
+    (root/"scripts/ci").mkdir(parents=True)
+    (root/"scripts/ci/workbench-bundle.sh").write_text(pathlib.Path("scripts/ci/workbench-bundle.sh").read_text())
+    (root/"scripts/ci/workbench-release").write_text(f"tag=v0.0.0\nsha256={hashlib.sha256(archive.read_bytes()).hexdigest()}\n")
+    header = root/"src/toolchain/compiler/runtime/native_abi.h"
+    header.parent.mkdir(parents=True)
+    header.write_text(f'#define TD_SHARED_FINGERPRINT_32 "{abi}"\n')
+    return archive
 
 
 def staging_failures(text, target="linux-x64", version="0.0.0-test"):
-    """Run the real staging shell: it bundles the compiler and the stamped manifest, and nothing of the workbench."""
+    """Run the real staging shell: it bundles the compiler, the stamped manifest and the pinned workbench release,
+    and refuses a release whose digest or native ABI is not the pinned one."""
     script = step_script(text, STAGE_STEP)
     for key, value in {"needs.version.outputs.version": version, "matrix.target": target}.items():
         script = script.replace("${{ " + key + " }}", value)
     with tempfile.TemporaryDirectory(prefix="osprey-stage-") as directory:
         root = pathlib.Path(directory)
-        stage_fixture(root, target, version)
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
-                                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version},
-                                capture_output=True, text=True)
+        archive = stage_fixture(root, target, version)
+        stage = lambda: subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
+                                       env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version, "WORKBENCH_BUNDLE": str(archive)})
+        result = stage()
         bundle = root/"src"/"toolchain"/"vscode-extension"/"bin"/target
         if result.returncode != 0:
             return [f"release packaging does not stage the bundle\n{result.stdout}{result.stderr}"]
@@ -213,8 +241,17 @@ def staging_failures(text, target="linux-x64", version="0.0.0-test"):
             failures.append("release packaging does not stage the compiler")
         if '"version": "0.0.0-test"' not in (root/"src"/"toolchain"/"vscode-extension"/"shipwright.json").read_text():
             failures.append("release packaging does not stamp shipwright.json with the release version")
-        if any(path.name.startswith("workbench") for path in bundle.iterdir()):
-            failures.append("release packaging stages a proof workbench, which osprey-native ships")
+        staged = bundle/"apps"/"workbench"
+        if any(not (staged/name).is_file() or (staged/name).read_text() != content for name, content in WORKBENCH_PARTS.items()):
+            failures.append("release packaging does not stage the pinned workbench release whole")
+        header = root/"src/toolchain/compiler/runtime/native_abi.h"
+        header.write_text(header.read_text().replace(WORKBENCH_ABI, "cd" * 32))
+        if stage().returncode == 0:
+            failures.append("release packaging staged a workbench built for another native ABI")
+        header.write_text(header.read_text().replace("cd" * 32, WORKBENCH_ABI))
+        archive.write_bytes(archive.read_bytes() + b"tampered")
+        if stage().returncode == 0:
+            failures.append("release packaging staged a workbench release that is not the pinned digest")
         return failures
 
 
@@ -296,7 +333,7 @@ def main():
     print("Windows compiler selection: OK (CI)")
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
-    print("release VSIX staging: OK (compiler, stamped manifest, no workbench)")
+    print("release VSIX staging: OK (compiler, stamped manifest, pinned workbench release)")
     return 0
 
 

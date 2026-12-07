@@ -534,6 +534,8 @@ jobs:
           dest="src/toolchain/vscode-extension/bin/${{ matrix.target }}"
           mkdir -p "$dest"
           cp -r "dist/osprey-${VERSION}-${{ matrix.target }}/." "$dest/"
+          # The proof workbench: Osprey Native's pinned release, picked up whole [WORKBENCH-VSIX-PICKUP].
+          bash scripts/ci/workbench-bundle.sh "$dest"
           # Stamp + bundle shipwright.json so the extension can version-check the
           # bundled binary at activation. [EDITOR-VERSIONING]
           node -e '
@@ -552,6 +554,7 @@ jobs:
       - name: Package VSIX
         working-directory: src/toolchain/vscode-extension
         run: |
+          node scripts/verify-package-client.mjs --apps osprey.workbench.open
           npx vsce package --target ${{ matrix.target }}
           node scripts/verify-readme.mjs osprey-${{ matrix.target }}-${{ needs.version.outputs.version }}.vsix
       - name: Verify bundled binary is inside the VSIX
@@ -561,10 +564,10 @@ jobs:
           set -euo pipefail
           exe=""; [ "${{ runner.os }}" = "Windows" ] && exe=".exe"
           unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/osprey${exe}"
-          # The proof workbench is Nimblesite/osprey-native's to ship [REPO-SPLIT-NATIVE-APPS].
-          if unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/workbench"; then
-            echo "::error::the VSIX bundles the proof workbench"; exit 1
-          fi
+          # The proof workbench is Nimblesite/osprey-native's; its pinned release rides in every VSIX [EDITOR-VSIX-WORKBENCH].
+          for part in workbench.wasm vscode-host.json bundle.json workbench/lessons/catalogue.json; do
+            unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/apps/workbench/$part"
+          done
           # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT]: no client,
           # registry server or package workspace rides in the VSIX.
           if unzip -l ./*.vsix | grep -E "extension/bin/${{ matrix.target }}/(osprey-pkg|osprey-registry|package-workspace\.wasm|registry/)"; then

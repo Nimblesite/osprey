@@ -100,8 +100,12 @@ test('extension tests receive and reuse the build job\'s complete bundle', () =>
   assert.ok(testRecipe.indexOf('$(MAKE) _vsix_bundle_packages') < testRecipe.indexOf('$(MAKE) _test_vscode_extension'))
   assert.ok(testRecipe.indexOf('$(MAKE) downstream') < testRecipe.indexOf('$(MAKE) _vsix_bundle_packages'))
   const shipped = readFileSync('scripts/make/extension.mk', 'utf8').match(/^_vsix_bundle:[^\n]*\n(?:\t[^\n]*\n)+/m)?.[0] ?? ''
-  // The proof workbench is Osprey Native's to ship [REPO-SPLIT-NATIVE-APPS].
-  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager|workbench/)
+  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager/)
+  // The proof workbench is Osprey Native's [REPO-SPLIT-NATIVE-APPS]: the bundle only picks up its
+  // pinned deployed release, and nothing here builds it [WORKBENCH-VSIX-PICKUP].
+  assert.match(shipped, /^_vsix_bundle: _vsix_bundle_workbench$/m)
+  assert.match(readFileSync('scripts/make/extension.mk', 'utf8'), /^_vsix_bundle_workbench:\n\tbash scripts\/ci\/workbench-bundle\.sh "\$\(EXT_DIR\)\/bin\/\$\(EXT_PLATFORM\)"$/m)
+  assert.match(readFileSync('scripts/ci/workbench-release', 'utf8'), /^tag=v\d+\.\d+\.\d+\nsha256=[0-9a-f]{64}\n$/)
   assert.doesNotMatch(buildJob, /workbench/)
   for (const required of [/name: Restore bundled extension assets/, /chmod \+x[^\n]*target\/osprey-pkg/,
     /chmod \+x[^\n]*src\/toolchain\/vscode-extension\/bin\/linux-x64\/osprey-pkg/]) assert.match(extensionJob, required)
@@ -207,7 +211,7 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
   // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
-  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /osprey\/workbench|workbench\.wasm|_workbench/, /packages\/(uitest|signal_flow)\/tests/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /osprey\/workbench|workbench-proof-assets|_workbench-/, /packages\/(uitest|signal_flow)\/tests/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
     assert.doesNotMatch(workflows, gone, String(gone))
   }
 })
@@ -283,6 +287,19 @@ test('staged bundle verification fails closed without recompiling a payload', ()
     })
     assert.notEqual(packaged.status, 0, 'a bundle carrying registry packages accepted')
     assert.match(packaged.stderr, /The VSIX bundles no packages/)
+  }
+  // [EDITOR-VSIX-WORKBENCH] The restored bundle must carry Osprey Native's workbench release, whole and unchanged.
+  const app = 'apps/workbench'
+  for (const [label, change, problem] of [
+    ['no workbench', (root, platform) => rmSync(join(root, platform, 'apps'), { recursive: true }), /Missing bundled application for osprey\.workbench\.open/],
+    ['a changed asset', (root, platform) => writeFileSync(join(root, platform, app, 'workbench/workbench.css'), 'body{color:red}'), /is not the one its release lists/],
+    ['an added file', (root, platform) => writeFileSync(join(root, platform, app, 'workbench/extra.css'), 'x'), /is not the one its release lists/],
+    ['a missing module', (root, platform) => rmSync(join(root, platform, app, 'workbench.wasm')), /Missing bundled application file workbench\.wasm/],
+    ['another ABI', (root, platform) => writeFileSync(join(root, platform, app, 'bundle.json'), readFileSync(join(root, platform, app, 'bundle.json'), 'utf8').replace('abab', 'cdcd')), /was built for native ABI cdcd/],
+  ]) {
+    const refused = stagedBundleFixture(change)
+    assert.notEqual(refused.status, 0, `${label}: accepted`)
+    assert.match(refused.stderr, problem, label)
   }
   const invalid = stagedBundleFixture((root, platform) => {
     for (const file of ['target/package-workspace.wasm', `${platform}/package-workspace.wasm`]) writeFileSync(join(root, file), 'invalid WASM')

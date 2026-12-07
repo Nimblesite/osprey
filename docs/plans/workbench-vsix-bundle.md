@@ -12,7 +12,7 @@ v0.37.0 (#482) moved the workbench to Osprey Native, then deleted everything tha
 
 | Osprey Native owns | This repository owns |
 |---|---|
-| The workbench: Osprey source, lessons, assets, the proof-asset stager | Picking up one pinned, deployed workbench release and staging it into `bin/<platform>/` |
+| The workbench: Osprey source, lessons, assets, the proof-asset stager | Picking up one pinned, deployed workbench release and staging it into `bin/<platform>/apps/workbench/` |
 | Deploying it ([WORKBENCH-VSIX-DEPLOY]) | The packaging gates and their tests: the VSIX carries the exact, complete, verified bundle |
 | Every workbench test, including its VS Code journeys | The generic native-app panel host it opens in (`osprey-ui`: session, WASI runner, renderer, panel), shared with the package workspace |
 | The VS Code host manifest: command, title, panel, stylesheet, symbols, granted capabilities | One `contributes.commands` entry in `package.json`, because VS Code reads commands only from the manifest |
@@ -41,14 +41,16 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 
 ### Pick it up [WORKBENCH-VSIX-PICKUP]
 
-- [ ] One bundling script fetches the pinned release ([WORKBENCH-VSIX-DEPLOY]), checks it, compiles it if it is a source package, and stages it into `bin/<platform>/`. The pin lives in one file. Acceptance: `make _vsix_package` produces a VSIX holding `bin/<platform>/workbench.wasm` and `workbench/lessons/catalogue.json`, and leaves no workbench file outside `target/` and `bin/`.
-- [ ] `_vsix_verify` and `_vsix_package` require the bundle; packaging refuses a missing, invalid, stale, empty or LFS-pointer file, a `workbench.wasm` without the native-boundary exports or a first frame, and an ABI mismatch.
-- [ ] `release.yml` stages the pinned bundle into every platform VSIX. ci.yml's VSIX check and `scripts/ci/test-release-gate.py` switch from forbidding the workbench to requiring it. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
+- [x] One bundling script (`scripts/ci/workbench-bundle.sh`) fetches the pinned release ([WORKBENCH-VSIX-DEPLOY]), checks it, compiles it if it is a source package, and stages it into `bin/<platform>/apps/workbench/`. The pin lives in one file, `scripts/ci/workbench-release`. Acceptance: `make _vsix_package` produces a VSIX holding `bin/<platform>/apps/workbench/workbench.wasm` and `workbench/lessons/catalogue.json`, and leaves no workbench file outside `target/` and `bin/`.
+- [x] `_vsix_verify` and `_vsix_package` require the bundle; packaging refuses a missing, added, changed, empty or LFS-pointer file against the digests in the release's `bundle.json`, a `workbench.wasm` without the native-boundary exports, and an ABI mismatch. A first-frame check is still open.
+- [x] `release.yml` stages the pinned bundle into every platform VSIX. ci.yml's VSIX check and `scripts/ci/test-release-gate.py` switch from forbidding the workbench to requiring it. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
+
+- [ ] Pin Native's first deployed release (v0.6.0, osprey-native#36) in `scripts/ci/workbench-release`. Verified against Native's locally built bundle: the installed VSIX opens **Osprey: Open Workbench** in one reused panel.
 
 ### Opening it [WORKBENCH-VSIX-LAUNCH]
 
 - [ ] Native ships a VS Code host manifest in the bundle (`vscode-host.json`: command id, title, panel view, loading text, stylesheet, symbols, granted capabilities).
-- [ ] The extension's generic launcher reads each bundled manifest and opens the app through `registerNativePanel`, granting only the capabilities it lists. The bounded local capabilities (`read-texts`, `store-read`, `store-write`, `choose-file`, `save-file`) are generic [UI-EFFECTS] host capabilities. A packaging gate requires every bundled command to be declared in `package.json`, and every declared command to be bundled. Acceptance: the installed-VSIX test runs **Osprey: Open Workbench** and sees one reused panel.
+- [x] The extension's generic launcher reads each bundled manifest and opens the app through `registerNativePanel`, granting only the capabilities it lists. The bounded local capabilities (`read-texts`, `store-read`, `store-write`, `choose-file`, `save-file`) are generic [UI-EFFECTS] host capabilities. A packaging gate requires every bundled command to be declared in `package.json`, and every declared command to be bundled. Acceptance: the installed-VSIX test runs **Osprey: Open Workbench** and sees one reused panel.
 
 ### Opening `.lean` files [WORKBENCH-VSIX-LEAN]
 

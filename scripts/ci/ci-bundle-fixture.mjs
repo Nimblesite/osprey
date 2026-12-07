@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -45,8 +46,25 @@ function writeExecutablePayloads(root, platform) {
   }
 }
 
+// [EDITOR-VSIX-WORKBENCH] A stand-in for Osprey Native's deployed workbench release: a boundary module,
+// one asset, the host manifest and the release's own digest list, on the ABI the extension source names.
+const ABI = 'ab'.repeat(32)
+function writeApplicationRelease(root, platform) {
+  const extension = join(root, 'src/toolchain/vscode-extension'), app = join(root, platform, 'apps/workbench')
+  mkdirSync(join(app, 'workbench'), { recursive: true })
+  mkdirSync(join(extension, 'client/src/osprey-ui/generated'), { recursive: true })
+  writeFileSync(join(extension, 'client/src/osprey-ui/generated/native-abi.ts'), `export const SHARED_FINGERPRINT = "${ABI}";\n`)
+  writeFileSync(join(extension, 'package.json'), JSON.stringify({ contributes: { commands: [{ command: 'osprey.workbench.open' }] } }))
+  const files = { 'workbench.wasm': wasiCommand, 'workbench/workbench.css': 'body{}',
+    'vscode-host.json': JSON.stringify({ key: 'workbench', command: 'osprey.workbench.open', artifact: 'workbench.wasm', assets: 'workbench' }) }
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(app, name), bytes)
+  const digests = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]))
+  writeFileSync(join(app, 'bundle.json'), JSON.stringify({ abi: ABI, files: digests }))
+}
+
 function writeBundlePayloads(root, platform) {
   writeExecutablePayloads(root, platform)
+  writeApplicationRelease(root, platform)
 }
 
 export function withTempDir(slug, body) {
