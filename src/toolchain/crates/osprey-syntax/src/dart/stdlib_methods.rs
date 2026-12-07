@@ -25,26 +25,7 @@ impl Lowerer<'_> {
                     drop(self.lower_expr(target));
                     Some(Expr::Integer(0))
                 }
-                "isNaN" => {
-                    let v = self.lower_expr(target);
-                    Some(Expr::Binary {
-                        op: "!=".to_owned(),
-                        left: Box::new(v.clone()),
-                        right: Box::new(v),
-                        position: None,
-                    })
-                }
-                "isInfinite" => {
-                    drop(self.lower_expr(target));
-                    Some(Expr::Bool(false))
-                }
-                "isNegative" => Some(Expr::Binary {
-                    op: "<".to_owned(),
-                    left: Box::new(self.lower_expr(target)),
-                    right: Box::new(Expr::Float(0.0)),
-                    position: None,
-                }),
-                _ => None,
+                _ => self.lower_float_flag_member(target, field, false),
             };
         };
         if let Some(size) = size_builtin(&ty).filter(|_| SIZE_MEMBERS.contains(&field)) {
@@ -53,40 +34,9 @@ impl Lowerer<'_> {
         if matches!(
             DartType::non_nullable(&ty),
             DartType::Named { name, .. } if matches!(name.as_str(), "double" | "num")
-        ) {
-            match field {
-                "isNaN" => {
-                    let v = self.lower_expr(target);
-                    return Some(Expr::Binary {
-                        op: "!=".to_owned(),
-                        left: Box::new(v.clone()),
-                        right: Box::new(v),
-                        position: None,
-                    });
-                }
-                "isFinite" => {
-                    let v = self.lower_expr(target);
-                    return Some(Expr::Binary {
-                        op: "==".to_owned(),
-                        left: Box::new(v.clone()),
-                        right: Box::new(v),
-                        position: None,
-                    });
-                }
-                "isInfinite" => {
-                    drop(self.lower_expr(target));
-                    return Some(Expr::Bool(false));
-                }
-                "isNegative" => {
-                    return Some(Expr::Binary {
-                        op: "<".to_owned(),
-                        left: Box::new(self.lower_expr(target)),
-                        right: Box::new(Expr::Float(0.0)),
-                        position: None,
-                    });
-                }
-                _ => {}
-            }
+        ) && let Some(flag) = self.lower_float_flag_member(target, field, true)
+        {
+            return Some(flag);
         }
         if is_list_type(&ty) {
             match field {
@@ -120,6 +70,35 @@ impl Lowerer<'_> {
             }
         }
         self.lower_core_field(target, field)
+    }
+
+    fn lower_float_flag_member(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        include_finite: bool,
+    ) -> Option<Expr> {
+        match field {
+            "isNaN" => {
+                let v = self.lower_expr(target);
+                Some(super::lower_forms::bin_op("!=", v.clone(), v, None))
+            }
+            "isFinite" if include_finite => {
+                let v = self.lower_expr(target);
+                Some(super::lower_forms::bin_op("==", v.clone(), v, None))
+            }
+            "isInfinite" => {
+                drop(self.lower_expr(target));
+                Some(Expr::Bool(false))
+            }
+            "isNegative" => Some(super::lower_forms::bin_op(
+                "<",
+                self.lower_expr(target),
+                Expr::Float(0.0),
+                None,
+            )),
+            _ => None,
+        }
     }
 
     /// Lower `int.parse(...)` and Dart `List<T>`/`Iterable<T>` method calls.
@@ -226,21 +205,10 @@ impl Lowerer<'_> {
                         )
                     });
                     let cmp = if is_key {
-                        let key_label = |arg: Expr| Expr::Call {
-                            function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                                "flutter",
-                                "Foundation",
-                                "keyLabel",
-                            ]))),
-                            arguments: vec![arg],
-                            named_arguments: Vec::new(),
-                        };
-                        Expr::Binary {
-                            op: "==".to_owned(),
-                            left: Box::new(key_label(Expr::Identifier("__dart#el".to_owned()))),
-                            right: Box::new(key_label(item_expr)),
-                            position: None,
-                        }
+                        super::operators::key_label_eq(
+                            Expr::Identifier("__dart#el".to_owned()),
+                            item_expr,
+                        )
                     } else {
                         positional_call(
                             "identical",
@@ -341,39 +309,13 @@ impl Lowerer<'_> {
             "listGet",
             vec![Expr::Identifier(binder.to_owned()), Expr::Integer(0)],
         );
-        let matched = Expr::Match {
-            value: Box::new(first),
-            arms: vec![
-                MatchArm {
-                    pattern: Pattern::Constructor {
-                        name: "Success".to_owned(),
-                        fields: vec!["value".to_owned()],
-                        sub_patterns: Vec::new(),
-                    },
-                    body: Expr::Identifier("value".to_owned()),
-                },
-                MatchArm {
-                    pattern: Pattern::Constructor {
-                        name: "Error".to_owned(),
-                        fields: Vec::new(),
-                        sub_patterns: Vec::new(),
-                    },
-                    body: fallback,
-                },
-            ],
-        };
-        Some(Expr::Block {
-            statements: vec![Stmt::Let {
-                name: binder.to_owned(),
-                mutable: false,
-                ty: None,
-                value: filtered,
-                doc: None,
-                position: Some(pos),
-            }],
-            value: Some(Box::new(matched)),
-            position: Some(pos),
-        })
+        let matched = super::lower_forms::match_success(
+            first,
+            None,
+            Expr::Identifier("value".to_owned()),
+            fallback,
+        );
+        Some(super::lower_forms::let_block(binder, filtered, matched, pos))
     }
 }
 
@@ -451,60 +393,30 @@ fn size_member(field: &str, size: &str, receiver: Expr) -> Option<Expr> {
 }
 
 fn eq_zero(expr: Expr) -> Expr {
-    Expr::Binary {
-        op: "==".to_owned(),
-        left: Box::new(expr),
-        right: Box::new(Expr::Integer(0)),
-        position: None,
-    }
+    super::lower_forms::bin_op("==", expr, Expr::Integer(0), None)
 }
 
 fn ne_zero(expr: Expr) -> Expr {
-    Expr::Binary {
-        op: "!=".to_owned(),
-        left: Box::new(expr),
-        right: Box::new(Expr::Integer(0)),
-        position: None,
-    }
+    super::lower_forms::bin_op("!=", expr, Expr::Integer(0), None)
 }
 
 fn unwrap_list_element(expr: Expr, message: &str) -> Expr {
     unwrap_result(expr, message)
 }
 
-fn unwrap_result(expr: Expr, message: &str) -> Expr {
-    Expr::Match {
-        value: Box::new(expr),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: Expr::Identifier("value".to_owned()),
-            },
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Error".to_owned(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
-                },
-                body: nullable::raise_error(message),
-            },
-        ],
-    }
+pub(super) fn unwrap_result(expr: Expr, message: &str) -> Expr {
+    super::lower_forms::match_success(
+        expr,
+        None,
+        Expr::Identifier("value".to_owned()),
+        nullable::raise_error(message),
+    )
 }
 
 fn last_list_element(list: Expr) -> Expr {
     let binder = "__dart#last";
     let len = positional_call("listLength", vec![Expr::Identifier(binder.to_owned())]);
-    let index = Expr::Binary {
-        op: "-".to_owned(),
-        left: Box::new(len),
-        right: Box::new(Expr::Integer(1)),
-        position: None,
-    };
+    let index = super::lower_forms::bin_op("-", len, Expr::Integer(1), None);
     let get = positional_call("listGet", vec![Expr::Identifier(binder.to_owned()), index]);
     Expr::Block {
         statements: vec![Stmt::Let {
@@ -523,39 +435,18 @@ fn last_list_element(list: Expr) -> Expr {
 fn lower_min_max(a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
     const LHS: &str = "__dart#minmax_a";
     const RHS: &str = "__dart#minmax_b";
-    let cmp = Expr::Binary {
-        op: if is_min { "<" } else { ">" }.to_owned(),
-        left: Box::new(Expr::Identifier(LHS.to_owned())),
-        right: Box::new(Expr::Identifier(RHS.to_owned())),
-        position: Some(pos),
-    };
+    let cmp = super::lower_forms::bin_op(
+        if is_min { "<" } else { ">" },
+        Expr::Identifier(LHS.to_owned()),
+        Expr::Identifier(RHS.to_owned()),
+        Some(pos),
+    );
     let chosen = crate::desugar::bool_match(
         cmp,
         Expr::Identifier(LHS.to_owned()),
         Expr::Identifier(RHS.to_owned()),
     );
-    Expr::Block {
-        statements: vec![
-            Stmt::Let {
-                name: LHS.to_owned(),
-                mutable: false,
-                ty: None,
-                value: a,
-                doc: None,
-                position: None,
-            },
-            Stmt::Let {
-                name: RHS.to_owned(),
-                mutable: false,
-                ty: None,
-                value: b,
-                doc: None,
-                position: None,
-            },
-        ],
-        value: Some(Box::new(chosen)),
-        position: Some(pos),
-    }
+    super::lower_forms::let2_block(LHS, a, RHS, b, chosen, pos)
 }
 
 fn lower_sublist(list: Expr, start: Expr, end: Option<Expr>, pos: Position) -> Expr {
@@ -571,29 +462,18 @@ fn lower_sublist(list: Expr, start: Expr, end: Option<Expr>, pos: Position) -> E
             Expr::Identifier(IDX.to_owned()),
         ],
     );
-    let step_body = Expr::Match {
-        value: Box::new(get),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: positional_call(
-                    "listPrepend",
-                    vec![
-                        Expr::Identifier(ACC.to_owned()),
-                        Expr::Identifier("value".to_owned()),
-                    ],
-                ),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: Expr::Identifier(ACC.to_owned()),
-            },
-        ],
-    };
+    let step_body = super::lower_forms::match_success(
+        get,
+        None,
+        positional_call(
+            "listPrepend",
+            vec![
+                Expr::Identifier(ACC.to_owned()),
+                Expr::Identifier("value".to_owned()),
+            ],
+        ),
+        Expr::Identifier(ACC.to_owned()),
+    );
     let empty_pos = Position {
         line: pos.line,
         column: pos.column.saturating_add(1),

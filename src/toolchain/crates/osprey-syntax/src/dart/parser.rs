@@ -538,25 +538,11 @@ impl Parser {
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             if self.eat(&TokenKind::LBrace) {
-                while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
-                    params.push(self.parse_one_param(true, true));
-                    if !self.eat(&TokenKind::Comma) {
-                        break;
-                    }
-                }
-                self.expect(&TokenKind::RBrace, "`}`");
-                let _ = self.eat(&TokenKind::Comma);
+                self.parse_optional_param_group(&TokenKind::RBrace, "`}`", true, &mut params);
                 break;
             }
             if self.eat(&TokenKind::LBracket) {
-                while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
-                    params.push(self.parse_one_param(false, true));
-                    if !self.eat(&TokenKind::Comma) {
-                        break;
-                    }
-                }
-                self.expect(&TokenKind::RBracket, "`]`");
-                let _ = self.eat(&TokenKind::Comma);
+                self.parse_optional_param_group(&TokenKind::RBracket, "`]`", false, &mut params);
                 break;
             }
             params.push(self.parse_one_param(false, false));
@@ -566,6 +552,23 @@ impl Parser {
         }
         self.expect(&TokenKind::RParen, "`)`");
         params
+    }
+
+    fn parse_optional_param_group(
+        &mut self,
+        close: &TokenKind,
+        label: &str,
+        named: bool,
+        params: &mut Vec<DartParam>,
+    ) {
+        while self.peek() != close && !matches!(self.peek(), TokenKind::Eof) {
+            params.push(self.parse_one_param(named, true));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(close, label);
+        let _ = self.eat(&TokenKind::Comma);
     }
 
     fn parse_one_param(&mut self, is_named: bool, optional_group: bool) -> DartParam {
@@ -749,13 +752,18 @@ impl Parser {
         }
     }
 
-    fn parse_switch_stmt(&mut self) -> DartStmt {
+    pub(super) fn parse_switch_header(&mut self) -> (Position, DartExpr) {
         let pos = self.pos();
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let scrutinee = self.parse_expr();
         self.expect(&TokenKind::RParen, "`)`");
         self.expect(&TokenKind::LBrace, "`{`");
+        (pos, scrutinee)
+    }
+
+    fn parse_switch_stmt(&mut self) -> DartStmt {
+        let (pos, scrutinee) = self.parse_switch_header();
         let mut cases = Vec::new();
         let mut labeled = false;
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {

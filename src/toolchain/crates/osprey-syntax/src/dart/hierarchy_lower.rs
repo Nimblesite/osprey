@@ -27,15 +27,7 @@ impl Lowerer<'_> {
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
-            let key = if let Some(n) = &arg.name {
-                n.clone()
-            } else if let Some(n) = ctor.positional.get(pos_idx) {
-                pos_idx += 1;
-                n.clone()
-            } else {
-                pos_idx += 1;
-                format!("_{pos_idx}")
-            };
+            let key = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
             let val = self.lower_typed_value(&arg.value, field_tys.get(&key));
             drop(by_name.insert(key, val));
         }
@@ -109,24 +101,12 @@ impl Lowerer<'_> {
                 },
                 _ => {
                     self.raises_null_check = true;
-                    Expr::Call {
-                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                            super::nullable::UNFILLED_PATH,
-                        ))),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    }
+                    super::lower_forms::unfilled_call()
                 }
             },
             DartType::Function { .. } => {
                 self.raises_null_check = true;
-                Expr::Call {
-                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                        super::nullable::UNFILLED_PATH,
-                    ))),
-                    arguments: Vec::new(),
-                    named_arguments: Vec::new(),
-                }
+                super::lower_forms::unfilled_call()
             }
         }
     }
@@ -453,25 +433,14 @@ impl Lowerer<'_> {
                 && method.is_getter
                 && fields.iter().any(|f| !f.is_static && f.name == method.name)
             {
-                out.push(Stmt::Function {
+                out.push(super::lower_forms::plain_fn(
                     name,
-                    type_params: class_params.to_vec(),
-                    parameters: vec![Parameter {
-                        name: "this".to_owned(),
-                        ty: Some(receiver.clone()),
-                        inline_constraint: false,
-                    }],
-                    return_type: method.return_type.as_ref().map(dart_lower_type),
-                    effects: Vec::new(),
-                    effect_tail: None,
-                    effect_row_present: false,
-                    body: Expr::FieldAccess {
-                        target: Box::new(Expr::Identifier("this".to_owned())),
-                        field: method.name.clone(),
-                    },
-                    doc: None,
-                    position: Some(method.pos),
-                });
+                    class_params.to_vec(),
+                    vec![super::lower_forms::param("this", Some(receiver.clone()))],
+                    method.return_type.as_ref().map(dart_lower_type),
+                    super::lower_forms::field_access_ident("this", &method.name),
+                    Some(method.pos),
+                ));
                 continue;
             }
             self.emit_method_copy(method, &owner, name, receiver, class_params, out);
@@ -534,19 +503,7 @@ impl Lowerer<'_> {
         out.push(stmt);
     }
 
-    fn lower_class_static_members(&mut self, class: &DartClass, out: &mut Vec<Stmt>) {
-        for field in class.fields.iter().filter(|f| f.is_static) {
-            self.lower_static_field(&class.name, field, out);
-        }
-        for method in class.methods.iter().filter(|m| m.is_static) {
-            if let Some(mut stmt) = self.lower_function(method, None) {
-                if let Stmt::Function { name, .. } = &mut stmt {
-                    *name = format!("{}_{name}", class.name);
-                }
-                out.push(stmt);
-            }
-        }
-    }
+    // `lower_class_static_members` lives on `Lowerer` in `lower_forms.rs`.
 }
 
 fn type_alias_stmt(name: &str, target: TypeExpr, type_params: &[TypeParam], pos: Position) -> Stmt {
@@ -750,6 +707,15 @@ fn stateless_wrapper(
         type_args: Vec::new(),
         fields: assigns,
     };
+    widget_ctor_fn(class, receiver, fields, value)
+}
+
+fn widget_ctor_fn(
+    class: &DartClass,
+    receiver: &TypeExpr,
+    fields: &[DartField],
+    value: Expr,
+) -> Stmt {
     let record = fields.iter().map(field_from_param).collect();
     let body = build_self_then_return(receiver, record, value, class.pos);
     ctor_fn_stmt(
@@ -836,13 +802,7 @@ fn stateful_ctor_fn(
             named_arguments: Vec::new(),
         }
     } else {
-        Expr::Call {
-            function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                super::nullable::UNFILLED_PATH,
-            ))),
-            arguments: Vec::new(),
-            named_arguments: Vec::new(),
-        }
+        super::lower_forms::unfilled_call()
     };
     stateless_wrapper(class, receiver, fields, stateless_fields, build_body)
 }
@@ -869,17 +829,7 @@ fn inherited_ctor_fn(class: &DartClass, receiver: &TypeExpr, fields: &[DartField
             },
         ],
     };
-    let record = fields.iter().map(field_from_param).collect();
-    let body = build_self_then_return(receiver, record, value, class.pos);
-    ctor_fn_stmt(
-        &class.name,
-        fields,
-        TypeExpr::named("Widget"),
-        body,
-        Vec::new(),
-        class.pos,
-        None,
-    )
+    widget_ctor_fn(class, receiver, fields, value)
 }
 
 pub(super) fn method_closure_expr(

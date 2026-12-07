@@ -14,9 +14,8 @@ use super::lower_forms::positional_call;
 use super::nullable;
 use crate::Parsed;
 use osprey_ast::{
-    EffectOperation, Expr, FieldAssignment, HandlerArm, ImportDecl, ImportMember, ImportSelection,
-    ImportTarget, MatchArm, NamespaceName, OperationMode, Parameter, Pattern, Position, Stage,
-    Stmt, SymbolPath, TypeExpr, TypeField, TypeVariant,
+    EffectOperation, Expr, FieldAssignment, HandlerArm, MatchArm, OperationMode, Parameter,
+    Pattern, Position, Stage, Stmt, TypeExpr, TypeField, TypeVariant,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -218,18 +217,12 @@ fn scan_stmt(
             }
         }
         DartStmt::Assign { name, value, .. } => {
-            if let Some((cls, fields)) = owner
-                && fields.contains(name.as_str())
-            {
-                let _ = mutable_classes.insert(cls.to_owned());
-            }
+            mark_if_own_field(owner, name, mutable_classes);
             scan_expr(value, owner, mutable_classes, list_fields, assign_fields);
         }
         DartStmt::MemberAssign { target, value, .. } => {
-            if let (Some((cls, fields)), Some(field)) = (owner, indexed_own_field(target))
-                && fields.contains(field)
-            {
-                let _ = mutable_classes.insert(cls.to_owned());
+            if let Some(field) = indexed_own_field(target) {
+                mark_if_own_field(owner, field, mutable_classes);
             }
             if let DartExpr::Field {
                 target: recv,
@@ -237,11 +230,7 @@ fn scan_stmt(
             } = target
             {
                 if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
-                    if let Some((cls, fields)) = owner
-                        && fields.contains(field.as_str())
-                    {
-                        let _ = mutable_classes.insert(cls.to_owned());
-                    }
+                    mark_if_own_field(owner, field, mutable_classes);
                 } else {
                     let _ = assign_fields.insert(field.clone());
                 }
@@ -266,6 +255,18 @@ fn scan_stmt(
     }
     for nested in stmt.nested_statements() {
         scan_stmt(nested, owner, mutable_classes, list_fields, assign_fields);
+    }
+}
+
+fn mark_if_own_field(
+    owner: Option<(&str, &BTreeSet<&str>)>,
+    field: &str,
+    mutable_classes: &mut BTreeSet<String>,
+) {
+    if let Some((cls, fields)) = owner
+        && fields.contains(field)
+    {
+        let _ = mutable_classes.insert(cls.to_owned());
     }
 }
 
@@ -296,23 +297,13 @@ fn scan_expr(
                 && matches!(field.as_str(), "add" | "clear")
             {
                 match target.as_ref() {
-                    DartExpr::Ident(name) => {
-                        if let Some((cls, fields)) = owner
-                            && fields.contains(name.as_str())
-                        {
-                            let _ = mutable_classes.insert(cls.to_owned());
-                        }
-                    }
+                    DartExpr::Ident(name) => mark_if_own_field(owner, name, mutable_classes),
                     DartExpr::Field {
                         target: recv,
                         field: f,
                     } => {
                         if matches!(recv.as_ref(), DartExpr::Ident(n) if n == "this") {
-                            if let Some((cls, fields)) = owner
-                                && fields.contains(f.as_str())
-                            {
-                                let _ = mutable_classes.insert(cls.to_owned());
-                            }
+                            mark_if_own_field(owner, f, mutable_classes);
                         } else {
                             let _ = list_fields.insert(f.clone());
                         }
@@ -425,15 +416,7 @@ fn inferred_field_type(field: &DartField) -> Option<DartType> {
     None
 }
 
-fn perform_op(effect: &str, operation: &str, arguments: Vec<Expr>, pos: Position) -> Expr {
-    Expr::Perform {
-        effect: effect.to_owned(),
-        operation: operation.to_owned(),
-        arguments,
-        named_arguments: Vec::new(),
-        position: Some(pos),
-    }
-}
+use super::state::perform_op;
 
 pub(super) fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> EffectOperation {
     let param_tys: Vec<&str> = params.iter().map(|(_, ty)| *ty).collect();
@@ -572,6 +555,24 @@ impl Lowerer<'_> {
             self.emit_field_accessors(class, field, &instance_fields, &eff, &fields_name, &mut out);
         }
         self.lower_static_and_named_members(class, &class.name, &mut out);
+        self.with_mutable_class_scope(class, &instance_fields, |this| {
+            for method in &class.methods {
+                if !method.is_static
+                    && let Some(stmt) = this.lower_instance_method(class, method)
+                {
+                    out.push(stmt);
+                }
+            }
+        });
+        out
+    }
+
+    fn with_mutable_class_scope<T>(
+        &mut self,
+        class: &DartClass,
+        instance_fields: &[&DartField],
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         let prev_fields = std::mem::replace(
             &mut self.current_fields,
             instance_fields.iter().map(|f| f.name.clone()).collect(),
@@ -581,17 +582,11 @@ impl Lowerer<'_> {
             class: class.name.clone(),
             cells: None,
         });
-        for method in &class.methods {
-            if !method.is_static
-                && let Some(stmt) = self.lower_instance_method(class, method)
-            {
-                out.push(stmt);
-            }
-        }
+        let result = body(self);
         self.current_mutable = prev_mutable;
         self.current_fields = prev_fields;
         self.field_types = prev_types;
-        out
+        result
     }
 
     fn build_alloc_handle(
@@ -642,14 +637,7 @@ impl Lowerer<'_> {
             }],
             alloc_pos,
         );
-        Expr::TypeConstructor {
-            name: class.name.clone(),
-            type_args: Vec::new(),
-            fields: vec![FieldAssignment {
-                name: HANDLE_FIELD.to_owned(),
-                value: id_expr,
-            }],
-        }
+        super::lower_forms::single_field_ctor(&class.name, HANDLE_FIELD, id_expr)
     }
 
     pub(super) fn lower_mutable_named_ctor_body(
@@ -665,19 +653,9 @@ impl Lowerer<'_> {
         let Some(body) = &ctor.body else {
             return handle;
         };
-        let prev_fields = std::mem::replace(
-            &mut self.current_fields,
-            instance_fields.iter().map(|f| f.name.clone()).collect(),
-        );
-        let prev_types = self.install_field_types(&class.fields);
-        let prev_mutable = self.current_mutable.replace(MutableOwner {
-            class: class.name.clone(),
-            cells: None,
+        let run = self.with_mutable_class_scope(class, &instance_fields, |this| {
+            this.lower_fn_body(body, false)
         });
-        let run = self.lower_fn_body(body, false);
-        self.current_mutable = prev_mutable;
-        self.current_fields = prev_fields;
-        self.field_types = prev_types;
         Expr::Block {
             statements: vec![
                 Stmt::Let {
@@ -782,33 +760,18 @@ impl Lowerer<'_> {
             value: Some(Box::new(Expr::Identifier("__id".to_owned()))),
             position: Some(class.pos),
         };
-        let read_body = Expr::Match {
-            value: Box::new(positional_call(
+        let read_body = super::lower_forms::match_result(
+            positional_call(
                 "listGet",
                 vec![
                     Expr::Identifier("__store".to_owned()),
                     Expr::Identifier("id".to_owned()),
                 ],
-            )),
-            arms: vec![
-                MatchArm {
-                    pattern: Pattern::Constructor {
-                        name: "Success".to_owned(),
-                        fields: vec!["value".to_owned()],
-                        sub_patterns: Vec::new(),
-                    },
-                    body: Expr::Identifier("value".to_owned()),
-                },
-                MatchArm {
-                    pattern: Pattern::Constructor {
-                        name: "Error".to_owned(),
-                        fields: Vec::new(),
-                        sub_patterns: Vec::new(),
-                    },
-                    body: nullable::raise_error("Invalid mutable object handle"),
-                },
-            ],
-        };
+            ),
+            vec!["value".to_owned()],
+            Expr::Identifier("value".to_owned()),
+            nullable::raise_error("Invalid mutable object handle"),
+        );
         let list_ty = TypeExpr {
             generic_params: vec![TypeExpr::named(fields_name)],
             ..TypeExpr::named("List")
@@ -837,28 +800,22 @@ impl Lowerer<'_> {
                     right: Box::new(Expr::Identifier("id".to_owned())),
                     position: Some(class.pos),
                 }),
-                arms: vec![
-                    MatchArm {
-                        pattern: Pattern::Literal(Box::new(Expr::Bool(true))),
-                        body: positional_call(
-                            "listAppend",
-                            vec![
-                                Expr::Identifier("__acc".to_owned()),
-                                Expr::Identifier("next".to_owned()),
-                            ],
-                        ),
-                    },
-                    MatchArm {
-                        pattern: Pattern::Literal(Box::new(Expr::Bool(false))),
-                        body: positional_call(
-                            "listAppend",
-                            vec![
-                                Expr::Identifier("__acc".to_owned()),
-                                Expr::Identifier("__item".to_owned()),
-                            ],
-                        ),
-                    },
-                ],
+                arms: [
+                    (true, "next"),
+                    (false, "__item"),
+                ]
+                .into_iter()
+                .map(|(flag, elem)| MatchArm {
+                    pattern: Pattern::Literal(Box::new(Expr::Bool(flag))),
+                    body: positional_call(
+                        "listAppend",
+                        vec![
+                            Expr::Identifier("__acc".to_owned()),
+                            Expr::Identifier(elem.to_owned()),
+                        ],
+                    ),
+                })
+                .collect(),
             }),
             position: Some(lambda_pos),
         };
@@ -921,22 +878,17 @@ impl Lowerer<'_> {
             })),
             position: Some(class.pos),
         };
-        Stmt::Function {
-            name: store_runner_name(&class.name),
-            type_params: Vec::new(),
-            parameters: vec![Parameter {
-                name: "work".to_owned(),
-                ty: Some(TypeExpr::named("() -> Unit")),
-                inline_constraint: false,
-            }],
-            return_type: Some(TypeExpr::named("Unit")),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
+        super::lower_forms::plain_fn(
+            store_runner_name(&class.name),
+            Vec::new(),
+            vec![super::lower_forms::param(
+                "work",
+                Some(TypeExpr::named("() -> Unit")),
+            )],
+            Some(TypeExpr::named("Unit")),
             body,
-            doc: None,
-            position: Some(class.pos),
-        }
+            Some(class.pos),
+        )
     }
 
     fn emit_field_accessors(
@@ -949,30 +901,22 @@ impl Lowerer<'_> {
         out: &mut Vec<Stmt>,
     ) {
         let field_ty = inferred_field_type(field);
-        let this_id = Expr::FieldAccess {
-            target: Box::new(Expr::Identifier("this".to_owned())),
-            field: HANDLE_FIELD.to_owned(),
-        };
+        let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
         let get_pos = self.next_synth_pos(field.pos);
-        out.push(Stmt::Function {
-            name: accessor(&class.name, GET, &field.name),
-            type_params: Vec::new(),
-            parameters: vec![Parameter {
-                name: "this".to_owned(),
-                ty: Some(TypeExpr::named(&class.name)),
-                inline_constraint: false,
-            }],
-            return_type: field_ty.as_ref().map(|t| self.lower_type(t)),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
-            body: Expr::FieldAccess {
+        out.push(super::lower_forms::plain_fn(
+            accessor(&class.name, GET, &field.name),
+            Vec::new(),
+            vec![super::lower_forms::param(
+                "this",
+                Some(TypeExpr::named(&class.name)),
+            )],
+            field_ty.as_ref().map(|t| self.lower_type(t)),
+            Expr::FieldAccess {
                 target: Box::new(perform_op(eff, "read", vec![this_id.clone()], get_pos)),
                 field: field.name.clone(),
             },
-            doc: None,
-            position: Some(field.pos),
-        });
+            Some(field.pos),
+        ));
         let set_read_pos = self.next_synth_pos(field.pos);
         let set_write_pos = self.next_synth_pos(field.pos);
         out.push(Self::build_update_fn(
@@ -1077,15 +1021,11 @@ impl Lowerer<'_> {
         write_pos: Position,
         pos: Position,
     ) -> Stmt {
-        let this_id = Expr::FieldAccess {
-            target: Box::new(Expr::Identifier("this".to_owned())),
-            field: HANDLE_FIELD.to_owned(),
-        };
-        let mut params = vec![Parameter {
-            name: "this".to_owned(),
-            ty: Some(TypeExpr::named(&class.name)),
-            inline_constraint: false,
-        }];
+        let this_id = super::lower_forms::field_access_ident("this", HANDLE_FIELD);
+        let mut params = vec![super::lower_forms::param(
+            "this",
+            Some(TypeExpr::named(&class.name)),
+        )];
         if let Some(p) = extra_param {
             params.push(p);
         }
@@ -1096,23 +1036,17 @@ impl Lowerer<'_> {
                 value: if f.name == target_field {
                     replacement.clone()
                 } else {
-                    Expr::FieldAccess {
-                        target: Box::new(Expr::Identifier("__cur".to_owned())),
-                        field: f.name.clone(),
-                    }
+                    super::lower_forms::field_access_ident("__cur", &f.name)
                 },
             })
             .collect();
         let body = Expr::Block {
             statements: vec![
-                Stmt::Let {
-                    name: "__cur".to_owned(),
-                    mutable: false,
-                    ty: None,
-                    value: perform_op(eff, "read", vec![this_id.clone()], read_pos),
-                    doc: None,
-                    position: Some(pos),
-                },
+                super::lower_forms::let_stmt(
+                    "__cur",
+                    perform_op(eff, "read", vec![this_id.clone()], read_pos),
+                    Some(pos),
+                ),
                 Stmt::Expr {
                     value: perform_op(
                         eff,
@@ -1134,18 +1068,14 @@ impl Lowerer<'_> {
             value: None,
             position: Some(pos),
         };
-        Stmt::Function {
-            name: fn_name,
-            type_params: Vec::new(),
-            parameters: params,
-            return_type: Some(TypeExpr::named("Unit")),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
+        super::lower_forms::plain_fn(
+            fn_name,
+            Vec::new(),
+            params,
+            Some(TypeExpr::named("Unit")),
             body,
-            doc: None,
-            position: Some(pos),
-        }
+            Some(pos),
+        )
     }
 
     /// Lower a constructor call `C(...)` for a mutable-store class to
@@ -1159,15 +1089,7 @@ impl Lowerer<'_> {
         let mut by_name: BTreeMap<String, Expr> = BTreeMap::new();
         let mut pos_idx = 0;
         for arg in args {
-            let key = if let Some(n) = &arg.name {
-                n.clone()
-            } else if let Some(n) = ctor.positional.get(pos_idx) {
-                pos_idx += 1;
-                n.clone()
-            } else {
-                pos_idx += 1;
-                format!("_{pos_idx}")
-            };
+            let key = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
             drop(by_name.insert(key, self.lower_expr(&arg.value)));
         }
         for (def_name, def_expr) in &ctor.defaults {
@@ -1189,12 +1111,7 @@ impl Lowerer<'_> {
         })
     }
 
-    /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`.
-    pub(super) fn lower_mutable_field_read(
-        &mut self,
-        target: &DartExpr,
-        field: &str,
-    ) -> Option<Expr> {
+    fn mutable_field_owner_class(&self, target: &DartExpr, field: &str) -> Option<String> {
         let DartType::Named { name, args, .. } = self.expression_type_hint(target)? else {
             return None;
         };
@@ -1202,9 +1119,19 @@ impl Lowerer<'_> {
             return None;
         }
         let (_, cls) = self.project?.classes.get(&name)?;
-        if !cls.fields.iter().any(|f| !f.is_static && f.name == field) {
-            return None;
-        }
+        cls.fields
+            .iter()
+            .any(|f| !f.is_static && f.name == field)
+            .then_some(name)
+    }
+
+    /// Lower `obj.field` on a mutable-store class instance to `obj.__get_field()`.
+    pub(super) fn lower_mutable_field_read(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+    ) -> Option<Expr> {
+        let name = self.mutable_field_owner_class(target, field)?;
         let method = accessor(&name, GET, field);
         self.record_mutable_import(&name, &method);
         Some(Expr::MethodCall {
@@ -1297,16 +1224,7 @@ impl Lowerer<'_> {
                     let (owner, class) = self.own_mutable_field(field, true)?;
                     return Some((owner, field.clone(), class));
                 }
-                let DartType::Named { name, args, .. } = self.expression_type_hint(recv)? else {
-                    return None;
-                };
-                if !args.is_empty() || !self.is_mutable_class(&name) {
-                    return None;
-                }
-                let (_, cls) = self.project?.classes.get(&name)?;
-                if !cls.fields.iter().any(|f| !f.is_static && f.name == *field) {
-                    return None;
-                }
+                let name = self.mutable_field_owner_class(recv, field)?;
                 Some((self.lower_expr(recv), field.clone(), name))
             }
             _ => None,
@@ -1357,18 +1275,9 @@ impl Lowerer<'_> {
             arguments: vec![next],
             named_arguments: Vec::new(),
         };
-        Some(Expr::Block {
-            statements: vec![Stmt::Let {
-                name: recv_name.to_owned(),
-                mutable: false,
-                ty: None,
-                value: owner_expr,
-                doc: None,
-                position: Some(pos),
-            }],
-            value: Some(Box::new(write)),
-            position: Some(pos),
-        })
+        Some(super::lower_forms::let_block(
+            recv_name, owner_expr, write, pos,
+        ))
     }
 
     pub(super) fn next_synth_pos(&mut self, base: Position) -> Position {
@@ -1390,29 +1299,22 @@ pub(super) fn install_store_handlers(
     let Some(entry) = find_entry_index(outputs, sources) else {
         return;
     };
-    let mut runners: Vec<(Option<String>, String)> = Vec::new();
-    for (idx, (_, library)) in sources.iter().enumerate() {
-        let Some(output) = outputs.get(idx) else {
-            continue;
-        };
-        for class_name in &index.mutable_classes {
-            let runner = store_runner_name(class_name);
-            if has_runner_fn(&output.program.statements, &runner) {
-                runners.push((library.map(DartLibrary::namespace), runner));
-            }
-        }
-        for (class_name, field_name) in &index.mutable_statics {
-            let runner = super::static_cells::static_cell_runner(class_name, field_name);
-            if has_runner_fn(&output.program.statements, &runner) {
-                runners.push((library.map(DartLibrary::namespace), runner));
-            }
-        }
-        for (_, class) in index.classes.values() {
-            let runner = super::state_cells::scope_name(&class.name);
-            if super::state::state_base(class).is_some()
-                && has_runner_fn(&output.program.statements, &runner)
-            {
-                runners.push((library.map(DartLibrary::namespace), runner));
+    let mut runners: Vec<(Option<Stmt>, String)> = Vec::new();
+    for output in outputs.iter() {
+        let statements = &output.program.statements;
+        let stores = index.mutable_classes.iter().map(|c| store_runner_name(c));
+        let statics = index
+            .mutable_statics
+            .iter()
+            .map(|(class, field)| super::static_cells::static_cell_runner(class, field));
+        let states = index
+            .classes
+            .values()
+            .filter(|(_, class)| super::state::state_base(class).is_some())
+            .map(|(_, class)| super::state_cells::scope_name(&class.name));
+        for runner in stores.chain(statics).chain(states) {
+            if let Some(home) = runner_home(statements, &runner) {
+                runners.push((home.map(|target| member_import(target, &runner)), runner));
             }
         }
     }
@@ -1421,30 +1323,23 @@ pub(super) fn install_store_handlers(
     }
     let entry_lib = sources.get(entry).and_then(|(_, l)| *l);
     if let Some(output) = outputs.get_mut(entry) {
-        let imports: Vec<Stmt> = runners
-            .iter()
-            .filter_map(|(ns, runner)| {
-                let ns = ns.as_ref()?;
-                Some(Stmt::Import(ImportDecl {
-                    target: ImportTarget {
-                        namespace: NamespaceName::Identifier(ns.clone()),
-                        path: SymbolPath::single("Library".to_owned()),
-                    },
-                    selection: ImportSelection::Members(vec![ImportMember {
-                        name: runner.clone(),
-                        alias: None,
-                    }]),
-                    alias: None,
-                    position: None,
-                }))
-            })
-            .collect();
-        let runner_names: Vec<String> = runners.into_iter().map(|(_, r)| r).collect();
+        let (imports, runner_names): (Vec<_>, Vec<_>) = runners.into_iter().unzip();
         wrap_main_with_runners(&mut output.program.statements, entry_lib, &runner_names);
-        if !imports.is_empty() {
-            drop(output.program.statements.splice(0..0, imports));
-        }
+        let imports = imports.into_iter().flatten();
+        drop(output.program.statements.splice(0..0, imports));
     }
+}
+
+fn member_import(target: osprey_ast::ImportTarget, member: &str) -> Stmt {
+    Stmt::Import(osprey_ast::ImportDecl {
+        target,
+        selection: osprey_ast::ImportSelection::Members(vec![osprey_ast::ImportMember {
+            name: member.to_owned(),
+            alias: None,
+        }]),
+        alias: None,
+        position: None,
+    })
 }
 
 pub(super) fn find_entry_index(
@@ -1467,14 +1362,23 @@ pub(super) fn find_entry_index(
     })
 }
 
-fn has_runner_fn(statements: &[Stmt], target: &str) -> bool {
-    statements.iter().any(|stmt| match stmt {
-        Stmt::Function { name, .. } => name == target,
-        Stmt::Namespace { body, .. } => has_runner_fn(body, target),
-        Stmt::Module { body, .. } => body
-            .iter()
-            .any(|item| matches!(item.declaration.as_ref(), Stmt::Function { name, .. } if name == target)),
-        _ => false,
+/// Where the runner `target` is declared: `None` when it is not here,
+/// `Some(None)` at this file's own top level, else the module to import it from.
+fn runner_home(statements: &[Stmt], target: &str) -> Option<Option<osprey_ast::ImportTarget>> {
+    let declares = |stmt: &Stmt| matches!(stmt, Stmt::Function { name, .. } if name == target);
+    statements.iter().find_map(|stmt| match stmt {
+        Stmt::Namespace { name, body, .. } => body.iter().find_map(|inner| match inner {
+            Stmt::Module { path, body, .. }
+                if body.iter().any(|item| declares(item.declaration.as_ref())) =>
+            {
+                Some(Some(osprey_ast::ImportTarget {
+                    namespace: name.clone(),
+                    path: path.clone(),
+                }))
+            }
+            _ => None,
+        }),
+        _ => declares(stmt).then_some(None),
     })
 }
 

@@ -164,30 +164,15 @@ impl Lowerer<'_> {
 }
 
 fn let_binding(name: &str, value: Expr, pos: Position) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: Some(pos),
-    }
+    super::lower_forms::let_stmt(name, value, Some(pos))
 }
 
 fn string_type(pos: Position) -> DartType {
-    DartType::Named {
-        name: "String".to_owned(),
-        args: Vec::new(),
-        pos,
-    }
+    super::lower_context::named_dart_type("String", pos)
 }
 
 fn erased_object(pos: Position) -> DartType {
-    DartType::Named {
-        name: "Object".to_owned(),
-        args: Vec::new(),
-        pos,
-    }
+    super::lower_context::named_dart_type("Object", pos)
 }
 
 fn catches_everything(ty: &DartType) -> bool {

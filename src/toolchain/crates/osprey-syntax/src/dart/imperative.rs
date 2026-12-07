@@ -444,21 +444,11 @@ pub(super) fn returned(value: Expr) -> Expr {
 }
 
 pub(super) fn field(record: &str, name: &str) -> Expr {
-    Expr::FieldAccess {
-        target: Box::new(Expr::Identifier(record.to_owned())),
-        field: name.to_owned(),
-    }
+    super::lower_forms::field_access_ident(record, name)
 }
 
 pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: None,
-    }
+    super::lower_forms::let_stmt(name, value, None)
 }
 
 #[derive(Default)]

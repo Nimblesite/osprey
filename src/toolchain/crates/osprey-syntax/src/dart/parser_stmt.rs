@@ -195,36 +195,25 @@ impl Parser {
 
     fn parse_while(&mut self, pos: Position) -> DartStmt {
         self.bump();
-        self.expect(&TokenKind::LParen, "`(`");
-        let condition = Some(self.parse_expr());
-        self.expect(&TokenKind::RParen, "`)`");
+        let condition = self.parse_paren_expr();
         let body = self.parse_loop_body();
-        DartStmt::Loop(DartLoop {
-            init: Vec::new(),
-            condition,
-            updates: Vec::new(),
-            body,
-            test_after: false,
-            pos,
-        })
+        while_loop(condition, body, false, pos)
     }
 
     fn parse_do(&mut self, pos: Position) -> DartStmt {
         self.bump();
         let body = self.parse_loop_body();
         self.expect(&TokenKind::While, "`while`");
-        self.expect(&TokenKind::LParen, "`(`");
-        let condition = Some(self.parse_expr());
-        self.expect(&TokenKind::RParen, "`)`");
+        let condition = self.parse_paren_expr();
         self.expect(&TokenKind::Semi, "`;`");
-        DartStmt::Loop(DartLoop {
-            init: Vec::new(),
-            condition,
-            updates: Vec::new(),
-            body,
-            test_after: true,
-            pos,
-        })
+        while_loop(condition, body, true, pos)
+    }
+
+    fn parse_paren_expr(&mut self) -> DartExpr {
+        self.expect(&TokenKind::LParen, "`(`");
+        let expr = self.parse_expr();
+        self.expect(&TokenKind::RParen, "`)`");
+        expr
     }
 
     /// `break;` or `continue;`; a labeled jump is left to lowering to reject.
@@ -520,4 +509,15 @@ fn record_binders(pattern: &super::ast::DartPattern) -> Option<[DartParam; 2]> {
         [index, item] => Some([binder(index)?, binder(item)?]),
         _ => None,
     }
+}
+
+fn while_loop(condition: DartExpr, body: Vec<DartStmt>, test_after: bool, pos: Position) -> DartStmt {
+    DartStmt::Loop(DartLoop {
+        init: Vec::new(),
+        condition: Some(condition),
+        updates: Vec::new(),
+        body,
+        test_after,
+        pos,
+    })
 }

@@ -196,7 +196,7 @@ fn syntax_failures(package: &'static str, files: &[(String, String)]) -> Vec<Str
             (source.as_str(), Some(library))
         })
         .collect();
-    let parsed = osprey_syntax::parse_dart_library_batch(&sources).files;
+    let parsed = osprey_syntax::parse_dart_library_batch(&sources, None).files;
     // Lowering's explicit "not supported yet" errors are tracked by the
     // Flutter suites themselves; these gates are about syntax.
     files

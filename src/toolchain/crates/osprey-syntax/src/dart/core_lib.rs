@@ -390,16 +390,9 @@ impl Lowerer<'_> {
                 }
                 Some(Expr::Map(Vec::new()))
             }
-            "UnmodifiableMapView" => {
-                let inner = args
-                    .first()
-                    .map_or_else(|| Expr::Map(Vec::new()), |a| self.lower_expr(&a.value));
-                Some(inner)
-            }
+            "UnmodifiableMapView" => Some(self.first_arg_or(args, || Expr::Map(Vec::new()))),
             "Expando" => {
-                let label = args
-                    .first()
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let label = self.arg_str_or_empty(args, 0);
                 let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
                 Some(Expr::TypeConstructor {
                     name: "Expando".to_owned(),
@@ -411,30 +404,12 @@ impl Lowerer<'_> {
                 })
             }
             "pragma" => {
-                let label = args
-                    .first()
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
-                Some(Expr::TypeConstructor {
-                    name: "pragma".to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "name".to_owned(),
-                        value: label,
-                    }],
-                })
+                let label = self.arg_str_or_empty(args, 0);
+                Some(super::lower_forms::single_field_ctor("pragma", "name", label))
             }
             "Random" => {
-                let seed = args
-                    .first()
-                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(Expr::TypeConstructor {
-                    name: "Random".to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "seed".to_owned(),
-                        value: seed,
-                    }],
-                })
+                let seed = self.first_arg_or(args, || Expr::Integer(0));
+                Some(super::lower_forms::single_field_ctor("Random", "seed", seed))
             }
             "MapEntry" => {
                 let key = args
@@ -458,51 +433,26 @@ impl Lowerer<'_> {
                 let msg = args
                     .first()
                     .map_or_else(nullable::null_expr, |a| {
-                        let lowered = self.lower_expr(&a.value);
-                        Expr::TypeConstructor {
-                            name: "Success".to_owned(),
-                            type_args: Vec::new(),
-                            fields: vec![FieldAssignment {
-                                name: "value".to_owned(),
-                                value: lowered,
-                            }],
-                        }
+                        super::lower_forms::success_expr(self.lower_expr(&a.value))
                     });
-                Some(Expr::TypeConstructor {
-                    name: "AssertionError".to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "message".to_owned(),
-                        value: msg,
-                    }],
-                })
+                Some(super::lower_forms::single_field_ctor(
+                    "AssertionError",
+                    "message",
+                    msg,
+                ))
             }
             "StateError" | "ArgumentError" | "RangeError" | "UnimplementedError"
             | "UnsupportedError" | "FormatException" | "Exception" | "FlutterError" => {
-                let msg = args
-                    .first()
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
-                Some(Expr::TypeConstructor {
-                    name: name.to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "message".to_owned(),
-                        value: msg,
-                    }],
-                })
+                let msg = self.arg_str_or_empty(args, 0);
+                Some(super::lower_forms::single_field_ctor(name, "message", msg))
             }
             "StringBuffer" => {
-                let content = args
-                    .first()
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
-                Some(Expr::TypeConstructor {
-                    name: "StringBuffer".to_owned(),
-                    type_args: Vec::new(),
-                    fields: vec![FieldAssignment {
-                        name: "content".to_owned(),
-                        value: content,
-                    }],
-                })
+                let content = self.arg_str_or_empty(args, 0);
+                Some(super::lower_forms::single_field_ctor(
+                    "StringBuffer",
+                    "content",
+                    content,
+                ))
             }
             "RegExp" => {
                 let pattern = args
@@ -617,18 +567,18 @@ impl Lowerer<'_> {
         let fragment = get(&mut named, "fragment", Expr::Str(String::new()));
         let path_segments = get(&mut named, "pathSegments", Expr::List(Vec::new(), None));
         let query_params = get(&mut named, "queryParameters", Expr::Map(Vec::new()));
-        let has_scheme = Expr::Binary {
-            op: ">".to_owned(),
-            left: Box::new(positional_call("length", vec![scheme.clone()])),
-            right: Box::new(Expr::Integer(0)),
-            position: None,
-        };
-        let has_authority = Expr::Binary {
-            op: ">".to_owned(),
-            left: Box::new(positional_call("length", vec![host.clone()])),
-            right: Box::new(Expr::Integer(0)),
-            position: None,
-        };
+        let has_scheme = super::lower_forms::bin_op(
+            ">",
+            positional_call("length", vec![scheme.clone()]),
+            Expr::Integer(0),
+            None,
+        );
+        let has_authority = super::lower_forms::bin_op(
+            ">",
+            positional_call("length", vec![host.clone()]),
+            Expr::Integer(0),
+            None,
+        );
         Expr::TypeConstructor {
             name: "Uri".to_owned(),
             type_args: Vec::new(),
@@ -645,30 +595,30 @@ impl Lowerer<'_> {
                 FieldAssignment { name: "hasAuthority".to_owned(), value: has_authority },
                 FieldAssignment {
                     name: "hasEmptyPath".to_owned(),
-                    value: Expr::Binary {
-                        op: "==".to_owned(),
-                        left: Box::new(positional_call("length", vec![path])),
-                        right: Box::new(Expr::Integer(0)),
-                        position: None,
-                    },
+                    value: super::lower_forms::bin_op(
+                        "==",
+                        positional_call("length", vec![path]),
+                        Expr::Integer(0),
+                        None,
+                    ),
                 },
                 FieldAssignment {
                     name: "hasQuery".to_owned(),
-                    value: Expr::Binary {
-                        op: ">".to_owned(),
-                        left: Box::new(positional_call("length", vec![query])),
-                        right: Box::new(Expr::Integer(0)),
-                        position: None,
-                    },
+                    value: super::lower_forms::bin_op(
+                        ">",
+                        positional_call("length", vec![query]),
+                        Expr::Integer(0),
+                        None,
+                    ),
                 },
                 FieldAssignment {
                     name: "hasFragment".to_owned(),
-                    value: Expr::Binary {
-                        op: ">".to_owned(),
-                        left: Box::new(positional_call("length", vec![fragment])),
-                        right: Box::new(Expr::Integer(0)),
-                        position: None,
-                    },
+                    value: super::lower_forms::bin_op(
+                        ">",
+                        positional_call("length", vec![fragment]),
+                        Expr::Integer(0),
+                        None,
+                    ),
                 },
                 FieldAssignment { name: "origin".to_owned(), value: Expr::Str(String::new()) },
             ],
@@ -750,51 +700,36 @@ impl Lowerer<'_> {
                 Some(nullable::raise_string(err))
             }
             ("Uri", "parse" | "tryParse" | "decodeComponent" | "encodeComponent" | "decodeFull" | "encodeFull") => {
-                let arg = args
-                    .first()
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+                let arg = self.arg_str_or_empty(args, 0);
                 Some(positional_call(&format!("Uri_{method}"), vec![arg]))
             }
             ("Uri", "https" | "http") => {
-                let host = args.first().map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
-                let path = args.get(1).map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
-                let raw = Expr::Binary {
-                    op: "+".to_owned(),
-                    left: Box::new(Expr::Binary {
-                        op: "+".to_owned(),
-                        left: Box::new(Expr::Str(format!("{method}://"))),
-                        right: Box::new(host),
-                        position: Some(pos),
-                    }),
-                    right: Box::new(path),
-                    position: Some(pos),
-                };
+                let host = self.arg_str_or_empty(args, 0);
+                let path = self.arg_str_or_empty(args, 1);
+                let raw = super::lower_forms::bin_op(
+                    "+",
+                    super::lower_forms::bin_op("+", Expr::Str(format!("{method}://")), host, Some(pos)),
+                    path,
+                    Some(pos),
+                );
                 Some(positional_call("Uri_parse", vec![raw]))
             }
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
             ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
             ("String", "fromCharCodes") => {
-                let codes = args
-                    .first()
-                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
+                let codes = self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos)));
                 Some(positional_call("String_fromCharCodes", vec![codes]))
             }
             ("List", "generate") => {
-                let count = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let count = self.first_arg_or(args, || Expr::Integer(0));
                 let generator = args.get(1).map(|a| self.lower_expr(&a.value))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
             ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {
-                let src = args
-                    .first()
-                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
-                Some(src)
+                Some(self.first_arg_or(args, || Expr::List(Vec::new(), Some(pos))))
             }
             ("Map", "from" | "of" | "unmodifiable") => {
-                let src = args
-                    .first()
-                    .map_or_else(|| Expr::Map(Vec::new()), |a| self.lower_expr(&a.value));
-                Some(src)
+                Some(self.first_arg_or(args, || Expr::Map(Vec::new())))
             }
             _ => None,
         }

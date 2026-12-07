@@ -9,7 +9,7 @@
 
 use super::ast::{DartExpr, DartStmt, DartType};
 use super::lower::Lowerer;
-use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt, TypeExpr};
+use osprey_ast::{Expr, Pattern, Position, Stmt, TypeExpr};
 
 /// The binder a promoted value is matched into before it shadows the local.
 const PROMOTED: &str = "__dart#promoted";
@@ -292,28 +292,14 @@ impl Lowerer<'_> {
             let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
                 this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
             });
-            let promoted = Expr::Block {
-                statements: vec![
-                    Stmt::Let {
-                        name: name_a.to_owned(),
-                        mutable: false,
-                        ty: None,
-                        value: Expr::Identifier(binder_a.to_owned()),
-                        doc: None,
-                        position: Some(pos),
-                    },
-                    Stmt::Let {
-                        name: name_b.to_owned(),
-                        mutable: false,
-                        ty: None,
-                        value: Expr::Identifier(binder_b.to_owned()),
-                        doc: None,
-                        position: Some(pos),
-                    },
-                ],
-                value: Some(Box::new(promoted_body)),
-                position: Some(pos),
-            };
+            let promoted = super::lower_forms::let2_block(
+                name_a,
+                Expr::Identifier(binder_a.to_owned()),
+                name_b,
+                Expr::Identifier(binder_b.to_owned()),
+                promoted_body,
+                pos,
+            );
             let otherwise = lower_branch(self, then_branch);
             let val_a = self.lower_expr(expr_a);
             let val_b = self.lower_expr(expr_b);
@@ -345,18 +331,12 @@ impl Lowerer<'_> {
             ))),
             position: Some(pos),
         };
-        let promoted = Expr::Block {
-            statements: vec![Stmt::Let {
-                name: name_a.to_owned(),
-                mutable: false,
-                ty: None,
-                value: Expr::Identifier(binder_a.to_owned()),
-                doc: None,
-                position: Some(pos),
-            }],
-            value: Some(Box::new(promoted_else)),
-            position: Some(pos),
-        };
+        let promoted = super::lower_forms::let_block(
+            name_a,
+            Expr::Identifier(binder_a.to_owned()),
+            promoted_else,
+            pos,
+        );
         let val_a = self.lower_expr(expr_a);
         let kept = non_null_match(val_a, binder_a, check_rhs, super::nullable::null_expr());
         Some(non_null_match(kept, binder_a, promoted, otherwise))
@@ -443,28 +423,8 @@ fn scalar_match(
         name: binder.to_owned(),
         ty: test.tested,
     };
-    let pattern = if test.nullable {
-        Pattern::Constructor {
-            name: "Success".to_owned(),
-            fields: vec!["value".to_owned()],
-            sub_patterns: vec![typed],
-        }
-    } else {
-        typed
-    };
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern,
-                body: matched,
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: otherwise,
-            },
-        ],
-    }
+    let pattern = super::lower_forms::maybe_wrap_success(test.nullable, typed);
+    super::lower_forms::match_or_default(value, pattern, matched, otherwise)
 }
 
 fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
@@ -487,23 +447,7 @@ fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
 }
 
 fn non_null_match(value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec![binder.to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: matched,
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: otherwise,
-            },
-        ],
-    }
+    super::lower_forms::match_success_as(value, binder, matched, otherwise)
 }
 
 fn is_erased(ty: &DartType) -> bool {

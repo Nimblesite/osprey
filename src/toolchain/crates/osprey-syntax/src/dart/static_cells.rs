@@ -5,7 +5,7 @@ use super::ast::{DartClass, DartDecl, DartExpr, DartField, DartFile, DartFnBody,
 use super::lower::Lowerer;
 use super::mutable_store::op_decl;
 use super::token::Comment;
-use osprey_ast::{Expr, HandlerArm, Parameter, Position, Stage, Stmt, TypeExpr};
+use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn static_cell_effect(class: &str, field: &str) -> String {
@@ -243,40 +243,28 @@ impl Lowerer<'_> {
             doc: None,
             position: Some(pos),
         });
-        out.push(Stmt::Function {
-            name: static_cell_set(class, &field.name),
-            type_params: Vec::new(),
-            parameters: vec![Parameter {
-                name: "value".to_owned(),
-                ty: Some(ty),
-                inline_constraint: false,
-            }],
-            return_type: Some(TypeExpr::named("Unit")),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
-            body: super::state::perform_op(
+        out.push(super::lower_forms::plain_fn(
+            static_cell_set(class, &field.name),
+            Vec::new(),
+            vec![super::lower_forms::param("value", Some(ty))],
+            Some(TypeExpr::named("Unit")),
+            super::state::perform_op(
                 &eff,
                 "set",
                 vec![Expr::Identifier("value".to_owned())],
                 set_pos,
             ),
-            doc: None,
-            position: Some(pos),
-        });
-        out.push(Stmt::Function {
-            name: static_cell_runner(class, &field.name),
-            type_params: Vec::new(),
-            parameters: vec![Parameter {
-                name: "work".to_owned(),
-                ty: Some(TypeExpr::named("() -> Unit")),
-                inline_constraint: false,
-            }],
-            return_type: Some(TypeExpr::named("Unit")),
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
-            body: Expr::Block {
+            Some(pos),
+        ));
+        out.push(super::lower_forms::plain_fn(
+            static_cell_runner(class, &field.name),
+            Vec::new(),
+            vec![super::lower_forms::param(
+                "work",
+                Some(TypeExpr::named("() -> Unit")),
+            )],
+            Some(TypeExpr::named("Unit")),
+            Expr::Block {
                 statements: vec![Stmt::Let {
                     name: "cell".to_owned(),
                     mutable: true,
@@ -321,9 +309,8 @@ impl Lowerer<'_> {
                 })),
                 position: Some(pos),
             },
-            doc: None,
-            position: Some(pos),
-        });
+            Some(pos),
+        ));
     }
 
     pub(super) fn lower_static_cell_read(&mut self, class: &str, field: &str) -> Option<Expr> {
@@ -411,12 +398,5 @@ impl Lowerer<'_> {
 }
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: Some(pos),
-    }
+    super::lower_forms::let_stmt(name, value, Some(pos))
 }

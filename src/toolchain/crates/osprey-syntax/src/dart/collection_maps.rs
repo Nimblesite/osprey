@@ -319,25 +319,12 @@ impl Lowerer<'_> {
             Some(DartType::Nullable(inner)) if self.project.is_some() => {
                 let inner_expr =
                     self.coerce_map_key(Expr::Identifier("__dart#mk".to_owned()), Some(inner));
-                Expr::Match {
-                    value: Box::new(expr),
-                    arms: vec![
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                    "__dart#mk".to_owned(),
-                                )],
-                            },
-                            body: inner_expr,
-                        },
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Wildcard,
-                            body: Expr::Str("__dart#null".to_owned()),
-                        },
-                    ],
-                }
+                super::lower_forms::match_success(
+                    expr,
+                    Some(osprey_ast::Pattern::Binding("__dart#mk".to_owned())),
+                    inner_expr,
+                    Expr::Str("__dart#null".to_owned()),
+                )
             }
             _ if self.project.is_some() => positional_call("dartMapKey", vec![expr]),
             _ => expr,

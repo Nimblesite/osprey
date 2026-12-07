@@ -211,18 +211,12 @@ impl Lowerer<'_> {
                     {
                         match field.as_str() {
                             "parse" | "https" | "http" => {
-                                return Some(DartType::Named {
-                                    name: "Uri".to_owned(),
-                                    args: Vec::new(),
-                                    pos: *pos,
-                                });
+                                return Some(named_dart_type("Uri", *pos));
                             }
                             "tryParse" => {
-                                return Some(DartType::Nullable(Box::new(DartType::Named {
-                                    name: "Uri".to_owned(),
-                                    args: Vec::new(),
-                                    pos: *pos,
-                                })));
+                                return Some(DartType::Nullable(Box::new(named_dart_type(
+                                    "Uri", *pos,
+                                ))));
                             }
                             _ => {}
                         }
@@ -231,11 +225,7 @@ impl Lowerer<'_> {
                         && owner == "RangeError"
                         && matches!(field.as_str(), "checkValidRange" | "checkNotNegative")
                     {
-                        return Some(DartType::Named {
-                            name: "int".to_owned(),
-                            args: Vec::new(),
-                            pos: *pos,
-                        });
+                        return Some(named_dart_type("int", *pos));
                     }
                     if let DartExpr::Ident(owner) = target.as_ref()
                         && let Some(ret) = self
@@ -252,21 +242,16 @@ impl Lowerer<'_> {
                         return Some(DartType::Nullable(Box::new(first_ty.clone())));
                     }
                     if matches!(field.as_str(), "invokeMethod" | "invokeListMethod" | "invokeMapMethod") {
-                        let inner = type_args.first().cloned().unwrap_or_else(|| DartType::Named {
-                            name: "Object".to_owned(),
-                            args: Vec::new(),
-                            pos: *pos,
-                        });
+                        let inner = type_args
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| named_dart_type("Object", *pos));
                         return Some(DartType::Nullable(Box::new(inner)));
                     }
                     if field == "split" {
                         return Some(DartType::Named {
                             name: "List".to_owned(),
-                            args: vec![DartType::Named {
-                                name: "String".to_owned(),
-                                args: Vec::new(),
-                                pos: *pos,
-                            }],
+                            args: vec![named_dart_type("String", *pos)],
                             pos: *pos,
                         });
                     }
@@ -303,11 +288,7 @@ impl Lowerer<'_> {
                             | "replaceFirstMapped"
                             | "join"
                     ) {
-                        return Some(DartType::Named {
-                            name: "String".to_owned(),
-                            args: Vec::new(),
-                            pos: *pos,
-                        });
+                        return Some(named_dart_type("String", *pos));
                     }
                     if let Some(owner) = self.expression_type_hint(target)
                         && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
@@ -476,7 +457,13 @@ impl Lowerer<'_> {
                         p.clone()
                     } else {
                         let mut p = p.clone();
-                        p.ty = expected_params.get(i).cloned();
+                        // A class's type parameter is not the argument a
+                        // construction gives it (`Matcher<bool>`): inference
+                        // types that parameter from the field instead.
+                        p.ty = expected_params
+                            .get(i)
+                            .filter(|ty| !self.is_class_type_parameter(ty))
+                            .cloned();
                         p
                     }
                 })
@@ -520,32 +507,22 @@ impl Lowerer<'_> {
                     target: Box::new(Expr::Identifier("__dart#c".to_owned())),
                     field: "value".to_owned(),
                 };
-                lowered = Expr::Match {
-                    value: Box::new(lowered),
-                    arms: vec![
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["__dart#c".to_owned()],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: if expected_nullable {
-                                super::imperative::returned(inner)
-                            } else {
-                                inner
-                            },
-                        },
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Wildcard,
-                            body: if expected_nullable {
-                                super::nullable::null_expr()
-                            } else {
-                                Expr::Integer(0)
-                            },
-                        },
-                    ],
+                let on_some = if expected_nullable {
+                    super::imperative::returned(inner)
+                } else {
+                    inner
                 };
-                return lowered;
+                let on_none = if expected_nullable {
+                    super::nullable::null_expr()
+                } else {
+                    Expr::Integer(0)
+                };
+                return super::lower_forms::match_success(
+                    lowered,
+                    Some(osprey_ast::Pattern::Binding("__dart#c".to_owned())),
+                    on_some,
+                    on_none,
+                );
             }
             lowered = Expr::FieldAccess {
                 target: Box::new(lowered),
@@ -577,15 +554,7 @@ impl Lowerer<'_> {
                 name: "__dart#dyn".to_owned(),
                 ty: target_te,
             };
-            let pat = if src_nullable {
-                osprey_ast::Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: vec![typed_pat],
-                }
-            } else {
-                typed_pat
-            };
+            let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
             return Expr::Match {
                 value: Box::new(lowered),
                 arms: vec![
@@ -614,38 +583,25 @@ impl Lowerer<'_> {
                         if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
                 )
             {
-                return Expr::Match {
-                    value: Box::new(lowered),
-                    arms: vec![
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                    "__dart#ev".to_owned(),
-                                )],
-                            },
-                            body: Expr::Block {
-                                statements: vec![osprey_ast::Stmt::Let {
-                                    name: "__dart#ea".to_owned(),
-                                    mutable: false,
-                                    ty: Some(osprey_ast::TypeExpr::named("any")),
-                                    value: Expr::Identifier("__dart#ev".to_owned()),
-                                    doc: None,
-                                    position: None,
-                                }],
-                                value: Some(Box::new(super::imperative::returned(
-                                    Expr::Identifier("__dart#ea".to_owned()),
-                                ))),
-                                position: None,
-                            },
-                        },
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Wildcard,
-                            body: super::nullable::null_expr(),
-                        },
-                    ],
-                };
+                return super::lower_forms::match_success(
+                    lowered,
+                    Some(osprey_ast::Pattern::Binding("__dart#ev".to_owned())),
+                    Expr::Block {
+                        statements: vec![osprey_ast::Stmt::Let {
+                            name: "__dart#ea".to_owned(),
+                            mutable: false,
+                            ty: Some(osprey_ast::TypeExpr::named("any")),
+                            value: Expr::Identifier("__dart#ev".to_owned()),
+                            doc: None,
+                            position: None,
+                        }],
+                        value: Some(Box::new(super::imperative::returned(
+                            Expr::Identifier("__dart#ea".to_owned()),
+                        ))),
+                        position: None,
+                    },
+                    super::nullable::null_expr(),
+                );
             }
             if matches!(value, DartExpr::Int(_) | DartExpr::Float(_))
                 || value_hint
@@ -681,6 +637,24 @@ impl Lowerer<'_> {
             }
         }
         lowered
+    }
+
+    /// Whether `ty` is a bare name some class declares as a type parameter
+    /// and nothing declares as a type.
+    fn is_class_type_parameter(&self, ty: &DartType) -> bool {
+        let DartType::Named { name, args, .. } = ty else {
+            return false;
+        };
+        args.is_empty()
+            && self.project.is_some_and(|project| {
+                !project.classes.contains_key(name)
+                    && !project.typedefs.contains_key(name)
+                    && !project.enum_members.contains_key(name)
+                    && project
+                        .classes
+                        .values()
+                        .any(|(_, class)| class.type_params.contains(name))
+            })
     }
 
     fn resolve_fn_signature(&self, ty: &DartType) -> Option<(Vec<DartType>, DartType)> {
@@ -799,6 +773,14 @@ fn constructor_target(callee: &DartExpr) -> Option<(&str, Option<&str>)> {
             Some((owner, Some(field)))
         }
         _ => None,
+    }
+}
+
+pub(super) fn named_dart_type(name: &str, pos: osprey_ast::Position) -> DartType {
+    DartType::Named {
+        name: name.to_owned(),
+        args: Vec::new(),
+        pos,
     }
 }
 

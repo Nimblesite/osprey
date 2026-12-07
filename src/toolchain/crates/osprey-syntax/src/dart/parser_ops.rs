@@ -3,6 +3,7 @@
 //! additive, as in Dart's grammar.
 use super::ast::{DartExpr, DartType};
 use super::parser::Parser;
+use super::parser_expr::binary_expr;
 use super::token::TokenKind;
 
 impl Parser {
@@ -24,12 +25,7 @@ impl Parser {
             let pos = self.pos();
             self.bump();
             let right = self.parse_bitwise_level(level + 1);
-            left = DartExpr::Binary {
-                op: op.to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
+            left = binary_expr(op, left, right, pos);
         }
         left
     }
@@ -39,12 +35,7 @@ impl Parser {
         while let Some((operator, width)) = self.shift_operator() {
             let pos = self.pos();
             self.idx += width;
-            left = DartExpr::Binary {
-                op: operator.to_owned(),
-                left: Box::new(left),
-                right: Box::new(self.parse_additive()),
-                pos,
-            };
+            left = binary_expr(operator, left, self.parse_additive(), pos);
         }
         left
     }

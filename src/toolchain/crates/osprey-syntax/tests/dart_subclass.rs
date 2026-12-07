@@ -5,7 +5,10 @@ use osprey_syntax::Parsed;
 
 /// Lower `sources` as one Dart project with no package library identities.
 fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
-    osprey_syntax::parse_dart_library_batch(&sources.iter().map(|s| (*s, None)).collect::<Vec<_>>())
+    osprey_syntax::parse_dart_library_batch(
+        &sources.iter().map(|s| (*s, None)).collect::<Vec<_>>(),
+        None,
+    )
         .files
 }
 

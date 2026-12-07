@@ -26,6 +26,36 @@ mod super_calls;
 
 use effect_execution::assert_flavored_output;
 
+pub(crate) fn run_dart_project(
+    name: &str,
+    files: &[(&str, &str)],
+) -> Result<Vec<(&'static str, std::process::Output)>, Box<dyn std::error::Error>> {
+    let root = std::env::temp_dir().join(format!("{name}_{}", std::process::id()));
+    for (path, source) in files {
+        let full = root.join(path);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(full, source)?;
+    }
+    let runs = ["gc", "arc"].map(|memory| (memory, effect_execution::execute_path(&root, memory)));
+    std::fs::remove_dir_all(&root)?;
+    runs.into_iter()
+        .map(|(memory, run)| Ok((memory, run?)))
+        .collect()
+}
+
+pub(crate) fn assert_dart_project(
+    name: &str,
+    files: &[(&str, &str)],
+    expected: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    for (memory, run) in run_dart_project(name, files)? {
+        effect_execution::assert_run(&run, expected, memory, memory);
+    }
+    Ok(())
+}
+
 #[test]
 fn explicit_instance_method_type_argument_constrains_the_value() {
     let source = r"

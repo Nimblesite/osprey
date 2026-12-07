@@ -4,7 +4,7 @@ use super::ast::{DartArg, DartClass, DartExpr, DartType};
 use super::collection_maps::literal_children;
 use super::lower::Lowerer;
 use osprey_ast::{
-    EffectOperation, Expr, FieldAssignment, OperationMode, Parameter, Position,
+    EffectOperation, Expr, FieldAssignment, Parameter, Position,
     Stmt, TypeExpr, TypeField, TypeVariant,
 };
 use std::collections::BTreeSet;
@@ -140,28 +140,8 @@ pub(super) fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Po
 }
 
 pub(super) fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> EffectOperation {
-    let (ty, parameters) = match param_ty {
-        Some(p) => (
-            format!("fn({p}) -> {ret_ty}"),
-            vec![Parameter {
-                name: "next".to_owned(),
-                ty: Some(TypeExpr::named(p)),
-                inline_constraint: false,
-            }],
-        ),
-        None => (format!("fn() -> {ret_ty}"), Vec::new()),
-    };
-    EffectOperation {
-        name: name.to_owned(),
-        mode: OperationMode::default(),
-        declared_multiplicity: None,
-        replayable: false,
-        ty,
-        parameters,
-        return_type: ret_ty.to_owned(),
-        doc: None,
-        position: Some(pos),
-    }
+    let params = param_ty.map_or_else(Vec::new, |p| vec![("next", p)]);
+    super::mutable_store::op_decl(name, params, ret_ty, pos)
 }
 
 impl Lowerer<'_> {
@@ -286,12 +266,8 @@ impl Lowerer<'_> {
                 active_pos,
             ));
         }
-        let mut field_names: BTreeSet<String> = class
-            .fields
-            .iter()
-            .filter(|f| !f.is_static)
-            .map(|f| f.name.clone())
-            .collect();
+        let mut field_names: BTreeSet<String> =
+            super::lower_forms::instance_field_names(class).into_iter().collect();
         if widget_ty.is_some() {
             let _ = field_names.insert("widget".to_owned());
         }
@@ -470,15 +446,12 @@ impl Lowerer<'_> {
         }
         let rhs = self.lower_expr(value);
         let new_val = match op {
-            Some(bin_op) => Expr::Binary {
-                op: bin_op.to_owned(),
-                left: Box::new(Expr::FieldAccess {
-                    target: Box::new(Expr::Identifier("__st".to_owned())),
-                    field: name.to_owned(),
-                }),
-                right: Box::new(rhs),
-                position: Some(pos),
-            },
+            Some(bin_op) => super::lower_forms::bin_op(
+                bin_op,
+                super::lower_forms::field_access_ident("__st", name),
+                rhs,
+                Some(pos),
+            ),
             None => rhs,
         };
         let read_pos = self.next_perform_pos(pos);
@@ -638,52 +611,22 @@ fn listenable_notifier_ctor_fn(
             },
         });
     }
-    Stmt::Function {
-        name: format!("{}_new", class.name),
-        type_params: Vec::new(),
-        parameters: Vec::new(),
-        return_type: Some(TypeExpr::named("Listenable")),
-        effects: Vec::new(),
-        effect_tail: None,
-        effect_row_present: false,
-        body: Expr::TypeConstructor {
+    super::lower_forms::plain_fn(
+        format!("{}_new", class.name),
+        Vec::new(),
+        Vec::new(),
+        Some(TypeExpr::named("Listenable")),
+        Expr::TypeConstructor {
             name: "Listenable".to_owned(),
             type_args: Vec::new(),
             fields,
         },
-        doc: None,
-        position: Some(class.pos),
-    }
+        Some(class.pos),
+    )
 }
 
 impl Lowerer<'_> {
     fn default_state_field_expr(&mut self, ty: Option<&DartType>) -> Expr {
-        match ty {
-            Some(DartType::Nullable(_)) => super::nullable::null_expr(),
-            Some(DartType::Named { name, .. }) => match name.as_str() {
-                "int" => Expr::Integer(0),
-                "double" | "num" => Expr::Float(0.0),
-                "bool" => Expr::Bool(false),
-                "String" => Expr::Str(String::new()),
-                "List" | "Iterable" | "Set" => Expr::List(Vec::new(), None),
-                "Map" => Expr::Map(Vec::new()),
-                "void" => Expr::Block {
-                    statements: Vec::new(),
-                    value: None,
-                    position: None,
-                },
-                _ => {
-                    self.raises_null_check = true;
-                    Expr::Call {
-                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                            super::nullable::UNFILLED_PATH,
-                        ))),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    }
-                }
-            },
-            _ => Expr::Integer(0),
-        }
+        self.default_expr_for_type(ty, None, true, Expr::Integer(0))
     }
 }

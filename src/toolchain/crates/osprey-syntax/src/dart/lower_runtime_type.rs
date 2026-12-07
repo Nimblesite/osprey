@@ -337,19 +337,23 @@ pub(super) fn matches_runtime_type(value: Expr, members: Vec<String>, negated: b
 
 /// `match tag { "C" => !negated, …, _ => negated }` over each member's name.
 pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr {
-    let mut arms: Vec<_> = members
+    let arms: Vec<_> = members
         .into_iter()
         .map(|name| MatchArm {
             pattern: Pattern::Literal(Box::new(Expr::Str(name))),
             body: Expr::Bool(!negated),
         })
         .collect();
+    finish_bool_match(tag, arms, negated)
+}
+
+fn finish_bool_match(value: Expr, mut arms: Vec<MatchArm>, negated: bool) -> Expr {
     arms.push(MatchArm {
         pattern: Pattern::Wildcard,
         body: Expr::Bool(negated),
     });
     Expr::Match {
-        value: Box::new(tag),
+        value: Box::new(value),
         arms,
     }
 }
@@ -396,23 +400,12 @@ impl Lowerer<'_> {
         {
             self.raises_null_check = true;
             let value = self.lower_expr(expr);
-            return Expr::Match {
-                value: Box::new(value),
-                arms: vec![
-                    MatchArm {
-                        pattern: Pattern::Constructor {
-                            name: "Success".to_owned(),
-                            fields: vec!["value".to_owned()],
-                            sub_patterns: Vec::new(),
-                        },
-                        body: Expr::Identifier("value".to_owned()),
-                    },
-                    MatchArm {
-                        pattern: Pattern::Wildcard,
-                        body: nullable::raise_error("Null check operator used on a null value"),
-                    },
-                ],
-            };
+            return super::lower_forms::match_success(
+                value,
+                None,
+                Expr::Identifier("value".to_owned()),
+                nullable::raise_error("Null check operator used on a null value"),
+            );
         }
         if let Some(ref src) = source
             && is_erased_any(src)
@@ -459,15 +452,7 @@ impl Lowerer<'_> {
             name: CAST_BINDER.to_owned(),
             ty: target_te,
         };
-        let pattern = if src_nullable {
-            Pattern::Constructor {
-                name: "Success".to_owned(),
-                fields: vec!["value".to_owned()],
-                sub_patterns: vec![typed_pat],
-            }
-        } else {
-            typed_pat
-        };
+        let pattern = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
         let matched = if tgt_nullable {
             super::imperative::returned(Expr::Identifier(CAST_BINDER.to_owned()))
         } else {
@@ -479,19 +464,7 @@ impl Lowerer<'_> {
             self.raises_null_check = true;
             nullable::raise_error("type cast failed")
         };
-        Expr::Match {
-            value: Box::new(value),
-            arms: vec![
-                MatchArm {
-                    pattern,
-                    body: matched,
-                },
-                MatchArm {
-                    pattern: Pattern::Wildcard,
-                    body: fallback,
-                },
-            ],
-        }
+        super::lower_forms::match_or_default(value, pattern, matched, fallback)
     }
 
     /// Sound `e is T` / `e is! T` lowering when `e`'s static type is closed:
@@ -574,18 +547,26 @@ fn target_sum_variants(index: &ProjectIndex, target: &DartType) -> Option<Vec<St
     {
         return None;
     }
-    let variants: Vec<String> = index
+    let variants = concrete_subtypes_in_file(index, *tgt_file, target_inner);
+    (!variants.is_empty()).then_some(variants)
+}
+
+fn concrete_subtypes_in_file(
+    index: &ProjectIndex,
+    file: usize,
+    target_inner: &DartType,
+) -> Vec<String> {
+    index
         .classes
         .values()
         .filter(|(f, cls)| {
-            f == tgt_file
+            *f == file
                 && !cls.is_abstract
                 && !cls.is_sealed
                 && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
         })
         .map(|(_, cls)| cls.name.clone())
-        .collect();
-    (!variants.is_empty()).then_some(variants)
+        .collect()
 }
 
 fn same_file_sum_variants(
@@ -612,17 +593,7 @@ fn same_file_sum_variants(
     if tgt_file != src_file || closed_subtype(index, target_inner, source_inner) != Some(true) {
         return None;
     }
-    let variants: Vec<String> = index
-        .classes
-        .values()
-        .filter(|(f, cls)| {
-            f == src_file
-                && !cls.is_abstract
-                && !cls.is_sealed
-                && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
-        })
-        .map(|(_, cls)| cls.name.clone())
-        .collect();
+    let variants = concrete_subtypes_in_file(index, *src_file, target_inner);
     (!variants.is_empty()).then_some((variants, source_nullable))
 }
 
@@ -633,7 +604,7 @@ fn match_sum_variants(
     negated: bool,
 ) -> Expr {
     let inner_match = |scrutinee: Expr| {
-        let mut arms: Vec<_> = variants
+        let arms: Vec<_> = variants
             .into_iter()
             .map(|name| MatchArm {
                 pattern: Pattern::Constructor {
@@ -644,35 +615,17 @@ fn match_sum_variants(
                 body: Expr::Bool(!negated),
             })
             .collect();
-        arms.push(MatchArm {
-            pattern: Pattern::Wildcard,
-            body: Expr::Bool(negated),
-        });
-        Expr::Match {
-            value: Box::new(scrutinee),
-            arms,
-        }
+        finish_bool_match(scrutinee, arms, negated)
     };
     if !source_nullable {
         return inner_match(value);
     }
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: inner_match(Expr::Identifier("value".to_owned())),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: Expr::Bool(negated),
-            },
-        ],
-    }
+    super::lower_forms::match_success(
+        value,
+        None,
+        inner_match(Expr::Identifier("value".to_owned())),
+        Expr::Bool(negated),
+    )
 }
 
 enum StaticTestOutcome {

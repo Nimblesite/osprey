@@ -317,34 +317,17 @@ impl Lowerer<'_> {
                     self.synth_seq = self.synth_seq.saturating_add(1);
                     let old = format!("__dart#post_{}", self.synth_seq);
                     if let Some(pending) = self.pending_stmts.as_mut() {
-                        pending.push(Stmt::Let {
-                            name: old.clone(),
-                            mutable: false,
-                            ty: None,
-                            value: Expr::Identifier(name.clone()),
-                            doc: None,
-                            position: Some(pos),
-                        });
-                        pending.push(Stmt::Let {
-                            name: name.clone(),
-                            mutable: false,
-                            ty: None,
-                            value: bound,
-                            doc: None,
-                            position: Some(pos),
-                        });
+                        pending.push(super::lower_forms::let_stmt(
+                            &old,
+                            Expr::Identifier(name.clone()),
+                            Some(pos),
+                        ));
+                        pending.push(super::lower_forms::let_stmt(name, bound, Some(pos)));
                     }
                     return Expr::Identifier(old);
                 }
                 if let Some(pending) = self.pending_stmts.as_mut() {
-                    pending.push(Stmt::Let {
-                        name: name.clone(),
-                        mutable: false,
-                        ty: None,
-                        value: bound,
-                        doc: None,
-                        position: Some(pos),
-                    });
+                    pending.push(super::lower_forms::let_stmt(name, bound, Some(pos)));
                 }
                 return Expr::Identifier(name.clone());
             }
@@ -664,51 +647,49 @@ impl Lowerer<'_> {
             ..
         } = left
             && op == "=="
+            && let Some(expr) = self.lower_null_guard_match(
+                nl,
+                nr,
+                "__dart#orn",
+                Expr::Bool(true),
+                pos,
+                |this| this.lower_expr(right),
+            )
         {
-            let tested = match (nl.as_ref(), nr.as_ref()) {
-                (DartExpr::Ident(n), DartExpr::Null) => Some((n.as_str(), nl.as_ref())),
-                (DartExpr::Null, DartExpr::Ident(n)) => Some((n.as_str(), nr.as_ref())),
-                _ => None,
-            };
-            if let Some((name, expr)) = tested
-                && let Some(Some(super::ast::DartType::Nullable(inner))) =
-                    self.bindings.get(name).cloned()
-            {
-                let value = self.lower_expr(expr);
-                let binder = "__dart#orn";
-                let rhs = self.with_promoted(name, &inner, |this| this.lower_expr(right));
-                let bound_rhs = Expr::Block {
-                    statements: vec![Stmt::Let {
-                        name: name.to_owned(),
-                        mutable: false,
-                        ty: None,
-                        value: Expr::Identifier(binder.to_owned()),
-                        doc: None,
-                        position: Some(pos),
-                    }],
-                    value: Some(Box::new(rhs)),
-                    position: Some(pos),
-                };
-                return Some(Expr::Match {
-                    value: Box::new(value),
-                    arms: vec![
-                        MatchArm {
-                            pattern: Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec![binder.to_owned()],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: bound_rhs,
-                        },
-                        MatchArm {
-                            pattern: Pattern::Wildcard,
-                            body: Expr::Bool(true),
-                        },
-                    ],
-                });
-            }
+            return Some(expr);
         }
         None
+    }
+
+    fn lower_null_guard_match(
+        &mut self,
+        nl: &DartExpr,
+        nr: &DartExpr,
+        binder: &str,
+        fallback: Expr,
+        pos: Position,
+        build_rhs: impl FnOnce(&mut Self) -> Expr,
+    ) -> Option<Expr> {
+        let (name, expr) = match (nl, nr) {
+            (DartExpr::Ident(n), DartExpr::Null) => (n.as_str(), nl),
+            (DartExpr::Null, DartExpr::Ident(n)) => (n.as_str(), nr),
+            _ => return None,
+        };
+        let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
+        else {
+            return None;
+        };
+        let value = self.lower_expr(expr);
+        let rhs = self.with_promoted(name, &inner, build_rhs);
+        let bound_rhs = super::lower_forms::let_block(
+            name,
+            Expr::Identifier(binder.to_owned()),
+            rhs,
+            pos,
+        );
+        Some(super::lower_forms::match_success_as(
+            value, binder, bound_rhs, fallback,
+        ))
     }
 
     fn lower_and_chain(&mut self, left: &DartExpr, right: &DartExpr, pos: Position) -> Option<Expr> {
@@ -751,18 +732,12 @@ impl Lowerer<'_> {
                     this.lower_and_operands(rest, pos, true)
                         .unwrap_or_else(|| Expr::Bool(true))
                 });
-                let bound_rhs = Expr::Block {
-                    statements: vec![Stmt::Let {
-                        name: name.clone(),
-                        mutable: false,
-                        ty: None,
-                        value: Expr::Identifier(binder.clone()),
-                        doc: None,
-                        position: Some(pos),
-                    }],
-                    value: Some(Box::new(rhs)),
-                    position: Some(pos),
-                };
+                let bound_rhs = super::lower_forms::let_block(
+                    name,
+                    Expr::Identifier(binder.clone()),
+                    rhs,
+                    pos,
+                );
                 let arm_body = if let Some(members) = members.filter(|m| !m.is_empty()) {
                     let tag_check = tag_matches_expr(
                         Expr::FieldAccess {
@@ -779,15 +754,7 @@ impl Lowerer<'_> {
                     name: binder,
                     ty: arm_ty,
                 };
-                let pattern = if src_nullable {
-                    Pattern::Constructor {
-                        name: "Success".to_owned(),
-                        fields: vec!["value".to_owned()],
-                        sub_patterns: vec![inner_pat],
-                    }
-                } else {
-                    inner_pat
-                };
+                let pattern = super::lower_forms::maybe_wrap_success(src_nullable, inner_pat);
                 return Some(Expr::Match {
                     value: Box::new(value),
                     arms: vec![
@@ -810,52 +777,19 @@ impl Lowerer<'_> {
             ..
         } = first
             && op == "!="
-        {
-            let tested = match (nl.as_ref(), nr.as_ref()) {
-                (DartExpr::Ident(n), DartExpr::Null) => Some((n.as_str(), nl.as_ref())),
-                (DartExpr::Null, DartExpr::Ident(n)) => Some((n.as_str(), nr.as_ref())),
-                _ => None,
-            };
-            if let Some((name, expr)) = tested
-                && let Some(Some(super::ast::DartType::Nullable(inner))) =
-                    self.bindings.get(name).cloned()
-            {
-                let value = self.lower_expr(expr);
-                let binder = format!("__dart#andn{}", operands.len());
-                let rhs = self.with_promoted(name, &inner, |this| {
+            && let Some(expr) = self.lower_null_guard_match(
+                nl,
+                nr,
+                &format!("__dart#andn{}", operands.len()),
+                Expr::Bool(false),
+                pos,
+                |this| {
                     this.lower_and_operands(rest, pos, true)
-                        .unwrap_or_else(|| Expr::Bool(true))
-                });
-                let bound_rhs = Expr::Block {
-                    statements: vec![Stmt::Let {
-                        name: name.to_owned(),
-                        mutable: false,
-                        ty: None,
-                        value: Expr::Identifier(binder.clone()),
-                        doc: None,
-                        position: Some(pos),
-                    }],
-                    value: Some(Box::new(rhs)),
-                    position: Some(pos),
-                };
-                return Some(Expr::Match {
-                    value: Box::new(value),
-                    arms: vec![
-                        MatchArm {
-                            pattern: Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec![binder],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: bound_rhs,
-                        },
-                        MatchArm {
-                            pattern: Pattern::Wildcard,
-                            body: Expr::Bool(false),
-                        },
-                    ],
-                });
-            }
+                        .unwrap_or(Expr::Bool(true))
+                },
+            )
+        {
+            return Some(expr);
         }
         let rest_expr = self.lower_and_operands(rest, pos, already_promoted)?;
         let lhs = self.lower_expr(first);
@@ -1159,48 +1093,25 @@ impl Lowerer<'_> {
         let lowered_target = self.lower_expr(target);
         self.raises_null_check = true;
         let binder = "__dart#inh";
-        let payload_pat = Pattern::Constructor {
-            name: "Success".to_owned(),
-            fields: vec!["value".to_owned()],
-            sub_patterns: vec![Pattern::TypeAnnotated {
-                name: binder.to_owned(),
-                ty: osprey_ast::TypeExpr::named(fields_ty),
-            }],
-        };
-        Some(Expr::Match {
-            value: Box::new(lowered_target),
-            arms: vec![
-                MatchArm {
-                    pattern: Pattern::Constructor {
-                        name: "InheritedScope".to_owned(),
-                        fields: vec![
-                            "typeName".to_owned(),
-                            "data".to_owned(),
-                            "child".to_owned(),
-                        ],
-                        sub_patterns: vec![
-                            Pattern::Wildcard,
-                            payload_pat,
-                            Pattern::Wildcard,
-                        ],
-                    },
-                    body: Expr::FieldAccess {
-                        target: Box::new(Expr::Identifier(binder.to_owned())),
-                        field: field.to_owned(),
-                    },
-                },
-                MatchArm {
-                    pattern: Pattern::Wildcard,
-                    body: Expr::Call {
-                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                            nullable::UNFILLED_PATH,
-                        ))),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    },
-                },
+        let payload_pat = super::lower_forms::success_pat(Pattern::TypeAnnotated {
+            name: binder.to_owned(),
+            ty: osprey_ast::TypeExpr::named(fields_ty),
+        });
+        let scope_pat = Pattern::Constructor {
+            name: "InheritedScope".to_owned(),
+            fields: vec![
+                "typeName".to_owned(),
+                "data".to_owned(),
+                "child".to_owned(),
             ],
-        })
+            sub_patterns: vec![Pattern::Wildcard, payload_pat, Pattern::Wildcard],
+        };
+        Some(super::lower_forms::match_or_default(
+            lowered_target,
+            scope_pat,
+            super::lower_forms::field_access_ident(binder, field),
+            super::lower_forms::unfilled_call(),
+        ))
     }
 
     /// Lower `receiver.member(...)` or `receiver.getter` on a `ChangeNotifier`
@@ -1507,15 +1418,11 @@ impl Lowerer<'_> {
                 && self.import_aliases.contains(prefix)
             {
                 let (pos_args, named_args) = self.lower_static_call_args(field, args);
-                let mut func = Expr::Path(osprey_ast::SymbolPath::new([prefix.as_str(), field]));
-                if !type_args.is_empty() {
-                    let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-                    func = Expr::TypeApply {
-                        function: Box::new(func),
-                        type_args: targs,
-                        position: Some(pos),
-                    };
-                }
+                let func = self.apply_type_args(
+                    Expr::Path(osprey_ast::SymbolPath::new([prefix.as_str(), field])),
+                    type_args,
+                    pos,
+                );
                 return Expr::Call {
                     function: Box::new(func),
                     arguments: pos_args,
@@ -1552,15 +1459,7 @@ impl Lowerer<'_> {
                         name: "__dart#castl".to_owned(),
                         ty: list_te,
                     };
-                    let pat = if src_nullable {
-                        Pattern::Constructor {
-                            name: "Success".to_owned(),
-                            fields: vec!["value".to_owned()],
-                            sub_patterns: vec![typed_pat],
-                        }
-                    } else {
-                        typed_pat
-                    };
+                    let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
                     return Expr::Match {
                         value: Box::new(self.lower_expr(target)),
                         arms: vec![
@@ -1733,15 +1632,7 @@ impl Lowerer<'_> {
             {
                 let key = format!("{}_{name}", class.name);
                 let (pos_args, named_args) = self.lower_static_call_args(&key, args);
-                let mut func = Expr::Identifier(key);
-                if !type_args.is_empty() {
-                    let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-                    func = Expr::TypeApply {
-                        function: Box::new(func),
-                        type_args: targs,
-                        position: Some(pos),
-                    };
-                }
+                let func = self.apply_type_args(Expr::Identifier(key), type_args, pos);
                 return Expr::Call {
                     function: Box::new(func),
                     arguments: pos_args,
@@ -1813,19 +1704,29 @@ impl Lowerer<'_> {
         if let DartExpr::Ident(name) = callee {
             self.wrap_matcher_args(name, args, &mut pos_args);
         }
-        let mut func = self.lower_expr(callee);
-        if !type_args.is_empty() {
-            let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
-            func = Expr::TypeApply {
-                function: Box::new(func),
-                type_args: targs,
-                position: Some(pos),
-            };
-        }
+        let lowered_callee = self.lower_expr(callee);
+        let func = self.apply_type_args(lowered_callee, type_args, pos);
         Expr::Call {
             function: Box::new(func),
             arguments: pos_args,
             named_arguments: named_args,
+        }
+    }
+
+    fn apply_type_args(
+        &self,
+        func: Expr,
+        type_args: &[super::ast::DartType],
+        pos: Position,
+    ) -> Expr {
+        if type_args.is_empty() {
+            return func;
+        }
+        let targs = type_args.iter().map(|t| self.lower_type(t)).collect();
+        Expr::TypeApply {
+            function: Box::new(func),
+            type_args: targs,
+            position: Some(pos),
         }
     }
 
@@ -1902,15 +1803,7 @@ impl Lowerer<'_> {
         let mut fields = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
-            let raw_name = if let Some(n) = &arg.name {
-                n.clone()
-            } else if let Some(n) = ctor.positional.get(pos_idx) {
-                pos_idx += 1;
-                n.clone()
-            } else {
-                pos_idx += 1;
-                format!("_{pos_idx}")
-            };
+            let raw_name = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
             let field_name = rename_map
                 .get(&raw_name)
                 .cloned()
@@ -1984,28 +1877,7 @@ impl Lowerer<'_> {
         ty: Option<&super::ast::DartType>,
         pos: Position,
     ) -> Expr {
-        match ty {
-            Some(super::ast::DartType::Nullable(_)) => nullable::null_expr(),
-            Some(super::ast::DartType::Named { name, .. }) => match name.as_str() {
-                "int" => Expr::Integer(0),
-                "double" | "num" => Expr::Float(0.0),
-                "bool" => Expr::Bool(false),
-                "String" => Expr::Str(String::new()),
-                "List" | "Iterable" | "Set" => Expr::List(Vec::new(), Some(pos)),
-                "Map" => Expr::Map(Vec::new()),
-                _ => {
-                    self.raises_null_check = true;
-                    Expr::Call {
-                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                            nullable::UNFILLED_PATH,
-                        ))),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    }
-                }
-            },
-            _ => nullable::null_expr(),
-        }
+        self.default_expr_for_type(ty, Some(pos), false, nullable::null_expr())
     }
 
     fn clamped_ctor_type_args(

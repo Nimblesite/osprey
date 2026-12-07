@@ -62,7 +62,7 @@ mod token;
 mod try_lower;
 
 pub(crate) fn parse(source: &str) -> Parsed {
-    parse_project(&[(source, None)])
+    parse_project(&[(source, None)], None)
         .files
         .into_iter()
         .next()
@@ -82,7 +82,10 @@ pub struct DartLibraryBatch {
     pub joined: std::collections::BTreeMap<usize, String>,
 }
 
-pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLibraryBatch {
+pub(crate) fn parse_project(
+    sources: &library_parts::SourceInputs<'_>,
+    entry_namespace: Option<&str>,
+) -> DartLibraryBatch {
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
@@ -137,7 +140,7 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         nullable::install_throw_effect(&mut lowered, sources);
     }
     core_lib::install_core_lib(&mut lowered);
-    field_rows::populate_batch_effects(&mut lowered);
+    field_rows::populate_batch_effects(&mut lowered, entry_namespace);
     DartLibraryBatch {
         files: lowered,
         joined,

@@ -4,7 +4,7 @@ use super::ast::{DartArg, DartExpr, DartType};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
 use super::nullable;
-use osprey_ast::{Expr, FieldAssignment, MatchArm, Parameter, Pattern, Position, Stmt};
+use osprey_ast::{Expr, FieldAssignment, Parameter, Position, Stmt};
 
 impl Lowerer<'_> {
     /// Extended stdlib property reads (`reversed`, `single`, `firstOrNull`,
@@ -141,7 +141,7 @@ impl Lowerer<'_> {
             return Some(unit_expr(pos));
         }
         if matches!(target, DartExpr::Ident(n) if n == "json") && matches!(field, "encode" | "decode") {
-            let arg = args.first().map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(&a.value));
+            let arg = self.arg_str_or_empty(args, 0);
             if field == "encode" {
                 return Some(positional_call("toString", vec![arg]));
             }
@@ -162,59 +162,39 @@ impl Lowerer<'_> {
             return Some(self.lower_expr(target));
         }
         if field == "listen" {
-            drop(self.lower_expr(target));
-            for arg in args {
-                drop(self.lower_expr(&arg.value));
-            }
-            return Some(Expr::TypeConstructor {
-                name: "StreamSubscription".to_owned(),
-                type_args: Vec::new(),
-                fields: vec![FieldAssignment {
-                    name: "active".to_owned(),
-                    value: Expr::Bool(true),
-                }],
-            });
+            self.discard_target_and_args(target, args);
+            return Some(super::lower_forms::single_field_ctor(
+                "StreamSubscription",
+                "active",
+                Expr::Bool(true),
+            ));
         }
         if field == "cancel" && args.is_empty() {
             drop(self.lower_expr(target));
             return Some(unit_expr(pos));
         }
         if field == "complete" || field == "completeError" {
-            drop(self.lower_expr(target));
-            for arg in args {
-                drop(self.lower_expr(&arg.value));
-            }
+            self.discard_target_and_args(target, args);
             return Some(unit_expr(pos));
         }
         if field == "compareTo" && self.project.is_some() {
             let lhs = self.lower_expr(target);
-            let rhs = args
-                .first()
-                .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+            let rhs = self.first_arg_or(args, nullable::null_expr);
             return Some(positional_call("dartCompareTo", vec![lhs, rhs]));
         }
         if field == "push"
             && matches!(target, DartExpr::Field { field: f, .. } if f == "channelBuffers")
         {
-            drop(self.lower_expr(target));
-            for arg in args {
-                drop(self.lower_expr(&arg.value));
-            }
+            self.discard_target_and_args(target, args);
             return Some(unit_expr(pos));
         }
         if field == "encodeMethodCall" && self.project.is_some() {
-            drop(self.lower_expr(target));
-            for arg in args {
-                drop(self.lower_expr(&arg.value));
-            }
-            return Some(Expr::TypeConstructor {
-                name: "ByteData".to_owned(),
-                type_args: Vec::new(),
-                fields: vec![FieldAssignment {
-                    name: "lengthInBytes".to_owned(),
-                    value: Expr::Integer(0),
-                }],
-            });
+            self.discard_target_and_args(target, args);
+            return Some(super::lower_forms::single_field_ctor(
+                "ByteData",
+                "lengthInBytes",
+                Expr::Integer(0),
+            ));
         }
         if field == "indexWhere" && self.project.is_some() {
             let list = self.lower_expr(target);
@@ -285,23 +265,12 @@ impl Lowerer<'_> {
                 for extra in args.iter().skip(1) {
                     drop(self.lower_expr(&extra.value));
                 }
-                return Some(Expr::Match {
-                    value: Box::new(positional_call("indexOf", vec![s, pat])),
-                    arms: vec![
-                        MatchArm {
-                            pattern: Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: Expr::Identifier("value".to_owned()),
-                        },
-                        MatchArm {
-                            pattern: Pattern::Wildcard,
-                            body: Expr::Integer(-1),
-                        },
-                    ],
-                });
+                return Some(super::lower_forms::match_success(
+                    positional_call("indexOf", vec![s, pat]),
+                    None,
+                    Expr::Identifier("value".to_owned()),
+                    Expr::Integer(-1),
+                ));
             }
         }
         let Some(ty) = self.expression_type_hint(target) else {
@@ -468,12 +437,7 @@ impl Lowerer<'_> {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
                 let len = positional_call("listLength", vec![list.clone()]);
-                let last_idx = Expr::Binary {
-                    op: "-".to_owned(),
-                    left: Box::new(len),
-                    right: Box::new(Expr::Integer(1)),
-                    position: Some(pos),
-                };
+                let last_idx = super::lower_forms::bin_op("-", len, Expr::Integer(1), Some(pos));
                 Some(unwrap_list_item(
                     positional_call("listGet", vec![list, last_idx]),
                     "RangeError: list is empty",
@@ -565,66 +529,36 @@ impl Lowerer<'_> {
                     let s = self.lower_expr(target);
                     let p = self.lower_expr(pat);
                     let st = self.lower_expr(start);
-                    let s_name = "__dart#idx_s";
-                    let st_name = "__dart#idx_st";
+                    let str_var = "__dart#idx_s";
+                    let start_var = "__dart#idx_st";
                     let tail = crate::desugar::result_default(
                         positional_call(
                             "substring",
                             vec![
-                                Expr::Identifier(s_name.to_owned()),
-                                Expr::Identifier(st_name.to_owned()),
+                                Expr::Identifier(str_var.to_owned()),
+                                Expr::Identifier(start_var.to_owned()),
                                 positional_call(
                                     "length",
-                                    vec![Expr::Identifier(s_name.to_owned())],
+                                    vec![Expr::Identifier(str_var.to_owned())],
                                 ),
                             ],
                         ),
                         Expr::Str(String::new()),
                     );
-                    let found = Expr::Match {
-                        value: Box::new(positional_call("indexOf", vec![tail, p])),
-                        arms: vec![
-                            MatchArm {
-                                pattern: Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: Vec::new(),
-                                },
-                                body: Expr::Binary {
-                                    op: "+".to_owned(),
-                                    left: Box::new(Expr::Identifier("value".to_owned())),
-                                    right: Box::new(Expr::Identifier(st_name.to_owned())),
-                                    position: Some(pos),
-                                },
-                            },
-                            MatchArm {
-                                pattern: Pattern::Wildcard,
-                                body: Expr::Integer(-1),
-                            },
-                        ],
-                    };
-                    Some(Expr::Block {
-                        statements: vec![
-                            Stmt::Let {
-                                name: s_name.to_owned(),
-                                mutable: false,
-                                ty: None,
-                                value: s,
-                                doc: None,
-                                position: Some(pos),
-                            },
-                            Stmt::Let {
-                                name: st_name.to_owned(),
-                                mutable: false,
-                                ty: None,
-                                value: st,
-                                doc: None,
-                                position: Some(pos),
-                            },
-                        ],
-                        value: Some(Box::new(found)),
-                        position: Some(pos),
-                    })
+                    let found = super::lower_forms::match_success(
+                        positional_call("indexOf", vec![tail, p]),
+                        None,
+                        super::lower_forms::bin_op(
+                            "+",
+                            Expr::Identifier("value".to_owned()),
+                            Expr::Identifier(start_var.to_owned()),
+                            Some(pos),
+                        ),
+                        Expr::Integer(-1),
+                    );
+                    Some(super::lower_forms::let2_block(
+                        str_var, s, start_var, st, found, pos,
+                    ))
                 }
                 _ => None,
             },
@@ -708,27 +642,16 @@ impl Lowerer<'_> {
                 let key = args.first().map(|a| self.lower_map_key(&a.value))?;
                 let if_absent = args.get(1).map(|a| self.lower_expr(&a.value))?;
                 let get = positional_call("mapGet", vec![self.lower_expr(target), key]);
-                Some(Expr::Match {
-                    value: Box::new(get),
-                    arms: vec![
-                        MatchArm {
-                            pattern: Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: Expr::Identifier("value".to_owned()),
-                        },
-                        MatchArm {
-                            pattern: Pattern::Wildcard,
-                            body: Expr::Call {
-                                function: Box::new(if_absent),
-                                arguments: Vec::new(),
-                                named_arguments: Vec::new(),
-                            },
-                        },
-                    ],
-                })
+                Some(super::lower_forms::match_success(
+                    get,
+                    None,
+                    Expr::Identifier("value".to_owned()),
+                    Expr::Call {
+                        function: Box::new(if_absent),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    },
+                ))
             }
             "map" if args.len() == 1 => {
                 let map_expr = self.lower_expr(target);
@@ -824,26 +747,12 @@ impl Lowerer<'_> {
             "toString" if args.is_empty() => {
                 let lowered = self.lower_expr(target);
                 if matches!(self.expression_type_hint(target), Some(DartType::Nullable(_))) {
-                    return Some(Expr::Match {
-                        value: Box::new(lowered),
-                        arms: vec![
-                            MatchArm {
-                                pattern: Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: Vec::new(),
-                                },
-                                body: positional_call(
-                                    "Uri_toString",
-                                    vec![Expr::Identifier("value".to_owned())],
-                                ),
-                            },
-                            MatchArm {
-                                pattern: Pattern::Wildcard,
-                                body: Expr::Str("null".to_owned()),
-                            },
-                        ],
-                    });
+                    return Some(super::lower_forms::match_success(
+                        lowered,
+                        None,
+                        positional_call("Uri_toString", vec![Expr::Identifier("value".to_owned())]),
+                        Expr::Str("null".to_owned()),
+                    ));
                 }
                 Some(positional_call("Uri_toString", vec![lowered]))
             }
@@ -962,28 +871,17 @@ impl Lowerer<'_> {
                 Some(nullable::null_expr())
             }
             "group" => {
-                let idx = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let idx = self.first_arg_or(args, || Expr::Integer(0));
                 let groups = Expr::FieldAccess {
                     target: Box::new(self.lower_expr(target)),
                     field: "groups".to_owned(),
                 };
-                Some(Expr::Match {
-                    value: Box::new(positional_call("listGet", vec![groups, idx])),
-                    arms: vec![
-                        MatchArm {
-                            pattern: Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: Vec::new(),
-                            },
-                            body: Expr::Identifier("value".to_owned()),
-                        },
-                        MatchArm {
-                            pattern: Pattern::Wildcard,
-                            body: nullable::null_expr(),
-                        },
-                    ],
-                })
+                Some(super::lower_forms::match_success(
+                    positional_call("listGet", vec![groups, idx]),
+                    None,
+                    Expr::Identifier("value".to_owned()),
+                    nullable::null_expr(),
+                ))
             }
             _ => None,
         }
@@ -998,13 +896,17 @@ impl Lowerer<'_> {
     ) -> Option<Expr> {
         match field {
             "complete" | "completeError" | "add" | "addError" | "close" => {
-                drop(self.lower_expr(target));
-                for arg in args {
-                    drop(self.lower_expr(&arg.value));
-                }
+                self.discard_target_and_args(target, args);
                 Some(unit_expr(pos))
             }
             _ => None,
+        }
+    }
+
+    fn discard_target_and_args(&mut self, target: &DartExpr, args: &[DartArg]) {
+        drop(self.lower_expr(target));
+        for arg in args {
+            drop(self.lower_expr(&arg.value));
         }
     }
 }
@@ -1018,41 +920,14 @@ fn unit_expr(pos: Position) -> Expr {
 }
 
 fn unwrap_list_item(call: Expr, message: &str) -> Expr {
-    Expr::Match {
-        value: Box::new(call),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: Expr::Identifier("value".to_owned()),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: nullable::raise_error(message),
-            },
-        ],
-    }
+    super::stdlib_methods::unwrap_result(call, message)
 }
 
 fn nullable_from_result(call: Expr) -> Expr {
-    Expr::Match {
-        value: Box::new(call),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: super::imperative::returned(Expr::Identifier("value".to_owned())),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: nullable::null_expr(),
-            },
-        ],
-    }
+    super::lower_forms::match_success(
+        call,
+        None,
+        super::imperative::returned(Expr::Identifier("value".to_owned())),
+        nullable::null_expr(),
+    )
 }

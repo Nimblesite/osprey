@@ -107,10 +107,12 @@ fn has_closed_row(stmts: &[Stmt]) -> bool {
 /// `*_Effect`) and `Arith` when any exist in the batch, so a
 /// stored function may perform them and a call through the field is still
 /// tracked wherever the value travels. Pure batches stay `![]`.
-pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
+pub(super) fn populate_batch_effects(outputs: &mut [Parsed], entry_namespace: Option<&str>) {
     let mut effects = Vec::new();
     for output in outputs.iter() {
-        collect_dart_runtime_effects(&output.program.statements, None, None, &mut effects);
+        // A source that names no namespace lands in the project's default one.
+        let statements = &output.program.statements;
+        collect_dart_runtime_effects(statements, entry_namespace, None, &mut effects);
     }
     if effects.is_empty() {
         return;
@@ -132,9 +134,21 @@ const RUNTIME_EFFECTS: [&str; 2] = ["DartThrow", "Arith"];
 const RUNTIME_EFFECT_SUFFIXES: [&str; 4] = ["_Store", "_Cell", "_State", "_Effect"];
 
 fn is_dart_runtime_effect(name: &str) -> bool {
-    !name.starts_with("__")
-        && (RUNTIME_EFFECTS.contains(&name)
-            || RUNTIME_EFFECT_SUFFIXES.iter().any(|s| name.ends_with(s)))
+    !name.starts_with("__") && (RUNTIME_EFFECTS.contains(&name) || has_runtime_suffix(name))
+}
+
+/// Whether a private class's member `name` is exported all the same: its
+/// storage effect, which a field row in another library names, and its scope
+/// runner, which the entry's `main` runs under.
+pub(super) fn is_exported_private(name: &str) -> bool {
+    has_runtime_suffix(name) || name.ends_with(SCOPE_SUFFIX)
+}
+
+const SCOPE_SUFFIX: &str = "_scope";
+
+/// Whether `name` is an effect a lowered Dart class declares for its storage.
+fn has_runtime_suffix(name: &str) -> bool {
+    RUNTIME_EFFECT_SUFFIXES.iter().any(|s| name.ends_with(s))
 }
 
 fn collect_dart_runtime_effects(

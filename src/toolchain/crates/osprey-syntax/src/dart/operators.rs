@@ -152,14 +152,7 @@ impl Lowerer<'_> {
                 "identical",
                 vec![Expr::Identifier("this".to_owned()), rhs],
             );
-            return Some(if operator == "!=" {
-                Expr::Unary {
-                    op: "!".to_owned(),
-                    operand: Box::new(eq),
-                }
-            } else {
-                eq
-            });
+            return Some(super::lower_forms::negate_if(operator == "!=", eq));
         }
         let left_ty = self.expression_type_hint(left);
         let right_ty = self.expression_type_hint(right);
@@ -199,143 +192,54 @@ impl Lowerer<'_> {
                 });
             let cmp = |a: Expr, b: Expr| {
                 if is_key {
-                    let key_label = |arg: Expr| Expr::Call {
-                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                            "flutter",
-                            "Foundation",
-                            "keyLabel",
-                        ]))),
-                        arguments: vec![arg],
-                        named_arguments: Vec::new(),
-                    };
-                    Expr::Binary {
-                        op: "==".to_owned(),
-                        left: Box::new(key_label(a)),
-                        right: Box::new(key_label(b)),
-                        position: None,
-                    }
+                    key_label_eq(a, b)
                 } else if use_structural {
                     super::lower_forms::positional_call("structuralEquals", vec![a, b])
                 } else if use_identity {
                     super::lower_forms::positional_call("identical", vec![a, b])
                 } else {
-                    Expr::Binary {
-                        op: "==".to_owned(),
-                        left: Box::new(a),
-                        right: Box::new(b),
-                        position: None,
-                    }
+                    super::lower_forms::bin_op("==", a, b, None)
                 }
             };
             let eq = match (left_null, right_null) {
                 (true, true) => {
-                    let inner = Expr::Match {
-                        value: Box::new(r_expr.clone()),
-                        arms: vec![
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                        "__dart#eqR".to_owned(),
-                                    )],
-                                },
-                                body: cmp(
-                                    Expr::Identifier("__dart#eqL".to_owned()),
-                                    Expr::Identifier("__dart#eqR".to_owned()),
-                                ),
-                            },
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Wildcard,
-                                body: Expr::Bool(false),
-                            },
-                        ],
-                    };
-                    let both_null = Expr::Match {
-                        value: Box::new(r_expr),
-                        arms: vec![
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: vec![osprey_ast::Pattern::Wildcard],
-                                },
-                                body: Expr::Bool(false),
-                            },
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Wildcard,
-                                body: Expr::Bool(true),
-                            },
-                        ],
-                    };
-                    Expr::Match {
-                        value: Box::new(l_expr),
-                        arms: vec![
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                        "__dart#eqL".to_owned(),
-                                    )],
-                                },
-                                body: inner,
-                            },
-                            osprey_ast::MatchArm {
-                                pattern: osprey_ast::Pattern::Wildcard,
-                                body: both_null,
-                            },
-                        ],
-                    }
+                    let inner = super::lower_forms::match_success(
+                        r_expr.clone(),
+                        Some(osprey_ast::Pattern::Binding("__dart#eqR".to_owned())),
+                        cmp(
+                            Expr::Identifier("__dart#eqL".to_owned()),
+                            Expr::Identifier("__dart#eqR".to_owned()),
+                        ),
+                        Expr::Bool(false),
+                    );
+                    let both_null = super::lower_forms::match_success(
+                        r_expr,
+                        Some(osprey_ast::Pattern::Wildcard),
+                        Expr::Bool(false),
+                        Expr::Bool(true),
+                    );
+                    super::lower_forms::match_success(
+                        l_expr,
+                        Some(osprey_ast::Pattern::Binding("__dart#eqL".to_owned())),
+                        inner,
+                        both_null,
+                    )
                 }
-                (true, false) => Expr::Match {
-                    value: Box::new(l_expr),
-                    arms: vec![
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                    "__dart#eqL".to_owned(),
-                                )],
-                            },
-                            body: cmp(Expr::Identifier("__dart#eqL".to_owned()), r_expr),
-                        },
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Wildcard,
-                            body: Expr::Bool(false),
-                        },
-                    ],
-                },
-                (false, true) => Expr::Match {
-                    value: Box::new(r_expr),
-                    arms: vec![
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Constructor {
-                                name: "Success".to_owned(),
-                                fields: vec!["value".to_owned()],
-                                sub_patterns: vec![osprey_ast::Pattern::Binding(
-                                    "__dart#eqR".to_owned(),
-                                )],
-                            },
-                            body: cmp(l_expr, Expr::Identifier("__dart#eqR".to_owned())),
-                        },
-                        osprey_ast::MatchArm {
-                            pattern: osprey_ast::Pattern::Wildcard,
-                            body: Expr::Bool(false),
-                        },
-                    ],
-                },
+                (true, false) => super::lower_forms::match_success(
+                    l_expr,
+                    Some(osprey_ast::Pattern::Binding("__dart#eqL".to_owned())),
+                    cmp(Expr::Identifier("__dart#eqL".to_owned()), r_expr),
+                    Expr::Bool(false),
+                ),
+                (false, true) => super::lower_forms::match_success(
+                    r_expr,
+                    Some(osprey_ast::Pattern::Binding("__dart#eqR".to_owned())),
+                    cmp(l_expr, Expr::Identifier("__dart#eqR".to_owned())),
+                    Expr::Bool(false),
+                ),
                 (false, false) => unreachable!(),
             };
-            return Some(if operator == "!=" {
-                Expr::Unary {
-                    op: "!".to_owned(),
-                    operand: Box::new(eq),
-                }
-            } else {
-                eq
-            });
+            return Some(super::lower_forms::negate_if(operator == "!=", eq));
         }
         let project = self.project?;
         if let (
@@ -359,70 +263,27 @@ impl Lowerer<'_> {
                     arguments: vec![self.lower_expr(right)],
                     named_arguments: Vec::new(),
                 };
-                return Some(if operator == "!=" {
-                    Expr::Unary {
-                        op: "!".to_owned(),
-                        operand: Box::new(call),
-                    }
-                } else {
-                    call
-                });
+                return Some(super::lower_forms::negate_if(operator == "!=", call));
             }
         }
         let some_ty = left_ty.or(right_ty)?;
         let named_ty = DartType::non_nullable(&some_ty).clone();
         if is_key_type(&named_ty) {
-            let key_label = |arg: Expr| Expr::Call {
-                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                    "flutter",
-                    "Foundation",
-                    "keyLabel",
-                ]))),
-                arguments: vec![arg],
-                named_arguments: Vec::new(),
-            };
-            let eq = Expr::Binary {
-                op: "==".to_owned(),
-                left: Box::new(key_label(self.lower_expr(left))),
-                right: Box::new(key_label(self.lower_expr(right))),
-                position: None,
-            };
-            return Some(if operator == "!=" {
-                Expr::Unary {
-                    op: "!".to_owned(),
-                    operand: Box::new(eq),
-                }
-            } else {
-                eq
-            });
+            let eq = key_label_eq(self.lower_expr(left), self.lower_expr(right));
+            return Some(super::lower_forms::negate_if(operator == "!=", eq));
         }
-        if self.needs_structural_eq(&named_ty) {
+        if let Some(helper) = if self.needs_structural_eq(&named_ty) {
+            Some("structuralEquals")
+        } else if self.needs_identity_eq(project, &named_ty) {
+            Some("identical")
+        } else {
+            None
+        } {
             let eq = super::lower_forms::positional_call(
-                "structuralEquals",
+                helper,
                 vec![self.lower_expr(left), self.lower_expr(right)],
             );
-            return Some(if operator == "!=" {
-                Expr::Unary {
-                    op: "!".to_owned(),
-                    operand: Box::new(eq),
-                }
-            } else {
-                eq
-            });
-        }
-        if self.needs_identity_eq(project, &named_ty) {
-            let eq = super::lower_forms::positional_call(
-                "identical",
-                vec![self.lower_expr(left), self.lower_expr(right)],
-            );
-            return Some(if operator == "!=" {
-                Expr::Unary {
-                    op: "!".to_owned(),
-                    operand: Box::new(eq),
-                }
-            } else {
-                eq
-            });
+            return Some(super::lower_forms::negate_if(operator == "!=", eq));
         }
         None
     }
@@ -591,4 +452,17 @@ fn is_key_type(ty: &DartType) -> bool {
         name.as_str(),
         "Key" | "ValueKey" | "GlobalKey" | "UniqueKey" | "LocalKey" | "GlobalObjectKey"
     )
+}
+
+pub(super) fn key_label_eq(a: Expr, b: Expr) -> Expr {
+    let key_label = |arg: Expr| Expr::Call {
+        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+            "flutter",
+            "Foundation",
+            "keyLabel",
+        ]))),
+        arguments: vec![arg],
+        named_arguments: Vec::new(),
+    };
+    super::lower_forms::bin_op("==", key_label(a), key_label(b), None)
 }

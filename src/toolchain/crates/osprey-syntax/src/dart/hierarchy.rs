@@ -239,22 +239,10 @@ impl ProjectIndex {
                         }
                     }
                     DartDecl::Class(class) => {
-                        for field in class.fields.iter().filter(|f| f.is_static) {
-                            if field
-                                .init
-                                .as_ref()
-                                .is_some_and(|init| !super::lower::is_const_dart_expr(init))
-                            {
-                                let _ = self
-                                    .top_getters
-                                    .insert(format!("{}_{}", class.name, field.name));
-                            }
-                        }
-                        for method in class.methods.iter().filter(|m| m.is_static && m.is_getter) {
-                            let _ = self
-                                .top_getters
-                                .insert(format!("{}_{}", class.name, method.name));
-                        }
+                        super::lower_forms::collect_class_static_getters(
+                            class,
+                            &mut self.top_getters,
+                        );
                     }
                     DartDecl::Typedef {
                         name,
@@ -419,14 +407,7 @@ impl ProjectIndex {
                         let mut fields: Vec<String> = self
                             .classes
                             .get(parent)
-                            .map(|(_, p)| {
-                                p.fields
-                                    .iter()
-                                    .filter(|f| !f.is_static)
-                                    .map(|f| f.name.clone())
-                                    .collect()
-                            })
-                            .unwrap_or_default();
+                            .map_or_default(|(_, p)| super::lower_forms::instance_field_names(p));
                         for f in sub.fields.iter().filter(|f| !f.is_static) {
                             if !fields.contains(&f.name) {
                                 fields.push(f.name.clone());
@@ -541,13 +522,7 @@ impl ProjectIndex {
 
     fn detect_stateless_variant(&mut self) {
         if let Some((_, cls)) = self.classes.get("Stateless") {
-            let names = cls
-                .fields
-                .iter()
-                .filter(|f| !f.is_static)
-                .map(|f| f.name.clone())
-                .collect();
-            self.stateless_fields = Some(names);
+            self.stateless_fields = Some(super::lower_forms::instance_field_names(cls));
         }
     }
 
@@ -868,26 +843,8 @@ fn file_header_ns_mod(comments: &[Comment]) -> Option<(String, String)> {
 }
 
 fn resolve_export_uri(uri: &str, current_ns: &str) -> (String, String) {
-    if let Some(rest) = uri.strip_prefix("package:") {
-        let mut parts = rest.splitn(2, '/');
-        let pkg = parts.next().unwrap_or("");
-        let file_part = parts.next().unwrap_or(pkg);
-        let stem = file_part
-            .rsplit('/')
-            .next()
-            .unwrap_or(file_part)
-            .strip_suffix(".dart")
-            .unwrap_or(file_part);
-        (pkg.to_owned(), pascal_case(stem))
-    } else {
-        let stem = uri
-            .rsplit('/')
-            .next()
-            .unwrap_or(uri)
-            .strip_suffix(".dart")
-            .unwrap_or(uri);
-        (current_ns.to_owned(), pascal_case(stem))
-    }
+    let (pkg, stem) = super::lower_forms::split_dart_uri(uri);
+    (pkg.unwrap_or(current_ns).to_owned(), pascal_case(stem))
 }
 
 fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
