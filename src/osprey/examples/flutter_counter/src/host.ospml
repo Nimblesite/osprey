@@ -40,10 +40,10 @@ empty () = Live(width = 393.0, height = 852.0)
 
 // One frame: the surface and the event's pointer go in, the app's `main` runs
 // (`runApp` lays out, delivers the tap and paints), and the frame comes out.
-frame (entry, w, h, down, x, y) =
+frame (entry, w, h, tapped, x, y) =
     Material::RootBinding_scope (\() =>
         _ = Material::setSurface (Painting::Size(width = w, height = h))
-        _ = Material::setPointer (down, x, y)
+        _ = Material::setPointer (tapped, x, y)
         _ = entry ()
         sketch = ui::Sketch(
             sketchWidth = w,
@@ -59,6 +59,8 @@ frame (entry, w, h, down, x, y) =
 
 runAttached (entry, w, h) = frame (entry, w, h, false, 0.0, 0.0)
 
+// A tap lands when the pointer lifts, as Flutter's `onTap` does: the host
+// reports `down` again on every move of a held pointer.
 touchAttached (entry, held, kind, x, y, down) = match kind == Hosting::viewed && x > 0.0 && y > 0.0
     true => frame (entry, x, y, false, 0.0, 0.0)
-    false => frame (entry, held.width, held.height, kind == Hosting::pointer && down, x, y)
+    false => frame (entry, held.width, held.height, kind == Hosting::pointer && down == false, x, y)
