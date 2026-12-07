@@ -8,6 +8,8 @@ mod barrels;
 mod cells;
 mod collection_lists;
 mod collection_maps;
+mod core_lib;
+mod core_methods;
 mod dart_arith;
 mod enum_fields;
 mod extensions;
@@ -22,6 +24,7 @@ mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
 mod library_parts;
+mod lone_abstract;
 mod loop_lower;
 mod lower;
 mod lower_context;
@@ -50,6 +53,8 @@ mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod state;
+mod state_cells;
+mod static_cells;
 mod stdlib_methods;
 mod super_calls;
 mod super_params;
@@ -57,7 +62,7 @@ mod token;
 mod try_lower;
 
 pub(crate) fn parse(source: &str) -> Parsed {
-    parse_project(&[(source, None)])
+    parse_project(&[(source, None)], None)
         .files
         .into_iter()
         .next()
@@ -77,7 +82,10 @@ pub struct DartLibraryBatch {
     pub joined: std::collections::BTreeMap<usize, String>,
 }
 
-pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLibraryBatch {
+pub(crate) fn parse_project(
+    sources: &library_parts::SourceInputs<'_>,
+    entry_namespace: Option<&str>,
+) -> DartLibraryBatch {
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
@@ -124,10 +132,15 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         })
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
+    if field_rows::will_populate(&lowered, throws) {
+        throws |= dart_arith::throw_on_remainder_by_zero(&mut lowered, sources);
+    }
     mutable_store::install_store_handlers(&mut lowered, sources, &index);
     if throws {
         nullable::install_throw_effect(&mut lowered, sources);
     }
+    core_lib::install_core_lib(&mut lowered);
+    field_rows::populate_batch_effects(&mut lowered, entry_namespace);
     DartLibraryBatch {
         files: lowered,
         joined,

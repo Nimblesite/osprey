@@ -126,12 +126,5 @@ impl Lowerer<'_> {
 }
 
 fn local(name: &str, value: Expr, pos: Position) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: Some(pos),
-    }
+    super::lower_forms::let_stmt(name, value, Some(pos))
 }

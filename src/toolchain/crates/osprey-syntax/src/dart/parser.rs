@@ -34,7 +34,13 @@ pub(super) struct Parser {
     pub(super) map_elements: bool,
     /// Classes named by runtime type tests so far ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) tested_types: Vec<String>,
+    /// Inside a `sync*` / `async*` generator body: `yield` appends to
+    /// [`YIELD_ACC`] and bare `return;` returns it.
+    pub(super) in_generator: bool,
 }
+
+/// Synthetic local list collecting yielded values in a generator body.
+pub(super) const YIELD_ACC: &str = "__dart#yield";
 
 impl Parser {
     pub(super) fn new(tokens: Vec<Token>) -> Self {
@@ -46,6 +52,7 @@ impl Parser {
             receiver_tests: None,
             map_elements: false,
             tested_types: Vec::new(),
+            in_generator: false,
         }
     }
 
@@ -531,25 +538,11 @@ impl Parser {
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             if self.eat(&TokenKind::LBrace) {
-                while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
-                    params.push(self.parse_one_param(true, true));
-                    if !self.eat(&TokenKind::Comma) {
-                        break;
-                    }
-                }
-                self.expect(&TokenKind::RBrace, "`}`");
-                let _ = self.eat(&TokenKind::Comma);
+                self.parse_optional_param_group(&TokenKind::RBrace, "`}`", true, &mut params);
                 break;
             }
             if self.eat(&TokenKind::LBracket) {
-                while !matches!(self.peek(), TokenKind::RBracket | TokenKind::Eof) {
-                    params.push(self.parse_one_param(false, true));
-                    if !self.eat(&TokenKind::Comma) {
-                        break;
-                    }
-                }
-                self.expect(&TokenKind::RBracket, "`]`");
-                let _ = self.eat(&TokenKind::Comma);
+                self.parse_optional_param_group(&TokenKind::RBracket, "`]`", false, &mut params);
                 break;
             }
             params.push(self.parse_one_param(false, false));
@@ -559,6 +552,23 @@ impl Parser {
         }
         self.expect(&TokenKind::RParen, "`)`");
         params
+    }
+
+    fn parse_optional_param_group(
+        &mut self,
+        close: &TokenKind,
+        label: &str,
+        named: bool,
+        params: &mut Vec<DartParam>,
+    ) {
+        while self.peek() != close && !matches!(self.peek(), TokenKind::Eof) {
+            params.push(self.parse_one_param(named, true));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(close, label);
+        let _ = self.eat(&TokenKind::Comma);
     }
 
     fn parse_one_param(&mut self, is_named: bool, optional_group: bool) -> DartParam {
@@ -603,18 +613,24 @@ impl Parser {
         }
         let pos = self.pos();
         let generator = self.eat_body_modifier();
+        let prev_gen = std::mem::replace(&mut self.in_generator, generator);
         let body = if self.eat(&TokenKind::Arrow) {
             let expr = self.parse_expr();
             self.expect(&TokenKind::Semi, "`;`");
             DartFnBody::Expr(expr)
         } else {
-            DartFnBody::Block(self.parse_block(), pos)
+            let stmts = self.parse_block();
+            DartFnBody::Block(
+                if generator {
+                    wrap_generator_stmts(stmts, pos)
+                } else {
+                    stmts
+                },
+                pos,
+            )
         };
-        Some(if generator {
-            unlowered_body("generator functions", pos)
-        } else {
-            body
-        })
+        self.in_generator = prev_gen;
+        Some(body)
     }
 
     pub(super) fn parse_block(&mut self) -> Vec<DartStmt> {
@@ -685,7 +701,10 @@ impl Parser {
         let pos = self.pos();
         self.bump();
         if self.eat(&TokenKind::Semi) {
-            return DartStmt::Return(None, pos);
+            let value = self
+                .in_generator
+                .then(|| DartExpr::Ident(YIELD_ACC.to_owned()));
+            return DartStmt::Return(value, pos);
         }
         let expr = self.parse_expr();
         self.expect(&TokenKind::Semi, "`;`");
@@ -733,13 +752,18 @@ impl Parser {
         }
     }
 
-    fn parse_switch_stmt(&mut self) -> DartStmt {
+    pub(super) fn parse_switch_header(&mut self) -> (Position, DartExpr) {
         let pos = self.pos();
         self.bump();
         self.expect(&TokenKind::LParen, "`(`");
         let scrutinee = self.parse_expr();
         self.expect(&TokenKind::RParen, "`)`");
         self.expect(&TokenKind::LBrace, "`{`");
+        (pos, scrutinee)
+    }
+
+    fn parse_switch_stmt(&mut self) -> DartStmt {
+        let (pos, scrutinee) = self.parse_switch_header();
         let mut cases = Vec::new();
         let mut labeled = false;
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
@@ -824,6 +848,9 @@ impl Parser {
     fn parse_typed_var_or_expr_stmt(&mut self) -> DartStmt {
         let start = self.current().start;
         let pos = self.pos();
+        if self.at_word("throw") || self.at_word("await") {
+            return self.finish_expr_stmt(pos);
+        }
         let saved = self.idx;
         if let Some(ty) = self.try_parse_type_before_ident() {
             if self.at_identifier() {
@@ -835,10 +862,9 @@ impl Parser {
                 }
                 if matches!(self.peek_at(1), Some(TokenKind::LParen | TokenKind::Lt))
                     && !matches!(ty, DartType::Named { ref name, .. } if name == "await")
+                    && let Some(stmt) = self.try_parse_local_fn_stmt(pos, start)
                 {
-                    if let Some(stmt) = self.try_parse_local_fn_stmt(pos, start) {
-                        return stmt;
-                    }
+                    return stmt;
                 }
             }
             self.idx = saved;
@@ -987,8 +1013,21 @@ fn nullable_if(nullable: bool, ty: DartType) -> DartType {
     }
 }
 
-/// A body the parser accepts but lowering does not support yet; it reports
-/// `construct` at `pos` ([FLAVOR-DART-CST]).
-pub(super) fn unlowered_body(construct: &'static str, pos: Position) -> DartFnBody {
-    DartFnBody::Block(vec![DartStmt::Unlowered { construct, pos }], pos)
+/// Wrap a `sync*`/`async*` generator block in a mutable list accumulator and
+/// trailing return so `yield`/`yield*` collect into an eager list.
+pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Vec<DartStmt> {
+    let mut out = Vec::with_capacity(body.len() + 2);
+    out.push(DartStmt::Vars(vec![DartVar {
+        name: YIELD_ACC.to_owned(),
+        ty: None,
+        init: Some(DartExpr::List(Vec::new(), pos, None)),
+        pos,
+        start: 0,
+    }]));
+    out.append(&mut body);
+    out.push(DartStmt::Return(
+        Some(DartExpr::Ident(YIELD_ACC.to_owned())),
+        pos,
+    ));
+    out
 }

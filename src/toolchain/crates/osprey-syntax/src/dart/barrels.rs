@@ -1,5 +1,6 @@
 //! Dart library re-export graph and its ordered `show` / `hide` filters.
-use super::ast::{DartDecl, DartFile, ExportCombinator};
+use super::ast::{DartClass, DartDecl, DartFile, ExportCombinator};
+use super::hierarchy::ProjectIndex;
 use osprey_ast::{ImportMember, ImportSelection};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,8 @@ type Names = BTreeSet<String>;
 pub(super) struct Barrels {
     edges: BTreeMap<Module, Vec<(Module, Vec<ExportCombinator>)>>,
     declarations: BTreeMap<Module, Names>,
+    /// Public Dart enum variants declared per `(module, enum_name)`.
+    enum_variants: BTreeMap<(Module, String), Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,10 +64,26 @@ impl Filter {
 
 impl Barrels {
     pub(super) fn register(&mut self, module: Module, file: &DartFile) {
-        self.declarations
-            .entry(module)
-            .or_default()
-            .extend(file.decls.iter().filter_map(public_name).map(str::to_owned));
+        let entry = self.declarations.entry(module.clone()).or_default();
+        entry.extend(file.decls.iter().filter_map(public_name).map(str::to_owned));
+        for decl in &file.decls {
+            if let DartDecl::Extension(members) = decl {
+                for m in members {
+                    if !m.function.starts_with('_') {
+                        let _ = entry.insert(m.function.clone());
+                    }
+                }
+            }
+            if let DartDecl::Enum { name, variants, .. } = decl
+                && !name.starts_with('_')
+            {
+                let items = variants
+                    .iter()
+                    .map(|v| format!("{name}_{v}"))
+                    .collect();
+                drop(self.enum_variants.insert((module.clone(), name.clone()), items));
+            }
+        }
     }
 
     pub(super) fn add(&mut self, owner: Module, target: Module, combinators: &[ExportCombinator]) {
@@ -78,6 +97,7 @@ impl Barrels {
         &self,
         root: &Module,
         shown: &[String],
+        index: &ProjectIndex,
     ) -> Option<Vec<(Module, ImportSelection)>> {
         let _ = self.declarations.get(root)?;
         let mut found = BTreeMap::<Module, Option<Names>>::new();
@@ -91,7 +111,9 @@ impl Barrels {
             if !seen.insert((module.clone(), filter.clone())) {
                 continue;
             }
-            let selection = filter.select(self.declarations.get(&module));
+            let selection = filter
+                .select(self.declarations.get(&module))
+                .map(|names| self.expand_members(&module, names, index));
             merge_selection(
                 found
                     .entry(module.clone())
@@ -105,6 +127,102 @@ impl Barrels {
             }
         }
         Some(found.into_iter().filter_map(import_selection).collect())
+    }
+
+    /// Expand each exported Dart class/enum name into the lowered Osprey
+    /// symbols callers need (`Class_new`, static members, scoped methods,
+    /// enum variants).
+    fn expand_members(&self, module: &Module, names: Names, index: &ProjectIndex) -> Names {
+        let mut out = Names::new();
+        for name in names {
+            if let Some(variants) = self.enum_variants.get(&(module.clone(), name.clone())) {
+                out.extend(variants.iter().cloned());
+            }
+            if let Some((_, class)) = index.classes.get(&name)
+                && index.class_namespaces.get(&name).map(String::as_str) == Some(module.0.as_str())
+            {
+                collect_class_exports(class, index, &mut out);
+                if !super::lower::is_static_only_class(class) {
+                    let _ = out.insert(name);
+                }
+            } else {
+                let _ = out.insert(name);
+            }
+        }
+        out
+    }
+}
+
+fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Names) {
+    if let Some(ctor) = index.subclass_ctors.get(&class.name) {
+        let _ = out.insert(ctor.fn_name.clone());
+    }
+    if super::hierarchy::widget_subclass_kind(index, &class.name)
+        .is_some_and(|k| k != super::hierarchy::WidgetKind::Stateless)
+    {
+        let _ = out.insert(format!("{}_Fields", class.name));
+    }
+    for field in class
+        .fields
+        .iter()
+        .filter(|f| f.is_static && f.init.is_some() && !f.name.starts_with('_'))
+    {
+        if index
+            .mutable_statics
+            .contains(&(class.name.clone(), field.name.clone()))
+        {
+            let _ = out.insert(super::static_cells::static_cell_get(&class.name, &field.name));
+            let _ = out.insert(super::static_cells::static_cell_set(&class.name, &field.name));
+        } else {
+            let _ = out.insert(format!("{}_{}", class.name, field.name));
+        }
+    }
+    for method in class
+        .methods
+        .iter()
+        .filter(|m| m.is_static && m.body.is_some() && !m.name.starts_with('_'))
+    {
+        let _ = out.insert(format!("{}_{}", class.name, method.name));
+    }
+    for ctor in &class.constructors {
+        if let Some(named) = &ctor.named
+            && !named.starts_with('_')
+            && (ctor.body.is_some() || ctor.redirect.is_some())
+        {
+            let _ = out.insert(format!("{}_{named}", class.name));
+        } else if ctor.named.is_none()
+            && (ctor.redirect.is_some() || (ctor.is_factory && ctor.body.is_some()))
+        {
+            let _ = out.insert(format!("{}_new", class.name));
+        }
+    }
+    if index.scopes_members(&class.name) {
+        for method in class
+            .methods
+            .iter()
+            .filter(|m| !m.is_static && m.body.is_some() && !m.name.starts_with('_'))
+        {
+            let _ = out.insert(super::plain_methods::member_fn_name(&class.name, &method.name));
+        }
+    }
+    if index.mutable_classes.contains(&class.name) {
+        let _ = out.insert(super::mutable_store::alloc_fn_name(&class.name));
+        for field in class
+            .fields
+            .iter()
+            .filter(|f| !f.is_static && !f.name.starts_with('_'))
+        {
+            let _ = out.insert(super::mutable_store::accessor(
+                &class.name,
+                super::mutable_store::GET,
+                &field.name,
+            ));
+            let _ = out.insert(super::mutable_store::accessor(
+                &class.name,
+                super::mutable_store::SET,
+                &field.name,
+            ));
+        }
     }
 }
 

@@ -16,7 +16,7 @@ use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, TypeField};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// The binder a filled slot's value is matched into.
 const SLOT_VALUE: &str = "__dart#slotValue";
@@ -32,6 +32,8 @@ pub(super) struct MemberSlot {
 #[derive(Debug, Clone)]
 enum SlotMember {
     Field(DartField),
+    /// A mutable cell field, exposed as a 0-arg getter closure over `__self.__dart#cells`.
+    CellGetter(DartField),
     /// A method or getter, held as a closure over the receiver.
     Method(DartFn),
 }
@@ -43,7 +45,7 @@ impl MemberSlot {
 
     fn member_name(&self) -> &str {
         match &self.member {
-            SlotMember::Field(field) => &field.name,
+            SlotMember::Field(field) | SlotMember::CellGetter(field) => &field.name,
             SlotMember::Method(method) => &method.name,
         }
     }
@@ -54,27 +56,33 @@ impl MemberSlot {
         matches!(&self.member, SlotMember::Field(field) if matches!(field.ty, Some(DartType::Nullable(_))))
     }
 
-    /// The slot's record field: the member's type, made nullable, with
-    /// every family member it names written as its family root, which the
-    /// member's own name aliases.
-    pub(super) fn type_field(&self, index: &ProjectIndex) -> TypeField {
+    pub(super) fn is_callable(&self) -> bool {
+        matches!(self.member, SlotMember::Method(_) | SlotMember::CellGetter(_))
+    }
+
+    pub(super) fn type_field(&self, index: &ProjectIndex, root: &str) -> TypeField {
         let ty = match &self.member {
             SlotMember::Method(method) => {
-                let mut method = method.clone();
-                for param in &mut method.params {
-                    param.ty = param.ty.as_ref().map(|ty| index.as_family_root(ty));
+                let mut resolved = method.clone();
+                for param in &mut resolved.params {
+                    param.ty = param
+                        .ty
+                        .as_ref()
+                        .map(|ty| index.resolve_slot_type(root, ty, 0));
                 }
-                method.return_type = method
+                resolved.return_type = resolved
                     .return_type
                     .as_ref()
-                    .map(|ty| index.as_family_root(ty));
-                format!(
-                    "Result<{}, Unit>",
-                    super::hierarchy_lower::method_fn_type_string(&method)
-                )
+                    .map(|ty| index.resolve_slot_type(root, ty, 0));
+                super::hierarchy_lower::method_fn_type_string(&resolved)
             }
-            SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index),
-            SlotMember::Field(_) => format!("Result<{}, Unit>", self.field_type_string(index)),
+            SlotMember::CellGetter(_) => {
+                format!("fn() -> {}", self.field_type_string(index, root))
+            }
+            SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index, root),
+            SlotMember::Field(_) => {
+                format!("Result<{}, Unit>", self.field_type_string(index, root))
+            }
         };
         TypeField {
             name: self.name(),
@@ -86,20 +94,45 @@ impl MemberSlot {
 }
 
 impl MemberSlot {
-    fn field_type_string(&self, index: &ProjectIndex) -> String {
-        let SlotMember::Field(field) = &self.member else {
+    fn field_type_string(&self, index: &ProjectIndex, root: &str) -> String {
+        let (SlotMember::Field(field) | SlotMember::CellGetter(field)) = &self.member else {
             return "Unit".to_owned();
         };
         let ty = field.ty.clone().unwrap_or_else(|| named("Object"));
-        super::lower::dart_type_string(&index.as_family_root(&ty))
+        let resolved = index.resolve_slot_type(root, &index.sealed_widened(&ty), 0);
+        super::lower::dart_type_string(&resolved)
     }
 
     /// The slot's value in a constructed `class` that has the member.
     fn filled_value(&self, class: &str) -> Expr {
         match &self.member {
-            SlotMember::Method(method) => super::imperative::returned(
-                super::hierarchy_lower::method_closure_expr(class, method),
-            ),
+            SlotMember::Method(method) => {
+                super::hierarchy_lower::method_closure_expr(class, method, None)
+            }
+            SlotMember::CellGetter(field) => {
+                let cells_cls = super::cells::cells_class_name(class);
+                let getter = super::mutable_store::accessor(
+                    &cells_cls,
+                    super::mutable_store::GET,
+                    &field.name,
+                );
+                let handle = Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__self".to_owned())),
+                    field: super::cells::CELLS_FIELD.to_owned(),
+                };
+                let body = Expr::MethodCall {
+                    target: Box::new(handle),
+                    method: getter,
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                };
+                Expr::Lambda {
+                    parameters: Vec::new(),
+                    return_type: None,
+                    body: Box::new(body),
+                    position: None,
+                }
+            }
             SlotMember::Field(field) => {
                 let own = Expr::FieldAccess {
                     target: Box::new(Expr::Identifier("__self".to_owned())),
@@ -111,6 +144,48 @@ impl MemberSlot {
                     super::imperative::returned(own)
                 }
             }
+        }
+    }
+
+    pub(super) fn empty_value(&self) -> Expr {
+        match &self.member {
+            SlotMember::Method(method) => {
+                let parameters = method
+                    .params
+                    .iter()
+                    .enumerate()
+                    .map(|(i, _)| osprey_ast::Parameter {
+                        name: format!("_p{i}"),
+                        ty: None,
+                        inline_constraint: false,
+                    })
+                    .collect();
+                Expr::Lambda {
+                    parameters,
+                    return_type: None,
+                    body: Box::new(Expr::Call {
+                        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                            super::nullable::UNFILLED_PATH,
+                        ))),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    }),
+                    position: None,
+                }
+            }
+            SlotMember::CellGetter(_) => Expr::Lambda {
+                parameters: Vec::new(),
+                return_type: None,
+                body: Box::new(Expr::Call {
+                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+                        super::nullable::UNFILLED_PATH,
+                    ))),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }),
+                position: None,
+            },
+            SlotMember::Field(_) => super::nullable::null_expr(),
         }
     }
 }
@@ -127,13 +202,26 @@ fn named(name: &str) -> DartType {
     }
 }
 
+fn mentions_type_param(ty: &DartType, tparams: &[String]) -> bool {
+    match ty {
+        DartType::Named { name, args, .. } => {
+            tparams.iter().any(|p| p == name)
+                || args.iter().any(|a| mentions_type_param(a, tparams))
+        }
+        DartType::Function { params, ret, .. } => {
+            params.iter().any(|p| mentions_type_param(p, tparams))
+                || mentions_type_param(ret, tparams)
+        }
+        DartType::Nullable(inner) => mentions_type_param(inner, tparams),
+    }
+}
+
 impl ProjectIndex {
     /// The slots of each vtable family, by root. A field some member's
     /// methods assign lives in a cell store, not the record, so it gets no
     /// slot; neither does a field of a generic member, whose type the
     /// family record cannot name.
     pub(super) fn collect_member_slots(&mut self) {
-        let assigned: BTreeSet<&String> = self.cells.values().flatten().collect();
         let mut slots: BTreeMap<String, Vec<MemberSlot>> = BTreeMap::new();
         for (name, (_, class)) in &self.classes {
             let Some(root) = self.vtable_root_of(name) else {
@@ -142,65 +230,123 @@ impl ProjectIndex {
             let Some(base) = self.vtable_bases.get(&root) else {
                 continue;
             };
-            if !class.type_params.is_empty() {
-                continue;
-            }
-            let fields = class.fields.iter().filter(|field| {
-                !field.is_static
-                    && field.ty.is_some()
-                    && !assigned.contains(&field.name)
-                    && !base.fields.iter().any(|shared| shared.name == field.name)
-            });
-            let methods = class.methods.iter().filter(|method| {
-                !method.is_static
-                    && !method.is_setter
-                    && method.type_params.is_empty()
-                    && method.body.is_some()
-                    && !method.name.starts_with("operator")
-                    && !base.methods.iter().any(|shared| shared.name == method.name)
-                    && !self.inherits_method(name, &method.name)
-            });
+            let own_cells = self.cells.get(name);
+            let tparams = &class.type_params;
             let entry = slots.entry(root).or_default();
-            entry.extend(fields.map(|field| MemberSlot {
-                owner: name.clone(),
-                member: SlotMember::Field(field.clone()),
-            }));
-            entry.extend(methods.map(|method| MemberSlot {
-                owner: name.clone(),
-                member: SlotMember::Method(method.clone()),
-            }));
+            for field in &class.fields {
+                if field.is_static || base.fields.iter().any(|shared| shared.name == field.name) {
+                    continue;
+                }
+                let Some(ty) = field.ty.as_ref() else {
+                    continue;
+                };
+                if !tparams.is_empty() && mentions_type_param(ty, tparams) {
+                    continue;
+                }
+                let widened = self.sealed_widened_field(field.clone());
+                if own_cells.is_some_and(|cells| cells.contains(&field.name)) {
+                    entry.push(MemberSlot {
+                        owner: name.clone(),
+                        member: SlotMember::CellGetter(widened),
+                    });
+                } else {
+                    entry.push(MemberSlot {
+                        owner: name.clone(),
+                        member: SlotMember::Field(widened),
+                    });
+                }
+            }
+            if tparams.is_empty() {
+                let methods = class.methods.iter().filter(|method| {
+                    !method.is_static
+                        && !method.is_setter
+                        && method.type_params.is_empty()
+                        && method.body.is_some()
+                        && !method.name.starts_with("operator")
+                        && !base.methods.iter().any(|shared| shared.name == method.name)
+                        && !self.inherits_method(name, &method.name)
+                });
+                entry.extend(methods.map(|method| MemberSlot {
+                    owner: name.clone(),
+                    member: SlotMember::Method(self.sealed_widened_method(method.clone())),
+                }));
+            }
         }
         self.member_slots = slots;
     }
 
-    /// `ty` with each non-generic vtable family member it names written as
-    /// the family's root.
-    fn as_family_root(&self, ty: &DartType) -> DartType {
-        match ty {
+    /// `ty` expanded for `root`'s module: typedefs expanded, non-generic vtable
+    /// family members written as their family root, raw generic classes padded,
+    /// and cross-module public classes qualified as `ns::Module::Name`.
+    fn resolve_slot_type(&self, root: &str, ty: &DartType, depth: usize) -> DartType {
+        match super::lower::awaited(ty) {
             DartType::Named { name, args, pos } => {
-                let root = self
+                if matches!(name.as_str(), "Future" | "FutureOr" | "SynchronousFuture") {
+                    return named("Object");
+                }
+                if depth < 4
+                    && let Some((tparams, target)) = self.typedefs.get(name)
+                {
+                    let mut expanded = target.clone();
+                    if !tparams.is_empty() {
+                        let map: BTreeMap<String, DartType> = tparams
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| {
+                                (p.clone(), args.get(i).cloned().unwrap_or_else(|| named("Object")))
+                            })
+                            .collect();
+                        expanded = super::lower_context::substitute_type(&expanded, &map);
+                    }
+                    return self.resolve_slot_type(root, &expanded, depth + 1);
+                }
+                let canonical = self
                     .vtable_root_of(name)
                     .filter(|_| args.is_empty())
                     .filter(|_| {
                         self.classes
                             .get(name)
                             .is_some_and(|(_, c)| c.type_params.is_empty())
-                    });
+                    })
+                    .unwrap_or_else(|| name.clone());
+                let mut resolved_args: Vec<DartType> = args
+                    .iter()
+                    .map(|arg| self.resolve_slot_type(root, arg, depth))
+                    .collect();
+                if resolved_args.is_empty()
+                    && let Some((_, cls)) = self.classes.get(&canonical)
+                    && !cls.type_params.is_empty()
+                {
+                    resolved_args = (0..cls.type_params.len()).map(|_| named("Object")).collect();
+                }
+                let root_mod = self.class_modules.get(root);
+                let qualified = match self.class_modules.get(&canonical) {
+                    Some(target_mod) if root_mod != Some(target_mod) => {
+                        if canonical.starts_with('_') {
+                            "Object".to_owned()
+                        } else {
+                            format!("{}::{}::{canonical}", target_mod.0, target_mod.1)
+                        }
+                    }
+                    _ => canonical,
+                };
                 DartType::Named {
-                    name: root.unwrap_or_else(|| name.clone()),
-                    args: args.iter().map(|arg| self.as_family_root(arg)).collect(),
+                    name: qualified,
+                    args: resolved_args,
                     pos: *pos,
                 }
             }
             DartType::Function { params, ret, pos } => DartType::Function {
                 params: params
                     .iter()
-                    .map(|param| self.as_family_root(param))
+                    .map(|param| self.resolve_slot_type(root, param, depth))
                     .collect(),
-                ret: Box::new(self.as_family_root(ret)),
+                ret: Box::new(self.resolve_slot_type(root, ret, depth)),
                 pos: *pos,
             },
-            DartType::Nullable(inner) => DartType::Nullable(Box::new(self.as_family_root(inner))),
+            DartType::Nullable(inner) => {
+                DartType::Nullable(Box::new(self.resolve_slot_type(root, inner, depth)))
+            }
         }
     }
 
@@ -222,13 +368,20 @@ impl ProjectIndex {
         })
     }
 
-    /// Whether a superclass of `class` already declares `method`, so the
-    /// slot of the class that first declares it serves it.
+    /// Whether a non-generic superclass of `class` already provides a slot for `method`.
     fn inherits_method(&self, class: &str, method: &str) -> bool {
         self.instantiated_ancestors(class)
             .into_iter()
             .any(|(ancestor, _)| {
-                ancestor.name != class && ancestor.methods.iter().any(|m| m.name == method)
+                ancestor.name != class
+                    && ancestor.type_params.is_empty()
+                    && ancestor.methods.iter().any(|m| {
+                        !m.is_static
+                            && !m.is_setter
+                            && m.type_params.is_empty()
+                            && m.body.is_some()
+                            && m.name == method
+                    })
             })
     }
 
@@ -248,7 +401,7 @@ impl ProjectIndex {
                 let value = if filled {
                     slot.filled_value(class)
                 } else {
-                    super::nullable::null_expr()
+                    slot.empty_value()
                 };
                 FieldAssignment {
                     name: slot.name(),
@@ -275,18 +428,25 @@ impl Lowerer<'_> {
         };
         let slot = self.project?.member_slot(&name, field)?;
         let (getter, nullable) = (
-            matches!(slot.member, SlotMember::Method(_)),
+            matches!(slot.member, SlotMember::Method(_) | SlotMember::CellGetter(_)),
             slot.holds_nullable(),
         );
         let read = Expr::FieldAccess {
             target: Box::new(self.lower_expr(target)),
             field: slot.name(),
         };
+        if getter {
+            return Some(Expr::Call {
+                function: Box::new(read),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            });
+        }
         if nullable {
             return Some(read);
         }
         self.raises_null_check = true;
-        Some(filled(read, getter.then(Vec::new)))
+        Some(filled(read, None))
     }
 
     /// `target.method(args)` through its slot, when `target` is a family
@@ -305,23 +465,37 @@ impl Lowerer<'_> {
             return None;
         };
         let slot = self.project?.member_slot(&name, method)?;
-        let SlotMember::Method(declared) = &slot.member else {
-            return None;
-        };
-        if declared.is_getter {
-            return None;
+        match &slot.member {
+            SlotMember::Method(declared) => {
+                if declared.is_getter {
+                    return None;
+                }
+                let slot = slot.name();
+                let (arguments, named) = self.lower_method_call_args(target, method, args, pos);
+                if !named.is_empty() {
+                    return None;
+                }
+                let read = Expr::FieldAccess {
+                    target: Box::new(self.lower_expr(target)),
+                    field: slot,
+                };
+                Some(Expr::Call {
+                    function: Box::new(read),
+                    arguments,
+                    named_arguments: Vec::new(),
+                })
+            }
+            SlotMember::Field(_) => {
+                let func = self.lower_member_slot_read(target, method)?;
+                let (arguments, named) = self.lower_args(args);
+                Some(Expr::Call {
+                    function: Box::new(func),
+                    arguments,
+                    named_arguments: named,
+                })
+            }
+            SlotMember::CellGetter(_) => None,
         }
-        let slot = slot.name();
-        let (arguments, named) = self.lower_method_call_args(target, method, args, pos);
-        if !named.is_empty() {
-            return None;
-        }
-        self.raises_null_check = true;
-        let read = Expr::FieldAccess {
-            target: Box::new(self.lower_expr(target)),
-            field: slot,
-        };
-        Some(filled(read, Some(arguments)))
     }
 
     /// Whether `x is ty` narrows a family value `x` to a member of its

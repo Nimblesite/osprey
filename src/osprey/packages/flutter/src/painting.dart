@@ -126,6 +126,8 @@ enum FontWeight {
   w500,
   w600,
   w700,
+  normal,
+  bold,
 }
 
 /// Text styling attributes.
@@ -133,7 +135,13 @@ class TextStyle {
   final double fontSize;
   final int color;
   final int weight;
-  const TextStyle(this.fontSize, this.color, this.weight);
+  final FontWeight? fontWeight;
+  const TextStyle({
+    this.fontSize = 14.0,
+    this.color = 0xFF000000,
+    this.weight = 400,
+    this.fontWeight,
+  });
 }
 
 /// Default body text style (14.0, black, w400).
@@ -293,6 +301,10 @@ class Rect {
   final double right;
   final double bottom;
   const Rect(this.left, this.top, this.right, this.bottom);
+  bool get isFinite => true;
+  bool get isEmpty => width <= 0.0 || height <= 0.0;
+  double get width => right - left;
+  double get height => bottom - top;
   factory Rect.fromLTWH(double left, double top, double width, double height) =>
       Rect(left: left, top: top, right: left + width, bottom: top + height);
   factory Rect.fromLTRB(double left, double top, double right, double bottom) =>
@@ -308,6 +320,12 @@ class Rect {
     bottom: center.dy + height / 2.0,
   );
   Offset get center => Offset(dx: (left + right) / 2.0, dy: (top + bottom) / 2.0);
+}
+
+/// Platform window/view surface, ported from `dart:ui`.
+class FlutterView {
+  final int viewId;
+  const FlutterView({this.viewId = 0});
 }
 
 /// MainAxisAlignment constructors for cross-module Dart callers.
@@ -374,13 +392,6 @@ class BoxConstraints {
 BoxConstraints boxConstraintsTight(double width, double height) =>
     BoxConstraints(minWidth: width, maxWidth: width, minHeight: height, maxHeight: height);
 
-/// Configuration of offset passed to DragStartDetails, ported from
-/// `packages/flutter/lib/src/gestures/recognizer.dart`.
-enum DragStartBehavior {
-  down,
-  start,
-}
-
 /// How a flexible child is inscribed into the available space, ported from
 /// `packages/flutter/lib/src/rendering/flex.dart`.
 enum FlexFit {
@@ -394,13 +405,6 @@ enum StackFit {
   loose,
   expand,
   passthrough,
-}
-
-/// Defines the layout and behavior of a `BottomNavigationBar`, ported from
-/// `packages/flutter/lib/src/material/bottom_navigation_bar.dart`.
-enum BottomNavigationBarType {
-  fixed,
-  shifting,
 }
 
 /// Loose constraints from `0` up to `(maxWidth, maxHeight)`.
@@ -443,3 +447,16 @@ BoxConstraints deflateConstraints(BoxConstraints constraints, EdgeInsets insets)
     maxHeight: clampedMaxH,
   );
 }
+
+/// Platform channel buffer queue stub, ported from `dart:ui`.
+class ChannelBuffers {
+  const ChannelBuffers();
+  void push(String name, Object? data, void Function(Object?)? callback) {
+    final _ = name;
+    final _ = data != null;
+    final _ = callback != null;
+  }
+}
+
+/// Global channel buffer singleton, ported from `dart:ui`.
+final ChannelBuffers channelBuffers = const ChannelBuffers();

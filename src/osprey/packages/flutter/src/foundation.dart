@@ -58,6 +58,9 @@ enum DiagnosticLevel {
 /// Stable semantic identity for widgets and elements ([UI-REGIONS]).
 sealed class Key {}
 
+/// A key that is not a `GlobalKey`, ported from `foundation/key.dart`.
+typedef LocalKey = Key;
+
 /// A key that identifies a widget by a string value.
 class ValueKey extends Key {
   final String value;
@@ -84,6 +87,18 @@ class GlobalKey extends Key {
   const GlobalKey({this.debugLabel});
 }
 
+/// A key that takes its identity from the object used as its value.
+class GlobalObjectKey extends Key {
+  final Object value;
+  const GlobalObjectKey(this.value);
+}
+
+/// A key that takes its identity from the object used as its value (local).
+class ObjectKey extends Key {
+  final Object? value;
+  const ObjectKey(this.value);
+}
+
 /// Construct a semantic string key.
 Key valueKey(String value) => ValueKey(value: value);
 
@@ -97,8 +112,13 @@ String keyLabel(Key key) {
     NoKey(unused: _) => '',
     UniqueKey(id: _) => '',
     GlobalKey(debugLabel: final lbl) => lbl ?? '',
+    GlobalObjectKey(value: _) => '',
+    ObjectKey(value: _) => '',
   };
 }
+
+/// The current target platform.
+const TargetPlatform defaultTargetPlatform = TargetPlatform.iOS;
 
 /// A constant that is true if the application was compiled to run on the web,
 /// ported from `packages/flutter/lib/src/foundation/constants.dart`.
@@ -112,10 +132,31 @@ abstract class Listenable {
   void removeListener(void Function() listener);
 }
 
+/// An interface for objects that expose a `value` and notify listeners, ported
+/// from `packages/flutter/lib/src/foundation/change_notifier.dart`.
+abstract class ValueListenable<T> {
+  const ValueListenable();
+  T get value;
+  void addListener(void Function() listener) {
+    final _ = listener;
+  }
+  void removeListener(void Function() listener) {
+    final _ = listener;
+  }
+}
+
+/// A `ChangeNotifier` that holds a single value, ported from
+/// `packages/flutter/lib/src/foundation/change_notifier.dart`.
+class ValueNotifier<T> extends ChangeNotifier {
+  T value;
+  ValueNotifier(this.value);
+}
+
 /// A class that can be extended or mixed in that provides a change notification
 /// API, ported from `packages/flutter/lib/src/foundation/change_notifier.dart`.
 class ChangeNotifier {
   const ChangeNotifier();
+  bool get hasListeners => false;
   void addListener(void Function() listener) {
     final _ = listener;
   }
@@ -126,11 +167,19 @@ class ChangeNotifier {
   void dispose() {}
 }
 
-/// Error thrown by the runtime system when an assert statement fails, ported
-/// from `dart:core`.
-class AssertionError {
-  final String? message;
-  const AssertionError([this.message]);
+/// Details for a Flutter framework error report, ported from
+/// `packages/flutter/lib/src/foundation/assertions.dart`.
+class FlutterErrorDetails {
+  final Object? exception;
+  final StackTrace? stack;
+  final String? library;
+  final DiagnosticsNode? context;
+  const FlutterErrorDetails({
+    required this.exception,
+    this.stack,
+    this.library,
+    this.context,
+  });
 }
 
 /// Synchronous `Future.delayed` shim for Dart-flavor Osprey where `async`/`await`
@@ -144,6 +193,54 @@ class Future {
       case Error(message: _):
         return;
     }
+  }
+}
+
+/// Base node for Flutter diagnostics trees, ported from
+/// `packages/flutter/lib/src/foundation/diagnostics.dart`.
+abstract class DiagnosticsNode {
+  final String? name;
+  const DiagnosticsNode({this.name});
+}
+
+/// Typed property node for `DiagnosticPropertiesBuilder`.
+class DiagnosticsProperty<T> extends DiagnosticsNode {
+  final T? value;
+  const DiagnosticsProperty(String? name, this.value) : super(name: name);
+}
+
+/// String property node for `DiagnosticPropertiesBuilder`.
+class StringProperty extends DiagnosticsNode {
+  final String? value;
+  const StringProperty(String? name, this.value, {String? ifNull}) : super(name: name);
+}
+
+/// Boolean flag property node for `DiagnosticPropertiesBuilder`.
+class FlagProperty extends DiagnosticsNode {
+  final bool? value;
+  const FlagProperty(String? name, {this.value, String? ifTrue, String? ifFalse})
+      : super(name: name);
+}
+
+/// Human-readable description node for `FlutterError`.
+class ErrorDescription extends DiagnosticsNode {
+  final String message;
+  const ErrorDescription(this.message) : super(name: null);
+}
+
+/// Collector for `Diagnosticable.debugFillProperties`.
+class DiagnosticPropertiesBuilder {
+  const DiagnosticPropertiesBuilder();
+  void add(DiagnosticsNode property) {
+    final _ = property;
+  }
+}
+
+/// Mixin providing diagnostic tree metadata, ported from
+/// `packages/flutter/lib/src/foundation/diagnostics.dart`.
+mixin Diagnosticable {
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
   }
 }
 

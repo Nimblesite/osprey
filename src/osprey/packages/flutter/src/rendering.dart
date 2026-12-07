@@ -7,6 +7,8 @@ import 'foundation.dart';
 import 'painting.dart';
 import 'widgets.dart';
 
+export 'widgets.dart' show RenderView;
+
 /// Canvas draw operations, Material 3 box layout, and painting for the
 /// verbatim non-generic Flutter `Widget` tree ([FLAVOR-DART-FLUTTER-RENDERING]).
 /// Every `RenderNode` carries its originating `Widget` (1 node per element),
@@ -512,8 +514,10 @@ RenderNode _wrapMaterial(Widget w, MaterialProps mp, BuildContext ctx, BoxConstr
 RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constraints) {
   return switch (widget) {
     Stateless(typeName: final tn, build: final b) => _wrapChild(widget, tn, layoutWidget(b(ctx), ctx, constraints)),
+    InheritedScope(typeName: final tn, data: _, child: final ch) => _wrapChild(widget, tn, layoutWidget(ch, ctx, constraints)),
     Builder(builder: final b) => _wrapChild(widget, 'Builder', layoutWidget(b(ctx), ctx, constraints)),
     Text(data: final d, style: final s, textDirection: _) => _layoutText(widget, d, s, constraints),
+    SelectableText(data: final d, style: final s) => _layoutText(widget, d, s, constraints),
     Icon(icon: _, size: final sz, color: final c) => _layoutIcon(widget, sz, c, constraints),
     FadeTransition(opacity: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
     Center(child: final ch) => _layoutCenter(widget, 'Center', ch, ctx, constraints),
@@ -541,7 +545,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     Flexible(flex: _, fit: _, child: final ch) => _wrapChild(widget, 'Flexible', layoutWidget(ch, ctx, constraints)),
     Stack(alignment: _, textDirection: _, fit: _, clipBehavior: _, children: final cs) => _layoutFlex(widget, 'Stack', cs, true, ctx, constraints),
     Positioned(left: _, top: _, right: _, bottom: _, width: _, height: _, child: final ch) => _wrapChild(widget, 'Positioned', layoutWidget(ch, ctx, constraints)),
-    ColoredBox(color: final c, child: final ch) => _layoutContainer(widget, 'ColoredBox', switch (c) { Color(value: final v) => v }, null, null, null, null, ch, ctx, constraints),
+    ColoredBox(color: final c, child: final ch) => _layoutContainer(widget, 'ColoredBox', c.value, null, null, null, null, ch, ctx, constraints),
     GestureDetector(onTap: _, child: final ch) => _wrapChild(widget, 'GestureDetector', _layoutOptional(ch, ctx, constraints)),
     ListView(children: final cs) => _layoutFlex(widget, 'ListView', cs, true, ctx, constraints),
     Card(color: final c, shadowColor: final sc, surfaceTintColor: final st, elevation: final e, shape: final sh, margin: final m, clipBehavior: final cb, variant: final v, child: final ch) =>
@@ -724,11 +728,23 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       drawerDragStartBehavior: _,
     ) =>
       _layoutScaffold(widget, ab, b, f, bn, ctx, constraints),
+    HeroControllerScope(controller: _, child: final ch) => _wrapChild(widget, 'HeroControllerScope', layoutWidget(ch, ctx, constraints)),
+    PopScope(canPop: _, child: final ch) => _wrapChild(widget, 'PopScope', layoutWidget(ch, ctx, constraints)),
+    Semantics(container: _, explicitChildNodes: _, scopesRoute: _, link: _, child: final ch) => _layoutOptional(ch, ctx, constraints),
+    TickerMode(enabled: _, child: final ch) => _wrapChild(widget, 'TickerMode', layoutWidget(ch, ctx, constraints)),
+    Offstage(offstage: final off, child: final ch) => off ? _emptyNode(constraints) : _layoutOptional(ch, ctx, constraints),
+    IndexedStack(index: final idx, children: final chs) => switch (idx) {
+      Success(value: final i) => switch (listGet(chs, i)) {
+        Success(value: final shown) => layoutWidget(shown, ctx, constraints),
+        Error(message: _) => _emptyNode(constraints),
+      },
+      Error(message: _) => _emptyNode(constraints),
+    },
     MaterialApp(title: _, theme: final th, home: final h, routerConfig: _) => RenderNode(
       widget: widget,
       kind: 'MaterialApp',
       size: Size(width: constraints.maxWidth, height: constraints.maxHeight),
-      children: [_layoutOptional(h, BuildContext(theme: th ?? ctx.theme, viewportSize: ctx.viewportSize), constraints)],
+      children: [_layoutOptional(h, Element(th ?? ctx.theme, ctx.viewportSize), constraints)],
     ),
     _ => switch (unwrapMaterial(widget)) {
       Success(value: final mp) => _wrapMaterial(widget, mp, ctx, constraints),

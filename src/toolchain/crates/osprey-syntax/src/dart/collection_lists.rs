@@ -191,45 +191,29 @@ fn extract_counting_bound(name: &str, cond: &DartExpr) -> Option<(bool, bool, Da
     else {
         return None;
     };
-    if matches!(left.as_ref(), DartExpr::Ident(id) if id == name) {
-        return match op.as_str() {
-            "<" => Some((true, false, right.as_ref().clone())),
-            "<=" => Some((true, true, right.as_ref().clone())),
-            ">" => Some((false, false, right.as_ref().clone())),
-            ">=" => Some((false, true, right.as_ref().clone())),
-            _ => None,
-        };
-    }
-    if matches!(right.as_ref(), DartExpr::Ident(id) if id == name) {
-        return match op.as_str() {
-            ">" => Some((true, false, left.as_ref().clone())),
-            ">=" => Some((true, true, left.as_ref().clone())),
-            "<" => Some((false, false, left.as_ref().clone())),
-            "<=" => Some((false, true, left.as_ref().clone())),
-            _ => None,
-        };
-    }
-    None
+    let (flipped, bound) = if matches!(left.as_ref(), DartExpr::Ident(id) if id == name) {
+        (false, right.as_ref())
+    } else if matches!(right.as_ref(), DartExpr::Ident(id) if id == name) {
+        (true, left.as_ref())
+    } else {
+        return None;
+    };
+    let (ascending, inclusive) = match op.as_str() {
+        "<" => (!flipped, false),
+        "<=" => (!flipped, true),
+        ">" => (flipped, false),
+        ">=" => (flipped, true),
+        _ => return None,
+    };
+    Some((ascending, inclusive, bound.clone()))
 }
 
 fn bin(op: &str, left: Expr, right: Expr, pos: Position) -> Expr {
-    Expr::Binary {
-        op: op.to_owned(),
-        left: Box::new(left),
-        right: Box::new(right),
-        position: Some(pos),
-    }
+    super::lower_forms::bin_op(op, left, right, Some(pos))
 }
 
 fn synth_let(name: &str, value: Expr) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: None,
-    }
+    super::lower_forms::let_stmt(name, value, None)
 }
 
 fn build_counting_fold(

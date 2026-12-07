@@ -54,6 +54,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) enum_scope: Option<(&'a str, &'a [String], &'a [DartFn])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) local_top_getters: BTreeSet<String>,
+    /// Import prefix aliases (`import '...' as alias;`) declared in this file.
+    pub(super) import_aliases: BTreeSet<String>,
     pub(super) ctors: BTreeMap<String, CtorSig>,
     pub(super) current_fields: BTreeSet<String>,
     pub(super) field_types: BTreeMap<String, DartType>,
@@ -79,8 +81,17 @@ pub(super) struct Lowerer<'a> {
     pub(super) lifts_nullable: bool,
     /// Whether the function being lowered is declared to return `T?`.
     pub(super) returns_nullable: bool,
+    /// Whether the function being lowered is declared to return `void` / `Future<void>`.
+    pub(super) returns_void: bool,
+    /// Whether the function being lowered is declared to return `double` / `num`.
+    pub(super) returns_double: bool,
+    /// Name of the function currently being lowered (for extension sibling lookup).
+    pub(super) current_fn_name: Option<String>,
     /// Whether this file uses `e!` ([FLAVOR-DART-NULL-CHECK]).
     pub(super) raises_null_check: bool,
+    /// Whether this file declares more than one `State` subclass (so methods
+    /// must be prefixed by class name to avoid top-level collisions).
+    pub(super) multi_state_file: bool,
 }
 
 impl<'a> Lowerer<'a> {
@@ -97,6 +108,7 @@ impl<'a> Lowerer<'a> {
             enum_scope: None,
             static_modules: BTreeSet::new(),
             local_top_getters: BTreeSet::new(),
+            import_aliases: BTreeSet::new(),
             ctors: BTreeMap::new(),
             current_fields: BTreeSet::new(),
             field_types: BTreeMap::new(),
@@ -114,8 +126,20 @@ impl<'a> Lowerer<'a> {
             catching: Vec::new(),
             lifts_nullable: false,
             returns_nullable: false,
+            returns_void: false,
+            returns_double: false,
+            current_fn_name: None,
             raises_null_check: false,
+            multi_state_file: false,
         }
+    }
+
+    /// The imports of every mutable-store member this file uses.
+    fn mutable_import_decls(&self) -> Vec<Stmt> {
+        self.mutable_imports
+            .iter()
+            .map(|(ns, member)| super::lower_forms::library_member_import(ns, member))
+            .collect()
     }
 
     fn lower_file(&mut self, file: &'a DartFile) -> Program {
@@ -200,53 +224,62 @@ impl<'a> Lowerer<'a> {
         if self.lifts_nullable {
             drop(statements.splice(0..0, super::nullable::lift_declaration()));
         }
-        if !self.mutable_imports.is_empty() {
-            let extra_imports: Vec<Stmt> = self
-                .mutable_imports
-                .iter()
-                .map(|(ns, member)| {
-                    Stmt::Import(ImportDecl {
-                        target: ImportTarget {
-                            namespace: NamespaceName::Identifier(ns.clone()),
-                            path: SymbolPath::single("Library".to_owned()),
-                        },
-                        selection: ImportSelection::Members(vec![ImportMember {
-                            name: member.clone(),
-                            alias: None,
-                        }]),
-                        alias: None,
-                        position: None,
-                    })
-                })
-                .collect();
-            drop(statements.splice(0..0, extra_imports));
+        drop(statements.splice(0..0, self.mutable_import_decls()));
+        drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
+        if self.project.is_some() {
+            statements.insert(0, super::core_lib::core_lib_import());
         }
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
         super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
-        let mut statements =
-            header.module_contribution(statements, |name| !name.starts_with('_'), None);
-        if self.library.is_some_and(|lib| lib.entry != Some(false))
-            && file
-                .decls
-                .iter()
-                .any(|d| matches!(d, DartDecl::Function(f) if f.name == "main"))
-        {
-            statements.extend(
-                crate::parse_program_with_flavor(
-                    "fn main() = Library::main()\n",
-                    crate::Flavor::Default,
-                )
-                .program
-                .statements,
-            );
+        let mut statements = header.module_contribution(
+            statements,
+            |name| !name.starts_with('_') || super::field_rows::is_exported_private(name),
+            None,
+        );
+        if self.library.is_some_and(|lib| lib.entry != Some(false)) && declares_main(file) {
+            statements.extend(library_main_forwarder());
         }
         Program {
             statements: header.namespace_contribution(statements),
             doc: if in_module { None } else { self.file_doc(file) },
         }
+    }
+
+    fn vtable_root_import_decls(&self, file: &DartFile) -> Vec<Stmt> {
+        let Some(project) = self.project else {
+            return Vec::new();
+        };
+        let mut seen: BTreeSet<(String, String, String)> = BTreeSet::new();
+        let mut out = Vec::new();
+        for decl in &file.decls {
+            let DartDecl::Class(class) = decl else {
+                continue;
+            };
+            let Some(root) = project.vtable_root_of(&class.name) else {
+                continue;
+            };
+            let Some((ns, module)) = project.class_modules.get(&root) else {
+                continue;
+            };
+            if self.namespace.as_deref() == Some(ns.as_str()) {
+                continue;
+            }
+            if seen.insert((ns.clone(), module.clone(), root.clone())) {
+                out.push(import_stmt(
+                    (ns.clone(), module.clone()),
+                    ImportSelection::Members(vec![ImportMember {
+                        name: root,
+                        alias: None,
+                    }]),
+                    None,
+                    class.pos,
+                ));
+            }
+        }
+        out
     }
 
     fn read_directives(&mut self, file: &DartFile) -> Directives {
@@ -279,6 +312,12 @@ impl<'a> Lowerer<'a> {
     }
 
     fn index_declarations(&mut self, file: &DartFile) {
+        let state_count = file
+            .decls
+            .iter()
+            .filter(|d| matches!(d, DartDecl::Class(c) if super::state::state_base(c).is_some()))
+            .count();
+        self.multi_state_file = state_count > 1;
         if let Some(project) = self.project {
             for (name, sig) in &project.ctors {
                 drop(self.ctors.insert(name.clone(), sig.clone()));
@@ -288,39 +327,38 @@ impl<'a> Lowerer<'a> {
             if let DartDecl::Enum { name, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
             }
-            if let DartDecl::Function(func) = decl {
-                if func.is_getter {
-                    let _ = self.local_top_getters.insert(func.name.clone());
-                }
+            if let DartDecl::Function(func) = decl
+                && func.is_getter
+            {
+                let _ = self.local_top_getters.insert(func.name.clone());
             }
-            if let DartDecl::Var(var) = decl {
-                if !is_const_top_var(var) {
-                    let _ = self.local_top_getters.insert(var.name.clone());
-                }
+            if let DartDecl::Var(var) = decl
+                && !is_const_top_var(var)
+            {
+                let _ = self.local_top_getters.insert(var.name.clone());
             }
             if let DartDecl::Class(class) = decl {
                 if (class.is_sealed || class.is_abstract)
-                    && class.name != "StatelessWidget"
+                    && !matches!(
+                        class.name.as_str(),
+                        "StatelessWidget"
+                            | "StatefulWidget"
+                            | "InheritedWidget"
+                            | "InheritedNotifier"
+                    )
                     && !self
                         .project
-                        .is_some_and(|index| index.vtable_bases.contains_key(&class.name))
+                        .is_some_and(|index| index.vtable_family(&class.name).is_some())
                 {
                     let _ = self.sealed_bases.entry(class.name.clone()).or_default();
                 }
                 if is_static_only_class(class) {
                     let _ = self.static_modules.insert(class.name.clone());
                 }
-                for field in class.fields.iter().filter(|f| f.is_static) {
-                    if field
-                        .init
-                        .as_ref()
-                        .is_some_and(|init| !is_const_dart_expr(init))
-                    {
-                        let _ = self
-                            .local_top_getters
-                            .insert(format!("{}_{}", class.name, field.name));
-                    }
-                }
+                super::lower_forms::collect_class_static_getters(
+                    class,
+                    &mut self.local_top_getters,
+                );
                 self.register_ctor(class);
             }
         }
@@ -329,10 +367,10 @@ impl<'a> Lowerer<'a> {
                 if class.is_abstract {
                     continue;
                 }
-                if let Some(base) = superclass_name(class) {
-                    if let Some(subs) = self.sealed_bases.get_mut(&base) {
-                        subs.push(idx);
-                    }
+                if let Some(base) = superclass_name(class)
+                    && let Some(subs) = self.sealed_bases.get_mut(&base)
+                {
+                    subs.push(idx);
                 }
             }
         }
@@ -392,8 +430,32 @@ impl<'a> Lowerer<'a> {
         show: &[String],
         pos: Position,
     ) -> Vec<Stmt> {
+        if uri == "dart:ui" {
+            let has_flutter_painting = self.project.is_some_and(|index| {
+                index
+                    .class_modules
+                    .values()
+                    .any(|(ns, m)| ns == "flutter" && m == "Painting")
+            });
+            if has_flutter_painting {
+                if let Some(prefix) = alias {
+                    let _ = self.import_aliases.insert(prefix.to_owned());
+                }
+                let selection = import_selection(show, alias);
+                return vec![import_stmt(
+                    ("flutter".to_owned(), "Painting".to_owned()),
+                    selection,
+                    alias,
+                    pos,
+                )];
+            }
+            return Vec::new();
+        }
         if uri.starts_with("dart:") {
             return Vec::new();
+        }
+        if let Some(prefix) = alias {
+            let _ = self.import_aliases.insert(prefix.to_owned());
         }
         let has_package = |package: &str| {
             self.project
@@ -415,61 +477,35 @@ impl<'a> Lowerer<'a> {
         };
         let (namespace, stem) = if let Some(namespace) = resolved {
             (namespace, "Library".to_owned())
-        } else if let Some(rest) = uri.strip_prefix("package:") {
-            let mut parts = rest.splitn(2, '/');
-            let pkg = parts.next().unwrap_or("");
-            let file_part = parts.next().unwrap_or(pkg);
-            let stem = file_part
-                .rsplit('/')
-                .next()
-                .unwrap_or(file_part)
-                .strip_suffix(".dart")
-                .unwrap_or(file_part);
-            (pkg.to_owned(), stem.to_owned())
         } else {
-            let stem = uri
-                .rsplit('/')
-                .next()
-                .unwrap_or(uri)
-                .strip_suffix(".dart")
-                .unwrap_or(uri);
-            let Some(ns) = self.namespace.clone() else {
-                self.errors.push(SyntaxError {
-                    message: "a relative Dart import needs a `// osprey: namespace=` directive"
-                        .to_owned(),
-                    position: pos,
-                });
-                return Vec::new();
-            };
-            (ns, stem.to_owned())
+            let (pkg, stem) = super::lower_forms::split_dart_uri(uri);
+            if let Some(pkg) = pkg {
+                (pkg.to_owned(), stem.to_owned())
+            } else {
+                let Some(ns) = self.namespace.clone() else {
+                    self.errors.push(SyntaxError {
+                        message: "a relative Dart import needs a `// osprey: namespace=` directive"
+                            .to_owned(),
+                        position: pos,
+                    });
+                    return Vec::new();
+                };
+                (ns, stem.to_owned())
+            }
         };
         let mod_name = pascal_case(&stem);
         let root = (namespace, mod_name);
         if let Some(selections) = self
             .project
             .filter(|_| alias.is_none())
-            .and_then(|project| project.exports.import_surface(&root, show))
+            .and_then(|project| project.exports.import_surface(&root, show, project))
         {
             return selections
                 .into_iter()
                 .map(|(module, selection)| import_stmt(module, selection, None, pos))
                 .collect();
         }
-        let selection = if !show.is_empty() {
-            ImportSelection::Members(
-                show.iter()
-                    .map(|name| ImportMember {
-                        name: name.clone(),
-                        alias: None,
-                    })
-                    .collect(),
-            )
-        } else if alias.is_some() {
-            ImportSelection::Whole
-        } else {
-            ImportSelection::Wildcard
-        };
-        vec![import_stmt(root, selection, alias, pos)]
+        vec![import_stmt(root, import_selection(show, alias), alias, pos)]
     }
 
     fn lower_typedef(
@@ -506,6 +542,7 @@ impl<'a> Lowerer<'a> {
             .iter()
             .map(|(field, ty)| super::ast::DartField {
                 is_static: false,
+                is_final: true,
                 name: field.clone(),
                 ty: Some(ty.clone()),
                 init: None,
@@ -556,7 +593,7 @@ impl<'a> Lowerer<'a> {
         value
     }
 
-    fn lower_class(&mut self, class: &DartClass, _idx: usize, file: &'a DartFile) -> Vec<Stmt> {
+    fn lower_class(&mut self, class: &'a DartClass, _idx: usize, file: &'a DartFile) -> Vec<Stmt> {
         if let Some(base) = super::state::state_base(class) {
             return self.lower_state_class(class, base.widget_type());
         }
@@ -566,10 +603,10 @@ impl<'a> Lowerer<'a> {
         if self.is_mutable_class(&class.name) {
             return self.lower_mutable_class(class);
         }
-        if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned() {
-            if !sub_indices.is_empty() {
-                return self.lower_sealed_hierarchy(class, &sub_indices, file);
-            }
+        if let Some(sub_indices) = self.sealed_bases.get(&class.name).cloned()
+            && !sub_indices.is_empty()
+        {
+            return self.lower_sealed_hierarchy(class, &sub_indices, file);
         }
         if is_static_only_class(class) {
             return self.lower_static_class(class);
@@ -579,36 +616,56 @@ impl<'a> Lowerer<'a> {
         if self.has_runtime_tag(&class.name) {
             fields.push(super::lower_runtime_type::runtime_type_field());
         }
-        if !fields.is_empty() || !class.is_abstract {
-            out.push(Stmt::Type {
-                name: class.name.clone(),
-                type_params: lower_type_params(&class.type_params),
-                variants: vec![TypeVariant {
-                    name: class.name.clone(),
-                    fields,
-                }],
-                alias: None,
-                validation_func: None,
-                opaque: false,
-                doc: self.doc_before(class.start),
-                position: Some(class.pos),
-            });
-        }
+        let variant_name = if class.is_abstract && fields.is_empty() {
+            format!("{}__Abstract", class.name)
+        } else {
+            class.name.clone()
+        };
+        out.push(Stmt::Type {
+            name: class.name.clone(),
+            type_params: lower_type_params(&class.type_params),
+            variants: vec![TypeVariant {
+                name: variant_name,
+                fields,
+            }],
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: self.doc_before(class.start),
+            position: Some(class.pos),
+        });
         self.lower_class_members(class, &class.name, &mut out);
         out
     }
 
     fn lower_sealed_hierarchy(
         &mut self,
-        base: &DartClass,
+        base: &'a DartClass,
         sub_indices: &[usize],
         file: &'a DartFile,
     ) -> Vec<Stmt> {
+        let base_fields: Vec<super::ast::DartField> = base
+            .fields
+            .iter()
+            .filter(|f| !f.is_static)
+            .cloned()
+            .collect();
         let mut variants = Vec::new();
+        let mut variant_field_names: Vec<(String, Vec<String>)> = Vec::new();
         let mut extra = Vec::new();
         for &sub_idx in sub_indices {
             if let Some(DartDecl::Class(sub)) = file.decls.get(sub_idx) {
-                let fields = self.instance_type_fields(&sub.fields, &base.type_params);
+                let mut combined = base_fields.clone();
+                for f in sub.fields.iter().filter(|f| !f.is_static) {
+                    if !combined.iter().any(|existing| existing.name == f.name) {
+                        combined.push(f.clone());
+                    }
+                }
+                let fields = self.instance_type_fields(&combined, &base.type_params);
+                variant_field_names.push((
+                    sub.name.clone(),
+                    combined.iter().map(|f| f.name.clone()).collect(),
+                ));
                 variants.push(TypeVariant {
                     name: sub.name.clone(),
                     fields: fields.clone(),
@@ -641,96 +698,168 @@ impl<'a> Lowerer<'a> {
             doc: self.doc_before(base.start),
             position: Some(base.pos),
         }];
-        self.lower_class_members(base, &base.name, &mut out);
+        for field in &base_fields {
+            let arms: Vec<osprey_ast::MatchArm> = variant_field_names
+                .iter()
+                .map(|(vname, fnames)| {
+                    let sub_patterns = fnames
+                        .iter()
+                        .map(|fnm| {
+                            if fnm == &field.name {
+                                osprey_ast::Pattern::Binding(field.name.clone())
+                            } else {
+                                osprey_ast::Pattern::Wildcard
+                            }
+                        })
+                        .collect();
+                    osprey_ast::MatchArm {
+                        pattern: osprey_ast::Pattern::Constructor {
+                            name: vname.clone(),
+                            fields: fnames.clone(),
+                            sub_patterns,
+                        },
+                        body: Expr::Identifier(field.name.clone()),
+                    }
+                })
+                .collect();
+            out.push(super::lower_forms::plain_fn(
+                format!("{}_{}", base.name, field.name),
+                lower_type_params(&base.type_params),
+                vec![super::lower_forms::param(
+                    "this",
+                    Some(TypeExpr::named(base.name.clone())),
+                )],
+                field.ty.as_ref().map(|t| self.lower_type(t)),
+                Expr::Match {
+                    value: Box::new(Expr::Identifier("this".to_owned())),
+                    arms,
+                },
+                Some(field.pos),
+            ));
+        }
+        self.with_class_scope(Some(base), |this| {
+            this.lower_class_members(base, &base.name, &mut out);
+        });
         out.extend(extra);
         out
     }
 
     fn lower_static_class(&mut self, class: &DartClass) -> Vec<Stmt> {
         let mut out = Vec::new();
-        for field in &class.fields {
-            if let Some(init) = &field.init {
-                let val = self.lower_expr(init);
-                out.push(Stmt::Let {
-                    name: format!("{}_{}", class.name, field.name),
-                    mutable: false,
-                    ty: field.ty.as_ref().map(|t| self.lower_type(t)),
-                    value: val,
-                    doc: None,
-                    position: Some(field.pos),
-                });
-            }
-        }
-        for method in &class.methods {
-            if let Some(mut stmt) = self.lower_function(method, None) {
-                if let Stmt::Function { name, .. } = &mut stmt {
-                    *name = format!("{}_{name}", class.name);
-                }
-                out.push(stmt);
-            }
-        }
+        self.lower_class_static_members(class, &mut out);
         out
     }
 
-    fn lower_class_members(&mut self, class: &DartClass, owner_type: &str, out: &mut Vec<Stmt>) {
-        // Named constructors & factory constructors become `ClassName_ctorName` functions.
+    pub(super) fn lower_static_and_named_members(
+        &mut self,
+        class: &DartClass,
+        owner_type: &str,
+        out: &mut Vec<Stmt>,
+    ) {
+        // Named constructors & factory constructors become `ClassName_ctorName` (or `ClassName_new`).
         for ctor in &class.constructors {
-            let Some(named) = &ctor.named else {
-                continue;
-            };
-            let Some(body) = &ctor.body else {
-                continue;
-            };
-            let params: Vec<Parameter> = ctor
-                .params
-                .iter()
-                .map(|p| Parameter {
-                    name: p.name.clone(),
-                    ty: p.ty.as_ref().map(|t| self.lower_type(t)),
-                    inline_constraint: false,
-                })
-                .collect();
-            let lowered_body = self.lower_fn_body(body, false);
-            out.push(Stmt::Function {
-                name: format!("{}_{named}", class.name),
-                type_params: lower_type_params(&class.type_params),
-                parameters: params,
-                return_type: Some(TypeExpr::named(owner_type.to_owned())),
-                effects: Vec::new(),
-                effect_tail: None,
-                effect_row_present: false,
-                body: lowered_body,
-                doc: None,
-                position: Some(ctor.pos),
-            });
-        }
-        // Static fields become `ClassName_field` bindings (or 0-arg functions when non-const).
-        for field in class.fields.iter().filter(|f| f.is_static) {
-            self.lower_static_field(&class.name, field, out);
-        }
-        let field_names: BTreeSet<String> = class
-            .fields
-            .iter()
-            .filter(|f| !f.is_static)
-            .map(|f| f.name.clone())
-            .collect();
-        for method in &class.methods {
-            if method.is_static {
-                if let Some(mut stmt) = self.lower_function(method, None) {
-                    if let Stmt::Function { name, .. } = &mut stmt {
-                        *name = format!("{}_{name}", class.name);
-                    }
-                    out.push(stmt);
+            if let Some(named) = &ctor.named {
+                if ctor.redirect.is_some()
+                    || (ctor.is_factory && ctor.body.is_none())
+                {
+                    continue;
                 }
-            } else {
-                let old_types = self.install_field_types(&class.fields);
-                let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
-                if let Some(stmt) = self.lower_instance_method(class, method) {
-                    out.push(stmt);
-                }
-                self.current_fields = prev;
-                self.field_types = old_types;
+                out.push(self.lower_named_ctor(class, owner_type, ctor, named));
+            } else if ctor.is_factory
+                && ctor.body.is_some()
+                && ctor.redirect.is_none()
+                && !self.is_mutable_class(&class.name)
+            {
+                out.push(self.lower_named_ctor(class, owner_type, ctor, "new"));
             }
+        }
+        self.lower_class_static_members(class, out);
+    }
+
+    fn lower_named_ctor(
+        &mut self,
+        class: &DartClass,
+        owner_type: &str,
+        ctor: &super::ast::DartCtor,
+        named: &str,
+    ) -> Stmt {
+        let resolved_params: Vec<DartParam> = ctor
+            .params
+            .iter()
+            .map(|p| {
+                let mut cloned = p.clone();
+                if cloned.ty.is_none() {
+                    cloned.ty = class
+                        .fields
+                        .iter()
+                        .find(|f| !f.is_static && f.name == p.name)
+                        .and_then(|f| f.ty.clone());
+                }
+                cloned
+            })
+            .collect();
+        let params: Vec<Parameter> = resolved_params
+            .iter()
+            .map(|p| self.lower_param(p))
+            .collect();
+        let prev_bindings = self.install_parameter_types(&resolved_params);
+        let lowered_body = if !ctor.is_factory && self.is_mutable_class(&class.name) {
+            self.lower_mutable_named_ctor_body(class, ctor)
+        } else if !ctor.is_factory {
+            self.lower_plain_named_ctor_body(class, owner_type, ctor, &resolved_params)
+        } else if let Some(body) = &ctor.body {
+            self.lower_fn_body(body, false)
+        } else {
+            Expr::Identifier(owner_type.to_owned())
+        };
+        self.bindings = prev_bindings;
+        Stmt::Function {
+            name: format!("{}_{named}", class.name),
+            type_params: lower_type_params(&class.type_params),
+            parameters: params,
+            return_type: Some(TypeExpr::named(owner_type.to_owned())),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body: lowered_body,
+            doc: None,
+            position: Some(ctor.pos),
+        }
+    }
+
+    fn lower_class_members(&mut self, class: &DartClass, owner_type: &str, out: &mut Vec<Stmt>) {
+        self.lower_static_and_named_members(class, owner_type, out);
+        let field_names: BTreeSet<String> =
+            super::lower_forms::instance_field_names(class).into_iter().collect();
+        for method in class.methods.iter().filter(|m| !m.is_static) {
+            let old_types = self.install_field_types(&class.fields);
+            let prev = std::mem::replace(&mut self.current_fields, field_names.clone());
+            if let Some(stmt) = self.lower_instance_method(class, method) {
+                out.push(stmt);
+            } else if class.is_abstract && method.body.is_none() && method.is_getter {
+                self.raises_null_check = true;
+                let fn_name = if self
+                    .project
+                    .is_some_and(|p| p.scopes_members(&class.name))
+                {
+                    super::plain_methods::member_fn_name(&class.name, &method.name)
+                } else {
+                    method.name.clone()
+                };
+                out.push(super::lower_forms::plain_fn(
+                    fn_name,
+                    lower_type_params(&class.type_params),
+                    vec![super::lower_forms::param(
+                        "this",
+                        Some(TypeExpr::named(owner_type.to_owned())),
+                    )],
+                    method.return_type.as_ref().map(|t| self.lower_type(t)),
+                    super::lower_forms::unfilled_call(),
+                    Some(method.pos),
+                ));
+            }
+            self.current_fields = prev;
+            self.field_types = old_types;
         }
     }
 
@@ -753,18 +882,53 @@ impl<'a> Lowerer<'a> {
         for p in &func.params {
             parameters.push(self.lower_param(p));
         }
-        let return_type = func.return_type.as_ref().map(|t| self.lower_type(t));
-        let nullable = matches!(func.return_type, Some(DartType::Nullable(_)));
+        let is_never_return = func.type_params.is_empty()
+            && matches!(
+                func.return_type.as_ref(),
+                Some(DartType::Named { name, args, .. }) if name == "Never" && args.is_empty()
+            );
+        let return_type = if is_never_return {
+            Some(TypeExpr::named("__dart_never"))
+        } else {
+            // A raw generic class (`Matcher get isNull`) is `Matcher<dynamic>`
+            // in Dart: inference names the argument the body gives it.
+            func.return_type
+                .as_ref()
+                .filter(|t| !self.is_raw_generic_class(t))
+                .map(|t| self.lower_type(t))
+        };
+        let nullable = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Nullable(_))
+        );
+        let is_void = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Named { name, .. }) if name == "void"
+        );
+        let is_double = matches!(
+            func.return_type.as_ref().map(awaited),
+            Some(DartType::Named { name, .. }) if matches!(name.as_str(), "double" | "num")
+        );
         let previous = self.install_parameter_types(&func.params);
+        let prev_fn = self.current_fn_name.replace(func.name.clone());
+        let prev_void = std::mem::replace(&mut self.returns_void, is_void);
+        let prev_double = std::mem::replace(&mut self.returns_double, is_double);
         let scope = self.type_scope.len();
         self.type_scope.extend(func.type_params.iter().cloned());
         let lowered_body = self.lower_fn_body(body, nullable);
         self.type_scope.truncate(scope);
+        self.returns_double = prev_double;
+        self.returns_void = prev_void;
+        self.current_fn_name = prev_fn;
         self.bindings = previous;
         let lowered_body = self.bind_enum_cases(lowered_body, &parameters);
+        let mut type_params = lower_type_params(&func.type_params);
+        if is_never_return {
+            type_params.extend(lower_type_params(&["__dart_never".to_owned()]));
+        }
         Some(Stmt::Function {
             name: func.name.clone(),
-            type_params: lower_type_params(&func.type_params),
+            type_params,
             parameters,
             return_type,
             effects: Vec::new(),
@@ -790,6 +954,10 @@ impl<'a> Lowerer<'a> {
         field: &super::ast::DartField,
         out: &mut Vec<Stmt>,
     ) {
+        if self.is_mutable_static(class_name, &field.name) {
+            self.lower_mutable_static_field(class_name, field, out);
+            return;
+        }
         let Some(init) = &field.init else {
             return;
         };
@@ -854,6 +1022,10 @@ impl<'a> Lowerer<'a> {
     pub(super) fn lower_fn_body(&mut self, body: &DartFnBody, returns_nullable: bool) -> Expr {
         let outer = std::mem::replace(&mut self.returns_nullable, returns_nullable);
         let lowered = match body {
+            DartFnBody::Expr(expr) if self.returns_void => {
+                let pos = Position::default();
+                self.lower_block(&[super::ast::DartStmt::Expr(expr.clone(), pos)], pos)
+            }
             DartFnBody::Expr(expr) => self.lower_returned(expr),
             DartFnBody::Block(stmts, pos) => self.lower_block(stmts, *pos),
         };
@@ -864,20 +1036,273 @@ impl<'a> Lowerer<'a> {
     /// A returned value, lifted into `T?` when the function returns `T?`
     /// ([FLAVOR-DART-NULLABLE]).
     pub(super) fn lower_returned(&mut self, expr: &DartExpr) -> Expr {
-        let value = self.lower_expr(expr);
+        let hint = self.expression_type_hint(expr);
+        let value = if self.returns_double {
+            self.lower_numeric_arg(expr, true)
+        } else {
+            self.lower_expr(expr)
+        };
         if !self.returns_nullable || matches!(expr, DartExpr::Null) {
             return value;
         }
-        self.lifts_nullable = true;
-        super::nullable::lift(value)
+        match hint {
+            Some(DartType::Nullable(_)) => value,
+            Some(_) => super::imperative::returned(value),
+            None => {
+                self.lifts_nullable = true;
+                super::nullable::lift(value)
+            }
+        }
+    }
+
+    fn lower_plain_named_ctor_body(
+        &mut self,
+        class: &DartClass,
+        _owner_type: &str,
+        ctor: &super::ast::DartCtor,
+        resolved_params: &[DartParam],
+    ) -> Expr {
+        let mut init_map: BTreeMap<&str, &DartExpr> = ctor
+            .initializers
+            .iter()
+            .filter_map(super::lower_init::field_initializer)
+            .collect();
+        for init in &ctor.initializers {
+            if let DartExpr::Call { callee, args, .. } = init
+                && matches!(callee.as_ref(), DartExpr::Ident(n) if n == "super")
+            {
+                for arg in args {
+                    if let Some(name) = &arg.name {
+                        let _ = init_map.entry(name.as_str()).or_insert(&arg.value);
+                    }
+                }
+            }
+        }
+        let all_fields = self.project.map_or_else(
+            || {
+                class
+                    .fields
+                    .iter()
+                    .filter(|f| !f.is_static)
+                    .cloned()
+                    .collect()
+            },
+            |p| p.inherited_fields(&class.name),
+        );
+        let mut assignments = Vec::new();
+        for field in &all_fields {
+            let val = if let Some(init_expr) = init_map.get(field.name.as_str()) {
+                self.lower_typed_value(init_expr, field.ty.as_ref())
+            } else if resolved_params.iter().any(|p| p.name == field.name) {
+                Expr::Identifier(field.name.clone())
+            } else if let Some(init_expr) = &field.init {
+                self.lower_typed_value(init_expr, field.ty.as_ref())
+            } else {
+                self.ctor_default_for_type(field.ty.as_ref(), ctor.pos)
+            };
+            assignments.push(osprey_ast::FieldAssignment {
+                name: field.name.clone(),
+                value: val,
+            });
+        }
+        if let Some(tag) = self.runtime_tag_assignment(&class.name) {
+            assignments.push(tag);
+        }
+        let Some(body) = &ctor.body else {
+            return Expr::TypeConstructor {
+                name: class.name.clone(),
+                type_args: Vec::new(),
+                fields: assignments,
+            };
+        };
+        let mut stmts: Vec<Stmt> = Vec::new();
+        let mut field_bindings: Vec<(String, Option<DartType>)> = Vec::new();
+        for a in &assignments {
+            if a.name != super::lower_runtime_type::TYPE_NAME {
+                stmts.push(Stmt::Let {
+                    name: a.name.clone(),
+                    mutable: false,
+                    ty: None,
+                    value: a.value.clone(),
+                    doc: None,
+                    position: Some(ctor.pos),
+                });
+                let fty = all_fields
+                    .iter()
+                    .find(|f| f.name == a.name)
+                    .and_then(|f| f.ty.clone());
+                field_bindings.push((a.name.clone(), fty));
+            }
+        }
+        let init_record = Expr::TypeConstructor {
+            name: class.name.clone(),
+            type_args: Vec::new(),
+            fields: assignments
+                .iter()
+                .map(|a| osprey_ast::FieldAssignment {
+                    name: a.name.clone(),
+                    value: if a.name == super::lower_runtime_type::TYPE_NAME {
+                        a.value.clone()
+                    } else {
+                        Expr::Identifier(a.name.clone())
+                    },
+                })
+                .collect(),
+        };
+        stmts.push(Stmt::Let {
+            name: "this".to_owned(),
+            mutable: false,
+            ty: None,
+            value: init_record.clone(),
+            doc: None,
+            position: Some(ctor.pos),
+        });
+        let saved_bindings = self.bindings.clone();
+        for (fname, fty) in field_bindings {
+            drop(self.bindings.insert(fname, fty));
+        }
+        drop(self.bindings.insert(
+            "this".to_owned(),
+            Some(DartType::Named {
+                name: class.name.clone(),
+                args: Vec::new(),
+                pos: ctor.pos,
+            }),
+        ));
+        let prev_void = std::mem::replace(&mut self.returns_void, true);
+        let body_stmts_expr = match body {
+            DartFnBody::Block(body_stmts, bpos) => self.with_plain_dispatch(class, |this| {
+                this.lower_stmts_into(body_stmts, stmts, *bpos)
+            }),
+            DartFnBody::Expr(expr) => {
+                let lowered = self.with_plain_dispatch(class, |this| this.lower_expr(expr));
+                stmts.push(Stmt::Let {
+                    name: "_".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: lowered,
+                    doc: None,
+                    position: Some(ctor.pos),
+                });
+                Expr::Block {
+                    statements: stmts,
+                    value: None,
+                    position: Some(ctor.pos),
+                }
+            }
+        };
+        self.returns_void = prev_void;
+        self.bindings = saved_bindings;
+        match body_stmts_expr {
+            Expr::Block {
+                mut statements,
+                value,
+                position,
+            } => {
+                if let Some(v) = value {
+                    statements.push(Stmt::Let {
+                        name: "_".to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: *v,
+                        doc: None,
+                        position: Some(ctor.pos),
+                    });
+                }
+                Expr::Block {
+                    statements,
+                    value: Some(Box::new(init_record)),
+                    position,
+                }
+            }
+            other => Expr::Block {
+                statements: vec![Stmt::Let {
+                    name: "_".to_owned(),
+                    mutable: false,
+                    ty: None,
+                    value: other,
+                    doc: None,
+                    position: Some(ctor.pos),
+                }],
+                value: Some(Box::new(init_record)),
+                position: Some(ctor.pos),
+            },
+        }
     }
 
     pub(super) fn type_string(&self, ty: &DartType) -> String {
-        dart_type_string(&self.sealed_widened(ty))
+        let widened = self.sealed_widened(ty);
+        let padded = self
+            .project
+            .map_or_else(|| widened.clone(), |p| p.pad_raw_generics(&widened));
+        dart_type_string(&padded)
     }
 
     pub(super) fn lower_type(&self, ty: &DartType) -> TypeExpr {
-        dart_lower_type(&self.sealed_widened(ty))
+        let widened = self.sealed_widened(ty);
+        self.pad_raw_generic_type(&widened, dart_lower_type(&widened))
+    }
+
+    fn is_raw_generic_class(&self, ty: &DartType) -> bool {
+        matches!(ty, DartType::Named { name, args, .. } if args.is_empty()
+            && self.project.and_then(|p| p.classes.get(name))
+                .is_some_and(|(_, class)| !class.type_params.is_empty()))
+    }
+
+    fn pad_raw_generic_type(&self, ty: &DartType, mut te: TypeExpr) -> TypeExpr {
+        match awaited(ty) {
+            DartType::Named { name, args, .. } if args.is_empty() => {
+                if matches!(
+                    name.as_str(),
+                    "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                ) {
+                    te.generic_params = vec![TypeExpr::named("string"), TypeExpr::named("any")];
+                } else if let Some((_, cls)) = self.project.and_then(|p| p.classes.get(name))
+                    && !cls.type_params.is_empty()
+                {
+                    te.generic_params = (0..cls.type_params.len())
+                        .map(|_| TypeExpr::named("any"))
+                        .collect();
+                }
+            }
+            DartType::Named { name, args, .. }
+                if matches!(
+                    name.as_str(),
+                    "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+                ) && args.len() == 2 =>
+            {
+                if let (Some(val_arg), Some(val_slot)) =
+                    (args.get(1), te.generic_params.get_mut(1))
+                {
+                    let owned = std::mem::replace(val_slot, TypeExpr::named("any"));
+                    *val_slot = self.pad_raw_generic_type(val_arg, owned);
+                }
+            }
+            DartType::Named { args, .. } => {
+                te.generic_params = args
+                    .iter()
+                    .zip(te.generic_params)
+                    .map(|(arg, lowered)| self.pad_raw_generic_type(arg, lowered))
+                    .collect();
+            }
+            DartType::Nullable(inner) => {
+                if let Some(first) = te.generic_params.first_mut() {
+                    let owned = std::mem::replace(first, TypeExpr::named("Unit"));
+                    *first = self.pad_raw_generic_type(inner, owned);
+                }
+            }
+            DartType::Function { params, ret, .. } => {
+                te.parameter_types = params
+                    .iter()
+                    .zip(te.parameter_types)
+                    .map(|(p, lowered)| self.pad_raw_generic_type(p, lowered))
+                    .collect();
+                if let Some(ret_box) = te.return_type.take() {
+                    te.return_type = Some(Box::new(self.pad_raw_generic_type(ret, *ret_box)));
+                }
+            }
+        }
+        te
     }
 
     fn sealed_widened(&self, ty: &DartType) -> DartType {
@@ -907,6 +1332,12 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
     match awaited(ty) {
         DartType::Named { name, args, .. } => {
             let mapped = map_primitive(name);
+            if mapped == "Map" || mapped == "MapEntry" {
+                let val = args
+                    .get(1)
+                    .map_or_else(|| "any".to_owned(), dart_type_string);
+                return format!("{mapped}<string, {val}>");
+            }
             if args.is_empty() {
                 mapped.to_owned()
             } else {
@@ -926,7 +1357,8 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
 /// value is already there.
 pub(super) fn awaited(ty: &DartType) -> &DartType {
     match ty {
-        DartType::Named { name, args, .. } if name == "Future" || name == "FutureOr" => {
+        DartType::Named { name, args, .. }
+            if matches!(name.as_str(), "Future" | "FutureOr" | "SynchronousFuture") => {
             match args.as_slice() {
                 [inner] => awaited(inner),
                 _ => ty,
@@ -943,7 +1375,14 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
         } => {
             let mapped = map_primitive(name);
             let mut te = TypeExpr::named(mapped);
-            te.generic_params = args.iter().map(dart_lower_type).collect();
+            if mapped == "Map" || mapped == "MapEntry" {
+                let val = args
+                    .get(1)
+                    .map_or_else(|| TypeExpr::named("any"), dart_lower_type);
+                te.generic_params = vec![TypeExpr::named("string"), val];
+            } else {
+                te.generic_params = args.iter().map(dart_lower_type).collect();
+            }
             te.position = Some(*pos);
             te
         }
@@ -969,11 +1408,12 @@ fn map_primitive(name: &str) -> &str {
     match name {
         "int" => "int",
         "double" | "num" => "float",
-        "String" => "string",
+        "String" | "Symbol" | "StackTrace" => "string",
         "bool" => "bool",
         "void" => "Unit",
-        "Set" => "List",
-        "Object" | "dynamic" => "any",
+        "Set" | "Iterable" => "List",
+        "HashMap" | "LinkedHashMap" | "SplayTreeMap" => "Map",
+        "Object" | "dynamic" | "Never" => "any",
         other => other,
     }
 }
@@ -1059,15 +1499,42 @@ pub(super) fn is_const_top_var(var: &DartVar) -> bool {
 
 pub(super) fn is_const_dart_expr(expr: &DartExpr) -> bool {
     match expr {
-        DartExpr::Int(_)
-        | DartExpr::Float(_)
-        | DartExpr::Bool(_)
-        | DartExpr::Str(_)
-        | DartExpr::Null => true,
+        DartExpr::Int(_) | DartExpr::Float(_) | DartExpr::Bool(_) | DartExpr::Str(_) => true,
         DartExpr::Unary { operand, .. } => is_const_dart_expr(operand),
         DartExpr::Binary { left, right, .. } => {
             is_const_dart_expr(left) && is_const_dart_expr(right)
         }
         _ => false,
+    }
+}
+
+/// Whether `file` declares a top-level `main`.
+fn declares_main(file: &DartFile) -> bool {
+    file.decls
+        .iter()
+        .any(|d| matches!(d, DartDecl::Function(f) if f.name == "main"))
+}
+
+/// The program entry that forwards to a library's own `main`.
+fn library_main_forwarder() -> Vec<Stmt> {
+    crate::parse_program_with_flavor("fn main() = Library::main()\n", crate::Flavor::Default)
+        .program
+        .statements
+}
+
+fn import_selection(show: &[String], alias: Option<&str>) -> ImportSelection {
+    if !show.is_empty() {
+        ImportSelection::Members(
+            show.iter()
+                .map(|name| ImportMember {
+                    name: name.clone(),
+                    alias: None,
+                })
+                .collect(),
+        )
+    } else if alias.is_some() {
+        ImportSelection::Whole
+    } else {
+        ImportSelection::Wildcard
     }
 }

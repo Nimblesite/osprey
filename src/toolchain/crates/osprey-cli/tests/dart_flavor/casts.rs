@@ -1,4 +1,4 @@
-use super::effect_execution::{assert_run, execute_path};
+use super::assert_dart_project;
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -81,22 +81,11 @@ void main() {
 #[test]
 fn dart_cast_checks_the_actual_class_after_a_nullable_field_read(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey_dart_cast_{}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib"))?;
-    for (path, source) in FILES {
-        std::fs::write(root.join(path), source)?;
-    }
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
-        assert_run(
-            &run?,
-            "Matte\nreceiver\nMatte\nExact 2.5\nWide\nUnhandled exception:\ntype 'Gloss' is not a subtype of type 'Matte' in type cast\n",
-            memory,
-            memory,
-        );
-    }
-    Ok(())
+    assert_dart_project(
+        "osprey_dart_cast",
+        FILES,
+        "Matte\nreceiver\nMatte\nExact 2.5\nWide\nUnhandled exception:\ntype 'Gloss' is not a subtype of type 'Matte' in type cast\n",
+    )
 }
 
 const THIS_CAST_AND_IS_FILES: &[(&str, &str)] = &[
@@ -172,20 +161,9 @@ void main() {
 /// [FLAVOR-DART-CHECKED-CAST] [FLAVOR-DART-RUNTIME-TYPE]
 #[test]
 fn dart_this_vtable_cast_and_nullable_scalar_is_tests() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey_dart_this_cast_{}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib"))?;
-    for (path, source) in THIS_CAST_AND_IS_FILES {
-        std::fs::write(root.join(path), source)?;
-    }
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
-        assert_run(
-            &run?,
-            "DoubleCtrl 4.5\ntrue false false true false true false\nfalse true true false true true false\nabsent operand\ntrue\npresent operand\nfalse\ntrue true false true true false true\n",
-            memory,
-            memory,
-        );
-    }
-    Ok(())
+    assert_dart_project(
+        "osprey_dart_this_cast",
+        THIS_CAST_AND_IS_FILES,
+        "DoubleCtrl 4.5\ntrue false false true false true false\nfalse true true false true true false\nabsent operand\ntrue\npresent operand\nfalse\ntrue true false true true false true\n",
+    )
 }

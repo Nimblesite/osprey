@@ -321,6 +321,14 @@ pub(super) fn if_case_switch(
     pos: Position,
 ) -> super::ast::DartStmt {
     let otherwise = else_branch.unwrap_or_default();
+    if let DartPattern::TypedBinding {
+        name,
+        ty,
+        pos: ppos,
+    } = pattern
+    {
+        return if_case_typed_binding(scrutinee, name, ty, guard, then_branch, otherwise, pos, ppos);
+    }
     if jumps_out(&then_branch) || jumps_out(&otherwise) {
         return super::ast::DartStmt::Unlowered {
             construct: "`if`-`case` statements that `break` or `continue`",
@@ -352,6 +360,74 @@ pub(super) fn if_case_switch(
         cases,
         pos,
     }
+}
+
+/// `if (scrutinee case final T name when guard) then else otherwise` lowered
+/// via a local `is T` test so flow promotion supplies the narrowed binding.
+#[expect(clippy::too_many_arguments)]
+fn if_case_typed_binding(
+    scrutinee: DartExpr,
+    name: String,
+    ty: super::ast::DartType,
+    guard: Option<DartExpr>,
+    then_branch: Vec<super::ast::DartStmt>,
+    otherwise: Vec<super::ast::DartStmt>,
+    pos: Position,
+    ppos: Position,
+) -> super::ast::DartStmt {
+    const SCRUT: &str = "__dart#if_case";
+    let is_ident = matches!(scrutinee, DartExpr::Ident(_));
+    let scrut_ident = if is_ident {
+        scrutinee.clone()
+    } else {
+        DartExpr::Ident(SCRUT.to_owned())
+    };
+    let mut body = Vec::new();
+    if name != "_" {
+        body.push(super::ast::DartStmt::Vars(vec![super::ast::DartVar {
+            name,
+            ty: Some(ty.clone()),
+            init: Some(scrut_ident.clone()),
+            pos: ppos,
+            start: 0,
+        }]));
+    }
+    match guard {
+        None => body.extend(then_branch),
+        Some(cond) => body.push(super::ast::DartStmt::If {
+            cond,
+            then_branch,
+            else_branch: (!otherwise.is_empty()).then(|| otherwise.clone()),
+            pos,
+        }),
+    }
+    let if_stmt = super::ast::DartStmt::If {
+        cond: DartExpr::Is {
+            expr: Box::new(scrut_ident),
+            ty,
+            negated: false,
+            pos: ppos,
+        },
+        then_branch: body,
+        else_branch: (!otherwise.is_empty()).then_some(otherwise),
+        pos,
+    };
+    if is_ident {
+        return if_stmt;
+    }
+    super::ast::DartStmt::Block(
+        vec![
+            super::ast::DartStmt::Vars(vec![super::ast::DartVar {
+                name: SCRUT.to_owned(),
+                ty: None,
+                init: Some(scrutinee),
+                pos,
+                start: 0,
+            }]),
+            if_stmt,
+        ],
+        pos,
+    )
 }
 
 /// Whether a `break` or `continue` in `stmts` targets a loop around them.

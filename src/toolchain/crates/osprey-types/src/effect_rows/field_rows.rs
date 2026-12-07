@@ -174,11 +174,11 @@ impl Index<'_> {
             let row = field.effects.as_deref().unwrap_or_default();
             let position = row.first().and_then(|effect| effect.position);
             let ty = crate::convert::type_name_to_type(&field.ty, &HashMap::new());
-            if !matches!(ty, crate::ty::Type::Fun { .. }) {
+            if !holds_function(&ty) {
                 errors.push(declaration_error(
                     constructor,
                     field,
-                    "has an effect row but no function type. Give it a function type, or remove the effect row.",
+                    "has an effect row but holds no function. Give it a function type, or remove the effect row.",
                     position,
                 ));
             } else if row
@@ -238,6 +238,25 @@ fn collect_stored(callable: &Callable, kept: &mut Vec<Callable>) {
         Callable::Known(_) => kept.push(callable.clone()),
         Callable::Parameter { .. } | Callable::Unknown => {}
     }
+}
+
+/// Whether a field of this type holds a function its row can bound: a
+/// function, or a `Result` whose `Success` payload is one (a function that
+/// may be absent, as a Dart `void Function()?` field is).
+fn holds_function(ty: &crate::ty::Type) -> bool {
+    match ty {
+        crate::ty::Type::Fun { .. } => true,
+        crate::ty::Type::Con { name, args } if name == crate::ty::names::RESULT => {
+            matches!(args.first(), Some(crate::ty::Type::Fun { .. }))
+        }
+        _ => false,
+    }
+}
+
+/// Whether `value` is the `Error` case written out: it holds no function, so
+/// it fits any row.
+fn stores_no_function(value: &Expr) -> bool {
+    matches!(value, Expr::TypeConstructor { name, .. } if name == crate::ty::names::ERROR)
 }
 
 fn declaration_error(
@@ -425,6 +444,9 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Option<TypeError> {
+        if stores_no_function(&field.value) {
+            return None;
+        }
         let stored = self
             .callable(&field.value, scope, env)
             .map(|callee| self.invoke_with_values(callee, &[]));

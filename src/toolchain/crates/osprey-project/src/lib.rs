@@ -502,7 +502,8 @@ fn parse_dart_batch(
             (source.as_str(), library)
         })
         .collect();
-    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs);
+    let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
+    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
         let outline_only = discipline::marker(&source)
             .or(types)

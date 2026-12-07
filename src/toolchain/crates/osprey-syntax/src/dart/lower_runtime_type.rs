@@ -45,6 +45,16 @@ impl ProjectIndex {
             return Err("vtable casts without a runtime type witness");
         }
         self.nominal_runtime_members(target)
+            .or_else(|| {
+                top_or_shadowed_generic(self, target, shadowed).then(|| {
+                    let erased = DartType::Named {
+                        name: target_name.clone(),
+                        args: Vec::new(),
+                        pos: Position::default(),
+                    };
+                    self.nominal_runtime_members(&erased)
+                })?
+            })
             .map(Some)
             .ok_or("vtable casts without a runtime type witness")
     }
@@ -62,7 +72,8 @@ impl ProjectIndex {
         if !matches!(target, DartType::Named { .. })
             || self.vtable_family(name).as_deref() != Some(root)
             || !closed_avoiding(self, source, shadowed)
-            || !closed_avoiding(self, target, shadowed)
+            || (!closed_avoiding(self, target, shadowed)
+                && !top_or_shadowed_generic(self, target, shadowed))
         {
             return false;
         }
@@ -129,11 +140,13 @@ impl ProjectIndex {
     }
 
     fn compute_nominal_members(&self, expected: &DartType) -> Option<Vec<String>> {
-        let DartType::Named { name, .. } = expected else {
+        let DartType::Named { name, args, .. } = expected else {
             return None;
         };
-        let _ = self.classes.get(name)?;
-        if !is_closed(self, expected) {
+        let (_, target_cls) = self.classes.get(name)?;
+        let raw_or_top = (args.is_empty() && !target_cls.type_params.is_empty())
+            || (!args.is_empty() && args.iter().all(is_top_type));
+        if !raw_or_top && !is_closed(self, expected) {
             return None;
         }
         let mut has_projection = self.has_nominal_runtime_type(name);
@@ -145,6 +158,10 @@ impl ProjectIndex {
                 continue;
             };
             has_projection = true;
+            if raw_or_top {
+                members.push(class.name.clone());
+                continue;
+            }
             if !is_closed(self, &actual) {
                 return None;
             }
@@ -154,6 +171,36 @@ impl ProjectIndex {
         }
         has_projection.then_some(members)
     }
+}
+
+fn is_top_type(ty: &DartType) -> bool {
+    match ty {
+        DartType::Named { name, args, .. } => {
+            args.is_empty() && matches!(name.as_str(), "dynamic" | "void")
+        }
+        DartType::Nullable(inner) => {
+            matches!(inner.as_ref(), DartType::Named { name, args, .. } if args.is_empty() && name == "Object")
+        }
+        DartType::Function { .. } => false,
+    }
+}
+
+fn top_or_shadowed_generic(index: &ProjectIndex, ty: &DartType, shadowed: &[&String]) -> bool {
+    let DartType::Named { name, args, .. } = DartType::non_nullable(ty) else {
+        return false;
+    };
+    let Some((_, cls)) = index.classes.get(name) else {
+        return false;
+    };
+    if cls.type_params.is_empty() {
+        return false;
+    }
+    args.is_empty()
+        || (args.len() == cls.type_params.len()
+            && args.iter().all(|arg| {
+                is_top_type(arg)
+                    || matches!(arg, DartType::Named { name: p, args: a, .. } if a.is_empty() && shadowed.contains(&p))
+            }))
 }
 
 pub(super) fn is_closed(index: &ProjectIndex, ty: &DartType) -> bool {
@@ -250,6 +297,13 @@ fn matched_arguments(
     Some(args.len() == expected_args.len())
 }
 
+fn is_erased_any(ty: &DartType) -> bool {
+    matches!(
+        DartType::non_nullable(ty),
+        DartType::Named { name, args, .. } if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+    )
+}
+
 fn named(ty: &DartType, expected: &str) -> bool {
     matches!(ty, DartType::Named { name, args, .. } if name == expected && args.is_empty())
 }
@@ -283,19 +337,23 @@ pub(super) fn matches_runtime_type(value: Expr, members: Vec<String>, negated: b
 
 /// `match tag { "C" => !negated, …, _ => negated }` over each member's name.
 pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr {
-    let mut arms: Vec<_> = members
+    let arms: Vec<_> = members
         .into_iter()
         .map(|name| MatchArm {
             pattern: Pattern::Literal(Box::new(Expr::Str(name))),
             body: Expr::Bool(!negated),
         })
         .collect();
+    finish_bool_match(tag, arms, negated)
+}
+
+fn finish_bool_match(value: Expr, mut arms: Vec<MatchArm>, negated: bool) -> Expr {
     arms.push(MatchArm {
         pattern: Pattern::Wildcard,
         body: Expr::Bool(negated),
     });
     Expr::Match {
-        value: Box::new(tag),
+        value: Box::new(value),
         arms,
     }
 }
@@ -303,6 +361,12 @@ pub(super) fn match_tag(tag: Expr, members: Vec<String>, negated: bool) -> Expr 
 impl Lowerer<'_> {
     /// `e.runtimeType`: the tag, when it names the whole runtime type.
     pub(super) fn lower_runtime_type(&mut self, target: &DartExpr, pos: Position) -> Expr {
+        if let Some(ty) = self.expression_type_hint(target)
+            && matches!(DartType::non_nullable(&ty), DartType::Function { .. })
+        {
+            drop(self.lower_expr(target));
+            return Expr::Str("Function".to_owned());
+        }
         let generic = self.expression_type_hint(target).is_none_or(|ty| {
             let DartType::Named { name, .. } = ty.non_nullable() else {
                 return true;
@@ -330,6 +394,25 @@ impl Lowerer<'_> {
     /// [FLAVOR-DART-CHECKED-CAST] Preserve the receiver and check its nominal tag when needed.
     pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
         let source = self.expression_type_hint(expr);
+        if let Some(DartType::Nullable(inner)) = &source
+            && !matches!(ty, DartType::Nullable(_))
+            && dart_type_string(inner) == dart_type_string(ty)
+        {
+            self.raises_null_check = true;
+            let value = self.lower_expr(expr);
+            return super::lower_forms::match_success(
+                value,
+                None,
+                Expr::Identifier("value".to_owned()),
+                nullable::raise_error("Null check operator used on a null value"),
+            );
+        }
+        if let Some(ref src) = source
+            && is_erased_any(src)
+            && !is_erased_any(ty)
+        {
+            return self.lower_erased_cast(expr, src, ty);
+        }
         let shadowed: Vec<_> = self.type_scope.iter().collect();
         let members = match self.project.map_or(Ok(None), |project| {
             project.vtable_cast_members(source.as_ref(), ty, &shadowed)
@@ -359,6 +442,31 @@ impl Lowerer<'_> {
         }
     }
 
+    fn lower_erased_cast(&mut self, expr: &DartExpr, src: &DartType, ty: &DartType) -> Expr {
+        let src_nullable = matches!(src, DartType::Nullable(_));
+        let tgt_nullable = matches!(ty, DartType::Nullable(_));
+        let tgt_inner = DartType::non_nullable(ty);
+        let target_te = self.lower_type(tgt_inner);
+        let value = self.lower_expr(expr);
+        let typed_pat = Pattern::TypeAnnotated {
+            name: CAST_BINDER.to_owned(),
+            ty: target_te,
+        };
+        let pattern = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
+        let matched = if tgt_nullable {
+            super::imperative::returned(Expr::Identifier(CAST_BINDER.to_owned()))
+        } else {
+            Expr::Identifier(CAST_BINDER.to_owned())
+        };
+        let fallback = if tgt_nullable {
+            nullable::null_expr()
+        } else {
+            self.raises_null_check = true;
+            nullable::raise_error("type cast failed")
+        };
+        super::lower_forms::match_or_default(value, pattern, matched, fallback)
+    }
+
     /// Sound `e is T` / `e is! T` lowering when `e`'s static type is closed:
     /// covers `T <: U`, `T? is T`, `T? is Null`, and disjoint leaf primitives.
     pub(super) fn lower_static_type_test(
@@ -368,6 +476,24 @@ impl Lowerer<'_> {
         ty: &DartType,
     ) -> Option<Expr> {
         let ty = super::lower::awaited(ty);
+        if let DartType::Named {
+            name: tgt_n,
+            args: tgt_args,
+            ..
+        } = ty
+            && tgt_args.is_empty()
+            && matches!(tgt_n.as_str(), "List" | "Iterable" | "Set")
+            && let Some(src) = self.expression_type_hint(expr)
+            && let DartType::Named { name: src_n, .. } = DartType::non_nullable(&src)
+            && matches!(src_n.as_str(), "List" | "Iterable" | "Set")
+        {
+            let value = self.lower_expr(expr);
+            return Some(if matches!(src, DartType::Nullable(_)) {
+                nullable::presence(value, !negated)
+            } else {
+                discard_and_bool(value, !negated)
+            });
+        }
         let fallback = ProjectIndex::default();
         let index = self.project.unwrap_or(&fallback);
         let shadowed: Vec<_> = self.type_scope.iter().collect();
@@ -377,29 +503,24 @@ impl Lowerer<'_> {
         if let Some(source) = self
             .expression_type_hint(expr)
             .map(|hint| super::lower::awaited(&hint).clone())
+            && closed_avoiding(index, &source, &shadowed)
         {
-            if closed_avoiding(index, &source, &shadowed) {
-                if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
-                    let value = self.lower_expr(expr);
-                    return Some(match outcome {
-                        StaticTestOutcome::Always(answer) => {
-                            discard_and_bool(value, answer ^ negated)
-                        }
-                        StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
-                        StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
-                    });
-                }
-                if let Some((variants, source_nullable)) =
-                    same_file_sum_variants(index, &source, ty)
-                {
-                    let value = self.lower_expr(expr);
-                    return Some(match_sum_variants(
-                        value,
-                        variants,
-                        source_nullable,
-                        negated,
-                    ));
-                }
+            if let Some(outcome) = static_type_test_outcome(index, &source, ty) {
+                let value = self.lower_expr(expr);
+                return Some(match outcome {
+                    StaticTestOutcome::Always(answer) => discard_and_bool(value, answer ^ negated),
+                    StaticTestOutcome::PresentIfNotNull => nullable::presence(value, !negated),
+                    StaticTestOutcome::PresentIfNull => nullable::presence(value, negated),
+                });
+            }
+            if let Some((variants, source_nullable)) = same_file_sum_variants(index, &source, ty) {
+                let value = self.lower_expr(expr);
+                return Some(match_sum_variants(
+                    value,
+                    variants,
+                    source_nullable,
+                    negated,
+                ));
             }
         }
         let variants = target_sum_variants(index, ty)?;
@@ -421,22 +542,31 @@ fn target_sum_variants(index: &ProjectIndex, target: &DartType) -> Option<Vec<St
     let (parent_file, parent_cls) = index.classes.get(&parent_name)?;
     if parent_file != tgt_file
         || (!parent_cls.is_abstract && !parent_cls.is_sealed)
-        || index.vtable_bases.contains_key(&parent_name)
+        || index.vtable_family(&parent_name).is_some()
+        || index.vtable_family(tgt_name).is_some()
     {
         return None;
     }
-    let variants: Vec<String> = index
+    let variants = concrete_subtypes_in_file(index, *tgt_file, target_inner);
+    (!variants.is_empty()).then_some(variants)
+}
+
+fn concrete_subtypes_in_file(
+    index: &ProjectIndex,
+    file: usize,
+    target_inner: &DartType,
+) -> Vec<String> {
+    index
         .classes
         .values()
         .filter(|(f, cls)| {
-            f == tgt_file
+            *f == file
                 && !cls.is_abstract
                 && !cls.is_sealed
                 && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
         })
         .map(|(_, cls)| cls.name.clone())
-        .collect();
-    (!variants.is_empty()).then_some(variants)
+        .collect()
 }
 
 fn same_file_sum_variants(
@@ -456,24 +586,14 @@ fn same_file_sum_variants(
         return None;
     };
     let (src_file, src_cls) = index.classes.get(src_name)?;
-    if (!src_cls.is_abstract && !src_cls.is_sealed) || index.vtable_bases.contains_key(src_name) {
+    if (!src_cls.is_abstract && !src_cls.is_sealed) || index.vtable_family(src_name).is_some() {
         return None;
     }
     let (tgt_file, _) = index.classes.get(tgt_name)?;
     if tgt_file != src_file || closed_subtype(index, target_inner, source_inner) != Some(true) {
         return None;
     }
-    let variants: Vec<String> = index
-        .classes
-        .values()
-        .filter(|(f, cls)| {
-            f == src_file
-                && !cls.is_abstract
-                && !cls.is_sealed
-                && closed_subtype(index, &declared_instance(cls), target_inner) == Some(true)
-        })
-        .map(|(_, cls)| cls.name.clone())
-        .collect();
+    let variants = concrete_subtypes_in_file(index, *src_file, target_inner);
     (!variants.is_empty()).then_some((variants, source_nullable))
 }
 
@@ -484,7 +604,7 @@ fn match_sum_variants(
     negated: bool,
 ) -> Expr {
     let inner_match = |scrutinee: Expr| {
-        let mut arms: Vec<_> = variants
+        let arms: Vec<_> = variants
             .into_iter()
             .map(|name| MatchArm {
                 pattern: Pattern::Constructor {
@@ -495,35 +615,17 @@ fn match_sum_variants(
                 body: Expr::Bool(!negated),
             })
             .collect();
-        arms.push(MatchArm {
-            pattern: Pattern::Wildcard,
-            body: Expr::Bool(negated),
-        });
-        Expr::Match {
-            value: Box::new(scrutinee),
-            arms,
-        }
+        finish_bool_match(scrutinee, arms, negated)
     };
     if !source_nullable {
         return inner_match(value);
     }
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: Vec::new(),
-                },
-                body: inner_match(Expr::Identifier("value".to_owned())),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: Expr::Bool(negated),
-            },
-        ],
-    }
+    super::lower_forms::match_success(
+        value,
+        None,
+        inner_match(Expr::Identifier("value".to_owned())),
+        Expr::Bool(negated),
+    )
 }
 
 enum StaticTestOutcome {
@@ -538,6 +640,20 @@ fn static_type_test_outcome(
     target: &DartType,
 ) -> Option<StaticTestOutcome> {
     if closed_subtype(index, source, target) == Some(true) {
+        return Some(StaticTestOutcome::Always(true));
+    }
+    if let (
+        DartType::Named { name: src_n, .. },
+        DartType::Named {
+            name: tgt_n,
+            args: tgt_args,
+            ..
+        },
+    ) = (source, target)
+        && tgt_args.is_empty()
+        && matches!(src_n.as_str(), "List" | "Iterable" | "Set")
+        && matches!(tgt_n.as_str(), "List" | "Iterable" | "Set")
+    {
         return Some(StaticTestOutcome::Always(true));
     }
     if let DartType::Nullable(inner) = source {

@@ -42,6 +42,7 @@ impl Lowerer<'_> {
         }
         let result = Shape {
             carried: body.carried.clone(),
+            carried_nullable: body.carried_nullable.clone(),
             flow: body.ret,
             ret: body.ret,
         };
@@ -95,9 +96,31 @@ impl Lowerer<'_> {
             ));
         }
         body.extend(each.body.iter().cloned());
+        let mut iter_expr = each.iterable.clone();
+        if let Some(iter_ty) = self.expression_type_hint(&each.iterable)
+            && matches!(
+                DartType::non_nullable(&iter_ty),
+                DartType::Named { name, args, .. }
+                    if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+            )
+        {
+            iter_expr = DartExpr::Cast {
+                expr: Box::new(each.iterable.clone()),
+                ty: DartType::Named {
+                    name: "List".to_owned(),
+                    args: vec![DartType::Named {
+                        name: "Object".to_owned(),
+                        args: Vec::new(),
+                        pos: site(0),
+                    }],
+                    pos: site(0),
+                },
+                pos: site(0),
+            };
+        }
         let walk = DartLoop {
             init: vec![
-                local(EACH_LIST, list_ty, each.iterable.clone(), site(3)),
+                local(EACH_LIST, list_ty, iter_expr, site(3)),
                 local(EACH_INDEX, None, DartExpr::Int(0), site(4)),
             ],
             condition: Some(index_in_range(site(5))),
@@ -152,7 +175,57 @@ impl Lowerer<'_> {
 
     /// The body as a region, then what its exit asks for.
     fn loop_step(&mut self, lp: &DartLoop, body: &Shape, result: &Shape, next: Expr) -> Expr {
-        let region = self.lower_region(&lp.body, body, lp.pos);
+        let region = if !lp.test_after
+            && let Some(DartExpr::Is {
+                expr,
+                ty,
+                negated: false,
+                ..
+            }) = lp.condition.as_ref()
+            && let DartExpr::Ident(var) = expr.as_ref()
+            && self.narrows_within_family(expr, ty)
+        {
+            self.with_promoted(var, ty, |this| this.lower_region(&lp.body, body, lp.pos))
+        } else if !lp.test_after
+            && let Some(DartExpr::Binary {
+                op, left, right, ..
+            }) = lp.condition.as_ref()
+            && op == "!="
+            && let Some(var) = match (left.as_ref(), right.as_ref()) {
+                (DartExpr::Ident(n), DartExpr::Null) | (DartExpr::Null, DartExpr::Ident(n)) => {
+                    Some(n.as_str())
+                }
+                _ => None,
+            }
+            && let Some(Some(DartType::Nullable(inner))) = self.bindings.get(var).cloned()
+        {
+            let binder = "__dart#loopnn";
+            let inner_region =
+                self.with_promoted(var, &inner, |this| this.lower_region(&lp.body, body, lp.pos));
+            Expr::Match {
+                value: Box::new(Expr::Identifier(var.to_owned())),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec![binder.to_owned()],
+                            sub_patterns: Vec::new(),
+                        },
+                        body: Expr::Block {
+                            statements: vec![let_stmt(var, Expr::Identifier(binder.to_owned()))],
+                            value: Some(Box::new(inner_region)),
+                            position: Some(lp.pos),
+                        },
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: self.outcome(body, Flow::Break.code(), None),
+                    },
+                ],
+            }
+        } else {
+            self.lower_region(&lp.body, body, lp.pos)
+        };
         let mut statements = vec![let_stmt(STEP, region)];
         statements.extend(body.carried.iter().map(|n| let_stmt(n, field(STEP, n))));
         let value = if body.flow {
@@ -213,9 +286,16 @@ impl Lowerer<'_> {
     }
 
     fn hoist_loop(&mut self, name: &str, params: &[String], body: Expr, pos: Position) {
+        let mut seen = BTreeSet::new();
+        let type_params: Vec<String> = self
+            .type_scope
+            .iter()
+            .filter(|t| seen.insert((*t).clone()))
+            .cloned()
+            .collect();
         self.hoisted.push(Stmt::Function {
             name: name.to_owned(),
-            type_params: Vec::new(),
+            type_params: super::lower::lower_type_params(&type_params),
             parameters: params
                 .iter()
                 .map(|param| Parameter {
@@ -352,11 +432,11 @@ fn fill_recursion(expr: &mut Expr, name: &str, params: &[String]) {
         arguments,
         ..
     } = expr
+        && matches!(function.as_ref(), Expr::Identifier(f) if f == name)
+        && arguments.is_empty()
     {
-        if matches!(function.as_ref(), Expr::Identifier(f) if f == name) && arguments.is_empty() {
-            *arguments = params.iter().map(|p| Expr::Identifier(p.clone())).collect();
-            return;
-        }
+        *arguments = params.iter().map(|p| Expr::Identifier(p.clone())).collect();
+        return;
     }
     osprey_ast::mutate::children_mut(expr, &mut |child| fill_recursion(child, name, params));
 }

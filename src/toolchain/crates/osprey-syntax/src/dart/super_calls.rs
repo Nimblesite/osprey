@@ -26,6 +26,10 @@ pub(super) struct SelfDispatch {
 }
 
 impl SelfDispatch {
+    pub(super) fn has_method(&self, name: &str) -> bool {
+        self.methods.contains(name)
+    }
+
     pub(super) fn new(class: &str, methods: &[DartFn]) -> Self {
         Self {
             class: class.to_owned(),
@@ -167,6 +171,7 @@ impl Lowerer<'_> {
     pub(super) fn lower_self_call(
         &mut self,
         callee: &DartExpr,
+        type_args: &[super::ast::DartType],
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
@@ -175,8 +180,28 @@ impl Lowerer<'_> {
         let (mut arguments, named_arguments) =
             self.lower_static_call_args_with(&key, args, |value| value);
         arguments.insert(0, Expr::Identifier("this".to_owned()));
+        let mut func = Expr::Identifier(function);
+        if !type_args.is_empty() {
+            let limit = self
+                .project
+                .and_then(|p| p.classes.get(&definer))
+                .and_then(|(_, c)| c.methods.iter().find(|m| !m.is_static && m.name == method))
+                .map_or(0, |m| m.type_params.len());
+            if limit > 0 {
+                let targs = type_args
+                    .iter()
+                    .take(limit)
+                    .map(|t| self.lower_type(t))
+                    .collect();
+                func = Expr::TypeApply {
+                    function: Box::new(func),
+                    type_args: targs,
+                    position: Some(pos),
+                };
+            }
+        }
         Some(Expr::Call {
-            function: Box::new(Expr::Identifier(function)),
+            function: Box::new(func),
             arguments,
             named_arguments,
         })
@@ -192,14 +217,25 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> (Vec<Expr>, Vec<osprey_ast::NamedArgument>) {
-        let declared = match self.declared_expression_type(target) {
-            Some(super::ast::DartType::Named { name, .. }) => Some(name.clone()),
+        let declared = match self.expression_type_hint(target) {
+            Some(super::ast::DartType::Named { name, .. }) => Some(name),
+            Some(super::ast::DartType::Nullable(inner)) => match *inner {
+                super::ast::DartType::Named { name, .. } => Some(name),
+                _ => None,
+            },
             _ => None,
         };
         let Some((class, definer)) = declared.and_then(|class| {
             let definer = self.project?.member_declarer(&class, method)?;
             Some((class, definer))
         }) else {
+            let ext_fn = self.receiver_member(target, method);
+            if ext_fn != method
+                && let Some(sig) = self.project.and_then(|p| p.static_sigs.get(&ext_fn)).cloned()
+                && sig.params.first().is_some_and(|(n, _, _, _)| n == "this")
+            {
+                return self.lower_args_against_params(&sig.params[1..], args);
+            }
             return self.lower_args(args);
         };
         let omitted_defaults_differ = self
@@ -313,11 +349,9 @@ fn unpositioned(default: Option<&DartExpr>) -> String {
     let text = format!("{default:?}");
     let mut out = String::with_capacity(text.len());
     let mut rest = text.as_str();
-    while let Some(start) = rest.find("Position {") {
-        out.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find('}')
-            .map_or("", |end| &rest[start + end + 1..]);
+    while let Some((before, after)) = rest.split_once("Position {") {
+        out.push_str(before);
+        rest = after.split_once('}').map_or("", |(_, tail)| tail);
     }
     out.push_str(rest);
     out

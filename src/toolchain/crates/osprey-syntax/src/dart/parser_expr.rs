@@ -94,94 +94,39 @@ impl Parser {
     }
 
     fn parse_null_coalesce(&mut self) -> DartExpr {
-        let mut left = self.parse_or();
-        while self.peek() == &TokenKind::QuestionQuestion {
-            let pos = self.pos();
-            self.bump();
-            let right = self.parse_or();
-            left = DartExpr::Binary {
-                op: "??".to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
-        left
+        self.parse_left_assoc(Self::parse_or, |k| {
+            matches!(k, TokenKind::QuestionQuestion).then_some("??")
+        })
     }
 
     fn parse_or(&mut self) -> DartExpr {
-        let mut left = self.parse_and();
-        while self.peek() == &TokenKind::PipePipe {
-            let pos = self.pos();
-            self.bump();
-            let right = self.parse_and();
-            left = DartExpr::Binary {
-                op: "||".to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
-        left
+        self.parse_left_assoc(Self::parse_and, |k| {
+            matches!(k, TokenKind::PipePipe).then_some("||")
+        })
     }
 
     fn parse_and(&mut self) -> DartExpr {
-        let mut left = self.parse_equality();
-        while self.peek() == &TokenKind::AmpAmp {
-            let pos = self.pos();
-            self.bump();
-            let right = self.parse_equality();
-            left = DartExpr::Binary {
-                op: "&&".to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
-        left
+        self.parse_left_assoc(Self::parse_equality, |k| {
+            matches!(k, TokenKind::AmpAmp).then_some("&&")
+        })
     }
 
     fn parse_equality(&mut self) -> DartExpr {
-        let mut left = self.parse_comparison();
-        while matches!(self.peek(), TokenKind::EqEq | TokenKind::BangEq) {
-            let pos = self.pos();
-            let op = if self.advance().kind == TokenKind::EqEq {
-                "=="
-            } else {
-                "!="
-            };
-            let right = self.parse_comparison();
-            left = DartExpr::Binary {
-                op: op.to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
-        left
+        self.parse_left_assoc(Self::parse_comparison, |k| match k {
+            TokenKind::EqEq => Some("=="),
+            TokenKind::BangEq => Some("!="),
+            _ => None,
+        })
     }
 
     fn parse_comparison(&mut self) -> DartExpr {
-        let mut left = self.parse_bitwise_or();
-        while matches!(
-            self.peek(),
-            TokenKind::Lt | TokenKind::LtEq | TokenKind::Gt | TokenKind::GtEq
-        ) {
-            let pos = self.pos();
-            let op = match self.advance().kind {
-                TokenKind::Lt => "<",
-                TokenKind::LtEq => "<=",
-                TokenKind::Gt => ">",
-                _ => ">=",
-            };
-            let right = self.parse_bitwise_or();
-            left = DartExpr::Binary {
-                op: op.to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
+        let mut left = self.parse_left_assoc(Self::parse_bitwise_or, |k| match k {
+            TokenKind::Lt => Some("<"),
+            TokenKind::LtEq => Some("<="),
+            TokenKind::Gt => Some(">"),
+            TokenKind::GtEq => Some(">="),
+            _ => None,
+        });
         loop {
             let pos = self.pos();
             if self.eat(&TokenKind::As) {
@@ -195,10 +140,10 @@ impl Parser {
                 self.bump();
                 let negated = self.eat(&TokenKind::Bang);
                 let ty = self.parse_test_type();
-                if matches!(&left, DartExpr::Ident(name) if name == "this") {
-                    if let Some(tests) = &mut self.receiver_tests {
-                        tests.push(ty.clone());
-                    }
+                if matches!(&left, DartExpr::Ident(name) if name == "this")
+                    && let Some(tests) = &mut self.receiver_tests
+                {
+                    tests.push(ty.clone());
                 }
                 left = DartExpr::Is {
                     expr: Box::new(left),
@@ -213,44 +158,33 @@ impl Parser {
     }
 
     pub(super) fn parse_additive(&mut self) -> DartExpr {
-        let mut left = self.parse_multiplicative();
-        while matches!(self.peek(), TokenKind::Plus | TokenKind::Minus) {
-            let pos = self.pos();
-            let op = if self.advance().kind == TokenKind::Plus {
-                "+"
-            } else {
-                "-"
-            };
-            let right = self.parse_multiplicative();
-            left = DartExpr::Binary {
-                op: op.to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
-        }
-        left
+        self.parse_left_assoc(Self::parse_multiplicative, |k| match k {
+            TokenKind::Plus => Some("+"),
+            TokenKind::Minus => Some("-"),
+            _ => None,
+        })
     }
 
     fn parse_multiplicative(&mut self) -> DartExpr {
-        let mut left = self.parse_unary();
-        while matches!(
-            self.peek(),
-            TokenKind::Star | TokenKind::Slash | TokenKind::TildeSlash | TokenKind::Percent
-        ) {
+        self.parse_left_assoc(Self::parse_unary, |k| match k {
+            TokenKind::Star => Some("*"),
+            TokenKind::Slash | TokenKind::TildeSlash => Some("/"),
+            TokenKind::Percent => Some("%"),
+            _ => None,
+        })
+    }
+
+    fn parse_left_assoc(
+        &mut self,
+        next: fn(&mut Self) -> DartExpr,
+        op_of: fn(&TokenKind) -> Option<&'static str>,
+    ) -> DartExpr {
+        let mut left = next(self);
+        while let Some(op) = op_of(self.peek()) {
             let pos = self.pos();
-            let op = match self.advance().kind {
-                TokenKind::Star => "*",
-                TokenKind::Slash | TokenKind::TildeSlash => "/",
-                _ => "%",
-            };
-            let right = self.parse_unary();
-            left = DartExpr::Binary {
-                op: op.to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-                pos,
-            };
+            self.bump();
+            let right = next(self);
+            left = binary_expr(op, left, right, pos);
         }
         left
     }
@@ -350,33 +284,33 @@ impl Parser {
                 };
                 continue;
             }
-            if self.peek() == &TokenKind::Lt {
-                if let Some(type_args) = self.try_parse_call_type_args() {
-                    if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
-                        // `identity<E>` or `PopupMenuButton<String>` as a value.
-                        expr = DartExpr::Instantiation {
-                            target: Box::new(expr),
-                            pos,
-                        };
-                        continue;
-                    }
-                    // `List<int>.generate(…)`: the class's type arguments
-                    // apply to the named constructor call that follows.
-                    if self.eat(&TokenKind::Dot) {
-                        expr = DartExpr::Field {
-                            target: Box::new(expr),
-                            field: self.expect_ident("constructor name"),
-                        };
-                    }
-                    let args = self.parse_call_args();
-                    expr = DartExpr::Call {
-                        callee: Box::new(expr),
-                        type_args,
-                        args,
+            if self.peek() == &TokenKind::Lt
+                && let Some(type_args) = self.try_parse_call_type_args()
+            {
+                if !matches!(self.peek(), TokenKind::LParen | TokenKind::Dot) {
+                    // `identity<E>` or `PopupMenuButton<String>` as a value.
+                    expr = DartExpr::Instantiation {
+                        target: Box::new(expr),
                         pos,
                     };
                     continue;
                 }
+                // `List<int>.generate(…)`: the class's type arguments
+                // apply to the named constructor call that follows.
+                if self.eat(&TokenKind::Dot) {
+                    expr = DartExpr::Field {
+                        target: Box::new(expr),
+                        field: self.expect_ident("constructor name"),
+                    };
+                }
+                let args = self.parse_call_args();
+                expr = DartExpr::Call {
+                    callee: Box::new(expr),
+                    type_args,
+                    args,
+                    pos,
+                };
+                continue;
             }
             if self.eat(&TokenKind::LBracket) {
                 let index = self.parse_expr();
@@ -616,15 +550,11 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         if let Some(params) = self.try_parse_lambda_params() {
-            if self.eat_body_modifier() {
-                drop(self.parse_optional_fn_body());
-                return DartExpr::Unlowered {
-                    construct: "generator functions",
-                    pos,
-                };
-            }
-            if self.eat(&TokenKind::Arrow) {
+            let generator = self.eat_body_modifier();
+            let prev_gen = std::mem::replace(&mut self.in_generator, generator);
+            if !generator && self.eat(&TokenKind::Arrow) {
                 let expr = self.parse_expr();
+                self.in_generator = prev_gen;
                 return DartExpr::Lambda {
                     params,
                     body: Box::new(DartFnBody::Expr(expr)),
@@ -633,12 +563,19 @@ impl Parser {
             }
             if self.peek() == &TokenKind::LBrace {
                 let stmts = self.parse_block();
+                self.in_generator = prev_gen;
+                let stmts = if generator {
+                    super::parser::wrap_generator_stmts(stmts, pos)
+                } else {
+                    stmts
+                };
                 return DartExpr::Lambda {
                     params,
                     body: Box::new(DartFnBody::Block(stmts, pos)),
                     pos,
                 };
             }
+            self.in_generator = prev_gen;
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);
@@ -677,13 +614,14 @@ impl Parser {
         let saved = self.idx;
         let saved_errs = self.errors.len();
         drop(self.parse_type_params());
-        if self.peek() == &TokenKind::LParen && self.errors.len() == saved_errs {
-            if let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos) {
-                return Some(DartExpr::Unlowered {
-                    construct: "generic function literals",
-                    pos,
-                });
-            }
+        if self.peek() == &TokenKind::LParen
+            && self.errors.len() == saved_errs
+            && let DartExpr::Lambda { .. } = self.parse_paren_or_lambda(pos)
+        {
+            return Some(DartExpr::Unlowered {
+                construct: "generic function literals",
+                pos,
+            });
         }
         self.idx = saved;
         self.errors.truncate(saved_errs);
@@ -734,12 +672,7 @@ impl Parser {
     }
 
     fn parse_switch_expr(&mut self) -> DartExpr {
-        let pos = self.pos();
-        self.bump();
-        self.expect(&TokenKind::LParen, "`(`");
-        let scrutinee = self.parse_expr();
-        self.expect(&TokenKind::RParen, "`)`");
-        self.expect(&TokenKind::LBrace, "`{`");
+        let (pos, scrutinee) = self.parse_switch_header();
         let mut arms = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             let (pattern, guard) = self.parse_guarded_pattern();
@@ -771,6 +704,20 @@ fn step(target: DartExpr, op: &str, postfix: bool, pos: osprey_ast::Position) ->
         op: Some(op.to_owned()),
         value: Box::new(DartExpr::Int(1)),
         postfix,
+        pos,
+    }
+}
+
+pub(super) fn binary_expr(
+    op: &str,
+    left: DartExpr,
+    right: DartExpr,
+    pos: osprey_ast::Position,
+) -> DartExpr {
+    DartExpr::Binary {
+        op: op.to_owned(),
+        left: Box::new(left),
+        right: Box::new(right),
         pos,
     }
 }

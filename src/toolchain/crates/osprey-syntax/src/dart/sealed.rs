@@ -8,16 +8,29 @@ impl ProjectIndex {
     /// `ty` with every argument-free sealed variant replaced by its union.
     pub(super) fn sealed_widened(&self, ty: &DartType) -> DartType {
         match ty {
-            DartType::Named { name, args, pos } => DartType::Named {
-                name: self
-                    .sealed_parents
-                    .get(name)
-                    .filter(|_| args.is_empty())
-                    .unwrap_or(name)
-                    .clone(),
-                args: args.iter().map(|arg| self.sealed_widened(arg)).collect(),
-                pos: *pos,
-            },
+            DartType::Named { name, args, pos } => {
+                if let Some(parent) = self.sealed_parents.get(name) {
+                    let parent_arity = self
+                        .classes
+                        .get(parent)
+                        .map_or(0, |(_, cls)| cls.type_params.len());
+                    let widened_args = if parent_arity == 0 {
+                        Vec::new()
+                    } else {
+                        args.iter().map(|arg| self.sealed_widened(arg)).collect()
+                    };
+                    return DartType::Named {
+                        name: parent.clone(),
+                        args: widened_args,
+                        pos: *pos,
+                    };
+                }
+                DartType::Named {
+                    name: name.clone(),
+                    args: args.iter().map(|arg| self.sealed_widened(arg)).collect(),
+                    pos: *pos,
+                }
+            }
             DartType::Function { params, ret, pos } => DartType::Function {
                 params: params.iter().map(|p| self.sealed_widened(p)).collect(),
                 ret: Box::new(self.sealed_widened(ret)),

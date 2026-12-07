@@ -196,8 +196,35 @@ impl Lowerer<'_> {
     /// An interpolated expression: a nullable one shows its value or `null`,
     /// as Dart's `toString` does, never the `Result` that carries it.
     pub(super) fn lower_shown(&mut self, expr: &DartExpr) -> Expr {
-        let nullable = matches!(self.expression_type_hint(expr), Some(DartType::Nullable(_)));
+        let hint = self.expression_type_hint(expr);
+        let nullable = matches!(hint, Some(DartType::Nullable(_)));
+        let is_uri = matches!(
+            hint.as_ref().map(DartType::non_nullable),
+            Some(DartType::Named { name, .. }) if name == "Uri"
+        );
+        let needs_show = self.project.is_some()
+            && !nullable
+            && !is_uri
+            && matches!(
+                hint.as_ref().map(DartType::non_nullable),
+                Some(DartType::Named { name, .. })
+                    if !matches!(name.as_str(), "String" | "string" | "int" | "double" | "num" | "float" | "bool" | "Object" | "dynamic")
+            );
         let lowered = self.lower_expr(expr);
+        if is_uri && !nullable && self.project.is_some() {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier("Uri_toString".to_owned())),
+                arguments: vec![lowered],
+                named_arguments: Vec::new(),
+            };
+        }
+        if needs_show {
+            return Expr::Call {
+                function: Box::new(Expr::Identifier("dartShow".to_owned())),
+                arguments: vec![lowered],
+                named_arguments: Vec::new(),
+            };
+        }
         if nullable {
             return display(lowered);
         }
@@ -205,8 +232,15 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn lower_null_check(&mut self, inner: &DartExpr, pos: Position) -> Expr {
+        let hint = self.expression_type_hint(inner);
+        if let Some(ref ty) = hint
+            && !matches!(ty, DartType::Nullable(_))
+            && !matches!(ty, DartType::Named { name, args, .. } if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic"))
+        {
+            return self.lower_expr(inner);
+        }
         self.raises_null_check = true;
-        let ty = match self.expression_type_hint(inner) {
+        let ty = match hint {
             Some(DartType::Nullable(ty)) => Some((self.lower_type(&ty), pos)),
             _ => None,
         };
@@ -243,7 +277,7 @@ pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Po
 }
 
 /// Keep the element's declared representation across the native list's word ABI.
-fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
+pub(super) fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
     let name = "__dart#payload".to_owned();
     let function = Expr::Lambda {
         parameters: vec![Parameter {
@@ -267,11 +301,11 @@ fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
 pub(super) fn wrap_dart_main(statements: &mut Vec<Stmt>) {
     let mut has_main = false;
     for stmt in statements.iter_mut() {
-        if let Stmt::Function { name, .. } = stmt {
-            if name == "main" {
-                DART_MAIN.clone_into(name);
-                has_main = true;
-            }
+        if let Stmt::Function { name, .. } = stmt
+            && name == "main"
+        {
+            DART_MAIN.clone_into(name);
+            has_main = true;
         }
     }
     if has_main {
@@ -302,29 +336,30 @@ pub(super) fn install_throw_effect(
 }
 
 fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary<'_>>) {
-    let Some(namespace) = library.map(DartLibrary::namespace) else {
-        install_entry_handlers(statements);
-        return;
-    };
-    for stmt in statements {
-        if let Stmt::Namespace { name, body, .. } = stmt {
-            if name.label() == namespace {
-                install_entry_handlers(body);
-                return;
-            }
-        }
+    if let Some(body) = entry_main_body(statements, library) {
+        *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
     }
 }
 
-fn install_entry_handlers(statements: &mut [Stmt]) {
-    for stmt in statements {
-        if let Stmt::Function { name, body, .. } = stmt {
-            if name == "main" {
-                *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
-                return;
+/// The body of the Dart entry's `main`, inside its namespace when it has one.
+pub(super) fn entry_main_body<'a>(
+    statements: &'a mut [Stmt],
+    library: Option<DartLibrary<'_>>,
+) -> Option<&'a mut Expr> {
+    let namespace = library.map(DartLibrary::namespace);
+    let scope = match namespace {
+        None => statements,
+        Some(namespace) => statements.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Namespace { name, body, .. } if name.label() == namespace => {
+                Some(body.as_mut_slice())
             }
-        }
-    }
+            _ => None,
+        })?,
+    };
+    scope.iter_mut().find_map(|stmt| match stmt {
+        Stmt::Function { name, body, .. } if name == "main" => Some(body),
+        _ => None,
+    })
 }
 
 fn uncaught_handler(body: Expr) -> Expr {

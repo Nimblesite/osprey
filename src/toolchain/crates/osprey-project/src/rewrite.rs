@@ -173,6 +173,9 @@ impl Resolver<'_> {
                         if let Some(constraint) = &mut field.constraint {
                             self.rewrite_expr(constraint, context, &mut locals);
                         }
+                        if let Some(effects) = &mut field.effects {
+                            self.rewrite_effect_refs(effects, context, &mut locals);
+                        }
                     }
                     locals.values = saved;
                 }

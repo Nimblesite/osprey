@@ -190,6 +190,11 @@ pub(super) fn project_callable(
         // Implements [EFFECTS-PROVENANCE].
         Some(Callable::Unknown) if next.is_structural() => return,
         Some(Callable::Unknown) => Callable::Unknown,
+        // A plain `T` coerces to `Success` wherever `T?` is expected, so a
+        // function stored in a nullable slot is still itself when the slot's
+        // `Success` payload is read back: the payload is that function, with
+        // its effects. Implements [EFFECTS-PROVENANCE].
+        Some(known @ Callable::Known(_)) if matches!(next, Projection::SuccessValue) => known,
         Some(Callable::Known(_)) | None => return,
     };
     merge_optional_value(projected, Value::from_callable(callable));

@@ -69,13 +69,13 @@ class TextTheme {
   final TextStyle bodySmall;
   final TextStyle labelLarge;
   const TextTheme({
-    this.headlineMedium = const TextStyle(28.0, 0xFF1C1B1F, 400),
-    this.titleLarge = const TextStyle(22.0, 0xFF1C1B1F, 400),
-    this.titleMedium = const TextStyle(16.0, 0xFF1C1B1F, 500),
-    this.bodyLarge = const TextStyle(16.0, 0xFF1C1B1F, 400),
-    this.bodyMedium = const TextStyle(14.0, 0xFF1C1B1F, 400),
-    this.bodySmall = const TextStyle(12.0, 0xFF1C1B1F, 400),
-    this.labelLarge = const TextStyle(14.0, 0xFF1C1B1F, 500),
+    this.headlineMedium = const TextStyle(fontSize: 28.0, color: 0xFF1C1B1F, weight: 400),
+    this.titleLarge = const TextStyle(fontSize: 22.0, color: 0xFF1C1B1F, weight: 400),
+    this.titleMedium = const TextStyle(fontSize: 16.0, color: 0xFF1C1B1F, weight: 500),
+    this.bodyLarge = const TextStyle(fontSize: 16.0, color: 0xFF1C1B1F, weight: 400),
+    this.bodyMedium = const TextStyle(fontSize: 14.0, color: 0xFF1C1B1F, weight: 400),
+    this.bodySmall = const TextStyle(fontSize: 12.0, color: 0xFF1C1B1F, weight: 400),
+    this.labelLarge = const TextStyle(fontSize: 14.0, color: 0xFF1C1B1F, weight: 500),
   });
 }
 
@@ -115,36 +115,118 @@ class ThemeData {
 /// `packages/flutter/lib/src/widgets/preferred_size.dart`.
 typedef PreferredSizeWidget = Widget;
 
-/// Imperative route stack helpers, ported from
+/// Imperative route stack widget and helpers, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
-class Navigator {
-  static Navigator of(BuildContext context) {
-    final _ = context;
-    return const Navigator();
-  }
+class Navigator extends Widget {
+  final Key? key;
+  final bool requestFocus;
+  final String? restorationScopeId;
+  final List<Page<Object?>> pages;
+  final List<Object> observers;
+  final bool Function(Route<Object?>, Object?)? onPopPage;
+
+  static NavigatorState of(BuildContext context) => NavigatorState(context);
+
+  static NavigatorState? maybeOf(BuildContext context) => NavigatorState(context);
 
   static void pop(BuildContext context) {
     final _ = context;
   }
 
-  const Navigator();
+  const Navigator({
+    this.key,
+    this.requestFocus = true,
+    this.restorationScopeId,
+    this.pages = const <Page<Object?>>[],
+    this.observers = const <Object>[],
+    this.onPopPage,
+  });
+}
 
-  void push<T>(Route<T> route) {
-    final _ = route;
-  }
+/// Data that might be useful in constructing a `Route`, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+class RouteSettings {
+  final String? name;
+  final Object? arguments;
+  const RouteSettings({this.name, this.arguments});
 }
 
 /// Abstract route in a `Navigator`, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
 abstract class Route<T> {
-  final Object? settings;
-  const Route({this.settings});
+  final RouteSettings settings;
+  const Route({this.settings = const RouteSettings()});
+  bool get willHandlePopInternally => false;
+  bool get isCurrent => true;
+  T? get completed => null;
+  bool didPop(Object? result) {
+    final _ = result != null;
+    return true;
+  }
+}
+
+/// Controller for hero animations between routes, ported from
+/// `packages/flutter/lib/src/widgets/heroes.dart`.
+class HeroController {
+  const HeroController();
+}
+
+/// Imperative navigator state handle, ported from
+/// `packages/flutter/lib/src/widgets/navigator.dart`.
+class NavigatorState {
+  final BuildContext context;
+  const NavigatorState(this.context);
+  void push<T>(Route<T> route) {
+    final _ = route;
+  }
+  bool canPop() => false;
+  void pop([Object? result]) {
+    final _ = result != null;
+  }
+  bool maybePop([Object? result]) {
+    final _ = result != null;
+    return false;
+  }
+}
+
+/// Material adaptive page that builds a `MaterialPageRoute`, ported from
+/// `packages/flutter/lib/src/material/page.dart`.
+class MaterialPage<T> extends Page<T> {
+  final Widget child;
+  final bool maintainState;
+  final bool fullscreenDialog;
+  final bool allowSnapshotting;
+  const MaterialPage({
+    required this.child,
+    this.maintainState = true,
+    this.fullscreenDialog = false,
+    this.allowSnapshotting = true,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  });
+  @override
+  Route<T> createRoute(BuildContext context) => MaterialPageRoute<T>(
+    builder: (ctx) => child,
+    settings: this,
+  );
 }
 
 /// Modal route that replaces the entire screen, ported from
 /// `packages/flutter/lib/src/widgets/pages.dart`.
 abstract class PageRoute<T> extends Route<T> {
   const PageRoute({super.settings});
+}
+
+/// Modal route that blocks interaction with previous routes, ported from
+/// `packages/flutter/lib/src/widgets/routes.dart`.
+abstract class ModalRoute<T> extends PageRoute<T> {
+  const ModalRoute({super.settings});
+  static ModalRoute<Object?>? of(BuildContext context) {
+    final _ = context;
+    return null;
+  }
 }
 
 /// Material adaptive page route, ported from
@@ -156,12 +238,10 @@ class MaterialPageRoute<T> extends PageRoute<T> {
 
 /// Describes the configuration of a `Route`, ported from
 /// `packages/flutter/lib/src/widgets/navigator.dart`.
-abstract class Page<T> {
+abstract class Page<T> extends RouteSettings {
   final Key? key;
-  final String? name;
-  final Object? arguments;
   final String? restorationId;
-  const Page({this.key, this.name, this.arguments, this.restorationId});
+  const Page({this.key, super.name, super.arguments, this.restorationId});
   Route<T> createRoute(BuildContext context);
 }
 
@@ -216,9 +296,9 @@ class FadeTransition extends Widget {
 /// A piece of routing information, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
 class RouteInformation {
-  final Object? uri;
+  final Uri uri;
   final Object? state;
-  const RouteInformation({this.uri, this.state});
+  const RouteInformation({required this.uri, this.state});
 }
 
 /// Parses `RouteInformation` into a configuration of type `T`, ported from
@@ -233,7 +313,7 @@ abstract class RouteInformationParser<T> {
 /// `packages/flutter/lib/src/widgets/router.dart`.
 abstract class RouteInformationProvider extends ChangeNotifier {
   final RouteInformation value;
-  RouteInformationProvider({this.value = const RouteInformation()});
+  RouteInformationProvider({required this.value});
   void routerReportsNewRouteInformation(RouteInformation routeInformation) {
     final _ = routeInformation;
   }
@@ -241,17 +321,64 @@ abstract class RouteInformationProvider extends ChangeNotifier {
 
 /// Dispatches system back button events, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
-class BackButtonDispatcher {
+abstract class BackButtonDispatcher {
   const BackButtonDispatcher();
+  bool invokeCallback() => false;
 }
 
 /// Delegate that builds the widget tree for a `Router`, ported from
 /// `packages/flutter/lib/src/widgets/router.dart`.
-abstract class RouterDelegate<T> extends ChangeNotifier {
+abstract class RouterDelegate<T> extends Listenable {
+  const RouterDelegate();
   Widget build(BuildContext context);
   bool popRoute();
   void setNewRoutePath(T configuration);
   T? get currentConfiguration => null;
+}
+
+/// Root back button dispatcher, ported from
+/// `packages/flutter/lib/src/widgets/router.dart`.
+class RootBackButtonDispatcher extends BackButtonDispatcher {
+  const RootBackButtonDispatcher();
+}
+
+/// Root of the render tree bound to a `FlutterView`, ported from
+/// `packages/flutter/lib/src/rendering/view.dart`.
+class RenderView {
+  final FlutterView? flutterView;
+  bool automaticSystemUiAdjustment;
+  RenderView({this.flutterView, this.automaticSystemUiAdjustment = true});
+}
+
+/// Platform dispatcher metadata, ported from `dart:ui`.
+class PlatformDispatcher {
+  final FlutterView? implicitView;
+  const PlatformDispatcher({this.implicitView});
+  String get defaultRouteName => '/';
+}
+
+/// Framework binding initializer stub.
+class WidgetsFlutterBinding {
+  static WidgetsBinding ensureInitialized() => WidgetsBinding.instance;
+}
+
+/// Widgets framework binding singleton, ported from
+/// `packages/flutter/lib/src/widgets/binding.dart`.
+class WidgetsBinding {
+  const WidgetsBinding();
+  static final WidgetsBinding instance = WidgetsBinding();
+  PlatformDispatcher get platformDispatcher => const PlatformDispatcher();
+  List<RenderView> get renderViews => const <RenderView>[];
+  void addPostFrameCallback(void Function(Duration) callback) {
+    final _ = callback;
+  }
+  void scheduleFrame() {}
+  void addObserver(Object observer) {
+    final _ = observer;
+  }
+  void removeObserver(Object observer) {
+    final _ = observer;
+  }
 }
 
 /// Configuration bundle passed to `Router.withConfig` / `MaterialApp.router`,
@@ -271,18 +398,75 @@ class RouterConfig<T> {
 
 /// Display a Material dialog above the current contents of the app, ported from
 /// `packages/flutter/lib/src/material/dialog.dart`.
-void showDialog({
+T? showDialog<T>({
   required BuildContext context,
   required Widget Function(BuildContext) builder,
 }) {
   final _ = builder(context);
+  return null;
 }
 
-/// Inherited build context passed to widget `build` methods.
-class BuildContext {
+/// Inherited build context passed to widget `build` methods, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+abstract class BuildContext {
   final ThemeData theme;
   final Size viewportSize;
-  const BuildContext(this.theme, this.viewportSize);
+  final bool mounted;
+  final Widget? widget;
+  const BuildContext(this.theme, this.viewportSize, {this.mounted = true, this.widget});
+  Widget? dependOnInheritedWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+  Element? getElementForInheritedWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+  Widget? findAncestorWidgetOfExactType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+  Object? findAncestorStateOfType(String typeName) {
+    final _ = typeName;
+    return null;
+  }
+}
+
+/// Default `BuildContext` for `State.context` outside `build`.
+BuildContext stateDefaultContext() => Element(ThemeData.light(), const Size(390.0, 844.0));
+
+/// Instantiation of a `Widget` at a location in the tree, ported from
+/// `packages/flutter/lib/src/widgets/framework.dart`.
+class Element extends BuildContext {
+  const Element(super.theme, super.viewportSize, {super.mounted = true, super.widget});
+}
+
+/// Registers a restorable property with `RestorationMixin` (no-op shim).
+void registerForRestoration(Object property, String restorationId) {
+  final _ = property;
+  final _ = restorationId;
+}
+
+/// Base class for restorable state properties, ported from
+/// `packages/flutter/lib/src/widgets/restoration_properties.dart`.
+abstract class RestorableProperty<T> {
+  const RestorableProperty();
+  T get value => createDefaultValue();
+  set value(T newValue) {
+    final _ = newValue;
+  }
+  T createDefaultValue();
+  T fromPrimitives(Object? data);
+  void initWithValue(T value);
+  Object? toPrimitives();
+  void addListener(void Function() listener) {
+    final _ = listener;
+  }
+  void removeListener(void Function() listener) {
+    final _ = listener;
+  }
+  void notifyListeners() {}
+  void dispose() {}
 }
 
 /// Theme lookup matching Flutter's `Theme.of(context)`.
@@ -363,9 +547,51 @@ class Stateless extends Widget {
   const Stateless(this.typeName, this.build);
 }
 
+/// Lowered target for any `class Foo extends InheritedWidget` / `InheritedNotifier`.
+class InheritedScope extends Widget {
+  final String typeName;
+  final Object? data;
+  final Widget child;
+  const InheritedScope(this.typeName, this.data, this.child);
+}
+
 /// Abstract base class for user-defined stateless widgets.
 abstract class StatelessWidget extends Widget {
+  final Key? key;
+  const StatelessWidget({this.key});
   Widget build(BuildContext context);
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// Abstract base class for user-defined stateful widgets.
+abstract class StatefulWidget extends Widget {
+  final Key? key;
+  const StatefulWidget({this.key});
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// Abstract base class for widgets that propagate information down the tree.
+abstract class InheritedWidget extends Widget {
+  final Key? key;
+  final Widget child;
+  const InheritedWidget({this.key, required this.child});
+  bool updateShouldNotify(InheritedWidget oldWidget);
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    final _ = properties;
+  }
+}
+
+/// An inherited widget for a `Listenable` notifier, ported from
+/// `packages/flutter/lib/src/widgets/inherited_notifier.dart`.
+abstract class InheritedNotifier<T> extends InheritedWidget {
+  final T? notifier;
+  const InheritedNotifier({super.key, this.notifier, required super.child});
+  @override
+  bool updateShouldNotify(InheritedNotifier<T> oldWidget) => false;
 }
 
 /// A widget that delegates its build to a callback, ported from
@@ -381,6 +607,13 @@ class Text extends Widget {
   final TextStyle? style;
   final TextDirection? textDirection;
   const Text(this.data, {this.style, this.textDirection});
+}
+
+/// A run of selectable text, ported from `packages/flutter/lib/src/material/selectable_text.dart`.
+class SelectableText extends Widget {
+  final String data;
+  final TextStyle? style;
+  const SelectableText(this.data, {this.style});
 }
 
 /// A graphical icon widget, matching Flutter's `Icon`.
@@ -638,7 +871,7 @@ class ListView extends Widget {
     required int itemCount,
     required Widget Function(BuildContext, int) itemBuilder,
   }) {
-    final ctx = BuildContext(theme: ThemeData.light(), viewportSize: Size(width: 800.0, height: 600.0));
+    final ctx = Element(ThemeData.light(), Size(width: 800.0, height: 600.0));
     return ListView(
       children: [for (int i = 0; i < itemCount; i++) itemBuilder(ctx, i)],
     );
@@ -1159,6 +1392,7 @@ class MaterialApp extends Widget {
   final Widget? home;
   final Object? routerConfig;
   const MaterialApp({this.title = '', this.theme, this.home, this.routerConfig});
+  static HeroController createMaterialHeroController() => const HeroController();
   factory MaterialApp.router({
     String title = '',
     ThemeData? theme,
@@ -1168,6 +1402,59 @@ class MaterialApp extends Widget {
     final _ = builder != null;
     return MaterialApp(title: title, theme: theme, routerConfig: routerConfig);
   }
+}
+
+/// Supplies a `HeroController` to descendant `Navigator`s.
+class HeroControllerScope extends Widget {
+  final HeroController? controller;
+  final Widget child;
+  const HeroControllerScope({this.controller, required this.child});
+  factory HeroControllerScope.none({required Widget child}) =>
+      HeroControllerScope(controller: null, child: child);
+}
+
+/// Manages back navigation gestures, ported from `widgets/pop_scope.dart`.
+class PopScope extends Widget {
+  final bool canPop;
+  final Widget child;
+  const PopScope({this.canPop = true, required this.child});
+}
+
+/// Annotates the widget tree with accessibility semantics.
+class Semantics extends Widget {
+  final bool container;
+  final bool explicitChildNodes;
+  final bool scopesRoute;
+  final bool? link;
+  final Widget? child;
+  const Semantics({
+    this.container = false,
+    this.explicitChildNodes = false,
+    this.scopesRoute = false,
+    this.link,
+    this.child,
+  });
+}
+
+/// Enables or disables tickers for a subtree.
+class TickerMode extends Widget {
+  final bool enabled;
+  final Widget child;
+  const TickerMode({required this.enabled, required this.child});
+}
+
+/// Lays out a child as if visible while hiding it when `offstage` is true.
+class Offstage extends Widget {
+  final bool offstage;
+  final Widget? child;
+  const Offstage({this.offstage = true, this.child});
+}
+
+/// Displays a single child from a list of children by `index`.
+class IndexedStack extends Widget {
+  final int? index;
+  final List<Widget> children;
+  const IndexedStack({this.index = 0, this.children = const <Widget>[]});
 }
 
 /// Construct a `Material` widget from `rendering.dart` without colliding with
@@ -1233,18 +1520,7 @@ abstract class SingleTickerProviderStateMixin {
 /// `packages/flutter/lib/src/material/tab_controller.dart`.
 class TabController extends ChangeNotifier {
   final int length;
-  int _index = 0;
+  final int index;
 
-  TabController({int initialIndex = 0, required this.length}) {
-    _index = initialIndex;
-  }
-
-  int get index => _index;
-
-  set index(int value) {
-    if (_index != value) {
-      _index = value;
-      notifyListeners();
-    }
-  }
+  const TabController({int initialIndex = 0, required this.length}) : index = initialIndex;
 }

@@ -4,7 +4,7 @@ use super::ast::{DartArg, DartClass, DartExpr, DartType};
 use super::collection_maps::literal_children;
 use super::lower::Lowerer;
 use osprey_ast::{
-    EffectOperation, Expr, FieldAssignment, HandlerArm, OperationMode, Parameter, Position, Stage,
+    EffectOperation, Expr, FieldAssignment, Parameter, Position,
     Stmt, TypeExpr, TypeField, TypeVariant,
 };
 use std::collections::BTreeSet;
@@ -139,29 +139,9 @@ pub(super) fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Po
     }
 }
 
-fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> EffectOperation {
-    let (ty, parameters) = match param_ty {
-        Some(p) => (
-            format!("fn({p}) -> {ret_ty}"),
-            vec![Parameter {
-                name: "next".to_owned(),
-                ty: Some(TypeExpr::named(p)),
-                inline_constraint: false,
-            }],
-        ),
-        None => (format!("fn() -> {ret_ty}"), Vec::new()),
-    };
-    EffectOperation {
-        name: name.to_owned(),
-        mode: OperationMode::default(),
-        declared_multiplicity: None,
-        replayable: false,
-        ty,
-        parameters,
-        return_type: ret_ty.to_owned(),
-        doc: None,
-        position: Some(pos),
-    }
+pub(super) fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> EffectOperation {
+    let params = param_ty.map_or_else(Vec::new, |p| vec![("next", p)]);
+    super::mutable_store::op_decl(name, params, ret_ty, pos)
 }
 
 impl Lowerer<'_> {
@@ -186,7 +166,33 @@ impl Lowerer<'_> {
         let dirty_pos = self.next_perform_pos(class.pos);
         let disposed_pos = self.next_perform_pos(class.pos);
         let has_ticker = has_ticker_mixin(class);
-        let mut out = vec![
+        let lowered_widget_ty: Option<String> = widget_ty.map(|wt| {
+            if self.project.is_some_and(|p| {
+                super::hierarchy::widget_subclass_kind(p, wt)
+                    == Some(super::hierarchy::WidgetKind::Stateful)
+            }) {
+                format!("{wt}_Fields")
+            } else {
+                wt.to_owned()
+            }
+        });
+        let widget_record_ty = lowered_widget_ty.as_deref();
+        let is_listenable_notifier = widget_ty.is_none()
+            && self
+                .project
+                .is_some_and(|p| p.vtable_bases.contains_key("Listenable"));
+        let class_type_stmt = if is_listenable_notifier {
+            Stmt::Type {
+                name: class.name.clone(),
+                type_params: Vec::new(),
+                variants: Vec::new(),
+                alias: Some(TypeExpr::named("Listenable")),
+                validation_func: None,
+                opaque: false,
+                doc: None,
+                position: Some(class.pos),
+            }
+        } else {
             Stmt::Type {
                 name: class.name.clone(),
                 type_params: Vec::new(),
@@ -199,18 +205,33 @@ impl Lowerer<'_> {
                 opaque: false,
                 doc: None,
                 position: Some(class.pos),
-            },
-            self.state_fields_type(class, &fields_name, widget_ty),
-            state_effect_stmt(&eff_name, &fields_name, has_ticker, class.pos),
-            self.state_init_fn(class, &fields_name, widget_ty),
-            state_runner_fn(
-                &class.name,
-                &eff_name,
-                widget_ty,
-                has_ticker,
-                class.pos,
-                handler_pos,
-            ),
+            }
+        };
+        let fresh_pos = self.next_perform_pos(class.pos);
+        let run_pos = self.next_perform_pos(class.pos);
+        let widget_pos = self.next_perform_pos(class.pos);
+        let take_pos = self.next_perform_pos(class.pos);
+        let give_pos = self.next_perform_pos(class.pos);
+        let fields_type = self.state_fields_type(class, &fields_name);
+        let init_fn = self.state_init_fn(class, &fields_name);
+        let cells = super::state_cells::StateCells {
+            class: &class.name,
+            effect: &eff_name,
+            fields: &fields_name,
+            widget: widget_record_ty,
+            ticker: has_ticker,
+            pos: class.pos,
+            seq: std::cell::Cell::new(self.synth_seq),
+        };
+        let mut out = vec![class_type_stmt, fields_type, cells.snapshot_type()];
+        out.extend(cells.snapshot_fns(take_pos, give_pos));
+        out.extend(cells.widget_stmts(widget_pos));
+        out.extend([
+            cells.effect_stmt(),
+            init_fn,
+            cells.scope_fn(handler_pos),
+            cells.run_fn(run_pos),
+            state_flag_fn(&class.name, "takeFresh", &eff_name, "takeFresh", fresh_pos),
             state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
             state_flag_fn(
                 &class.name,
@@ -219,7 +240,14 @@ impl Lowerer<'_> {
                 "isDisposed",
                 disposed_pos,
             ),
-        ];
+        ]);
+        self.synth_seq = cells.seq.get();
+        if is_listenable_notifier
+            && let Some(project) = self.project
+            && let Some(vbase) = project.vtable_bases.get("Listenable")
+        {
+            out.push(listenable_notifier_ctor_fn(class, project, vbase));
+        }
         if has_ticker {
             let create_pos = self.next_perform_pos(class.pos);
             let active_pos = self.next_perform_pos(class.pos);
@@ -238,18 +266,34 @@ impl Lowerer<'_> {
                 active_pos,
             ));
         }
-        let mut field_names: BTreeSet<String> = class
-            .fields
-            .iter()
-            .filter(|f| !f.is_static)
-            .map(|f| f.name.clone())
-            .collect();
+        let mut field_names: BTreeSet<String> =
+            super::lower_forms::instance_field_names(class).into_iter().collect();
         if widget_ty.is_some() {
             let _ = field_names.insert("widget".to_owned());
         }
         let prev_fields = std::mem::replace(&mut self.current_fields, field_names);
         let prev_effect = self.state_effect.replace(eff_name);
         let prev_types = self.install_field_types(&class.fields);
+        if let Some(wt) = widget_ty {
+            drop(self.field_types.insert(
+                "widget".to_owned(),
+                DartType::Named {
+                    name: wt.to_owned(),
+                    args: Vec::new(),
+                    pos: class.pos,
+                },
+            ));
+            if self.project.is_some_and(|p| p.classes.contains_key("BuildContext")) {
+                drop(self.field_types.insert(
+                    "context".to_owned(),
+                    DartType::Named {
+                        name: "BuildContext".to_owned(),
+                        args: Vec::new(),
+                        pos: class.pos,
+                    },
+                ));
+            }
+        }
         // The fields live in the effect handler, so no `==` dispatch reaches
         // an equality override ([FLAVOR-DART-EQUALITY]).
         for method in class
@@ -260,14 +304,25 @@ impl Lowerer<'_> {
             if let Some(mut stmt) = self.lower_function(method, None) {
                 if let Stmt::Function {
                     name,
+                    parameters,
                     body,
                     position,
                     ..
                 } = &mut stmt
                 {
-                    if method.is_static {
+                    if let (Some(wt), Some(wt_fields)) = (widget_ty, widget_record_ty)
+                        && wt != wt_fields
+                    {
+                        for param in parameters.iter_mut() {
+                            if param.ty.as_ref().is_some_and(|t| t.name == wt && t.generic_params.is_empty()) {
+                                param.ty = Some(TypeExpr::named(wt_fields));
+                            }
+                        }
+                    }
+                    if method.is_static || self.multi_state_file {
                         *name = format!("{}_{name}", class.name);
-                    } else if method_uses_this(method) {
+                    }
+                    if !method.is_static && method_uses_this(method) {
                         let inner = body.clone();
                         *body = Expr::Block {
                             statements: vec![Stmt::Let {
@@ -296,26 +351,16 @@ impl Lowerer<'_> {
         out
     }
 
-    fn state_fields_type(
-        &self,
-        class: &DartClass,
-        fields_name: &str,
-        widget_ty: Option<&str>,
-    ) -> Stmt {
+    fn state_fields_type(&self, class: &DartClass, fields_name: &str) -> Stmt {
         let mut fields = Vec::new();
-        if let Some(wt) = widget_ty {
-            fields.push(TypeField {
-                name: "widget".to_owned(),
-                ty: wt.to_owned(),
-                constraint: None,
-                effects: None,
-            });
-        }
         for f in class.fields.iter().filter(|f| !f.is_static) {
+            let inferred = f
+                .ty
+                .clone()
+                .or_else(|| f.init.as_ref().and_then(|e| self.expression_type_hint(e)));
             fields.push(TypeField {
                 name: f.name.clone(),
-                ty: f
-                    .ty
+                ty: inferred
                     .as_ref()
                     .map_or_else(|| "any".to_owned(), |t| self.type_string(t)),
                 constraint: None,
@@ -337,30 +382,13 @@ impl Lowerer<'_> {
         }
     }
 
-    fn state_init_fn(
-        &mut self,
-        class: &DartClass,
-        fields_name: &str,
-        widget_ty: Option<&str>,
-    ) -> Stmt {
-        let mut params = Vec::new();
+    fn state_init_fn(&mut self, class: &DartClass, fields_name: &str) -> Stmt {
         let mut assigns = Vec::new();
-        if let Some(wt) = widget_ty {
-            params.push(Parameter {
-                name: "widget".to_owned(),
-                ty: Some(TypeExpr::named(wt)),
-                inline_constraint: false,
-            });
-            assigns.push(FieldAssignment {
-                name: "widget".to_owned(),
-                value: Expr::Identifier("widget".to_owned()),
-            });
-        }
         for f in class.fields.iter().filter(|f| !f.is_static) {
-            let value = f.init.as_ref().map_or_else(
-                || default_zero_expr(f.ty.as_ref()),
-                |expr| self.lower_expr(expr),
-            );
+            let value = match &f.init {
+                Some(expr) => self.lower_typed_value(expr, f.ty.as_ref()),
+                None => self.default_state_field_expr(f.ty.as_ref()),
+            };
             assigns.push(FieldAssignment {
                 name: f.name.clone(),
                 value,
@@ -369,7 +397,7 @@ impl Lowerer<'_> {
         Stmt::Function {
             name: format!("{}_init", class.name),
             type_params: Vec::new(),
-            parameters: params,
+            parameters: Vec::new(),
             return_type: Some(TypeExpr::named(fields_name)),
             effects: Vec::new(),
             effect_tail: None,
@@ -391,6 +419,13 @@ impl Lowerer<'_> {
             return None;
         }
         let pos = self.next_perform_pos(Position::default());
+        // `widget` is the widget of the build that is running, not a stored field.
+        if name == "widget"
+            && let Some(class) = eff.strip_suffix("_Effect")
+        {
+            let effect = super::state_cells::widget_effect(class);
+            return Some(perform_op(&effect, "get", Vec::new(), pos));
+        }
         Some(Expr::FieldAccess {
             target: Box::new(perform_op(&eff, "read", Vec::new(), pos)),
             field: name.to_owned(),
@@ -411,15 +446,12 @@ impl Lowerer<'_> {
         }
         let rhs = self.lower_expr(value);
         let new_val = match op {
-            Some(bin_op) => Expr::Binary {
-                op: bin_op.to_owned(),
-                left: Box::new(Expr::FieldAccess {
-                    target: Box::new(Expr::Identifier("__st".to_owned())),
-                    field: name.to_owned(),
-                }),
-                right: Box::new(rhs),
-                position: Some(pos),
-            },
+            Some(bin_op) => super::lower_forms::bin_op(
+                bin_op,
+                super::lower_forms::field_access_ident("__st", name),
+                rhs,
+                Some(pos),
+            ),
             None => rhs,
         };
         let read_pos = self.next_perform_pos(pos);
@@ -491,6 +523,7 @@ impl Lowerer<'_> {
                 Some(perform_op(&eff, "dispose", Vec::new(), dispose_pos))
             }
             "initState"
+            | "build"
             | "didUpdateWidget"
             | "didChangeDependencies"
             | "reassemble"
@@ -515,29 +548,6 @@ fn has_ticker_mixin(class: &DartClass) -> bool {
     })
 }
 
-fn state_effect_stmt(eff_name: &str, fields_name: &str, has_ticker: bool, pos: Position) -> Stmt {
-    let mut operations = vec![
-        op_decl("read", None, fields_name, pos),
-        op_decl("write", Some(fields_name), "Unit", pos),
-        op_decl("markDirty", None, "Unit", pos),
-        op_decl("isDirty", None, "bool", pos),
-        op_decl("dispose", None, "Unit", pos),
-        op_decl("isDisposed", None, "bool", pos),
-    ];
-    if has_ticker {
-        operations.push(op_decl("createTicker", None, "bool", pos));
-        operations.push(op_decl("tickerActive", None, "bool", pos));
-    }
-    Stmt::Effect {
-        stage: Stage::Dynamic,
-        name: eff_name.to_owned(),
-        type_params: Vec::new(),
-        operations,
-        doc: None,
-        position: Some(pos),
-    }
-}
-
 fn state_flag_fn(
     class_name: &str,
     suffix: &str,
@@ -559,216 +569,64 @@ fn state_flag_fn(
     }
 }
 
-fn assign_arm(operation: &str, target: &str, value: Expr, pos: Position) -> HandlerArm {
-    HandlerArm {
-        operation: operation.to_owned(),
-        params: Vec::new(),
-        body: Expr::Block {
-            statements: vec![Stmt::Assignment {
-                name: target.to_owned(),
-                value,
-                position: Some(pos),
-            }],
-            value: None,
-            position: Some(pos),
-        },
-        position: Some(pos),
-    }
-}
-
-fn state_handler_arms(has_ticker: bool, pos: Position) -> Vec<HandlerArm> {
-    let mut dispose_stmts = vec![Stmt::Assignment {
-        name: "__disposed".to_owned(),
-        value: Expr::Bool(true),
-        position: Some(pos),
-    }];
-    if has_ticker {
-        dispose_stmts.push(Stmt::Assignment {
-            name: "__tickerActive".to_owned(),
-            value: Expr::Bool(false),
-            position: Some(pos),
-        });
-    }
-    let mut arms = vec![
-        HandlerArm {
-            operation: "read".to_owned(),
-            params: Vec::new(),
-            body: Expr::Identifier("__cell".to_owned()),
-            position: Some(pos),
-        },
-        HandlerArm {
-            operation: "write".to_owned(),
-            params: vec!["next".to_owned()],
-            body: Expr::Block {
-                statements: vec![Stmt::Assignment {
-                    name: "__cell".to_owned(),
-                    value: Expr::Identifier("next".to_owned()),
-                    position: Some(pos),
-                }],
-                value: None,
-                position: Some(pos),
-            },
-            position: Some(pos),
-        },
-        assign_arm("markDirty", "__dirty", Expr::Bool(true), pos),
-        HandlerArm {
-            operation: "isDirty".to_owned(),
-            params: Vec::new(),
-            body: Expr::Identifier("__dirty".to_owned()),
-            position: Some(pos),
-        },
-        HandlerArm {
-            operation: "dispose".to_owned(),
-            params: Vec::new(),
-            body: Expr::Block {
-                statements: dispose_stmts,
-                value: None,
-                position: Some(pos),
-            },
-            position: Some(pos),
-        },
-        HandlerArm {
-            operation: "isDisposed".to_owned(),
-            params: Vec::new(),
-            body: Expr::Identifier("__disposed".to_owned()),
-            position: Some(pos),
-        },
-    ];
-    if has_ticker {
-        arms.push(HandlerArm {
-            operation: "createTicker".to_owned(),
-            params: Vec::new(),
-            body: Expr::Block {
-                statements: vec![Stmt::Assignment {
-                    name: "__tickerActive".to_owned(),
-                    value: Expr::Bool(true),
-                    position: Some(pos),
-                }],
-                value: Some(Box::new(Expr::Bool(true))),
-                position: Some(pos),
-            },
-            position: Some(pos),
-        });
-        arms.push(HandlerArm {
-            operation: "tickerActive".to_owned(),
-            params: Vec::new(),
-            body: Expr::Identifier("__tickerActive".to_owned()),
-            position: Some(pos),
-        });
-    }
-    arms
-}
-
-fn state_runner_fn(
-    class_name: &str,
-    eff_name: &str,
-    widget_ty: Option<&str>,
-    has_ticker: bool,
-    pos: Position,
-    handler_pos: Position,
+fn listenable_notifier_ctor_fn(
+    class: &DartClass,
+    project: &super::hierarchy::ProjectIndex,
+    vbase: &super::hierarchy::VtableBase,
 ) -> Stmt {
-    let mut params = Vec::new();
-    let mut init_args = Vec::new();
-    if let Some(wt) = widget_ty {
-        params.push(Parameter {
-            name: "widget".to_owned(),
-            ty: Some(TypeExpr::named(wt)),
-            inline_constraint: false,
-        });
-        init_args.push(Expr::Identifier("widget".to_owned()));
+    let mut fields: Vec<FieldAssignment> = Vec::new();
+    if vbase.nominal_runtime_type {
+        fields.push(super::lower_runtime_type::runtime_type_assignment(
+            &class.name,
+        ));
     }
-    params.push(Parameter {
-        name: "work".to_owned(),
-        ty: None,
-        inline_constraint: false,
-    });
-    let init_call = Expr::Call {
-        function: Box::new(Expr::Identifier(format!("{class_name}_init"))),
-        arguments: init_args,
-        named_arguments: Vec::new(),
-    };
-    let handler = Expr::Handler {
-        stage: Stage::Dynamic,
-        effect: eff_name.to_owned(),
-        arms: state_handler_arms(has_ticker, pos),
-        return_clause: None,
-        finally: None,
-        body: Box::new(Expr::Call {
-            function: Box::new(Expr::Identifier("work".to_owned())),
-            arguments: Vec::new(),
-            named_arguments: Vec::new(),
-        }),
-        position: Some(handler_pos),
-    };
-    let mut locals = vec![
-        Stmt::Let {
-            name: "__cell".to_owned(),
-            mutable: true,
-            ty: None,
-            value: init_call,
-            doc: None,
-            position: Some(pos),
-        },
-        Stmt::Let {
-            name: "__dirty".to_owned(),
-            mutable: true,
-            ty: None,
-            value: Expr::Bool(false),
-            doc: None,
-            position: Some(pos),
-        },
-        Stmt::Let {
-            name: "__disposed".to_owned(),
-            mutable: true,
-            ty: None,
-            value: Expr::Bool(false),
-            doc: None,
-            position: Some(pos),
-        },
-    ];
-    if has_ticker {
-        locals.push(Stmt::Let {
-            name: "__tickerActive".to_owned(),
-            mutable: true,
-            ty: None,
-            value: Expr::Bool(false),
-            doc: None,
-            position: Some(pos),
+    for slot in project.family_slots("Listenable") {
+        fields.push(FieldAssignment {
+            name: slot.name(),
+            value: slot.empty_value(),
         });
     }
-    Stmt::Function {
-        name: format!("{class_name}_run"),
-        type_params: Vec::new(),
-        parameters: params,
-        return_type: None,
-        effects: Vec::new(),
-        effect_tail: None,
-        effect_row_present: false,
-        body: Expr::Block {
-            statements: locals,
-            value: Some(Box::new(handler)),
-            position: Some(pos),
-        },
-        doc: None,
-        position: Some(pos),
+    for method in &vbase.methods {
+        let params: Vec<Parameter> = method
+            .params
+            .iter()
+            .map(|p| Parameter {
+                name: format!("_{}", p.name),
+                ty: p.ty.as_ref().map(super::lower::dart_lower_type),
+                inline_constraint: false,
+            })
+            .collect();
+        let unit = Expr::Block {
+            statements: Vec::new(),
+            value: None,
+            position: Some(class.pos),
+        };
+        fields.push(FieldAssignment {
+            name: method.name.clone(),
+            value: Expr::Lambda {
+                parameters: params,
+                return_type: None,
+                body: Box::new(unit),
+                position: Some(class.pos),
+            },
+        });
     }
+    super::lower_forms::plain_fn(
+        format!("{}_new", class.name),
+        Vec::new(),
+        Vec::new(),
+        Some(TypeExpr::named("Listenable")),
+        Expr::TypeConstructor {
+            name: "Listenable".to_owned(),
+            type_args: Vec::new(),
+            fields,
+        },
+        Some(class.pos),
+    )
 }
 
-fn default_zero_expr(ty: Option<&DartType>) -> Expr {
-    match ty {
-        Some(DartType::Nullable(_)) => super::nullable::null_expr(),
-        Some(DartType::Named { name, .. }) => match name.as_str() {
-            "int" => Expr::Integer(0),
-            "double" | "num" => Expr::Float(0.0),
-            "bool" => Expr::Bool(false),
-            "String" => Expr::Str(String::new()),
-            "List" => Expr::List(Vec::new(), None),
-            _ => Expr::Block {
-                statements: Vec::new(),
-                value: None,
-                position: None,
-            },
-        },
-        _ => Expr::Integer(0),
+impl Lowerer<'_> {
+    fn default_state_field_expr(&mut self, ty: Option<&DartType>) -> Expr {
+        self.default_expr_for_type(ty, None, true, Expr::Integer(0))
     }
 }

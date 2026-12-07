@@ -14,7 +14,7 @@ use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
 use super::token::Comment;
-use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern};
+use osprey_ast::{Expr, FieldAssignment, Pattern};
 use std::collections::BTreeSet;
 
 /// The binder the erased value's tag is matched into.
@@ -147,29 +147,14 @@ fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -
         )],
         open: true,
     };
-    let pattern = if nullable {
-        Pattern::Constructor {
-            name: "Success".to_owned(),
-            fields: vec!["value".to_owned()],
-            sub_patterns: vec![row],
-        }
-    } else {
-        row
-    };
+    let pattern = super::lower_forms::maybe_wrap_success(nullable, row);
     let tag = Expr::Identifier(TAG_BINDER.to_owned());
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern,
-                body: super::lower_runtime_type::match_tag(tag, members, negated),
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: Expr::Bool(negated),
-            },
-        ],
-    }
+    two_arm_match(
+        value,
+        pattern,
+        super::lower_runtime_type::match_tag(tag, members, negated),
+        Expr::Bool(negated),
+    )
 }
 
 /// Rebuilding a tagged class's value from an erased one: the one tagged
@@ -219,12 +204,12 @@ impl TaggedRecovery {
     /// `match <recovered> { Success { value: binder } => matched, _ => otherwise }`.
     pub(super) fn build(self, value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
         let recovered = self.recovered(value);
-        let present = Pattern::Constructor {
-            name: "Success".to_owned(),
-            fields: vec!["value".to_owned()],
-            sub_patterns: vec![Pattern::Binding(binder.to_owned())],
-        };
-        two_arm_match(recovered, present, matched, otherwise)
+        super::lower_forms::match_success(
+            recovered,
+            Some(Pattern::Binding(binder.to_owned())),
+            matched,
+            otherwise,
+        )
     }
 
     /// The value as a present `C`, or null when it is not exactly a `C`.
@@ -271,31 +256,11 @@ impl TaggedRecovery {
             fields: row,
             open: false,
         };
-        let pattern = if self.nullable {
-            Pattern::Constructor {
-                name: "Success".to_owned(),
-                fields: vec!["value".to_owned()],
-                sub_patterns: vec![row],
-            }
-        } else {
-            row
-        };
+        let pattern = super::lower_forms::maybe_wrap_success(self.nullable, row);
         two_arm_match(value, pattern, checked, super::nullable::null_expr())
     }
 }
 
 fn two_arm_match(value: Expr, pattern: Pattern, matched: Expr, otherwise: Expr) -> Expr {
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern,
-                body: matched,
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: otherwise,
-            },
-        ],
-    }
+    super::lower_forms::match_or_default(value, pattern, matched, otherwise)
 }

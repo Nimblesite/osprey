@@ -1,7 +1,7 @@
 [project]
 name = "flutter_test"
-source_roots = ["src"]
-dart_sources = ["src/finders.dart", "src/matchers.dart", "src/widget_tester.dart"]
+source_roots = ["src", "../flutter/src"]
+dart_sources = ["../flutter/src/foundation.dart", "../flutter/src/gestures.dart", "../flutter/src/painting.dart", "../flutter/src/widgets.dart", "../flutter/src/rendering.dart", "../flutter/src/material.dart", "src/finders.dart", "src/matchers.dart", "src/test_harness.dart", "src/flutter_test.dart"]
 default_namespace = "flutter_test"
 
 [package]

@@ -76,6 +76,7 @@ impl Cells {
             fields.iter().cloned().partition(|f| held.contains(&f.name));
         kept.push(DartField {
             is_static: false,
+            is_final: true,
             name: CELLS_FIELD.to_owned(),
             ty: Some(DartType::Named {
                 name: name.clone(),

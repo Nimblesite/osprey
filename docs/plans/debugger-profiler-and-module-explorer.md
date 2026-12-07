@@ -6,13 +6,6 @@ Contracts: [0021 - Debugger](../specs/tooling/0021-Debugger.md) · [Compiler deb
 
 Constraints beyond the contracts: debug mode never changes Osprey language semantics; debugger object ids, raw addresses, retain counts, root sets and retained sizes never reach Osprey source; Osprey DAP requests stay `osprey/`-prefixed, never a new DAP dialect; unavailable values are reported as unavailable, never fabricated.
 
-## Module explorer: production registry first (TOP PRIORITY)
-
-- [ ] Default `osprey.packages.registry` to the production API `https://packages-api.ospreylang.dev`. Today `src/toolchain/vscode-extension/package.json` and `DEFAULT_REGISTRY` in `client/src/local-registry.ts` default to `http://127.0.0.1:8787`, so a fresh VSIX shows "The Osprey package registry at http://127.0.0.1:8787 is not running. Start the local registry?" Done when a fresh install's Modules view lists packages from production with no local registry and no prompt.
-- [ ] Keep the local package manager as an explicit opt-in: setting `osprey.packages.registry` to a loopback origin (and `osprey.packages.localRegistry.serverPath`) points the extension at a locally running registry, and only then may it offer to start one. Done when an E2E test in `src/toolchain/vscode-extension/test/suite/` covers both the production default and the loopback override.
-- [ ] Production must actually serve packages. `GET https://packages-api.ospreylang.dev/v1/packages` answers `{"packages":[]}` (checked 2026-12-01). The package manager repository ([Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages)) publishes `@osprey/json`, `@osprey/graphics`, `@osprey/native` and the other core packages. Done when the Modules view lists them from production.
-- [ ] Drop the separate **Namespaces** node and colour each item kind's icon ([#468](https://github.com/Nimblesite/osprey/issues/468)). Done when a package's children are its namespaces, Sources and Dependencies, and every kind's icon has a theme colour.
-
 ## Shared editor debug glue
 
 - [ ] Upstream the VS Code DAP glue and DAP test harness into the shared lspkit TypeScript package, seeded from `src/toolchain/vscode-extension/client/src/{debug-config,debug-launch,debug-console,test-debug}.ts`: the extension imports them from the shared package and no private copy remains [DEBUGGER-REUSE].

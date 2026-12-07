@@ -43,6 +43,16 @@ impl ProjectIndex {
     /// The function `member` lowers to through a receiver whose class is not
     /// known statically, when exactly one plain class declares it.
     pub(super) fn sole_scoped_member(&self, member: &str) -> Option<String> {
+        if is_stdlib_member(member)
+            || self.classes.values().any(|(_, class)| {
+                class
+                    .fields
+                    .iter()
+                    .any(|field| !field.is_static && field.name == member)
+            })
+        {
+            return None;
+        }
         let mut declarers = self.classes.values().filter(|(_, class)| {
             class
                 .methods
@@ -55,6 +65,62 @@ impl ProjectIndex {
     }
 }
 
+fn is_stdlib_member(member: &str) -> bool {
+    matches!(
+        member,
+        "isEmpty"
+            | "isNotEmpty"
+            | "length"
+            | "first"
+            | "last"
+            | "single"
+            | "reversed"
+            | "indexed"
+            | "add"
+            | "addAll"
+            | "clear"
+            | "contains"
+            | "containsKey"
+            | "containsValue"
+            | "map"
+            | "where"
+            | "expand"
+            | "fold"
+            | "reduce"
+            | "any"
+            | "every"
+            | "forEach"
+            | "toList"
+            | "toSet"
+            | "toString"
+            | "hashCode"
+            | "indexOf"
+            | "sublist"
+            | "join"
+            | "split"
+            | "trim"
+            | "startsWith"
+            | "endsWith"
+            | "replaceAll"
+            | "remove"
+            | "removeAt"
+            | "insert"
+            | "sort"
+            | "keys"
+            | "values"
+            | "entries"
+            | "putIfAbsent"
+            | "update"
+            | "cast"
+            | "skip"
+            | "take"
+            | "firstWhere"
+            | "lastWhere"
+            | "singleWhere"
+            | "value"
+    )
+}
+
 /// `T` for `T?`.
 fn non_nullable(ty: DartType) -> DartType {
     match ty {
@@ -63,11 +129,10 @@ fn non_nullable(ty: DartType) -> DartType {
     }
 }
 
-/// A class `lower_class` lowers as a record with free member functions.
+/// A class `lower_class` lowers as a record (or standalone abstract/mixin type)
+/// with free member functions.
 fn is_plain(class: &DartClass) -> bool {
-    !class.is_abstract
-        && !class.is_sealed
-        && !class.is_mixin
+    !class.is_sealed
         && super::state::state_base(class).is_none()
         && !super::lower::is_static_only_class(class)
 }
@@ -76,15 +141,13 @@ impl Lowerer<'_> {
     /// The method name `target.member` calls: its plain declaring class's
     /// function when `target`'s declared class is known, else `member`.
     pub(super) fn receiver_member(&self, target: &DartExpr, member: &str) -> String {
-        if matches!(target, DartExpr::Ident(name) if name == "this") {
-            if let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| d.is_plain()) {
-                if let Some(scoped) = self
-                    .project
-                    .and_then(|project| project.scoped_member(dispatch.class(), member))
-                {
-                    return scoped;
-                }
-            }
+        if matches!(target, DartExpr::Ident(name) if name == "this")
+            && let Some(dispatch) = self.self_dispatch.as_ref().filter(|d| d.is_plain())
+            && let Some(scoped) = self
+                .project
+                .and_then(|project| project.scoped_member(dispatch.class(), member))
+        {
+            return scoped;
         }
         let Some(project) = self.project else {
             return member.to_owned();
@@ -94,7 +157,13 @@ impl Lowerer<'_> {
             _ => None,
         };
         let scoped = match owner.as_deref() {
-            Some(owner) => project.scoped_member(owner, member),
+            Some(owner) => project.scoped_member(owner, member).or_else(|| {
+                project
+                    .enum_methods
+                    .get(owner)
+                    .is_some_and(|methods| methods.contains(member))
+                    .then(|| member_fn_name(owner, member))
+            }),
             None => project.sole_scoped_member(member),
         };
         scoped
@@ -137,12 +206,11 @@ impl Lowerer<'_> {
     ) -> Option<Stmt> {
         let mut stmt =
             self.with_plain_dispatch(class, |this| this.lower_function(method, Some(&class.name)))?;
-        if let Stmt::Function { name, .. } = &mut stmt {
-            if let Some(scoped) = super::operators::scoped_index_operator(&class.name, name)
+        if let Stmt::Function { name, .. } = &mut stmt
+            && let Some(scoped) = super::operators::scoped_index_operator(&class.name, name)
                 .or_else(|| self.plain_member_name(&class.name, name))
-            {
-                *name = scoped;
-            }
+        {
+            *name = scoped;
         }
         Some(stmt)
     }

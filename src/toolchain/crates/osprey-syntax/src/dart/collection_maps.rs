@@ -232,11 +232,39 @@ impl Lowerer<'_> {
 
     /// A map literal of plain `key: value` entries.
     pub(super) fn lower_map(&mut self, entries: &[(DartExpr, DartExpr)]) -> Expr {
+        let mut any_null = false;
+        let mut inner_kinds: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut hints: Vec<Option<DartType>> = Vec::with_capacity(entries.len());
+        for (_, value) in entries {
+            if matches!(value, DartExpr::Null) {
+                any_null = true;
+                hints.push(None);
+                continue;
+            }
+            let hint = self.expression_type_hint(value);
+            if let Some(h) = &hint {
+                if matches!(h, DartType::Nullable(_)) {
+                    any_null = true;
+                }
+                let _ = inner_kinds.insert(super::lower::dart_type_string(DartType::non_nullable(h)));
+            }
+            hints.push(hint);
+        }
+        let heterogeneous = inner_kinds.len() > 1 || inner_kinds.contains("any");
         let lowered = entries
             .iter()
-            .map(|(key, value)| MapEntry {
-                key: self.lower_expr(key),
-                value: self.lower_expr(value),
+            .zip(hints)
+            .map(|((key, value), hint)| {
+                let raw = self.lower_expr(value);
+                let val = if heterogeneous {
+                    upcast_map_value(raw, value, hint.as_ref(), any_null)
+                } else {
+                    raw
+                };
+                MapEntry {
+                    key: self.lower_map_key(key),
+                    value: val,
+                }
             })
             .collect();
         Expr::Map(lowered)
@@ -245,10 +273,111 @@ impl Lowerer<'_> {
     /// One `key: value` entry as the one-entry map it contributes.
     pub(super) fn lower_map_entry(&mut self, key: &DartExpr, value: &DartExpr) -> Expr {
         Expr::Map(vec![MapEntry {
-            key: self.lower_expr(key),
+            key: self.lower_map_key(key),
             value: self.lower_expr(value),
         }])
     }
+
+    /// Lower a Dart map key expression into Osprey's `string` map key.
+    pub(super) fn lower_map_key(&mut self, key: &DartExpr) -> Expr {
+        let hint = self.expression_type_hint(key);
+        let lowered = self.lower_expr(key);
+        self.coerce_map_key(lowered, hint.as_ref())
+    }
+
+    fn coerce_map_key(&self, expr: Expr, ty: Option<&DartType>) -> Expr {
+        match ty {
+            Some(DartType::Named { name, .. }) if name == "String" => expr,
+            Some(DartType::Named { name, .. })
+                if matches!(name.as_str(), "int" | "double" | "num" | "bool") =>
+            {
+                positional_call("toString", vec![expr])
+            }
+            Some(DartType::Named { name, .. })
+                if self.project.is_some()
+                    && matches!(
+                        name.as_str(),
+                        "Key"
+                            | "LocalKey"
+                            | "ValueKey"
+                            | "GlobalKey"
+                            | "UniqueKey"
+                            | "ObjectKey"
+                            | "GlobalObjectKey"
+                    ) =>
+            {
+                Expr::Call {
+                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                        "flutter",
+                        "Foundation",
+                        "keyLabel",
+                    ]))),
+                    arguments: vec![expr],
+                    named_arguments: Vec::new(),
+                }
+            }
+            Some(DartType::Nullable(inner)) if self.project.is_some() => {
+                let inner_expr =
+                    self.coerce_map_key(Expr::Identifier("__dart#mk".to_owned()), Some(inner));
+                super::lower_forms::match_success(
+                    expr,
+                    Some(osprey_ast::Pattern::Binding("__dart#mk".to_owned())),
+                    inner_expr,
+                    Expr::Str("__dart#null".to_owned()),
+                )
+            }
+            _ if self.project.is_some() => positional_call("dartMapKey", vec![expr]),
+            _ => expr,
+        }
+    }
+}
+
+fn upcast_map_value(
+    raw: Expr,
+    source: &DartExpr,
+    hint: Option<&DartType>,
+    any_null: bool,
+) -> Expr {
+    let as_any = |val: Expr| Expr::Block {
+        statements: vec![osprey_ast::Stmt::Let {
+            name: "__dart#mv".to_owned(),
+            mutable: false,
+            ty: Some(osprey_ast::TypeExpr::named("any")),
+            value: val,
+            doc: None,
+            position: None,
+        }],
+        value: Some(Box::new(Expr::Identifier("__dart#mv".to_owned()))),
+        position: None,
+    };
+    if !any_null {
+        return as_any(raw);
+    }
+    if matches!(source, DartExpr::Null) {
+        return raw;
+    }
+    if matches!(hint, Some(DartType::Nullable(_))) {
+        return Expr::Match {
+            value: Box::new(raw),
+            arms: vec![
+                osprey_ast::MatchArm {
+                    pattern: osprey_ast::Pattern::Constructor {
+                        name: "Success".to_owned(),
+                        fields: vec!["value".to_owned()],
+                        sub_patterns: vec![osprey_ast::Pattern::Binding("__dart#mvn".to_owned())],
+                    },
+                    body: super::imperative::returned(as_any(Expr::Identifier(
+                        "__dart#mvn".to_owned(),
+                    ))),
+                },
+                osprey_ast::MatchArm {
+                    pattern: osprey_ast::Pattern::Wildcard,
+                    body: super::nullable::null_expr(),
+                },
+            ],
+        };
+    }
+    super::imperative::returned(as_any(raw))
 }
 
 fn parameter(name: &str) -> Parameter {

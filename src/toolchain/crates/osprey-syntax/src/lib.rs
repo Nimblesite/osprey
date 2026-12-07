@@ -262,9 +262,14 @@ pub use dart::library::DartLibrary;
 pub use dart::DartLibraryBatch;
 
 /// Lower Dart libraries and return the joined source text for library owners.
+/// `entry_namespace` is the namespace the project gives a source that names
+/// none, so a library can name what such a source declares.
 #[must_use]
-pub fn parse_dart_library_batch(sources: &[(&str, Option<DartLibrary<'_>>)]) -> DartLibraryBatch {
-    dart::parse_project(sources)
+pub fn parse_dart_library_batch(
+    sources: &[(&str, Option<DartLibrary<'_>>)],
+    entry_namespace: Option<&str>,
+) -> DartLibraryBatch {
+    dart::parse_project(sources, entry_namespace)
 }
 
 /// The value of a leading `// osprey: flavor=<name>` marker (`# osprey:

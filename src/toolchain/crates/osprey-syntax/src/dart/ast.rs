@@ -105,6 +105,7 @@ impl DartClass {
 #[derive(Debug, Clone)]
 pub(super) struct DartField {
     pub(super) is_static: bool,
+    pub(super) is_final: bool,
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
     pub(super) init: Option<DartExpr>,

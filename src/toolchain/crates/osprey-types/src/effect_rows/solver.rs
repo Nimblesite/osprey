@@ -20,7 +20,7 @@ pub(super) fn advance_function(
     actual.widen();
     let merge = history.merge_for(id);
     let mut changed = row.is_some_and(|row| {
-        let before = (merge != Merge::Join).then(|| recomputed_part(row));
+        let before = (merge != Merge::Terminal).then(|| recomputed_part(row));
         let moved = row.merge_inferred_row(actual, analyzer.rows.get(id), merge);
         if let Some(before) = before {
             history.record_recomputed(id, &before, recomputed_part(row));
@@ -90,6 +90,9 @@ pub(super) enum Merge {
     RetainUses,
     /// Seen to cycle: uses are kept and an unresolved dynamic call stays so.
     Join,
+    /// Widening cycled even under Join: pin dynamic calls unresolved and drop
+    /// oscillating parameter uses so the row's monotone parts can converge.
+    Terminal,
 }
 
 /// A recomputed row part that moves this many passes has stopped converging.
@@ -113,6 +116,7 @@ struct Recomputed {
     seen: BTreeSet<RecomputedPart>,
     moves: usize,
     joined: bool,
+    terminal: bool,
 }
 
 /// One function's returns for the current phase. Once a cycle advances the
@@ -137,7 +141,9 @@ impl ReturnHistory {
 
     /// How `id`'s row merges its recomputed part this pass.
     fn merge_for(&self, id: usize) -> Merge {
-        if self.recomputed.get(&id).is_some_and(|part| part.joined) {
+        if self.recomputed.get(&id).is_some_and(|part| part.terminal) {
+            Merge::Terminal
+        } else if self.recomputed.get(&id).is_some_and(|part| part.joined) {
             Merge::Join
         } else if self.recursive.contains(&id) {
             Merge::RetainUses
@@ -153,7 +159,15 @@ impl ReturnHistory {
         }
         let part = self.recomputed.entry(id).or_default();
         part.moves += 1;
-        part.joined |= !part.seen.insert(after) || part.moves >= RECOMPUTED_MOVES;
+        if !part.joined {
+            if !part.seen.insert(after) || part.moves >= RECOMPUTED_MOVES {
+                part.joined = true;
+                part.seen.clear();
+            }
+        } else if !part.seen.insert(after) || part.moves >= RECOMPUTED_MOVES * 2 {
+            part.terminal = true;
+            part.seen.clear();
+        }
     }
 
     fn settle(&mut self, id: usize, before: Option<&Value>, computed: Value) -> Value {

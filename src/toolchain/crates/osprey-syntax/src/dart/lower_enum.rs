@@ -12,9 +12,19 @@ impl<'a> Lowerer<'a> {
         members: &'a [DartFn],
     ) -> Vec<Stmt> {
         let previous = self.enum_scope.replace((owner, cases, members));
+        let scope_members = self.project.is_some();
         let lowered = members
             .iter()
-            .filter_map(|member| self.lower_function(member, Some(owner)))
+            .filter_map(|member| {
+                let mut stmt = self.lower_function(member, Some(owner))?;
+                if scope_members
+                    && !member.is_static
+                    && let Stmt::Function { name, .. } = &mut stmt
+                {
+                    *name = format!("{owner}_{name}");
+                }
+                Some(stmt)
+            })
             .collect();
         self.enum_scope = previous;
         lowered
@@ -23,11 +33,21 @@ impl<'a> Lowerer<'a> {
     /// A bare reference to the enclosing enum's getter: `this.name`
     /// ([FLAVOR-DART-ENUM-FIELDS]).
     pub(super) fn enum_getter_read(&mut self, name: &str) -> Option<Expr> {
-        let (_, _, members) = self.enum_scope?;
-        members
+        let (owner, _, members) = self.enum_scope?;
+        if !members
             .iter()
             .any(|member| member.is_getter && !member.is_static && member.name == name)
-            .then(|| self.lower_field(&DartExpr::Ident("this".to_owned()), name))
+        {
+            return None;
+        }
+        if self.project.is_some() {
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{owner}_{name}"))),
+                arguments: vec![Expr::Identifier("this".to_owned())],
+                named_arguments: Vec::new(),
+            });
+        }
+        Some(self.lower_field(&DartExpr::Ident("this".to_owned()), name))
     }
 
     pub(super) fn enum_case(&self, name: &str) -> Option<DartPattern> {

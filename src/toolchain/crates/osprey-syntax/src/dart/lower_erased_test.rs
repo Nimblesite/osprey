@@ -9,12 +9,12 @@
 
 use super::ast::{DartExpr, DartStmt, DartType};
 use super::lower::Lowerer;
-use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt, TypeExpr};
+use osprey_ast::{Expr, Pattern, Position, Stmt, TypeExpr};
 
 /// The binder a promoted value is matched into before it shadows the local.
 const PROMOTED: &str = "__dart#promoted";
 
-/// How a test on an erased value promotes the tested local.
+/// How a test on an erased or nullable value promotes the tested local.
 enum Promotion {
     Scalar(ErasedTest),
     Tagged(super::runtime_tag::TaggedRecovery),
@@ -22,6 +22,8 @@ enum Promotion {
     /// already the family record, so only its static type changes
     /// ([FLAVOR-DART-MEMBER-SLOTS]).
     Family,
+    /// A nullable local narrowed to non-nullable by `x != null` / `x == null`.
+    NonNull,
 }
 
 /// A type test on an erased value.
@@ -62,9 +64,26 @@ impl Lowerer<'_> {
             return None;
         };
         let scalars = |args: &[DartType]| args.iter().all(|arg| scalar_name(arg).is_some());
+        if args.is_empty() && self.type_scope.contains(name) {
+            return Some((TypeExpr::named(name.clone()), true));
+        }
+        let list_any = || {
+            let mut te = TypeExpr::named("List");
+            te.generic_params = vec![TypeExpr::named("any")];
+            te
+        };
+        let map_any = || {
+            let mut te = TypeExpr::named("Map");
+            te.generic_params = vec![TypeExpr::named("string"), TypeExpr::named("any")];
+            te
+        };
         match (name.as_str(), args.as_slice()) {
-            ("List" | "Map" | "Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("Function", []) => Some((TypeExpr::named(name.clone()), false)),
+            ("List" | "Iterable" | "Set", []) => Some((list_any(), true)),
+            ("Map", []) => Some((map_any(), true)),
             ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
+            ("List" | "Iterable" | "Set", [_]) => Some((list_any(), true)),
+            ("Map", [_, _]) => Some((map_any(), true)),
             _ => None,
         }
     }
@@ -77,6 +96,47 @@ impl Lowerer<'_> {
             source if is_erased(&source) => Some(false),
             _ => None,
         }
+    }
+
+    /// Type-arm target for promoting an erased `Object`/`Object?` local in `x is T && rhs`.
+    /// Returns `(arm_type, src_nullable, optional_vtable_tag_members)`.
+    pub(super) fn erased_and_promotion(
+        &self,
+        expr: &DartExpr,
+        ty: &DartType,
+    ) -> Option<(TypeExpr, bool, Option<Vec<String>>)> {
+        let src_nullable = self.erased_source(expr)?;
+        if let Some((tested, true)) = self.tested_type(ty) {
+            return Some((tested, src_nullable, None));
+        }
+        let target = DartType::non_nullable(ty);
+        let DartType::Named { name, args, .. } = target else {
+            return None;
+        };
+        if let Some(project) = self.project {
+            if let Some(root) = project.vtable_family(name)
+                && let Some((_, root_cls)) = project.classes.get(&root)
+                && root_cls.type_params.is_empty()
+            {
+                let members = project.nominal_runtime_members(target);
+                return Some((TypeExpr::named(root), src_nullable, members));
+            }
+            if let Some((_, cls)) = project.classes.get(name)
+                && !cls.is_abstract
+                && args.len() == cls.type_params.len()
+            {
+                return Some((self.lower_type(target), src_nullable, None));
+            }
+        }
+        if args.is_empty()
+            && matches!(
+                name.as_str(),
+                "Uri" | "RegExp" | "DateTime" | "StringBuffer"
+            )
+        {
+            return Some((self.lower_type(target), src_nullable, None));
+        }
+        None
     }
 
     /// `expr is ty` / `expr is! ty` as a checked scalar match.
@@ -128,13 +188,15 @@ impl Lowerer<'_> {
         else_expr: &DartExpr,
         mut lower_branch: impl FnMut(&mut Self, &DartExpr) -> Expr,
     ) -> Option<Expr> {
-        let DartExpr::Is { pos, .. } = cond else {
-            return None;
+        let pos = match cond {
+            DartExpr::Is { pos, .. } => *pos,
+            DartExpr::Binary { op, .. } if op == "!=" || op == "==" => Position::default(),
+            _ => return None,
         };
         let assigns = |expr: &DartExpr, name: &str| {
             super::imperative::assigns(&[DartStmt::Expr(expr.clone(), Position::default())], name)
         };
-        self.lower_promoting(cond, [then_expr, else_expr], *pos, assigns, |this, expr| {
+        self.lower_promoting(cond, [then_expr, else_expr], pos, assigns, |this, expr| {
             lower_branch(this, expr)
         })
     }
@@ -147,29 +209,25 @@ impl Lowerer<'_> {
         assigns: impl Fn(&B, &str) -> bool,
         mut lower_branch: impl FnMut(&mut Self, &B) -> Expr,
     ) -> Option<Expr> {
-        let DartExpr::Is {
-            expr, ty, negated, ..
-        } = cond
-        else {
-            return None;
-        };
-        let DartExpr::Ident(name) = expr.as_ref() else {
-            return None;
-        };
-        let promotion = self.promotion(expr, ty)?;
-        let (guarded, unguarded) = if *negated {
+        if let Some(or_null) =
+            self.lower_or_null_promotion(cond, then_branch, else_branch, pos, &assigns, &mut lower_branch)
+        {
+            return Some(or_null);
+        }
+        let (name, expr, ty, negated, promotion) = self.promotion_target(cond)?;
+        let (guarded, unguarded) = if negated {
             (else_branch, then_branch)
         } else {
             (then_branch, else_branch)
         };
-        if assigns(guarded, name) {
+        if !matches!(promotion, Promotion::Family) && assigns(guarded, &name) {
             return None;
         }
-        let promoted = self.with_promoted(name, ty, |this| lower_branch(this, guarded));
+        let promoted = self.with_promoted(&name, &ty, |this| lower_branch(this, guarded));
         let otherwise = lower_branch(self, unguarded);
         if matches!(promotion, Promotion::Family) {
             let test = self.lower_expr(cond);
-            let (then, other) = if *negated {
+            let (then, other) = if negated {
                 (otherwise, promoted)
             } else {
                 (promoted, otherwise)
@@ -177,7 +235,7 @@ impl Lowerer<'_> {
             return Some(crate::desugar::bool_match(test, then, other));
         }
         let shadow = Stmt::Let {
-            name: name.clone(),
+            name,
             mutable: false,
             ty: None,
             value: Expr::Identifier(PROMOTED.to_owned()),
@@ -193,8 +251,135 @@ impl Lowerer<'_> {
         Some(match promotion {
             Promotion::Scalar(test) => scalar_match(value, test, PROMOTED, promoted, otherwise),
             Promotion::Tagged(recovery) => recovery.build(value, PROMOTED, promoted, otherwise),
+            Promotion::NonNull => non_null_match(value, PROMOTED, promoted, otherwise),
             Promotion::Family => return None,
         })
+    }
+
+    fn lower_or_null_promotion<B: ?Sized>(
+        &mut self,
+        cond: &DartExpr,
+        then_branch: &B,
+        else_branch: &B,
+        pos: Position,
+        assigns: &impl Fn(&B, &str) -> bool,
+        lower_branch: &mut impl FnMut(&mut Self, &B) -> Expr,
+    ) -> Option<Expr> {
+        let DartExpr::Binary {
+            op, left, right, ..
+        } = cond
+        else {
+            return None;
+        };
+        if op != "||" {
+            return None;
+        }
+        let (name_a, expr_a, true) = null_check_ident(left)? else {
+            return None;
+        };
+        let Some(Some(DartType::Nullable(inner_a))) = self.bindings.get(name_a).cloned() else {
+            return None;
+        };
+        if let Some((name_b, expr_b, true)) = null_check_ident(right) {
+            if name_a == name_b || assigns(else_branch, name_a) || assigns(else_branch, name_b) {
+                return None;
+            }
+            let Some(Some(DartType::Nullable(inner_b))) = self.bindings.get(name_b).cloned() else {
+                return None;
+            };
+            let binder_a = "__dart#promotedA";
+            let binder_b = "__dart#promotedB";
+            let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
+                this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
+            });
+            let promoted = super::lower_forms::let2_block(
+                name_a,
+                Expr::Identifier(binder_a.to_owned()),
+                name_b,
+                Expr::Identifier(binder_b.to_owned()),
+                promoted_body,
+                pos,
+            );
+            let otherwise = lower_branch(self, then_branch);
+            let val_a = self.lower_expr(expr_a);
+            let val_b = self.lower_expr(expr_b);
+            let check_b = non_null_match(val_b, binder_b, promoted, otherwise.clone());
+            return Some(non_null_match(val_a, binder_a, check_b, otherwise));
+        }
+        if assigns(else_branch, name_a) {
+            return None;
+        }
+        let binder_a = "__dart#promotedA";
+        let rhs_cond = self.with_promoted(name_a, &inner_a, |this| this.lower_expr(right));
+        let promoted_else = self.with_promoted(name_a, &inner_a, |this| {
+            lower_branch(this, else_branch)
+        });
+        let otherwise = lower_branch(self, then_branch);
+        let check_rhs = Expr::Block {
+            statements: vec![Stmt::Let {
+                name: name_a.to_owned(),
+                mutable: false,
+                ty: None,
+                value: Expr::Identifier(binder_a.to_owned()),
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(crate::desugar::bool_match(
+                rhs_cond,
+                super::nullable::null_expr(),
+                super::imperative::returned(Expr::Identifier(binder_a.to_owned())),
+            ))),
+            position: Some(pos),
+        };
+        let promoted = super::lower_forms::let_block(
+            name_a,
+            Expr::Identifier(binder_a.to_owned()),
+            promoted_else,
+            pos,
+        );
+        let val_a = self.lower_expr(expr_a);
+        let kept = non_null_match(val_a, binder_a, check_rhs, super::nullable::null_expr());
+        Some(non_null_match(kept, binder_a, promoted, otherwise))
+    }
+
+    fn promotion_target<'a>(
+        &self,
+        cond: &'a DartExpr,
+    ) -> Option<(String, &'a DartExpr, DartType, bool, Promotion)> {
+        if let DartExpr::Binary { op, left, .. } = cond
+            && op == "&&"
+            && let DartExpr::Is {
+                expr,
+                ty,
+                negated: false,
+                ..
+            } = left.as_ref()
+            && let DartExpr::Ident(name) = expr.as_ref()
+            && self.narrows_within_family(expr, ty)
+        {
+            return Some((name.clone(), expr, ty.clone(), false, Promotion::Family));
+        }
+        if let DartExpr::Is {
+            expr, ty, negated, ..
+        } = cond
+        {
+            let DartExpr::Ident(name) = expr.as_ref() else {
+                return None;
+            };
+            let promotion = self.promotion(expr, ty)?;
+            return Some((name.clone(), expr, ty.clone(), *negated, promotion));
+        }
+        let (name, expr, negated) = null_check_ident(cond)?;
+        let Some(Some(DartType::Nullable(inner))) = self.bindings.get(name) else {
+            return None;
+        };
+        Some((
+            name.to_owned(),
+            expr,
+            (**inner).clone(),
+            negated,
+            Promotion::NonNull,
+        ))
     }
 
     fn promotion(&self, expr: &DartExpr, ty: &DartType) -> Option<Promotion> {
@@ -209,7 +394,7 @@ impl Lowerer<'_> {
     }
 
     /// Run `lower` with the local `name` typed as `ty`.
-    fn with_promoted<T>(
+    pub(super) fn with_promoted<T>(
         &mut self,
         name: &str,
         ty: &DartType,
@@ -238,28 +423,31 @@ fn scalar_match(
         name: binder.to_owned(),
         ty: test.tested,
     };
-    let pattern = if test.nullable {
-        Pattern::Constructor {
-            name: "Success".to_owned(),
-            fields: vec!["value".to_owned()],
-            sub_patterns: vec![typed],
-        }
-    } else {
-        typed
+    let pattern = super::lower_forms::maybe_wrap_success(test.nullable, typed);
+    super::lower_forms::match_or_default(value, pattern, matched, otherwise)
+}
+
+fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
+    let DartExpr::Binary {
+        left, op, right, ..
+    } = cond
+    else {
+        return None;
     };
-    Expr::Match {
-        value: Box::new(value),
-        arms: vec![
-            MatchArm {
-                pattern,
-                body: matched,
-            },
-            MatchArm {
-                pattern: Pattern::Wildcard,
-                body: otherwise,
-            },
-        ],
+    let negated = match op.as_str() {
+        "!=" => false,
+        "==" => true,
+        _ => return None,
+    };
+    match (left.as_ref(), right.as_ref()) {
+        (DartExpr::Ident(name), DartExpr::Null) => Some((name.as_str(), left, negated)),
+        (DartExpr::Null, DartExpr::Ident(name)) => Some((name.as_str(), right, negated)),
+        _ => None,
     }
+}
+
+fn non_null_match(value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
+    super::lower_forms::match_success_as(value, binder, matched, otherwise)
 }
 
 fn is_erased(ty: &DartType) -> bool {

@@ -44,6 +44,8 @@ impl Flow {
 #[derive(Clone, Default)]
 pub(super) struct Shape {
     pub(super) carried: Vec<String>,
+    /// Carried locals whose type before the branch/loop was `T?`.
+    pub(super) carried_nullable: BTreeSet<String>,
     /// Whether the region can leave other than by falling through.
     pub(super) flow: bool,
     /// Whether the region can return from the enclosing function.
@@ -60,12 +62,23 @@ impl Lowerer<'_> {
         for branch in branches {
             scan(branch, &mut assigned, &mut declared, &mut exits, false);
         }
-        let carried = assigned
+        let carried: Vec<String> = assigned
             .into_iter()
             .filter(|name| self.bindings.contains_key(name) && !declared.contains(name))
             .collect();
+        let carried_nullable: BTreeSet<String> = carried
+            .iter()
+            .filter(|name| {
+                matches!(
+                    self.bindings.get(*name),
+                    Some(Some(super::ast::DartType::Nullable(_)))
+                )
+            })
+            .cloned()
+            .collect();
         Shape {
             carried,
+            carried_nullable,
             flow: exits.ret || exits.jump,
             ret: exits.ret,
         }
@@ -85,6 +98,19 @@ impl Lowerer<'_> {
         value
     }
 
+    fn flush_pending(
+        &mut self,
+        prev_pending: Option<Vec<Stmt>>,
+        prefix: &mut Vec<Stmt>,
+        start: usize,
+    ) {
+        let pending = std::mem::replace(&mut self.pending_stmts, prev_pending).unwrap_or_default();
+        if !pending.is_empty() {
+            let at = start.min(prefix.len());
+            drop(prefix.splice(at..at, pending));
+        }
+    }
+
     fn region_tail(
         &mut self,
         stmts: &[DartStmt],
@@ -94,25 +120,57 @@ impl Lowerer<'_> {
     ) -> Expr {
         for (index, stmt) in stmts.iter().enumerate() {
             let rest = stmts.get(index + 1..).unwrap_or(&[]);
+            let start = prefix.len();
+            let prev_pending = self.pending_stmts.replace(Vec::new());
             if let Some(exit) = self.region_exit(stmt, shape) {
+                self.flush_pending(prev_pending, prefix, start);
                 return finish_block(std::mem::take(prefix), Some(exit), pos);
             }
-            if let DartStmt::Block(inner, _) = stmt {
-                if !inner.iter().any(|s| matches!(s, DartStmt::Vars(_))) {
-                    let joined = [inner.as_slice(), rest].concat();
-                    return self.region_tail(&joined, shape, prefix, pos);
-                }
+            if let DartStmt::If {
+                cond,
+                then_branch,
+                else_branch: None,
+                pos: ipos,
+            } = stmt
+                && !rest.is_empty()
+                && super::try_lower::always_exits(then_branch)
+            {
+                let promoted = self.lower_promoting_if(
+                    cond,
+                    then_branch,
+                    rest,
+                    *ipos,
+                    |this, branch| this.lower_region(branch, shape, *ipos),
+                );
+                let value = promoted.unwrap_or_else(|| {
+                    let condition = self.lower_expr(cond);
+                    let then = self.lower_region(then_branch, shape, *ipos);
+                    let otherwise = self.lower_region(rest, shape, *ipos);
+                    crate::desugar::bool_match(condition, then, otherwise)
+                });
+                self.flush_pending(prev_pending, prefix, start);
+                return finish_block(std::mem::take(prefix), Some(value), *ipos);
+            }
+            if let DartStmt::Block(inner, _) = stmt
+                && !inner.iter().any(|s| matches!(s, DartStmt::Vars(_)))
+            {
+                self.pending_stmts = prev_pending;
+                let joined = [inner.as_slice(), rest].concat();
+                return self.region_tail(&joined, shape, prefix, pos);
             }
             if let Some(inner) = self.push_join(stmt, prefix) {
+                self.flush_pending(prev_pending, prefix, start);
                 let after = self.region_tail(rest, shape, &mut Vec::new(), pos);
                 let value = self.propagate(&inner, shape, after);
                 return finish_block(std::mem::take(prefix), Some(value), pos);
             }
             if let Some(done) = self.lower_one_stmt(stmt, false, rest, prefix) {
+                self.flush_pending(prev_pending, prefix, start);
                 let construct = "a statement that ends its block inside a joined branch";
                 drop(done);
                 return self.unlowered(construct, pos);
             }
+            self.flush_pending(prev_pending, prefix, start);
         }
         let normal = self.outcome(shape, Flow::Normal.code(), None);
         finish_block(std::mem::take(prefix), Some(normal), pos)
@@ -209,23 +267,30 @@ impl Lowerer<'_> {
         Some(shape)
     }
 
-    /// Whether a function-level `if` or `switch` assigns no outer local: its
-    /// returns lower as plain branches, and `break` or `continue` cannot
-    /// leave it outside a loop.
-    fn assigns_nothing(&self, stmt: &DartStmt) -> bool {
+    /// Whether a function-level `if` or `switch` needs no join: it assigns no
+    /// outer local, and either never returns or is a one-armed `if` whose
+    /// `then` branch always exits (handled by `lower_if_stmt`'s `rest_is_else`).
+    fn plain_at_function_level(&self, stmt: &DartStmt) -> bool {
         let shape = match stmt {
             DartStmt::If {
                 then_branch,
                 else_branch,
                 ..
-            } => self.branch_shape(&[then_branch, else_branch.as_deref().unwrap_or(&[])]),
+            } => {
+                let s = self.branch_shape(&[then_branch, else_branch.as_deref().unwrap_or(&[])]);
+                if !s.carried.is_empty() {
+                    return false;
+                }
+                return !s.ret
+                    || (else_branch.is_none() && super::try_lower::always_exits(then_branch));
+            }
             DartStmt::Switch { cases, .. } => {
                 let bodies: Vec<&[DartStmt]> = cases.iter().map(|c| c.body.as_slice()).collect();
                 self.branch_shape(&bodies)
             }
             _ => return false,
         };
-        shape.carried.is_empty()
+        shape.carried.is_empty() && !shape.ret
     }
 
     fn lower_switch_region(
@@ -261,7 +326,7 @@ impl Lowerer<'_> {
         out_stmts: &mut Vec<Stmt>,
         pos: Position,
     ) -> Joined {
-        if !matches!(stmt, DartStmt::Loop(_)) && self.assigns_nothing(stmt) {
+        if !matches!(stmt, DartStmt::Loop(_)) && self.plain_at_function_level(stmt) {
             return Joined::Plain;
         }
         let Some(shape) = self.push_join(stmt, out_stmts) else {
@@ -325,9 +390,18 @@ impl Lowerer<'_> {
         let mut fields: Vec<FieldAssignment> = shape
             .carried
             .iter()
-            .map(|name| FieldAssignment {
-                name: name.clone(),
-                value: Expr::Identifier(name.clone()),
+            .map(|name| {
+                let mut value = Expr::Identifier(name.clone());
+                if shape.carried_nullable.contains(name)
+                    && let Some(Some(cur)) = self.bindings.get(name)
+                    && !matches!(cur, super::ast::DartType::Nullable(_))
+                {
+                    value = returned(value);
+                }
+                FieldAssignment {
+                    name: name.clone(),
+                    value,
+                }
             })
             .collect();
         if shape.carried.is_empty() && !shape.flow && !shape.ret {
@@ -370,21 +444,11 @@ pub(super) fn returned(value: Expr) -> Expr {
 }
 
 pub(super) fn field(record: &str, name: &str) -> Expr {
-    Expr::FieldAccess {
-        target: Box::new(Expr::Identifier(record.to_owned())),
-        field: name.to_owned(),
-    }
+    super::lower_forms::field_access_ident(record, name)
 }
 
 pub(super) fn let_stmt(name: &str, value: Expr) -> Stmt {
-    Stmt::Let {
-        name: name.to_owned(),
-        mutable: false,
-        ty: None,
-        value,
-        doc: None,
-        position: None,
-    }
+    super::lower_forms::let_stmt(name, value, None)
 }
 
 #[derive(Default)]

@@ -1,0 +1,9 @@
+[project]
+name = "flutter_counter_tests"
+source_roots = [".", "../src/counter_app.dart", "../../../packages/flutter/src"]
+dart_sources = ["../../../packages/flutter/src/foundation.dart", "../../../packages/flutter/src/gestures.dart", "../../../packages/flutter/src/painting.dart", "../../../packages/flutter/src/widgets.dart", "../../../packages/flutter/src/rendering.dart", "../../../packages/flutter/src/material.dart", "../src/counter_app.dart"]
+default_namespace = "counter_tests"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = true

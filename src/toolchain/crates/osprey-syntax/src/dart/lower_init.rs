@@ -170,16 +170,17 @@ impl Lowerer<'_> {
             .iter()
             .filter(|field| !field.is_static)
             .map(|field| {
-                let value = if field.init.is_some() {
-                    self.unlowered(
-                        "declaration defaults combined with constructor initializers",
-                        ctor.pos,
-                    )
-                } else {
-                    values.remove(&field.name).unwrap_or_else(|| {
-                        self.unlowered("a field missing its constructor initializer", ctor.pos)
+                let value = values
+                    .remove(&field.name)
+                    .or_else(|| {
+                        field
+                            .init
+                            .as_ref()
+                            .map(|init| self.lower_typed_value(init, field.ty.as_ref()))
                     })
-                };
+                    .unwrap_or_else(|| {
+                        self.unlowered("a field missing its constructor initializer", ctor.pos)
+                    });
                 FieldAssignment {
                     name: field.name.clone(),
                     value,
@@ -208,7 +209,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
+pub(super) fn field_initializer(expr: &DartExpr) -> Option<(&str, &DartExpr)> {
     let DartExpr::Assign {
         target,
         op: None,
@@ -455,6 +456,14 @@ fn inline_constructor_field(value: &Expr) -> bool {
         Expr::Bool(_) | Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Identifier(_) => {
             true
         }
+        // The unit value, as in `null` (`Error { message: () }`): a `null`
+        // argument stays written out, where a field's row sees it holds no
+        // function ([FLAVOR-DART-FIELD-ROWS]).
+        Expr::Block {
+            statements,
+            value: None,
+            ..
+        } => statements.is_empty(),
         Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => fields
             .iter()
             .all(|field| inline_constructor_field(&field.value)),

@@ -1,0 +1,42 @@
+// End-to-end tap + snapshot-persistence journey for Flutter Calculator App
+// ([FLAVOR-DART-FLUTTER], [FLAVOR-DART-STATE]).
+namespace calc_tests
+
+import flutter_tap_tests
+import calc::App
+
+effect KeepSnap
+    keepSnap : App::CalcAppState_Snapshot => Unit
+
+mut snap = App::CalcAppState_empty ()
+
+runFrame (down, x, y) =
+    handle KeepSnap
+        keepSnap next => snap := next
+    App::CalcAppState_scope (\() =>
+        _ = App::CalcAppState_restore snap
+        ops = flutter_tap_tests::captureFrame (\() => App::main (), down, x, y)
+        perform KeepSnap.keepSnap (App::CalcAppState_snapshot ())
+        ops)
+
+main () =
+    f0 = flutter_tap_tests::expectText (runFrame, "Flutter Calculator (Osprey Dart)", 1, "title")
+    f1 = satAdd (f0, flutter_tap_tests::expectText (runFrame, "0", 2, "initial 0 display + key"))
+    // 12 + 34 = 46
+    f2 = satAdd (f1, satAdd (flutter_tap_tests::tapLabel (runFrame, "1", "key 1"), satAdd (flutter_tap_tests::tapLabel (runFrame, "2", "key 2"), flutter_tap_tests::expectText (runFrame, "12", 1, "display 12"))))
+    f3 = satAdd (f2, satAdd (flutter_tap_tests::tapLabel (runFrame, "+", "op +"), satAdd (flutter_tap_tests::tapLabel (runFrame, "3", "key 3"), satAdd (flutter_tap_tests::tapLabel (runFrame, "4", "key 4"), flutter_tap_tests::expectText (runFrame, "34", 1, "display 34")))))
+    f4 = satAdd (f3, satAdd (flutter_tap_tests::tapLabel (runFrame, "=", "equals 46"), flutter_tap_tests::expectText (runFrame, "46", 1, "display 46")))
+    // 46 * 2 = 92
+    f5 = satAdd (f4, satAdd (flutter_tap_tests::tapLabel (runFrame, "*", "op *"), satAdd (flutter_tap_tests::tapLabel (runFrame, "2", "key 2"), satAdd (flutter_tap_tests::tapLabel (runFrame, "=", "equals 92"), flutter_tap_tests::expectText (runFrame, "92", 1, "display 92")))))
+    // 92 - 50 = 42
+    f6 = satAdd (f5, satAdd (flutter_tap_tests::tapLabel (runFrame, "-", "op -"), satAdd (flutter_tap_tests::tapLabel (runFrame, "5", "key 5"), satAdd (flutter_tap_tests::tapLabel (runFrame, "0", "key 0"), satAdd (flutter_tap_tests::tapLabel (runFrame, "=", "equals 42"), flutter_tap_tests::expectText (runFrame, "42", 1, "display 42"))))))
+    // 42 / 6 = 7 (via FAB Equals; display '7' + keypad '7' = 2 occurrences).
+    f7 = satAdd (f6, satAdd (flutter_tap_tests::tapLabel (runFrame, "/", "op /"), satAdd (flutter_tap_tests::tapLabel (runFrame, "6", "key 6"), satAdd (flutter_tap_tests::tapFab (runFrame, "FAB equals 7"), flutter_tap_tests::expectText (runFrame, "7", 2, "display 7 + key 7")))))
+    // Divide by zero -> "Div by 0" (zero panic).
+    f8 = satAdd (f7, satAdd (flutter_tap_tests::tapLabel (runFrame, "/", "op / zero"), satAdd (flutter_tap_tests::tapLabel (runFrame, "0", "key 0 zero"), satAdd (flutter_tap_tests::tapFab (runFrame, "FAB div0"), flutter_tap_tests::expectText (runFrame, "Div by 0", 1, "div by zero message")))))
+    // Clear resets to 0.
+    f9 = satAdd (f8, satAdd (flutter_tap_tests::tapLabel (runFrame, "C", "clear"), satAdd (flutter_tap_tests::expectText (runFrame, "Div by 0", 0, "error cleared"), flutter_tap_tests::expectText (runFrame, "0", 2, "reset to 0"))))
+    // Chained 9 + 8 * 3 = 51.
+    f10 = satAdd (f9, satAdd (flutter_tap_tests::tapLabel (runFrame, "9", "key 9"), satAdd (flutter_tap_tests::tapLabel (runFrame, "+", "op + chain"), satAdd (flutter_tap_tests::tapLabel (runFrame, "8", "key 8"), satAdd (flutter_tap_tests::tapLabel (runFrame, "*", "op * chain"), flutter_tap_tests::expectText (runFrame, "17", 1, "intermediate 17"))))))
+    fails = satAdd (f10, satAdd (flutter_tap_tests::tapLabel (runFrame, "3", "key 3 chain"), satAdd (flutter_tap_tests::tapLabel (runFrame, "=", "equals 51"), flutter_tap_tests::expectText (runFrame, "51", 1, "final 51"))))
+    flutter_tap_tests::report ("flutter_calculator", fails)

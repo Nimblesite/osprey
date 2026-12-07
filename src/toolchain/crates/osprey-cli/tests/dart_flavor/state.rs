@@ -1,0 +1,197 @@
+//! Flutter `State` and the callbacks a widget tree carries ([FLAVOR-DART-STATE]).
+use super::assert_flavored_output;
+
+/// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
+/// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
+/// both GC and ARC. Index writes into map and list fields update the state
+/// ([FLAVOR-DART-MUTABLE-INDEX]). The state outlives a `build`: a callback
+/// the widget tree carried away still updates it, and a rebuild with a new
+/// widget keeps the fields and swaps only `widget`.
+#[test]
+fn state_and_set_state_run_under_gc_and_arc() {
+    assert_flavored_output(
+        "dart_state_setstate",
+        "dart",
+        r"
+class Counter {
+  final String title;
+  const Counter({required this.title});
+}
+
+class _CounterState extends State<Counter> {
+  int _counter = 0;
+  bool _dark = false;
+  Map<String, int> _seen = <String, int>{};
+  List<int> _marks = [0, 0];
+
+  void _increment() {
+    setState(() {
+      _counter = satAdd(_counter, 1);
+      _seen['inc'] = _counter;
+      _marks[0] += 1;
+    });
+  }
+
+  void _addFiveAndToggle() {
+    setState(() {
+      _counter = satAdd(_counter, 5);
+      _dark = !_dark;
+      this._seen['five'] ??= _counter;
+      _seen['five'] ??= 99;
+    });
+  }
+
+  String describe() {
+    return '${widget.title}:$_counter:$_dark:${_seen['inc'] ?? 0}:${_seen['five'] ?? 0}:${_marks[0]}';
+  }
+
+  Tap tap() => Tap(_increment);
+}
+
+class Tap {
+  final void Function() onPressed;
+  const Tap(this.onPressed);
+}
+
+void _press(void Function() onPressed) {
+  onPressed();
+}
+
+void main() {
+  final w = Counter(title: 'Demo');
+  final out = _CounterState_run(w, () {
+    final d0 = _CounterState_isDirty();
+    final s0 = describe();
+    _press(_increment);
+    final d1 = _CounterState_isDirty();
+    final s1 = describe();
+    _press(_increment);
+    _press(_addFiveAndToggle);
+    final s2 = describe();
+    return '$d0|$s0|$d1|$s1|$s2';
+  });
+  print(out);
+  final held = _CounterState_run(w, () => tap());
+  held.onPressed();
+  held.onPressed();
+  final same = _CounterState_run(w, () => describe());
+  final rebuilt = _CounterState_run(Counter(title: 'Next'), () {
+    _press(held.onPressed);
+    return describe();
+  });
+  print('$same|$rebuilt');
+}
+",
+        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\nDemo:9:true:9:7:4|Next:10:true:10:7:5\n",
+    );
+}
+
+/// A `setState` callback stored in a nullable widget field travels through a
+/// sealed widget tree, its layout and a hit test back to `main`, fires there,
+/// and the next build shows the state it changed: the effect checker follows
+/// the function through the implicit `T -> T?` lift ([EFFECTS-PROVENANCE]).
+#[test]
+fn tapped_callback_updates_state_across_builds_under_gc_and_arc() {
+    assert_flavored_output(
+        "dart_state_tapped_callback",
+        "dart",
+        r"
+typedef VoidCallback = void Function();
+
+sealed class Widget {}
+
+class Text extends Widget {
+  final String data;
+  const Text(this.data);
+}
+
+class Button extends Widget {
+  final VoidCallback? onPressed;
+  final Widget child;
+  const Button({required this.onPressed, required this.child});
+}
+
+class Column extends Widget {
+  final List<Widget> children;
+  const Column({required this.children});
+}
+
+class Node {
+  final Widget widget;
+  final List<Node> children;
+  const Node(this.widget, this.children);
+}
+
+Node layout(Widget w) {
+  return switch (w) {
+    Text(data: _) => Node(w, []),
+    Button(onPressed: _, child: final c) => Node(w, [layout(c)]),
+    Column(children: final cs) => Node(w, mapList(cs, (c) => layout(c))),
+  };
+}
+
+VoidCallback? tapOf(Widget w) {
+  return switch (w) {
+    Button(onPressed: final f, child: _) => f,
+    _ => null,
+  };
+}
+
+VoidCallback? hitTest(Node node) {
+  final VoidCallback? own = tapOf(node.widget);
+  return foldList(node.children, own, (found, child) {
+    final VoidCallback? hit = hitTest(child);
+    return switch (hit) {
+      Success(value: _) => hit,
+      Error(message: _) => found,
+    };
+  });
+}
+
+String texts(Node node) {
+  final own = switch (node.widget) {
+    Text(data: final d) => '[$d]',
+    _ => '',
+  };
+  return foldList(node.children, own, (acc, child) => '$acc${texts(child)}');
+}
+
+class Counter {
+  final String title;
+  const Counter({required this.title});
+}
+
+class _CounterState extends State<Counter> {
+  int _counter = 0;
+
+  void _increment() {
+    setState(() {
+      _counter++;
+    });
+  }
+
+  Widget build() {
+    return Column(children: [
+      Text('${widget.title}:$_counter'),
+      Button(onPressed: _increment, child: const Text('+')),
+    ]);
+  }
+}
+
+Node pump() => layout(_CounterState_run(const Counter(title: 'n'), () => build()));
+
+void main() {
+  final first = pump();
+  final miss = hitTest(layout(const Text('idle')));
+  final hit = hitTest(first);
+  hit?.call();
+  hit?.call();
+  final second = pump();
+  hit?.call();
+  final third = pump();
+  print('${texts(first)}|${miss == null}|${hit == null}|${texts(second)}|${texts(third)}');
+}
+",
+        "[n:0][+]|true|false|[n:2][+]|[n:3][+]\n",
+    );
+}

@@ -1,0 +1,41 @@
+// End-to-end tap + snapshot-persistence journey for Flutter Stopwatch App
+// ([FLAVOR-DART-FLUTTER], [FLAVOR-DART-STATE]).
+namespace stopwatch_tests
+
+import flutter_tap_tests
+import stopwatch::App
+
+effect KeepSnap
+    keepSnap : App::StopwatchAppState_Snapshot => Unit
+
+mut snap = App::StopwatchAppState_empty ()
+
+runFrame (down, x, y) =
+    handle KeepSnap
+        keepSnap next => snap := next
+    App::StopwatchAppState_scope (\() =>
+        _ = App::StopwatchAppState_restore snap
+        ops = flutter_tap_tests::captureFrame (\() => App::main (), down, x, y)
+        perform KeepSnap.keepSnap (App::StopwatchAppState_snapshot ())
+        ops)
+
+main () =
+    f0 = flutter_tap_tests::expectText (runFrame, "Flutter Stopwatch (Osprey Dart)", 1, "title")
+    f1 = satAdd (f0, satAdd (flutter_tap_tests::expectText (runFrame, "Stopped", 1, "initial stopped"), satAdd (flutter_tap_tests::expectText (runFrame, "00:00", 1, "initial 00:00"), satAdd (flutter_tap_tests::expectText (runFrame, "Laps recorded: 0", 1, "initial 0 laps"), flutter_tap_tests::expectText (runFrame, "Start", 1, "initial Start")))))
+    // Tick while stopped is a no-op.
+    f2 = satAdd (f1, satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick while stopped"), flutter_tap_tests::expectText (runFrame, "00:00", 1, "still 00:00")))
+    // Start -> Running / Pause.
+    f3 = satAdd (f2, satAdd (flutter_tap_tests::tapLabel (runFrame, "Start", "start"), satAdd (flutter_tap_tests::expectText (runFrame, "Running", 1, "running"), flutter_tap_tests::expectText (runFrame, "Pause", 1, "pause label"))))
+    // Tick 3 seconds -> 00:03, record Lap 1.
+    f4 = satAdd (f3, satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick 1"), flutter_tap_tests::expectText (runFrame, "00:01", 1, "00:01")))
+    f5 = satAdd (f4, satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick 2"), satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick 3"), flutter_tap_tests::expectText (runFrame, "00:03", 1, "00:03"))))
+    f6 = satAdd (f5, satAdd (flutter_tap_tests::tapLabel (runFrame, "Lap", "lap 1"), flutter_tap_tests::expectText (runFrame, "Laps recorded: 1", 1, "1 lap")))
+    // Tick 2 more seconds -> 00:05, record Lap 2 via FAB.
+    f7 = satAdd (f6, satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick 4"), satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick 5"), flutter_tap_tests::expectText (runFrame, "00:05", 1, "00:05"))))
+    f8 = satAdd (f7, satAdd (flutter_tap_tests::tapFab (runFrame, "FAB lap 2"), flutter_tap_tests::expectText (runFrame, "Laps recorded: 2", 1, "2 laps")))
+    // Pause -> Stopped / Start; tick holds 00:05.
+    f9 = satAdd (f8, satAdd (flutter_tap_tests::tapLabel (runFrame, "Pause", "pause"), satAdd (flutter_tap_tests::expectText (runFrame, "Stopped", 1, "stopped again"), flutter_tap_tests::expectText (runFrame, "Start", 1, "start again"))))
+    f10 = satAdd (f9, satAdd (flutter_tap_tests::tapLabel (runFrame, "+1s", "tick while paused"), flutter_tap_tests::expectText (runFrame, "00:05", 1, "held at 00:05")))
+    // Reset -> 00:00, 0 laps.
+    fails = satAdd (f10, satAdd (flutter_tap_tests::tapLabel (runFrame, "Reset", "reset"), satAdd (flutter_tap_tests::expectText (runFrame, "00:00", 1, "reset 00:00"), flutter_tap_tests::expectText (runFrame, "Laps recorded: 0", 1, "reset 0 laps"))))
+    flutter_tap_tests::report ("flutter_stopwatch", fails)

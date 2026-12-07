@@ -1,0 +1,9 @@
+[project]
+name = "flutter_stopwatch_tests"
+source_roots = [".", "../../flutter_counter/tests/driver.ospml", "../src/stopwatch_app.dart", "../../../packages/flutter/src"]
+dart_sources = ["../../../packages/flutter/src/foundation.dart", "../../../packages/flutter/src/gestures.dart", "../../../packages/flutter/src/painting.dart", "../../../packages/flutter/src/widgets.dart", "../../../packages/flutter/src/rendering.dart", "../../../packages/flutter/src/material.dart", "../src/stopwatch_app.dart"]
+default_namespace = "stopwatch_tests"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = true

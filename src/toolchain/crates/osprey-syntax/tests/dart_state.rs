@@ -1,6 +1,6 @@
 //! TDD tests for Dart `State<T>` and `setState(VoidCallback)` lowered via
 //! Osprey algebraic effects ([FLAVOR-DART-STATE]).
-use osprey_ast::Stmt;
+use osprey_ast::{Program, Stmt};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 const COUNTER_STATE_SRC: &str = r"
@@ -32,49 +32,65 @@ class _CounterState extends State<Counter> {
 }
 ";
 
+fn parse_dart(src: &str) -> Program {
+    let parsed = parse_program_with_flavor(src, Flavor::Dart);
+    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
+    parsed.program
+}
+
+fn fn_body_debug(program: &Program, target: &str) -> String {
+    let found = program.statements.iter().find_map(|s| match s {
+        Stmt::Function { name, body, .. } if name == target => Some(body),
+        _ => None,
+    });
+    let Some(body) = found else {
+        panic!("expected `{target}` function");
+    };
+    format!("{body:?}")
+}
+
+fn fn_names(program: &Program) -> Vec<&str> {
+    program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::Function { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_has_effect(program: &Program, expected: &str) {
+    assert!(
+        program
+            .statements
+            .iter()
+            .any(|s| matches!(s, Stmt::Effect { name, .. } if name == expected)),
+        "expected generated `{expected}`"
+    );
+}
+
 #[test]
 fn state_subclass_emits_fields_record_effect_and_handler() {
-    let parsed = parse_program_with_flavor(COUNTER_STATE_SRC, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-
-    let has_effect = parsed
-        .program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Stmt::Effect { name, .. } if name == "_CounterState_Effect"));
-    assert!(has_effect, "expected generated `_CounterState_Effect`");
-
-    let has_fields_record = parsed
-        .program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Stmt::Type { name, .. } if name == "_CounterState_Fields"));
+    let program = parse_dart(COUNTER_STATE_SRC);
+    assert_has_effect(&program, "_CounterState_Effect");
     assert!(
-        has_fields_record,
+        program
+            .statements
+            .iter()
+            .any(|s| matches!(s, Stmt::Type { name, .. } if name == "_CounterState_Fields")),
         "expected generated `_CounterState_Fields` record"
     );
-
-    let has_runner = parsed
-        .program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Stmt::Function { name, .. } if name == "_CounterState_run"));
-    assert!(has_runner, "expected generated `_CounterState_run` handler");
+    assert!(
+        fn_names(&program).contains(&"_CounterState_run"),
+        "expected generated `_CounterState_run` handler"
+    );
 }
 
 #[test]
 fn set_state_and_field_mutation_lower_to_effect_performs() {
-    let parsed = parse_program_with_flavor(COUNTER_STATE_SRC, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-
-    let inc_fn = parsed.program.statements.iter().find_map(|s| match s {
-        Stmt::Function { name, body, .. } if name == "_increment" => Some(body),
-        _ => None,
-    });
-    let Some(body) = inc_fn else {
-        panic!("expected `_increment` function");
-    };
-    let debug = format!("{body:?}");
+    let parsed = parse_dart(COUNTER_STATE_SRC);
+    let debug = fn_body_debug(&parsed, "_increment");
     assert!(
         debug.contains("Perform") && debug.contains("_CounterState_Effect"),
         "expected `_increment` to perform `_CounterState_Effect`, got: {debug}"
@@ -87,7 +103,8 @@ fn set_state_and_field_mutation_lower_to_effect_performs() {
 
 #[test]
 fn change_notifier_emits_effect_and_nullable_field_defaults_to_null() {
-    let src = r"
+    let parsed = parse_dart(
+        r"
 class BookstoreAuth extends ChangeNotifier {
   bool _signedIn = false;
   String? _user;
@@ -97,25 +114,10 @@ class BookstoreAuth extends ChangeNotifier {
     _user = name;
   }
 }
-";
-    let parsed = parse_program_with_flavor(src, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-
-    let has_effect = parsed
-        .program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Stmt::Effect { name, .. } if name == "BookstoreAuth_Effect"));
-    assert!(has_effect, "expected generated `BookstoreAuth_Effect`");
-
-    let init_fn = parsed.program.statements.iter().find_map(|s| match s {
-        Stmt::Function { name, body, .. } if name == "BookstoreAuth_init" => Some(body),
-        _ => None,
-    });
-    let Some(body) = init_fn else {
-        panic!("expected `BookstoreAuth_init`");
-    };
-    let debug = format!("{body:?}");
+",
+    );
+    assert_has_effect(&parsed, "BookstoreAuth_Effect");
+    let debug = fn_body_debug(&parsed, "BookstoreAuth_init");
     assert!(
         debug.contains("Error"),
         "expected uninitialized `String? _user` to default to null (`Error`), got: {debug}"
@@ -128,7 +130,8 @@ class BookstoreAuth extends ChangeNotifier {
 /// `signIn` and `signOut` still are.
 #[test]
 fn change_notifier_equality_override_is_not_lowered_and_raises_no_error() {
-    let src = r"
+    let parsed = parse_dart(
+        r"
 class BookstoreAuth extends ChangeNotifier {
   bool _signedIn = false;
 
@@ -151,18 +154,9 @@ class BookstoreAuth extends ChangeNotifier {
   @override
   int get hashCode => _signedIn.hashCode;
 }
-";
-    let parsed = parse_program_with_flavor(src, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-    let functions: Vec<&str> = parsed
-        .program
-        .statements
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::Function { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+",
+    );
+    let functions = fn_names(&parsed);
     assert!(!functions.contains(&"operator =="), "{functions:?}");
     for lowered in [
         "hashCode",
@@ -182,25 +176,17 @@ class BookstoreAuth extends ChangeNotifier {
 /// `ClassName_method`, as `BookstoreAuth.of(context)` calls it.
 #[test]
 fn change_notifier_static_methods_are_class_scoped() {
-    let src = r"
+    let parsed = parse_dart(
+        r"
 class BookstoreAuth extends ChangeNotifier {
   bool _signedIn = false;
   bool get signedIn => _signedIn;
   static int answer(int x) => x + 1;
 }
 int probe() => BookstoreAuth.answer(41);
-";
-    let parsed = parse_program_with_flavor(src, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-    let functions: Vec<&str> = parsed
-        .program
-        .statements
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::Function { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+",
+    );
+    let functions = fn_names(&parsed);
     assert!(functions.contains(&"BookstoreAuth_answer"), "{functions:?}");
     assert!(!functions.contains(&"answer"), "{functions:?}");
     assert!(functions.contains(&"signedIn"), "{functions:?}");
@@ -208,7 +194,8 @@ int probe() => BookstoreAuth.answer(41);
 
 #[test]
 fn local_nested_functions_inside_blocks_parse_cleanly() {
-    let src = r"
+    drop(parse_dart(
+        r"
 void main() {
   int doubleIt(int x) {
     return satAdd(x, x);
@@ -216,14 +203,14 @@ void main() {
   int tripleIt(int x) => satAdd(doubleIt(x), x);
   print(tripleIt(4));
 }
-";
-    let parsed = parse_program_with_flavor(src, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
+",
+    ));
 }
 
 #[test]
 fn state_with_single_ticker_mixin_dispatches_super_init_and_dispose() {
-    let src = r"
+    let parsed = parse_dart(
+        r"
 class BooksScreen {
   final int selectedIndex;
   const BooksScreen({required this.selectedIndex});
@@ -244,26 +231,13 @@ class _BooksScreenState extends State<BooksScreen>
     super.dispose();
   }
 }
-";
-    let parsed = parse_program_with_flavor(src, Flavor::Dart);
-    assert!(parsed.errors.is_empty(), "errors: {:?}", parsed.errors);
-
-    let has_ticker_fn = parsed.program.statements.iter().any(
-        |s| matches!(s, Stmt::Function { name, .. } if name == "_BooksScreenState_createTicker"),
+",
     );
     assert!(
-        has_ticker_fn,
+        fn_names(&parsed).contains(&"_BooksScreenState_createTicker"),
         "expected generated `_BooksScreenState_createTicker`"
     );
-
-    let dispose_fn = parsed.program.statements.iter().find_map(|s| match s {
-        Stmt::Function { name, body, .. } if name == "dispose" => Some(body),
-        _ => None,
-    });
-    let Some(body) = dispose_fn else {
-        panic!("expected `dispose` function");
-    };
-    let debug = format!("{body:?}");
+    let debug = fn_body_debug(&parsed, "dispose");
     assert!(
         debug.contains("Perform") && debug.contains("dispose"),
         "expected `super.dispose()` to perform `dispose`, got: {debug}"

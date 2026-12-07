@@ -29,10 +29,10 @@ impl ProjectIndex {
             .into_iter()
             .flat_map(|m| m.receiver_tests)
         {
-            if let Some((_, false)) = self.specialized_receiver_view(&receiver, &test) {
-                if let Some(key) = witness_key(&test) {
-                    drop(targets.insert(key, test));
-                }
+            if let Some((_, false)) = self.specialized_receiver_view(&receiver, &test)
+                && let Some(key) = witness_key(&test)
+            {
+                drop(targets.insert(key, test));
             }
         }
         targets.into_iter().collect()
@@ -46,6 +46,7 @@ impl ProjectIndex {
             .enumerate()
             .map(|(slot, _)| DartField {
                 is_static: false,
+                is_final: true,
                 name: witness_field(slot),
                 ty: Some(named_type("bool", &[], class.pos)),
                 init: None,

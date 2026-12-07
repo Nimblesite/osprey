@@ -1,51 +1,9 @@
 // osprey: namespace=stopwatch
 // osprey: module=App
 
-import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
-/// Basic Flutter Stopwatch App in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
-
-class StopwatchState {
-  final int elapsedSeconds;
-  final bool running;
-  final List<int> laps;
-  const StopwatchState(this.elapsedSeconds, this.running, this.laps);
-}
-
-enum StopwatchAction {
-  toggleRun,
-  tick,
-  lap,
-  reset,
-}
-
-StopwatchState initialStopwatchState() => StopwatchState(
-  elapsedSeconds: 0,
-  running: false,
-  laps: [],
-);
-
-StopwatchState updateStopwatch(StopwatchState state, StopwatchAction action) {
-  return switch (action) {
-    StopwatchAction.toggleRun => StopwatchState(
-      elapsedSeconds: state.elapsedSeconds,
-      running: !state.running,
-      laps: state.laps,
-    ),
-    StopwatchAction.tick => StopwatchState(
-      elapsedSeconds: state.running ? satAdd(state.elapsedSeconds, 1) : state.elapsedSeconds,
-      running: state.running,
-      laps: state.laps,
-    ),
-    StopwatchAction.lap => StopwatchState(
-      elapsedSeconds: state.elapsedSeconds,
-      running: state.running,
-      laps: listAppend(state.laps, state.elapsedSeconds),
-    ),
-    StopwatchAction.reset => initialStopwatchState(),
-  };
-}
+/// Verbatim Flutter Stopwatch App in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
 
 String formatElapsed(int totalSeconds) {
   final mins = intDiv(totalSeconds, 60);
@@ -55,53 +13,99 @@ String formatElapsed(int totalSeconds) {
   return '$minPad:$secPad';
 }
 
-Widget<StopwatchAction> buildStopwatchApp(StopwatchState state) {
-  final theme = themeLight();
-  final scheme = theme.colorScheme;
-  final titleStyle = textStyle(22.0, scheme.onPrimary, 700);
-  final clockStyle = textStyle(56.0, scheme.primary, 700);
-  final infoStyle = textStyle(15.0, scheme.onSurface, 500);
-  final runLabel = state.running ? 'Pause' : 'Start';
-  final statusText = state.running ? 'Running' : 'Stopped';
-  final lapCount = length(state.laps);
+class StopwatchApp extends StatefulWidget {
+  const StopwatchApp({super.key});
 
-  return MaterialApp(
-    title: 'Flutter Stopwatch',
-    theme: theme,
-    home: Scaffold(
-      appBar: AppBar(
-        title: Text(data: 'Flutter Stopwatch (Osprey Dart)', style: titleStyle),
-        backgroundColor: scheme.primary,
-      ),
-      body: Center(
-        child: Padding(
-          padding: edgeInsetsAll(24.0),
-          child: Column(
-            mainAxisAlignment: mainAxisCenter(),
-            crossAxisAlignment: crossAxisCenter(),
-            children: [
-              Text(data: statusText, style: infoStyle),
-              Text(data: formatElapsed(state.elapsedSeconds), style: clockStyle),
-              Text(data: 'Laps recorded: $lapCount', style: infoStyle),
-              Row(
-                mainAxisAlignment: mainAxisCenter(),
-                crossAxisAlignment: crossAxisCenter(),
-                children: [
-                  ElevatedButton(label: runLabel, onPressed: StopwatchAction.toggleRun),
-                  ElevatedButton(label: '+1s', onPressed: StopwatchAction.tick),
-                  ElevatedButton(label: 'Lap', onPressed: StopwatchAction.lap),
-                  ElevatedButton(label: 'Reset', onPressed: StopwatchAction.reset),
-                ],
-              ),
-            ],
+  @override
+  State<StopwatchApp> createState() => StopwatchAppState();
+}
+
+class StopwatchAppState extends State<StopwatchApp> {
+  int elapsedSeconds = 0;
+  bool running = false;
+  List<int> laps = const <int>[];
+
+  void toggleRun() {
+    setState(() {
+      running = !running;
+    });
+  }
+
+  void tick() {
+    setState(() {
+      if (running) {
+        elapsedSeconds = satAdd(elapsedSeconds, 1);
+      }
+    });
+  }
+
+  void recordLap() {
+    setState(() {
+      laps = listAppend(laps, elapsedSeconds);
+    });
+  }
+
+  void reset() {
+    setState(() {
+      elapsedSeconds = 0;
+      running = false;
+      laps = const <int>[];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeData.light();
+    final scheme = theme.colorScheme;
+    final titleStyle = TextStyle(fontSize: 22.0, color: scheme.onPrimary, weight: 700);
+    final clockStyle = TextStyle(fontSize: 56.0, color: scheme.primary, weight: 700);
+    final infoStyle = TextStyle(fontSize: 15.0, color: scheme.onSurface, weight: 500);
+    final runLabel = running ? 'Pause' : 'Start';
+    final statusText = running ? 'Running' : 'Stopped';
+    final lapCount = listLength(laps);
+
+    return MaterialApp(
+      title: 'Flutter Stopwatch',
+      theme: theme,
+      home: Scaffold(
+        appBar: AppBar(
+          title: Text('Flutter Stopwatch (Osprey Dart)', style: titleStyle),
+          backgroundColor: scheme.primary,
+        ),
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(statusText, style: infoStyle),
+                Text(formatElapsed(elapsedSeconds), style: clockStyle),
+                Text('Laps recorded: $lapCount', style: infoStyle),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ElevatedButton(onPressed: () { toggleRun(); }, child: Text(runLabel)),
+                    ElevatedButton(onPressed: () { tick(); }, child: Text('+1s')),
+                    ElevatedButton(onPressed: () { recordLap(); }, child: Text('Lap')),
+                    ElevatedButton(onPressed: () { reset(); }, child: Text('Reset')),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
+        floatingActionButton: FloatingActionButton(
+          tooltip: 'Record Lap',
+          child: Icon(Icons.add, size: 24.0),
+          onPressed: () { recordLap(); },
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Record Lap',
-        child: Icon(iconName: Icons.add, iconSize: 24.0),
-        onPressed: StopwatchAction.lap,
-      ),
-    ),
-  );
+    );
+  }
+}
+
+void main() {
+  runApp(const StopwatchApp());
 }

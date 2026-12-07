@@ -28,14 +28,14 @@ config = {"configVersion": 2, "packages": [{"name": "bookstore", "rootUri": "../
           + [{"name": p, "rootUri": f"../{pk}/{p}", "packageUri": "lib/"} for p in pkgs]}
 json.dump(config, open('.dart_tool/package_config.json', 'w'), indent=1)
 flutter = [f"{pk}/flutter/src/{f}.dart" for f in
-           ['foundation', 'painting', 'widgets', 'rendering', 'material', 'services', 'gestures']]
+           ['foundation', 'painting', 'widgets', 'rendering', 'material', 'services', 'gestures', 'cupertino']]
 sources = flutter + sorted(glob.glob('lib/**/*.dart', recursive=True)) + ['host.dart']
 for p in pkgs:
     found = sorted(glob.glob(f'{pk}/{p}/lib/**/*.dart', recursive=True))
     sources += found
 host = '../../scripts/mobile/flutter_host/main.ospml'
 roots = [host, '.', 'lib', f'{pk}/flutter/src', '../../../osprey-native/src/osprey/packages/native/src',
-         f'{pk}/graphics/src', f'{pk}/json/src'] + [f'{pk}/{p}/lib' for p in pkgs]
+         '../../../osprey-native/src/osprey/packages/graphics/src', f'{pk}/json/src'] + [f'{pk}/{p}/lib' for p in pkgs]
 open('osprey.toml', 'w').write(
     '[project]\nname = "bookstore"\nsource_roots = ' + json.dumps(roots)
     + '\ndart_sources = ' + json.dumps(sources)

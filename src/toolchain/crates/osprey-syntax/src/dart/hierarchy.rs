@@ -33,7 +33,7 @@ pub(super) struct VtableBase {
 /// Signature metadata for a static method or named/factory constructor.
 #[derive(Debug, Clone)]
 pub(super) struct StaticCallSig {
-    pub(super) params: Vec<(String, bool, Option<DartExpr>)>,
+    pub(super) params: Vec<(String, bool, Option<DartExpr>, Option<DartType>)>,
 }
 
 /// Shared project-wide class metadata collected across all `.dart` files.
@@ -60,8 +60,12 @@ pub(super) struct ProjectIndex {
     pub(super) top_getters: BTreeSet<String>,
     /// Concrete classes backed by an algebraic-effect mutable store (`C_Store`).
     pub(super) mutable_classes: BTreeSet<String>,
+    /// Mutated static fields `(Class, field)` backed by single-slot effects.
+    pub(super) mutable_statics: BTreeSet<(String, String)>,
     /// Defining library namespace for each class (`Author` -> mangled `author.dart` namespace).
     pub(super) class_namespaces: BTreeMap<String, String>,
+    /// Defining `(namespace, module)` for each class (for cross-namespace vtable slots).
+    pub(super) class_modules: BTreeMap<String, (String, String)>,
     /// Inferred/declared Dart types for top-level variables (`libraryInstance` -> `Library`).
     pub(super) top_var_types: BTreeMap<String, DartType>,
     /// Positional parameter Dart types for top-level functions (e.g. `expect`, `isNot`).
@@ -69,6 +73,8 @@ pub(super) struct ProjectIndex {
     /// Declared return Dart types for top-level functions (e.g. `startsWith` -> `Matcher<String>`).
     pub(super) top_fn_returns: BTreeMap<String, DartType>,
     pub(super) enum_members: BTreeMap<String, BTreeSet<String>>,
+    /// Instance methods and getters declared on each enum (`EnumName` -> member names).
+    pub(super) enum_methods: BTreeMap<String, BTreeSet<String>>,
     /// Setter property names declared across project classes (`target.foo = v` -> `target.set_foo(v)`).
     pub(super) setters: BTreeSet<String>,
     /// Static/factory callable signatures (`Class_method` -> param names, `is_double`, default).
@@ -89,6 +95,10 @@ pub(super) struct ProjectIndex {
     /// Each set of record field names to the record typedefs declaring
     /// exactly those fields ([FLAVOR-DART-RECORDS]).
     pub(super) record_typedefs: BTreeMap<BTreeSet<String>, Vec<String>>,
+    /// Function/type aliases declared via `typedef Name<P> = Target;`.
+    pub(super) typedefs: BTreeMap<String, (Vec<String>, DartType)>,
+    /// Concrete classes whose unnamed constructor is a non-redirecting `factory`.
+    pub(super) factory_ctors: BTreeSet<String>,
 }
 
 impl ProjectIndex {
@@ -106,11 +116,21 @@ impl ProjectIndex {
         );
         index.collect_classes(files);
         for (name, (file_idx, _)) in &index.classes {
-            if let Some(Some(lib)) = libraries.get(*file_idx) {
-                drop(index.class_namespaces.insert(name.clone(), lib.namespace()));
+            if let Some((_, comments)) = files.get(*file_idx)
+                && let Some((ns, module)) = file_header_ns_mod(comments)
+            {
+                drop(index.class_modules.insert(name.clone(), (ns, module)));
+            } else if let Some(Some(lib)) = libraries.get(*file_idx) {
+                let ns = lib.namespace();
+                drop(index.class_namespaces.insert(name.clone(), ns.clone()));
+                drop(
+                    index
+                        .class_modules
+                        .insert(name.clone(), (ns, "Library".to_owned())),
+                );
             }
         }
-        index.collect_enums(files);
+        index.collect_enums(files, libraries);
         index.collect_top_getters(files);
         index.collect_exports(files, libraries);
         index.collect_getters_and_statics();
@@ -118,12 +138,15 @@ impl ProjectIndex {
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
+        index.collect_lone_abstract_bases();
         index.collect_sealed_variants(files);
+        index.widen_vtable_bases();
         index.mutable_classes = super::mutable_store::collect_mutable_classes(
             files,
             &index.classes,
             &index.vtable_bases,
         );
+        index.mutable_statics = super::static_cells::collect_mutable_statics(files, &index.classes);
         index.cells = super::cells::collect_cells(&index);
         let stores = index
             .cells
@@ -148,14 +171,13 @@ impl ProjectIndex {
                     record: Some(fields),
                     ..
                 } = decl
+                    && type_params.is_empty()
                 {
-                    if type_params.is_empty() {
-                        let names = fields.iter().map(|(field, _)| field.clone()).collect();
-                        self.record_typedefs
-                            .entry(names)
-                            .or_default()
-                            .push(name.clone());
-                    }
+                    let names = fields.iter().map(|(field, _)| field.clone()).collect();
+                    self.record_typedefs
+                        .entry(names)
+                        .or_default()
+                        .push(name.clone());
                 }
             }
         }
@@ -198,6 +220,12 @@ impl ProjectIndex {
                                 drop(self.top_var_types.insert(func.name.clone(), ret.clone()));
                             }
                         }
+                        if !func.is_getter && !func.params.is_empty() {
+                            let _ = self
+                                .static_sigs
+                                .entry(func.name.clone())
+                                .or_insert_with(|| params_to_static_sig(&func.params));
+                        }
                     }
                     DartDecl::Var(var) if !super::lower::is_const_top_var(var) => {
                         let _ = self.top_getters.insert(var.name.clone());
@@ -211,17 +239,22 @@ impl ProjectIndex {
                         }
                     }
                     DartDecl::Class(class) => {
-                        for field in class.fields.iter().filter(|f| f.is_static) {
-                            if field
-                                .init
-                                .as_ref()
-                                .is_some_and(|init| !super::lower::is_const_dart_expr(init))
-                            {
-                                let _ = self
-                                    .top_getters
-                                    .insert(format!("{}_{}", class.name, field.name));
-                            }
-                        }
+                        super::lower_forms::collect_class_static_getters(
+                            class,
+                            &mut self.top_getters,
+                        );
+                    }
+                    DartDecl::Typedef {
+                        name,
+                        type_params,
+                        target,
+                        record: None,
+                        ..
+                    } => {
+                        drop(
+                            self.typedefs
+                                .insert(name.clone(), (type_params.clone(), target.clone())),
+                        );
                     }
                     _ => {}
                 }
@@ -244,23 +277,25 @@ fn top_var_inferred_type(var: &super::ast::DartVar) -> Option<DartType> {
         pos,
         ..
     } = expr
+        && let DartExpr::Ident(name) = callee.as_ref()
+        && name.chars().next().is_some_and(char::is_uppercase)
     {
-        if let DartExpr::Ident(name) = callee.as_ref() {
-            if name.chars().next().is_some_and(char::is_uppercase) {
-                return Some(DartType::Named {
-                    name: name.clone(),
-                    args: type_args.clone(),
-                    pos: *pos,
-                });
-            }
-        }
+        return Some(DartType::Named {
+            name: name.clone(),
+            args: type_args.clone(),
+            pos: *pos,
+        });
     }
     None
 }
 
 impl ProjectIndex {
-    fn collect_enums(&mut self, files: &[(&DartFile, &[Comment])]) {
-        for (file, _) in files {
+    fn collect_enums(
+        &mut self,
+        files: &[(&DartFile, &[Comment])],
+        libraries: &[Option<DartLibrary<'_>>],
+    ) {
+        for (file_idx, (file, comments)) in files.iter().enumerate() {
             for declaration in &file.decls {
                 if let DartDecl::Enum {
                     name,
@@ -269,10 +304,24 @@ impl ProjectIndex {
                     ..
                 } = declaration
                 {
+                    if let Some((ns, module)) = file_header_ns_mod(comments) {
+                        drop(self.class_modules.insert(name.clone(), (ns, module)));
+                    } else if let Some(Some(lib)) = libraries.get(file_idx) {
+                        drop(
+                            self.class_modules
+                                .insert(name.clone(), (lib.namespace(), "Library".to_owned())),
+                        );
+                    }
                     self.enum_members
                         .entry(name.clone())
                         .or_default()
                         .extend(variants.iter().cloned());
+                    self.enum_methods.entry(name.clone()).or_default().extend(
+                        methods
+                            .iter()
+                            .filter(|method| !method.is_static)
+                            .map(|method| method.name.clone()),
+                    );
                     self.getters.extend(
                         methods
                             .iter()
@@ -347,17 +396,23 @@ impl ProjectIndex {
                     let base = superclass_name(sub);
                     if let Some(parent) = base.as_ref().filter(|b| {
                         sealed.contains(*b)
-                            || (bases.contains(*b) && !self.vtable_bases.contains_key(*b))
+                            || (bases.contains(*b) && self.vtable_family(b).is_none())
                     }) {
                         drop(self.sealed_parents.insert(sub.name.clone(), parent.clone()));
                     }
-                    if base.is_some_and(|b| bases.contains(&b)) {
-                        let fields: Vec<String> = sub
-                            .fields
-                            .iter()
-                            .filter(|f| !f.is_static)
-                            .map(|f| f.name.clone())
-                            .collect();
+                    if let Some(parent) = base
+                        .as_ref()
+                        .filter(|b| bases.contains(*b) && self.vtable_family(b).is_none())
+                    {
+                        let mut fields: Vec<String> = self
+                            .classes
+                            .get(parent)
+                            .map_or_default(|(_, p)| super::lower_forms::instance_field_names(p));
+                        for f in sub.fields.iter().filter(|f| !f.is_static) {
+                            if !fields.contains(&f.name) {
+                                fields.push(f.name.clone());
+                            }
+                        }
                         drop(self.sealed_variants.insert(sub.name.clone(), fields));
                     }
                 }
@@ -372,15 +427,20 @@ impl ProjectIndex {
                 if m.is_getter {
                     let _ = self.getters.insert(m.name.clone());
                 }
-                if m.is_setter {
-                    if let Some(prop) = m.name.strip_prefix("set_") {
-                        let _ = self.setters.insert(prop.to_owned());
-                    }
+                if m.is_setter
+                    && let Some(prop) = m.name.strip_prefix("set_")
+                {
+                    let _ = self.setters.insert(prop.to_owned());
                 }
                 // Instance methods are called directly from method copies ([FLAVOR-DART-SUBCLASS]).
                 let separator = if m.is_static { "_" } else { "#" };
                 {
                     let key = format!("{}{separator}{}", cls.name, m.name);
+                    if m.is_static
+                        && let Some(ret) = &m.return_type
+                    {
+                        drop(self.top_fn_returns.insert(key.clone(), ret.clone()));
+                    }
                     drop(
                         self.static_sigs
                             .insert(key, params_to_static_sig(&m.params)),
@@ -390,6 +450,14 @@ impl ProjectIndex {
             for ctor in &cls.constructors {
                 if let Some(named) = &ctor.named {
                     let key = format!("{}_{named}", cls.name);
+                    drop(self.top_fn_returns.insert(
+                        key.clone(),
+                        DartType::Named {
+                            name: cls.name.clone(),
+                            args: Vec::new(),
+                            pos: ctor.pos,
+                        },
+                    ));
                     let prepared = ctor
                         .redirect
                         .as_ref()
@@ -398,8 +466,39 @@ impl ProjectIndex {
                         .as_ref()
                         .map_or(ctor.params.as_slice(), |(_, params)| params);
                     drop(self.static_sigs.insert(key, params_to_static_sig(params)));
+                } else if ctor.is_factory
+                    && ctor.body.is_some()
+                    && ctor.redirect.is_none()
+                    && !self.mutable_classes.contains(&cls.name)
+                {
+                    let key = format!("{}_new", cls.name);
+                    let _ = self.factory_ctors.insert(cls.name.clone());
+                    drop(self.static_sigs.insert(key, params_to_static_sig(&ctor.params)));
                 }
             }
+        }
+    }
+
+    pub(super) fn effective_supertype<'a>(&self, class: &'a DartClass) -> Option<&'a DartType> {
+        if let Some(sup) = class.superclass.as_ref() {
+            return Some(sup);
+        }
+        if class.interfaces.len() == 1
+            && let Some(iface @ DartType::Named { name, .. }) = class.interfaces.first()
+            && !self.shared_class_names.contains(name)
+            && let Some((_, target)) = self.classes.get(name)
+            && target.is_abstract
+            && !target.is_sealed
+        {
+            return Some(iface);
+        }
+        None
+    }
+
+    pub(super) fn effective_superclass_name(&self, class: &DartClass) -> Option<String> {
+        match self.effective_supertype(class)? {
+            DartType::Named { name, .. } => Some(name.clone()),
+            DartType::Function { .. } | DartType::Nullable(_) => None,
         }
     }
 
@@ -416,20 +515,14 @@ impl ProjectIndex {
                 cur = self
                     .classes
                     .get(&name)
-                    .and_then(|(_, c)| superclass_name(c));
+                    .and_then(|(_, c)| self.effective_superclass_name(c));
             }
         }
     }
 
     fn detect_stateless_variant(&mut self) {
         if let Some((_, cls)) = self.classes.get("Stateless") {
-            let names = cls
-                .fields
-                .iter()
-                .filter(|f| !f.is_static)
-                .map(|f| f.name.clone())
-                .collect();
-            self.stateless_fields = Some(names);
+            self.stateless_fields = Some(super::lower_forms::instance_field_names(cls));
         }
     }
 
@@ -439,7 +532,7 @@ impl ProjectIndex {
             if self.cycles.contains(&sub.name) || sub.is_abstract || sub.is_sealed {
                 continue;
             }
-            if is_stateless_widget_sub(self, &sub.name) || is_state_sub(sub) {
+            if widget_subclass_kind(self, &sub.name).is_some() || is_state_sub(sub) {
                 continue;
             }
             let Some(root) = self.cross_file_abstract_root(&sub.name, *sub_file) else {
@@ -457,6 +550,18 @@ impl ProjectIndex {
                         generic_members: false,
                     },
                 ));
+            }
+        }
+    }
+
+    fn widen_vtable_bases(&mut self) {
+        let roots: Vec<String> = self.vtable_bases.keys().cloned().collect();
+        for root in roots {
+            let fields = self.inherited_fields(&root);
+            let methods = self.inherited_methods(&root);
+            if let Some(base) = self.vtable_bases.get_mut(&root) {
+                base.fields = fields;
+                base.methods = methods;
             }
         }
     }
@@ -495,14 +600,17 @@ impl ProjectIndex {
         let mut cur = self
             .classes
             .get(class_name)
-            .and_then(|(_, c)| superclass_name(c));
+            .and_then(|(_, c)| self.effective_superclass_name(c));
         let mut root = None;
         while let Some(base_name) = cur {
             let (base_file, base) = self.classes.get(&base_name)?;
-            if (base.is_abstract && !base.is_sealed) || (base.is_sealed && *base_file != sub_file) {
+            if (base.is_abstract && !base.is_sealed)
+                || (base.is_sealed && *base_file != sub_file)
+                || (root.is_some() && !super::inherit_concrete::is_inheritable(base))
+            {
                 root = Some(base.name.clone());
             }
-            cur = superclass_name(base);
+            cur = self.effective_superclass_name(base);
         }
         root
     }
@@ -530,8 +638,11 @@ impl ProjectIndex {
         if class.is_abstract || class.is_sealed || is_state_sub(class) {
             return None;
         }
-        let stateless = is_stateless_widget_sub(self, &class.name);
-        if !stateless && self.vtable_root_of(&class.name).is_none() {
+        let is_widget = widget_subclass_kind(self, &class.name).is_some();
+        if !is_widget
+            && self.vtable_root_of(&class.name).is_none()
+            && !self.vtable_bases.contains_key(&class.name)
+        {
             return None;
         }
         let fields = self.inherited_fields(&class.name);
@@ -545,7 +656,7 @@ impl ProjectIndex {
             param_order,
             positional,
             defaults: self.with_super_param_defaults(class, defaults),
-            generic_vtable: !stateless && !class.type_params.is_empty(),
+            generic_vtable: !is_widget && !class.type_params.is_empty(),
         })
     }
 
@@ -557,7 +668,7 @@ impl ProjectIndex {
         let mut cur = self
             .classes
             .get(class_name)
-            .and_then(|(_, c)| superclass_name(c));
+            .and_then(|(_, c)| self.effective_superclass_name(c));
         let mut found = None;
         while let Some(name) = cur {
             if self.vtable_bases.contains_key(&name) {
@@ -566,7 +677,7 @@ impl ProjectIndex {
             cur = self
                 .classes
                 .get(&name)
-                .and_then(|(_, c)| superclass_name(c));
+                .and_then(|(_, c)| self.effective_superclass_name(c));
         }
         found
     }
@@ -612,7 +723,14 @@ fn is_state_sub(class: &DartClass) -> bool {
     super::state::state_base(class).is_some()
 }
 
-pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WidgetKind {
+    Stateless,
+    Stateful,
+    Inherited,
+}
+
+pub(super) fn widget_subclass_kind(index: &ProjectIndex, class_name: &str) -> Option<WidgetKind> {
     let mut seen = BTreeSet::new();
     let mut cur = index
         .classes
@@ -620,17 +738,29 @@ pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) ->
         .and_then(|(_, c)| superclass_name(c));
     while let Some(name) = cur {
         if name == "StatelessWidget" {
-            return true;
+            return Some(WidgetKind::Stateless);
+        }
+        if name == "StatefulWidget" && index.classes.contains_key("StatefulWidget") {
+            return Some(WidgetKind::Stateful);
+        }
+        if matches!(name.as_str(), "InheritedWidget" | "InheritedNotifier")
+            && index.classes.contains_key("InheritedWidget")
+        {
+            return Some(WidgetKind::Inherited);
         }
         if !seen.insert(name.clone()) {
-            return false;
+            return None;
         }
         cur = index
             .classes
             .get(&name)
             .and_then(|(_, c)| superclass_name(c));
     }
-    false
+    None
+}
+
+pub(super) fn is_stateless_widget_sub(index: &ProjectIndex, class_name: &str) -> bool {
+    widget_subclass_kind(index, class_name).is_some()
 }
 
 pub(super) fn build_ctor_sig(class: &DartClass, all_fields: &[DartField]) -> Option<CtorSig> {
@@ -713,26 +843,8 @@ fn file_header_ns_mod(comments: &[Comment]) -> Option<(String, String)> {
 }
 
 fn resolve_export_uri(uri: &str, current_ns: &str) -> (String, String) {
-    if let Some(rest) = uri.strip_prefix("package:") {
-        let mut parts = rest.splitn(2, '/');
-        let pkg = parts.next().unwrap_or("");
-        let file_part = parts.next().unwrap_or(pkg);
-        let stem = file_part
-            .rsplit('/')
-            .next()
-            .unwrap_or(file_part)
-            .strip_suffix(".dart")
-            .unwrap_or(file_part);
-        (pkg.to_owned(), pascal_case(stem))
-    } else {
-        let stem = uri
-            .rsplit('/')
-            .next()
-            .unwrap_or(uri)
-            .strip_suffix(".dart")
-            .unwrap_or(uri);
-        (current_ns.to_owned(), pascal_case(stem))
-    }
+    let (pkg, stem) = super::lower_forms::split_dart_uri(uri);
+    (pkg.unwrap_or(current_ns).to_owned(), pascal_case(stem))
 }
 
 fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
@@ -744,10 +856,11 @@ fn params_to_static_sig(params: &[DartParam]) -> StaticCallSig {
                 Some(DartType::Named { name, .. }) if name == "double" || name == "num"
             );
             let default = p.default.clone().or_else(|| {
-                (p.is_named && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
-                    .then_some(DartExpr::Null)
+                ((p.is_named || p.is_optional)
+                    && matches!(p.ty.as_ref(), Some(DartType::Nullable(_))))
+                .then_some(DartExpr::Null)
             });
-            (p.name.clone(), is_double, default)
+            (p.name.clone(), is_double, default, p.ty.clone())
         })
         .collect();
     StaticCallSig { params: entries }

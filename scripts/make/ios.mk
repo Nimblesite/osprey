@@ -61,9 +61,13 @@ _test_ios_goldens:
 ## _macos-examples: The Mac runtime, the compiler and the three graphics scenes, each a Swift host linked
 ##                  to the Mac slice. [IOS-TARGET-MACOS]
 .PHONY: _ios-examples _macos-examples flutter-ios bookstore-ios
-## flutter-ios: Build and deploy the Dart-flavor Flutter Counter app to the iOS Simulator.
+## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
+##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
+##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
+FLUTTER_APP ?= $(or $(APP),counter)
 flutter-ios: _runtime_ios_sim_arc
-	bash scripts/mobile/flutter-ios.sh
+	OSPREY_FLUTTER_APP=src/osprey/examples/flutter_$(FLUTTER_APP) OSPREY_IOS_NAME=Flutter_$(FLUTTER_APP) \
+	  OSPREY_IOS_ID=org.ospreylang.flutter$(FLUTTER_APP) bash scripts/mobile/flutter-ios.sh
 
 ## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
 bookstore-ios: _runtime_ios_sim_arc

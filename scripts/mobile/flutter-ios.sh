@@ -5,9 +5,9 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-compiler=${OSPREY_BIN:-"$repo/target/debug/osprey"}
+compiler=${OSPREY_BIN:-"$repo/target/release/osprey"}
 if [[ ! -x "$compiler" ]]; then
-    compiler="$(cd "$repo/.." && pwd)/osprey/target/debug/osprey"
+    compiler="$repo/target/debug/osprey"
 fi
 [[ -x "$compiler" ]] || { echo "Osprey binary not found; set OSPREY_BIN or run make build" >&2; exit 1; }
 

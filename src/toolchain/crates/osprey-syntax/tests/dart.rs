@@ -164,7 +164,7 @@ fn dart_rejects_unterminated_string_and_deep_nesting() {
     assert!(nested
         .errors
         .iter()
-        .any(|e| e.message.contains("nesting limit")));
+        .any(|e| e.message.contains("nested too deeply")));
 }
 
 /// Every Dart file under `dir`, with its path relative to `dir`.
@@ -196,7 +196,7 @@ fn syntax_failures(package: &'static str, files: &[(String, String)]) -> Vec<Str
             (source.as_str(), Some(library))
         })
         .collect();
-    let parsed = osprey_syntax::parse_dart_library_batch(&sources).files;
+    let parsed = osprey_syntax::parse_dart_library_batch(&sources, None).files;
     // Lowering's explicit "not supported yet" errors are tracked by the
     // Flutter suites themselves; these gates are about syntax.
     files

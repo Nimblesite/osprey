@@ -1,4 +1,4 @@
-use super::effect_execution::{assert_run, execute_path};
+use super::assert_dart_project;
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -157,47 +157,34 @@ void main() {
 #[test]
 fn dart_mutable_store_shares_object_identity_and_list_mutations_gc_and_arc(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root =
-        std::env::temp_dir().join(format!("osprey_dart_mutable_store_{}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib/src/data"))?;
-    std::fs::create_dir_all(root.join("test"))?;
-    std::fs::create_dir_all(root.join(".dart_tool"))?;
-    for (path, source) in FILES {
-        std::fs::write(root.join(path), source)?;
-    }
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
-        assert_run(
-            &run?,
-            "3|2|4|Ursula K. Le Guin|Kindred|2|2|2\n",
-            memory,
-            memory,
-        );
-    }
-    Ok(())
+    assert_dart_project(
+        "osprey_dart_mutable_store",
+        FILES,
+        "3|2|4|Ursula K. Le Guin|Kindred|2|2|2\n",
+    )
+}
+
+fn assert_single_dart_main(
+    name: &str,
+    main_dart: &str,
+    expected: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let toml = format!(
+        "[project]\nname = \"{name}\"\nentry = \"main.dart\"\nsource_roots = [\".\"]\ndart_sources = [\"main.dart\"]\n"
+    );
+    assert_dart_project(
+        &format!("osprey_{name}"),
+        &[("osprey.toml", &toml), ("main.dart", main_dart)],
+        expected,
+    )
 }
 
 /// [FLAVOR-DART-CLASSES] [FLAVOR-DART-CHAINED-ASSIGN]
 #[test]
 fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!(
-        "osprey_dart_compound_assign_{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&root)?;
-    std::fs::write(
-        root.join("osprey.toml"),
-        r#"[project]
-name = "dart_compound_assign"
-entry = "main.dart"
-source_roots = ["."]
-dart_sources = ["main.dart"]
-"#,
-    )?;
-    std::fs::write(
-        root.join("main.dart"),
+    assert_single_dart_main(
+        "dart_compound_assign",
         r#"
 class Counter {
   int value;
@@ -335,31 +322,15 @@ void main() {
   print('${registry.paths['ab']!} ${registry.paths['cde']!} ${registry.paths['z']!} ${registry.hits} ${registry.marks[1]}');
 }
 "#,
-    )?;
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
-        assert_run(&run?, "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n2 3 2 2 10\n", memory, memory);
-    }
-    Ok(())
+        "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n2 3 2 2 10\n",
+    )
 }
 
 /// [FLAVOR-DART-CST]
 #[test]
 fn dart_set_literals_and_scoped_var_blocks_gc_and_arc() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("osprey_dart_set_blocks_{}", std::process::id()));
-    std::fs::create_dir_all(&root)?;
-    std::fs::write(
-        root.join("osprey.toml"),
-        r#"[project]
-name = "dart_set_blocks"
-entry = "main.dart"
-source_roots = ["."]
-dart_sources = ["main.dart"]
-"#,
-    )?;
-    std::fs::write(
-        root.join("main.dart"),
+    assert_single_dart_main(
+        "dart_set_blocks",
         r#"
 Set<String> passSet(Set<String> items) => items;
 
@@ -375,11 +346,6 @@ void main() {
   print('${typed.length}|${untyped.length}|${listLength(echoed)}|outer=$x');
 }
 "#,
-    )?;
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    for (memory, run) in runs {
-        assert_run(&run?, "inner=99\n2|3|2|outer=1\n", memory, memory);
-    }
-    Ok(())
+        "inner=99\n2|3|2|outer=1\n",
+    )
 }

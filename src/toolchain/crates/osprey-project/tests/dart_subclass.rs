@@ -19,14 +19,14 @@ fn load_and_check(name: &str, files: &[(&str, &str)]) -> Result<(), String> {
         "osprey_dart_subclass_{name}_{}",
         std::process::id()
     ));
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
     write_files(&dir, files)?;
     let (config, sources) =
         osprey_project::load(&dir).map_err(|e| format!("load failed: {e:?}"))?;
     let assembled = osprey_project::assemble(&config, &sources)
         .map_err(|e| format!("assemble failed: {e:?}"))?;
     let errors = osprey_types::check_program(&assembled.program);
-    let _ = fs::remove_dir_all(&dir);
+    drop(fs::remove_dir_all(&dir));
     if !errors.is_empty() {
         return Err(format!("typecheck failed for {name}: {errors:?}"));
     }

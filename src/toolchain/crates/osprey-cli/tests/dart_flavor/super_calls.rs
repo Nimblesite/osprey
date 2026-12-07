@@ -1,4 +1,4 @@
-use super::effect_execution::{assert_run, execute_path};
+use super::assert_dart_project;
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -154,15 +154,11 @@ void main() {
 #[test]
 fn dart_super_and_self_calls_dispatch_like_dart_and_int_arithmetic_wraps(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    for (memory, run) in run_project("osprey_dart_super", FILES)? {
-        assert_run(
-            &run,
-            "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\npage1 /a:page0 | shell2 /b:shell1 | pushed<page3> /d:pushed<page2>\nplain /a, shell of 1, pushed +2 no note 4 /d+/z /d=/d; pushed +3 hi 6 /e+/z /e=/e; 3 2\n",
-            memory,
-            memory,
-        );
-    }
-    Ok(())
+    assert_dart_project(
+        "osprey_dart_super",
+        FILES,
+        "5 20 15 tally 3 4\n11 22 33 2 leaf<mid<base>> mid<base>\n[aleaf<mid<base>>!] [bleaf<mid<base>>#] cmid<base>!\n-9223372036854775808 -2 9223372036854775807\ntrue true false\npage1 /a:page0 | shell2 /b:shell1 | pushed<page3> /d:pushed<page2>\nplain /a, shell of 1, pushed +2 no note 4 /d+/z /d=/d; pushed +3 hi 6 /e+/z /e=/e; 3 2\n",
+    )
 }
 
 const MIXIN_FILES: &[(&str, &str)] = &[
@@ -243,30 +239,9 @@ void main() {
 /// S, M1, M2, C, so `super` in each body reaches the entry before it.
 #[test]
 fn dart_mixins_linearize_into_the_superclass_chain() -> Result<(), Box<dyn std::error::Error>> {
-    let runs = run_project("osprey_dart_mixin", MIXIN_FILES)?;
     let disposed = "controller>local>eager>animation";
     let expected = format!("{disposed} eager eager:{disposed} local listeners eager\n");
-    for (memory, run) in runs {
-        assert_run(&run, &expected, memory, memory);
-    }
-    Ok(())
-}
-
-/// Write `files` into a fresh project directory and run it under GC and ARC.
-fn run_project(
-    name: &str,
-    files: &[(&str, &str)],
-) -> Result<Vec<(&'static str, std::process::Output)>, Box<dyn std::error::Error>> {
-    let root = std::env::temp_dir().join(format!("{name}_{}", std::process::id()));
-    std::fs::create_dir_all(root.join("lib"))?;
-    for (path, source) in files {
-        std::fs::write(root.join(path), source)?;
-    }
-    let runs = ["gc", "arc"].map(|memory| (memory, execute_path(&root, memory)));
-    std::fs::remove_dir_all(root)?;
-    runs.into_iter()
-        .map(|(memory, run)| Ok((memory, run?)))
-        .collect()
+    assert_dart_project("osprey_dart_mixin", MIXIN_FILES, &expected)
 }
 
 const PLAIN_FILES: &[(&str, &str)] = &[
@@ -367,10 +342,9 @@ void main() {
 #[test]
 fn dart_same_named_methods_of_plain_classes_dispatch_by_receiver(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let expected =
-        "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n*hey* 3 6 7 -1\n";
-    for (memory, run) in run_project("osprey_dart_plain", PLAIN_FILES)? {
-        assert_run(&run, expected, memory, memory);
-    }
-    Ok(())
+    assert_dart_project(
+        "osprey_dart_plain",
+        PLAIN_FILES,
+        "9 10 6 12 14\nsquare 9 9 12\nrect 10 14\nlabel hey 3\ntrue false true true\n3 67\n*hey* 3 6 7 -1\n",
+    )
 }
