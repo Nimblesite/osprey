@@ -1,7 +1,7 @@
 [project]
 name = "flutter_stopwatch"
-source_roots = ["main.ospml", "src", "../../packages/flutter/src", "../../../../../osprey-native/src/osprey/packages/native/src", "../../packages/graphics/src", "../../packages/json/src"]
-dart_sources = ["../../packages/flutter/src/foundation.dart", "../../packages/flutter/src/painting.dart", "../../packages/flutter/src/widgets.dart", "../../packages/flutter/src/rendering.dart", "../../packages/flutter/src/material.dart", "src/stopwatch_app.dart"]
+source_roots = ["main.ospml", "src", "../../packages/flutter/src", "../../../../../osprey-native/src/osprey/packages/native/src", "../../../../../osprey-native/src/osprey/packages/graphics/src", "../../packages/json/src"]
+dart_sources = ["../../packages/flutter/src/foundation.dart", "../../packages/flutter/src/gestures.dart", "../../packages/flutter/src/painting.dart", "../../packages/flutter/src/widgets.dart", "../../packages/flutter/src/rendering.dart", "../../packages/flutter/src/material.dart", "src/stopwatch_app.dart"]
 default_namespace = "app"
 entry = "main.ospml"
 
