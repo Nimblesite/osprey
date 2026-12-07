@@ -456,6 +456,14 @@ fn inline_constructor_field(value: &Expr) -> bool {
         Expr::Bool(_) | Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Identifier(_) => {
             true
         }
+        // The unit value, as in `null` (`Error { message: () }`): a `null`
+        // argument stays written out, where a field's row sees it holds no
+        // function ([FLAVOR-DART-FIELD-ROWS]).
+        Expr::Block {
+            statements,
+            value: None,
+            ..
+        } => statements.is_empty(),
         Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => fields
             .iter()
             .all(|field| inline_constructor_field(&field.value)),

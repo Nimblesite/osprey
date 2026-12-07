@@ -129,6 +129,9 @@ pub(crate) fn parse_project(sources: &library_parts::SourceInputs<'_>) -> DartLi
         })
         .collect();
     library_parts::remap_diagnostics(&groups, sources, &mut lowered);
+    if field_rows::will_populate(&lowered, throws) {
+        throws |= dart_arith::throw_on_remainder_by_zero(&mut lowered, sources);
+    }
     mutable_store::install_store_handlers(&mut lowered, sources, &index);
     if throws {
         nullable::install_throw_effect(&mut lowered, sources);

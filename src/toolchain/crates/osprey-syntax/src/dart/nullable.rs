@@ -336,29 +336,30 @@ pub(super) fn install_throw_effect(
 }
 
 fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary<'_>>) {
-    let Some(namespace) = library.map(DartLibrary::namespace) else {
-        install_entry_handlers(statements);
-        return;
-    };
-    for stmt in statements {
-        if let Stmt::Namespace { name, body, .. } = stmt
-            && name.label() == namespace
-        {
-            install_entry_handlers(body);
-            return;
-        }
+    if let Some(body) = entry_main_body(statements, library) {
+        *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
     }
 }
 
-fn install_entry_handlers(statements: &mut [Stmt]) {
-    for stmt in statements {
-        if let Stmt::Function { name, body, .. } = stmt
-            && name == "main"
-        {
-            *body = uncaught_handler(std::mem::replace(body, Expr::Integer(0)));
-            return;
-        }
-    }
+/// The body of the Dart entry's `main`, inside its namespace when it has one.
+pub(super) fn entry_main_body<'a>(
+    statements: &'a mut [Stmt],
+    library: Option<DartLibrary<'_>>,
+) -> Option<&'a mut Expr> {
+    let namespace = library.map(DartLibrary::namespace);
+    let scope = match namespace {
+        None => statements,
+        Some(namespace) => statements.iter_mut().find_map(|stmt| match stmt {
+            Stmt::Namespace { name, body, .. } if name.label() == namespace => {
+                Some(body.as_mut_slice())
+            }
+            _ => None,
+        })?,
+    };
+    scope.iter_mut().find_map(|stmt| match stmt {
+        Stmt::Function { name, body, .. } if name == "main" => Some(body),
+        _ => None,
+    })
 }
 
 fn uncaught_handler(body: Expr) -> Expr {

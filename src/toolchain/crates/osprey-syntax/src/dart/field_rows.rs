@@ -1,6 +1,8 @@
 //! [FLAVOR-DART-FIELD-ROWS] A Dart function-typed instance field lowers with
 //! the closed empty effect row `![]` ([EFFECTS-FIELD-ROWS]), so a call through
-//! the field is provably pure wherever the value travels. The row is left off
+//! the field is provably pure wherever the value travels. A nullable function
+//! field (`void Function()?`) and one named through a `typedef` get it too.
+//! The row is left off
 //! when a parameter of the field's function type is itself a function or a
 //! type parameter of the class (which a construction may instantiate with a
 //! function): Osprey writes no row on a parameter's function type, so a stored
@@ -30,10 +32,30 @@ impl Lowerer<'_> {
                 effects: field
                     .ty
                     .as_ref()
-                    .is_some_and(|ty| closes_row(ty, type_params))
+                    .is_some_and(|ty| self.closes_row(ty, type_params))
                     .then(Vec::new),
             })
             .collect()
+    }
+}
+
+impl Lowerer<'_> {
+    /// Whether a field of type `ty` gets the closed row `![]`: a function
+    /// type, also behind `?` or a `typedef` without type parameters.
+    fn closes_row(&self, ty: &DartType, type_params: &[String]) -> bool {
+        match ty {
+            DartType::Function { params, .. } => {
+                !params.iter().any(|param| may_be_called(param, type_params))
+            }
+            DartType::Nullable(inner) => self.closes_row(inner, type_params),
+            DartType::Named { name, args, .. } if args.is_empty() => self
+                .project
+                .and_then(|project| project.typedefs.get(name))
+                .is_some_and(|(params, target)| {
+                    params.is_empty() && self.closes_row(target, type_params)
+                }),
+            _ => false,
+        }
     }
 }
 
@@ -45,14 +67,6 @@ pub(super) fn method_closes_row(method: &super::ast::DartFn, type_params: &[Stri
         .any(|param| param.ty.as_ref().is_none_or(|ty| may_be_called(ty, type_params)))
 }
 
-/// Whether a field of type `ty` gets the closed row `![]`.
-pub(super) fn closes_row(ty: &DartType, type_params: &[String]) -> bool {
-    let DartType::Function { params, .. } = ty else {
-        return false;
-    };
-    !params.iter().any(|param| may_be_called(param, type_params))
-}
-
 /// Whether a parameter of this type may hold a function its callee calls.
 fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
     match ty {
@@ -62,9 +76,37 @@ fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
     }
 }
 
-/// Populate closed Dart function-typed record fields (`effects == Some([])`)
-/// with the batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`,
-/// `*_State`, `*_Effect`, `*_Widget`) when any exist in the batch. Pure batches stay `![]`.
+/// Whether [`populate_batch_effects`] will write rows: the batch declares a
+/// Dart runtime effect (or `throws`) and has a closed function-typed field.
+pub(super) fn will_populate(outputs: &[Parsed], throws: bool) -> bool {
+    let mut effects = Vec::new();
+    let mut closed = false;
+    for output in outputs {
+        collect_dart_runtime_effects(&output.program.statements, None, None, &mut effects);
+        closed |= has_closed_row(&output.program.statements);
+    }
+    closed && (throws || !effects.is_empty())
+}
+
+fn has_closed_row(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        Stmt::Namespace { body, .. } => has_closed_row(body),
+        Stmt::Module { body, .. } => body
+            .iter()
+            .any(|item| has_closed_row(std::slice::from_ref(&item.declaration))),
+        Stmt::Type { variants, .. } => variants
+            .iter()
+            .flat_map(|variant| &variant.fields)
+            .any(|field| field.effects.as_ref().is_some_and(Vec::is_empty)),
+        _ => false,
+    })
+}
+
+/// Give closed Dart function-typed record fields (`effects == Some([])`) the
+/// batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`, `*_State`,
+/// `*_Effect`) and `Arith` when any exist in the batch, so a
+/// stored function may perform them and a call through the field is still
+/// tracked wherever the value travels. Pure batches stay `![]`.
 pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
     let mut effects = Vec::new();
     for output in outputs.iter() {
@@ -74,7 +116,7 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
         return;
     }
     effects.push(EffectRef {
-        name: "Arith".to_owned(),
+        name: osprey_ast::ARITH_EFFECT.to_owned(),
         type_args: Vec::new(),
         position: None,
     });
@@ -85,7 +127,9 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed]) {
 
 /// Effects the Dart lowering declares itself, by exact name or by suffix.
 const RUNTIME_EFFECTS: [&str; 2] = ["DartThrow", "Arith"];
-const RUNTIME_EFFECT_SUFFIXES: [&str; 5] = ["_Store", "_Cell", "_State", "_Effect", "_Widget"];
+/// `*_Widget` stays out: only `C_run` answers it, so a stored function that
+/// reads `widget` is refused where it is stored ([FLAVOR-DART-STATE]).
+const RUNTIME_EFFECT_SUFFIXES: [&str; 4] = ["_Store", "_Cell", "_State", "_Effect"];
 
 fn is_dart_runtime_effect(name: &str) -> bool {
     !name.starts_with("__")
@@ -158,7 +202,7 @@ fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
             for variant in variants {
                 for field in &mut variant.fields {
                     if field.effects.as_ref().is_some_and(Vec::is_empty) {
-                        field.effects = None;
+                        field.effects = Some(effects.to_vec());
                     }
                 }
             }
