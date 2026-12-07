@@ -1,0 +1,92 @@
+// Shared iOS/Native GPU canvas host for Dart-flavor Flutter example apps
+// ([FLAVOR-DART-FLUTTER]). Each app's verbatim `void main() { runApp(...); }`
+// attaches its root widget to `Material::RootBinding`; Flutter owns layout
+// (`runAppWithSize`), painting (`paintRenderTree`), and hit-testing
+// (`hitTestRenderTree`).
+namespace flutter_examples
+
+import ui::Views
+import ui::Scenes
+import ui::Hosting
+import flutter::Painting
+import flutter::Rendering
+import flutter::Gestures
+import flutter::Material
+
+type SurfaceAct = CanvasEvent
+
+type HeldRoot = Unmounted | Mounted Rendering::RenderNode
+
+type Live =
+    width : float
+    height : float
+    root : HeldRoot
+
+effect Keep
+    keep : Live => Unit
+
+argbToRgba argb =
+    r = (intDiv argb 65536) % 256
+    g = (intDiv argb 256) % 256
+    b = argb % 256
+    a = (intDiv argb 16777216) % 256
+    Scenes::rgba (r, g, b, a)
+
+toPrimitives ops = Rendering::mapDrawOps (
+    ops,
+    \(x, y, w, h, c, d) => Scenes::rect (x + w / 2.0, y + h / 2.0, w, h, 0.0, argbToRgba c, d),
+    \(cx, cy, r, c, d) => Scenes::disc (cx, cy, r, argbToRgba c, d),
+    \(t, x, y, sz, c, d) => Scenes::lettering (t, x, y, sz, argbToRgba c, 0, 400.0, d)
+)
+
+canvasLook = ui::Look(ink = 0, fill = 0, points = 0.0, inset = 0.0, gap = 0.0, corner = 0.0, heft = 400)
+
+empty () = Live(width = 393.0, height = 852.0, root = Unmounted)
+
+shown (app, w, h) =
+    mounted = Material::runAppWithSize (app, Painting::Size(width = w, height = h))
+    sketch = ui::Sketch(
+        sketchWidth = w,
+        sketchHeight = h,
+        sketchZoom = 1.0,
+        sketchAtlas = [],
+        sketchShapes = toPrimitives (Rendering::paintRenderTree mounted.root),
+        sketchAccess = []
+    )
+    _ = Views::render (ui::Drawing(drawingLook = canvasLook, drawingSketch = sketch, drawingAction = CanvasEvent))
+    perform Keep.keep (Live(width = w, height = h, root = Mounted mounted.root))
+    0
+
+invokeTap cb =
+    _ = cb ()
+    0
+
+onPointer (app, held, x, y, down) = match down
+    false => shown (app, held.width, held.height)
+    true =>
+        _ = match held.root
+            Unmounted => 0
+            Mounted node => match Gestures::hitTestRenderTree (node, x, y)
+                Error _ => 0
+                Success cb => invokeTap cb
+        shown (app, held.width, held.height)
+
+onViewed (app, held, w, h) = match w > 0.0 && h > 0.0
+    true => shown (app, w, h)
+    false => shown (app, held.width, held.height)
+
+touched (app, held, kind, x, y, down) = match kind == Hosting::pointer
+    true => onPointer (app, held, x, y, down)
+    false => match kind == Hosting::viewed
+        true => onViewed (app, held, x, y)
+        false => shown (app, held.width, held.height)
+
+runAttached (entry, w, h) =
+    Material::RootBinding_scope (\() =>
+        _ = entry ()
+        shown (Material::rootWidget (), w, h))
+
+touchAttached (entry, held, kind, x, y, down) =
+    Material::RootBinding_scope (\() =>
+        _ = entry ()
+        touched (Material::rootWidget (), held, kind, x, y, down))
