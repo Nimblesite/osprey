@@ -167,11 +167,11 @@ fn constructor_pattern_and_match_errors_name_their_line() {
 /// position is the fault's own line, never a fixed fallback such as line 1.
 #[test]
 fn an_error_follows_its_statement_down_the_file() {
-    for padding in [0_u32, 1, 5, 40] {
-        let lines = "let pad = 0\n".repeat(padding as usize);
+    for padding in [0_usize, 1, 5, 40] {
+        let lines = "let pad = 0\n".repeat(padding);
         let source = format!("{UNION}{lines}let r = Ok {{ data: 42 }}\n");
         let errors = typecheck(Flavor::Default, &source);
-        let expected = Some(3 + padding);
+        let expected = u32::try_from(3 + padding).ok();
         for fragment in ["requires field `value`", "has no field `data`"] {
             let lines: Vec<_> = errors
                 .iter()
