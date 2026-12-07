@@ -1,83 +1,95 @@
 // osprey: namespace=counter
 // osprey: module=App
 
-import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
-/// Basic Flutter Counter App written in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
+/// Verbatim Flutter Counter App written in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
 /// Compiles via Osprey's canonical AST + LLVM to a native iOS archive rendered
 /// by Osprey Native's SwiftUI iOS host.
+class CounterApp extends StatefulWidget {
+  const CounterApp({super.key});
 
-class CounterState {
-  final int count;
-  final bool darkMode;
-  const CounterState(this.count, this.darkMode);
+  @override
+  State<CounterApp> createState() => CounterAppState();
 }
 
-enum CounterAction {
-  increment,
-  decrement,
-  reset,
-  toggleTheme,
-}
+class CounterAppState extends State<CounterApp> {
+  int count = 0;
+  bool darkMode = false;
 
-CounterState initialCounterState() => CounterState(count: 0, darkMode: false);
+  void increment() {
+    setState(() {
+      count = satAdd(count, 1);
+    });
+  }
 
-CounterState updateCounter(CounterState state, CounterAction action) {
-  return switch (action) {
-    CounterAction.increment => CounterState(count: satAdd(state.count, 1), darkMode: state.darkMode),
-    CounterAction.decrement => CounterState(
-      count: state.count > 0 ? satSub(state.count, 1) : 0,
-      darkMode: state.darkMode,
-    ),
-    CounterAction.reset => CounterState(count: 0, darkMode: state.darkMode),
-    CounterAction.toggleTheme => CounterState(count: state.count, darkMode: !state.darkMode),
-  };
-}
+  void decrement() {
+    setState(() {
+      count = count > 0 ? satSub(count, 1) : 0;
+    });
+  }
 
-Widget<CounterAction> buildCounterApp(CounterState state) {
-  final theme = state.darkMode ? themeDark() : themeLight();
-  final scheme = theme.colorScheme;
-  final titleStyle = textStyle(24.0, scheme.onPrimary, 700);
-  final captionStyle = textStyle(16.0, scheme.onSurface, 400);
-  final countStyle = textStyle(64.0, scheme.primary, 700);
-  final themeLabel = state.darkMode ? 'Light Theme' : 'Dark Theme';
+  void reset() {
+    setState(() {
+      count = 0;
+    });
+  }
 
-  return MaterialApp(
-    title: 'Flutter Demo',
-    theme: theme,
-    home: Scaffold(
-      appBar: AppBar(
-        title: Text(data: 'Flutter Counter (Osprey Dart)', style: titleStyle),
-        backgroundColor: scheme.primary,
-      ),
-      body: Center(
-        child: Padding(
-          padding: edgeInsetsAll(24.0),
-          child: Column(
-            mainAxisAlignment: mainAxisCenter(),
-            crossAxisAlignment: crossAxisCenter(),
-            children: [
-              Text(data: 'You have pushed the button this many times:', style: captionStyle),
-              Text(data: '${state.count}', style: countStyle),
-              Row(
-                mainAxisAlignment: mainAxisCenter(),
-                crossAxisAlignment: crossAxisCenter(),
-                children: [
-                  ElevatedButton(label: '- 1', onPressed: CounterAction.decrement),
-                  ElevatedButton(label: 'Reset', onPressed: CounterAction.reset),
-                  ElevatedButton(label: themeLabel, onPressed: CounterAction.toggleTheme),
-                ],
-              ),
-            ],
+  void toggleTheme() {
+    setState(() {
+      darkMode = !darkMode;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = darkMode ? ThemeData.dark() : ThemeData.light();
+    final scheme = theme.colorScheme;
+    final titleStyle = TextStyle(fontSize: 24.0, color: scheme.onPrimary, weight: 700);
+    final captionStyle = TextStyle(fontSize: 16.0, color: scheme.onSurface, weight: 400);
+    final countStyle = TextStyle(fontSize: 64.0, color: scheme.primary, weight: 700);
+    final themeLabel = darkMode ? 'Light Theme' : 'Dark Theme';
+
+    return MaterialApp(
+      title: 'Flutter Demo',
+      theme: theme,
+      home: Scaffold(
+        appBar: AppBar(
+          title: Text('Flutter Counter (Osprey Dart)', style: titleStyle),
+          backgroundColor: scheme.primary,
+        ),
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text('You have pushed the button this many times:', style: captionStyle),
+                Text('$count', style: countStyle),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ElevatedButton(onPressed: () { decrement(); }, child: Text('- 1')),
+                    ElevatedButton(onPressed: () { reset(); }, child: Text('Reset')),
+                    ElevatedButton(onPressed: () { toggleTheme(); }, child: Text(themeLabel)),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
+        floatingActionButton: FloatingActionButton(
+          tooltip: '+ Increment',
+          child: Icon(Icons.add, size: 24.0),
+          onPressed: () { increment(); },
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: '+ Increment',
-        child: Icon(iconName: Icons.add, iconSize: 24.0),
-        onPressed: CounterAction.increment,
-      ),
-    ),
-  );
+    );
+  }
+}
+
+void main() {
+  runApp(const CounterApp());
 }

@@ -1,11 +1,10 @@
 // osprey: namespace=calc
 // osprey: module=App
 
-import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
-/// Basic Flutter Calculator App in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
-/// Pure immutable integer calculator with zero divide-by-zero panics ([FAILURE-EXPLICIT]).
+/// Verbatim Flutter Calculator App in Dart-flavor Osprey ([FLAVOR-DART-FLUTTER]).
+/// Pure integer calculator with zero divide-by-zero panics ([FAILURE-EXPLICIT]).
 
 enum CalcOp {
   none,
@@ -14,45 +13,6 @@ enum CalcOp {
   mul,
   div,
 }
-
-class CalcState {
-  final int display;
-  final int accumulator;
-  final CalcOp pending;
-  final bool enteringNew;
-  final String errorText;
-  const CalcState(this.display, this.accumulator, this.pending, this.enteringNew, this.errorText);
-}
-
-sealed class CalcAction {}
-
-class PressDigit extends CalcAction {
-  final int digit;
-  const PressDigit(this.digit);
-}
-
-class PressOp extends CalcAction {
-  final CalcOp op;
-  const PressOp(this.op);
-}
-
-class PressEquals extends CalcAction {
-  final int unused;
-  const PressEquals(this.unused);
-}
-
-class PressClear extends CalcAction {
-  final int unused;
-  const PressClear(this.unused);
-}
-
-CalcState initialCalcState() => CalcState(
-  display: 0,
-  accumulator: 0,
-  pending: CalcOp.none,
-  enteringNew: true,
-  errorText: '',
-);
 
 int _divPos(int rem, int b, int acc) {
   if (rem < b) {
@@ -72,126 +32,156 @@ int _safeDiv(int a, int b) {
   return neg ? satSub(0, q) : q;
 }
 
-CalcState _applyPending(CalcState state) {
-  return switch (state.pending) {
-    CalcOp.none => state,
-    CalcOp.add => CalcState(
-      display: satAdd(state.accumulator, state.display),
-      accumulator: satAdd(state.accumulator, state.display),
-      pending: CalcOp.none,
-      enteringNew: true,
-      errorText: '',
-    ),
-    CalcOp.sub => CalcState(
-      display: satSub(state.accumulator, state.display),
-      accumulator: satSub(state.accumulator, state.display),
-      pending: CalcOp.none,
-      enteringNew: true,
-      errorText: '',
-    ),
-    CalcOp.mul => CalcState(
-      display: satMul(state.accumulator, state.display),
-      accumulator: satMul(state.accumulator, state.display),
-      pending: CalcOp.none,
-      enteringNew: true,
-      errorText: '',
-    ),
-    CalcOp.div => state.display == 0
-      ? CalcState(display: 0, accumulator: 0, pending: CalcOp.none, enteringNew: true, errorText: 'Div by 0')
-      : CalcState(
-          display: _safeDiv(state.accumulator, state.display),
-          accumulator: _safeDiv(state.accumulator, state.display),
-          pending: CalcOp.none,
-          enteringNew: true,
-          errorText: '',
+class CalcApp extends StatefulWidget {
+  const CalcApp({super.key});
+
+  @override
+  State<CalcApp> createState() => CalcAppState();
+}
+
+class CalcAppState extends State<CalcApp> {
+  int display = 0;
+  int accumulator = 0;
+  CalcOp pending = CalcOp.none;
+  bool enteringNew = true;
+  String errorText = '';
+
+  void _applyPending() {
+    switch (pending) {
+      case CalcOp.none:
+        return;
+      case CalcOp.add:
+        display = satAdd(accumulator, display);
+        accumulator = display;
+        pending = CalcOp.none;
+        enteringNew = true;
+        errorText = '';
+      case CalcOp.sub:
+        display = satSub(accumulator, display);
+        accumulator = display;
+        pending = CalcOp.none;
+        enteringNew = true;
+        errorText = '';
+      case CalcOp.mul:
+        display = satMul(accumulator, display);
+        accumulator = display;
+        pending = CalcOp.none;
+        enteringNew = true;
+        errorText = '';
+      case CalcOp.div:
+        if (display == 0) {
+          display = 0;
+          accumulator = 0;
+          pending = CalcOp.none;
+          enteringNew = true;
+          errorText = 'Div by 0';
+        } else {
+          display = _safeDiv(accumulator, display);
+          accumulator = display;
+          pending = CalcOp.none;
+          enteringNew = true;
+          errorText = '';
+        }
+    }
+  }
+
+  void pressClear() {
+    setState(() {
+      display = 0;
+      accumulator = 0;
+      pending = CalcOp.none;
+      enteringNew = true;
+      errorText = '';
+    });
+  }
+
+  void pressDigit(int digit) {
+    setState(() {
+      display = enteringNew ? digit : satAdd(satMul(display, 10), digit);
+      enteringNew = false;
+      errorText = '';
+    });
+  }
+
+  void pressOp(CalcOp op) {
+    setState(() {
+      _applyPending();
+      accumulator = display;
+      pending = op;
+      enteringNew = true;
+    });
+  }
+
+  void pressEquals() {
+    setState(() {
+      _applyPending();
+    });
+  }
+
+  Widget _digitRow(int a, int b, int c, String opLabel, CalcOp op) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ElevatedButton(onPressed: () { pressDigit(a); }, child: Text('$a')),
+        ElevatedButton(onPressed: () { pressDigit(b); }, child: Text('$b')),
+        ElevatedButton(onPressed: () { pressDigit(c); }, child: Text('$c')),
+        ElevatedButton(onPressed: () { pressOp(op); }, child: Text(opLabel)),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeData.dark();
+    final scheme = theme.colorScheme;
+    final titleStyle = TextStyle(fontSize: 22.0, color: scheme.onPrimary, weight: 700);
+    final displayStyle = TextStyle(fontSize: 52.0, color: scheme.onSurface, weight: 700);
+    final shownText = errorText == '' ? '$display' : errorText;
+
+    return MaterialApp(
+      title: 'Flutter Calculator',
+      theme: theme,
+      home: Scaffold(
+        appBar: AppBar(
+          title: Text('Flutter Calculator (Osprey Dart)', style: titleStyle),
+          backgroundColor: scheme.primary,
         ),
-  };
-}
-
-CalcState updateCalc(CalcState state, CalcAction action) {
-  return switch (action) {
-    PressClear(unused: _) => initialCalcState(),
-    PressDigit(digit: final d) => CalcState(
-      display: state.enteringNew ? d : satAdd(satMul(state.display, 10), d),
-      accumulator: state.accumulator,
-      pending: state.pending,
-      enteringNew: false,
-      errorText: '',
-    ),
-    PressOp(op: final op) => _startOp(state, op),
-    PressEquals(unused: _) => _applyPending(state),
-  };
-}
-
-CalcState _startOp(CalcState state, CalcOp op) {
-  final settled = _applyPending(state);
-  return CalcState(
-    display: settled.display,
-    accumulator: settled.display,
-    pending: op,
-    enteringNew: true,
-    errorText: settled.errorText,
-  );
-}
-
-Widget<CalcAction> _digitRow(int a, int b, int c, String opLabel, CalcOp op) {
-  return Row(
-    mainAxisAlignment: mainAxisCenter(),
-    crossAxisAlignment: crossAxisCenter(),
-    children: [
-      ElevatedButton(label: '$a', onPressed: PressDigit(digit: a)),
-      ElevatedButton(label: '$b', onPressed: PressDigit(digit: b)),
-      ElevatedButton(label: '$c', onPressed: PressDigit(digit: c)),
-      ElevatedButton(label: opLabel, onPressed: PressOp(op: op)),
-    ],
-  );
-}
-
-Widget<CalcAction> buildCalcApp(CalcState state) {
-  final theme = themeDark();
-  final scheme = theme.colorScheme;
-  final titleStyle = textStyle(22.0, scheme.onPrimary, 700);
-  final displayStyle = textStyle(52.0, scheme.onSurface, 700);
-  final shownText = state.errorText == '' ? '${state.display}' : state.errorText;
-
-  return MaterialApp(
-    title: 'Flutter Calculator',
-    theme: theme,
-    home: Scaffold(
-      appBar: AppBar(
-        title: Text(data: 'Flutter Calculator (Osprey Dart)', style: titleStyle),
-        backgroundColor: scheme.primary,
-      ),
-      body: Center(
-        child: Padding(
-          padding: edgeInsetsAll(20.0),
-          child: Column(
-            mainAxisAlignment: mainAxisCenter(),
-            crossAxisAlignment: crossAxisCenter(),
-            children: [
-              Text(data: shownText, style: displayStyle),
-              _digitRow(7, 8, 9, '/', CalcOp.div),
-              _digitRow(4, 5, 6, '*', CalcOp.mul),
-              _digitRow(1, 2, 3, '-', CalcOp.sub),
-              Row(
-                mainAxisAlignment: mainAxisCenter(),
-                crossAxisAlignment: crossAxisCenter(),
-                children: [
-                  ElevatedButton(label: 'C', onPressed: PressClear(unused: 0)),
-                  ElevatedButton(label: '0', onPressed: PressDigit(digit: 0)),
-                  ElevatedButton(label: '=', onPressed: PressEquals(unused: 0)),
-                  ElevatedButton(label: '+', onPressed: PressOp(op: CalcOp.add)),
-                ],
-              ),
-            ],
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(20.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(shownText, style: displayStyle),
+                _digitRow(7, 8, 9, '/', CalcOp.div),
+                _digitRow(4, 5, 6, '*', CalcOp.mul),
+                _digitRow(1, 2, 3, '-', CalcOp.sub),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ElevatedButton(onPressed: () { pressClear(); }, child: Text('C')),
+                    ElevatedButton(onPressed: () { pressDigit(0); }, child: Text('0')),
+                    ElevatedButton(onPressed: () { pressEquals(); }, child: Text('=')),
+                    ElevatedButton(onPressed: () { pressOp(CalcOp.add); }, child: Text('+')),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
+        floatingActionButton: FloatingActionButton(
+          tooltip: 'Equals',
+          child: Icon(Icons.check, size: 24.0),
+          onPressed: () { pressEquals(); },
+        ),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Equals',
-        child: Icon(iconName: Icons.check, iconSize: 24.0),
-        onPressed: PressEquals(unused: 0),
-      ),
-    ),
-  );
+    );
+  }
+}
+
+void main() {
+  runApp(const CalcApp());
 }
