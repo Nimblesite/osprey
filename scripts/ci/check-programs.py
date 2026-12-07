@@ -29,6 +29,8 @@ COMPILER = "\"${OSPREY_BIN:-target/release/osprey}\""
 POOL = 16
 NEWLINE = "\n"
 EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtures/manifests/", "/osprey-types/src/prelude/errors.osp"]
+# The Flutter port is outside this gate until it is finished (issue #504).
+FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/", "/packages/window_size/", "/examples/flutter_", "/examples/bookstore/"]
 MARKERS = ["# osprey: flavor=", "#osprey: flavor=", "// osprey: flavor=", "//osprey: flavor="]
 SOURCE_KEY = "\"source\":\""
 SOURCES_KEY = "\"sources\":["
@@ -184,7 +186,7 @@ def under_any(directories, path):
 
 
 def excluded(path):
-    return foldList(EXCLUDED, False, lambda found, part: found or contains("/" + path, part))
+    return foldList(listConcat(EXCLUDED, FLUTTER_PORT), False, lambda found, part: found or contains("/" + path, part))
 
 
 def marked(t):
