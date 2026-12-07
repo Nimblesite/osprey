@@ -50,19 +50,12 @@ pub(super) fn throw_on_remainder_by_zero(
     outputs: &mut [Parsed],
     sources: &[(&str, Option<super::library::DartLibrary<'_>>)],
 ) -> bool {
-    let Some(entry) = super::mutable_store::find_entry_index(outputs, sources) else {
+    let arms = super::mutable_store::find_entry_index(outputs, sources)
+        .and_then(|entry| outputs.get_mut(entry))
+        .and_then(|output| main_arith_arms(&mut output.program.statements));
+    let Some(arms) = arms else {
         return false;
     };
-    let library = sources.get(entry).and_then(|(_, library)| *library);
-    let body = outputs
-        .get_mut(entry)
-        .and_then(|output| super::nullable::entry_main_body(&mut output.program.statements, library));
-    let Some(Expr::Handler { effect, arms, .. }) = body else {
-        return false;
-    };
-    if effect != osprey_ast::ARITH_EFFECT {
-        return false;
-    }
     arms.push(HandlerArm {
         operation: "remainderByZero".to_owned(),
         params: vec!["_".to_owned()],
@@ -70,6 +63,22 @@ pub(super) fn throw_on_remainder_by_zero(
         position: None,
     });
     true
+}
+
+/// The arms of the `Arith` handler [`install`] wrapped a `main` in, wherever
+/// the entry declares it: at the top level, in its namespace, or in a module.
+fn main_arith_arms(statements: &mut [Stmt]) -> Option<&mut Vec<HandlerArm>> {
+    statements.iter_mut().find_map(|stmt| match stmt {
+        Stmt::Namespace { body, .. } => main_arith_arms(body),
+        Stmt::Module { body, .. } => body
+            .iter_mut()
+            .find_map(|item| main_arith_arms(std::slice::from_mut(item.declaration.as_mut()))),
+        Stmt::Function { name, body, .. } if name == "main" => match body {
+            Expr::Handler { effect, arms, .. } if effect == osprey_ast::ARITH_EFFECT => Some(arms),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 fn arith_handler(body: Expr) -> Expr {
