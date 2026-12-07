@@ -45,7 +45,8 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 - [x] `_vsix_verify` and `_vsix_package` require the bundle; packaging refuses a missing, added, changed, empty or LFS-pointer file against the digests in the release's `bundle.json`, a `workbench.wasm` without the native-boundary exports, and an ABI mismatch. A first-frame check is still open.
 - [x] `release.yml` stages the pinned bundle into every platform VSIX. ci.yml's VSIX check and `scripts/ci/test-release-gate.py` switch from forbidding the workbench to requiring it. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
 
-- [ ] Pin Native's first deployed release (v0.6.0, osprey-native#36) in `scripts/ci/workbench-release`. Verified against Native's locally built bundle: the installed VSIX opens **Osprey: Open Workbench** in one reused panel.
+- [x] Pin Native's first deployed release (v0.6.0, osprey-native#36) in `scripts/ci/workbench-release`; its digest matches the release's cosign-signed `SHA256SUMS`. The installed VSIX opens **Osprey: Open Workbench** in one reused panel.
+- [ ] Switch the pin to the registry's `@osprey/workbench` release digest once it is published ([WORKBENCH-VSIX-DEPLOY-PACKAGE]); Native ships the proof kernel inside that package.
 
 ### Opening it [WORKBENCH-VSIX-LAUNCH]
 
