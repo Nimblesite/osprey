@@ -168,22 +168,17 @@ suite("extension bundle completeness", () => {
       fs.writeFileSync(path.join(app, name), content);
       refused(problem);
     }
-    for (const name of ["sample/sample.css", "sample.wasm"]) {
+    for (const [name, problem] of [["sample/sample.css", "Missing bundled application file sample/sample.css"], ["sample.wasm", "Missing bundled application file sample.wasm"],
+      ["vscode-host.json", "Missing or malformed vscode-host.json"], ["bundle.json", "Missing or malformed bundle.json"]]) {
       lay();
       fs.rmSync(path.join(app, name));
-      refused(`Missing bundled application file ${name}`);
+      refused(problem);
     }
-    for (const name of ["vscode-host.json", "bundle.json"]) {
-      lay();
-      fs.rmSync(path.join(app, name));
-      refused(`Missing or malformed ${name}`);
+    for (const [manifest, problem] of [[{ artifact: "absent.wasm" }, "Missing bundled application artifact"], [{ artifact: "vscode-host.json" }, "Invalid bundled application WASM"],
+      [{ stylesheet: "absent.css" }, "Missing bundled application asset absent.css"]] as const) {
+      lay({}, { ...host, ...manifest });
+      refused(problem);
     }
-    lay({}, { ...host, artifact: "absent.wasm" });
-    refused("Missing bundled application artifact");
-    lay({}, { ...host, artifact: "vscode-host.json" });
-    refused("Invalid bundled application WASM");
-    lay({}, { ...host, stylesheet: "absent.css" });
-    refused("Missing bundled application asset absent.css");
     lay();
     assert.equal(verify("--apps", command).status, 0, "relaying the release restores the bundle");
   });

@@ -26,22 +26,23 @@ function nativeModule(artifact, label) {
 }
 const os = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
 const bundle = path.join(extension, "bin", `${os}-${process.arch === "arm64" ? "arm64" : "x64"}`);
+/** One staged package-test part, which must (or, with `absent`, must not) exist. */
+function staged(name, problem, absent = false) {
+  const file = path.join(bundle, name);
+  if (fs.existsSync(file) === absent) throw new Error(`${problem}: ${file}. Run make _vsix_bundle_packages.`);
+  return file;
+}
 if (packages) {
-  const client = path.join(bundle, process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg");
-  if (!fs.existsSync(client)) throw new Error(`Missing package client: ${client}. Run make _vsix_bundle_packages.`);
-  const artifact = path.join(bundle, "package-workspace.wasm");
-  if (!fs.existsSync(artifact)) throw new Error(`Missing bundled package workspace: ${artifact}. Run make _vsix_bundle_packages.`);
-  nativeModule(artifact, "package workspace");
+  staged(process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg", "Missing package client");
+  nativeModule(staged("package-workspace.wasm", "Missing bundled package workspace"), "package workspace");
 }
 
 // The local package registry [PACKAGE-LOCAL-REGISTRY]: the server, never packages; it
 // serves a folder in the extension's storage. Not staged on Windows yet (its tree
 // walk needs POSIX find).
 if (packages && process.platform !== "win32") {
-  const server = path.join(bundle, "osprey-registry");
-  if (!fs.existsSync(server)) throw new Error(`Missing bundled local registry server: ${server}. Run make _vsix_bundle_packages.`);
-  const registry = path.join(bundle, "registry");
-  if (fs.existsSync(registry)) throw new Error(`The VSIX bundles no packages, but ${registry} exists. Run make _vsix_bundle_packages.`);
+  staged("osprey-registry", "Missing bundled local registry server");
+  staged("registry", "The VSIX bundles no packages, but this exists", true);
 }
 
 // The Osprey Native applications bundled whole from their deployed releases [EDITOR-VSIX-WORKBENCH]:
