@@ -21,10 +21,10 @@ No file here is workbench code: no Osprey source, lesson, asset, workbench test,
 
 ## Deploy [WORKBENCH-VSIX-DEPLOY]
 
-Native deploys the workbench, and the VSIX picks it up at a pinned version, never a moving one.
+Native deploys the workbench, and the VSIX picks it up at a pinned version, never a moving one. The pin is one file, `scripts/ci/workbench-release`.
 
-1. **Package registry, preferred [WORKBENCH-VSIX-DEPLOY-PACKAGE].** Native publishes `@osprey/workbench` through its `registry-release.yml`. The bundling script fetches the pinned release with `osprey-pkg`, which checks the registry's digest and signatures. Registry packages are source, so the bundle compiles it with the compiler the VSIX ships, which keeps `workbench.wasm` on the extension's native ABI ([WORKBENCH-VSIX-ABI]).
-2. **Homebrew and Scoop, fallback [WORKBENCH-VSIX-DEPLOY-RELEASE].** If the registry cannot carry it, Native's release ships a prebuilt `osprey-workbench-<version>` bundle through the channel its kits already use: a GitHub Release with cosign-signed `SHA256SUMS`, its Homebrew tap and its Scoop bucket. The bundle holds `workbench.wasm`, the lessons, the assets, the staged proof exports, the VS Code host manifest and the digest of the native ABI it was built against. The bundling script fetches the pinned release asset and checks its digest and signature.
+1. **Native's release bundle, live now [WORKBENCH-VSIX-DEPLOY-RELEASE].** Each osprey-native release attaches `osprey-workbench-any.tar.gz` and lists its SHA-256 in the cosign-signed `SHA256SUMS`. The bundle holds `workbench.wasm`, `workbench/` (lessons, assets, staged proof exports), `vscode-host.json` and `bundle.json` (the release, its compiler, its native ABI and every file's SHA-256). `scripts/ci/workbench-bundle.sh` downloads the pinned tag's asset, checks the pinned digest and the ABI, and unpacks it whole. The VSIX ships osprey-native v0.6.0.
+2. **Package registry, next [WORKBENCH-VSIX-DEPLOY-PACKAGE].** `@osprey/workbench` exists on the registry (the public catalogue lists a package only once it has a release). Native publishes it with `registry-release.yml` from `src/osprey/packages/workbench` on its `main`: the workbench's sources, the proof kernel's 20 modules under `kernel/` (namespace `proof`; there is no separate kernel package) and every runtime asset. Each release waits for the user's passkey approval at `/approvals/`; the agent that runs the release iMessages the user the link ([USER-ACTION-IMESSAGE]). The package ships no native host entry, so Native must also release the generic host entry (`hosts/kit/app/entry.ospml`, `slices.ospml`) where the VSIX can pin it; this repository holds no Native host code. The VSIX then fetches the pinned digest with `osprey-pkg fetch sha256:<hex>` (osprey-pkg v0.8.0+) and compiles it with the compiler it ships, so `workbench.wasm` is always on the extension's native ABI ([WORKBENCH-VSIX-ABI]).
 
 ### Native ABI [WORKBENCH-VSIX-ABI]
 
@@ -34,10 +34,12 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 
 ### Deploy it [WORKBENCH-VSIX-DEPLOY-WORK]
 
-- [ ] Native: package everything the workbench builds on, the proof kernel included. Today the workbench reaches the kernel's sources in this repository by relative path (`src/osprey/examples/proof/kernel/src`). This repository builds no package for the workbench.
-- [ ] osprey-packages: accept the workbench's WOFF2 and TTF fonts, MP4 films and JPEG stills. The registry takes only `Utf8Text`, `Json` and `Png` files today. Otherwise those assets fall to the fallback channel.
-- [ ] Native: `@osprey/workbench`, with dependencies on `@osprey/native`, `@osprey/graphics`, `@osprey/json`, `@osprey/vscode` and its packaged proof kernel instead of relative source roots, released through `registry-release.yml`. Acceptance: `osprey-pkg` fetches a pinned release into an empty folder and `osprey build --target=wasm32` succeeds there.
-- [ ] Fallback, only if the registry route is blocked: Native's `release.yml` publishes the prebuilt bundle with its ABI digest to its GitHub Release, Homebrew tap and Scoop bucket. Acceptance: `brew install` and `scoop install` lay the same signed bundle.
+- [x] Native: release bundle on every osprey-native release (osprey-native#36, v0.6.0), with cosign-signed `SHA256SUMS`.
+- [x] osprey-packages: the registry accepts WOFF2, TTF, MP4, JPEG, SVG, CSS and VTT assets (osprey-pkg v0.8.0).
+- [x] User: `@osprey/workbench` created on the registry.
+- [ ] Native: `src/osprey/packages/workbench` on `main` with the kernel under `kernel/`, and `workbench` in `registry-release.yml` (osprey-native#37); then run the release and iMessage the user to approve it.
+- [ ] Native: release the generic native host entry where the VSIX can pin it. Acceptance: `osprey-pkg fetch` of the pinned digest plus that entry builds `workbench.wasm` with `osprey build --target=wasm32` in an empty folder.
+- [ ] Native: `*.lean` in `vscode-host.json` as an **Open in Workbench** option, released (v0.7.0).
 
 ### Pick it up [WORKBENCH-VSIX-PICKUP]
 
