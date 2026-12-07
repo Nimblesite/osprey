@@ -25,7 +25,7 @@ class WidgetTester {
   const WidgetTester(this.mounted);
 
   /// Mount `widget` in the default 800x600 test surface.
-  WidgetTester pumpWidget(Widget widget) => WidgetTester(mounted: runApp(widget));
+  WidgetTester pumpWidget(Widget widget) => WidgetTester(mounted: runAppWithSize(widget, const Size(800.0, 600.0)));
 
   /// Re-lay out and repaint the current widget tree.
   WidgetTester pump() => WidgetTester(mounted: rebuildApp(mounted));
@@ -136,7 +136,7 @@ Result<PlacedNode, String> _onePlaced(MountedApp mounted, Finder finder) {
 }
 
 /// Create a fresh `WidgetTester` mounted with an empty widget.
-WidgetTester createWidgetTester() => WidgetTester(mounted: runApp(SizedBox()));
+WidgetTester createWidgetTester() => WidgetTester(mounted: runAppWithSize(SizedBox(), const Size(800.0, 600.0)));
 
 /// Assert that `finder` satisfies `matcher`.
 Result<String, String> expectWidget(

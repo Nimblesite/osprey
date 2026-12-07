@@ -32,8 +32,23 @@ class MountedApp {
   });
 }
 
-/// Mount `app` into the default 800x600 viewport (verbatim Flutter `runApp(Widget app)`).
-MountedApp runApp(Widget app) => runAppWithSize(app, Size(width: 800.0, height: 600.0));
+/// The binding `runApp` attaches the root widget to, as Flutter's
+/// `WidgetsBinding.attachRootWidget` does. The host that owns the surface
+/// reads it back with `rootWidget()` and lays it out at the surface's size.
+class RootBinding extends ChangeNotifier {
+  Widget attachedRoot = const SizedBox();
+
+  Widget rootWidget() => attachedRoot;
+
+  void attachRootWidget(Widget app) {
+    attachedRoot = app;
+  }
+}
+
+/// Inflate `app` and attach it to the screen (verbatim Flutter `runApp(Widget app)`).
+void runApp(Widget app) {
+  attachRootWidget(app);
+}
 
 /// Mount `app` into a viewport of `viewportSize`.
 MountedApp runAppWithSize(Widget app, Size viewportSize) {

@@ -53,7 +53,8 @@ int _countNodes(RenderNode node) {
 }
 
 void main() {
-  final mounted = runApp(CounterApp(count: 3));
+  runApp(CounterApp(count: 3));
+  final mounted = runAppWithSize(rootWidget(), const Size(800.0, 600.0));
   final ops = paintRenderTree(mounted.root);
   final nodes = _countNodes(mounted.root);
   print('kind=${mounted.root.kind} size=${mounted.root.size.width}x${mounted.root.size.height} nodes=$nodes ops=${listLength(ops)}');

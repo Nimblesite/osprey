@@ -27,7 +27,7 @@ double _findPaintStroke(List<_PaintStrokeEntry> entries, int id) {
 /// Stateful algebraic-effect harness for verbatim Flutter `testWidgets`
 /// ([FLAVOR-DART-FLUTTER-TEST]).
 class _HarnessState extends ChangeNotifier {
-  MountedApp current = runApp(const SizedBox(width: 0.0, height: 0.0));
+  MountedApp current = runAppWithSize(const SizedBox(width: 0.0, height: 0.0), const Size(800.0, 600.0));
   Size viewport = Size(width: 800.0, height: 600.0);
   double devicePixelRatio = 1.0;
   int nextPaintId = 1;
