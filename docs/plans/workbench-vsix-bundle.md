@@ -24,7 +24,7 @@ No file here is workbench code: no Osprey source, lesson, asset, workbench test,
 Native deploys the workbench, and the VSIX picks it up at a pinned version, never a moving one. The pin is one file, `scripts/ci/workbench-release`.
 
 1. **Native's release bundle, live now [WORKBENCH-VSIX-DEPLOY-RELEASE].** Each osprey-native release attaches `osprey-workbench-any.tar.gz` and lists its SHA-256 in the cosign-signed `SHA256SUMS`. The bundle holds `workbench.wasm`, `workbench/` (lessons, assets, staged proof exports), `vscode-host.json` and `bundle.json` (the release, its compiler, its native ABI and every file's SHA-256). `scripts/ci/workbench-bundle.sh` downloads the pinned tag's asset, checks the pinned digest and the ABI, and unpacks it whole. The VSIX ships osprey-native v0.6.0.
-2. **Package registry, next [WORKBENCH-VSIX-DEPLOY-PACKAGE].** `@osprey/workbench` exists on the registry (the public catalogue lists a package only once it has a release). Native publishes it with `registry-release.yml` from `src/osprey/packages/workbench` on its `main`: the workbench's sources, the proof kernel's 20 modules under `kernel/` (namespace `proof`; there is no separate kernel package) and every runtime asset. Each release waits for the user's passkey approval at `/approvals/`; the agent that runs the release iMessages the user the link ([USER-ACTION-IMESSAGE]). The package ships no native host entry, so Native must also release the generic host entry (`hosts/kit/app/entry.ospml`, `slices.ospml`) where the VSIX can pin it; this repository holds no Native host code. The VSIX then fetches the pinned digest with `osprey-pkg fetch sha256:<hex>` (osprey-pkg v0.8.0+) and compiles it with the compiler it ships, so `workbench.wasm` is always on the extension's native ABI ([WORKBENCH-VSIX-ABI]).
+2. **Package registry, next [WORKBENCH-VSIX-DEPLOY-PACKAGE].** `@osprey/workbench` exists on the registry (the public catalogue lists a package only once it has a release). Native publishes it with `registry-release.yml` from `src/osprey/packages/workbench` on its `main`: the workbench's sources, the proof kernel's 20 modules under `kernel/` (namespace `proof`; there is no separate kernel package) and every runtime asset. Each release waits for the user's passkey approval at `/approvals/`; the agent that runs the release iMessages the user the link ([USER-ACTION-IMESSAGE]). The package ships no native host entry, and this repository holds no Native host code: the VSIX takes the entry from Osprey Native's pinned launcher, whose `osprey-native new <name> --host none` writes `host/entry.ospml` and `host/slices.ospml` ([NATIVE-KIT-TEMPLATE]). `scripts/ci/workbench/osprey.lock` pins `@osprey/workbench` and every dependency by digest; osprey-pkg fetches them and `osprey-pkg build --release` compiles them with the compiler the VSIX ships, so `workbench.wasm` is always on the extension's native ABI ([WORKBENCH-VSIX-ABI]). The release builds it once, on the Linux leg that has the wasm toolchain, and every VSIX leg bundles that build.
 
 ### Native ABI [WORKBENCH-VSIX-ABI]
 
@@ -37,9 +37,10 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 - [x] Native: release bundle on every osprey-native release (osprey-native#36, v0.6.0), with cosign-signed `SHA256SUMS`.
 - [x] osprey-packages: the registry accepts WOFF2, TTF, MP4, JPEG, SVG, CSS and VTT assets (osprey-pkg v0.8.0).
 - [x] User: `@osprey/workbench` created on the registry.
-- [ ] Native: `src/osprey/packages/workbench` on `main` with the kernel under `kernel/`, and `workbench` in `registry-release.yml` (osprey-native#37); then run the release and iMessage the user to approve it.
-- [ ] Native: release the generic native host entry where the VSIX can pin it. Acceptance: `osprey-pkg fetch` of the pinned digest plus that entry builds `workbench.wasm` with `osprey build --target=wasm32` in an empty folder.
-- [ ] Native: `*.lean` in `vscode-host.json` as an **Open in Workbench** option, released (v0.7.0).
+- [x] Native: `src/osprey/packages/workbench` on `main` with the kernel under `kernel/`, and `workbench` in `registry-release.yml` (osprey-native#37, #39); release `e1.r1` authorized (run 47823303164).
+- [ ] User: approve `@osprey/workbench` `e1.r1` at `/approvals/` (iMessaged).
+- [ ] Native: a launcher release (v0.7.0) whose `osprey-native new <name> --host none` writes the host entry with no kit fetch and no compiler check; v0.6.0's `new` refuses every compiler but 0.38.0. Acceptance: in an empty folder, that project plus the committed lock builds `workbench.wasm` with this repository's compiler.
+- [x] Native: `*.lean` in the package's `vscode-host.json` as an **Open in Workbench** option (osprey-native#37); the VSIX gets it with the registry pickup.
 
 ### Pick it up [WORKBENCH-VSIX-PICKUP]
 
@@ -48,7 +49,7 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 - [x] `release.yml` stages the pinned bundle into every platform VSIX. ci.yml's VSIX check and `scripts/ci/test-release-gate.py` switch from forbidding the workbench to requiring it. Acceptance: the release gate test passes and fails on a VSIX without `workbench.wasm`.
 
 - [x] Pin Native's first deployed release (v0.6.0, osprey-native#36) in `scripts/ci/workbench-release`; its digest matches the release's cosign-signed `SHA256SUMS`. The installed VSIX opens **Osprey: Open Workbench** in one reused panel.
-- [ ] Switch the pin to the registry's `@osprey/workbench` release digest once it is published ([WORKBENCH-VSIX-DEPLOY-PACKAGE]); Native ships the proof kernel inside that package.
+- [ ] Switch the pickup to the registry ([WORKBENCH-VSIX-DEPLOY-PACKAGE]): `scripts/ci/workbench-release` pins osprey-pkg and the launcher by their releases' `SHA256SUMS`, `scripts/ci/workbench/osprey.lock` pins the package, `release.yml` builds it once on Linux (`osprey-apps` artifact) for every VSIX, and `package.json` offers **Open in Workbench** for `.lean`. Our compiler already builds the package's app to wasm32 (825 KB). Lands once `e1.r1` is approved and the launcher can scaffold.
 
 ### Opening it [WORKBENCH-VSIX-LAUNCH]
 
