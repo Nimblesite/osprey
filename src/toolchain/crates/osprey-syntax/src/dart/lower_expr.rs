@@ -153,7 +153,7 @@ impl Lowerer<'_> {
                 pos: apos,
             } => self.lower_assign_stmt(name, op.as_deref(), value, *apos, out_stmts),
             DartStmt::Return(expr, rpos) => {
-                if self.returns_void
+                if self.fn_ret.void
                     && let Some(e) = expr
                 {
                     drop(self.lower_one_stmt(
@@ -192,50 +192,58 @@ impl Lowerer<'_> {
                 cases,
                 pos: spos,
             } => self.lower_switch_stmt(scrutinee, cases, *spos, is_last, out_stmts),
-            DartStmt::Expr(expr, epos) => {
-                let lowered = self.lower_expr(expr);
-                let is_discarded_result = matches!(expr, DartExpr::NullAware { .. })
-                    || matches!(
-                        self.expression_type_hint(expr),
-                        Some(super::ast::DartType::Nullable(_))
-                    )
-                    || matches!(
-                        expr,
-                        DartExpr::Call { callee, .. }
-                            if matches!(callee.as_ref(), DartExpr::Ident(n) if n == "runZonedGuarded")
-                                || matches!(
-                                    callee.as_ref(),
-                                    DartExpr::Field { field, .. }
-                                        if matches!(
-                                            field.as_str(),
-                                            "remove" | "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
-                                        )
-                                )
-                    );
-                let val = if is_discarded_result {
-                    Expr::Match {
-                        value: Box::new(lowered),
-                        arms: vec![
-                            MatchArm {
-                                pattern: Pattern::Constructor {
-                                    name: "Success".to_owned(),
-                                    fields: vec!["value".to_owned()],
-                                    sub_patterns: vec![Pattern::Wildcard],
-                                },
-                                body: unit_expr(),
-                            },
-                            MatchArm {
-                                pattern: Pattern::Wildcard,
-                                body: unit_expr(),
-                            },
-                        ],
-                    }
-                } else {
-                    lowered
-                };
-                expression_statement(val, *epos, is_last && !self.returns_void, out_stmts)
-            }
+            DartStmt::Expr(expr, epos) => self.lower_expr_stmt(expr, *epos, is_last, out_stmts),
         }
+    }
+
+    fn lower_expr_stmt(
+        &mut self,
+        expr: &DartExpr,
+        epos: Position,
+        is_last: bool,
+        out_stmts: &mut Vec<Stmt>,
+    ) -> Option<Expr> {
+        let lowered = self.lower_expr(expr);
+        let is_discarded_result = matches!(expr, DartExpr::NullAware { .. })
+            || matches!(
+                self.expression_type_hint(expr),
+                Some(super::ast::DartType::Nullable(_))
+            )
+            || matches!(
+                expr,
+                DartExpr::Call { callee, .. }
+                    if matches!(callee.as_ref(), DartExpr::Ident(n) if n == "runZonedGuarded")
+                        || matches!(
+                            callee.as_ref(),
+                            DartExpr::Field { field, .. }
+                                if matches!(
+                                    field.as_str(),
+                                    "remove" | "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
+                                )
+                        )
+            );
+        let val = if is_discarded_result {
+            Expr::Match {
+                value: Box::new(lowered),
+                arms: vec![
+                    MatchArm {
+                        pattern: Pattern::Constructor {
+                            name: "Success".to_owned(),
+                            fields: vec!["value".to_owned()],
+                            sub_patterns: vec![Pattern::Wildcard],
+                        },
+                        body: unit_expr(),
+                    },
+                    MatchArm {
+                        pattern: Pattern::Wildcard,
+                        body: unit_expr(),
+                    },
+                ],
+            }
+        } else {
+            lowered
+        };
+        expression_statement(val, epos, is_last && !self.fn_ret.void, out_stmts)
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -399,11 +407,11 @@ impl Lowerer<'_> {
         let lowered_params = params.iter().map(|p| self.lower_param(p)).collect();
         let previous = self.install_parameter_types(params);
         let prev_pending = self.pending_stmts.take();
-        let prev_void = std::mem::replace(&mut self.returns_void, false);
-        let prev_double = std::mem::replace(&mut self.returns_double, false);
+        let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
+        let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
         let lowered_body = self.lower_fn_body(body, returns_nullable);
-        self.returns_double = prev_double;
-        self.returns_void = prev_void;
+        self.fn_ret.double = prev_double;
+        self.fn_ret.void = prev_void;
         self.pending_stmts = prev_pending;
         self.bindings = previous;
         Expr::Lambda {
@@ -647,14 +655,10 @@ impl Lowerer<'_> {
             ..
         } = left
             && op == "=="
-            && let Some(expr) = self.lower_null_guard_match(
-                nl,
-                nr,
-                "__dart#orn",
-                Expr::Bool(true),
-                pos,
-                |this| this.lower_expr(right),
-            )
+            && let Some(expr) =
+                self.lower_null_guard_match(nl, nr, "__dart#orn", Expr::Bool(true), pos, |this| {
+                    this.lower_expr(right)
+                })
         {
             return Some(expr);
         }
@@ -681,18 +685,19 @@ impl Lowerer<'_> {
         };
         let value = self.lower_expr(expr);
         let rhs = self.with_promoted(name, &inner, build_rhs);
-        let bound_rhs = super::lower_forms::let_block(
-            name,
-            Expr::Identifier(binder.to_owned()),
-            rhs,
-            pos,
-        );
+        let bound_rhs =
+            super::lower_forms::let_block(name, Expr::Identifier(binder.to_owned()), rhs, pos);
         Some(super::lower_forms::match_success_as(
             value, binder, bound_rhs, fallback,
         ))
     }
 
-    fn lower_and_chain(&mut self, left: &DartExpr, right: &DartExpr, pos: Position) -> Option<Expr> {
+    fn lower_and_chain(
+        &mut self,
+        left: &DartExpr,
+        right: &DartExpr,
+        pos: Position,
+    ) -> Option<Expr> {
         let mut operands: Vec<&DartExpr> = Vec::new();
         collect_and_operands(left, &mut operands);
         collect_and_operands(right, &mut operands);
@@ -721,7 +726,7 @@ impl Lowerer<'_> {
                 let lhs = self.lower_expr(first);
                 let rhs = self.with_promoted(name, ty, |this| {
                     this.lower_and_operands(rest, pos, true)
-                        .unwrap_or_else(|| Expr::Bool(true))
+                        .unwrap_or(Expr::Bool(true))
                 });
                 return Some(bool_match(lhs, rhs, Expr::Bool(false)));
             }
@@ -730,14 +735,10 @@ impl Lowerer<'_> {
                 let binder = format!("__dart#andp{}", operands.len());
                 let rhs = self.with_promoted(name, ty, |this| {
                     this.lower_and_operands(rest, pos, true)
-                        .unwrap_or_else(|| Expr::Bool(true))
+                        .unwrap_or(Expr::Bool(true))
                 });
-                let bound_rhs = super::lower_forms::let_block(
-                    name,
-                    Expr::Identifier(binder.clone()),
-                    rhs,
-                    pos,
-                );
+                let bound_rhs =
+                    super::lower_forms::let_block(name, Expr::Identifier(binder.clone()), rhs, pos);
                 let arm_body = if let Some(members) = members.filter(|m| !m.is_empty()) {
                     let tag_check = tag_matches_expr(
                         Expr::FieldAccess {
@@ -889,60 +890,12 @@ impl Lowerer<'_> {
             return self.lower_member_assign(&field, op, value, apos, out_stmts);
         }
         let rhs_hint = self.expression_type_hint(value);
-        let rhs = if op == Some("??")
-            && matches!(value, DartExpr::Ident(n) if n == "defaultCompare")
-        {
-            let a_ident = Expr::Identifier("__dart#ca".to_owned());
-            let b_ident = Expr::Identifier("__dart#cb".to_owned());
-            let body = Expr::Block {
-                statements: vec![
-                    Stmt::Let {
-                        name: "__dart#ca1".to_owned(),
-                        mutable: false,
-                        ty: Some(osprey_ast::TypeExpr::named("any")),
-                        value: a_ident,
-                        doc: None,
-                        position: Some(apos),
-                    },
-                    Stmt::Let {
-                        name: "__dart#cb1".to_owned(),
-                        mutable: false,
-                        ty: Some(osprey_ast::TypeExpr::named("any")),
-                        value: b_ident,
-                        doc: None,
-                        position: Some(apos),
-                    },
-                ],
-                value: Some(Box::new(Expr::Call {
-                    function: Box::new(Expr::Identifier("defaultCompare".to_owned())),
-                    arguments: vec![
-                        super::imperative::returned(Expr::Identifier("__dart#ca1".to_owned())),
-                        super::imperative::returned(Expr::Identifier("__dart#cb1".to_owned())),
-                    ],
-                    named_arguments: Vec::new(),
-                })),
-                position: Some(apos),
+        let rhs =
+            if op == Some("??") && matches!(value, DartExpr::Ident(n) if n == "defaultCompare") {
+                default_compare_lambda(apos)
+            } else {
+                self.lower_expr(value)
             };
-            Expr::Lambda {
-                parameters: vec![
-                    osprey_ast::Parameter {
-                        name: "__dart#ca".to_owned(),
-                        ty: None,
-                        inline_constraint: false,
-                    },
-                    osprey_ast::Parameter {
-                        name: "__dart#cb".to_owned(),
-                        ty: None,
-                        inline_constraint: false,
-                    },
-                ],
-                return_type: None,
-                body: Box::new(body),
-                position: Some(apos),
-            }
-        } else {
-            self.lower_expr(value)
-        };
         let bound = match op {
             Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
             Some(bin_op) => Expr::Binary {
@@ -953,8 +906,7 @@ impl Lowerer<'_> {
             },
             None => rhs,
         };
-        if let Some(Some(super::ast::DartType::Nullable(inner))) =
-            self.bindings.get(name).cloned()
+        if let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()
         {
             if op == Some("??") {
                 drop(self.bindings.insert(name.to_owned(), Some(*inner)));
@@ -1099,11 +1051,7 @@ impl Lowerer<'_> {
         });
         let scope_pat = Pattern::Constructor {
             name: "InheritedScope".to_owned(),
-            fields: vec![
-                "typeName".to_owned(),
-                "data".to_owned(),
-                "child".to_owned(),
-            ],
+            fields: vec!["typeName".to_owned(), "data".to_owned(), "child".to_owned()],
             sub_patterns: vec![Pattern::Wildcard, payload_pat, Pattern::Wildcard],
         };
         Some(super::lower_forms::match_or_default(
@@ -1129,9 +1077,7 @@ impl Lowerer<'_> {
             return None;
         };
         let (_, cls) = self.project?.classes.get(name)?;
-        if super::state::state_base(cls).is_none() {
-            return None;
-        }
+        drop(super::state::state_base(cls)?);
         let found = cls
             .methods
             .iter()
@@ -1181,11 +1127,10 @@ impl Lowerer<'_> {
         if self.expression_type_hint(target).is_some() {
             return true;
         }
-        !project.classes.values().any(|(_, cls)| {
-            cls.fields
-                .iter()
-                .any(|f| !f.is_static && f.name == field)
-        })
+        !project
+            .classes
+            .values()
+            .any(|(_, cls)| cls.fields.iter().any(|f| !f.is_static && f.name == field))
     }
 
     fn receiver_has_instance_field(&self, target: &DartExpr, field: &str) -> bool {
@@ -1238,12 +1183,7 @@ impl Lowerer<'_> {
 
     pub(super) fn lower_args_against_params(
         &mut self,
-        params: &[(
-            String,
-            bool,
-            Option<DartExpr>,
-            Option<super::ast::DartType>,
-        )],
+        params: &[(String, bool, Option<DartExpr>, Option<super::ast::DartType>)],
         args: &[DartArg],
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
         self.lower_args_against_params_with(params, args, |value| value)
@@ -1263,12 +1203,7 @@ impl Lowerer<'_> {
 
     fn lower_args_against_params_with(
         &mut self,
-        params: &[(
-            String,
-            bool,
-            Option<DartExpr>,
-            Option<super::ast::DartType>,
-        )],
+        params: &[(String, bool, Option<DartExpr>, Option<super::ast::DartType>)],
         args: &[DartArg],
         mut bind: impl FnMut(Expr) -> Expr,
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
@@ -1414,288 +1349,13 @@ impl Lowerer<'_> {
             return call;
         }
         if let DartExpr::Field { target, field } = callee {
-            if let DartExpr::Ident(prefix) = target.as_ref()
-                && self.import_aliases.contains(prefix)
-            {
-                let (pos_args, named_args) = self.lower_static_call_args(field, args);
-                let func = self.apply_type_args(
-                    Expr::Path(osprey_ast::SymbolPath::new([prefix.as_str(), field])),
-                    type_args,
-                    pos,
-                );
-                return Expr::Call {
-                    function: Box::new(func),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            if let DartExpr::Ident(name) = target.as_ref()
-                && !self.bindings.contains_key(name)
-                && (self.static_modules.contains(name)
-                    || is_upper(name)
-                    || self.project.is_some_and(|p| p.classes.contains_key(name)))
-                && let Some(expr) =
-                    self.lower_core_static_call(name, field, type_args, args, pos)
-            {
-                return expr;
-            }
-            if type_args.is_empty()
-                && let Some(expr) = self.lower_mutable_list_call(target, field, args)
-            {
-                return expr;
-            }
-            if field == "cast" && args.is_empty() && type_args.len() == 1 {
-                if let Some(hint) = self.expression_type_hint(target)
-                    && matches!(
-                        super::ast::DartType::non_nullable(&hint),
-                        super::ast::DartType::Named { name, args, .. }
-                            if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-                    )
-                {
-                    let src_nullable = matches!(hint, super::ast::DartType::Nullable(_));
-                    let mut list_te = osprey_ast::TypeExpr::named("List");
-                    list_te.generic_params = vec![self.lower_type(&type_args[0])];
-                    let typed_pat = Pattern::TypeAnnotated {
-                        name: "__dart#castl".to_owned(),
-                        ty: list_te,
-                    };
-                    let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
-                    return Expr::Match {
-                        value: Box::new(self.lower_expr(target)),
-                        arms: vec![
-                            MatchArm {
-                                pattern: pat,
-                                body: Expr::Identifier("__dart#castl".to_owned()),
-                            },
-                            MatchArm {
-                                pattern: Pattern::Wildcard,
-                                body: Expr::List(Vec::new(), Some(pos)),
-                            },
-                        ],
-                    };
-                }
-            }
-            if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
-                return expr;
-            }
-            if matches!(
-                field.as_str(),
-                "dependOnInheritedWidgetOfExactType"
-                    | "getElementForInheritedWidgetOfExactType"
-                    | "findAncestorWidgetOfExactType"
-                    | "findAncestorStateOfType"
-            ) && args.is_empty()
-            {
-                let type_name = type_args
-                    .first()
-                    .and_then(|t| match super::ast::DartType::non_nullable(t) {
-                        super::ast::DartType::Named { name, .. } => Some(name.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default();
-                return Expr::MethodCall {
-                    target: Box::new(self.lower_expr(target)),
-                    method: self.receiver_member(target, field),
-                    arguments: vec![Expr::Str(type_name)],
-                    named_arguments: Vec::new(),
-                };
-            }
-            if let DartExpr::Ident(name) = target.as_ref() {
-                if name == "super"
-                    && let Some(expr) = self.lower_state_super_call(field, pos)
-                {
-                    return expr;
-                }
-                if name == "super" && field == "debugFillProperties" {
-                    for arg in args {
-                        drop(self.lower_expr(&arg.value));
-                    }
-                    return unit_expr();
-                }
-                if !self.bindings.contains_key(name)
-                    && (self.static_modules.contains(name)
-                        || is_upper(name)
-                        || self.project.is_some_and(|p| p.classes.contains_key(name)))
-                {
-                    if type_args.is_empty()
-                        && let Some(value) = self.lower_direct_named_ctor(name, field, args, pos)
-                    {
-                        return value;
-                    }
-                    let key = format!("{name}_{field}");
-                    let (pos_args, named_args) = self.lower_static_call_args(&key, args);
-                    let mut func = Expr::Identifier(key);
-                    let expected_targs = self
-                        .project
-                        .and_then(|p| p.classes.get(name))
-                        .and_then(|(_, cls)| {
-                            cls.methods
-                                .iter()
-                                .find(|m| m.is_static && m.name == *field)
-                                .map(|m| m.type_params.len())
-                        });
-                    let limit = expected_targs.unwrap_or(type_args.len());
-                    if limit > 0 && !type_args.is_empty() {
-                        let targs = type_args
-                            .iter()
-                            .take(limit)
-                            .map(|t| self.lower_type(t))
-                            .collect();
-                        func = Expr::TypeApply {
-                            function: Box::new(func),
-                            type_args: targs,
-                            position: Some(pos),
-                        };
-                    }
-                    return Expr::Call {
-                        function: Box::new(func),
-                        arguments: pos_args,
-                        named_arguments: named_args,
-                    };
-                }
-            }
-            if let Some(expr) = self.lower_state_receiver_call(target, field, args, pos) {
-                return expr;
-            }
-            if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
-                return expr;
-            }
-            if let Some(owner_ty) = self.expression_type_hint(target)
-                && let super::ast::DartType::Named { name: owner_name, .. } =
-                    super::ast::DartType::non_nullable(&owner_ty)
-                && self.project.is_some_and(|p| {
-                    p.instantiated_ancestors(owner_name)
-                        .into_iter()
-                        .any(|(cls, _)| {
-                            cls.methods
-                                .iter()
-                                .any(|m| !m.is_static && m.is_getter && m.name == *field)
-                        })
-                })
-            {
-                let func = self.lower_field(target, field);
-                let (pos_args, named_args) = self.lower_args(args);
-                return Expr::Call {
-                    function: Box::new(func),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
-            return Expr::MethodCall {
-                target: Box::new(self.lower_expr(target)),
-                method: self.receiver_member(target, field),
-                arguments: pos_args,
-                named_arguments: named_args,
-            };
+            return self.lower_field_call(target, field, type_args, args, pos);
         }
-
-        if let DartExpr::Ident(name) = callee {
-            if !self.bindings.contains_key(name)
-                && let Some(class) = self.class_scope
-                && class
-                    .methods
-                    .iter()
-                    .any(|m| !m.is_static && m.is_getter && m.name == *name)
-            {
-                let func = self.lower_ident(name);
-                let (pos_args, named_args) = self.lower_args(args);
-                return Expr::Call {
-                    function: Box::new(func),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            if self.state_effect.is_some()
-                && self.multi_state_file
-                && !self.bindings.contains_key(name)
-                && let Some(class) = self.class_scope
-                && class
-                    .methods
-                    .iter()
-                    .any(|m| !m.is_static && m.name == *name && m.body.is_some())
-            {
-                let key = format!("{}#{name}", class.name);
-                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
-                return Expr::Call {
-                    function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            if !self.bindings.contains_key(name)
-                && let Some(class) = self.class_scope
-                && class
-                    .methods
-                    .iter()
-                    .any(|m| m.is_static && m.name == *name)
-            {
-                let key = format!("{}_{name}", class.name);
-                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
-                let func = self.apply_type_args(Expr::Identifier(key), type_args, pos);
-                return Expr::Call {
-                    function: Box::new(func),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            if !self.is_mutable_class(name)
-                && self
-                    .project
-                    .is_some_and(|p| p.factory_ctors.contains(name))
-            {
-                let key = format!("{name}_new");
-                let (pos_args, named_args) = self.lower_static_call_args(&key, args);
-                return Expr::Call {
-                    function: Box::new(Expr::Identifier(key)),
-                    arguments: pos_args,
-                    named_arguments: named_args,
-                };
-            }
-            if let Some(expr) = self.lower_core_ctor_call(name, type_args, args, pos) {
-                return expr;
-            }
-            if let Some(expr) = self.lower_initialized_call(name, args, pos) {
-                return expr;
-            }
-            if name == "setState"
-                && let Some(expr) = self.lower_set_state(args, pos)
-            {
-                return expr;
-            }
-            if name == "notifyListeners"
-                && let Some(expr) = self.lower_notify_listeners(pos)
-            {
-                return expr;
-            }
-            if self.project.is_some_and(|p| {
-                p.vtable_bases.contains_key("Listenable")
-                    && p.classes.get(name).is_some_and(|(_, c)| {
-                        super::state::state_base(c).is_some_and(|b| b.widget_type().is_none())
-                    })
-            }) {
-                return Expr::Call {
-                    function: Box::new(Expr::Identifier(format!("{name}_new"))),
-                    arguments: Vec::new(),
-                    named_arguments: Vec::new(),
-                };
-            }
-            if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
-                return expr;
-            }
-            if type_args.is_empty()
-                && let Some(expr) = self.lower_mutable_ctor_call(name, args)
-            {
-                return expr;
-            }
-            if let Some(ctor) = self.ctors.get(name).cloned() {
-                return self.lower_ctor_call(name, type_args, args, &ctor, pos);
-            }
-            if let Some(literal) = self.lower_named_type_literal(name, type_args, args) {
-                return literal;
-            }
+        if let DartExpr::Ident(name) = callee
+            && let Some(expr) = self.lower_ident_call(name, type_args, args, pos)
+        {
+            return expr;
         }
-
         let (mut pos_args, named_args) = if let DartExpr::Ident(name) = callee {
             self.lower_static_call_args(name, args)
         } else {
@@ -1711,6 +1371,326 @@ impl Lowerer<'_> {
             arguments: pos_args,
             named_arguments: named_args,
         }
+    }
+
+    fn lower_field_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Expr {
+        if let DartExpr::Ident(prefix) = target
+            && self.import_aliases.contains(prefix)
+        {
+            let (pos_args, named_args) = self.lower_static_call_args(field, args);
+            let func = self.apply_type_args(
+                Expr::Path(osprey_ast::SymbolPath::new([prefix.as_str(), field])),
+                type_args,
+                pos,
+            );
+            return Expr::Call {
+                function: Box::new(func),
+                arguments: pos_args,
+                named_arguments: named_args,
+            };
+        }
+        if let DartExpr::Ident(name) = target
+            && !self.bindings.contains_key(name)
+            && (self.static_modules.contains(name)
+                || is_upper(name)
+                || self.project.is_some_and(|p| p.classes.contains_key(name)))
+            && let Some(expr) = self.lower_core_static_call(name, field, type_args, args, pos)
+        {
+            return expr;
+        }
+        if type_args.is_empty()
+            && let Some(expr) = self.lower_mutable_list_call(target, field, args)
+        {
+            return expr;
+        }
+        if let Some(expr) = self.lower_erased_list_cast_call(target, field, type_args, args, pos) {
+            return expr;
+        }
+        if let Some(expr) = self.lower_stdlib_call(target, field, args, pos) {
+            return expr;
+        }
+        if matches!(
+            field,
+            "dependOnInheritedWidgetOfExactType"
+                | "getElementForInheritedWidgetOfExactType"
+                | "findAncestorWidgetOfExactType"
+                | "findAncestorStateOfType"
+        ) && args.is_empty()
+        {
+            let type_name = type_args
+                .first()
+                .and_then(|t| match super::ast::DartType::non_nullable(t) {
+                    super::ast::DartType::Named { name, .. } => Some(name.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            return Expr::MethodCall {
+                target: Box::new(self.lower_expr(target)),
+                method: self.receiver_member(target, field),
+                arguments: vec![Expr::Str(type_name)],
+                named_arguments: Vec::new(),
+            };
+        }
+        if let DartExpr::Ident(name) = target
+            && let Some(expr) = self.lower_static_owner_call(name, field, type_args, args, pos)
+        {
+            return expr;
+        }
+        if let Some(expr) = self.lower_state_receiver_call(target, field, args, pos) {
+            return expr;
+        }
+        if let Some(expr) = self.lower_member_slot_call(target, field, args, pos) {
+            return expr;
+        }
+        if let Some(owner_ty) = self.expression_type_hint(target)
+            && let super::ast::DartType::Named {
+                name: owner_name, ..
+            } = super::ast::DartType::non_nullable(&owner_ty)
+            && self.project.is_some_and(|p| {
+                p.instantiated_ancestors(owner_name)
+                    .into_iter()
+                    .any(|(cls, _)| {
+                        cls.methods
+                            .iter()
+                            .any(|m| !m.is_static && m.is_getter && m.name == field)
+                    })
+            })
+        {
+            let func = self.lower_field(target, field);
+            let (pos_args, named_args) = self.lower_args(args);
+            return Expr::Call {
+                function: Box::new(func),
+                arguments: pos_args,
+                named_arguments: named_args,
+            };
+        }
+        let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
+        Expr::MethodCall {
+            target: Box::new(self.lower_expr(target)),
+            method: self.receiver_member(target, field),
+            arguments: pos_args,
+            named_arguments: named_args,
+        }
+    }
+
+    fn lower_erased_list_cast_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        let [elem_ty] = type_args else {
+            return None;
+        };
+        if field != "cast" || !args.is_empty() {
+            return None;
+        }
+        let hint = self.expression_type_hint(target)?;
+        if !matches!(
+            super::ast::DartType::non_nullable(&hint),
+            super::ast::DartType::Named { name, args, .. }
+                if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+        ) {
+            return None;
+        }
+        let src_nullable = matches!(hint, super::ast::DartType::Nullable(_));
+        let mut list_te = osprey_ast::TypeExpr::named("List");
+        list_te.generic_params = vec![self.lower_type(elem_ty)];
+        let typed_pat = Pattern::TypeAnnotated {
+            name: "__dart#castl".to_owned(),
+            ty: list_te,
+        };
+        let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
+        Some(Expr::Match {
+            value: Box::new(self.lower_expr(target)),
+            arms: vec![
+                MatchArm {
+                    pattern: pat,
+                    body: Expr::Identifier("__dart#castl".to_owned()),
+                },
+                MatchArm {
+                    pattern: Pattern::Wildcard,
+                    body: Expr::List(Vec::new(), Some(pos)),
+                },
+            ],
+        })
+    }
+
+    fn lower_static_owner_call(
+        &mut self,
+        name: &str,
+        field: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        if name == "super"
+            && let Some(expr) = self.lower_state_super_call(field, pos)
+        {
+            return Some(expr);
+        }
+        if name == "super" && field == "debugFillProperties" {
+            for arg in args {
+                drop(self.lower_expr(&arg.value));
+            }
+            return Some(unit_expr());
+        }
+        if self.bindings.contains_key(name)
+            || !(self.static_modules.contains(name)
+                || is_upper(name)
+                || self.project.is_some_and(|p| p.classes.contains_key(name)))
+        {
+            return None;
+        }
+        if type_args.is_empty()
+            && let Some(value) = self.lower_direct_named_ctor(name, field, args, pos)
+        {
+            return Some(value);
+        }
+        let key = format!("{name}_{field}");
+        let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+        let mut func = Expr::Identifier(key);
+        let expected_targs = self
+            .project
+            .and_then(|p| p.classes.get(name))
+            .and_then(|(_, cls)| {
+                cls.methods
+                    .iter()
+                    .find(|m| m.is_static && m.name == field)
+                    .map(|m| m.type_params.len())
+            });
+        let limit = expected_targs.unwrap_or(type_args.len());
+        if limit > 0 && !type_args.is_empty() {
+            let targs = type_args
+                .iter()
+                .take(limit)
+                .map(|t| self.lower_type(t))
+                .collect();
+            func = Expr::TypeApply {
+                function: Box::new(func),
+                type_args: targs,
+                position: Some(pos),
+            };
+        }
+        Some(Expr::Call {
+            function: Box::new(func),
+            arguments: pos_args,
+            named_arguments: named_args,
+        })
+    }
+
+    fn lower_ident_call(
+        &mut self,
+        name: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        if !self.bindings.contains_key(name)
+            && let Some(class) = self.class_scope
+            && class
+                .methods
+                .iter()
+                .any(|m| !m.is_static && m.is_getter && m.name == name)
+        {
+            let func = self.lower_ident(name);
+            let (pos_args, named_args) = self.lower_args(args);
+            return Some(Expr::Call {
+                function: Box::new(func),
+                arguments: pos_args,
+                named_arguments: named_args,
+            });
+        }
+        if self.state_effect.is_some()
+            && self.multi_state_file
+            && !self.bindings.contains_key(name)
+            && let Some(class) = self.class_scope
+            && class
+                .methods
+                .iter()
+                .any(|m| !m.is_static && m.name == name && m.body.is_some())
+        {
+            let key = format!("{}#{name}", class.name);
+            let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{}_{name}", class.name))),
+                arguments: pos_args,
+                named_arguments: named_args,
+            });
+        }
+        if !self.bindings.contains_key(name)
+            && let Some(class) = self.class_scope
+            && class.methods.iter().any(|m| m.is_static && m.name == name)
+        {
+            let key = format!("{}_{name}", class.name);
+            let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+            let func = self.apply_type_args(Expr::Identifier(key), type_args, pos);
+            return Some(Expr::Call {
+                function: Box::new(func),
+                arguments: pos_args,
+                named_arguments: named_args,
+            });
+        }
+        if !self.is_mutable_class(name)
+            && self.project.is_some_and(|p| p.factory_ctors.contains(name))
+        {
+            let key = format!("{name}_new");
+            let (pos_args, named_args) = self.lower_static_call_args(&key, args);
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier(key)),
+                arguments: pos_args,
+                named_arguments: named_args,
+            });
+        }
+        if let Some(expr) = self.lower_core_ctor_call(name, type_args, args, pos) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.lower_initialized_call(name, args, pos) {
+            return Some(expr);
+        }
+        if name == "setState"
+            && let Some(expr) = self.lower_set_state(args, pos)
+        {
+            return Some(expr);
+        }
+        if name == "notifyListeners"
+            && let Some(expr) = self.lower_notify_listeners(pos)
+        {
+            return Some(expr);
+        }
+        if self.project.is_some_and(|p| {
+            p.vtable_bases.contains_key("Listenable")
+                && p.classes.get(name).is_some_and(|(_, c)| {
+                    super::state::state_base(c).is_some_and(|b| b.widget_type().is_none())
+                })
+        }) {
+            return Some(Expr::Call {
+                function: Box::new(Expr::Identifier(format!("{name}_new"))),
+                arguments: Vec::new(),
+                named_arguments: Vec::new(),
+            });
+        }
+        if let Some(expr) = self.lower_subclass_ctor_call(name, type_args, args, pos) {
+            return Some(expr);
+        }
+        if type_args.is_empty()
+            && let Some(expr) = self.lower_mutable_ctor_call(name, args)
+        {
+            return Some(expr);
+        }
+        if let Some(ctor) = self.ctors.get(name).cloned() {
+            return Some(self.lower_ctor_call(name, type_args, args, &ctor, pos));
+        }
+        self.lower_named_type_literal(name, type_args, args)
     }
 
     fn apply_type_args(
@@ -1804,10 +1784,7 @@ impl Lowerer<'_> {
         let mut pos_idx = 0;
         for arg in args {
             let raw_name = super::lower_forms::arg_key(arg, &ctor.positional, &mut pos_idx);
-            let field_name = rename_map
-                .get(&raw_name)
-                .cloned()
-                .unwrap_or(raw_name);
+            let field_name = rename_map.get(&raw_name).cloned().unwrap_or(raw_name);
             fields.push(FieldAssignment {
                 value: self.lower_direct_field_arg(name, &field_name, &arg.value),
                 name: field_name,
@@ -1850,20 +1827,18 @@ impl Lowerer<'_> {
             .map(|(f, e)| (f.to_owned(), e.clone()))
             .collect();
         for (field_name, init_expr) in missing {
-            let val = match &init_expr {
-                DartExpr::Ident(param) => fields
+            let val = if let DartExpr::Ident(param) = &init_expr {
+                fields.iter().find(|f| f.name == *param).map_or_else(
+                    || self.lower_direct_field_arg(name, &field_name, &init_expr),
+                    |f| f.value.clone(),
+                )
+            } else {
+                let field_ty = cls
+                    .fields
                     .iter()
-                    .find(|f| f.name == *param)
-                    .map(|f| f.value.clone())
-                    .unwrap_or_else(|| self.lower_direct_field_arg(name, &field_name, &init_expr)),
-                _ => {
-                    let field_ty = cls
-                        .fields
-                        .iter()
-                        .find(|f| !f.is_static && f.name == field_name)
-                        .and_then(|f| f.ty.clone());
-                    self.ctor_default_for_type(field_ty.as_ref(), pos)
-                }
+                    .find(|f| !f.is_static && f.name == field_name)
+                    .and_then(|f| f.ty.clone());
+                self.ctor_default_for_type(field_ty.as_ref(), pos)
             };
             fields.push(FieldAssignment {
                 name: field_name,
@@ -1916,7 +1891,8 @@ impl Lowerer<'_> {
             return out;
         };
         for init in &ctor.initializers {
-            if let Some((field, DartExpr::Ident(param))) = super::lower_init::field_initializer(init)
+            if let Some((field, DartExpr::Ident(param))) =
+                super::lower_init::field_initializer(init)
                 && field != param
             {
                 drop(out.insert(param.clone(), field.to_owned()));
@@ -2132,5 +2108,56 @@ fn tag_matches_expr(tag: Expr, members: &[String]) -> Expr {
     Expr::Match {
         value: Box::new(tag),
         arms,
+    }
+}
+
+fn default_compare_lambda(apos: Position) -> Expr {
+    let a_ident = Expr::Identifier("__dart#ca".to_owned());
+    let b_ident = Expr::Identifier("__dart#cb".to_owned());
+    let body = Expr::Block {
+        statements: vec![
+            Stmt::Let {
+                name: "__dart#ca1".to_owned(),
+                mutable: false,
+                ty: Some(osprey_ast::TypeExpr::named("any")),
+                value: a_ident,
+                doc: None,
+                position: Some(apos),
+            },
+            Stmt::Let {
+                name: "__dart#cb1".to_owned(),
+                mutable: false,
+                ty: Some(osprey_ast::TypeExpr::named("any")),
+                value: b_ident,
+                doc: None,
+                position: Some(apos),
+            },
+        ],
+        value: Some(Box::new(Expr::Call {
+            function: Box::new(Expr::Identifier("defaultCompare".to_owned())),
+            arguments: vec![
+                super::imperative::returned(Expr::Identifier("__dart#ca1".to_owned())),
+                super::imperative::returned(Expr::Identifier("__dart#cb1".to_owned())),
+            ],
+            named_arguments: Vec::new(),
+        })),
+        position: Some(apos),
+    };
+    Expr::Lambda {
+        parameters: vec![
+            osprey_ast::Parameter {
+                name: "__dart#ca".to_owned(),
+                ty: None,
+                inline_constraint: false,
+            },
+            osprey_ast::Parameter {
+                name: "__dart#cb".to_owned(),
+                ty: None,
+                inline_constraint: false,
+            },
+        ],
+        return_type: None,
+        body: Box::new(body),
+        position: Some(apos),
     }
 }

@@ -231,10 +231,14 @@ impl Lowerer<'_> {
         }) else {
             let ext_fn = self.receiver_member(target, method);
             if ext_fn != method
-                && let Some(sig) = self.project.and_then(|p| p.static_sigs.get(&ext_fn)).cloned()
+                && let Some(sig) = self
+                    .project
+                    .and_then(|p| p.static_sigs.get(&ext_fn))
+                    .cloned()
                 && sig.params.first().is_some_and(|(n, _, _, _)| n == "this")
+                && let Some(rest) = sig.params.get(1..)
             {
-                return self.lower_args_against_params(&sig.params[1..], args);
+                return self.lower_args_against_params(rest, args);
             }
             return self.lower_args(args);
         };

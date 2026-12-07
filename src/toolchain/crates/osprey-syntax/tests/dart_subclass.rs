@@ -9,7 +9,7 @@ fn parse_dart_project(sources: &[&str]) -> Vec<Parsed> {
         &sources.iter().map(|s| (*s, None)).collect::<Vec<_>>(),
         None,
     )
-        .files
+    .files
 }
 
 const ANIMAL_BASE: &str = r"

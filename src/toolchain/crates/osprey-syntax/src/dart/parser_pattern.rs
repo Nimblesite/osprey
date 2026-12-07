@@ -327,7 +327,16 @@ pub(super) fn if_case_switch(
         pos: ppos,
     } = pattern
     {
-        return if_case_typed_binding(scrutinee, name, ty, guard, then_branch, otherwise, pos, ppos);
+        return if_case_typed_binding(
+            scrutinee,
+            name,
+            ty,
+            guard,
+            then_branch,
+            otherwise,
+            pos,
+            ppos,
+        );
     }
     if jumps_out(&then_branch) || jumps_out(&otherwise) {
         return super::ast::DartStmt::Unlowered {
@@ -373,7 +382,7 @@ fn if_case_typed_binding(
     then_branch: Vec<super::ast::DartStmt>,
     otherwise: Vec<super::ast::DartStmt>,
     pos: Position,
-    ppos: Position,
+    pattern_pos: Position,
 ) -> super::ast::DartStmt {
     const SCRUT: &str = "__dart#if_case";
     let is_ident = matches!(scrutinee, DartExpr::Ident(_));
@@ -388,7 +397,7 @@ fn if_case_typed_binding(
             name,
             ty: Some(ty.clone()),
             init: Some(scrut_ident.clone()),
-            pos: ppos,
+            pos: pattern_pos,
             start: 0,
         }]));
     }
@@ -406,7 +415,7 @@ fn if_case_typed_binding(
             expr: Box::new(scrut_ident),
             ty,
             negated: false,
-            pos: ppos,
+            pos: pattern_pos,
         },
         then_branch: body,
         else_branch: (!otherwise.is_empty()).then_some(otherwise),

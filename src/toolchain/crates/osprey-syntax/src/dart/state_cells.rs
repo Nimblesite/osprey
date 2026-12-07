@@ -155,7 +155,9 @@ impl StateCells<'_> {
             type_params: Vec::new(),
             variants: vec![TypeVariant {
                 name: self.snapshot_name(),
-                fields: std::iter::once(field(FIELDS, self.fields)).chain(flags).collect(),
+                fields: std::iter::once(field(FIELDS, self.fields))
+                    .chain(flags)
+                    .collect(),
             }],
             alias: None,
             validation_func: None,
@@ -181,7 +183,13 @@ impl StateCells<'_> {
         }
     }
 
-    fn function(&self, name: &str, parameters: Vec<Parameter>, ret: Option<&str>, body: Expr) -> Stmt {
+    fn function(
+        &self,
+        name: &str,
+        parameters: Vec<Parameter>,
+        ret: Option<&str>,
+        body: Expr,
+    ) -> Stmt {
         Stmt::Function {
             name: format!("{}_{name}", self.class),
             type_params: Vec::new(),
@@ -302,7 +310,12 @@ impl StateCells<'_> {
                 Some(Expr::Bool(true)),
             );
             arms.push(arm("createTicker", &[], start, self.pos));
-            arms.push(arm("tickerActive", &[], ident(&self.cell("ticker")), self.pos));
+            arms.push(arm(
+                "tickerActive",
+                &[],
+                ident(&self.cell("ticker")),
+                self.pos,
+            ));
         }
         arms
     }
@@ -324,7 +337,9 @@ impl StateCells<'_> {
     /// entry runs inside it, so a callback fired between builds reaches them.
     pub(super) fn scope_fn(&self, handler_pos: Position) -> Stmt {
         let name = scope_name(self.class);
-        let name = name.strip_prefix(&format!("{}_", self.class)).unwrap_or(&name);
+        let name = name
+            .strip_prefix(&format!("{}_", self.class))
+            .unwrap_or(&name);
         self.function(name, vec![work_param()], None, self.scoped(handler_pos))
     }
 

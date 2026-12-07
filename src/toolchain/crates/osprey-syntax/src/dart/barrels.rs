@@ -63,7 +63,7 @@ impl Filter {
 }
 
 impl Barrels {
-    pub(super) fn register(&mut self, module: Module, file: &DartFile) {
+    pub(super) fn register(&mut self, module: &Module, file: &DartFile) {
         let entry = self.declarations.entry(module.clone()).or_default();
         entry.extend(file.decls.iter().filter_map(public_name).map(str::to_owned));
         for decl in &file.decls {
@@ -77,11 +77,11 @@ impl Barrels {
             if let DartDecl::Enum { name, variants, .. } = decl
                 && !name.starts_with('_')
             {
-                let items = variants
-                    .iter()
-                    .map(|v| format!("{name}_{v}"))
-                    .collect();
-                drop(self.enum_variants.insert((module.clone(), name.clone()), items));
+                let items = variants.iter().map(|v| format!("{name}_{v}")).collect();
+                drop(
+                    self.enum_variants
+                        .insert((module.clone(), name.clone()), items),
+                );
             }
         }
     }
@@ -171,8 +171,14 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
             .mutable_statics
             .contains(&(class.name.clone(), field.name.clone()))
         {
-            let _ = out.insert(super::static_cells::static_cell_get(&class.name, &field.name));
-            let _ = out.insert(super::static_cells::static_cell_set(&class.name, &field.name));
+            let _ = out.insert(super::static_cells::static_cell_get(
+                &class.name,
+                &field.name,
+            ));
+            let _ = out.insert(super::static_cells::static_cell_set(
+                &class.name,
+                &field.name,
+            ));
         } else {
             let _ = out.insert(format!("{}_{}", class.name, field.name));
         }
@@ -202,7 +208,10 @@ fn collect_class_exports(class: &DartClass, index: &ProjectIndex, out: &mut Name
             .iter()
             .filter(|m| !m.is_static && m.body.is_some() && !m.name.starts_with('_'))
         {
-            let _ = out.insert(super::plain_methods::member_fn_name(&class.name, &method.name));
+            let _ = out.insert(super::plain_methods::member_fn_name(
+                &class.name,
+                &method.name,
+            ));
         }
     }
     if index.mutable_classes.contains(&class.name) {

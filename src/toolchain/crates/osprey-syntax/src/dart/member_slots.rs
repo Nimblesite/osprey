@@ -57,7 +57,10 @@ impl MemberSlot {
     }
 
     pub(super) fn is_callable(&self) -> bool {
-        matches!(self.member, SlotMember::Method(_) | SlotMember::CellGetter(_))
+        matches!(
+            self.member,
+            SlotMember::Method(_) | SlotMember::CellGetter(_)
+        )
     }
 
     pub(super) fn type_field(&self, index: &ProjectIndex, root: &str) -> TypeField {
@@ -293,7 +296,10 @@ impl ProjectIndex {
                             .iter()
                             .enumerate()
                             .map(|(i, p)| {
-                                (p.clone(), args.get(i).cloned().unwrap_or_else(|| named("Object")))
+                                (
+                                    p.clone(),
+                                    args.get(i).cloned().unwrap_or_else(|| named("Object")),
+                                )
                             })
                             .collect();
                         expanded = super::lower_context::substitute_type(&expanded, &map);
@@ -317,7 +323,9 @@ impl ProjectIndex {
                     && let Some((_, cls)) = self.classes.get(&canonical)
                     && !cls.type_params.is_empty()
                 {
-                    resolved_args = (0..cls.type_params.len()).map(|_| named("Object")).collect();
+                    resolved_args = (0..cls.type_params.len())
+                        .map(|_| named("Object"))
+                        .collect();
                 }
                 let root_mod = self.class_modules.get(root);
                 let qualified = match self.class_modules.get(&canonical) {
@@ -428,7 +436,10 @@ impl Lowerer<'_> {
         };
         let slot = self.project?.member_slot(&name, field)?;
         let (getter, nullable) = (
-            matches!(slot.member, SlotMember::Method(_) | SlotMember::CellGetter(_)),
+            matches!(
+                slot.member,
+                SlotMember::Method(_) | SlotMember::CellGetter(_)
+            ),
             slot.holds_nullable(),
         );
         let read = Expr::FieldAccess {

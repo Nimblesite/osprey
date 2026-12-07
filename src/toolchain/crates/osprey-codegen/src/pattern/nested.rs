@@ -102,10 +102,10 @@ pub(super) fn capture(
     pattern: &Pattern,
     failed: &str,
 ) -> Result<Vec<Capture>> {
-    if value.ty == LType::Any {
-        if let Some(captured) = super::erased::capture_checked(cg, &value, pattern, failed)? {
-            return Ok(captured);
-        }
+    if value.ty == LType::Any
+        && let Some(captured) = super::erased::capture_checked(cg, &value, pattern, failed)?
+    {
+        return Ok(captured);
     }
     match pattern {
         Pattern::Binding(name) if super::result::is_result_arm(pattern) => {

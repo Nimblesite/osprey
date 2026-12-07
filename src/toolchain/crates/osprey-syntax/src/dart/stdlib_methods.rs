@@ -61,9 +61,9 @@ impl Lowerer<'_> {
                 return Some(expr);
             }
             let has_custom = matches!(DartType::non_nullable(&ty), DartType::Named { name, .. }
-                if self.project.is_some_and(|p| p.classes.get(name).is_some_and(|(_, c)| {
-                    c.methods.iter().any(|m| !m.is_static && m.is_getter && m.name == "hashCode")
-                })));
+            if self.project.is_some_and(|p| p.classes.get(name).is_some_and(|(_, c)| {
+                c.methods.iter().any(|m| !m.is_static && m.is_getter && m.name == "hashCode")
+            })));
             if !has_custom {
                 drop(self.lower_expr(target));
                 return Some(Expr::Integer(0));
@@ -184,55 +184,9 @@ impl Lowerer<'_> {
                     ],
                 )
             }),
-            "contains" => only.map(|item| {
-                let list_expr = self.lower_expr(target);
-                let item_expr = self.lower_expr(item);
-                let is_prim = elem_ty.as_ref().is_none_or(|t| {
-                    matches!(
-                        t,
-                        DartType::Named { name, .. }
-                            if matches!(name.as_str(), "int" | "double" | "num" | "bool" | "String" | "string")
-                    )
-                });
-                if is_prim || self.project.is_none() {
-                    positional_call("listContains", vec![list_expr, item_expr])
-                } else {
-                    let is_key = elem_ty.as_ref().is_some_and(|t| {
-                        matches!(
-                            DartType::non_nullable(t),
-                            DartType::Named { name, .. }
-                                if matches!(name.as_str(), "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey")
-                        )
-                    });
-                    let cmp = if is_key {
-                        super::operators::key_label_eq(
-                            Expr::Identifier("__dart#el".to_owned()),
-                            item_expr,
-                        )
-                    } else {
-                        positional_call(
-                            "identical",
-                            vec![Expr::Identifier("__dart#el".to_owned()), item_expr],
-                        )
-                    };
-                    positional_call(
-                        "dartListAny",
-                        vec![
-                            list_expr,
-                            Expr::Lambda {
-                                parameters: vec![osprey_ast::Parameter {
-                                    name: "__dart#el".to_owned(),
-                                    ty: None,
-                                    inline_constraint: false,
-                                }],
-                                return_type: None,
-                                body: Box::new(cmp),
-                                position: Some(pos),
-                            },
-                        ],
-                    )
-                }
-            }),
+            "contains" => {
+                only.map(|item| self.lower_list_contains(target, item, elem_ty.as_ref(), pos))
+            }
             "toList" if args.is_empty() => Some(self.lower_expr(target)),
             "sublist" => match args {
                 [first, rest @ ..] if rest.len() <= 1 && args.iter().all(|a| a.name.is_none()) => {
@@ -248,7 +202,63 @@ impl Lowerer<'_> {
         }
     }
 
-    pub(super) fn lower_list_callback(&mut self, expr: &DartExpr, elem_ty: Option<&DartType>) -> Expr {
+    fn lower_list_contains(
+        &mut self,
+        target: &DartExpr,
+        item: &DartExpr,
+        elem_ty: Option<&DartType>,
+        pos: Position,
+    ) -> Expr {
+        let list_expr = self.lower_expr(target);
+        let item_expr = self.lower_expr(item);
+        let is_prim = elem_ty.is_none_or(|t| {
+            matches!(
+                t,
+                DartType::Named { name, .. }
+                    if matches!(name.as_str(), "int" | "double" | "num" | "bool" | "String" | "string")
+            )
+        });
+        if is_prim || self.project.is_none() {
+            return positional_call("listContains", vec![list_expr, item_expr]);
+        }
+        let is_key = elem_ty.is_some_and(|t| {
+            matches!(
+                DartType::non_nullable(t),
+                DartType::Named { name, .. }
+                    if matches!(name.as_str(), "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey")
+            )
+        });
+        let cmp = if is_key {
+            super::operators::key_label_eq(Expr::Identifier("__dart#el".to_owned()), item_expr)
+        } else {
+            positional_call(
+                "identical",
+                vec![Expr::Identifier("__dart#el".to_owned()), item_expr],
+            )
+        };
+        positional_call(
+            "dartListAny",
+            vec![
+                list_expr,
+                Expr::Lambda {
+                    parameters: vec![osprey_ast::Parameter {
+                        name: "__dart#el".to_owned(),
+                        ty: None,
+                        inline_constraint: false,
+                    }],
+                    return_type: None,
+                    body: Box::new(cmp),
+                    position: Some(pos),
+                },
+            ],
+        )
+    }
+
+    pub(super) fn lower_list_callback(
+        &mut self,
+        expr: &DartExpr,
+        elem_ty: Option<&DartType>,
+    ) -> Expr {
         if let (DartExpr::Lambda { params, body, pos }, Some(elem_ty)) = (expr, elem_ty)
             && let Some(first) = params.first()
             && first.ty.is_none()
@@ -259,11 +269,11 @@ impl Lowerer<'_> {
                 self.bindings
                     .insert(first.name.clone(), Some(elem_ty.clone())),
             );
-            let prev_void = std::mem::replace(&mut self.returns_void, false);
-            let prev_double = std::mem::replace(&mut self.returns_double, false);
+            let prev_void = std::mem::replace(&mut self.fn_ret.void, false);
+            let prev_double = std::mem::replace(&mut self.fn_ret.double, false);
             let lowered_body = self.lower_fn_body(body, false);
-            self.returns_double = prev_double;
-            self.returns_void = prev_void;
+            self.fn_ret.double = prev_double;
+            self.fn_ret.void = prev_void;
             self.bindings = previous;
             return Expr::Lambda {
                 parameters: lowered_params,
@@ -315,7 +325,9 @@ impl Lowerer<'_> {
             Expr::Identifier("value".to_owned()),
             fallback,
         );
-        Some(super::lower_forms::let_block(binder, filtered, matched, pos))
+        Some(super::lower_forms::let_block(
+            binder, filtered, matched, pos,
+        ))
     }
 }
 

@@ -379,9 +379,7 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
-        if self.project.is_none() {
-            return None;
-        }
+        let _ = self.project?;
         match name {
             "Object" => Some(Expr::Integer(0)),
             "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
@@ -405,11 +403,15 @@ impl Lowerer<'_> {
             }
             "pragma" => {
                 let label = self.arg_str_or_empty(args, 0);
-                Some(super::lower_forms::single_field_ctor("pragma", "name", label))
+                Some(super::lower_forms::single_field_ctor(
+                    "pragma", "name", label,
+                ))
             }
             "Random" => {
                 let seed = self.first_arg_or(args, || Expr::Integer(0));
-                Some(super::lower_forms::single_field_ctor("Random", "seed", seed))
+                Some(super::lower_forms::single_field_ctor(
+                    "Random", "seed", seed,
+                ))
             }
             "MapEntry" => {
                 let key = args
@@ -423,18 +425,22 @@ impl Lowerer<'_> {
                     name: "MapEntry".to_owned(),
                     type_args: targs,
                     fields: vec![
-                        FieldAssignment { name: "key".to_owned(), value: key },
-                        FieldAssignment { name: "value".to_owned(), value: val },
+                        FieldAssignment {
+                            name: "key".to_owned(),
+                            value: key,
+                        },
+                        FieldAssignment {
+                            name: "value".to_owned(),
+                            value: val,
+                        },
                     ],
                 })
             }
             "Uri" => Some(self.lower_uri_ctor(args)),
             "AssertionError" => {
-                let msg = args
-                    .first()
-                    .map_or_else(nullable::null_expr, |a| {
-                        super::lower_forms::success_expr(self.lower_expr(&a.value))
-                    });
+                let msg = args.first().map_or_else(nullable::null_expr, |a| {
+                    super::lower_forms::success_expr(self.lower_expr(&a.value))
+                });
                 Some(super::lower_forms::single_field_ctor(
                     "AssertionError",
                     "message",
@@ -454,6 +460,24 @@ impl Lowerer<'_> {
                     content,
                 ))
             }
+            "RegExp" | "SynchronousFuture" | "Completer" | "StreamController" => {
+                self.lower_async_or_regexp_ctor(name, type_args, args, pos)
+            }
+            _ => {
+                let _ = pos;
+                None
+            }
+        }
+    }
+
+    fn lower_async_or_regexp_ctor(
+        &mut self,
+        name: &str,
+        type_args: &[DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        match name {
             "RegExp" => {
                 let pattern = args
                     .iter()
@@ -479,9 +503,10 @@ impl Lowerer<'_> {
                 })
             }
             "SynchronousFuture" => {
-                if type_args.first().is_some_and(
-                    |t| matches!(t, DartType::Named { name, .. } if name == "void"),
-                ) {
+                if type_args
+                    .first()
+                    .is_some_and(|t| matches!(t, DartType::Named { name, .. } if name == "void"))
+                {
                     for arg in args {
                         drop(self.lower_expr(&arg.value));
                     }
@@ -542,10 +567,7 @@ impl Lowerer<'_> {
                     ],
                 })
             }
-            _ => {
-                let _ = pos;
-                None
-            }
+            _ => None,
         }
     }
 
@@ -556,8 +578,19 @@ impl Lowerer<'_> {
                 drop(named.insert(key.as_str(), self.lower_expr(&arg.value)));
             }
         }
-        let get = |m: &mut BTreeMap<&str, Expr>, k: &str, default: Expr| {
-            m.remove(k).unwrap_or(default)
+        let get =
+            |m: &mut BTreeMap<&str, Expr>, k: &str, default: Expr| m.remove(k).unwrap_or(default);
+        let assign = |name: &str, value: Expr| FieldAssignment {
+            name: name.to_owned(),
+            value,
+        };
+        let len_cmp = |op: &str, value: Expr| {
+            super::lower_forms::bin_op(
+                op,
+                positional_call("length", vec![value]),
+                Expr::Integer(0),
+                None,
+            )
         };
         let scheme = get(&mut named, "scheme", Expr::Str(String::new()));
         let host = get(&mut named, "host", Expr::Str(String::new()));
@@ -567,60 +600,24 @@ impl Lowerer<'_> {
         let fragment = get(&mut named, "fragment", Expr::Str(String::new()));
         let path_segments = get(&mut named, "pathSegments", Expr::List(Vec::new(), None));
         let query_params = get(&mut named, "queryParameters", Expr::Map(Vec::new()));
-        let has_scheme = super::lower_forms::bin_op(
-            ">",
-            positional_call("length", vec![scheme.clone()]),
-            Expr::Integer(0),
-            None,
-        );
-        let has_authority = super::lower_forms::bin_op(
-            ">",
-            positional_call("length", vec![host.clone()]),
-            Expr::Integer(0),
-            None,
-        );
         Expr::TypeConstructor {
             name: "Uri".to_owned(),
             type_args: Vec::new(),
             fields: vec![
-                FieldAssignment { name: "scheme".to_owned(), value: scheme },
-                FieldAssignment { name: "host".to_owned(), value: host },
-                FieldAssignment { name: "port".to_owned(), value: port },
-                FieldAssignment { name: "path".to_owned(), value: path.clone() },
-                FieldAssignment { name: "query".to_owned(), value: query.clone() },
-                FieldAssignment { name: "fragment".to_owned(), value: fragment.clone() },
-                FieldAssignment { name: "pathSegments".to_owned(), value: path_segments },
-                FieldAssignment { name: "queryParameters".to_owned(), value: query_params },
-                FieldAssignment { name: "hasScheme".to_owned(), value: has_scheme },
-                FieldAssignment { name: "hasAuthority".to_owned(), value: has_authority },
-                FieldAssignment {
-                    name: "hasEmptyPath".to_owned(),
-                    value: super::lower_forms::bin_op(
-                        "==",
-                        positional_call("length", vec![path]),
-                        Expr::Integer(0),
-                        None,
-                    ),
-                },
-                FieldAssignment {
-                    name: "hasQuery".to_owned(),
-                    value: super::lower_forms::bin_op(
-                        ">",
-                        positional_call("length", vec![query]),
-                        Expr::Integer(0),
-                        None,
-                    ),
-                },
-                FieldAssignment {
-                    name: "hasFragment".to_owned(),
-                    value: super::lower_forms::bin_op(
-                        ">",
-                        positional_call("length", vec![fragment]),
-                        Expr::Integer(0),
-                        None,
-                    ),
-                },
-                FieldAssignment { name: "origin".to_owned(), value: Expr::Str(String::new()) },
+                assign("scheme", scheme.clone()),
+                assign("host", host.clone()),
+                assign("port", port),
+                assign("path", path.clone()),
+                assign("query", query.clone()),
+                assign("fragment", fragment.clone()),
+                assign("pathSegments", path_segments),
+                assign("queryParameters", query_params),
+                assign("hasScheme", len_cmp(">", scheme)),
+                assign("hasAuthority", len_cmp(">", host)),
+                assign("hasEmptyPath", len_cmp("==", path)),
+                assign("hasQuery", len_cmp(">", query)),
+                assign("hasFragment", len_cmp(">", fragment)),
+                assign("origin", Expr::Str(String::new())),
             ],
         }
     }
@@ -635,14 +632,13 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
-        if self.project.is_none() {
-            return None;
-        }
+        let _ = self.project?;
         match (owner, method) {
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "fromEntries") => {
-                let entries = args
-                    .first()
-                    .map_or_else(|| Expr::List(Vec::new(), Some(pos)), |a| self.lower_expr(&a.value));
+                let entries = args.first().map_or_else(
+                    || Expr::List(Vec::new(), Some(pos)),
+                    |a| self.lower_expr(&a.value),
+                );
                 Some(positional_call("dartMapFromEntries", vec![entries]))
             }
             ("Object", "hash" | "hashAll" | "hashAllUnordered") => {
@@ -652,19 +648,33 @@ impl Lowerer<'_> {
                 Some(Expr::Integer(0))
             }
             ("RangeError", "checkValidRange") => {
-                let start = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                let end = args.get(1).map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
-                let len = args.get(2).map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
-                Some(positional_call("RangeError_checkValidRange", vec![start, end, len]))
+                let start = args
+                    .first()
+                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let end = args
+                    .get(1)
+                    .map_or_else(nullable::null_expr, |a| self.lower_expr(&a.value));
+                let len = args
+                    .get(2)
+                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                Some(positional_call(
+                    "RangeError_checkValidRange",
+                    vec![start, end, len],
+                ))
             }
             ("RangeError", "checkNotNegative") => {
-                let val = args.first().map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
+                let val = args
+                    .first()
+                    .map_or(Expr::Integer(0), |a| self.lower_expr(&a.value));
                 Some(positional_call("RangeError_checkNotNegative", vec![val]))
             }
-            ("RangeError", "value" | "index" | "range") | ("ArgumentError", "value" | "notNull") => {
+            ("RangeError", "value" | "index" | "range")
+            | ("ArgumentError", "value" | "notNull") => {
                 let msg = args
                     .iter()
-                    .find_map(|a| (a.name.as_deref() == Some("message")).then(|| self.lower_expr(&a.value)))
+                    .find_map(|a| {
+                        (a.name.as_deref() == Some("message")).then(|| self.lower_expr(&a.value))
+                    })
                     .unwrap_or_else(|| Expr::Str(format!("{owner}.{method}")));
                 Some(Expr::TypeConstructor {
                     name: owner.to_owned(),
@@ -678,42 +688,7 @@ impl Lowerer<'_> {
             ("StreamController", "broadcast") => {
                 self.lower_core_ctor_call("StreamController", type_args, args, pos)
             }
-            ("Future", "value" | "sync" | "microtask") => {
-                let val = args
-                    .first()
-                    .map_or_else(|| Expr::Block { statements: Vec::new(), value: None, position: Some(pos) }, |a| self.lower_expr(&a.value));
-                if method == "value" {
-                    Some(val)
-                } else {
-                    Some(Expr::Call {
-                        function: Box::new(val),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    })
-                }
-            }
-            ("Future", "error") => {
-                self.raises_null_check = true;
-                let err = args
-                    .first()
-                    .map_or_else(|| Expr::Str("Future.error".to_owned()), |a| self.lower_expr(&a.value));
-                Some(nullable::raise_string(err))
-            }
-            ("Uri", "parse" | "tryParse" | "decodeComponent" | "encodeComponent" | "decodeFull" | "encodeFull") => {
-                let arg = self.arg_str_or_empty(args, 0);
-                Some(positional_call(&format!("Uri_{method}"), vec![arg]))
-            }
-            ("Uri", "https" | "http") => {
-                let host = self.arg_str_or_empty(args, 0);
-                let path = self.arg_str_or_empty(args, 1);
-                let raw = super::lower_forms::bin_op(
-                    "+",
-                    super::lower_forms::bin_op("+", Expr::Str(format!("{method}://")), host, Some(pos)),
-                    path,
-                    Some(pos),
-                );
-                Some(positional_call("Uri_parse", vec![raw]))
-            }
+            ("Future" | "Uri", _) => self.lower_future_or_uri_static_call(owner, method, args, pos),
             ("DateTime", "now") => Some(positional_call("DateTime_now", Vec::new())),
             ("Zone", "current") => Some(positional_call("Zone_current", Vec::new())),
             ("String", "fromCharCodes") => {
@@ -730,6 +705,69 @@ impl Lowerer<'_> {
             }
             ("Map", "from" | "of" | "unmodifiable") => {
                 Some(self.first_arg_or(args, || Expr::Map(Vec::new())))
+            }
+            _ => None,
+        }
+    }
+
+    fn lower_future_or_uri_static_call(
+        &mut self,
+        owner: &str,
+        method: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
+        match (owner, method) {
+            ("Future", "value" | "sync" | "microtask") => {
+                let val = args.first().map_or_else(
+                    || Expr::Block {
+                        statements: Vec::new(),
+                        value: None,
+                        position: Some(pos),
+                    },
+                    |a| self.lower_expr(&a.value),
+                );
+                if method == "value" {
+                    Some(val)
+                } else {
+                    Some(Expr::Call {
+                        function: Box::new(val),
+                        arguments: Vec::new(),
+                        named_arguments: Vec::new(),
+                    })
+                }
+            }
+            ("Future", "error") => {
+                self.raises_null_check = true;
+                let err = args.first().map_or_else(
+                    || Expr::Str("Future.error".to_owned()),
+                    |a| self.lower_expr(&a.value),
+                );
+                Some(nullable::raise_string(err))
+            }
+            (
+                "Uri",
+                "parse" | "tryParse" | "decodeComponent" | "encodeComponent" | "decodeFull"
+                | "encodeFull",
+            ) => {
+                let arg = self.arg_str_or_empty(args, 0);
+                Some(positional_call(&format!("Uri_{method}"), vec![arg]))
+            }
+            ("Uri", "https" | "http") => {
+                let host = self.arg_str_or_empty(args, 0);
+                let path = self.arg_str_or_empty(args, 1);
+                let raw = super::lower_forms::bin_op(
+                    "+",
+                    super::lower_forms::bin_op(
+                        "+",
+                        Expr::Str(format!("{method}://")),
+                        host,
+                        Some(pos),
+                    ),
+                    path,
+                    Some(pos),
+                );
+                Some(positional_call("Uri_parse", vec![raw]))
             }
             _ => None,
         }

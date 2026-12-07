@@ -246,7 +246,8 @@ impl Lowerer<'_> {
                 if matches!(h, DartType::Nullable(_)) {
                     any_null = true;
                 }
-                let _ = inner_kinds.insert(super::lower::dart_type_string(DartType::non_nullable(h)));
+                let _ =
+                    inner_kinds.insert(super::lower::dart_type_string(DartType::non_nullable(h)));
             }
             hints.push(hint);
         }
@@ -332,12 +333,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn upcast_map_value(
-    raw: Expr,
-    source: &DartExpr,
-    hint: Option<&DartType>,
-    any_null: bool,
-) -> Expr {
+fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_null: bool) -> Expr {
     let as_any = |val: Expr| Expr::Block {
         statements: vec![osprey_ast::Stmt::Let {
             name: "__dart#mv".to_owned(),

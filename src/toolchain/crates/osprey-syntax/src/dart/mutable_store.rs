@@ -418,7 +418,12 @@ fn inferred_field_type(field: &DartField) -> Option<DartType> {
 
 use super::state::perform_op;
 
-pub(super) fn op_decl(name: &str, params: Vec<(&str, &str)>, ret: &str, pos: Position) -> EffectOperation {
+pub(super) fn op_decl(
+    name: &str,
+    params: Vec<(&str, &str)>,
+    ret: &str,
+    pos: Position,
+) -> EffectOperation {
     let param_tys: Vec<&str> = params.iter().map(|(_, ty)| *ty).collect();
     let ty = format!("fn({}) -> {ret}", param_tys.join(", "));
     let parameters = params
@@ -597,17 +602,14 @@ impl Lowerer<'_> {
         instance_fields: &[&DartField],
         ctor: Option<&super::ast::DartCtor>,
     ) -> Expr {
-        let param_names: BTreeSet<String> = ctor
-            .map(|c| c.params.iter().map(|p| p.name.clone()).collect())
-            .unwrap_or_default();
-        let init_map: BTreeMap<&str, &DartExpr> = ctor
-            .map(|c| {
-                c.initializers
-                    .iter()
-                    .filter_map(super::lower_init::field_initializer)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let param_names: BTreeSet<String> =
+            ctor.map_or_default(|c| c.params.iter().map(|p| p.name.clone()).collect());
+        let init_map: BTreeMap<&str, &DartExpr> = ctor.map_or_default(|c| {
+            c.initializers
+                .iter()
+                .filter_map(super::lower_init::field_initializer)
+                .collect()
+        });
         let field_assigns: Vec<FieldAssignment> = instance_fields
             .iter()
             .map(|f| {
@@ -649,7 +651,8 @@ impl Lowerer<'_> {
         let fields_name = fields_type_name(&class.name);
         let instance_fields: Vec<&DartField> =
             class.fields.iter().filter(|f| !f.is_static).collect();
-        let handle = self.build_alloc_handle(class, &eff, &fields_name, &instance_fields, Some(ctor));
+        let handle =
+            self.build_alloc_handle(class, &eff, &fields_name, &instance_fields, Some(ctor));
         let Some(body) = &ctor.body else {
             return handle;
         };
@@ -703,9 +706,11 @@ impl Lowerer<'_> {
                 })
                 .collect()
         });
-        let prev_bindings = ctor
-            .map(|c| self.install_parameter_types(&c.params))
-            .unwrap_or_else(|| self.bindings.clone());
+        let prev_bindings = if let Some(c) = ctor {
+            self.install_parameter_types(&c.params)
+        } else {
+            self.bindings.clone()
+        };
         let body = if let Some(c) = ctor
             && c.is_factory
             && let Some(factory_body) = &c.body
@@ -732,34 +737,11 @@ impl Lowerer<'_> {
     fn build_store_runner(&mut self, class: &DartClass, eff: &str, fields_name: &str) -> Stmt {
         let handler_pos = self.next_synth_pos(class.pos);
         let lambda_pos = self.next_synth_pos(class.pos);
-        let alloc_body = Expr::Block {
-            statements: vec![
-                Stmt::Let {
-                    name: "__id".to_owned(),
-                    mutable: false,
-                    ty: None,
-                    value: positional_call(
-                        "listLength",
-                        vec![Expr::Identifier("__store".to_owned())],
-                    ),
-                    doc: None,
-                    position: Some(class.pos),
-                },
-                Stmt::Assignment {
-                    name: "__store".to_owned(),
-                    value: positional_call(
-                        "listAppend",
-                        vec![
-                            Expr::Identifier("__store".to_owned()),
-                            Expr::Identifier("init".to_owned()),
-                        ],
-                    ),
-                    position: Some(class.pos),
-                },
-            ],
-            value: Some(Box::new(Expr::Identifier("__id".to_owned()))),
-            position: Some(class.pos),
+        let list_ty = TypeExpr {
+            generic_params: vec![TypeExpr::named(fields_name)],
+            ..TypeExpr::named("List")
         };
+        let alloc_body = store_alloc_body(class.pos);
         let read_body = super::lower_forms::match_result(
             positional_call(
                 "listGet",
@@ -772,53 +754,7 @@ impl Lowerer<'_> {
             Expr::Identifier("value".to_owned()),
             nullable::raise_error("Invalid mutable object handle"),
         );
-        let list_ty = TypeExpr {
-            generic_params: vec![TypeExpr::named(fields_name)],
-            ..TypeExpr::named("List")
-        };
-        let update_lambda = Expr::Lambda {
-            parameters: vec![
-                Parameter {
-                    name: "__acc".to_owned(),
-                    ty: Some(list_ty.clone()),
-                    inline_constraint: false,
-                },
-                Parameter {
-                    name: "__item".to_owned(),
-                    ty: Some(TypeExpr::named(fields_name)),
-                    inline_constraint: false,
-                },
-            ],
-            return_type: Some(list_ty.clone()),
-            body: Box::new(Expr::Match {
-                value: Box::new(Expr::Binary {
-                    op: "==".to_owned(),
-                    left: Box::new(positional_call(
-                        "listLength",
-                        vec![Expr::Identifier("__acc".to_owned())],
-                    )),
-                    right: Box::new(Expr::Identifier("id".to_owned())),
-                    position: Some(class.pos),
-                }),
-                arms: [
-                    (true, "next"),
-                    (false, "__item"),
-                ]
-                .into_iter()
-                .map(|(flag, elem)| MatchArm {
-                    pattern: Pattern::Literal(Box::new(Expr::Bool(flag))),
-                    body: positional_call(
-                        "listAppend",
-                        vec![
-                            Expr::Identifier("__acc".to_owned()),
-                            Expr::Identifier(elem.to_owned()),
-                        ],
-                    ),
-                })
-                .collect(),
-            }),
-            position: Some(lambda_pos),
-        };
+        let update_lambda = store_update_lambda(fields_name, &list_ty, class.pos, lambda_pos);
         let write_body = Expr::Block {
             statements: vec![Stmt::Assignment {
                 name: "__store".to_owned(),
@@ -969,42 +905,58 @@ impl Lowerer<'_> {
                 add_write_pos,
                 field.pos,
             ));
-            let clr_read_pos = self.next_synth_pos(field.pos);
-            let clr_write_pos = self.next_synth_pos(field.pos);
-            out.push(Self::build_update_fn(
+            self.emit_clear_accessor(
                 class,
-                accessor(&class.name, "dartClear", &field.name),
-                None,
-                &field.name,
-                &Expr::List(Vec::new(), Some(field.pos)),
+                field,
                 all_fields,
                 eff,
                 fields_name,
-                clr_read_pos,
-                clr_write_pos,
-                field.pos,
-            ));
+                &Expr::List(Vec::new(), Some(field.pos)),
+                out,
+            );
         } else if matches!(
             field_ty.as_ref().map(DartType::non_nullable),
             Some(DartType::Named { name, .. })
                 if matches!(name.as_str(), "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap")
         ) {
-            let clr_read_pos = self.next_synth_pos(field.pos);
-            let clr_write_pos = self.next_synth_pos(field.pos);
-            out.push(Self::build_update_fn(
+            self.emit_clear_accessor(
                 class,
-                accessor(&class.name, "dartClear", &field.name),
-                None,
-                &field.name,
-                &Expr::Map(Vec::new()),
+                field,
                 all_fields,
                 eff,
                 fields_name,
-                clr_read_pos,
-                clr_write_pos,
-                field.pos,
-            ));
+                &Expr::Map(Vec::new()),
+                out,
+            );
         }
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn emit_clear_accessor(
+        &mut self,
+        class: &DartClass,
+        field: &DartField,
+        all_fields: &[&DartField],
+        eff: &str,
+        fields_name: &str,
+        empty_value: &Expr,
+        out: &mut Vec<Stmt>,
+    ) {
+        let clr_read_pos = self.next_synth_pos(field.pos);
+        let clr_write_pos = self.next_synth_pos(field.pos);
+        out.push(Self::build_update_fn(
+            class,
+            accessor(&class.name, "dartClear", &field.name),
+            None,
+            &field.name,
+            empty_value,
+            all_fields,
+            eff,
+            fields_name,
+            clr_read_pos,
+            clr_write_pos,
+            field.pos,
+        ));
     }
 
     #[expect(clippy::too_many_arguments)]
@@ -1314,7 +1266,11 @@ pub(super) fn install_store_handlers(
             .map(|(_, class)| super::state_cells::scope_name(&class.name));
         for runner in stores.chain(statics).chain(states) {
             if let Some(home) = runner_home(statements, &runner) {
-                runners.push((home.map(|target| member_import(target, &runner)), runner));
+                let import = match home {
+                    RunnerHome::TopLevel => None,
+                    RunnerHome::Module(target) => Some(member_import(target, &runner)),
+                };
+                runners.push((import, runner));
             }
         }
     }
@@ -1362,23 +1318,28 @@ pub(super) fn find_entry_index(
     })
 }
 
+enum RunnerHome {
+    TopLevel,
+    Module(osprey_ast::ImportTarget),
+}
+
 /// Where the runner `target` is declared: `None` when it is not here,
-/// `Some(None)` at this file's own top level, else the module to import it from.
-fn runner_home(statements: &[Stmt], target: &str) -> Option<Option<osprey_ast::ImportTarget>> {
+/// `TopLevel` at this file's own top level, else `Module` to import it from.
+fn runner_home(statements: &[Stmt], target: &str) -> Option<RunnerHome> {
     let declares = |stmt: &Stmt| matches!(stmt, Stmt::Function { name, .. } if name == target);
     statements.iter().find_map(|stmt| match stmt {
         Stmt::Namespace { name, body, .. } => body.iter().find_map(|inner| match inner {
             Stmt::Module { path, body, .. }
                 if body.iter().any(|item| declares(item.declaration.as_ref())) =>
             {
-                Some(Some(osprey_ast::ImportTarget {
+                Some(RunnerHome::Module(osprey_ast::ImportTarget {
                     namespace: name.clone(),
                     path: path.clone(),
                 }))
             }
             _ => None,
         }),
-        _ => declares(stmt).then_some(None),
+        _ => declares(stmt).then_some(RunnerHome::TopLevel),
     })
 }
 
@@ -1436,5 +1397,81 @@ fn wrap_main_in_slice(statements: &mut [Stmt], runners: &[String]) {
             }
             return;
         }
+    }
+}
+
+fn store_alloc_body(pos: Position) -> Expr {
+    Expr::Block {
+        statements: vec![
+            Stmt::Let {
+                name: "__id".to_owned(),
+                mutable: false,
+                ty: None,
+                value: positional_call("listLength", vec![Expr::Identifier("__store".to_owned())]),
+                doc: None,
+                position: Some(pos),
+            },
+            Stmt::Assignment {
+                name: "__store".to_owned(),
+                value: positional_call(
+                    "listAppend",
+                    vec![
+                        Expr::Identifier("__store".to_owned()),
+                        Expr::Identifier("init".to_owned()),
+                    ],
+                ),
+                position: Some(pos),
+            },
+        ],
+        value: Some(Box::new(Expr::Identifier("__id".to_owned()))),
+        position: Some(pos),
+    }
+}
+
+fn store_update_lambda(
+    fields_name: &str,
+    list_ty: &TypeExpr,
+    pos: Position,
+    lambda_pos: Position,
+) -> Expr {
+    Expr::Lambda {
+        parameters: vec![
+            Parameter {
+                name: "__acc".to_owned(),
+                ty: Some(list_ty.clone()),
+                inline_constraint: false,
+            },
+            Parameter {
+                name: "__item".to_owned(),
+                ty: Some(TypeExpr::named(fields_name)),
+                inline_constraint: false,
+            },
+        ],
+        return_type: Some(list_ty.clone()),
+        body: Box::new(Expr::Match {
+            value: Box::new(Expr::Binary {
+                op: "==".to_owned(),
+                left: Box::new(positional_call(
+                    "listLength",
+                    vec![Expr::Identifier("__acc".to_owned())],
+                )),
+                right: Box::new(Expr::Identifier("id".to_owned())),
+                position: Some(pos),
+            }),
+            arms: [(true, "next"), (false, "__item")]
+                .into_iter()
+                .map(|(flag, elem)| MatchArm {
+                    pattern: Pattern::Literal(Box::new(Expr::Bool(flag))),
+                    body: positional_call(
+                        "listAppend",
+                        vec![
+                            Expr::Identifier("__acc".to_owned()),
+                            Expr::Identifier(elem.to_owned()),
+                        ],
+                    ),
+                })
+                .collect(),
+        }),
+        position: Some(lambda_pos),
     }
 }

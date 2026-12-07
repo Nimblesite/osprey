@@ -227,7 +227,7 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     }
     let sealed = cg.call("i8*", "osprey_map_builder_seal", "i8*", &[&bld]);
     let mut made = Value::handle(sealed, map_owner(elem.as_deref()));
-    made.reified = literal_value_type(built).map(|value| {
+    made.reified = literal_value_type(&built).map(|value| {
         let key = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
         osprey_types::Type::con(osprey_types::names::MAP, vec![key, value])
     });
@@ -238,8 +238,11 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
 /// when any entry has it, else the half-known type every entry agrees on.
 /// Entries that leave different holes open give no type, because a hole the
 /// literal tagged open would let an `any` arm accept a payload of another type.
-fn literal_value_type(built: Vec<osprey_types::Type>) -> Option<osprey_types::Type> {
-    let complete = built.iter().find(|ty| !osprey_types::has_type_var(ty)).cloned();
+fn literal_value_type(built: &[osprey_types::Type]) -> Option<osprey_types::Type> {
+    let complete = built
+        .iter()
+        .find(|ty| !osprey_types::has_type_var(ty))
+        .cloned();
     let first = built.first().cloned();
     complete.or_else(|| first.filter(|ty| built.iter().all(|other| other == ty)))
 }

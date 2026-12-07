@@ -93,11 +93,9 @@ fn unpositioned(program: &osprey_ast::Program) -> String {
     let text = format!("{program:?}");
     let mut out = String::with_capacity(text.len());
     let mut rest = text.as_str();
-    while let Some(start) = rest.find("Position {") {
-        out.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find('}')
-            .map_or("", |end| &rest[start + end + 1..]);
+    while let Some((before, after)) = rest.split_once("Position {") {
+        out.push_str(before);
+        rest = after.split_once('}').map_or("", |(_, tail)| tail);
     }
     out.push_str(rest);
     out
@@ -175,7 +173,11 @@ fn dart_files(dir: &std::path::Path, prefix: &str, out: &mut Vec<(String, String
         let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
         if entry.path().is_dir() {
             dart_files(&entry.path(), &format!("{name}/"), out);
-        } else if name.ends_with(".dart") {
+        } else if entry
+            .path()
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dart"))
+        {
             let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
             out.push((name, source));
         }

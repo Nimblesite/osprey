@@ -13,10 +13,12 @@ impl Lowerer<'_> {
             .iter()
             .filter(|field| !field.is_static)
             .filter_map(|field| {
-                let ty = field
-                    .ty
-                    .clone()
-                    .or_else(|| field.init.as_ref().and_then(|e| self.expression_type_hint(e)))?;
+                let ty = field.ty.clone().or_else(|| {
+                    field
+                        .init
+                        .as_ref()
+                        .and_then(|e| self.expression_type_hint(e))
+                })?;
                 Some((field.name.clone(), ty))
             })
             .collect();
@@ -134,200 +136,13 @@ impl Lowerer<'_> {
                 DartType::Nullable(inner) => Some(*inner),
                 existing => Some(existing),
             },
-            DartExpr::Field { target, field } => {
-                if let DartExpr::Ident(owner) = target.as_ref()
-                    && let Some((_, cls)) = self.project.and_then(|p| p.classes.get(owner))
-                {
-                    if let Some(ty) = cls
-                        .fields
-                        .iter()
-                        .find(|f| f.is_static && f.name == *field)
-                        .and_then(|f| f.ty.as_ref())
-                    {
-                        return Some(ty.clone());
-                    }
-                    if let Some(ty) = cls
-                        .methods
-                        .iter()
-                        .find(|m| m.is_static && m.is_getter && m.name == *field)
-                        .and_then(|m| m.return_type.as_ref())
-                    {
-                        return Some(ty.clone());
-                    }
-                }
-                let owner = self.expression_type_hint(target)?;
-                if matches!(field.as_str(), "first" | "last")
-                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
-                {
-                    return Some(elem.clone());
-                }
-                if field == "iterator"
-                    && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
-                {
-                    return Some(DartType::Named {
-                        name: "Iterator".to_owned(),
-                        args: vec![elem.clone()],
-                        pos: osprey_ast::Position::default(),
-                    });
-                }
-                if let Some(core_ty) = core_member_type(&owner, field) {
-                    return Some(core_ty);
-                }
-                self.project?.instance_member_type(&owner, field)
-            }
+            DartExpr::Field { target, field } => self.field_type_hint(target, field),
             DartExpr::Call {
                 callee,
                 type_args,
                 pos,
                 ..
-            } => {
-                if let DartExpr::Ident(name) = callee.as_ref() {
-                    if let Some(cls) = self.class_scope
-                        && let Some(ret) = cls
-                            .methods
-                            .iter()
-                            .find(|m| m.name == *name)
-                            .and_then(|m| m.return_type.as_ref())
-                    {
-                        return Some(ret.clone());
-                    }
-                    if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
-                        return Some(ret.clone());
-                    }
-                    if matches!(
-                        name.as_str(),
-                        "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
-                    ) {
-                        return Some(DartType::Named {
-                            name: name.clone(),
-                            args: type_args.clone(),
-                            pos: *pos,
-                        });
-                    }
-                }
-                if let DartExpr::Field { target, field } = callee.as_ref() {
-                    if let DartExpr::Ident(owner) = target.as_ref()
-                        && owner == "Uri"
-                    {
-                        match field.as_str() {
-                            "parse" | "https" | "http" => {
-                                return Some(named_dart_type("Uri", *pos));
-                            }
-                            "tryParse" => {
-                                return Some(DartType::Nullable(Box::new(named_dart_type(
-                                    "Uri", *pos,
-                                ))));
-                            }
-                            _ => {}
-                        }
-                    }
-                    if let DartExpr::Ident(owner) = target.as_ref()
-                        && owner == "RangeError"
-                        && matches!(field.as_str(), "checkValidRange" | "checkNotNegative")
-                    {
-                        return Some(named_dart_type("int", *pos));
-                    }
-                    if let DartExpr::Ident(owner) = target.as_ref()
-                        && let Some(ret) = self
-                            .project
-                            .and_then(|p| p.top_fn_returns.get(&format!("{owner}_{field}")))
-                    {
-                        return Some(ret.clone());
-                    }
-                    if matches!(
-                        field.as_str(),
-                        "dependOnInheritedWidgetOfExactType" | "findAncestorWidgetOfExactType"
-                    ) && let Some(first_ty) = type_args.first()
-                    {
-                        return Some(DartType::Nullable(Box::new(first_ty.clone())));
-                    }
-                    if matches!(field.as_str(), "invokeMethod" | "invokeListMethod" | "invokeMapMethod") {
-                        let inner = type_args
-                            .first()
-                            .cloned()
-                            .unwrap_or_else(|| named_dart_type("Object", *pos));
-                        return Some(DartType::Nullable(Box::new(inner)));
-                    }
-                    if field == "split" {
-                        return Some(DartType::Named {
-                            name: "List".to_owned(),
-                            args: vec![named_dart_type("String", *pos)],
-                            pos: *pos,
-                        });
-                    }
-                    if field == "cast" && !type_args.is_empty() {
-                        if let Some(owner) = self.expression_type_hint(target)
-                            && let DartType::Named { name, .. } = DartType::non_nullable(&owner)
-                            && !matches!(name.as_str(), "Object" | "dynamic")
-                        {
-                            return Some(DartType::Named {
-                                name: name.clone(),
-                                args: type_args.clone(),
-                                pos: *pos,
-                            });
-                        }
-                        if type_args.len() == 1 {
-                            return Some(DartType::Named {
-                                name: "List".to_owned(),
-                                args: type_args.clone(),
-                                pos: *pos,
-                            });
-                        }
-                    }
-                    if matches!(
-                        field.as_str(),
-                        "toString"
-                            | "trim"
-                            | "trimLeft"
-                            | "trimRight"
-                            | "toLowerCase"
-                            | "toUpperCase"
-                            | "substring"
-                            | "replaceAll"
-                            | "replaceFirst"
-                            | "replaceFirstMapped"
-                            | "join"
-                    ) {
-                        return Some(named_dart_type("String", *pos));
-                    }
-                    if let Some(owner) = self.expression_type_hint(target)
-                        && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
-                    {
-                        if matches!(
-                            field.as_str(),
-                            "firstWhere"
-                                | "lastWhere"
-                                | "singleWhere"
-                                | "removeLast"
-                                | "removeAt"
-                                | "elementAt"
-                        ) {
-                            return Some(elem.clone());
-                        }
-                        if matches!(field.as_str(), "where" | "toList") {
-                            return Some(owner);
-                        }
-                    }
-                    if let Some(owner) = self.expression_type_hint(target)
-                        && let Some(ret) = core_method_return_type(&owner, field)
-                    {
-                        return Some(ret);
-                    }
-                    if let Some(owner) = self.expression_type_hint(target)
-                        && let Some(ret) = self
-                            .project
-                            .and_then(|p| p.instance_member_type(&owner, field))
-                    {
-                        return Some(ret);
-                    }
-                }
-                if let Some(callee_ty) = self.expression_type_hint(callee)
-                    && let Some((_, ret)) = self.resolve_fn_signature(&callee_ty)
-                {
-                    return Some(ret);
-                }
-                self.constructor_type(expression)
-            }
+            } => self.call_type_hint(callee, type_args, *pos, expression),
             DartExpr::NullAware {
                 target,
                 binder,
@@ -375,6 +190,201 @@ impl Lowerer<'_> {
             }
             _ => self.constructor_type(expression),
         }
+    }
+
+    fn field_type_hint(&self, target: &DartExpr, field: &str) -> Option<DartType> {
+        if let DartExpr::Ident(owner) = target
+            && let Some((_, cls)) = self.project.and_then(|p| p.classes.get(owner))
+        {
+            if let Some(ty) = cls
+                .fields
+                .iter()
+                .find(|f| f.is_static && f.name == field)
+                .and_then(|f| f.ty.as_ref())
+            {
+                return Some(ty.clone());
+            }
+            if let Some(ty) = cls
+                .methods
+                .iter()
+                .find(|m| m.is_static && m.is_getter && m.name == field)
+                .and_then(|m| m.return_type.as_ref())
+            {
+                return Some(ty.clone());
+            }
+        }
+        let owner = self.expression_type_hint(target)?;
+        if matches!(field, "first" | "last")
+            && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+        {
+            return Some(elem.clone());
+        }
+        if field == "iterator"
+            && let Some(elem) = super::stdlib_methods::list_element_of(&owner)
+        {
+            return Some(DartType::Named {
+                name: "Iterator".to_owned(),
+                args: vec![elem.clone()],
+                pos: osprey_ast::Position::default(),
+            });
+        }
+        if let Some(core_ty) = core_member_type(&owner, field) {
+            return Some(core_ty);
+        }
+        self.project?.instance_member_type(&owner, field)
+    }
+
+    fn call_type_hint(
+        &self,
+        callee: &DartExpr,
+        type_args: &[DartType],
+        pos: osprey_ast::Position,
+        expression: &DartExpr,
+    ) -> Option<DartType> {
+        if let DartExpr::Ident(name) = callee {
+            if let Some(cls) = self.class_scope
+                && let Some(ret) = cls
+                    .methods
+                    .iter()
+                    .find(|m| m.name == *name)
+                    .and_then(|m| m.return_type.as_ref())
+            {
+                return Some(ret.clone());
+            }
+            if let Some(ret) = self.project.and_then(|p| p.top_fn_returns.get(name)) {
+                return Some(ret.clone());
+            }
+            if matches!(
+                name.as_str(),
+                "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap"
+            ) {
+                return Some(DartType::Named {
+                    name: name.clone(),
+                    args: type_args.to_vec(),
+                    pos,
+                });
+            }
+        }
+        if let DartExpr::Field { target, field } = callee
+            && let Some(ret) = self.method_call_type_hint(target, field, type_args, pos)
+        {
+            return Some(ret);
+        }
+        if let Some(callee_ty) = self.expression_type_hint(callee)
+            && let Some((_, ret)) = self.resolve_fn_signature(&callee_ty)
+        {
+            return Some(ret);
+        }
+        self.constructor_type(expression)
+    }
+
+    fn method_call_type_hint(
+        &self,
+        target: &DartExpr,
+        field: &str,
+        type_args: &[DartType],
+        pos: osprey_ast::Position,
+    ) -> Option<DartType> {
+        if let DartExpr::Ident(owner) = target {
+            if owner == "Uri" {
+                match field {
+                    "parse" | "https" | "http" => return Some(named_dart_type("Uri", pos)),
+                    "tryParse" => {
+                        return Some(DartType::Nullable(Box::new(named_dart_type("Uri", pos))));
+                    }
+                    _ => {}
+                }
+            }
+            if owner == "RangeError" && matches!(field, "checkValidRange" | "checkNotNegative") {
+                return Some(named_dart_type("int", pos));
+            }
+            if let Some(ret) = self
+                .project
+                .and_then(|p| p.top_fn_returns.get(&format!("{owner}_{field}")))
+            {
+                return Some(ret.clone());
+            }
+        }
+        if matches!(
+            field,
+            "dependOnInheritedWidgetOfExactType" | "findAncestorWidgetOfExactType"
+        ) && let Some(first_ty) = type_args.first()
+        {
+            return Some(DartType::Nullable(Box::new(first_ty.clone())));
+        }
+        if matches!(
+            field,
+            "invokeMethod" | "invokeListMethod" | "invokeMapMethod"
+        ) {
+            let inner = type_args
+                .first()
+                .cloned()
+                .unwrap_or_else(|| named_dart_type("Object", pos));
+            return Some(DartType::Nullable(Box::new(inner)));
+        }
+        if field == "split" {
+            return Some(DartType::Named {
+                name: "List".to_owned(),
+                args: vec![named_dart_type("String", pos)],
+                pos,
+            });
+        }
+        if field == "cast" && !type_args.is_empty() {
+            if let Some(owner) = self.expression_type_hint(target)
+                && let DartType::Named { name, .. } = DartType::non_nullable(&owner)
+                && !matches!(name.as_str(), "Object" | "dynamic")
+            {
+                return Some(DartType::Named {
+                    name: name.clone(),
+                    args: type_args.to_vec(),
+                    pos,
+                });
+            }
+            if type_args.len() == 1 {
+                return Some(DartType::Named {
+                    name: "List".to_owned(),
+                    args: type_args.to_vec(),
+                    pos,
+                });
+            }
+        }
+        if matches!(
+            field,
+            "toString"
+                | "trim"
+                | "trimLeft"
+                | "trimRight"
+                | "toLowerCase"
+                | "toUpperCase"
+                | "substring"
+                | "replaceAll"
+                | "replaceFirst"
+                | "replaceFirstMapped"
+                | "join"
+        ) {
+            return Some(named_dart_type("String", pos));
+        }
+        let owner = self.expression_type_hint(target)?;
+        if let Some(elem) = super::stdlib_methods::list_element_of(&owner) {
+            if matches!(
+                field,
+                "firstWhere"
+                    | "lastWhere"
+                    | "singleWhere"
+                    | "removeLast"
+                    | "removeAt"
+                    | "elementAt"
+            ) {
+                return Some(elem.clone());
+            }
+            if matches!(field, "where" | "toList") {
+                return Some(owner);
+            }
+        }
+        if let Some(ret) = core_method_return_type(&owner, field) {
+            return Some(ret);
+        }
+        self.project?.instance_member_type(&owner, field)
     }
 
     fn null_aware_member_type(
@@ -447,38 +457,9 @@ impl Lowerer<'_> {
             return Expr::Identifier(enum_variant_name(name, member));
         }
         if let (DartExpr::Lambda { params, body, pos }, Some(expected)) = (value, ty)
-            && let Some((expected_params, expected_ret)) = self.resolve_fn_signature(expected)
+            && let Some(expr) = self.lower_typed_lambda(params, body, *pos, expected)
         {
-            let typed_params: Vec<DartParam> = params
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    if p.ty.is_some() {
-                        p.clone()
-                    } else {
-                        let mut p = p.clone();
-                        // A class's type parameter is not the argument a
-                        // construction gives it (`Matcher<bool>`): inference
-                        // types that parameter from the field instead.
-                        p.ty = expected_params
-                            .get(i)
-                            .filter(|ty| !self.is_class_type_parameter(ty))
-                            .cloned();
-                        p
-                    }
-                })
-                .collect();
-            let awaited_ret = super::lower::awaited(&expected_ret);
-            let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
-            let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
-            if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body.as_ref() {
-                let discarded = super::ast::DartFnBody::Block(
-                    vec![super::ast::DartStmt::Expr(expr.clone(), *pos)],
-                    *pos,
-                );
-                return self.lower_lambda_expr(&typed_params, &discarded, false, *pos);
-            }
-            return self.lower_lambda_expr(&typed_params, body, is_nullable_ret, *pos);
+            return expr;
         }
         let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
         let expected_inner = ty.map(DartType::non_nullable);
@@ -502,27 +483,9 @@ impl Lowerer<'_> {
                 matches!(DartType::non_nullable(actual), DartType::Named { name, .. } if name == "Color")
             })
         {
-            if matches!(value_hint, Some(DartType::Nullable(_))) {
-                let inner = Expr::FieldAccess {
-                    target: Box::new(Expr::Identifier("__dart#c".to_owned())),
-                    field: "value".to_owned(),
-                };
-                let on_some = if expected_nullable {
-                    super::imperative::returned(inner)
-                } else {
-                    inner
-                };
-                let on_none = if expected_nullable {
-                    super::nullable::null_expr()
-                } else {
-                    Expr::Integer(0)
-                };
-                return super::lower_forms::match_success(
-                    lowered,
-                    Some(osprey_ast::Pattern::Binding("__dart#c".to_owned())),
-                    on_some,
-                    on_none,
-                );
+            let src_nullable = matches!(value_hint, Some(DartType::Nullable(_)));
+            if src_nullable {
+                return color_value_from_nullable(lowered, expected_nullable);
             }
             lowered = Expr::FieldAccess {
                 target: Box::new(lowered),
@@ -532,13 +495,9 @@ impl Lowerer<'_> {
         if !expected_nullable
             && let Some(expected_ty) = expected_inner
             && !matches!(value, DartExpr::Null)
-            && value_hint.as_ref().is_some_and(|actual| {
-                matches!(
-                    DartType::non_nullable(actual),
-                    DartType::Named { name, args, .. }
-                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-                )
-            })
+            && value_hint
+                .as_ref()
+                .is_some_and(|actual| is_erased_type(DartType::non_nullable(actual)))
             && !matches!(
                 expected_ty,
                 DartType::Named { name, args, .. }
@@ -549,7 +508,8 @@ impl Lowerer<'_> {
         {
             let src_nullable = matches!(value_hint, Some(DartType::Nullable(_)));
             let target_te = self.lower_type(expected_ty);
-            let fallback = self.ctor_default_for_type(Some(expected_ty), osprey_ast::Position::default());
+            let fallback =
+                self.ctor_default_for_type(Some(expected_ty), osprey_ast::Position::default());
             let typed_pat = osprey_ast::Pattern::TypeAnnotated {
                 name: "__dart#dyn".to_owned(),
                 ty: target_te,
@@ -569,74 +529,51 @@ impl Lowerer<'_> {
                 ],
             };
         }
-        let expected_erased = matches!(
-            expected_inner,
-            Some(DartType::Named { name, args, .. })
-                if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-        );
+        let expected_erased = expected_inner.is_some_and(is_erased_type);
         if expected_nullable && !matches!(value, DartExpr::Null) {
-            if expected_erased
-                && let Some(DartType::Nullable(inner_actual)) = value_hint.as_ref()
-                && !matches!(
-                    inner_actual.as_ref(),
-                    DartType::Named { name, args, .. }
-                        if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-                )
-            {
-                return super::lower_forms::match_success(
-                    lowered,
-                    Some(osprey_ast::Pattern::Binding("__dart#ev".to_owned())),
-                    Expr::Block {
-                        statements: vec![osprey_ast::Stmt::Let {
-                            name: "__dart#ea".to_owned(),
-                            mutable: false,
-                            ty: Some(osprey_ast::TypeExpr::named("any")),
-                            value: Expr::Identifier("__dart#ev".to_owned()),
-                            doc: None,
-                            position: None,
-                        }],
-                        value: Some(Box::new(super::imperative::returned(
-                            Expr::Identifier("__dart#ea".to_owned()),
-                        ))),
-                        position: None,
-                    },
-                    super::nullable::null_expr(),
-                );
-            }
-            if matches!(value, DartExpr::Int(_) | DartExpr::Float(_))
-                || value_hint
-                    .as_ref()
-                    .is_some_and(|actual| !matches!(actual, DartType::Nullable(_)))
-            {
-                if expected_erased
-                    && !value_hint.as_ref().is_some_and(|actual| {
-                        matches!(
-                            actual,
-                            DartType::Named { name, args, .. }
-                                if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
-                        )
-                    })
-                {
-                    let up = Expr::Block {
-                        statements: vec![osprey_ast::Stmt::Let {
-                            name: "__dart#ea".to_owned(),
-                            mutable: false,
-                            ty: Some(osprey_ast::TypeExpr::named("any")),
-                            value: lowered,
-                            doc: None,
-                            position: None,
-                        }],
-                        value: Some(Box::new(super::imperative::returned(Expr::Identifier(
-                            "__dart#ea".to_owned(),
-                        )))),
-                        position: None,
-                    };
-                    return up;
-                }
-                return super::imperative::returned(lowered);
-            }
+            return coerce_nullable_typed(value, lowered, value_hint.as_ref(), expected_erased);
         }
         lowered
+    }
+
+    fn lower_typed_lambda(
+        &mut self,
+        params: &[DartParam],
+        body: &super::ast::DartFnBody,
+        pos: osprey_ast::Position,
+        expected: &DartType,
+    ) -> Option<Expr> {
+        let (expected_params, expected_ret) = self.resolve_fn_signature(expected)?;
+        let typed_params: Vec<DartParam> = params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                if p.ty.is_some() {
+                    p.clone()
+                } else {
+                    let mut p = p.clone();
+                    // A class's type parameter is not the argument a
+                    // construction gives it (`Matcher<bool>`): inference
+                    // types that parameter from the field instead.
+                    p.ty = expected_params
+                        .get(i)
+                        .filter(|ty| !self.is_class_type_parameter(ty))
+                        .cloned();
+                    p
+                }
+            })
+            .collect();
+        let awaited_ret = super::lower::awaited(&expected_ret);
+        let is_void_ret = matches!(awaited_ret, DartType::Named { name, .. } if name == "void");
+        let is_nullable_ret = matches!(awaited_ret, DartType::Nullable(_));
+        if is_void_ret && let super::ast::DartFnBody::Expr(expr) = body {
+            let discarded = super::ast::DartFnBody::Block(
+                vec![super::ast::DartStmt::Expr(expr.clone(), pos)],
+                pos,
+            );
+            return Some(self.lower_lambda_expr(&typed_params, &discarded, false, pos));
+        }
+        Some(self.lower_lambda_expr(&typed_params, body, is_nullable_ret, pos))
     }
 
     /// Whether `ty` is a bare name some class declares as a type parameter
@@ -667,11 +604,8 @@ impl Lowerer<'_> {
                     let (tparams, target) = self.project?.typedefs.get(&name)?;
                     let mut sub = target.clone();
                     if !tparams.is_empty() && !args.is_empty() {
-                        let map: BTreeMap<String, DartType> = tparams
-                            .iter()
-                            .cloned()
-                            .zip(args.iter().cloned())
-                            .collect();
+                        let map: BTreeMap<String, DartType> =
+                            tparams.iter().cloned().zip(args.iter().cloned()).collect();
                         sub = substitute_type(&sub, &map);
                     }
                     cur = DartType::non_nullable(&sub).clone();
@@ -718,10 +652,12 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
         return None;
     };
     match (name.as_str(), field) {
-        ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin") => {
-            Some(named("String"))
-        }
-        ("Uri", "port") => Some(named("int")),
+        ("Uri", "scheme" | "host" | "path" | "query" | "fragment" | "origin")
+        | ("RegExpMatch", "input")
+        | ("StringBuffer", "content") => Some(named("String")),
+        ("Uri", "port")
+        | ("RegExpMatch", "start" | "end" | "groupCount")
+        | ("DateTime", "millisecondsSinceEpoch" | "microsecondsSinceEpoch") => Some(named("int")),
         ("Uri", "hasScheme" | "hasAuthority" | "hasEmptyPath" | "hasQuery" | "hasFragment") => {
             Some(named("bool"))
         }
@@ -735,15 +671,86 @@ fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
             args: vec![named("String"), named("String")],
             pos,
         }),
-        ("Iterator", "current") => args.first().cloned(),
-        ("MapEntry", "key") => args.first().cloned(),
+        ("Iterator", "current") | ("MapEntry", "key") => args.first().cloned(),
         ("MapEntry", "value") => args.get(1).cloned(),
-        ("RegExpMatch", "input") => Some(named("String")),
-        ("RegExpMatch", "start" | "end" | "groupCount") => Some(named("int")),
-        ("StringBuffer", "content") => Some(named("String")),
-        ("DateTime", "millisecondsSinceEpoch" | "microsecondsSinceEpoch") => Some(named("int")),
         _ => None,
     }
+}
+
+fn color_value_from_nullable(lowered: Expr, expected_nullable: bool) -> Expr {
+    let inner = Expr::FieldAccess {
+        target: Box::new(Expr::Identifier("__dart#c".to_owned())),
+        field: "value".to_owned(),
+    };
+    let on_some = if expected_nullable {
+        super::imperative::returned(inner)
+    } else {
+        inner
+    };
+    let on_none = if expected_nullable {
+        super::nullable::null_expr()
+    } else {
+        Expr::Integer(0)
+    };
+    super::lower_forms::match_success(
+        lowered,
+        Some(osprey_ast::Pattern::Binding("__dart#c".to_owned())),
+        on_some,
+        on_none,
+    )
+}
+
+fn is_erased_type(ty: &DartType) -> bool {
+    matches!(
+        ty,
+        DartType::Named { name, args, .. }
+            if args.is_empty() && matches!(name.as_str(), "Object" | "dynamic")
+    )
+}
+
+fn wrap_erased_success(value: Expr) -> Expr {
+    Expr::Block {
+        statements: vec![osprey_ast::Stmt::Let {
+            name: "__dart#ea".to_owned(),
+            mutable: false,
+            ty: Some(osprey_ast::TypeExpr::named("any")),
+            value,
+            doc: None,
+            position: None,
+        }],
+        value: Some(Box::new(super::imperative::returned(Expr::Identifier(
+            "__dart#ea".to_owned(),
+        )))),
+        position: None,
+    }
+}
+
+fn coerce_nullable_typed(
+    value: &DartExpr,
+    lowered: Expr,
+    value_hint: Option<&DartType>,
+    expected_erased: bool,
+) -> Expr {
+    if expected_erased
+        && let Some(DartType::Nullable(inner_actual)) = value_hint
+        && !is_erased_type(inner_actual)
+    {
+        return super::lower_forms::match_success(
+            lowered,
+            Some(osprey_ast::Pattern::Binding("__dart#ev".to_owned())),
+            wrap_erased_success(Expr::Identifier("__dart#ev".to_owned())),
+            super::nullable::null_expr(),
+        );
+    }
+    if matches!(value, DartExpr::Int(_) | DartExpr::Float(_))
+        || value_hint.is_some_and(|actual| !matches!(actual, DartType::Nullable(_)))
+    {
+        if expected_erased && value_hint.is_none_or(|actual| !is_erased_type(actual)) {
+            return wrap_erased_success(lowered);
+        }
+        return super::imperative::returned(lowered);
+    }
+    lowered
 }
 
 fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
@@ -758,7 +765,9 @@ fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
     };
     match (name.as_str(), method) {
         ("Uri", "removeFragment" | "resolve" | "resolveUri" | "replace") => Some(named("Uri")),
-        ("RegExpMatch", "group" | "namedGroup") => Some(DartType::Nullable(Box::new(named("String")))),
+        ("RegExpMatch", "group" | "namedGroup") => {
+            Some(DartType::Nullable(Box::new(named("String"))))
+        }
         _ => None,
     }
 }

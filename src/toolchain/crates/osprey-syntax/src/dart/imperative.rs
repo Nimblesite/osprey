@@ -135,13 +135,10 @@ impl Lowerer<'_> {
                 && !rest.is_empty()
                 && super::try_lower::always_exits(then_branch)
             {
-                let promoted = self.lower_promoting_if(
-                    cond,
-                    then_branch,
-                    rest,
-                    *ipos,
-                    |this, branch| this.lower_region(branch, shape, *ipos),
-                );
+                let promoted =
+                    self.lower_promoting_if(cond, then_branch, rest, *ipos, |this, branch| {
+                        this.lower_region(branch, shape, *ipos)
+                    });
                 let value = promoted.unwrap_or_else(|| {
                     let condition = self.lower_expr(cond);
                     let then = self.lower_region(then_branch, shape, *ipos);
