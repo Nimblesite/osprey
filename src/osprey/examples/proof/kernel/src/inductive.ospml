@@ -438,9 +438,9 @@ module Inductive
         false => ""
 
     (** The derived term is the claimed one; text is only the refusal. *)
-    termAgrees (claim, mine, theirs) = whenHolds (Terms::equal (mine, theirs), true, "${claim} `${Terms::show (mine, [])}`, the kernel derives `${Terms::show (theirs, [])}`")
+    agreesAsTerm (claim, mine, theirs) = whenHolds (Terms::equal (mine, theirs), true, "${claim} `${Terms::show (mine, [])}`, the kernel derives `${Terms::show (theirs, [])}`")
 
-    typeAgrees (claimed, decl) = termAgrees ("`${claimed.name}` as exported has type", claimed.ty, decl.ty)
+    typeAgrees (claimed, decl) = agreesAsTerm ("`${claimed.name}` as exported has type", claimed.ty, decl.ty)
 
     rulesAgree (claimed, claimedBody, derivedBody) = match claimedBody
         Recursor mine => match derivedBody
@@ -456,4 +456,4 @@ module Inductive
         [] => Error(message = "`${claimed.name}` has more rules than constructors")
         [mine, ...more] => Terms::upon (ruleAgrees (claimed, first, mine), \_ok => rulesPaired (claimed, rest, more))
 
-    ruleAgrees (claimed, rule, derived) = termAgrees ("`${claimed.name}`'s rule for `${rule.ruleCtor}` as exported is", rule.ruleRhs, derived.ruleRhs)
+    ruleAgrees (claimed, rule, derived) = agreesAsTerm ("`${claimed.name}`'s rule for `${rule.ruleCtor}` as exported is", rule.ruleRhs, derived.ruleRhs)
