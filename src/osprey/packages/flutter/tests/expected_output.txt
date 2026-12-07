@@ -1,1 +1,10 @@
-mounted=MaterialApp size=800.0x600.0 controls=3 nodes=14 texts=Flutter Demo Home Page|You have pushed the button this many times:|0 counts=0,1,2,3,2,0 frames=6 bad=Unknown control 99 key=counter-root level=info clamped=100.0x30.0
+kind=CounterApp size=800.0x600.0 nodes=34 ops=21
+[box@0.0,0.0+393.0,852.0][taps=0 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=1 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=2 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=2 armed=false][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=2 armed=false][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=2 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=3 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+[box@0.0,0.0+393.0,852.0][taps=3 armed=true][box@0.0,19.599999999999998+64.0,40.0][Tap][Arm]
+

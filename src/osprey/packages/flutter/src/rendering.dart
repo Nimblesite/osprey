@@ -556,6 +556,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
       _layoutVerticalDivider(widget, w, t, ind, end, c, r, ctx, constraints),
     ElevatedButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'ElevatedButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
     TextButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'TextButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
+    CupertinoButton(child: final ch, onPressed: final op) => _layoutButton(widget, 'CupertinoButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
     FilledButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'FilledButton', _isPresent(op), ch, ctx.theme.colorScheme.primary, ctx, constraints),
     OutlinedButton(onPressed: final op, child: final ch) => _layoutButton(widget, 'OutlinedButton', _isPresent(op), ch, Colors.transparent, ctx, constraints),
     IconButton(icon: final ic, onPressed: final op, tooltip: _, iconSize: _) => RenderNode(

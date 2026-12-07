@@ -24,6 +24,7 @@ bool tapWidget(Widget widget, bool fire) {
   return switch (widget) {
     ElevatedButton(onPressed: final f, child: _) => _tap(f, fire),
     TextButton(onPressed: final f, child: _) => _tap(f, fire),
+    CupertinoButton(child: _, onPressed: final f) => _tap(f, fire),
     FilledButton(onPressed: final f, child: _) => _tap(f, fire),
     OutlinedButton(onPressed: final f, child: _) => _tap(f, fire),
     IconButton(icon: _, onPressed: final f, tooltip: _, iconSize: _) => _tap(f, fire),
