@@ -1,1 +1,1 @@
-examples/chapter-04/failscompilation/unreachable-arm.osp: This match arm can never run because an earlier catch-all already covers every case. Remove it.
+examples/chapter-04/failscompilation/unreachable-arm.osp:1:3: This match arm can never run because an earlier catch-all already covers every case. Remove it.

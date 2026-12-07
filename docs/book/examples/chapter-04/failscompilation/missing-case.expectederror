@@ -1,1 +1,1 @@
-examples/chapter-04/failscompilation/missing-case.osp: This match on `Status` has no arm for Learning. Add the missing arms, or a `_` arm.
+examples/chapter-04/failscompilation/missing-case.osp:3:3: This match on `Status` has no arm for Learning. Add the missing arms, or a `_` arm.
