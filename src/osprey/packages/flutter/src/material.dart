@@ -32,41 +32,59 @@ class MountedApp {
   });
 }
 
-/// The binding `runApp` attaches the root widget to, as Flutter's
-/// `WidgetsBinding.attachRootWidget` does. The host that owns the surface
-/// reads it back with `rootWidget()` and lays it out at the surface's size.
+/// The surface `runApp` draws on, as Flutter's `WidgetsBinding` owns the
+/// view. The host sets its size and the pointer of the event it is handling,
+/// runs the app's `main`, and reads back the frame `runApp` painted. Only
+/// plain data crosses to the host: the widget tree and its callbacks stay here.
 class RootBinding extends ChangeNotifier {
-  Widget attachedRoot = const SizedBox();
+  Size surface = const Size(800.0, 600.0);
+  bool pointerDown = false;
+  Offset pointer = const Offset(0.0, 0.0);
+  List<DrawOp> frame = [];
 
-  Widget rootWidget() => attachedRoot;
+  void setSurface(Size size) {
+    surface = size;
+  }
 
-  void attachRootWidget(Widget app) {
-    attachedRoot = app;
+  void setPointer(bool down, double x, double y) {
+    pointerDown = down;
+    pointer = Offset(x, y);
+  }
+
+  List<DrawOp> frameOps() => frame;
+
+  /// Lay `app` out on the surface, deliver the pointer, and paint the frame
+  /// the state is left in. A laid-out tree goes straight to the step that
+  /// uses it, so the callbacks it carries stay tracked.
+  void drawFrame(Widget app) {
+    if (pointerDown) {
+      final _ = tapRenderTree(layoutRoot(app, surface), pointer.dx, pointer.dy);
+    }
+    frame = paintRenderTree(layoutRoot(app, surface));
   }
 }
 
 /// Inflate `app` and attach it to the screen (verbatim Flutter `runApp(Widget app)`).
 void runApp(Widget app) {
-  attachRootWidget(app);
+  drawFrame(app);
 }
 
 /// Mount `app` into a viewport of `viewportSize`.
 MountedApp runAppWithSize(Widget app, Size viewportSize) {
-  final ctx = Element(ThemeData.light(), viewportSize);
-  final constraints = BoxConstraints.tight(viewportSize);
-  final root = layoutWidget(app, ctx, constraints);
-  return MountedApp(app: app, viewportSize: viewportSize, root: root, frameCount: 1);
+  return MountedApp(app: app, viewportSize: viewportSize, root: layoutRoot(app, viewportSize), frameCount: 1);
+}
+
+/// The render tree of `app` filling a viewport of `viewportSize`.
+RenderNode layoutRoot(Widget app, Size viewportSize) {
+  return layoutWidget(app, Element(ThemeData.light(), viewportSize), BoxConstraints.tight(viewportSize));
 }
 
 /// Rebuild a mounted `MountedApp` frame.
 MountedApp rebuildApp(MountedApp mounted) {
-  final ctx = Element(ThemeData.light(), mounted.viewportSize);
-  final constraints = BoxConstraints.tight(mounted.viewportSize);
-  final root = layoutWidget(mounted.app, ctx, constraints);
   return MountedApp(
     app: mounted.app,
     viewportSize: mounted.viewportSize,
-    root: root,
+    root: layoutRoot(mounted.app, mounted.viewportSize),
     frameCount: satAdd(mounted.frameCount, 1),
   );
 }

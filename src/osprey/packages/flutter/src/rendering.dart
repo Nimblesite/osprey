@@ -734,7 +734,10 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     TickerMode(enabled: _, child: final ch) => _wrapChild(widget, 'TickerMode', layoutWidget(ch, ctx, constraints)),
     Offstage(offstage: final off, child: final ch) => off ? _emptyNode(constraints) : _layoutOptional(ch, ctx, constraints),
     IndexedStack(index: final idx, children: final chs) => switch (idx) {
-      Success(value: final i) => (i >= 0 && i < listLength(chs)) ? layoutWidget(chs[i], ctx, constraints) : _emptyNode(constraints),
+      Success(value: final i) => switch (listGet(chs, i)) {
+        Success(value: final shown) => layoutWidget(shown, ctx, constraints),
+        Error(message: _) => _emptyNode(constraints),
+      },
       Error(message: _) => _emptyNode(constraints),
     },
     MaterialApp(title: _, theme: final th, home: final h, routerConfig: _) => RenderNode(

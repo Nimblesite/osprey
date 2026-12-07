@@ -90,12 +90,11 @@ class WidgetTester {
   /// Tap the centre of the widget `finder` matches, as Flutter's `tester.tap` does.
   void tap(Finder finder) {
     final placed = this._requireMatch(finder, true);
-    final callback = hitTestRenderTree(
+    final _ = tapRenderTree(
       harnessGetMounted().root,
       placed.absX + placed.node.size.width / 2.0,
       placed.absY + placed.node.size.height / 2.0,
     );
-    callback?.call();
   }
 
   RenderBox firstRenderObject(Finder finder) => this._requireMatch(finder, false).node;

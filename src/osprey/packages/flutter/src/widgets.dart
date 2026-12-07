@@ -1520,18 +1520,7 @@ abstract class SingleTickerProviderStateMixin {
 /// `packages/flutter/lib/src/material/tab_controller.dart`.
 class TabController extends ChangeNotifier {
   final int length;
-  int _index = 0;
+  final int index;
 
-  TabController({int initialIndex = 0, required this.length}) {
-    _index = initialIndex;
-  }
-
-  int get index => _index;
-
-  set index(int value) {
-    if (_index != value) {
-      _index = value;
-      notifyListeners();
-    }
-  }
+  const TabController({int initialIndex = 0, required this.length}) : index = initialIndex;
 }
