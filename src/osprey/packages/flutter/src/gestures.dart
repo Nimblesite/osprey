@@ -41,8 +41,13 @@ VoidCallback? hitTestRenderTree(RenderNode root, double px, double py) {
 VoidCallback? _hitTestNode(RenderNode node, double originX, double originY, double px, double py) {
   final x = originX + node.offset.dx;
   final y = originY + node.offset.dy;
-  final VoidCallback? none = null;
-  final childHit = foldList(node.children, none, (found, child) => _hitTestNode(child, x, y, px, py) ?? found);
   final inside = px >= x && px <= x + node.size.width && py >= y && py <= y + node.size.height;
-  return childHit ?? (inside ? tapCallbackOf(node.widget) : null);
+  final VoidCallback? own = inside ? tapCallbackOf(node.widget) : null;
+  return foldList(node.children, own, (found, child) {
+    final VoidCallback? hit = _hitTestNode(child, x, y, px, py);
+    return switch (hit) {
+      Success(value: _) => hit,
+      Error(message: _) => found,
+    };
+  });
 }
