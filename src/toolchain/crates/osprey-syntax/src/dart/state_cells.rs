@@ -1,12 +1,14 @@
-//! Storage of a Flutter `State`: module-level cells that outlive a `build`,
-//! so a callback the widget tree carries away still reads and writes the
-//! state it closed over on a later frame ([FLAVOR-DART-STATE]).
+//! Storage of a Flutter `State`: cells owned by the `C_scope` handler the
+//! entry runs under, so they outlive a `build` and a callback the widget tree
+//! carries away still reads and writes the state it closed over on a later
+//! frame. A host that returns between events carries them across in a
+//! `C_Snapshot` ([FLAVOR-DART-STATE]).
 use super::lower_forms::positional_call;
 use super::nullable;
 use super::state::{op_decl, perform_op};
 use osprey_ast::{
     Expr, FieldAssignment, HandlerArm, MatchArm, Parameter, Pattern, Position, Stage, Stmt,
-    TypeExpr,
+    TypeExpr, TypeField, TypeVariant,
 };
 
 const WORK: &str = "work";
@@ -110,16 +112,24 @@ impl StateCells<'_> {
         flags
     }
 
-    /// The module-level cells: the mounted fields (none before the first
-    /// mount) and the lifecycle flags.
-    pub(super) fn globals(&self) -> Vec<Stmt> {
+    fn snapshot_name(&self) -> String {
+        format!("{}_Snapshot", self.class)
+    }
+
+    fn cells_type(&self) -> TypeExpr {
+        TypeExpr {
+            generic_params: vec![TypeExpr::named(self.fields)],
+            ..TypeExpr::named("List")
+        }
+    }
+
+    /// The scope's cells: the mounted fields (none before the first mount)
+    /// and the lifecycle flags.
+    fn cells(&self) -> Vec<Stmt> {
         let held = Stmt::Let {
             name: self.cell("cells"),
             mutable: true,
-            ty: Some(TypeExpr {
-                generic_params: vec![TypeExpr::named(self.fields)],
-                ..TypeExpr::named("List")
-            }),
+            ty: Some(self.cells_type()),
             value: Expr::List(Vec::new(), Some(self.site())),
             doc: None,
             position: Some(self.site()),
@@ -127,6 +137,99 @@ impl StateCells<'_> {
         std::iter::once(held)
             .chain(self.flags().into_iter().map(|f| self.flag(f)))
             .collect()
+    }
+
+    /// `C_Snapshot`: every cell's value, for a host to keep between events.
+    pub(super) fn snapshot_type(&self) -> Stmt {
+        let field = |name: &str, ty: String| TypeField {
+            name: name.to_owned(),
+            ty,
+            constraint: None,
+            effects: None,
+        };
+        let held = field("cells", format!("List<{}>", self.fields));
+        let flags = self.flags().into_iter().map(|f| field(f, "bool".to_owned()));
+        Stmt::Type {
+            name: self.snapshot_name(),
+            type_params: Vec::new(),
+            variants: vec![TypeVariant {
+                name: self.snapshot_name(),
+                fields: std::iter::once(held).chain(flags).collect(),
+            }],
+            alias: None,
+            validation_func: None,
+            opaque: false,
+            doc: None,
+            position: Some(self.pos),
+        }
+    }
+
+    fn snapshot_of(&self, held: Expr, flag: impl Fn(&str) -> Expr) -> Expr {
+        let cells = FieldAssignment {
+            name: "cells".to_owned(),
+            value: held,
+        };
+        let flags = self.flags().into_iter().map(|f| FieldAssignment {
+            name: f.to_owned(),
+            value: flag(f),
+        });
+        Expr::TypeConstructor {
+            name: self.snapshot_name(),
+            type_args: Vec::new(),
+            fields: std::iter::once(cells).chain(flags).collect(),
+        }
+    }
+
+    fn snapshot_fn(&self, name: &str, parameters: Vec<Parameter>, ret: &str, body: Expr) -> Stmt {
+        Stmt::Function {
+            name: format!("{}_{name}", self.class),
+            type_params: Vec::new(),
+            parameters,
+            return_type: Some(TypeExpr::named(ret)),
+            effects: Vec::new(),
+            effect_tail: None,
+            effect_row_present: false,
+            body,
+            doc: None,
+            position: Some(self.pos),
+        }
+    }
+
+    /// `C_empty()`, `C_snapshot()` and `C_restore(next)`: the snapshot of a
+    /// state nothing mounted yet, of the live cells, and its way back in.
+    pub(super) fn snapshot_fns(&self, take_pos: Position, give_pos: Position) -> Vec<Stmt> {
+        let snapshot = self.snapshot_name();
+        let empty = self.snapshot_of(Expr::List(Vec::new(), Some(self.site())), |_| {
+            Expr::Bool(false)
+        });
+        let next = Parameter {
+            name: NEXT.to_owned(),
+            ty: Some(TypeExpr::named(&snapshot)),
+            inline_constraint: false,
+        };
+        let take = perform_op(self.effect, "snapshot", Vec::new(), take_pos);
+        let give = perform_op(self.effect, "restore", vec![ident(NEXT)], give_pos);
+        vec![
+            self.snapshot_fn("empty", Vec::new(), &snapshot, empty),
+            self.snapshot_fn("snapshot", Vec::new(), &snapshot, take),
+            self.snapshot_fn("restore", vec![next], "Unit", give),
+        ]
+    }
+
+    fn snapshot_arms(&self) -> [HandlerArm; 2] {
+        let live = self.snapshot_of(ident(&self.cell("cells")), |f| ident(&self.cell(f)));
+        let from = |name: &str| Expr::FieldAccess {
+            target: Box::new(ident(NEXT)),
+            field: name.to_owned(),
+        };
+        let writes = std::iter::once("cells")
+            .chain(self.flags())
+            .map(|f| self.set(f, from(f)))
+            .collect();
+        [
+            arm("snapshot", &[], live, self.pos),
+            arm("restore", &[NEXT], self.block(writes, None), self.pos),
+        ]
     }
 
     pub(super) fn effect_stmt(&self) -> Stmt {
@@ -139,6 +242,8 @@ impl StateCells<'_> {
             op_decl("isDirty", None, "bool", self.pos),
             op_decl("dispose", None, "Unit", self.pos),
             op_decl("isDisposed", None, "bool", self.pos),
+            op_decl("snapshot", None, &self.snapshot_name(), self.pos),
+            op_decl("restore", Some(&self.snapshot_name()), "Unit", self.pos),
         ];
         if self.ticker {
             operations.push(op_decl("createTicker", None, "bool", self.pos));
@@ -249,6 +354,7 @@ impl StateCells<'_> {
             arm("dispose", &[], self.block(dispose, None), self.pos),
             arm("isDisposed", &[], ident(&self.cell("disposed")), self.pos),
         ];
+        arms.extend(self.snapshot_arms());
         if self.ticker {
             let start = self.block(
                 vec![self.set("ticker", Expr::Bool(true))],
@@ -303,18 +409,19 @@ impl StateCells<'_> {
         }
     }
 
-    /// `C_scope(work)`: `work` under the handler alone. `main` runs inside
-    /// it, so a callback fired between builds reaches the cells.
+    /// `C_scope(work)`: `work` under the handler that owns the cells. `main`
+    /// runs inside it, so a callback fired between builds reaches the state.
     pub(super) fn scope_fn(&self, handler_pos: Position) -> Stmt {
+        let handled = self.handled(Self::call_work(), handler_pos);
         self.runner(
             scope_name(self.class),
             vec![Self::work_param()],
-            self.handled(Self::call_work(), handler_pos),
+            self.block(self.cells(), Some(handled)),
         )
     }
 
-    /// `C_run(widget, work)`: mounts `widget`, then runs `work` under the handler.
-    pub(super) fn run_fn(&self, handler_pos: Position, mount_pos: Position) -> Stmt {
+    /// `C_run(widget, work)`: mounts `widget` in the enclosing scope, then runs `work`.
+    pub(super) fn run_fn(&self, mount_pos: Position) -> Stmt {
         let widget = self.widget.map(|ty| Parameter {
             name: WIDGET.to_owned(),
             ty: Some(TypeExpr::named(ty)),
@@ -334,7 +441,7 @@ impl StateCells<'_> {
         self.runner(
             format!("{}_run", self.class),
             widget.into_iter().chain([Self::work_param()]).collect(),
-            self.handled(body, handler_pos),
+            body,
         )
     }
 }

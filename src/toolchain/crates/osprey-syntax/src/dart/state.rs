@@ -227,9 +227,10 @@ impl Lowerer<'_> {
                 position: Some(class.pos),
             }
         };
-        let scope_pos = self.next_perform_pos(class.pos);
         let mount_pos = self.next_perform_pos(class.pos);
         let fresh_pos = self.next_perform_pos(class.pos);
+        let take_pos = self.next_perform_pos(class.pos);
+        let give_pos = self.next_perform_pos(class.pos);
         self.raises_null_check = true;
         let fields_type = self.state_fields_type(class, &fields_name, widget_record_ty);
         let init_fn = self.state_init_fn(class, &fields_name, widget_record_ty);
@@ -242,13 +243,13 @@ impl Lowerer<'_> {
             pos: class.pos,
             seq: std::cell::Cell::new(self.synth_seq),
         };
-        let mut out = vec![class_type_stmt, fields_type];
-        out.extend(cells.globals());
+        let mut out = vec![class_type_stmt, fields_type, cells.snapshot_type()];
+        out.extend(cells.snapshot_fns(take_pos, give_pos));
         out.extend([
             cells.effect_stmt(),
             init_fn,
-            cells.scope_fn(scope_pos),
-            cells.run_fn(handler_pos, mount_pos),
+            cells.scope_fn(handler_pos),
+            cells.run_fn(mount_pos),
             state_flag_fn(&class.name, "takeFresh", &eff_name, "takeFresh", fresh_pos),
             state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
             state_flag_fn(
