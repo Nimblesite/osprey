@@ -138,6 +138,7 @@ impl ProjectIndex {
         index.detect_cycles();
         index.detect_stateless_variant();
         index.collect_vtable_bases();
+        index.collect_lone_abstract_bases();
         index.collect_sealed_variants(files);
         index.widen_vtable_bases();
         index.mutable_classes = super::mutable_store::collect_mutable_classes(

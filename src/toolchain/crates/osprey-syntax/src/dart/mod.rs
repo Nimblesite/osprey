@@ -24,6 +24,7 @@ mod inherit_concrete;
 mod lexer;
 pub(crate) mod library;
 mod library_parts;
+mod lone_abstract;
 mod loop_lower;
 mod lower;
 mod lower_context;
