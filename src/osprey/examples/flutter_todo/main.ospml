@@ -13,10 +13,6 @@ mut live = flutter_examples::empty ()
 mut snap = App::TodoAppState_empty ()
 
 framed work =
-    handle dart_core::Errors::DartThrow
-        raise message =>
-            _ = print "DartThrow: ${message}"
-            0
     App::TodoAppState_scope (\() =>
         _ = App::TodoAppState_restore snap
         out = work ()
