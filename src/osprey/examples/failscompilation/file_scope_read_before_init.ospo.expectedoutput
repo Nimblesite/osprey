@@ -1,1 +1,1 @@
-`banner` is read through `announce` before its own initializer runs; move this statement below the `banner` binding
+8:0: `banner` is read through `announce` before its own initializer runs; move this statement below the `banner` binding

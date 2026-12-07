@@ -1,5 +1,5 @@
 11:31: The types `int32` and `int` do not match. Change one side so both have the same type.
-cannot compare `int32` with `int`: `<` needs two operands of one type
+12:16: cannot compare `int32` with `int`: `<` needs two operands of one type
 13:31: The types `int32` and `uint8` do not match. Change one side so both have the same type.
 14:31: The types `int32` and `float` do not match. Change one side so both have the same type.
 15:0: The types `int32` and `int` do not match. Change one side so both have the same type.

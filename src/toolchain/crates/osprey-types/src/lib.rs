@@ -83,6 +83,8 @@ mod generics_variance_tests;
 mod handler_scope;
 mod info;
 mod lint_level;
+#[cfg(test)]
+mod located_error_tests;
 mod many;
 pub use many::captured_effects;
 mod init_order;

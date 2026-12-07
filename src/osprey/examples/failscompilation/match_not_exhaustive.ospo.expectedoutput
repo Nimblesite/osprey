@@ -1,10 +1,10 @@
-This match on `Color` has no arm for Blue. Add the missing arms, or a `_` arm.
-This match has no arm for `Node(Node(_, _), Node(_, _))`. Add an arm for it, or a `_` arm.
-This match has no arm for `Success { value: _ }`. Add an arm for it, or a `_` arm.
-`x` is bound twice in one pattern; name each slot once
-This match has no arm for `Blue`. Add an arm for it, or a `_` arm.
-`s` is not bound by the alternative `Gap`; every alternative of an or-pattern binds the same names
+8:0: This match on `Color` has no arm for Blue. Add the missing arms, or a `_` arm.
+21:3: This match has no arm for `Node(Node(_, _), Node(_, _))`. Add an arm for it, or a `_` arm.
+27:3: This match has no arm for `Success { value: _ }`. Add an arm for it, or a `_` arm.
+34:3: `x` is bound twice in one pattern; name each slot once
+43:3: This match has no arm for `Blue`. Add an arm for it, or a `_` arm.
+49:3: `s` is not bound by the alternative `Gap`; every alternative of an or-pattern binds the same names
 53:3: The types `string` and `int` do not match. Change one side so both have the same type.
 59:3: The types `Tree` and `Color` do not match. Change one side so both have the same type.
-This match on `int` does not cover every value. Add a `_` arm for the rest.
-This match on `string` does not cover every value. Add a `_` arm for the rest.
+68:3: This match on `int` does not cover every value. Add a `_` arm for the rest.
+72:3: This match on `string` does not cover every value. Add a `_` arm for the rest.

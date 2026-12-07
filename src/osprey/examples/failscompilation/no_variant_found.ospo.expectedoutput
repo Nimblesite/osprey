@@ -1,2 +1,2 @@
-constructor `Success` has no field `badField`
-constructor `Success` requires field `value`
+7:0: constructor `Success` has no field `badField`
+7:0: constructor `Success` requires field `value`

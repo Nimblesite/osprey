@@ -164,6 +164,17 @@ A source or manifest change invalidates the analysis on the next request, even w
 A file's own diagnostics are then selected from that shared result by position:
 an error or warning is reported in the file its position lands in.
 
+### Located type errors `[TYPE-ERROR-LOCATED]`
+
+A type error names the line that wrote it. The checker anchors an error raised
+without a position of its own at the innermost enclosing expression that
+carries one, then at the statement or declaration being checked. So a
+constructor, record-update, pattern, exhaustiveness or redeclaration error
+prints as `file:line:col: message` and the editor shows it in the file and on
+the line of its statement, not on line 1 of the project's entry file. Tests:
+`osprey-types/src/located_error_tests.rs`. Per-expression spans for every
+expression form are tracked in [#455](https://github.com/Nimblesite/osprey/issues/455).
+
 ## Module advice `[LSP-MODULE-ADVICE]`
 
 Project style and state-boundary warnings follow [MODULES-STYLE](../language/0025-ModulesAndNamespaces.md#project-style-advice-modules-style) and [MODULES-STATE-INVENTORY](../language/0025-ModulesAndNamespaces.md#state-boundary-inventory-modules-state-inventory). They have Warning severity, source `osprey`, their compiler rule code and the owning declaration's physical source range. They have no `Unnecessary` tag or deletion action. Unsaved source and manifest changes invalidate the same project snapshot used by every other editor feature; incomplete or invalid projects suppress these warnings.

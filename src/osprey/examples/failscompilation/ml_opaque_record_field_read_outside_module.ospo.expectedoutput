@@ -1,4 +1,4 @@
-field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
-field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
-field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
+22:4: field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
+24:4: field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
+25:4: field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`
 field `value` of opaque type `opq::Ids::Id` is hidden outside module `opq::Ids`

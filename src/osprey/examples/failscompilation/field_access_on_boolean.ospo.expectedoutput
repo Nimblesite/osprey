@@ -1,1 +1,1 @@
-`bool` is not a record, so it has no field `value`. Read `value` from a record value instead.
+6:0: `bool` is not a record, so it has no field `value`. Read `value` from a record value instead.

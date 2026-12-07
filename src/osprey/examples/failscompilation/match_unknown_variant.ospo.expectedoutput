@@ -1,1 +1,1 @@
-unknown variant in match expression: variant `Maybe` is not defined in type `Color`
+8:0: unknown variant in match expression: variant `Maybe` is not defined in type `Color`
