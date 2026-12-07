@@ -77,6 +77,27 @@ class WidgetTester {
     harnessSetMounted(runAppWithSize(widget, harnessGetViewport()));
   }
 
+  /// Rebuild the mounted tree, as a frame does after `setState`.
+  void pump() {
+    harnessSetMounted(rebuildApp(harnessGetMounted()));
+  }
+
+  /// Rebuild until nothing is scheduled: one frame settles this tree.
+  void pumpAndSettle() {
+    this.pump();
+  }
+
+  /// Tap the centre of the widget `finder` matches, as Flutter's `tester.tap` does.
+  void tap(Finder finder) {
+    final placed = this._requireMatch(finder, true);
+    final callback = hitTestRenderTree(
+      harnessGetMounted().root,
+      placed.absX + placed.node.size.width / 2.0,
+      placed.absY + placed.node.size.height / 2.0,
+    );
+    callback?.call();
+  }
+
   RenderBox firstRenderObject(Finder finder) => this._requireMatch(finder, false).node;
 
   Widget widget(Finder finder) => this._requireMatch(finder, true).node.widget;
