@@ -100,14 +100,13 @@ impl Resolver<'_> {
                     idx += 1;
                 }
                 let token: String = chars.get(start..idx).unwrap_or_default().iter().collect();
-                if chars.get(idx) == Some(&'<') {
-                    if let Some((args, next_idx)) = split_angle_args(&chars, idx) {
-                        output.push_str(
-                            &self.rewrite_generic_type_token(&token, &args, context, locals),
-                        );
-                        idx = next_idx;
-                        continue;
-                    }
+                if chars.get(idx) == Some(&'<')
+                    && let Some((args, next_idx)) = split_angle_args(&chars, idx)
+                {
+                    output
+                        .push_str(&self.rewrite_generic_type_token(&token, &args, context, locals));
+                    idx = next_idx;
+                    continue;
                 }
                 output.push_str(&self.rewrite_type_token(&token, context, locals));
             } else {
@@ -420,14 +419,13 @@ fn parse_type_expr_text(text: &str) -> TypeExpr {
     }
     if let Some(open) = trimmed.find('<') {
         let chars: Vec<char> = trimmed.chars().collect();
-        if let Some(open_char) = chars.iter().position(|&c| c == '<') {
-            if let Some((args, end)) = split_angle_args(&chars, open_char) {
-                if end == chars.len() {
-                    let mut ty = TypeExpr::named(trimmed.get(..open).unwrap_or(trimmed).trim());
-                    ty.generic_params = args.iter().map(|a| parse_type_expr_text(a)).collect();
-                    return ty;
-                }
-            }
+        if let Some(open_char) = chars.iter().position(|&c| c == '<')
+            && let Some((args, end)) = split_angle_args(&chars, open_char)
+            && end == chars.len()
+        {
+            let mut ty = TypeExpr::named(trimmed.get(..open).unwrap_or(trimmed).trim());
+            ty.generic_params = args.iter().map(|a| parse_type_expr_text(a)).collect();
+            return ty;
         }
     }
     TypeExpr::named(trimmed)

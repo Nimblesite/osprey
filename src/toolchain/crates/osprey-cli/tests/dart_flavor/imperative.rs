@@ -106,9 +106,7 @@ void main() {
 /// loops, `switch`, `try`, `break`, `continue` and `return` behave as in
 /// stock Dart; nested loops that redeclare a name keep each loop's own.
 /// Expected output is stock `dart run`'s.
-#[test]
-fn dart_for_in_bodies_and_nested_loop_scopes_match_dart() {
-    let source = r"
+const FOR_IN_SOURCE: &str = r"
 int total(List<int> items) {
   var sum = 0;
   var seen = 0;
@@ -216,10 +214,13 @@ void main() {
   print(numbered(['a', 'b', 'c']));
 }
 ";
+
+#[test]
+fn dart_for_in_bodies_and_nested_loop_scopes_match_dart() {
     assert_flavored_output(
         "dart_for_each",
         "dart",
-        source,
+        FOR_IN_SOURCE,
         "44\n0\nbbb\nnone\n25\nzomz\n702\n36\n0=a 1=b \n",
     );
 }

@@ -3,7 +3,7 @@
 //! `/tmp`) must not be resolved, because LLDB matches breakpoint paths
 //! literally. Implements [DEBUGGER-SOURCE-MAP].
 
-use super::{DebugTestResult, compile_debug_artifact};
+use super::{compile_debug_artifact, DebugTestResult};
 use std::fs;
 
 const FIXTURES: [(&str, &str, &str); 2] = [
@@ -23,7 +23,10 @@ const FIXTURES: [(&str, &str, &str); 2] = [
 #[test]
 fn project_debug_paths_keep_symlinks_and_fold_parent_roots() -> DebugTestResult {
     for (extension, main, module) in FIXTURES {
-        let real = std::env::temp_dir().join(format!("osprey-debug-paths-{}-{extension}", std::process::id()));
+        let real = std::env::temp_dir().join(format!(
+            "osprey-debug-paths-{}-{extension}",
+            std::process::id()
+        ));
         drop(fs::remove_dir_all(&real));
         fs::create_dir_all(real.join("app"))?;
         fs::create_dir_all(real.join("shared"))?;
@@ -39,18 +42,39 @@ fn project_debug_paths_keep_symlinks_and_fold_parent_roots() -> DebugTestResult 
         for selected in [linked.join("app"), linked.join("app/osprey.toml")] {
             let binary = real.join("debug.exe");
             let result = compile_debug_artifact(&selected, &binary, "dwarf")?;
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
             let ir = fs::read_to_string(binary.with_extension("exe.ll"))?;
-            let files: Vec<&str> = ir.lines().filter(|line| line.contains("!DIFile(")).collect();
-            for (name, folder) in [(format!("main.{extension}"), "app"), (format!("tax.{extension}"), "shared")] {
+            let files: Vec<&str> = ir
+                .lines()
+                .filter(|line| line.contains("!DIFile("))
+                .collect();
+            for (name, folder) in [
+                (format!("main.{extension}"), "app"),
+                (format!("tax.{extension}"), "shared"),
+            ] {
                 let expected = format!(
                     "!DIFile(filename: \"{name}\", directory: \"{}\")",
                     linked.join(folder).display()
                 );
-                assert!(files.iter().any(|line| line.ends_with(&expected)), "{expected} in {files:?}");
+                assert!(
+                    files.iter().any(|line| line.ends_with(&expected)),
+                    "{expected} in {files:?}"
+                );
             }
-            assert!(files.iter().all(|line| !line.contains("/../") && !line.contains("/./")), "{files:?}");
-            assert_eq!(std::process::Command::new(&binary).output()?.stdout, b"42\n");
+            assert!(
+                files
+                    .iter()
+                    .all(|line| !line.contains("/../") && !line.contains("/./")),
+                "{files:?}"
+            );
+            assert_eq!(
+                std::process::Command::new(&binary).output()?.stdout,
+                b"42\n"
+            );
         }
         drop(fs::remove_file(&linked));
         drop(fs::remove_dir_all(&real));

@@ -2,8 +2,8 @@
 //! members: it is a vtable base with no implementations
 //! ([FLAVOR-DART-CLASSES]).
 use super::ast::{DartClass, DartType};
-use std::collections::BTreeSet;
 use super::hierarchy::{ProjectIndex, VtableBase};
+use std::collections::BTreeSet;
 
 fn declares_abstract_member(class: &DartClass) -> bool {
     class

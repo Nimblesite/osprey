@@ -69,15 +69,3 @@ class CupertinoPageScaffold extends StatelessWidget {
   }
 }
 
-/// Cupertino button widget.
-class CupertinoButton extends StatelessWidget {
-  final VoidCallback? onPressed;
-  final Widget child;
-  const CupertinoButton({required this.child, this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final _ = context;
-    return TextButton(onPressed: onPressed, child: child);
-  }
-}

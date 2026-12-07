@@ -1100,6 +1100,15 @@ class TextButton extends Widget {
   const TextButton({required this.onPressed, required this.child});
 }
 
+/// An iOS-style button, matching Flutter's `CupertinoButton`
+/// (`packages/flutter/lib/src/cupertino/button.dart`). It is laid out and
+/// tapped as the leaf button it is, like `TextButton`.
+class CupertinoButton extends Widget {
+  final Widget child;
+  final VoidCallback? onPressed;
+  const CupertinoButton({required this.child, this.onPressed});
+}
+
 /// A Material 3 filled button, matching Flutter's `FilledButton`.
 class FilledButton extends Widget {
   final VoidCallback? onPressed;

@@ -54,17 +54,19 @@ impl Lowerer<'_> {
                 .is_some_and(|(params, target)| {
                     params.is_empty() && self.closes_row(target, type_params)
                 }),
-            _ => false,
+            DartType::Named { .. } => false,
         }
     }
 }
 
 /// Whether a vtable method's signature can carry a closed effect row.
 pub(super) fn method_closes_row(method: &super::ast::DartFn, type_params: &[String]) -> bool {
-    !method
-        .params
-        .iter()
-        .any(|param| param.ty.as_ref().is_none_or(|ty| may_be_called(ty, type_params)))
+    !method.params.iter().any(|param| {
+        param
+            .ty
+            .as_ref()
+            .is_none_or(|ty| may_be_called(ty, type_params))
+    })
 }
 
 /// Whether a parameter of this type may hold a function its callee calls.
@@ -171,7 +173,7 @@ fn collect_stmt_effects(
     match stmt {
         Stmt::Namespace { name, body, .. } => {
             let label = name.label();
-            collect_dart_runtime_effects(body, Some(&label), module, out);
+            collect_dart_runtime_effects(body, Some(label), module, out);
         }
         Stmt::Module { path, body, .. } => {
             let mod_name = path.segments.join("::");

@@ -53,7 +53,7 @@ fn equality_override_tests_its_erased_object_operand_against_the_class() {
 }
 
 /// A field, parameter or return typed as a sealed class's subclass holds a
-/// value of the sealed union ([FLAVOR-DART-SEALED]): adaptive_navigation's
+/// value of the sealed union ([FLAVOR-DART-SEALED]): `adaptive_navigation`'s
 /// `final FloatingActionButton? floatingActionButton`.
 #[test]
 fn sealed_variant_types_hold_values_of_their_union() {
@@ -94,7 +94,7 @@ void main() {
 }
 
 /// `FutureOr<T>` is `T`, as `Future<T>` is ([FLAVOR-DART-ASYNC]), so testing
-/// it against `T` is decided statically: go_router's
+/// it against `T` is decided statically: `go_router`'s
 /// `if (prevMatchListFuture is RouteMatchList)`.
 #[test]
 fn future_or_values_are_their_awaited_type() {

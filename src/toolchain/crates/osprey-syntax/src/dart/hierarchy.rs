@@ -347,7 +347,7 @@ impl ProjectIndex {
                 continue;
             };
             let owner = (ns.clone(), module);
-            self.exports.register(owner.clone(), file);
+            self.exports.register(&owner, file);
             for decl in &file.decls {
                 let DartDecl::Export {
                     uri,
@@ -473,7 +473,10 @@ impl ProjectIndex {
                 {
                     let key = format!("{}_new", cls.name);
                     let _ = self.factory_ctors.insert(cls.name.clone());
-                    drop(self.static_sigs.insert(key, params_to_static_sig(&ctor.params)));
+                    drop(
+                        self.static_sigs
+                            .insert(key, params_to_static_sig(&ctor.params)),
+                    );
                 }
             }
         }

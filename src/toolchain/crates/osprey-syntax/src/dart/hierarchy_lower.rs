@@ -158,7 +158,12 @@ impl Lowerer<'_> {
             .into_iter()
             .find(|(base, _)| base.name == root)
             .map_or_else(|| TypeExpr::named(root), |(_, inst)| dart_lower_type(&inst));
-        let mut out = vec![type_alias_stmt(&class.name, root_type, &type_params, class.pos)];
+        let mut out = vec![type_alias_stmt(
+            &class.name,
+            root_type,
+            &type_params,
+            class.pos,
+        )];
         self.lower_class_static_members(class, &mut out);
         out
     }
@@ -295,7 +300,11 @@ impl Lowerer<'_> {
                 .cloned()
                 .map(|method| super::generic_hierarchy::specialize_method(method, base, &instance))
                 .collect();
-            if index.family_slots(root).iter().any(|s| s.is_callable()) {
+            if index
+                .family_slots(root)
+                .iter()
+                .any(super::member_slots::MemberSlot::is_callable)
+            {
                 self.raises_null_check = true;
             }
             let family = FamilyRecord {
@@ -344,12 +353,9 @@ impl Lowerer<'_> {
         ];
         self.emit_subclass_methods(class, &receiver, &[], &fields, &methods, &mut out);
         let ctor = match kind {
-            WidgetKind::Stateless => stateless_ctor_fn(
-                class,
-                &receiver,
-                &fields,
-                index.stateless_fields.as_deref(),
-            ),
+            WidgetKind::Stateless => {
+                stateless_ctor_fn(class, &receiver, &fields, index.stateless_fields.as_deref())
+            }
             WidgetKind::Stateful => {
                 let companion = self.find_companion_state(class, index);
                 if companion.is_none() {

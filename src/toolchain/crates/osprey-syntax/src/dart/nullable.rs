@@ -342,7 +342,7 @@ fn install_uncaught_handler(statements: &mut [Stmt], library: Option<DartLibrary
 }
 
 /// The body of the Dart entry's `main`, inside its namespace when it has one.
-pub(super) fn entry_main_body<'a>(
+fn entry_main_body<'a>(
     statements: &'a mut [Stmt],
     library: Option<DartLibrary<'_>>,
 ) -> Option<&'a mut Expr> {

@@ -91,7 +91,11 @@ impl Lowerer<'_> {
         self.bindings = saved;
         let mut prefix = Vec::new();
         if clause.exception.is_some() {
-            prefix.push(let_binding(&binder, Expr::Identifier(CAUGHT.to_owned()), pos));
+            prefix.push(let_binding(
+                &binder,
+                Expr::Identifier(CAUGHT.to_owned()),
+                pos,
+            ));
         }
         if let Some(stack) = &clause.stack {
             prefix.push(let_binding(stack, Expr::Str(String::new()), pos));

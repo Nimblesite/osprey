@@ -4,8 +4,8 @@ use super::ast::{DartArg, DartClass, DartExpr, DartType};
 use super::collection_maps::literal_children;
 use super::lower::Lowerer;
 use osprey_ast::{
-    EffectOperation, Expr, FieldAssignment, Parameter, Position,
-    Stmt, TypeExpr, TypeField, TypeVariant,
+    EffectOperation, Expr, FieldAssignment, Parameter, Position, Stmt, TypeExpr, TypeField,
+    TypeVariant,
 };
 use std::collections::BTreeSet;
 
@@ -139,7 +139,12 @@ pub(super) fn perform_op(effect: &str, operation: &str, args: Vec<Expr>, pos: Po
     }
 }
 
-pub(super) fn op_decl(name: &str, param_ty: Option<&str>, ret_ty: &str, pos: Position) -> EffectOperation {
+pub(super) fn op_decl(
+    name: &str,
+    param_ty: Option<&str>,
+    ret_ty: &str,
+    pos: Position,
+) -> EffectOperation {
     let params = param_ty.map_or_else(Vec::new, |p| vec![("next", p)]);
     super::mutable_store::op_decl(name, params, ret_ty, pos)
 }
@@ -181,31 +186,26 @@ impl Lowerer<'_> {
             && self
                 .project
                 .is_some_and(|p| p.vtable_bases.contains_key("Listenable"));
-        let class_type_stmt = if is_listenable_notifier {
-            Stmt::Type {
-                name: class.name.clone(),
-                type_params: Vec::new(),
-                variants: Vec::new(),
-                alias: Some(TypeExpr::named("Listenable")),
-                validation_func: None,
-                opaque: false,
-                doc: None,
-                position: Some(class.pos),
-            }
+        let (variants, alias) = if is_listenable_notifier {
+            (Vec::new(), Some(TypeExpr::named("Listenable")))
         } else {
-            Stmt::Type {
-                name: class.name.clone(),
-                type_params: Vec::new(),
-                variants: vec![TypeVariant {
+            (
+                vec![TypeVariant {
                     name: class.name.clone(),
                     fields: Vec::new(),
                 }],
-                alias: None,
-                validation_func: None,
-                opaque: false,
-                doc: None,
-                position: Some(class.pos),
-            }
+                None,
+            )
+        };
+        let class_type_stmt = Stmt::Type {
+            name: class.name.clone(),
+            type_params: Vec::new(),
+            variants,
+            alias,
+            validation_func: None,
+            opaque: false,
+            doc: None,
+            position: Some(class.pos),
         };
         let fresh_pos = self.next_perform_pos(class.pos);
         let run_pos = self.next_perform_pos(class.pos);
@@ -249,25 +249,26 @@ impl Lowerer<'_> {
             out.push(listenable_notifier_ctor_fn(class, project, vbase));
         }
         if has_ticker {
-            let create_pos = self.next_perform_pos(class.pos);
-            let active_pos = self.next_perform_pos(class.pos);
-            out.push(state_flag_fn(
-                &class.name,
-                "createTicker",
-                &eff_name,
-                "createTicker",
-                create_pos,
-            ));
-            out.push(state_flag_fn(
-                &class.name,
-                "tickerActive",
-                &eff_name,
-                "tickerActive",
-                active_pos,
-            ));
+            for op in ["createTicker", "tickerActive"] {
+                let p = self.next_perform_pos(class.pos);
+                out.push(state_flag_fn(&class.name, op, &eff_name, op, p));
+            }
         }
-        let mut field_names: BTreeSet<String> =
-            super::lower_forms::instance_field_names(class).into_iter().collect();
+        self.lower_state_methods(class, widget_ty, widget_record_ty, eff_name, &mut out);
+        out
+    }
+
+    fn lower_state_methods(
+        &mut self,
+        class: &DartClass,
+        widget_ty: Option<&str>,
+        widget_record_ty: Option<&str>,
+        eff_name: String,
+        out: &mut Vec<Stmt>,
+    ) {
+        let mut field_names: BTreeSet<String> = super::lower_forms::instance_field_names(class)
+            .into_iter()
+            .collect();
         if widget_ty.is_some() {
             let _ = field_names.insert("widget".to_owned());
         }
@@ -283,7 +284,10 @@ impl Lowerer<'_> {
                     pos: class.pos,
                 },
             ));
-            if self.project.is_some_and(|p| p.classes.contains_key("BuildContext")) {
+            if self
+                .project
+                .is_some_and(|p| p.classes.contains_key("BuildContext"))
+            {
                 drop(self.field_types.insert(
                     "context".to_owned(),
                     DartType::Named {
@@ -314,7 +318,11 @@ impl Lowerer<'_> {
                         && wt != wt_fields
                     {
                         for param in parameters.iter_mut() {
-                            if param.ty.as_ref().is_some_and(|t| t.name == wt && t.generic_params.is_empty()) {
+                            if param
+                                .ty
+                                .as_ref()
+                                .is_some_and(|t| t.name == wt && t.generic_params.is_empty())
+                            {
                                 param.ty = Some(TypeExpr::named(wt_fields));
                             }
                         }
@@ -348,16 +356,14 @@ impl Lowerer<'_> {
         self.state_effect = prev_effect;
         self.current_fields = prev_fields;
         self.field_types = prev_types;
-        out
     }
 
     fn state_fields_type(&self, class: &DartClass, fields_name: &str) -> Stmt {
         let mut fields = Vec::new();
         for f in class.fields.iter().filter(|f| !f.is_static) {
-            let inferred = f
-                .ty
-                .clone()
-                .or_else(|| f.init.as_ref().and_then(|e| self.expression_type_hint(e)));
+            let inferred =
+                f.ty.clone()
+                    .or_else(|| f.init.as_ref().and_then(|e| self.expression_type_hint(e)));
             fields.push(TypeField {
                 name: f.name.clone(),
                 ty: inferred

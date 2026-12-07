@@ -15,9 +15,10 @@ impl Lowerer<'_> {
             return None;
         };
         match (name.as_str(), field) {
-            ("List" | "Iterable" | "Set", "reversed") => {
-                Some(positional_call("listReverse", vec![self.lower_expr(target)]))
-            }
+            ("List" | "Iterable" | "Set", "reversed") => Some(positional_call(
+                "listReverse",
+                vec![self.lower_expr(target)],
+            )),
             ("List" | "Iterable" | "Set", "single") => {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
@@ -26,14 +27,16 @@ impl Lowerer<'_> {
                     "Bad state: No element",
                 ))
             }
-            ("List" | "Iterable" | "Set", "firstOrNull") if self.project.is_some() => Some(
-                positional_call("dartListFirstOrNull", vec![self.lower_expr(target)]),
-            ),
+            ("List" | "Iterable" | "Set", "firstOrNull" | "singleOrNull")
+                if self.project.is_some() =>
+            {
+                Some(positional_call(
+                    "dartListFirstOrNull",
+                    vec![self.lower_expr(target)],
+                ))
+            }
             ("List" | "Iterable" | "Set", "lastOrNull") if self.project.is_some() => Some(
                 positional_call("dartListLastOrNull", vec![self.lower_expr(target)]),
-            ),
-            ("List" | "Iterable" | "Set", "singleOrNull") if self.project.is_some() => Some(
-                positional_call("dartListFirstOrNull", vec![self.lower_expr(target)]),
             ),
             ("List" | "Iterable" | "Set", "iterator") if self.project.is_some() => Some(
                 positional_call("dartIterator", vec![self.lower_expr(target)]),
@@ -41,23 +44,27 @@ impl Lowerer<'_> {
             ("List" | "Iterable" | "Set", "nonNulls") if self.project.is_some() => Some(
                 positional_call("dartListNonNulls", vec![self.lower_expr(target)]),
             ),
-            ("Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey", "currentContext" | "currentState") => {
+            (
+                "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey"
+                | "GlobalObjectKey",
+                "currentContext" | "currentState",
+            ) => {
                 drop(self.lower_expr(target));
                 Some(nullable::null_expr())
             }
-            ("Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey" | "GlobalObjectKey", "value")
-                if self.project.is_some() =>
-            {
-                Some(Expr::Call {
-                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
-                        "flutter",
-                        "Foundation",
-                        "keyLabel",
-                    ]))),
-                    arguments: vec![self.lower_expr(target)],
-                    named_arguments: Vec::new(),
-                })
-            }
+            (
+                "Key" | "LocalKey" | "ValueKey" | "GlobalKey" | "UniqueKey" | "ObjectKey"
+                | "GlobalObjectKey",
+                "value",
+            ) if self.project.is_some() => Some(Expr::Call {
+                function: Box::new(Expr::Path(osprey_ast::SymbolPath::new([
+                    "flutter",
+                    "Foundation",
+                    "keyLabel",
+                ]))),
+                arguments: vec![self.lower_expr(target)],
+                named_arguments: Vec::new(),
+            }),
             ("Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap", "keys") => {
                 Some(positional_call("mapKeys", vec![self.lower_expr(target)]))
             }
@@ -72,20 +79,8 @@ impl Lowerer<'_> {
                     vec![self.lower_expr(target)],
                 ))
             }
-            ("StringBuffer", "isEmpty") => Some(Expr::Binary {
-                op: "==".to_owned(),
-                left: Box::new(positional_call(
-                    "length",
-                    vec![Expr::FieldAccess {
-                        target: Box::new(self.lower_expr(target)),
-                        field: "content".to_owned(),
-                    }],
-                )),
-                right: Box::new(Expr::Integer(0)),
-                position: None,
-            }),
-            ("StringBuffer", "isNotEmpty") => Some(Expr::Binary {
-                op: ">".to_owned(),
+            ("StringBuffer", "isEmpty" | "isNotEmpty") => Some(Expr::Binary {
+                op: if field == "isEmpty" { "==" } else { ">" }.to_owned(),
                 left: Box::new(positional_call(
                     "length",
                     vec![Expr::FieldAccess {
@@ -116,7 +111,65 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Option<Expr> {
-        // Multi-arg `Future.then(onValue, {onError})` and `catchError`
+        if let Some(expr) = self.lower_core_untyped_call(target, field, args, pos) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.lower_core_misc_call(target, field, args, pos) {
+            return Some(expr);
+        }
+        let Some(ty) = self.expression_type_hint(target) else {
+            return match (field, args) {
+                ("where", [only]) => Some(positional_call(
+                    "filterList",
+                    vec![self.lower_expr(target), self.lower_expr(&only.value)],
+                )),
+                ("map", [only]) => Some(positional_call(
+                    "mapList",
+                    vec![self.lower_expr(target), self.lower_expr(&only.value)],
+                )),
+                ("toList" | "toSet", []) => Some(self.lower_expr(target)),
+                ("addAll" | "insert" | "removeWhere" | "add" | "clear", _) => {
+                    self.discard_target_and_args(target, args);
+                    Some(unit_expr(pos))
+                }
+                _ => None,
+            };
+        };
+        let DartType::Named {
+            name,
+            args: ty_args,
+            ..
+        } = DartType::non_nullable(&ty)
+        else {
+            return None;
+        };
+        let elem_ty = ty_args.first().cloned();
+        match name.as_str() {
+            "List" | "Iterable" | "Set" => {
+                self.lower_list_extra_call(target, field, args, elem_ty.as_ref(), pos)
+            }
+            "String" => self.lower_string_call(target, field, args, pos),
+            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
+                self.lower_map_call(target, field, args, pos)
+            }
+            "Uri" => self.lower_uri_call(target, field, args, pos),
+            "StringBuffer" => self.lower_string_buffer_call(target, field, args, pos),
+            "RegExp" => self.lower_regexp_call(target, field, args, pos),
+            "RegExpMatch" => self.lower_regexp_match_call(target, field, args, pos),
+            "Completer" | "StreamController" => {
+                self.lower_async_ctrl_call(target, field, args, pos)
+            }
+            _ => None,
+        }
+    }
+
+    fn lower_core_untyped_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
         if field == "then"
             && let Some(first) = args.iter().find(|a| a.name.is_none())
         {
@@ -140,7 +193,9 @@ impl Lowerer<'_> {
             }
             return Some(unit_expr(pos));
         }
-        if matches!(target, DartExpr::Ident(n) if n == "json") && matches!(field, "encode" | "decode") {
+        if matches!(target, DartExpr::Ident(n) if n == "json")
+            && matches!(field, "encode" | "decode")
+        {
             let arg = self.arg_str_or_empty(args, 0);
             if field == "encode" {
                 return Some(positional_call("toString", vec![arg]));
@@ -148,10 +203,7 @@ impl Lowerer<'_> {
             return Some(arg);
         }
         if field == "nextInt" {
-            drop(self.lower_expr(target));
-            for arg in args {
-                drop(self.lower_expr(&arg.value));
-            }
+            self.discard_target_and_args(target, args);
             return Some(Expr::Integer(0));
         }
         if field == "whereType" {
@@ -196,6 +248,16 @@ impl Lowerer<'_> {
                 Expr::Integer(0),
             ));
         }
+        None
+    }
+
+    fn lower_core_misc_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<Expr> {
         if field == "indexWhere" && self.project.is_some() {
             let list = self.lower_expr(target);
             if let Some(pred) = args.first().map(|a| self.lower_expr(&a.value)) {
@@ -209,10 +271,12 @@ impl Lowerer<'_> {
                 return Some(positional_call("dartListFirstOrNull", vec![filtered]));
             }
         }
-        if field == "replaceFirst" && args.len() >= 2 {
+        if field == "replaceFirst"
+            && let [first, second, ..] = args
+        {
             let s = self.lower_expr(target);
-            let from = self.lower_expr(&args[0].value);
-            let to = self.lower_expr(&args[1].value);
+            let from = self.lower_expr(&first.value);
+            let to = self.lower_expr(&second.value);
             let binder = "__dart#rf";
             let call = positional_call(
                 "replace",
@@ -234,13 +298,11 @@ impl Lowerer<'_> {
                 position: Some(pos),
             });
         }
-        if field == "convert" && args.len() == 1 {
+        if matches!(field, "convert" | "encode" | "decode")
+            && let [only] = args
+        {
             drop(self.lower_expr(target));
-            return Some(self.lower_expr(&args[0].value));
-        }
-        if matches!(field, "encode" | "decode") && args.len() == 1 {
-            drop(self.lower_expr(target));
-            return Some(self.lower_expr(&args[0].value));
+            return Some(self.lower_expr(&only.value));
         }
         if field == "moveNext" && args.is_empty() {
             drop(self.lower_expr(target));
@@ -255,15 +317,18 @@ impl Lowerer<'_> {
             }
             return Some(self.lower_expr(target));
         }
-        if field == "lastIndexOf" && args.len() >= 1 && self.project.is_some() {
+        if field == "lastIndexOf"
+            && let [first, extra @ ..] = args
+            && self.project.is_some()
+        {
             let is_str = self.expression_type_hint(target).is_some_and(|t| {
                 matches!(DartType::non_nullable(&t), DartType::Named { name, .. } if name == "String")
             });
             if is_str {
                 let s = self.lower_expr(target);
-                let pat = self.lower_expr(&args[0].value);
-                for extra in args.iter().skip(1) {
-                    drop(self.lower_expr(&extra.value));
+                let pat = self.lower_expr(&first.value);
+                for arg in extra {
+                    drop(self.lower_expr(&arg.value));
                 }
                 return Some(super::lower_forms::match_success(
                     positional_call("indexOf", vec![s, pat]),
@@ -273,46 +338,7 @@ impl Lowerer<'_> {
                 ));
             }
         }
-        let Some(ty) = self.expression_type_hint(target) else {
-            return match field {
-                "where" if args.len() == 1 => Some(positional_call(
-                    "filterList",
-                    vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
-                )),
-                "map" if args.len() == 1 => Some(positional_call(
-                    "mapList",
-                    vec![self.lower_expr(target), self.lower_expr(&args[0].value)],
-                )),
-                "toList" | "toSet" if args.is_empty() => Some(self.lower_expr(target)),
-                "addAll" | "insert" | "removeWhere" | "add" | "clear" => {
-                    drop(self.lower_expr(target));
-                    for arg in args {
-                        drop(self.lower_expr(&arg.value));
-                    }
-                    Some(unit_expr(pos))
-                }
-                _ => None,
-            };
-        };
-        let DartType::Named { name, args: ty_args, .. } = DartType::non_nullable(&ty) else {
-            return None;
-        };
-        let elem_ty = ty_args.first().cloned();
-        match name.as_str() {
-            "List" | "Iterable" | "Set" => {
-                self.lower_list_extra_call(target, field, args, elem_ty.as_ref(), pos)
-            }
-            "String" => self.lower_string_call(target, field, args, pos),
-            "Map" | "HashMap" | "LinkedHashMap" | "SplayTreeMap" => {
-                self.lower_map_call(target, field, args, pos)
-            }
-            "Uri" => self.lower_uri_call(target, field, args, pos),
-            "StringBuffer" => self.lower_string_buffer_call(target, field, args, pos),
-            "RegExp" => self.lower_regexp_call(target, field, args, pos),
-            "RegExpMatch" => self.lower_regexp_match_call(target, field, args, pos),
-            "Completer" | "StreamController" => self.lower_async_ctrl_call(target, field, args, pos),
-            _ => None,
-        }
+        None
     }
 
     fn lower_list_extra_call(
@@ -331,27 +357,14 @@ impl Lowerer<'_> {
                     vec![self.lower_expr(target), self.lower_expr(item)],
                 )
             }),
-            "any" if self.project.is_some() => first_pos.map(|cb| {
+            "any" | "every" | "expand" if self.project.is_some() => first_pos.map(|cb| {
+                let helper = match field {
+                    "any" => "dartListAny",
+                    "every" => "dartListEvery",
+                    _ => "dartListExpand",
+                };
                 positional_call(
-                    "dartListAny",
-                    vec![
-                        self.lower_expr(target),
-                        self.lower_list_callback(cb, elem_ty),
-                    ],
-                )
-            }),
-            "every" if self.project.is_some() => first_pos.map(|cb| {
-                positional_call(
-                    "dartListEvery",
-                    vec![
-                        self.lower_expr(target),
-                        self.lower_list_callback(cb, elem_ty),
-                    ],
-                )
-            }),
-            "expand" if self.project.is_some() => first_pos.map(|cb| {
-                positional_call(
-                    "dartListExpand",
+                    helper,
                     vec![
                         self.lower_expr(target),
                         self.lower_list_callback(cb, elem_ty),
@@ -360,8 +373,8 @@ impl Lowerer<'_> {
             }),
             "cast" | "toSet" => Some(self.lower_expr(target)),
             "join" => {
-                let sep = first_pos
-                    .map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(a));
+                let sep =
+                    first_pos.map_or_else(|| Expr::Str(String::new()), |a| self.lower_expr(a));
                 Some(positional_call("join", vec![self.lower_expr(target), sep]))
             }
             "followedBy" => first_pos.map(|other| {
@@ -400,39 +413,7 @@ impl Lowerer<'_> {
                     vec![self.lower_expr(target), init, combine],
                 ))
             }
-            "forEach" => first_pos.map(|cb| {
-                let list = self.lower_expr(target);
-                let callback = self.lower_list_callback(cb, elem_ty);
-                let body = Expr::Call {
-                    function: Box::new(callback),
-                    arguments: vec![Expr::Identifier("__dart#el".to_owned())],
-                    named_arguments: Vec::new(),
-                };
-                positional_call(
-                    "foldList",
-                    vec![
-                        list,
-                        unit_expr(pos),
-                        Expr::Lambda {
-                            parameters: vec![
-                                Parameter {
-                                    name: "_acc".to_owned(),
-                                    ty: None,
-                                    inline_constraint: false,
-                                },
-                                Parameter {
-                                    name: "__dart#el".to_owned(),
-                                    ty: None,
-                                    inline_constraint: false,
-                                },
-                            ],
-                            return_type: None,
-                            body: Box::new(body),
-                            position: Some(pos),
-                        },
-                    ],
-                )
-            }),
+            "forEach" => first_pos.map(|cb| self.lower_list_foreach(target, cb, elem_ty, pos)),
             "removeLast" => {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
@@ -459,6 +440,46 @@ impl Lowerer<'_> {
         }
     }
 
+    fn lower_list_foreach(
+        &mut self,
+        target: &DartExpr,
+        cb: &DartExpr,
+        elem_ty: Option<&DartType>,
+        pos: Position,
+    ) -> Expr {
+        let list = self.lower_expr(target);
+        let callback = self.lower_list_callback(cb, elem_ty);
+        let body = Expr::Call {
+            function: Box::new(callback),
+            arguments: vec![Expr::Identifier("__dart#el".to_owned())],
+            named_arguments: Vec::new(),
+        };
+        positional_call(
+            "foldList",
+            vec![
+                list,
+                unit_expr(pos),
+                Expr::Lambda {
+                    parameters: vec![
+                        Parameter {
+                            name: "_acc".to_owned(),
+                            ty: None,
+                            inline_constraint: false,
+                        },
+                        Parameter {
+                            name: "__dart#el".to_owned(),
+                            ty: None,
+                            inline_constraint: false,
+                        },
+                    ],
+                    return_type: None,
+                    body: Box::new(body),
+                    position: Some(pos),
+                },
+            ],
+        )
+    }
+
     fn lower_string_call(
         &mut self,
         target: &DartExpr,
@@ -472,109 +493,21 @@ impl Lowerer<'_> {
             .map(|a| &a.value)
             .collect();
         match field {
-            "substring" => match pos_args.as_slice() {
-                [start] => {
-                    let s = self.lower_expr(target);
-                    let st = self.lower_expr(start);
-                    let binder = "__dart#sub";
-                    let sub = positional_call(
-                        "substring",
-                        vec![
-                            Expr::Identifier(binder.to_owned()),
-                            st,
-                            positional_call("length", vec![Expr::Identifier(binder.to_owned())]),
-                        ],
-                    );
-                    Some(Expr::Block {
-                        statements: vec![Stmt::Let {
-                            name: binder.to_owned(),
-                            mutable: false,
-                            ty: None,
-                            value: s,
-                            doc: None,
-                            position: Some(pos),
-                        }],
-                        value: Some(Box::new(crate::desugar::result_default(
-                            sub,
-                            Expr::Str(String::new()),
-                        ))),
-                        position: Some(pos),
-                    })
-                }
-                [start, end] => {
-                    let sub = positional_call(
-                        "substring",
-                        vec![
-                            self.lower_expr(target),
-                            self.lower_expr(start),
-                            self.lower_expr(end),
-                        ],
-                    );
-                    Some(crate::desugar::result_default(
-                        sub,
-                        Expr::Str(String::new()),
-                    ))
-                }
-                _ => None,
-            },
-            "indexOf" => match pos_args.as_slice() {
-                [pat] => Some(crate::desugar::result_default(
-                    positional_call(
-                        "indexOf",
-                        vec![self.lower_expr(target), self.lower_expr(pat)],
-                    ),
-                    Expr::Integer(-1),
-                )),
-                [pat, start] => {
-                    let s = self.lower_expr(target);
-                    let p = self.lower_expr(pat);
-                    let st = self.lower_expr(start);
-                    let str_var = "__dart#idx_s";
-                    let start_var = "__dart#idx_st";
-                    let tail = crate::desugar::result_default(
-                        positional_call(
-                            "substring",
-                            vec![
-                                Expr::Identifier(str_var.to_owned()),
-                                Expr::Identifier(start_var.to_owned()),
-                                positional_call(
-                                    "length",
-                                    vec![Expr::Identifier(str_var.to_owned())],
-                                ),
-                            ],
-                        ),
-                        Expr::Str(String::new()),
-                    );
-                    let found = super::lower_forms::match_success(
-                        positional_call("indexOf", vec![tail, p]),
-                        None,
-                        super::lower_forms::bin_op(
-                            "+",
-                            Expr::Identifier("value".to_owned()),
-                            Expr::Identifier(start_var.to_owned()),
-                            Some(pos),
-                        ),
-                        Expr::Integer(-1),
-                    );
-                    Some(super::lower_forms::let2_block(
-                        str_var, s, start_var, st, found, pos,
-                    ))
-                }
-                _ => None,
-            },
+            "substring" => self.lower_string_substring(target, &pos_args, pos),
+            "indexOf" => self.lower_string_index_of(target, &pos_args, pos),
             "split" => pos_args.first().map(|sep| {
                 crate::desugar::result_default(
-                    positional_call(
-                        "split",
-                        vec![self.lower_expr(target), self.lower_expr(sep)],
-                    ),
+                    positional_call("split", vec![self.lower_expr(target), self.lower_expr(sep)]),
                     Expr::List(Vec::new(), Some(pos)),
                 )
             }),
-            "startsWith" if pos_args.len() == 2 => {
+            "startsWith" => {
+                let [first, second] = pos_args.as_slice() else {
+                    return None;
+                };
                 let s = self.lower_expr(target);
-                let pat = self.lower_expr(pos_args[0]);
-                let idx = self.lower_expr(pos_args[1]);
+                let pat = self.lower_expr(first);
+                let idx = self.lower_expr(second);
                 let binder = "__dart#sw";
                 let tail = crate::desugar::result_default(
                     positional_call(
@@ -600,14 +533,122 @@ impl Lowerer<'_> {
                     position: Some(pos),
                 })
             }
-            "replaceAll" if pos_args.len() == 2 => Some(positional_call(
-                "replace",
-                vec![
-                    self.lower_expr(target),
-                    self.lower_expr(pos_args[0]),
-                    self.lower_expr(pos_args[1]),
-                ],
+            "replaceAll" => {
+                let [first, second] = pos_args.as_slice() else {
+                    return None;
+                };
+                Some(positional_call(
+                    "replace",
+                    vec![
+                        self.lower_expr(target),
+                        self.lower_expr(first),
+                        self.lower_expr(second),
+                    ],
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    fn lower_string_substring(
+        &mut self,
+        target: &DartExpr,
+        pos_args: &[&DartExpr],
+        pos: Position,
+    ) -> Option<Expr> {
+        match pos_args {
+            [start] => {
+                let s = self.lower_expr(target);
+                let st = self.lower_expr(start);
+                let binder = "__dart#sub";
+                let sub = positional_call(
+                    "substring",
+                    vec![
+                        Expr::Identifier(binder.to_owned()),
+                        st,
+                        positional_call("length", vec![Expr::Identifier(binder.to_owned())]),
+                    ],
+                );
+                Some(Expr::Block {
+                    statements: vec![Stmt::Let {
+                        name: binder.to_owned(),
+                        mutable: false,
+                        ty: None,
+                        value: s,
+                        doc: None,
+                        position: Some(pos),
+                    }],
+                    value: Some(Box::new(crate::desugar::result_default(
+                        sub,
+                        Expr::Str(String::new()),
+                    ))),
+                    position: Some(pos),
+                })
+            }
+            [start, end] => {
+                let sub = positional_call(
+                    "substring",
+                    vec![
+                        self.lower_expr(target),
+                        self.lower_expr(start),
+                        self.lower_expr(end),
+                    ],
+                );
+                Some(crate::desugar::result_default(
+                    sub,
+                    Expr::Str(String::new()),
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    fn lower_string_index_of(
+        &mut self,
+        target: &DartExpr,
+        pos_args: &[&DartExpr],
+        pos: Position,
+    ) -> Option<Expr> {
+        match pos_args {
+            [pat] => Some(crate::desugar::result_default(
+                positional_call(
+                    "indexOf",
+                    vec![self.lower_expr(target), self.lower_expr(pat)],
+                ),
+                Expr::Integer(-1),
             )),
+            [pat, start] => {
+                let s = self.lower_expr(target);
+                let p = self.lower_expr(pat);
+                let st = self.lower_expr(start);
+                let str_var = "__dart#idx_s";
+                let start_var = "__dart#idx_st";
+                let tail = crate::desugar::result_default(
+                    positional_call(
+                        "substring",
+                        vec![
+                            Expr::Identifier(str_var.to_owned()),
+                            Expr::Identifier(start_var.to_owned()),
+                            positional_call("length", vec![Expr::Identifier(str_var.to_owned())]),
+                        ],
+                    ),
+                    Expr::Str(String::new()),
+                );
+                let found = super::lower_forms::match_success(
+                    positional_call("indexOf", vec![tail, p]),
+                    None,
+                    super::lower_forms::bin_op(
+                        "+",
+                        Expr::Identifier("value".to_owned()),
+                        Expr::Identifier(start_var.to_owned()),
+                        Some(pos),
+                    ),
+                    Expr::Integer(-1),
+                );
+                Some(super::lower_forms::let2_block(
+                    str_var, s, start_var, st, found, pos,
+                ))
+            }
             _ => None,
         }
     }
@@ -653,87 +694,96 @@ impl Lowerer<'_> {
                     },
                 ))
             }
-            "map" if args.len() == 1 => {
-                let map_expr = self.lower_expr(target);
-                let cb = self.lower_expr(&args[0].value);
-                let entries = positional_call("dartMapEntries", vec![map_expr]);
-                let entry_call = Expr::Call {
-                    function: Box::new(cb),
-                    arguments: vec![
-                        Expr::FieldAccess {
-                            target: Box::new(Expr::Identifier("__dart#me".to_owned())),
-                            field: "key".to_owned(),
-                        },
-                        Expr::FieldAccess {
-                            target: Box::new(Expr::Identifier("__dart#me".to_owned())),
-                            field: "value".to_owned(),
-                        },
-                    ],
-                    named_arguments: Vec::new(),
+            "map" => {
+                let [only] = args else {
+                    return None;
                 };
-                let step = Expr::Block {
-                    statements: vec![Stmt::Let {
-                        name: "__dart#res".to_owned(),
-                        mutable: false,
-                        ty: None,
-                        value: entry_call,
-                        doc: None,
-                        position: Some(pos),
-                    }],
-                    value: Some(Box::new(positional_call(
-                        "mapSet",
-                        vec![
-                            Expr::Identifier("__dart#acc".to_owned()),
-                            positional_call(
-                                "dartMapKey",
-                                vec![Expr::FieldAccess {
-                                    target: Box::new(Expr::Identifier("__dart#res".to_owned())),
-                                    field: "key".to_owned(),
-                                }],
-                            ),
-                            Expr::FieldAccess {
-                                target: Box::new(Expr::Identifier("__dart#res".to_owned())),
-                                field: "value".to_owned(),
-                            },
-                        ],
-                    ))),
-                    position: Some(pos),
-                };
-                Some(positional_call(
-                    "foldList",
-                    vec![
-                        entries,
-                        Expr::Map(Vec::new()),
-                        Expr::Lambda {
-                            parameters: vec![
-                                Parameter {
-                                    name: "__dart#acc".to_owned(),
-                                    ty: None,
-                                    inline_constraint: false,
-                                },
-                                Parameter {
-                                    name: "__dart#me".to_owned(),
-                                    ty: None,
-                                    inline_constraint: false,
-                                },
-                            ],
-                            return_type: None,
-                            body: Box::new(step),
-                            position: Some(pos),
-                        },
-                    ],
-                ))
+                Some(self.lower_map_transform(target, &only.value, pos))
             }
             "removeWhere" | "addAll" | "clear" | "forEach" => {
-                drop(self.lower_expr(target));
-                for arg in args {
-                    drop(self.lower_expr(&arg.value));
-                }
+                self.discard_target_and_args(target, args);
                 Some(unit_expr(pos))
             }
             "cast" => Some(self.lower_expr(target)),
             _ => None,
         }
+    }
+
+    fn lower_map_transform(
+        &mut self,
+        target: &DartExpr,
+        cb_expr: &DartExpr,
+        pos: Position,
+    ) -> Expr {
+        let map_expr = self.lower_expr(target);
+        let cb = self.lower_expr(cb_expr);
+        let entries = positional_call("dartMapEntries", vec![map_expr]);
+        let entry_call = Expr::Call {
+            function: Box::new(cb),
+            arguments: vec![
+                Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__dart#me".to_owned())),
+                    field: "key".to_owned(),
+                },
+                Expr::FieldAccess {
+                    target: Box::new(Expr::Identifier("__dart#me".to_owned())),
+                    field: "value".to_owned(),
+                },
+            ],
+            named_arguments: Vec::new(),
+        };
+        let step = Expr::Block {
+            statements: vec![Stmt::Let {
+                name: "__dart#res".to_owned(),
+                mutable: false,
+                ty: None,
+                value: entry_call,
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(positional_call(
+                "mapSet",
+                vec![
+                    Expr::Identifier("__dart#acc".to_owned()),
+                    positional_call(
+                        "dartMapKey",
+                        vec![Expr::FieldAccess {
+                            target: Box::new(Expr::Identifier("__dart#res".to_owned())),
+                            field: "key".to_owned(),
+                        }],
+                    ),
+                    Expr::FieldAccess {
+                        target: Box::new(Expr::Identifier("__dart#res".to_owned())),
+                        field: "value".to_owned(),
+                    },
+                ],
+            ))),
+            position: Some(pos),
+        };
+        positional_call(
+            "foldList",
+            vec![
+                entries,
+                Expr::Map(Vec::new()),
+                Expr::Lambda {
+                    parameters: vec![
+                        Parameter {
+                            name: "__dart#acc".to_owned(),
+                            ty: None,
+                            inline_constraint: false,
+                        },
+                        Parameter {
+                            name: "__dart#me".to_owned(),
+                            ty: None,
+                            inline_constraint: false,
+                        },
+                    ],
+                    return_type: None,
+                    body: Box::new(step),
+                    position: Some(pos),
+                },
+            ],
+        )
     }
 
     fn lower_uri_call(
@@ -746,7 +796,10 @@ impl Lowerer<'_> {
         match field {
             "toString" if args.is_empty() => {
                 let lowered = self.lower_expr(target);
-                if matches!(self.expression_type_hint(target), Some(DartType::Nullable(_))) {
+                if matches!(
+                    self.expression_type_hint(target),
+                    Some(DartType::Nullable(_))
+                ) {
                     return Some(super::lower_forms::match_success(
                         lowered,
                         None,
@@ -779,8 +832,14 @@ impl Lowerer<'_> {
                     if let Some(name) = &arg.name
                         && matches!(
                             name.as_str(),
-                            "scheme" | "host" | "port" | "path" | "query" | "fragment"
-                                | "pathSegments" | "queryParameters"
+                            "scheme"
+                                | "host"
+                                | "port"
+                                | "path"
+                                | "query"
+                                | "fragment"
+                                | "pathSegments"
+                                | "queryParameters"
                         )
                     {
                         fields.push(FieldAssignment {

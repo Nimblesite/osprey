@@ -43,10 +43,8 @@ fn fn_body_debug(program: &Program, target: &str) -> String {
         Stmt::Function { name, body, .. } if name == target => Some(body),
         _ => None,
     });
-    let Some(body) = found else {
-        panic!("expected `{target}` function");
-    };
-    format!("{body:?}")
+    assert!(found.is_some(), "expected `{target}` function");
+    found.map_or_else(String::new, |body| format!("{body:?}"))
 }
 
 fn fn_names(program: &Program) -> Vec<&str> {

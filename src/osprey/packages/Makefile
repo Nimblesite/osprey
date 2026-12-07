@@ -121,8 +121,8 @@ flutter-upstream-suites: build flutter-library-source
 ##               widget test suites under both GC and ARC. [FLAVOR-DART-FLUTTER-TEST]
 .PHONY: flutter-test
 flutter-test: build
-	$(BIN) src/osprey/packages/flutter/tests --run
-	$(BIN) src/osprey/packages/flutter/tests --memory=arc --run
+	$(BIN) src/osprey/packages/flutter/tests --run --quiet --no-warnings | diff - src/osprey/packages/flutter/tests/expected_output.txt
+	$(BIN) src/osprey/packages/flutter/tests --memory=arc --run --quiet --no-warnings | diff - src/osprey/packages/flutter/tests/expected_output.txt
 	$(BIN) src/osprey/packages/flutter_test/tests --run
 	$(BIN) src/osprey/packages/flutter_test/tests --memory=arc --run
 

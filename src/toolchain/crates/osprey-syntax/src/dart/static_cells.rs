@@ -256,60 +256,13 @@ impl Lowerer<'_> {
             ),
             Some(pos),
         ));
-        out.push(super::lower_forms::plain_fn(
-            static_cell_runner(class, &field.name),
-            Vec::new(),
-            vec![super::lower_forms::param(
-                "work",
-                Some(TypeExpr::named("() -> Unit")),
-            )],
-            Some(TypeExpr::named("Unit")),
-            Expr::Block {
-                statements: vec![Stmt::Let {
-                    name: "cell".to_owned(),
-                    mutable: true,
-                    ty: None,
-                    value: init,
-                    doc: None,
-                    position: Some(pos),
-                }],
-                value: Some(Box::new(Expr::Handler {
-                    stage: Stage::Dynamic,
-                    effect: eff,
-                    arms: vec![
-                        HandlerArm {
-                            operation: "get".to_owned(),
-                            params: Vec::new(),
-                            body: Expr::Identifier("cell".to_owned()),
-                            position: Some(pos),
-                        },
-                        HandlerArm {
-                            operation: "set".to_owned(),
-                            params: vec!["next".to_owned()],
-                            body: Expr::Block {
-                                statements: vec![Stmt::Assignment {
-                                    name: "cell".to_owned(),
-                                    value: Expr::Identifier("next".to_owned()),
-                                    position: Some(pos),
-                                }],
-                                value: Some(Box::new(super::lower_expr::unit_expr())),
-                                position: Some(pos),
-                            },
-                            position: Some(pos),
-                        },
-                    ],
-                    return_clause: None,
-                    finally: None,
-                    body: Box::new(Expr::Call {
-                        function: Box::new(Expr::Identifier("work".to_owned())),
-                        arguments: Vec::new(),
-                        named_arguments: Vec::new(),
-                    }),
-                    position: Some(handler_pos),
-                })),
-                position: Some(pos),
-            },
-            Some(pos),
+        out.push(static_cell_runner_fn(
+            class,
+            &field.name,
+            eff,
+            init,
+            pos,
+            handler_pos,
         ));
     }
 
@@ -399,4 +352,69 @@ impl Lowerer<'_> {
 
 fn let_imm(name: &str, value: Expr, pos: Position) -> Stmt {
     super::lower_forms::let_stmt(name, value, Some(pos))
+}
+
+fn static_cell_runner_fn(
+    class: &str,
+    field_name: &str,
+    eff: String,
+    init: Expr,
+    pos: Position,
+    handler_pos: Position,
+) -> Stmt {
+    super::lower_forms::plain_fn(
+        static_cell_runner(class, field_name),
+        Vec::new(),
+        vec![super::lower_forms::param(
+            "work",
+            Some(TypeExpr::named("() -> Unit")),
+        )],
+        Some(TypeExpr::named("Unit")),
+        Expr::Block {
+            statements: vec![Stmt::Let {
+                name: "cell".to_owned(),
+                mutable: true,
+                ty: None,
+                value: init,
+                doc: None,
+                position: Some(pos),
+            }],
+            value: Some(Box::new(Expr::Handler {
+                stage: Stage::Dynamic,
+                effect: eff,
+                arms: vec![
+                    HandlerArm {
+                        operation: "get".to_owned(),
+                        params: Vec::new(),
+                        body: Expr::Identifier("cell".to_owned()),
+                        position: Some(pos),
+                    },
+                    HandlerArm {
+                        operation: "set".to_owned(),
+                        params: vec!["next".to_owned()],
+                        body: Expr::Block {
+                            statements: vec![Stmt::Assignment {
+                                name: "cell".to_owned(),
+                                value: Expr::Identifier("next".to_owned()),
+                                position: Some(pos),
+                            }],
+                            value: Some(Box::new(super::lower_expr::unit_expr())),
+                            position: Some(pos),
+                        },
+                        position: Some(pos),
+                    },
+                ],
+                return_clause: None,
+                finally: None,
+                body: Box::new(Expr::Call {
+                    function: Box::new(Expr::Identifier("work".to_owned())),
+                    arguments: Vec::new(),
+                    named_arguments: Vec::new(),
+                }),
+                position: Some(handler_pos),
+            })),
+            position: Some(pos),
+        },
+        Some(pos),
+    )
 }

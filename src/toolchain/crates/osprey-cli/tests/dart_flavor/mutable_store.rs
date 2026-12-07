@@ -179,13 +179,7 @@ fn assert_single_dart_main(
     )
 }
 
-/// [FLAVOR-DART-CLASSES] [FLAVOR-DART-CHAINED-ASSIGN]
-#[test]
-fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
-) -> Result<(), Box<dyn std::error::Error>> {
-    assert_single_dart_main(
-        "dart_compound_assign",
-        r#"
+const COMPOUND_ASSIGN_PROGRAM: &str = r"
 class Counter {
   int value;
   int? label;
@@ -321,7 +315,15 @@ void main() {
   registry.bump();
   print('${registry.paths['ab']!} ${registry.paths['cde']!} ${registry.paths['z']!} ${registry.hits} ${registry.marks[1]}');
 }
-"#,
+";
+
+/// [FLAVOR-DART-CLASSES] [FLAVOR-DART-CHAINED-ASSIGN]
+#[test]
+fn dart_compound_member_local_index_and_cascade_writes_gc_and_arc(
+) -> Result<(), Box<dyn std::error::Error>> {
+    assert_single_dart_main(
+        "dart_compound_assign",
+        COMPOUND_ASSIGN_PROGRAM,
         "32|42|1,20,10|1,10,3\nnotify\nnotify\nc 2 b 11 22|7 0\n9 9 9 9\n3 7 7\n1 9 3\n2 3 2 2 10\n",
     )
 }
@@ -331,7 +333,7 @@ void main() {
 fn dart_set_literals_and_scoped_var_blocks_gc_and_arc() -> Result<(), Box<dyn std::error::Error>> {
     assert_single_dart_main(
         "dart_set_blocks",
-        r#"
+        r"
 Set<String> passSet(Set<String> items) => items;
 
 void main() {
@@ -345,7 +347,7 @@ void main() {
   }
   print('${typed.length}|${untyped.length}|${listLength(echoed)}|outer=$x');
 }
-"#,
+",
         "inner=99\n2|3|2|outer=1\n",
     )
 }

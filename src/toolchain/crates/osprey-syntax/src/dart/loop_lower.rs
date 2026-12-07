@@ -200,8 +200,9 @@ impl Lowerer<'_> {
             && let Some(Some(DartType::Nullable(inner))) = self.bindings.get(var).cloned()
         {
             let binder = "__dart#loopnn";
-            let inner_region =
-                self.with_promoted(var, &inner, |this| this.lower_region(&lp.body, body, lp.pos));
+            let inner_region = self.with_promoted(var, &inner, |this| {
+                this.lower_region(&lp.body, body, lp.pos)
+            });
             Expr::Match {
                 value: Box::new(Expr::Identifier(var.to_owned())),
                 arms: vec![

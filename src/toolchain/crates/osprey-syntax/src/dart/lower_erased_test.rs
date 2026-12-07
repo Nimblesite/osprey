@@ -79,11 +79,9 @@ impl Lowerer<'_> {
         };
         match (name.as_str(), args.as_slice()) {
             ("Function", []) => Some((TypeExpr::named(name.clone()), false)),
-            ("List" | "Iterable" | "Set", []) => Some((list_any(), true)),
-            ("Map", []) => Some((map_any(), true)),
             ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
-            ("List" | "Iterable" | "Set", [_]) => Some((list_any(), true)),
-            ("Map", [_, _]) => Some((map_any(), true)),
+            ("List" | "Iterable" | "Set", [] | [_]) => Some((list_any(), true)),
+            ("Map", [] | [_, _]) => Some((map_any(), true)),
             _ => None,
         }
     }
@@ -209,9 +207,14 @@ impl Lowerer<'_> {
         assigns: impl Fn(&B, &str) -> bool,
         mut lower_branch: impl FnMut(&mut Self, &B) -> Expr,
     ) -> Option<Expr> {
-        if let Some(or_null) =
-            self.lower_or_null_promotion(cond, then_branch, else_branch, pos, &assigns, &mut lower_branch)
-        {
+        if let Some(or_null) = self.lower_or_null_promotion(
+            cond,
+            then_branch,
+            else_branch,
+            pos,
+            &assigns,
+            &mut lower_branch,
+        ) {
             return Some(or_null);
         }
         let (name, expr, ty, negated, promotion) = self.promotion_target(cond)?;
@@ -311,9 +314,8 @@ impl Lowerer<'_> {
         }
         let binder_a = "__dart#promotedA";
         let rhs_cond = self.with_promoted(name_a, &inner_a, |this| this.lower_expr(right));
-        let promoted_else = self.with_promoted(name_a, &inner_a, |this| {
-            lower_branch(this, else_branch)
-        });
+        let promoted_else =
+            self.with_promoted(name_a, &inner_a, |this| lower_branch(this, else_branch));
         let otherwise = lower_branch(self, then_branch);
         let check_rhs = Expr::Block {
             statements: vec![Stmt::Let {

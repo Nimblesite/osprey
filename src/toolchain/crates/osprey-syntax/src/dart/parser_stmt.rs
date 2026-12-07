@@ -397,10 +397,7 @@ fn yield_append(acc: &str, value: DartExpr, pos: Position) -> DartStmt {
                     name: None,
                     value: DartExpr::Ident(acc.to_owned()),
                 },
-                super::ast::DartArg {
-                    name: None,
-                    value,
-                },
+                super::ast::DartArg { name: None, value },
             ],
             pos,
         },
@@ -511,7 +508,12 @@ fn record_binders(pattern: &super::ast::DartPattern) -> Option<[DartParam; 2]> {
     }
 }
 
-fn while_loop(condition: DartExpr, body: Vec<DartStmt>, test_after: bool, pos: Position) -> DartStmt {
+fn while_loop(
+    condition: DartExpr,
+    body: Vec<DartStmt>,
+    test_after: bool,
+    pos: Position,
+) -> DartStmt {
     DartStmt::Loop(DartLoop {
         init: Vec::new(),
         condition: Some(condition),

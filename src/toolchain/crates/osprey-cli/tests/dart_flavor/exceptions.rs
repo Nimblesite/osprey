@@ -7,10 +7,7 @@ use super::effect_execution::assert_flavored_output;
 /// body or a clause reach the code after the `try`. Expected output is
 /// stock `dart run`'s. A generic class's function field whose parameter is
 /// the class's type parameter stores a function that calls that parameter
-/// ([FLAVOR-DART-FIELD-ROWS]), as flutter_test's `throwsA` matchers do.
-#[test]
-fn dart_try_catch_finally_and_rethrow_match_dart() {
-    let source = r"
+const EXCEPTIONS_SOURCE: &str = r"
 int risky(int n) {
   if (n > 2) {
     throw 'too big: $n';
@@ -137,10 +134,14 @@ void main() {
   print(again(3));
 }
 ";
+
+/// ([FLAVOR-DART-FIELD-ROWS]), as `flutter_test`'s `throwsA` matchers do.
+#[test]
+fn dart_try_catch_finally_and_rethrow_match_dart() {
     assert_flavored_output(
         "dart_exceptions",
         "dart",
-        source,
+        EXCEPTIONS_SOURCE,
         "throws true false\ncaught bare 4\n-4\nquiet quiet\nfine 1\ncaught direct 2\nfinally 1\n10\ncaught too big: 5\nfinally 5\n-1\nok 0\nok 1\nok 2\n3002\ninner finally 1\nclean\ninner finally 4\nouter too big: 4\nvalue 20\nfirst too big: 3\nagain too big: 3\n",
     );
 }
