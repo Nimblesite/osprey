@@ -424,3 +424,33 @@ void main() {
         "small true true\nlarge true false\nopen true true\nspan\nname\ncustom true true\n",
     );
 }
+
+/// An abstract class nothing extends still type-checks and compiles: its own
+/// abstract members dispatch through a vtable with no implementations
+/// ([FLAVOR-DART-CLASSES]).
+#[test]
+fn abstract_class_without_subclasses_compiles() {
+    assert_flavored_output(
+        "dart_lone_abstract_class",
+        "dart",
+        r"
+abstract class Prop<T> {
+  const Prop();
+  T get value => createDefaultValue();
+  T createDefaultValue();
+  void dispose() {}
+}
+
+abstract class Plain {
+  const Plain();
+  int get value => make();
+  int make();
+}
+
+void main() {
+  print('ok');
+}
+",
+        "ok\n",
+    );
+}

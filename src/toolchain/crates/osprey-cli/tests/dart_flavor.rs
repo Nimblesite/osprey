@@ -19,6 +19,8 @@ mod fresh_cascade;
 mod imperative;
 #[path = "dart_flavor/mutable_store.rs"]
 mod mutable_store;
+#[path = "dart_flavor/state.rs"]
+mod state;
 #[path = "dart_flavor/super_calls.rs"]
 mod super_calls;
 
@@ -138,91 +140,6 @@ void main() {
 }
 ",
         "Save: no tooltip, disabled\nOpen: Open a file, enabled\nClose: no tooltip, disabled\nfallback\nAda\ntrue false false true\nhello Grace\nhello stranger\npicked none none later\nbravo missing\nDune\nno book\nHerbert\nno author\nno author\nSF\nAnn\nunreviewed\nfalse true true\n",
-    );
-}
-
-/// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
-/// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
-/// both GC and ARC. Index writes into map and list fields update the state
-/// ([FLAVOR-DART-MUTABLE-INDEX]). The state outlives a `build`: a callback
-/// the widget tree carried away still updates it, and a rebuild with a new
-/// widget keeps the fields and swaps only `widget`.
-#[test]
-fn state_and_set_state_run_under_gc_and_arc() {
-    assert_flavored_output(
-        "dart_state_setstate",
-        "dart",
-        r"
-class Counter {
-  final String title;
-  const Counter({required this.title});
-}
-
-class _CounterState extends State<Counter> {
-  int _counter = 0;
-  bool _dark = false;
-  Map<String, int> _seen = <String, int>{};
-  List<int> _marks = [0, 0];
-
-  void _increment() {
-    setState(() {
-      _counter = satAdd(_counter, 1);
-      _seen['inc'] = _counter;
-      _marks[0] += 1;
-    });
-  }
-
-  void _addFiveAndToggle() {
-    setState(() {
-      _counter = satAdd(_counter, 5);
-      _dark = !_dark;
-      this._seen['five'] ??= _counter;
-      _seen['five'] ??= 99;
-    });
-  }
-
-  String describe() {
-    return '${widget.title}:$_counter:$_dark:${_seen['inc'] ?? 0}:${_seen['five'] ?? 0}:${_marks[0]}';
-  }
-
-  Tap tap() => Tap(_increment);
-}
-
-class Tap {
-  final void Function() onPressed;
-  const Tap(this.onPressed);
-}
-
-void _press(void Function() onPressed) {
-  onPressed();
-}
-
-void main() {
-  final w = Counter(title: 'Demo');
-  final out = _CounterState_run(w, () {
-    final d0 = _CounterState_isDirty();
-    final s0 = describe();
-    _press(_increment);
-    final d1 = _CounterState_isDirty();
-    final s1 = describe();
-    _press(_increment);
-    _press(_addFiveAndToggle);
-    final s2 = describe();
-    return '$d0|$s0|$d1|$s1|$s2';
-  });
-  print(out);
-  final held = _CounterState_run(w, () => tap());
-  held.onPressed();
-  held.onPressed();
-  final same = _CounterState_run(w, () => describe());
-  final rebuilt = _CounterState_run(Counter(title: 'Next'), () {
-    _press(held.onPressed);
-    return describe();
-  });
-  print('$same|$rebuilt');
-}
-",
-        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\nDemo:9:true:9:7:4|Next:10:true:10:7:5\n",
     );
 }
 
