@@ -38,6 +38,13 @@
 /src/toolchain/hosts/winui/
 /src/toolchain/hosts/swift/
 /src/toolchain/hosts/android/
+/src/toolchain/hosts/ferroui/
+/src/osprey/packages/workbench/
+/src/osprey/packages/markup/
+/scripts/studio-packages.sh
+/scripts/workbench-bundle.py
+/scripts/test-workbench-bundle.py
+/scripts/workbench-package.py
 /src/toolchain/hosts/web/
 /scripts/make/osprey-native.mk
 /src/osprey/examples/casting/
