@@ -34,9 +34,9 @@ The extension's renderer and `workbench.wasm` meet at the native ABI generated h
 
 ### Deploy it [WORKBENCH-VSIX-DEPLOY-WORK]
 
-- [ ] Here: publish the proof kernel the workbench builds on as `@osprey/proof-kernel` from `src/osprey/packages/` through `publish-packages.yml` ([PACKAGE-HOSTED-PUBLISH-CI]). Today its sources sit in `src/osprey/examples/proof/kernel/src`, and the workbench reaches them by relative path.
+- [ ] Native: package everything the workbench builds on, the proof kernel included. Today the workbench reaches the kernel's sources in this repository by relative path (`src/osprey/examples/proof/kernel/src`). This repository builds no package for the workbench.
 - [ ] osprey-packages: accept the workbench's WOFF2 and TTF fonts, MP4 films and JPEG stills. The registry takes only `Utf8Text`, `Json` and `Png` files today. Otherwise those assets fall to the fallback channel.
-- [ ] Native: `@osprey/workbench`, with dependencies on `@osprey/native`, `@osprey/graphics`, `@osprey/json`, `@osprey/vscode` and `@osprey/proof-kernel` instead of relative source roots, released through `registry-release.yml`. Acceptance: `osprey-pkg` fetches a pinned release into an empty folder and `osprey build --target=wasm32` succeeds there.
+- [ ] Native: `@osprey/workbench`, with dependencies on `@osprey/native`, `@osprey/graphics`, `@osprey/json`, `@osprey/vscode` and its packaged proof kernel instead of relative source roots, released through `registry-release.yml`. Acceptance: `osprey-pkg` fetches a pinned release into an empty folder and `osprey build --target=wasm32` succeeds there.
 - [ ] Fallback, only if the registry route is blocked: Native's `release.yml` publishes the prebuilt bundle with its ABI digest to its GitHub Release, Homebrew tap and Scoop bucket. Acceptance: `brew install` and `scoop install` lay the same signed bundle.
 
 ### Pick it up [WORKBENCH-VSIX-PICKUP]
