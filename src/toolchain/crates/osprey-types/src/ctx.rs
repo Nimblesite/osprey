@@ -116,9 +116,13 @@ impl InferCtx {
     }
 
     fn record_template(&self, name: &str, arity: usize) -> Option<&RecordTemplate> {
-        self.records
-            .get(name)
+        self.record_template_named(name)
             .filter(|(params, _)| params.len() == arity)
+    }
+
+    /// A declared record's type parameters and fields in declared order.
+    pub(crate) fn record_template_named(&self, name: &str) -> Option<&RecordTemplate> {
+        self.records.get(name)
     }
 
     /// A missing field is distinct from an unknown record or incorrect arity.
@@ -251,21 +255,22 @@ impl InferCtx {
             (Some((alias, owner)), _) => TypeError::mismatch_with(a, b, &format!(
                 "`{alias}` is opaque outside module `{owner}`, so work with it through the functions `{owner}` exports."
             )),
-            (None, Some(name)) => TypeError::mismatch_with(a, b, &format!(
-                "A record literal without a type stays anonymous, so write `{name} {{ ... }}` or annotate the binding `: {name}`. [TYPE-RECORD-ANON]"
-            )),
+            (None, Some(name)) => TypeError::anonymous_record(a, b, &name),
             (None, None) => TypeError::mismatch(a, b),
         }
     }
 
     /// The declared record `declared` names when `anonymous` is an anonymous
-    /// record with exactly its fields: the binding only lacked its type (#405).
+    /// record with exactly its fields: the binding only lacked its type (#405, #503).
     fn declared_row(&self, declared: &Type, anonymous: &Type) -> Option<String> {
-        let (Type::Con { name, args }, Type::Record { name: none, fields }) = (declared, anonymous)
-        else {
+        let Type::Record { name: none, fields } = anonymous else {
             return None;
         };
-        let row = self.record_fields(name, args)?;
+        let (name, row) = match declared {
+            Type::Con { name, args } => (name, self.record_fields(name, args)?),
+            Type::Record { name, fields } if !name.is_empty() => (name, fields.clone()),
+            _ => return None,
+        };
         (none.is_empty() && row.keys().eq(fields.keys())).then(|| name.clone())
     }
 

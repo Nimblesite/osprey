@@ -632,7 +632,12 @@ parameter, or the constructor `Point { x: 0, y: 0 }`. Bound with no declared
 type, `origin` above stays anonymous, and passing it where a `Point` is
 expected is a type mismatch. Codegen lays an anonymous record out by sorted
 field name and a declared one in declared field order, so accepting it would
-need an implicit conversion the language does not make (#405). Rejected by
+need an implicit conversion the language does not make (#405). Inference holds
+the same line where a constructed record meets an anonymous row, as when a
+parameter's type comes from an anonymous fallback: two records of different
+names unify only when codegen lays their fields out in the same order, and
+otherwise it is a type mismatch rather than a field read from the wrong slot
+(#503). Both are rejected by
 `src/osprey/examples/failscompilation/anonymous_record_where_declared_expected.ospo`.
 Field keys are **bare identifiers**;
 that is what separates a record from a map literal, whose keys are string or

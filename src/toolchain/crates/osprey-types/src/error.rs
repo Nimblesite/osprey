@@ -66,6 +66,19 @@ impl TypeError {
         TypeError::new(format!("The types `{a}` and `{b}` do not match. {remedy}"))
     }
 
+    /// An anonymous record met the declared record `name` with its fields
+    /// [TYPE-RECORD-ANON]; the declared side reads as its name (#405, #503).
+    #[must_use]
+    pub(crate) fn anonymous_record(a: &Type, b: &Type, name: &str) -> TypeError {
+        let shown = |t: &Type| match t {
+            Type::Record { name: declared, .. } if declared == name => Type::prim(name),
+            _ => t.clone(),
+        };
+        TypeError::mismatch_with(&shown(a), &shown(b), &format!(
+            "A record literal without a type stays anonymous, so write `{name} {{ ... }}` or annotate the binding `: {name}`. [TYPE-RECORD-ANON]"
+        ))
+    }
+
     /// A generic `kind` (function, type, constructor, effect) written with the
     /// wrong number of type arguments.
     #[must_use]

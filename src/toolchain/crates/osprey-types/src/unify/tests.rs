@@ -50,22 +50,40 @@ fn result_is_not_assignable_to_its_payload() {
     assert!(unify(&mut c, &Type::int(), &r).is_err());
 }
 
+/// Records unify by name and fields, never by fields alone: a declared record
+/// is laid out in declared field order and an anonymous one by sorted name, so
+/// accepting one for the other read the wrong slot (#503) [TYPE-RECORD-ANON].
 #[test]
-fn structural_records_ignore_field_order() {
-    use std::collections::BTreeMap;
+fn records_unify_by_name_and_fields_never_by_fields_alone() {
+    let record = |name: &str, order: [&str; 2]| Type::Record {
+        name: name.into(),
+        fields: order
+            .iter()
+            .map(|field| ((*field).to_string(), Type::int()))
+            .collect(),
+    };
     let mut c = InferCtx::new();
-    let mut f1 = BTreeMap::new();
-    f1.insert("x".to_string(), Type::int());
-    f1.insert("y".to_string(), Type::int());
-    let r1 = Type::Record {
-        name: "A".into(),
-        fields: f1.clone(),
-    };
-    let r2 = Type::Record {
-        name: "B".into(),
-        fields: f1,
-    };
-    unify(&mut c, &r1, &r2).unwrap();
+    for name in ["A", ""] {
+        assert!(
+            unify(&mut c, &record(name, ["x", "y"]), &record(name, ["y", "x"])).is_ok(),
+            "{name:?}"
+        );
+    }
+    assert!(unify(&mut c, &record("A", ["x", "y"]), &record("B", ["x", "y"])).is_err());
+    for (left, right) in [
+        (record("A", ["x", "y"]), record("", ["y", "x"])),
+        (record("", ["x", "y"]), record("A", ["x", "y"])),
+    ] {
+        let refused = unify(&mut c, &left, &right)
+            .expect_err("a declared record is not an anonymous one")
+            .message;
+        assert!(
+            refused.contains("`A`")
+                && refused.contains("write `A { ... }`")
+                && refused.contains("[TYPE-RECORD-ANON]"),
+            "{refused}"
+        );
+    }
 }
 
 #[test]

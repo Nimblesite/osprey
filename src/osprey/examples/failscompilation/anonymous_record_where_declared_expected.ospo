@@ -4,3 +4,11 @@ type Point = { x: int, y: int }
 fn sum(p: Point) = satAdd(p.x, p.y)
 let origin = { x: 3, y: 4 }
 print(sum(origin))
+// #503: a parameter inferred from an anonymous fallback stays anonymous, so a list of `Sample` is not its argument.
+// Accepting it read `next`'s pointer as `sample`'s float: the layouts differ.
+type Sample = { sample: float, next: Point }
+fn pick(xs, k) = {
+    let item = listGet(xs, k) ?: { sample: 0.5, next: Point { x: 1, y: 2 } }
+    item.sample
+}
+print(toString(pick([Sample { sample: 4.0, next: Point { x: 5, y: 6 } }], 0)))

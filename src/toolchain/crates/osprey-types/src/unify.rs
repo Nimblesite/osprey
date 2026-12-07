@@ -69,6 +69,20 @@ pub(crate) fn unify(ctx: &mut InferCtx, a: &Type, b: &Type) -> Result<(), TypeEr
             },
         ) => unify_fun(ctx, p1, r1, p2, r2),
 
+        // Records of different names unify only when codegen lays their fields
+        // out in the same order: a declared record in declared field order, an
+        // anonymous one by sorted field name. Otherwise a field read takes the
+        // wrong slot, a pointer read as a float (#503) [TYPE-RECORD-ANON].
+        (
+            Type::Record {
+                name: n1,
+                fields: f1,
+            },
+            Type::Record {
+                name: n2,
+                fields: f2,
+            },
+        ) if n1 != n2 && !same_layout(ctx, n1, f1, n2, f2) => Err(ctx.mismatch(a, b)),
         (Type::Record { fields: f1, .. }, Type::Record { fields: f2, .. }) => {
             unify_record(ctx, f1, f2, a, b)
         }
@@ -333,8 +347,8 @@ fn unify_fun(
 
 fn unify_record(
     ctx: &mut InferCtx,
-    f1: &std::collections::BTreeMap<String, Type>,
-    f2: &std::collections::BTreeMap<String, Type>,
+    f1: &Fields,
+    f2: &Fields,
     a: &Type,
     b: &Type,
 ) -> Result<(), TypeError> {
@@ -354,6 +368,24 @@ fn unify_record(
     Ok(())
 }
 
+/// Whether two records lay their fields out alike; a record with no known
+/// layout matches none.
+fn same_layout(ctx: &InferCtx, n1: &str, f1: &Fields, n2: &str, f2: &Fields) -> bool {
+    matches!((layout(ctx, n1, f1), layout(ctx, n2, f2)), (Some(l1), Some(l2)) if l1 == l2)
+}
+
+/// The field order codegen gives a record: sorted for an anonymous one, as
+/// declared for a declared one.
+fn layout<'a>(ctx: &'a InferCtx, name: &str, fields: &'a Fields) -> Option<Vec<&'a str>> {
+    if name.is_empty() {
+        return Some(fields.keys().map(String::as_str).collect());
+    }
+    let (_, declared) = ctx.record_template_named(name)?;
+    Some(declared.iter().map(|(field, _)| field.as_str()).collect())
+}
+
+type Fields = std::collections::BTreeMap<String, Type>;
+
 fn unify_seq(
     ctx: &mut InferCtx,
     xs: &[Type],
@@ -371,8 +403,4 @@ fn unify_seq(
 }
 
 #[cfg(test)]
-#[expect(
-    unused_results,
-    reason = "tests drive unification for its side effects and discard the returned types"
-)]
 mod tests;
