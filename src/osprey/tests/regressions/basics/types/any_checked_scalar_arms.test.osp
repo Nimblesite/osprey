@@ -157,9 +157,9 @@ fn carriedCase() = checkAll("a type carried into any by a return or a generic pa
     carriedName(asAny(7)) == "other"
 ])
 
-fn optOf(o: Opt<string>) -> Opt<string> = o
-fn inc(x: int) -> int = x + 1
-fn textSize(s: string) -> int = length(s)
+fn optOf(o: Opt<string>) = o
+fn inc(x) = x + 1
+fn textSize(s: string) = length(s)
 
 fn typeArmsCase() = checkAll("type arms over any", [
     shapeName(listAppend(listAppend(List(), 7), 8)) == "ints 2 first 7",
@@ -239,11 +239,11 @@ fn sizedArmsCase() = checkAll("sized numeric arms over any", [
 
 /// [TYPE-ANY-REIFIED] A `Result` is erased under its exact type, so an arm
 /// names both type arguments and then matches the Result as usual.
-fn parsed(ok: bool) -> Result<int, string> = match ok {
+fn parsed(ok) = match ok {
     true => Success { value: 41 }
     false => Error { message: "bad" }
 }
-fn worded(ok: bool) -> Result<string, string> = match ok {
+fn worded(ok) = match ok {
     true => Success { value: "w" + "x" }
     false => Error { message: "none" }
 }
@@ -358,9 +358,9 @@ fn handleName(v: any) = match v {
     rest: any             => "other ${rest}"
 }
 
-fn five() -> int = 5
+fn five() = 5
 
-fn channelName(text: bool) = match text {
+fn channelName(text) = match text {
     true => match Channel(1) {
         Success { value } => match send(value, "w") {
             Success { value: sent } => handleName(value)
@@ -438,7 +438,7 @@ test("family arms over any select every instantiation", exactly(familyArmsCase))
 
 /// [TYPE-ANY-REIFIED] An arm that names a type parameter tests the type each
 /// call gives it.
-fn isA<T>(v: any, like: T) -> string = match v {
+fn isA<T>(v: any, like: T) = match v {
     x: T       => "the type"
     xs: List<T> => "a list of it"
     o: Opt<T>  => "an option of it"
@@ -447,14 +447,14 @@ fn isA<T>(v: any, like: T) -> string = match v {
 
 /// A generic function's `any` parameter is erased like any other: its arms
 /// test the argument instead of trusting the type it was written at.
-fn intOrNot<T>(v: any, like: T) -> string = match v {
+fn intOrNot<T>(v: any, like: T) = match v {
     n: int => "int ${n}"
     _      => "not int"
 }
 
 /// A recursive generic function is emitted once per type: its `any`
 /// parameter is erased and its arm tests the type of that instantiation.
-fn isAfter<T>(v: any, like: T, again: bool) -> string = match again {
+fn isAfter<T>(v: any, like: T, again) = match again {
     true  => isAfter(v, like, false)
     false => match v {
         x: T => "the type"
@@ -462,7 +462,7 @@ fn isAfter<T>(v: any, like: T, again: bool) -> string = match again {
     }
 }
 
-fn isInside<T>(v: any, like: T) -> string = (|u: any| => match u {
+fn isInside<T>(v: any, like: T) = (|u: any| => match u {
     x: T => "the type"
     _    => "another"
 })(v)
@@ -503,7 +503,7 @@ fn partName(v: any) = match v {
     _ => "other"
 }
 
-fn nestedText() -> Opt<Opt<string>> = Some { value: Some { value: "z" } }
+fn nestedText() = Some { value: Some { value: "z" } }
 
 fn partlyKnownCase() = checkAll("partly known values over any", [
     partName(Some { value: None }) == "some none",
@@ -592,7 +592,7 @@ fn iteratorName(v: any) = match v {
     _                   => "other"
 }
 
-fn rangeAsAny(n: int) -> any = range(0, n)
+fn rangeAsAny(n) -> any = range(0, n)
 
 fn iteratorCase() = checkAll("iterator arms over any", [
     iteratorName(rangeAsAny(3)) == "ints [0, 1, 2]",

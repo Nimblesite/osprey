@@ -12,7 +12,7 @@ effect Thrown {
     control throw: fn(any) -> Unit
 }
 
-fn risky(n: int) -> string = match n > 2 {
+fn risky(n) = match n > 2 {
     true => {
         perform Boom.raise("too " + "big: " + toString(n))
         "never"
@@ -21,7 +21,7 @@ fn risky(n: int) -> string = match n > 2 {
 }
 
 /// One handler between `risky` and the caller; its arm throws on.
-fn inner(n: int, tag: string) -> string = {
+fn inner(n, tag) = {
     handle Boom {
         raise e => {
             perform Boom.raise(tag + " saw " + e)
@@ -32,7 +32,7 @@ fn inner(n: int, tag: string) -> string = {
 }
 
 /// Two handlers deep; each arm throws on.
-fn twice(n: int) -> string = {
+fn twice(n) = {
     handle Boom {
         raise e => {
             perform Boom.raise("middle(" + e + ")")
@@ -42,7 +42,7 @@ fn twice(n: int) -> string = {
     inner(n, "deep")
 }
 
-fn throwsAny(n: int) -> int = match n > 0 {
+fn throwsAny(n) = match n > 0 {
     true => {
         perform Thrown.throw("boxed " + toString(n))
         0
@@ -51,7 +51,7 @@ fn throwsAny(n: int) -> int = match n > 0 {
 }
 
 /// An `any` payload thrown on from an arm.
-fn rethrowsAny(n: int) -> int = {
+fn rethrowsAny(n) = {
     handle Thrown {
         throw e => {
             perform Thrown.throw(e)
@@ -65,12 +65,12 @@ let caughtLabel = "outer caught: "
 
 /// The outer handler ends the case: a `control` arm without `resume` answers
 /// for the rest of the block.
-fn boomCase(run: fn() -> string) -> Unit = {
+fn boomCase(run: fn() -> string) = {
     handle Boom { raise e => print(caughtLabel + e) }
     print(run())
 }
 
-fn anyCase(n: int) -> Unit = {
+fn anyCase(n) = {
     handle Thrown {
         throw e => print(caughtLabel + match e {
             text: string => text

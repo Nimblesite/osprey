@@ -194,12 +194,12 @@ effect Quit {
     control quit: fn(int) -> Unit
 }
 
-fn fail<T>(code: int) -> T !Quit = {
+fn fail<T>(code) -> T !Quit = {
     perform Quit.quit(code)
     fail(code)
 }
 
-fn halting(code: int) -> string = {
+fn halting(code) = {
     handle Quit {
         quit reached => "halted ${reached}"
     }

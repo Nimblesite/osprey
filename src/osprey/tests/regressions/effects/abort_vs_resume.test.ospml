@@ -170,7 +170,6 @@ fail (code) =
     perform Quit.quit code
     fail code
 
-halting : int -> string
 halting (code) =
     handle Quit
         quit reached => "halted ${reached}"
