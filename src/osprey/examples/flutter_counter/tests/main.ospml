@@ -1,0 +1,48 @@
+// End-to-end tap + snapshot-persistence journey for Flutter Counter App
+// ([FLAVOR-DART-FLUTTER], [FLAVOR-DART-STATE]).
+namespace counter_tests
+
+import flutter_tap_tests
+import counter::App
+
+effect KeepSnap
+    keepSnap : App::CounterAppState_Snapshot => Unit
+
+mut snap = App::CounterAppState_empty ()
+
+runFrame (down, x, y) =
+    handle KeepSnap
+        keepSnap next => snap := next
+    App::CounterAppState_scope (\() =>
+        _ = App::CounterAppState_restore snap
+        ops = flutter_tap_tests::captureFrame (\() => App::main (), down, x, y)
+        perform KeepSnap.keepSnap (App::CounterAppState_snapshot ())
+        ops)
+
+main () =
+    f0 = flutter_tap_tests::expectText (runFrame, "Flutter Counter (Osprey Dart)", 1, "title")
+    f1 = satAdd (f0, flutter_tap_tests::expectText (runFrame, "0", 1, "initial count 0"))
+    f2 = satAdd (f1, flutter_tap_tests::expectText (runFrame, "Dark Theme", 1, "initial Dark Theme"))
+    f3 = satAdd (f2, flutter_tap_tests::expectText (runFrame, "Light Theme", 0, "no Light Theme initially"))
+    // Decrement at zero must clamp at 0.
+    f4 = satAdd (f3, flutter_tap_tests::tapLabel (runFrame, "- 1", "decrement at zero"))
+    f5 = satAdd (f4, flutter_tap_tests::expectText (runFrame, "0", 1, "still 0 after decrement"))
+    // Tap FAB three times -> 1, 2, 3 across separate host frames/snapshots.
+    f6 = satAdd (f5, flutter_tap_tests::tapFab (runFrame, "inc 1"))
+    f7 = satAdd (f6, satAdd (flutter_tap_tests::expectText (runFrame, "1", 1, "count 1"), flutter_tap_tests::expectText (runFrame, "0", 0, "0 gone")))
+    f8 = satAdd (f7, flutter_tap_tests::tapFab (runFrame, "inc 2"))
+    f9 = satAdd (f8, flutter_tap_tests::expectText (runFrame, "2", 1, "count 2"))
+    f10 = satAdd (f9, flutter_tap_tests::tapFab (runFrame, "inc 3"))
+    f11 = satAdd (f10, flutter_tap_tests::expectText (runFrame, "3", 1, "count 3"))
+    // Decrement once -> 2.
+    f12 = satAdd (f11, flutter_tap_tests::tapLabel (runFrame, "- 1", "decrement from 3"))
+    f13 = satAdd (f12, satAdd (flutter_tap_tests::expectText (runFrame, "2", 1, "count 2 after dec"), flutter_tap_tests::expectText (runFrame, "3", 0, "3 gone")))
+    // Toggle theme dark -> Light Theme label, count stays 2.
+    f14 = satAdd (f13, flutter_tap_tests::tapLabel (runFrame, "Dark Theme", "enable dark theme"))
+    f15 = satAdd (f14, satAdd (flutter_tap_tests::expectText (runFrame, "Light Theme", 1, "Light Theme shown"), satAdd (flutter_tap_tests::expectText (runFrame, "Dark Theme", 0, "Dark Theme hidden"), flutter_tap_tests::expectText (runFrame, "2", 1, "count preserved across theme"))))
+    // Toggle back -> Dark Theme, then Reset -> 0.
+    f16 = satAdd (f15, flutter_tap_tests::tapLabel (runFrame, "Light Theme", "disable dark theme"))
+    f17 = satAdd (f16, flutter_tap_tests::expectText (runFrame, "Dark Theme", 1, "Dark Theme restored"))
+    f18 = satAdd (f17, flutter_tap_tests::tapLabel (runFrame, "Reset", "reset counter"))
+    fails = satAdd (f18, satAdd (flutter_tap_tests::expectText (runFrame, "0", 1, "reset to 0"), flutter_tap_tests::expectText (runFrame, "2", 0, "2 gone after reset")))
+    flutter_tap_tests::report ("flutter_counter", fails)
