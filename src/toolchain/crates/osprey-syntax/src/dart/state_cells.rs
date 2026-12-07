@@ -13,6 +13,7 @@ const WORK: &str = "work";
 const WIDGET: &str = "widget";
 const NEXT: &str = "next";
 const HELD: &str = "value";
+const FITTED: &str = "__held";
 
 /// Name of the handler-only runner `main` is wrapped in.
 pub(super) fn scope_name(class_name: &str) -> String {
@@ -188,15 +189,23 @@ impl StateCells<'_> {
             vec![self.set("fresh", Expr::Bool(true)), self.hold(created)],
             unit(),
         );
+        let fitted = Stmt::Let {
+            name: FITTED.to_owned(),
+            mutable: false,
+            ty: None,
+            value: nullable::fit_payload(ident(HELD), &TypeExpr::named(self.fields), self.site()),
+            doc: None,
+            position: Some(self.site()),
+        };
         let rebuilt = Expr::Update {
-            record: HELD.to_owned(),
+            record: FITTED.to_owned(),
             fields: vec![FieldAssignment {
                 name: WIDGET.to_owned(),
                 value: ident(NEXT),
             }],
         };
         let keep = match self.widget {
-            Some(_) => self.block(vec![self.hold(rebuilt)], unit()),
+            Some(_) => self.block(vec![fitted, self.hold(rebuilt)], unit()),
             None => self.block(Vec::new(), unit()),
         };
         let params: &[&str] = if self.widget.is_some() { &[NEXT] } else { &[] };

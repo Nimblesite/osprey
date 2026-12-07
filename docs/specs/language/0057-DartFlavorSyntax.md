@@ -271,7 +271,9 @@ Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dar
 
 Flutter's `State<W>` subclasses and `setState(VoidCallback)` lower onto Osprey algebraic effects with no mutable Dart heap objects:
 
-- `class FooState extends State<W>` emits a closed record `FooState_Fields` (carrying `widget: W` plus instance fields), a framework effect `FooState_Effect` (`read`, `write`, `markDirty`, `isDirty`), an initializer `FooState_init`, a dirty query `FooState_isDirty`, and a handler runner `FooState_run` backed by a scoped `mut` cell.
+- `class FooState extends State<W>` emits a closed record `FooState_Fields` (carrying `widget: W` plus instance fields), a framework effect `FooState_Effect` (`read`, `write`, `mount`, `takeFresh`, `markDirty`, `isDirty`, `dispose`, `isDisposed`), an initializer `FooState_init`, a dirty query `FooState_isDirty`, and two runners over module-level `mut` cells: `FooState_run(widget, work)` mounts `widget` then runs `work`, and `FooState_scope(work)` runs `work` under the handler alone.
+- The cells outlive a `build`, as a Flutter `State` outlives its widget. The first `mount` creates the fields with `FooState_init`; a later one keeps them and swaps in the rebuilt `widget`. `initState` runs once, on the frame that created the state. The Dart entry `main()` runs inside every `FooState_scope`, so a callback the widget tree carried away (`onPressed: _increment`) reads and writes the same state when the framework fires it between builds. An entry written in another flavor wraps each host event in the same scope.
+- One `State` class has one set of cells: two mounted widgets of the same `StatefulWidget` class share their state. Per-element state is not built yet.
 - Instance methods of `State` lower without a `this` receiver parameter so `void _increment() { setState(() { ... }); }` has verbatim `VoidCallback` (`fn() -> Unit`) type.
 - Field reads lower to `(perform FooState_Effect.read()).<field>`, field assignments (`=`, `+=`, `++`) lower to `read` + record update + `write`, and `setState(cb)` runs `cb()` then performs `markDirty()`.
 

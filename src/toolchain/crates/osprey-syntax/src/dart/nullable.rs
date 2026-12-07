@@ -277,7 +277,7 @@ pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Po
 }
 
 /// Keep the element's declared representation across the native list's word ABI.
-fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
+pub(super) fn fit_payload(value: Expr, ty: &TypeExpr, pos: Position) -> Expr {
     let name = "__dart#payload".to_owned();
     let function = Expr::Lambda {
         parameters: vec![Parameter {

@@ -144,7 +144,9 @@ void main() {
 /// Flutter `State<T>` subclasses and `setState(VoidCallback)` lower onto a
 /// framework algebraic effect ([FLAVOR-DART-STATE]), running verbatim under
 /// both GC and ARC. Index writes into map and list fields update the state
-/// ([FLAVOR-DART-MUTABLE-INDEX]).
+/// ([FLAVOR-DART-MUTABLE-INDEX]). The state outlives a `build`: a callback
+/// the widget tree carried away still updates it, and a rebuild with a new
+/// widget keeps the fields and swaps only `widget`.
 #[test]
 fn state_and_set_state_run_under_gc_and_arc() {
     assert_flavored_output(
@@ -182,6 +184,13 @@ class _CounterState extends State<Counter> {
   String describe() {
     return '${widget.title}:$_counter:$_dark:${_seen['inc'] ?? 0}:${_seen['five'] ?? 0}:${_marks[0]}';
   }
+
+  Tap tap() => Tap(_increment);
+}
+
+class Tap {
+  final void Function() onPressed;
+  const Tap(this.onPressed);
 }
 
 void _press(void Function() onPressed) {
@@ -202,9 +211,18 @@ void main() {
     return '$d0|$s0|$d1|$s1|$s2';
   });
   print(out);
+  final held = _CounterState_run(w, () => tap());
+  held.onPressed();
+  held.onPressed();
+  final same = _CounterState_run(w, () => describe());
+  final rebuilt = _CounterState_run(Counter(title: 'Next'), () {
+    _press(held.onPressed);
+    return describe();
+  });
+  print('$same|$rebuilt');
 }
 ",
-        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\n",
+        "false|Demo:0:false:0:0:0|true|Demo:1:false:1:0:1|Demo:7:true:2:7:2\nDemo:9:true:9:7:4|Next:10:true:10:7:5\n",
     );
 }
 
