@@ -168,9 +168,11 @@ an error or warning is reported in the file its position lands in.
 
 A type error names the line that wrote it. The checker anchors an error raised
 without a position of its own at the innermost enclosing expression that
-carries one, then at the statement or declaration being checked. So a
-constructor, record-update, pattern, exhaustiveness or redeclaration error
-prints as `file:line:col: message` and the editor shows it in the file and on
+carries one, then at the statement or declaration being checked. A field
+relation waiting on its receiver is settled by the statement that fixes it, and
+the project resolver gives an opaque-type error its statement's position. So a
+constructor, record-update, pattern, exhaustiveness, redeclaration,
+initialization-order or opaque-type error prints as `file:line:col: message` and the editor shows it in the file and on
 the line of its statement, not on line 1 of the project's entry file. Tests:
 `osprey-types/src/located_error_tests.rs`. Per-expression spans for every
 expression form are tracked in [#455](https://github.com/Nimblesite/osprey/issues/455).
