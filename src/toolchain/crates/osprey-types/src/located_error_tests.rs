@@ -118,6 +118,12 @@ const CASES: &[Case] = &[
         3,
     ),
     (
+        Flavor::Default,
+        "type Point = { x: int, y: int }\nfn setZ(r) = r { z: 1 }\nlet p = Point { x: 1, y: 2 }\nlet extended = setZ(p)\n",
+        "The record type `Point` has no field `z`",
+        4,
+    ),
+    (
         Flavor::Ml,
         "a = 1\nf x = match x\n    1 => 1\n\nr = f 1\n",
         "does not cover every value",

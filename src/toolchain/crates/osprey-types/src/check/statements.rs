@@ -35,7 +35,12 @@ impl Checker {
     pub(crate) fn infer_block_stmt(&mut self, s: &Stmt, env: &mut TypeEnv) {
         let outer = self.expr_position;
         self.expr_position = statement_position(s).or(outer);
+        let reported = self.errors.len();
         self.infer_positioned_stmt(s, env);
+        // A field relation this statement fixed the receiver of is settled
+        // here, so its error names this statement ([TYPE-ERROR-LOCATED]).
+        self.resolve_field_uses();
+        self.locate_errors_since(reported, self.expr_position);
         self.expr_position = outer;
     }
 

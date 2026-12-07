@@ -1,7 +1,7 @@
 24:0: Osprey cannot update field `v` on an `any` value, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
 27:0: The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
 28:0: The types `string` and `int` do not match. Change one side so both have the same type.
-The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
+29:0: The record type `Point` has no field `z`. Use one of its declared fields, or add `z` to the type.
 30:0: The types `int` and `string` do not match. Change one side so both have the same type.
 32:0: The types `int` and `string` do not match. Change one side so both have the same type.
 34:0: The types `int` and `string` do not match. Change one side so both have the same type.
