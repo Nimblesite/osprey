@@ -229,6 +229,7 @@ impl Lowerer<'_> {
         };
         let mount_pos = self.next_perform_pos(class.pos);
         let fresh_pos = self.next_perform_pos(class.pos);
+        let run_pos = self.next_perform_pos(class.pos);
         let take_pos = self.next_perform_pos(class.pos);
         let give_pos = self.next_perform_pos(class.pos);
         self.raises_null_check = true;
@@ -249,7 +250,7 @@ impl Lowerer<'_> {
             cells.effect_stmt(),
             init_fn,
             cells.scope_fn(handler_pos),
-            cells.run_fn(mount_pos),
+            cells.run_fn(run_pos, mount_pos),
             state_flag_fn(&class.name, "takeFresh", &eff_name, "takeFresh", fresh_pos),
             state_flag_fn(&class.name, "isDirty", &eff_name, "isDirty", dirty_pos),
             state_flag_fn(

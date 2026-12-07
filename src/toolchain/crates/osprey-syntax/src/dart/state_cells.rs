@@ -420,8 +420,10 @@ impl StateCells<'_> {
         )
     }
 
-    /// `C_run(widget, work)`: mounts `widget` in the enclosing scope, then runs `work`.
-    pub(super) fn run_fn(&self, mount_pos: Position) -> Stmt {
+    /// `C_run(widget, work)`: mounts `widget` in the enclosing scope, then
+    /// runs `work`. A `ChangeNotifier` has no widget to be rebuilt with, so
+    /// its `C_run(work)` is a scope of its own with fresh cells.
+    pub(super) fn run_fn(&self, handler_pos: Position, mount_pos: Position) -> Stmt {
         let widget = self.widget.map(|ty| Parameter {
             name: WIDGET.to_owned(),
             ty: Some(TypeExpr::named(ty)),
@@ -437,7 +439,11 @@ impl StateCells<'_> {
             doc: None,
             position: Some(self.pos),
         };
-        let body = self.block(vec![mount], Some(Self::call_work()));
+        let mounted = self.block(vec![mount], Some(Self::call_work()));
+        let body = match self.widget {
+            Some(_) => mounted,
+            None => self.block(self.cells(), Some(self.handled(mounted, handler_pos))),
+        };
         self.runner(
             format!("{}_run", self.class),
             widget.into_iter().chain([Self::work_param()]).collect(),
