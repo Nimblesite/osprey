@@ -50,8 +50,6 @@ if (packages && process.platform !== "win32") {
 const wanted = process.argv.includes("--apps") ? process.argv.slice(process.argv.indexOf("--apps") + 1).filter(item => !item.startsWith("--")) : [];
 const apps = path.join(bundle, "apps");
 const folders = fs.existsSync(apps) ? fs.readdirSync(apps).map(name => path.join(apps, name)) : [];
-const declared = JSON.parse(fs.readFileSync(path.join(extension, "package.json"), "utf8")).contributes.commands.map(item => item.command);
-const abi = /SHARED_FINGERPRINT = "([0-9a-f]+)"/.exec(fs.readFileSync(path.join(extension, "client/src/osprey-ui/generated/native-abi.ts"), "utf8"))?.[1];
 /** The release's own file list must be exactly what is bundled: nothing missing, changed, added, empty or a Git LFS pointer. */
 function wholeFiles(folder, listed) {
   const found = fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
@@ -65,17 +63,20 @@ function wholeFiles(folder, listed) {
   for (const name of Object.keys(listed)) if (!found.includes(name)) throw new Error(`Missing bundled application file ${name}: ${folder}`);
   return found;
 }
+const sourced = (file) => fs.readFileSync(path.join(extension, file), "utf8");
+const declared = folders.length ? JSON.parse(sourced("package.json")).contributes.commands.map(item => item.command) : [];
+const abi = folders.length ? /SHARED_FINGERPRINT = "([0-9a-f]+)"/.exec(sourced("client/src/osprey-ui/generated/native-abi.ts"))?.[1] : undefined;
 const bundled = folders.map((folder) => {
   const read = name => { try { return JSON.parse(fs.readFileSync(path.join(folder, name), "utf8")); } catch { throw new Error(`Missing or malformed ${name} in bundled application: ${folder}`); } };
   const host = read("vscode-host.json"), release = read("bundle.json");
   if (release.abi !== abi) throw new Error(`Bundled application ${folder} was built for native ABI ${release.abi}; this extension speaks ${abi}`);
   if (!declared.includes(host.command)) throw new Error(`Bundled application command ${host.command} is not declared in package.json`);
-  const artifact = path.join(folder, String(host.artifact));
-  if (!fs.existsSync(artifact)) throw new Error(`Missing bundled application artifact: ${artifact}`);
-  nativeModule(artifact, "bundled application");
   const assets = path.join(folder, String(host.assets));
   if (typeof release.files !== "object" || release.files === null) throw new Error(`bundle.json lists no files: ${folder}`);
   if (!wholeFiles(folder, release.files).some(name => name.startsWith(`${host.assets}/`))) throw new Error(`Missing bundled application assets: ${assets}`);
+  const artifact = path.join(folder, String(host.artifact));
+  if (!fs.existsSync(artifact)) throw new Error(`Missing bundled application artifact: ${artifact}`);
+  nativeModule(artifact, "bundled application");
   for (const name of [host.stylesheet, host.symbols, host.icon]) {
     if (name !== undefined && !fs.existsSync(path.join(assets, String(name)))) throw new Error(`Missing bundled application asset ${name}: ${assets}`);
   }
