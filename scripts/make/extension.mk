@@ -93,6 +93,12 @@ _vsix_bundle:
 	cp .github/shipwright.json $(EXT_DIR)/shipwright.json; \
 	echo "  bundled $(BIN) + all native runtime archives -> $$DEST/"
 
+# The proof workbench is Osprey Native's: the VSIX only picks up the release pinned in
+# scripts/ci/workbench-release, whole, into bin/<platform>/apps/ [WORKBENCH-VSIX-PICKUP].
+.PHONY: _vsix_bundle_workbench
+_vsix_bundle_workbench:
+	bash scripts/ci/workbench-bundle.sh "$(EXT_DIR)/bin/$(EXT_PLATFORM)"
+
 # The package panel's stylesheet and mark, from the laid registry's design tokens. CI tests only.
 .PHONY: _vsix_package_design
 _vsix_package_design:
