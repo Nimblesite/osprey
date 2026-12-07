@@ -174,6 +174,11 @@
         "icon": "$(package)"
       },
       {
+        "command": "osprey.workbench.open",
+        "title": "Open Workbench",
+        "category": "Osprey"
+      },
+      {
         "command": "osprey.compile",
         "title": "Compile Osprey File",
         "category": "Osprey"
@@ -550,6 +555,11 @@
           "command": "osprey.packages.open",
           "when": "resourceFilename == osprey.toml",
           "group": "osprey@1"
+        },
+        {
+          "command": "osprey.workbench.open",
+          "when": "resourceFilename =~ /\\.(ndjson|jsonl|proof\\.json)$/",
+          "group": "osprey@2"
         },
         {
           "command": "osprey.packages.startLocalRegistry",

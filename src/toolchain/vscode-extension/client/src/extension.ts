@@ -47,6 +47,7 @@ import {
   compileCurrentFile,
   compileAndRunCurrentFile,
 } from "./compile-commands";
+import { registerNativeApplications } from "./native-apps";
 import { registerPackageWorkspace } from "./package-workspace";
 import { defaultFrontend, registerPackageCommands } from "./package-commands";
 import { registerModuleExplorer } from "./module-explorer";
@@ -113,6 +114,7 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
     localRegistry.ensureRunning(folder),
   );
   registerPackageCommands(context);
+  registerNativeApplications(context);
   registerModuleExplorer(
     context,
     () => resolveServerCommand(context),
