@@ -411,13 +411,32 @@ impl StateCells<'_> {
 
     /// `C_scope(work)`: `work` under the handler that owns the cells. `main`
     /// runs inside it, so a callback fired between builds reaches the state.
-    pub(super) fn scope_fn(&self, handler_pos: Position) -> Stmt {
-        let handled = self.handled(Self::call_work(), handler_pos);
+    /// A `ChangeNotifier` needs no widget, so its scope mounts it at once.
+    pub(super) fn scope_fn(&self, handler_pos: Position, mount_pos: Position) -> Stmt {
+        let body = match self.widget {
+            Some(_) => Self::call_work(),
+            None => self.mounted(None, mount_pos),
+        };
+        let handled = self.handled(body, handler_pos);
         self.runner(
             scope_name(self.class),
             vec![Self::work_param()],
             self.block(self.cells(), Some(handled)),
         )
+    }
+
+    fn mounted(&self, widget: Option<&Parameter>, mount_pos: Position) -> Expr {
+        let mount = Stmt::Expr {
+            value: perform_op(
+                self.effect,
+                "mount",
+                widget.iter().map(|_| ident(WIDGET)).collect(),
+                mount_pos,
+            ),
+            doc: None,
+            position: Some(self.pos),
+        };
+        self.block(vec![mount], Some(Self::call_work()))
     }
 
     /// `C_run(widget, work)`: mounts `widget` in the enclosing scope, then
@@ -429,17 +448,7 @@ impl StateCells<'_> {
             ty: Some(TypeExpr::named(ty)),
             inline_constraint: false,
         });
-        let mount = Stmt::Expr {
-            value: perform_op(
-                self.effect,
-                "mount",
-                widget.iter().map(|_| ident(WIDGET)).collect(),
-                mount_pos,
-            ),
-            doc: None,
-            position: Some(self.pos),
-        };
-        let mounted = self.block(vec![mount], Some(Self::call_work()));
+        let mounted = self.mounted(widget.as_ref(), mount_pos);
         let body = match self.widget {
             Some(_) => mounted,
             None => self.block(self.cells(), Some(self.handled(mounted, handler_pos))),
