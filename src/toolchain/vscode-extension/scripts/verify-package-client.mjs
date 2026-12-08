@@ -65,13 +65,25 @@ function wholeFiles(folder, listed) {
   return found;
 }
 const sourced = (file) => fs.readFileSync(path.join(extension, file), "utf8");
-const declared = folders.length ? JSON.parse(sourced("package.json")).contributes.commands.map(item => item.command) : [];
+const manifest = folders.length ? JSON.parse(sourced("package.json")) : undefined;
+const declared = manifest ? manifest.contributes.commands.map(item => item.command) : [];
+const fileMenus = manifest ? (manifest.contributes.menus?.["explorer/context"] ?? []) : [];
 const abi = folders.length ? /SHARED_FINGERPRINT = "([0-9a-f]+)"/.exec(sourced("client/src/osprey-ui/generated/native-abi.ts"))?.[1] : undefined;
+function checkFileMenus(command, opens) {
+  if (!Array.isArray(opens?.files) || opens.files.length === 0) return;
+  const regexes = fileMenus.filter(item => item.command === command && typeof item.when === "string")
+    .map(item => /resourceFilename\s*=~\s*\/(.+)\/([a-z]*)/.exec(item.when)).filter(Boolean).map(m => new RegExp(m[1], m[2]));
+  for (const entry of opens.files) {
+    const sample = `sample${String(entry.pattern).slice(1)}`;
+    if (!regexes.some(regex => regex.test(sample))) throw new Error(`package.json explorer/context does not offer ${command} for ${entry.pattern}`);
+  }
+}
 const bundled = folders.map((folder) => {
   const read = name => { try { return JSON.parse(fs.readFileSync(path.join(folder, name), "utf8")); } catch { throw new Error(`Missing or malformed ${name} in bundled application: ${folder}`); } };
   const host = read("vscode-host.json"), release = read("bundle.json");
   if (release.abi !== abi) throw new Error(`Bundled application ${folder} was built for native ABI ${release.abi}; this extension speaks ${abi}`);
   if (!declared.includes(host.command)) throw new Error(`Bundled application command ${host.command} is not declared in package.json`);
+  checkFileMenus(host.command, host.opens);
   const assets = path.join(folder, String(host.assets));
   if (typeof release.files !== "object" || release.files === null) throw new Error(`bundle.json lists no files: ${folder}`);
   if (!wholeFiles(folder, release.files).some(name => name.startsWith(`${host.assets}/`))) throw new Error(`Missing bundled application assets: ${assets}`);

@@ -282,14 +282,15 @@ suite("native local capabilities", () => {
   });
 
   test("explicit file selection reads bounded text into the requested host slice", async () => {
-    // Over the envelope the selected text rode a slice; over asks the completion carries the bare
-    // path and its limit is validated before any dialog opens — the same bounded-selection fact.
     const selected = path.join(outside, "proof.ospml");
     fs.writeFileSync(selected, "p ∧ q");
     const dialogs = { open: async (types: readonly string[]) => { assert.deepStrictEqual(types, ["ospml"]); return selected; }, save: async () => undefined };
     const files = createLocalExecutor({ granted: GRANTED, assetRoot: assets, storeRoot: store, dialogs });
     const response = await files(readAsk(CHOOSE_FILE, "document", ["ospml"], 7, "document"), new Map());
-    assert.deepStrictEqual(response, { detail: selected });
+    assert.deepStrictEqual(response, { detail: selected, slices: [{ key: "document", text: "p ∧ q" }] });
+    await assert.rejects(files(readAsk(CHOOSE_FILE, "document", ["ospml"], 6, "document"), new Map()), /exceeds its 6-byte bound/);
+    const barePath = await files(ask(CHOOSE_FILE, "document", [...texts(1, "ospml"), whole(2, 7)]), new Map());
+    assert.deepStrictEqual(barePath, { detail: selected });
     await assert.rejects(files(readAsk(CHOOSE_FILE, "document", ["ospml"], 0, "document"), new Map()), /between 1 and/);
   });
 

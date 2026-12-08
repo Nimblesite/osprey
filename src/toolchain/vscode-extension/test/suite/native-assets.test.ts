@@ -131,7 +131,9 @@ suite("extension bundle completeness", () => {
     const abi = "ab".repeat(32);
     fs.mkdirSync(path.join(root, "client/src/osprey-ui/generated"), { recursive: true });
     fs.writeFileSync(path.join(root, "client/src/osprey-ui/generated/native-abi.ts"), `export const SHARED_FINGERPRINT = "${abi}";\n`);
-    const declare = (...commands: string[]) => fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ contributes: { commands: commands.map(name => ({ command: name })) } }));
+    const declare = (commands: string[], when?: string) => fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      contributes: { commands: commands.map(name => ({ command: name })),
+        ...(when ? { menus: { "explorer/context": [{ command: commands[0], when }] } } : {}) } }));
     const host = { key: "sample", command, artifact: "sample.wasm", assets: "sample", stylesheet: "sample.css" };
     const lay = (release: Record<string, unknown> = {}, manifest: Record<string, unknown> = host): void => {
       fs.rmSync(app, { recursive: true, force: true });
@@ -148,15 +150,20 @@ suite("extension bundle completeness", () => {
       assert.notEqual(result.status, 0, `packaging accepted: ${problem}`);
       assert.ok(result.stderr.includes(problem), result.stderr);
     };
-    declare(command);
+    declare([command]);
     assert.equal(verify().status, 0, "a bundle with no application ships when none is required");
     refused("Missing bundled application for osprey.sample.open", "--apps", command);
     lay();
     for (const args of [[], ["--apps", command], ["--packages", "--apps", command]]) assert.equal(verify(...args).status, 0, `a complete bundle ships with ${args.join(" ")}`);
     refused("Missing bundled application for osprey.other.open", "--apps", command, "osprey.other.open");
-    declare();
+    declare([]);
     refused("Bundled application command osprey.sample.open is not declared in package.json");
-    declare(command);
+    declare([command]);
+    lay({}, { ...host, opens: { argument: "--open", files: [{ pattern: "*.lean", priority: "option" }] } });
+    refused("explorer/context does not offer osprey.sample.open for *.lean");
+    declare([command], "resourceFilename =~ /\\.(lean)$/");
+    assert.equal(verify("--apps", command).status, 0, "matching explorer/context passes");
+    declare([command]);
     lay({ abi: "cd".repeat(32) });
     refused(`was built for native ABI ${"cd".repeat(32)}`);
     lay({ files: undefined });

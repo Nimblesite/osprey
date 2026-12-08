@@ -377,6 +377,11 @@
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.hunt",
           "group": "navigation@6"
+        },
+        {
+          "when": "resourceFilename =~ /\\.(lean|ndjson|jsonl|proof\\.json)$/",
+          "command": "osprey.workbench.open",
+          "group": "navigation@7"
         }
       ],
       "commandPalette": [
@@ -558,7 +563,7 @@
         },
         {
           "command": "osprey.workbench.open",
-          "when": "resourceFilename =~ /\\.(ndjson|jsonl|proof\\.json)$/",
+          "when": "resourceFilename =~ /\\.(lean|ndjson|jsonl|proof\\.json)$/",
           "group": "osprey@2"
         },
         {
