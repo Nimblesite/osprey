@@ -9,28 +9,10 @@
 .deslop
 .mcp.json
 
-# The split repositories' main branches (target/downstream), and Perception's and Osprey Native's files laid
+# The split repositories' main branches (target/downstream), and Osprey Native's files laid
 # over this checkout by scripts/ci/downstream.sh for CI tests only [REPO-SPLIT-CANARY]. Never tracked here.
 /target/downstream/
 /src/osprey/packages/manager/
-/src/studio/
-/src/synth/
-/src/toolchain/hosts/synth_vst/
-/scripts/make/daw-profile.sh
-/scripts/make/daw-video.sh
-/scripts/make/daw-playback-rate.mjs
-/src/toolchain/targets/macos/tests/studio-icon.sh
-/scripts/make/perception.mk
-/scripts/make/daw-clicks.swift
-/scripts/make/sample-attribution.py
-/scripts/proof/production-fft.sh
-/src/toolchain/crates/osprey-syntax/examples/synth_proof.rs
-/src/toolchain/crates/osprey-syntax/examples/synth_proof/
-/src/toolchain/benchmarks/proof/tools/Synthesis.lean
-/src/toolchain/benchmarks/proof/tools/ProductionFft.lean.in
-/src/toolchain/benchmarks/proof/tools/ProductionSpectral.lean.in
-/src/toolchain/benchmarks/proof/tools/ProductionTransform.lean.in
-/src/toolchain/benchmarks/proof/tools/ProductionWaveshaper.lean.in
 /src/osprey/packages/native/
 /src/osprey/packages/ferroui/
 /src/toolchain/osprey-native-website/
@@ -65,7 +47,6 @@
 /docs/specs/platforms/UiMachines.md
 /scripts/make/host-kits.mk
 /src/osprey/examples/gpui/
-/src/osc/
 /src/toolchain/hosts/kit/
 /src/osprey/workbench/
 /src/osprey/packages/signal_flow/
@@ -81,9 +62,6 @@
 /scripts/proof/test-workbench-proof-assets.py
 /scripts/proof/test-workbench-navier-lesson.py
 /scripts/workbench-goal-fault.sh
-/src/osprey/examples/pocket_orchestra/
-/src/toolchain/targets/macos/tests/orchestra-ring.c
-/src/toolchain/targets/macos/tests/pocket-orchestra.mjs
 
 # Coverage and test reports
 coverage/

@@ -19,6 +19,11 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 /// A rewritten fixture copy: its directory, the original text and the new text.
 type Rewritten = (PathBuf, String, String);
 
+/// Perception's checkout, laid by `make downstream`: its songs name their samples from its root [REPO-SPLIT-CANARY].
+fn perception() -> PathBuf {
+    repo_root().join("target/downstream/perception")
+}
+
 fn fixture() -> PathBuf {
     repo_root().join("src/osprey/examples/talon/backend")
 }
@@ -389,7 +394,7 @@ fn a_project_imports_between_all_four_flavors() {
 /// Runs the built daw renderer with `args`, from the repository root.
 fn daw(binary: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(binary);
-    let _ = command.current_dir(repo_root()).args(args);
+    let _ = command.current_dir(perception()).args(args);
     finish(&mut command)
 }
 
@@ -419,7 +424,7 @@ fn the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes() -> Test
     let binary = root.join("daw");
     let built = run(&[
         "build".into(),
-        "src/studio/render".into(),
+        arg(&perception().join("src/studio/render")),
         "--memory=arc".into(),
         "--no-warnings".into(),
         "-o".into(),
@@ -502,7 +507,7 @@ fn assert_device_drain(binary: &Path, song: &Path, folder: &Path) -> TestResult 
     let controls = folder.join("controls");
     std::fs::write(&controls, "0")?;
     let mut child = Command::new(binary)
-        .current_dir(repo_root())
+        .current_dir(perception())
         .args([
             &arg(song),
             &arg(folder),
@@ -545,7 +550,7 @@ fn opening_packets(
     let clock = folder.join("controls");
     std::fs::write(&clock, "0")?;
     let mut child = Command::new(binary)
-        .current_dir(repo_root())
+        .current_dir(perception())
         .args([CODEX_SCORE, &arg(folder), "0", "2", "live", &arg(&clock)])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

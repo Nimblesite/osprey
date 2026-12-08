@@ -509,9 +509,8 @@ jobs:
           name: perception
       - name: App smoke canaries
         run: make _canaries
-      # Every laid project built on Osprey Native's @osprey/signal_flow, Perception Studio and its test
-      # project included, compiles with this compiler, so a change that breaks Perception fails here.
-      # Studio's sources also take this repository's json. [PKG-CONSUMERS-BUILD]
+      # Every laid project built on Osprey Native's @osprey/signal_flow compiles with this compiler;
+      # Perception builds in its own checkout and the canaries run it. [PKG-CONSUMERS-BUILD]
       - name: Laid projects compile with this compiler
         run: |
           node --test scripts/make/package-consumers.test.mjs
