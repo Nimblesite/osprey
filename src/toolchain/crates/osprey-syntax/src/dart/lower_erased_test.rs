@@ -53,9 +53,9 @@ impl Lowerer<'_> {
 
     /// The Osprey type `is ty` tests an erased value for, and whether the
     /// test proves all of it. Dart's `List` is a list of any element, which
-    /// is the list family; `List<int>` has no subtype but itself, so it is
-    /// exact. A collection of a type that has subtypes is left to the other
-    /// lowerings.
+    /// is the list family arm, proving no element type ([TYPE-ANY-FAMILY]);
+    /// `List<int>` has no subtype but itself, so it is exact. A collection of
+    /// a type that has subtypes is left to the other lowerings.
     fn tested_type(&self, ty: &DartType) -> Option<(TypeExpr, bool)> {
         if let Some(scalar) = scalar_name(ty) {
             return Some((TypeExpr::named(scalar), true));
@@ -67,21 +67,11 @@ impl Lowerer<'_> {
         if args.is_empty() && self.type_scope.contains(name) {
             return Some((TypeExpr::named(name.clone()), true));
         }
-        let list_any = || {
-            let mut te = TypeExpr::named("List");
-            te.generic_params = vec![TypeExpr::named("any")];
-            te
-        };
-        let map_any = || {
-            let mut te = TypeExpr::named("Map");
-            te.generic_params = vec![TypeExpr::named("string"), TypeExpr::named("any")];
-            te
-        };
         match (name.as_str(), args.as_slice()) {
             ("Function", []) => Some((TypeExpr::named(name.clone()), false)),
             ("List", [_]) | ("Map", [_, _]) if scalars(args) => Some((self.lower_type(ty), true)),
-            ("List" | "Iterable" | "Set", [] | [_]) => Some((list_any(), true)),
-            ("Map", [] | [_, _]) => Some((map_any(), true)),
+            ("List" | "Iterable" | "Set", [] | [_]) => Some((TypeExpr::named("List"), false)),
+            ("Map", [] | [_, _]) => Some((TypeExpr::named("Map"), false)),
             _ => None,
         }
     }
