@@ -1226,6 +1226,9 @@ Concatenates two lists. `left + right` is equivalent.
 #### `listReverse(list: List<T>) -> List<T>` — [BUILTIN-LIST-REVERSE]
 Returns the elements in reverse order.
 
+#### `listDrop(list: List<T>, count: int) -> List<T>` — [BUILTIN-LIST-DROP]
+Returns the suffix after the first `count` elements in constant time by sharing the original storage. A count of zero or less returns the full list. A count at least as large as the list's length returns an empty list.
+
 #### `listContains(list: List<T>, value: T) -> bool` — [BUILTIN-LIST-CONTAINS]
 Compares `value` with each element by `==`
 ([BOOL-EQUALITY](../language/0009-BooleanOperations.md#what--and--compare-bool-equality)):
