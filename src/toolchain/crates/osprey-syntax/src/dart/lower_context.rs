@@ -292,6 +292,20 @@ impl Lowerer<'_> {
         self.constructor_type(expression)
     }
 
+    fn static_call_type_hint(&self, owner: &str, field: &str, pos: Position) -> Option<DartType> {
+        match (owner, field) {
+            ("Uri", "parse" | "https" | "http") => Some(named_dart_type("Uri", pos)),
+            ("Uri", "tryParse") => Some(DartType::Nullable(Box::new(named_dart_type("Uri", pos)))),
+            ("RangeError", "checkValidRange" | "checkNotNegative") => {
+                Some(named_dart_type("int", pos))
+            }
+            _ => self
+                .project
+                .and_then(|p| p.top_fn_returns.get(&format!("{owner}_{field}")))
+                .cloned(),
+        }
+    }
+
     fn method_call_type_hint(
         &self,
         target: &DartExpr,
@@ -299,25 +313,10 @@ impl Lowerer<'_> {
         type_args: &[DartType],
         pos: Position,
     ) -> Option<DartType> {
-        if let DartExpr::Ident(owner) = target {
-            if owner == "Uri" {
-                match field {
-                    "parse" | "https" | "http" => return Some(named_dart_type("Uri", pos)),
-                    "tryParse" => {
-                        return Some(DartType::Nullable(Box::new(named_dart_type("Uri", pos))));
-                    }
-                    _ => {}
-                }
-            }
-            if owner == "RangeError" && matches!(field, "checkValidRange" | "checkNotNegative") {
-                return Some(named_dart_type("int", pos));
-            }
-            if let Some(ret) = self
-                .project
-                .and_then(|p| p.top_fn_returns.get(&format!("{owner}_{field}")))
-            {
-                return Some(ret.clone());
-            }
+        if let DartExpr::Ident(owner) = target
+            && let Some(ret) = self.static_call_type_hint(owner, field, pos)
+        {
+            return Some(ret);
         }
         if matches!(
             field,
