@@ -127,7 +127,7 @@ _vsix_verify:
 	  cmp -s "$${INPUT%:*}" "$(EXT_DIR)/bin/$(EXT_PLATFORM)/$${INPUT#*:}" || \
 	    { echo "FAIL: missing or stale bundled $${INPUT#*:}; run make _vsix_bundle_packages"; exit 1; }; \
 	done
-	cd $(EXT_DIR) && node scripts/verify-package-client.mjs --packages --apps $(NATIVE_APPS)
+	cd $(EXT_DIR) && npm run generate-abi && node scripts/verify-package-client.mjs --packages --apps $(NATIVE_APPS)
 
 # Package, then prove the VSIX carries the bundled compiler: `vsce` ships
 # whatever `.vscodeignore` leaves behind and reports success either way, so a
