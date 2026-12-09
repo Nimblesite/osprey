@@ -57,9 +57,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             target: Box::new(lower_expr(*target)),
             field: name,
         },
-        // A multi-parameter lambda `\x y => body` curries into nested
-        // one-parameter lambdas ([FLAVOR-ML-CURRY]); an empty/unit head stays a
-        // single zero-parameter lambda.
+        // An empty/unit head stays a single zero-parameter lambda.
         // `\(x, y) => body` (uncurried) is one flat multi-parameter lambda;
         // `\x y => body` (curried) nests one-parameter lambdas ([FLAVOR-ML-CURRY]).
         MlExpr::Lambda {
@@ -90,13 +88,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             operation,
             args,
             pos,
-        } => Expr::Perform {
-            effect,
-            operation,
-            arguments: args.into_iter().map(lower_expr).collect(),
-            named_arguments: Vec::new(),
-            position: Some(pos),
-        },
+        } => lower_perform(effect, operation, args, pos),
         MlExpr::HandlerValue {
             stage,
             effect,
@@ -324,6 +316,16 @@ pub(in crate::ml) fn lower_block(
 /// flavors emit the same exhaustive Success/Error match.
 pub(in crate::ml) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
     crate::desugar::result_default(scrutinee, fallback)
+}
+
+fn lower_perform(effect: String, operation: String, args: Vec<MlExpr>, pos: Position) -> Expr {
+    Expr::Perform {
+        effect,
+        operation,
+        arguments: args.into_iter().map(lower_expr).collect(),
+        named_arguments: Vec::new(),
+        position: Some(pos),
+    }
 }
 
 /// Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
