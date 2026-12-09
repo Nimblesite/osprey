@@ -92,7 +92,9 @@ async function verifyPanelLifecycle(registry: RealRegistry, panels: sinon.SinonS
 
 suite("package workspace real host lifecycle", () => {
   teardown(() => sinon.restore());
-  test("sidebar Manage Packages button opens real WASM, reuses its panel and switches projects", async () => {
+  // The flow waits up to 15 s for the real WASM catalog fetch alone, so the test's budget must cover it.
+  test("sidebar Manage Packages button opens real WASM, reuses its panel and switches projects", async function () {
+    this.timeout(30_000);
     await activateWithServer();
     const panels = sinon.spy(window, "createWebviewPanel");
     try { await withCatalog((registry) => verifyPanelLifecycle(registry, panels)); }
