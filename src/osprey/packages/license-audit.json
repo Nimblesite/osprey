@@ -38,9 +38,7 @@
           "git_blob_sha1": "aea51a336a305bd31e4e50af448679ed0c73b95e",
           "applies_to": [
             "lib",
-            "src",
-            "tests",
-            "README.md"
+            "src"
           ],
           "basis": "lib/ is the upstream flutter source (commit d3dd271dd) reproduced unchanged, blob-checked against d3dd271dd42ddc96885bbb1a085665a12dd3a290, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
           "notice_attribution": [
@@ -67,8 +65,7 @@
           "applies_to": [
             "lib",
             "src",
-            "tests",
-            "README.md"
+            "tests"
           ],
           "basis": "lib/ is the upstream flutter_test source (commit d3dd271dd) reproduced unchanged, blob-checked against d3dd271dd42ddc96885bbb1a085665a12dd3a290, and the Dart-flavor port beside it derives from it, so the upstream notice covers both.",
           "notice_attribution": [

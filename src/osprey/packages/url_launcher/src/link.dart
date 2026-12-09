@@ -1,5 +1,5 @@
 // Copyright 2013 The Flutter Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
+// Use of this source code is governed by a BSD-style license that can be found in the LICENSES/ directory.
 // osprey: namespace=url_launcher
 // osprey: module=Link
 // Ported from package:url_launcher (6.3.3) lib/link.dart & lib/src/link.dart.

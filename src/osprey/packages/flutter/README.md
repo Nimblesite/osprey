@@ -19,3 +19,7 @@ Modeled on Flutter's layered architecture and `@osprey/native`'s host-independen
 
 - **GUI (opens Xcode 27 `DeviceHub.app` / `Simulator.app`):** `make flutter-ios`
 - **Headless (no GUI window, suitable for automated E2E & screenshot goldens):** `OSPREY_IOS_HEADLESS=1 make flutter-ios`, then capture frames with `xcrun simctl io <udid> screenshot <out.png>`.
+
+## License
+
+MIT for Osprey's contributions ([LICENSE](LICENSE)); the vendored and ported Flutter code is BSD-3-Clause, Copyright 2014 The Flutter Authors ([LICENSES/Flutter-BSD-3-Clause.txt](LICENSES/Flutter-BSD-3-Clause.txt)); see [NOTICE.md](NOTICE.md).

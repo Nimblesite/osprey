@@ -14,7 +14,7 @@
 
 // osprey: namespace=window_size
 // osprey: module=WindowSize
-// Ported from flutter-desktop-embedding plugins/window_size/lib/window_size.dart.
+// Modified by NIMBLESITE PTY LTD, Australia (c) 2026: ported from flutter-desktop-embedding plugins/window_size/lib/src/screen.dart and lib/src/window_size_utils.dart to Osprey's Dart flavor; every setter below is a no-op stub. Original code Copyright 2019 Google LLC, Apache-2.0.
 
 import 'package:flutter/painting.dart';
 

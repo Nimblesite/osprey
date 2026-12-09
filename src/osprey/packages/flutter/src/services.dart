@@ -8,8 +8,8 @@ import 'painting.dart';
 /// Flutter platform services types, ported from
 /// `packages/flutter/lib/services.dart`.
 
-/// Describes the contrast of a theme or color palette, ported from
-/// `dart:ui` (`Brightness`).
+/// Describes the contrast of a theme or color palette. Names mirror
+/// `dart:ui`'s `Brightness`; no engine source is copied.
 enum Brightness {
   dark,
   light,
