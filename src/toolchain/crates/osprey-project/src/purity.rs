@@ -58,6 +58,27 @@ pub(crate) fn generic_constructors(graph: &ProjectGraph) -> BTreeSet<String> {
     out
 }
 
+/// The top-level constants among `statements`: immutable bindings whose initializers only build
+/// data from literals and earlier constants. Skipping one nothing reads changes nothing a program
+/// does, as the module constants hoisted to globals are (#509) [MODULES-INIT].
+#[must_use]
+pub fn constant_bindings(statements: &[Stmt]) -> BTreeSet<String> {
+    let mut constants = BTreeSet::new();
+    for statement in statements {
+        if let Stmt::Let {
+            name,
+            mutable: false,
+            value,
+            ..
+        } = statement
+            && is_pure_with(value, &constants)
+        {
+            let _ = constants.insert(name.clone());
+        }
+    }
+    constants
+}
+
 pub(crate) fn is_pure_with(expression: &Expr, hoisted: &BTreeSet<String>) -> bool {
     match expression {
         Expr::Integer(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) => true,

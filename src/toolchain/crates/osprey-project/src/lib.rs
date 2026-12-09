@@ -28,6 +28,7 @@ mod opaque;
 pub mod paths;
 mod patterns;
 mod purity;
+pub use purity::constant_bindings;
 mod resolve;
 mod rewrite;
 mod signature_collect;

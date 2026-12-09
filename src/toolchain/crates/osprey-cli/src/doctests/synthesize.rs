@@ -92,17 +92,23 @@ pub(super) fn declared(snippet: &Program) -> std::collections::BTreeSet<String> 
         .collect()
 }
 
-/// The example's program without the functions nothing in it reaches, by name
-/// or as a method (`x.f()` calls `f`, so `f` stays); every name in `keep` is
-/// reached.
+/// The example's program without the functions and constants nothing in it reaches, by name or as
+/// a method (`x.f()` calls `f`, so `f` stays); every name in `keep` is reached. A package's hoisted
+/// constant tables are built only when the example reads them (#509).
 pub(super) fn reachable(
     mut program: Program,
     keep: &std::collections::BTreeSet<String>,
 ) -> Program {
+    let constants = osprey_project::constant_bindings(&program.statements);
+    let unread = |stmt: &Stmt| match stmt {
+        Stmt::Function { .. } => true,
+        Stmt::Let { name, .. } => constants.contains(name),
+        _ => false,
+    };
     let roots: Vec<_> = program
         .statements
         .iter()
-        .filter(|stmt| !matches!(stmt, Stmt::Function { .. }))
+        .filter(|stmt| !unread(stmt))
         .collect();
     let mut names = keep.clone();
     osprey_ast::freevars::free_idents_of_stmts(&roots, None, &mut names);
@@ -112,20 +118,29 @@ pub(super) fn reachable(
     loop {
         let before = names.len();
         for statement in &program.statements {
-            if let Stmt::Function { name, body, .. } = statement
-                && names.contains(name)
-            {
-                osprey_ast::freevars::free_idents(body, &mut names);
-                methods(statement, &mut names);
+            match statement {
+                Stmt::Function { name, body, .. } if names.contains(name) => {
+                    osprey_ast::freevars::free_idents(body, &mut names);
+                    methods(statement, &mut names);
+                }
+                Stmt::Let { name, value, .. }
+                    if constants.contains(name) && names.contains(name) =>
+                {
+                    osprey_ast::freevars::free_idents(value, &mut names);
+                }
+                _ => {}
             }
         }
         if before == names.len() {
             break;
         }
     }
-    program
-        .statements
-        .retain(|stmt| !matches!(stmt, Stmt::Function { name, .. } if !names.contains(name)));
+    program.statements.retain(|stmt| match stmt {
+        Stmt::Function { name, .. } | Stmt::Let { name, .. } if unread(stmt) => {
+            names.contains(name)
+        }
+        _ => true,
+    });
     program
 }
 
@@ -354,5 +369,47 @@ fn function(depth: usize, body: Expr) -> Stmt {
         body,
         doc: None,
         position: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use osprey_ast::Stmt;
+
+    fn kept(source: &str) -> Vec<String> {
+        let program = osprey_syntax::parse_program(source).program;
+        super::reachable(program, &std::collections::BTreeSet::new())
+            .statements
+            .iter()
+            .filter_map(|statement| match statement {
+                Stmt::Function { name, .. } | Stmt::Let { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A package's constant tables are built only when the example reads them, directly or through
+    /// a function or another constant it reaches (#509); an effect or a mutable cell always runs.
+    #[test]
+    fn an_example_keeps_only_the_constants_and_functions_it_reaches() {
+        let source = "let digits = [1, 2, 3]\nlet table = [digits, [4]]\nlet unused = [5, 6]\n\
+            let unusedText = \"${unused}\"\nlet started = print(\"start\")\nmut count = 0\n\
+            fn first() = table\nfn never() = unused\nprint(toString(first()))\n";
+        assert_eq!(
+            kept(source),
+            ["digits", "table", "started", "count", "first"]
+        );
+        assert_eq!(
+            kept("let a = [1]\nlet b = a\nprint(toString(b))\n"),
+            ["a", "b"]
+        );
+        assert_eq!(
+            kept("let a = [1]\nlet b = [2]\nfn f() = a\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            kept("let a = [1]\nprint(\"no table\")\n"),
+            Vec::<String>::new()
+        );
     }
 }
