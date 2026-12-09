@@ -1,0 +1,39 @@
+(** #512: A lambda inlined into a generic helper (`step value` in `carried`) keeps
+    its parameter's inferred record type, so a field that several records
+    declare (`span`) reads its own record's slot instead of being refused as an
+    untracked receiver. Shaped like Perception's `MixAnalysis::roleRange`. *)
+
+type Note =
+    span : int
+    pitch : int
+
+type Clip =
+    span : int
+    gain : int
+
+carried (outcome, step) = match outcome
+    Error why => Error(message = why)
+    Success value => step value
+
+pickItem (same, found, item) = match same item
+    true => Success(value = item)
+    false => found
+
+lookup (items, same) = foldList (items, Error(message = "missing"), \(found, item) => pickItem (same, found, item))
+
+roleEntry (name, lowHz) = { name = name, span = { lowHz = lowHz, highHz = lowHz * 2.0 } }
+
+roleTable () = [roleEntry ("sub", 25.0), roleEntry ("bass", 40.0)]
+
+roleRange role = carried (lookup (roleTable (), \r => r.name == role), \r => Success(value = r.span))
+
+noteSpan note = note.span
+
+clipSpan clip = clip.span
+
+main () =
+    low = carried (roleRange "bass", \s => Success(value = s.lowHz))
+    high = carried (roleRange "sub", \s => Success(value = s.highHz))
+    missing = carried (roleRange "kazoo", \s => Success(value = s.lowHz))
+    print "${low} ${high} ${missing} ${toString (noteSpan (Note(span = 1, pitch = 2)))} ${toString (clipSpan (Clip(span = 3, gain = 4)))}"
+    0

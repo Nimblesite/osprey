@@ -256,9 +256,25 @@ fn bind_lambda_params(
             Some(want) => crate::cast::coerce_semantic_param(cg, v, want)?,
             None => v,
         };
-        cg.bind(p.name.clone(), v);
+        cg.bind(p.name.clone(), typed_param(v, declared.as_ref(), index));
     }
     Ok(())
+}
+
+/// An argument that reaches a lambda through a generic caller (an inlined
+/// `step value` in `carried (outcome, step)`) carries no record type, so the
+/// lambda's own inferred parameter type names it; otherwise a field two
+/// records declare is quarantined on the untracked receiver (#512).
+fn typed_param(mut v: Value, declared: Option<&osprey_types::Type>, index: usize) -> Value {
+    if v.inferred_type.is_none() {
+        if let Some(osprey_types::Type::Fun { params, .. }) = declared {
+            v.inferred_type = params
+                .get(index)
+                .filter(|ty| !osprey_types::has_type_var(ty))
+                .cloned();
+        }
+    }
+    v
 }
 
 /// Register a function-typed lambda parameter so a call through it lowers to an
