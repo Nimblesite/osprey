@@ -90,28 +90,38 @@ impl Slot {
 type Visit<'a> = &'a mut dyn FnMut(Slot, Option<Position>, &mut Option<TypeExpr>);
 
 /// Every written annotation the rule judges, in walk order. An `any`
-/// annotation is never judged ([`erases`]).
+/// annotation, and every fragment of a written signature that has one, is
+/// never judged ([`erases`]).
 ///
 /// A [`Site`]'s members are its walk addresses: [`erase`] clears the
 /// annotation the same walk reaches at the same index, counting the unjudged.
 pub(crate) fn sites(program: &Program) -> Vec<Site> {
-    let mut found = Vec::new();
-    let mut address = 0usize;
+    let mut all = Vec::new();
     let mut scratch = program.clone();
     walk(&mut scratch, &mut |slot, position, annotation| {
-        let at = address;
-        address += usize::from(annotation.is_some());
-        if let Some(written) = annotation.as_ref().filter(|ty| !erases(ty)).map(render) {
-            found.push(Site {
-                members: vec![at],
-                source: annotation.as_ref().and_then(|ty| ty.position),
+        if let Some(ty) = annotation.as_ref() {
+            let (source, written) = (ty.position, render(ty));
+            let site = Site {
+                members: vec![all.len()],
+                source,
                 slot,
                 written,
                 position,
-            });
+            };
+            all.push((site, erases(ty)));
         }
     });
-    group_signatures(found)
+    let erased: Vec<_> = all
+        .iter()
+        .filter(|(_, any)| *any)
+        .map(|(site, _)| site.source)
+        .collect();
+    let judged = all
+        .into_iter()
+        .filter(|(site, any)| !any && (site.source.is_none() || !erased.contains(&site.source)))
+        .map(|(site, _)| site)
+        .collect();
+    group_signatures(judged)
 }
 
 /// Whether an annotation names `any` anywhere: it asks for an erased value,
