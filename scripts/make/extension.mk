@@ -137,7 +137,7 @@ _vsix_verify:
 # carries the laid package manager `_vsix_bundle_packages` staged [REPO-SPLIT].
 VSIX_PACKAGES ?=
 _vsix_package: $(EXT_NODE_DEPS)
-	cd $(EXT_DIR) && node scripts/verify-package-client.mjs --apps $(NATIVE_APPS) && npm run package
+	cd $(EXT_DIR) && npm run compile && node scripts/verify-package-client.mjs --apps $(NATIVE_APPS) && npm run package
 	@set -e; VSIX=$$(ls -t $(EXT_DIR)/osprey-*.vsix 2>/dev/null | head -1); \
 	if [ -z "$$VSIX" ]; then echo "FAIL: npm run package produced no osprey-*.vsix"; exit 1; fi; \
 	unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/osprey" || \
