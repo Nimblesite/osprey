@@ -51,10 +51,13 @@ for name in tailSumList_no_self_call tailGrowList_no_self_call \
             tailCarried_no_self_call tailCarried_no_indirect_call \
             checkPos_positive checkPos_negative \
             tailSumList_empty tailSumList_three \
-            tailGrowList_zero tailGrowList_two \
-            tailCarried_two tailCarried_early_error; do
+            tailGrowList_zero tailGrowList_two; do
   spawn export_and_replay "$name" "none"
 done
+# tailCarried_two and tailCarried_early_error are checked by Lean's kernel in
+# prove_module above. Osprey's kernel, which shares no evaluation, ran each past
+# 40 min on gc after [IR-LEAN-KERNEL-RFL]; their replay waits on the cached
+# loose-variable bound and the memoising reducer of the Lean bridge plan.
 for name in checkPos_ledger tailSumList_ledger tailGrowList_ledger tailCarried_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
