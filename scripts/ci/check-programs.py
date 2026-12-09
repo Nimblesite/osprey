@@ -30,7 +30,11 @@ POOL = 16
 NEWLINE = "\n"
 EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtures/manifests/", "/osprey-types/src/prelude/errors.osp"]
 # The Flutter port is outside this gate until it is finished (issue #504).
-FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/", "/packages/window_size/", "/examples/flutter_", "/examples/bookstore/"]
+FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
+                "/packages/url_launcher_platform_interface/", "/packages/window_size/", "/packages/collection/",
+                "/packages/logging/", "/packages/meta/", "/packages/adaptive_breakpoints/",
+                "/packages/adaptive_navigation/", "/packages/plugin_platform_interface/", "/packages/test/",
+                "/examples/flutter_", "/examples/bookstore/", "/scripts/mobile/flutter_host/", "/impeller/"]
 MARKERS = ["# osprey: flavor=", "#osprey: flavor=", "// osprey: flavor=", "//osprey: flavor="]
 SOURCE_KEY = "\"source\":\""
 SOURCES_KEY = "\"sources\":["
