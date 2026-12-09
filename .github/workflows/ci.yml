@@ -793,8 +793,15 @@ jobs:
             backends: wasm
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean
-          - part: emitted IR (tail calls and inline lambdas)
+          - part: emitted IR (tail calls and inline lambdas, gc)
             gates: _test_gate_tco-inline-ir-lean
+            backends: gc
+          - part: emitted IR (tail calls and inline lambdas, arc)
+            gates: _test_gate_tco-inline-ir-lean
+            backends: arc
+          - part: emitted IR (tail calls and inline lambdas, wasm)
+            gates: _test_gate_tco-inline-ir-lean
+            backends: wasm
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
