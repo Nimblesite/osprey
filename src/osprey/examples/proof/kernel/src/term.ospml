@@ -7,6 +7,10 @@ namespace proof
 type Term = Sort Level | BVar int | Const string (List<Level>) | App Term Term | Lam string Term Term | Pi string Term Term | Let string Term Term Term | Proj string int Term | NatLit Natural
 
 (** A term's head and its arguments, first argument first. *)
+// [IR-LEAN-KERNEL-RFL] One shift or substitution walk: the rebuilt term, or
+// `Kept` where nothing under it changed.
+type Walk = Kept | Changed Term
+
 type Spine =
     spineHead : Term
     spineArgs : List<Term>
@@ -88,29 +92,48 @@ module Terms
     export equalAll (left, right) = equalBy (equal, left, right)
 
     (** Add `by` to every bound variable at index `cutoff` or above. *)
-    export shift (term, cutoff, by) = match by == 0 || !mentioned (term, cutoff, true)
+    export shift (term, cutoff, by) = match by == 0
         true => term
-        false => shifted (term, cutoff, by)
+        false => kept (underBinders (term, cutoff, \(index, depth) => shiftVar (index, depth, by)), term)
 
-    // [PROOF-KERNEL-THEORY] Only open subterms can change in a shift or
-    // substitution. Reuse closed siblings verbatim, including their binders.
+    // [PROOF-KERNEL-THEORY] [IR-LEAN-KERNEL-RFL] Only open subterms can change in a
+    // shift or substitution. One walk reports `Kept` for a subterm it left
+    // unchanged, so closed siblings are reused verbatim with no pre-walk.
     underBinders (term, depth, leaf) = match term
-        BVar index => leaf (index, depth)
-        App head arg => App (openChild (head, depth, leaf)) (openChild (arg, depth, leaf))
-        Lam name domain body => Lam name (openChild (domain, depth, leaf)) (openChild (body, satAdd depth 1, leaf))
-        Pi name domain body => Pi name (openChild (domain, depth, leaf)) (openChild (body, satAdd depth 1, leaf))
-        Proj family index target => Proj family index (openChild (target, depth, leaf))
-        Let name ty value body => Let name (openChild (ty, depth, leaf)) (openChild (value, depth, leaf)) (openChild (body, satAdd depth 1, leaf))
-        other => other
+        BVar index => fromVar (index, leaf (index, depth))
+        App head arg => both (underBinders (head, depth, leaf), head, underBinders (arg, depth, leaf), arg, \(h, a) => App h a)
+        Lam name domain body => both (underBinders (domain, depth, leaf), domain, underBinders (body, satAdd depth 1, leaf), body, \(d, b) => Lam name d b)
+        Pi name domain body => both (underBinders (domain, depth, leaf), domain, underBinders (body, satAdd depth 1, leaf), body, \(d, b) => Pi name d b)
+        Proj family index target => one (underBinders (target, depth, leaf), \t => Proj family index t)
+        Let name ty value body => three (underBinders (ty, depth, leaf), ty, underBinders (value, depth, leaf), value, underBinders (body, satAdd depth 1, leaf), body, \(t, v, b) => Let name t v b)
+        _ => Kept
 
-    // `term` changed by `change` only where it mentions `depth`, else itself.
-    whereMentioned (term, depth, change) = match mentioned (term, depth, true)
-        true => change ()
-        false => term
+    // A variable's replacement, `Kept` when the leaf left it as it was.
+    fromVar (index, result) = match result
+        BVar found => match found == index
+            true => Kept
+            false => Changed result
+        _ => Changed result
 
-    openChild (term, depth, leaf) = whereMentioned (term, depth, \() => underBinders (term, depth, leaf))
+    one (walk, build) = match walk
+        Kept => Kept
+        Changed term => Changed (build term)
 
-    shifted (term, cutoff, by) = underBinders (term, cutoff, \(index, depth) => shiftVar (index, depth, by))
+    both (left, leftWas, right, rightWas, build) = match changed left || changed right
+        false => Kept
+        true => Changed (build (kept (left, leftWas), kept (right, rightWas)))
+
+    three (first, firstWas, second, secondWas, third, thirdWas, build) = match changed first || changed second || changed third
+        false => Kept
+        true => Changed (build (kept (first, firstWas), kept (second, secondWas), kept (third, thirdWas)))
+
+    changed walk = match walk
+        Kept => false
+        Changed _ => true
+
+    kept (walk, original) = match walk
+        Kept => original
+        Changed term => term
 
     shiftVar (index, cutoff, by) = match index >= cutoff
         true => BVar (satAdd index by)
@@ -118,9 +141,7 @@ module Terms
 
     (** Replace `BVar depth` in `term` by `value` (lifted past `depth`
         binders) and lower the free variables above it. *)
-    export substitute (term, depth, value) = whereMentioned (term, depth, \() => substituted (term, depth, value))
-
-    substituted (term, depth, value) = underBinders (term, depth, \(index, depth) => substituteVar (index, depth, value))
+    export substitute (term, depth, value) = kept (underBinders (term, depth, \(index, depth) => substituteVar (index, depth, value)), term)
 
     substituteVar (index, depth, value) = match index == depth
         true => shift (value, 0, depth)
@@ -139,11 +160,7 @@ module Terms
     export instantiateMany (body, values) = match values
         [] => body
         [single] => instantiate (body, single)
-        _ => match mentioned (body, 0, true)
-            true => substitutedMany (body, 0, values)
-            false => body
-
-    substitutedMany (term, depth, values) = underBinders (term, depth, \(index, depth) => manyVar (index, depth, values))
+        _ => kept (underBinders (body, 0, \(index, depth) => manyVar (index, depth, values)), body)
 
     manyVar (index, depth, values) = match index < depth
         true => BVar index
