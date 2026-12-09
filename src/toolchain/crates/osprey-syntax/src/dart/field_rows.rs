@@ -1,6 +1,7 @@
 //! [FLAVOR-DART-FIELD-ROWS] A Dart function-typed instance field lowers with
-//! the closed empty effect row `![]` ([EFFECTS-FIELD-ROWS]), so a call through
-//! the field is provably pure wherever the value travels. A nullable function
+//! a closed effect row ([EFFECTS-FIELD-ROWS]): `Arith` plus the batch's Dart
+//! runtime effects, so a call through the field is tracked wherever the value
+//! travels. A nullable function
 //! field (`void Function()?`) and one named through a `typedef` get it too.
 //! The row is left off
 //! when a parameter of the field's function type is itself a function or a
@@ -78,16 +79,12 @@ fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
     }
 }
 
-/// Whether [`populate_batch_effects`] will write rows: the batch declares a
-/// Dart runtime effect (or `throws`) and has a closed function-typed field.
-pub(super) fn will_populate(outputs: &[Parsed], throws: bool) -> bool {
-    let mut effects = Vec::new();
-    let mut closed = false;
-    for output in outputs {
-        collect_dart_runtime_effects(&output.program.statements, None, None, &mut effects);
-        closed |= has_closed_row(&output.program.statements);
-    }
-    closed && (throws || !effects.is_empty())
+/// Whether [`populate_batch_effects`] will write rows: the batch has a closed
+/// function-typed field, and Dart `int` arithmetic may always overflow.
+pub(super) fn will_populate(outputs: &[Parsed]) -> bool {
+    outputs
+        .iter()
+        .any(|output| has_closed_row(&output.program.statements))
 }
 
 fn has_closed_row(stmts: &[Stmt]) -> bool {
@@ -106,18 +103,15 @@ fn has_closed_row(stmts: &[Stmt]) -> bool {
 
 /// Give closed Dart function-typed record fields (`effects == Some([])`) the
 /// batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`, `*_State`,
-/// `*_Effect`) and `Arith` when any exist in the batch, so a
-/// stored function may perform them and a call through the field is still
-/// tracked wherever the value travels. Pure batches stay `![]`.
+/// `*_Effect`) and always `Arith`, since Dart `int` arithmetic requests
+/// `Arith.overflow` ([FLAVOR-DART-ARITH]), so a stored function may perform
+/// them and a call through the field is still tracked wherever it travels.
 pub(super) fn populate_batch_effects(outputs: &mut [Parsed], entry_namespace: Option<&str>) {
     let mut effects = Vec::new();
     for output in outputs.iter() {
         // A source that names no namespace lands in the project's default one.
         let statements = &output.program.statements;
         collect_dart_runtime_effects(statements, entry_namespace, None, &mut effects);
-    }
-    if effects.is_empty() {
-        return;
     }
     effects.push(EffectRef {
         name: osprey_ast::ARITH_EFFECT.to_owned(),
