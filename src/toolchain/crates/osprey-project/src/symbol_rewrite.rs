@@ -88,8 +88,11 @@ impl Resolver<'_> {
                     key.source_name()
                 ),
             );
-        } else if let Some(value) = self.constant_value(key) {
-            *expression = value;
+        } else if let Some(resolved) = self.constant_value(key) {
+            *expression = match resolved {
+                crate::purity::ResolvedConstant::Inline(value) => value,
+                crate::purity::ResolvedConstant::Hoisted(name) => Expr::Identifier(name),
+            };
         }
     }
 }

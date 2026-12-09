@@ -21,6 +21,7 @@ impl Checker {
             lambda_tys: Vec::new(),
             binder_tys: crate::binders::Binders::default(),
             let_tys: Vec::new(),
+            top_level_let_tys: Vec::new(),
             list_tys: Vec::new(),
             arm_tys: Vec::new(),
             instantiations: HashMap::new(),

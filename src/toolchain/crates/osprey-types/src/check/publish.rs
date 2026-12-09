@@ -114,6 +114,16 @@ pub(super) fn publish_program(
             *ty = runtime_site_type(&checker.ctx, ty);
         }
     }
+    let top_level_lets = Arc::new(
+        checker
+            .top_level_let_tys
+            .iter()
+            .map(|(name, ty)| {
+                let resolved = checker.ctx.apply(ty);
+                (name.clone(), runtime_site_type(&checker.ctx, &resolved))
+            })
+            .collect::<HashMap<_, _>>(),
+    );
     let performs = dedupe_sites(checker.perform_tys.iter().map(|(pos, op, args)| {
         let site = crate::info::PerformSite {
             op: resolve_op(&mut checker.ctx, op),
@@ -147,6 +157,7 @@ pub(super) fn publish_program(
         effects: effects.into(),
         lambdas,
         lets,
+        top_level_lets,
         source_lets,
         binders: Arc::new(checker.binder_tys.resolved(|ty| checker.ctx.apply(ty))),
         lists,

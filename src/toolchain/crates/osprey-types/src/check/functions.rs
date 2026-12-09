@@ -58,7 +58,16 @@ impl Checker {
                     self.check_statements(&mut body.iter(), &mut inner, probe)?;
                 }
                 // `let` / assignment / bare-expr statements infer the same way at
-                // top level and inside a block.
+                // top level and inside a block. A top-level `let` carries its
+                // linkage name as its lexical home so a hoisted module constant
+                // keeps access to its own module's opaque types (#509).
+                Stmt::Let { name, .. } if self.current_fn.is_none() => {
+                    let outer = std::mem::replace(&mut self.site, name.clone());
+                    let outer_site = self.ctx.enter(name.clone());
+                    self.infer_block_stmt(statement, env);
+                    drop(self.ctx.enter(outer_site));
+                    self.site = outer;
+                }
                 other => self.infer_block_stmt(other, env),
             }
         }

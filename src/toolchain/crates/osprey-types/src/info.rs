@@ -106,6 +106,8 @@ pub struct ProgramTypes {
     pub(crate) lambdas: SiteTable,
     /// `let` binding source position → its resolved runtime representation.
     pub(crate) lets: SiteTable,
+    /// File-scope `let` binding name → its resolved runtime representation (#509).
+    pub(crate) top_level_lets: Arc<HashMap<String, Type>>,
     /// Original binding types, shared unchanged by backend specialization and layout conversion.
     pub(crate) source_lets: Arc<SiteTable>,
     /// Pattern binder and lambda parameter types. Implements [LSP-HOVER-BINDERS].
@@ -324,6 +326,24 @@ impl ProgramTypes {
         function: Option<&str>,
         position: Option<osprey_ast::Position>,
     ) -> Option<&Type> {
+        self.lets.get(function, position)
+    }
+
+    /// Like [`Self::let_type`], preferring the binding's unique linkage name at
+    /// file scope (`function.is_none()`) so hoisted module constants from
+    /// different files sharing a `(line, column)` never collide (#509).
+    #[must_use]
+    pub fn let_type_named(
+        &self,
+        function: Option<&str>,
+        name: &str,
+        position: Option<osprey_ast::Position>,
+    ) -> Option<&Type> {
+        if function.is_none()
+            && let Some(ty) = self.top_level_lets.get(name)
+        {
+            return Some(ty);
+        }
         self.lets.get(function, position)
     }
 

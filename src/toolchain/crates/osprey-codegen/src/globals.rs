@@ -94,11 +94,14 @@ fn describe(
     position: Option<osprey_ast::Position>,
     cell: bool,
 ) -> Result<GlobalSlot> {
-    let ty = cg.prog.let_type(cg.source_function.as_deref(), position).ok_or_else(|| {
-        CodegenError::unsupported(format!(
-            "file-scope binding `{name}` is read by a function but inference recorded no type for it"
-        ))
-    })?;
+    let ty = cg
+        .prog
+        .let_type_named(cg.source_function.as_deref(), name, position)
+        .ok_or_else(|| {
+            CodegenError::unsupported(format!(
+                "file-scope binding `{name}` is read by a function but inference recorded no type for it"
+            ))
+        })?;
     Ok(describe_type(cg, name, ty, cell))
 }
 

@@ -199,6 +199,9 @@ pub(crate) struct Checker {
     /// editor hover can show the type of an unannotated binding. Resolved and
     /// published by [`infer_program`]. Implements [LSP-HOVER-VARIABLES]
     let_tys: Vec<(Site, Type)>,
+    /// File-scope `let` binding types keyed by linkage name, so multi-file
+    /// hoisted constants sharing a `(line, column)` never collide (#509).
+    top_level_let_tys: Vec<(String, Type)>,
     /// Every list literal's inferred `List<T>`, keyed by the literal's source
     /// position. An empty literal carries no element the backend can read a
     /// representation from, so this table is its only source of one. Resolved

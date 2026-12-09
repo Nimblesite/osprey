@@ -6,7 +6,7 @@ use crate::collect_support::Diagnostics;
 use crate::contribution::Contribution;
 use crate::imports::ImportScope;
 use crate::model::{DeclKind, ProjectGraph, SymbolKey};
-use crate::purity::is_pure;
+use crate::purity::{generic_constructors, is_pure_with};
 use crate::{state, ProjectError, SourceMetadata};
 use osprey_ast::{Expr, ModuleItem, ModuleKind, Program, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +68,10 @@ pub(crate) struct Resolver<'a> {
     /// instead of staying a nominal type the checker guards.
     pub transparent: bool,
     pub constant_cache: BTreeMap<SymbolKey, Expr>,
+    pub hoisted_constants: BTreeMap<SymbolKey, Stmt>,
+    pub hoisted_order: Vec<SymbolKey>,
+    pub hoisted_link_names: BTreeSet<String>,
+    pub generic_ctors: BTreeSet<String>,
     pub constant_active: BTreeSet<SymbolKey>,
     pub invalid_constants: BTreeSet<SymbolKey>,
     pub runtime_constants: BTreeSet<SymbolKey>,
@@ -94,6 +98,7 @@ pub(crate) fn flatten(
     transparent: bool,
 ) -> Resolution {
     let aliases = crate::type_rewrite::collect_aliases(contributions, graph);
+    let generic_ctors = generic_constructors(graph);
     let mut resolver = Resolver {
         source_dependencies: BTreeSet::new(),
         method_candidates: BTreeSet::new(),
@@ -107,6 +112,10 @@ pub(crate) fn flatten(
         alias_active: BTreeSet::new(),
         transparent,
         constant_cache: BTreeMap::new(),
+        hoisted_constants: BTreeMap::new(),
+        hoisted_order: Vec::new(),
+        hoisted_link_names: BTreeSet::new(),
+        generic_ctors,
         constant_active: BTreeSet::new(),
         invalid_constants: BTreeSet::new(),
         runtime_constants: BTreeSet::new(),
@@ -149,7 +158,13 @@ impl Resolver<'_> {
             .cloned()
             .partition(|statement| matches!(statement, Stmt::Let { mutable: true, .. }));
         let declarations = std::mem::take(&mut self.program);
-        self.program = cells;
+        let hoisted: Vec<Stmt> = self
+            .hoisted_order
+            .iter()
+            .filter_map(|key| self.hoisted_constants.get(key).cloned())
+            .collect();
+        self.program = hoisted;
+        self.program.extend(cells);
         self.program.extend(declarations);
         if self.entry_main_count == 0 {
             self.program.extend(statements);
@@ -398,7 +413,7 @@ impl Resolver<'_> {
             {
                 let mut value = value.clone();
                 self.rewrite_expr(&mut value, &nested, &mut Locals::default());
-                if !is_pure(&value) {
+                if !is_pure_with(&value, &self.hoisted_link_names) {
                     self.error(
                         context.source,
                         *position,
@@ -413,7 +428,7 @@ impl Resolver<'_> {
 
     fn flatten_let(&mut self, statement: &Stmt, name: &str, context: &Context) {
         let key = symbol_key(context, name);
-        if self.constant_cache.contains_key(&key) {
+        if self.constant_cache.contains_key(&key) || self.hoisted_constants.contains_key(&key) {
             return;
         }
         if self.runtime_constants.contains(&key) {

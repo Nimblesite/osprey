@@ -16,7 +16,7 @@ pub(super) fn gen_cell_define(
     // [TYPE-LIST]; the flat literal layout must never escape into it.
     let v = gen_expr(cg, value)?;
     let v = crate::listlit::escaping(cg, v);
-    let v = super::bindings::fit_literal(cg, position, v)?;
+    let v = super::bindings::fit_literal(cg, name, position, v)?;
     if v.result_inner.is_some() {
         return Err(CodegenError::invalid(
             "mutable Result state must be handled before storage",

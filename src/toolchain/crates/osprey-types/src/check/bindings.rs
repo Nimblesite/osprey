@@ -42,6 +42,10 @@ impl Checker {
             self.let_tys
                 .push(((self.current_fn.clone(), p), binding_ty.clone()));
         }
+        if self.current_fn.is_none() {
+            self.top_level_let_tys
+                .push((name.to_owned(), binding_ty.clone()));
+        }
         // A let-bound value carries obligations exactly as a named function
         // does: quantifying a variable that still holds a pending arithmetic
         // overload would hand every use its own fresh copy, so nothing could
