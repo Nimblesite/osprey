@@ -22,7 +22,10 @@ fn assert_stdout(output: &Output, expected: &str, context: &str) {
 /// Asserts `output` exited with no live owners left, when `memory` is ARC.
 fn assert_clean_arc(memory: &str, output: &Output) {
     if memory == "arc" {
-        effect_execution::assert_arc_clean(&String::from_utf8_lossy(&output.stderr));
+        effect_execution::runtime_output::assert_clean(
+            &String::from_utf8_lossy(&output.stderr),
+            memory,
+        );
     }
 }
 

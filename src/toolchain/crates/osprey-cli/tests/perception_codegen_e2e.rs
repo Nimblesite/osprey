@@ -10,6 +10,8 @@
 #[path = "common/repo_root.rs"]
 mod repo_root;
 use repo_root::repo_root;
+#[path = "common/runtime_output.rs"]
+mod runtime_output;
 #[path = "common/write_file.rs"]
 mod write_file;
 use write_file::write;
@@ -17,25 +19,20 @@ use write_file::write;
 mod testkit;
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Command;
 
 fn osprey_bin() -> &'static str {
     env!("CARGO_BIN_EXE_osprey")
 }
 
-fn run_osprey(args: &[&str], arc_debug: bool) -> Output {
-    let mut cmd = Command::new(osprey_bin());
-    let _ = cmd.current_dir(repo_root()).args(args);
-    if arc_debug {
-        let _ = cmd.env("OSPREY_ARC_DEBUG", "1");
-    }
-    cmd.output().expect("spawn osprey")
-}
-
 fn emit_ir(target: &Path, memory: &str) -> String {
     let path = target.to_str().expect("utf8 path");
     let mem_flag = format!("--memory={memory}");
-    let out = run_osprey(&[path, "--llvm", &mem_flag], false);
+    let out = Command::new(osprey_bin())
+        .current_dir(repo_root())
+        .args([path, "--llvm", &mem_flag])
+        .output()
+        .expect("emit LLVM IR");
     assert!(
         out.status.success(),
         "osprey --llvm {mem_flag} failed:\nstdout:\n{}\nstderr:\n{}",
@@ -45,46 +42,30 @@ fn emit_ir(target: &Path, memory: &str) -> String {
     String::from_utf8(out.stdout).expect("utf8 IR")
 }
 
-fn run_gc_and_arc(target: &Path, expected_stdout: &str) {
-    let path = target.to_str().expect("utf8 path");
-    for (memory, arc_debug) in [("gc", false), ("arc", true)] {
-        let mem_flag = format!("--memory={memory}");
-        let out = run_osprey(&[path, "--run", &mem_flag], arc_debug);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            out.status.success(),
-            "--run {mem_flag} failed (status {:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
-            out.status.code(),
+fn run_modes(target: &Path, expected_stdout: &str, modes: &[&str]) {
+    for &memory in modes {
+        let mut command = Command::new(osprey_bin());
+        let _ = command
+            .current_dir(repo_root())
+            .arg(target)
+            .args(["--run", &format!("--memory={memory}")]);
+        runtime_output::runtime_environment(&mut command, memory);
+        let output = command.output().expect("run fixture");
+        runtime_output::assert_run(
+            &output,
+            expected_stdout,
+            &target.display().to_string(),
+            memory,
         );
-        assert_eq!(
-            stdout, expected_stdout,
-            "--run {mem_flag} output mismatch\nstderr:\n{stderr}"
-        );
-        if arc_debug {
-            assert!(
-                !stderr.contains("LEAK") && !stderr.contains("leaked"),
-                "ARC leak detected under OSPREY_ARC_DEBUG=1:\n{stderr}"
-            );
-        }
     }
 }
 
+fn run_gc_and_arc(target: &Path, expected_stdout: &str) {
+    run_modes(target, expected_stdout, &["gc", "arc"]);
+}
+
 fn run_all_modes(target: &Path, expected_stdout: &str) {
-    run_gc_and_arc(target, expected_stdout);
-    let path = target.to_str().expect("utf8 path");
-    let out = run_osprey(&[path, "--run", "--memory=ownership"], false);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        out.status.success(),
-        "--run --memory=ownership failed (status {:?}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
-        out.status.code(),
-    );
-    assert_eq!(
-        stdout, expected_stdout,
-        "--run --memory=ownership output mismatch\nstderr:\n{stderr}"
-    );
+    run_modes(target, expected_stdout, &["gc", "arc", "ownership"]);
 }
 
 fn fn_body<'a>(ir: &'a str, needle: &str) -> &'a str {
