@@ -448,7 +448,7 @@ pub(crate) fn epilogue(cg: &mut Codegen, ret: Option<&Value>) {
     }
     let frames = std::mem::take(&mut cg.arc.frames);
     for frame in frames.iter().rev() {
-        release_entries(cg, frame);
+        release_exit_entries(cg, frame);
     }
     cg.arc.frames = vec![Vec::new()];
     cg.arc.kinds = vec![FrameKind::Scope];
@@ -469,8 +469,8 @@ mod constructors;
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
-use frames::release_entries;
 pub(crate) use frames::{drop_frame_inline, pop_frame, push_frame, FrameKind};
+use frames::{release_entries, release_exit_entries};
 mod last_use;
 mod lends;
 pub(crate) use lends::{
