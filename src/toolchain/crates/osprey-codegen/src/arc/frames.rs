@@ -44,12 +44,9 @@ pub(crate) fn drop_frame_inline(cg: &mut Codegen) {
 pub(crate) fn release_frames_from(cg: &mut Codegen, start_depth: usize) {
     let count = cg.arc.frames.len();
     for depth in (start_depth..count).rev() {
-        let slots: Vec<String> = cg
-            .arc
-            .frames
-            .get(depth)
-            .map(|frame| frame.iter().rev().map(|e| e.slot.clone()).collect())
-            .unwrap_or_default();
+        let slots: Vec<String> = cg.arc.frames.get(depth).map_or_else(Vec::new, |frame| {
+            frame.iter().rev().map(|e| e.slot.clone()).collect()
+        });
         release_exit_slots(cg, &slots);
     }
 }
