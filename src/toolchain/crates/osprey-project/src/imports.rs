@@ -185,7 +185,9 @@ impl Builder<'_> {
         target: &SymbolKey,
         scope: &mut ImportScope,
     ) {
-        if !self.config.allow_wildcard_imports {
+        // The policy governs imports a user wrote; a compiler-injected one (the Dart flavor's
+        // `dart_core::Core::*`) has no source position and is always allowed (#514).
+        if !self.config.allow_wildcard_imports && import.position.is_some() {
             self.error(
                 contribution.source,
                 import.position,
