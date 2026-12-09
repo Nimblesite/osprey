@@ -28,6 +28,9 @@ for manifest in "$packages"/*/osprey.toml; do
   git check-ignore -q "$manifest" 2>/dev/null && continue
   project="$(dirname "$manifest")"
   grep -q '^\[package\]' "$manifest" || continue
+  # The unfinished Flutter port lists Dart sources, which the released package
+  # client cannot publish yet (Nimblesite/osprey-packages#198, #504).
+  grep -q '^dart_sources' "$manifest" && { echo "  skipped   $project: Flutter port (#504)"; continue; }
   key="$(sed -n 's/^name = "\(@[^"]*\)"/\1/p' "$manifest" | head -1)"
   report="$(echo "publish --folder $out --project $project" | "$client" 2>&1 || true)"
   if printf '%s\n' "$report" | grep -qx 'status: 0'; then
