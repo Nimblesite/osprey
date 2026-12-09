@@ -51,6 +51,7 @@ function instruction({ regs, slots, contents, bits, code }, line, previous) {
   }
   else if ((m = /^(%r\d+) = zext i1 (0|1|%\$p2) to i64$/.exec(line))) define(bits, m[1], get(bits, m[2]))
   else if ((m = /^(%r\d+) = icmp eq i64 (%r\d+), (%r\d+)$/.exec(line))) define(bits, m[1], get(bits, m[2]) === get(bits, m[3]))
+  else if ((m = /^(%r\d+) = icmp ne i8\* (%r\d+), null$/.exec(line))) define(bits, m[1], get(regs, m[2]) !== null)
   else if ((m = /^(%r\d+) = (phi .+)$/.exec(line))) define(regs, m[1], selectedPhi(m[2], regs, previous))
   else throw Error('unsupported LLVM instruction: ' + line)
 }

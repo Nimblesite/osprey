@@ -207,7 +207,8 @@ for fault in detached-borrow early-parent-free wrong-borrow-fallback leaked-rend
     /^define / {inside = /@missingKept\(/}
     inside && / = bitcast .* to i8\*$/ {parent = $1}
     inside && fault == "leaked-render-buffer" && /call void @osp_ownership_free/ && !omitted++ {next}
-    inside && fault == "unwritten-return" && /call void .*@osp_format_into/ && /, i8\* %r[0-9]+, i8\* %r[0-9]+, i8\* %r[0-9]+\)$/ {next}
+    inside && / = phi i8\* / {joined = $1}
+    inside && fault == "unwritten-return" && $1 == "store" && $3 == joined "," && $5 ~ /^%r/ {next}
     inside && / = getelementptr \{.*i32 0, i32 2$/ {field = $1}
     inside && / = call i64 @osp_strlen\(/ {
       print
