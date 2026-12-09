@@ -72,11 +72,11 @@ fn fn_body<'a>(ir: &'a str, needle: &str) -> &'a str {
     let header_line = ir
         .lines()
         .find(|line| line.starts_with("define ") && line.contains(needle))
-        .unwrap_or_else(|| panic!("missing function definition containing `{needle}` in IR"));
-    let start = ir.find(header_line).expect("header slice");
-    let slice = &ir[start..];
-    let end = slice.find("\n}").unwrap_or(slice.len());
-    &slice[..end]
+        .expect("missing function definition in emitted IR");
+    let (_, body) = ir.split_once(header_line).expect("function header in IR");
+    body.split_once("\n}")
+        .expect("function closing brace in IR")
+        .0
 }
 
 // ============================================================================
@@ -159,11 +159,11 @@ module Alpha
     );
     write(
         &root.join("src/b.ospml"),
-        r#"namespace demo
+        r"namespace demo
 module Beta
     table = [10, 20, 30]
     export pick i = listGet table i ?: 0
-"#,
+",
     );
     write(
         &root.join("src/extra.ospml"),
