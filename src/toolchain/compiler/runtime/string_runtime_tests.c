@@ -361,6 +361,19 @@ static void test_compare_and_concat(void) {
     assert(osp_string_compare(NULL, NULL) == 0);
     assert(osp_string_compare(NULL, strings[0]) < 0 && osp_string_compare(strings[0], NULL) > 0);
     assert(osp_string_concat(NULL, strings[0]) == NULL && osp_string_concat(strings[0], NULL) == NULL);
+    const char *empty_p = osp_string_concat_parts(0, NULL);
+    assert(empty_p != NULL && osp_strlen(empty_p) == 0);
+    release_test_buffer((char *)empty_p);
+    const char *mixed[4] = {strings[1], NULL, strings[2], "!"};
+    char *joined4 = osp_string_concat_parts(4, mixed);
+    assert(joined4 != NULL && osp_strlen(joined4) == (int64_t)(lengths[1] + lengths[2] + 1));
+    assert(memcmp(joined4, bytes[1], lengths[1]) == 0 && memcmp(joined4 + lengths[1], bytes[2], lengths[2]) == 0 && joined4[lengths[1] + lengths[2]] == '!');
+    release_test_buffer(joined4);
+    const char *many[18];
+    for (int i = 0; i < 18; ++i) many[i] = "ab";
+    char *joined18 = osp_string_concat_parts(18, many);
+    assert(joined18 != NULL && osp_strlen(joined18) == 36 && memcmp(joined18, "abab", 4) == 0 && joined18[35] == 'b');
+    release_test_buffer(joined18);
     for (size_t i = 0; i < sizeof strings / sizeof strings[0]; ++i) release_test_buffer(strings[i]);
 }
 

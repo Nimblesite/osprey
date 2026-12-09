@@ -109,16 +109,55 @@ fn result_string(cg: &mut Codegen, v: &Value, success: SuccessText) -> Result<Va
 }
 
 /// Wrap one string in a single-`%s` template — `Success(%s)`, `Error(%s)` —
-/// into a buffer sized for the string that is actually there.
-///
-/// This used to `sprintf` into a fixed 64-byte block, which is a heap buffer
-/// overflow, not a size heuristic: the substituted string is a runtime value of
-/// any length. `toString` of a `readFile` success wrote the whole file past the
-/// end of a 64-byte allocation, and an error message longer than 56 characters
-/// did the same — silent heap corruption on the printing path of the built-in
-/// whose entire job is to render a value truthfully. [BUILTIN-TOSTRING]
+/// into a buffer sized for the string that is actually there. [BUILTIN-TOSTRING]
 fn sprintf_wrap(cg: &mut Codegen, fmt: &str, arg: &str) -> String {
     format_sized(cg, fmt, &[format!("i8* {arg}")]).operand
+}
+
+/// Concatenate already-stringified `i8*` segments with one exact allocation
+/// and zero `vsnprintf` format parsing (#510). [STRING-INTERPOLATION]
+pub(crate) fn concat_strings(cg: &mut Codegen, parts: &[String]) -> Value {
+    match parts {
+        [] => cg.string_constant(""),
+        [single] => {
+            let empty = cg.string_constant("").operand;
+            concat_pair(cg, single, &empty)
+        }
+        [left, right] => concat_pair(cg, left, right),
+        many => concat_many(cg, many),
+    }
+}
+
+fn concat_pair(cg: &mut Codegen, left: &str, right: &str) -> Value {
+    let buf = cg.call("i8*", "osp_string_concat", "i8*, i8*", &[left, right]);
+    let v = Value::new(buf, LType::Str);
+    crate::arc::own(cg, &v);
+    v
+}
+
+fn concat_many(cg: &mut Codegen, parts: &[String]) -> Value {
+    let count = parts.len();
+    let arr_ty = format!("[{count} x i8*]");
+    let slot = cg.hoist_slot(&arr_ty);
+    for (i, part) in parts.iter().enumerate() {
+        let cell = cg.emit_reg(format!(
+            "getelementptr {arr_ty}, {arr_ty}* {slot}, i64 0, i64 {i}"
+        ));
+        cg.emit(format!("store i8* {part}, i8** {cell}"));
+    }
+    let base = cg.emit_reg(format!(
+        "getelementptr {arr_ty}, {arr_ty}* {slot}, i64 0, i64 0"
+    ));
+    let n = count.to_string();
+    let buf = cg.call(
+        "i8*",
+        "osp_string_concat_parts",
+        "i64, i8**",
+        &[&n, &base],
+    );
+    let v = Value::new(buf, LType::Str);
+    crate::arc::own(cg, &v);
+    v
 }
 
 /// Build `fmt` — a codegen-built template whose holes are all `%s` — into an

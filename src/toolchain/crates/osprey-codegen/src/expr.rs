@@ -244,27 +244,47 @@ fn fmt_double(f: f64) -> String {
     }
 }
 
+enum InterpSeg {
+    Literal(String),
+    Dynamic(Value, bool),
+}
+
 fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Value> {
-    let mut fmt = String::new();
-    let mut args: Vec<String> = Vec::new();
+    let mut segs: Vec<InterpSeg> = Vec::new();
     for part in parts {
         match part {
-            InterpolatedPart::Text(t) => fmt.push_str(&t.replace('%', "%%")),
+            InterpolatedPart::Text(t) if t.is_empty() => {}
+            InterpolatedPart::Text(t) => match segs.last_mut() {
+                Some(InterpSeg::Literal(prev)) => prev.push_str(t),
+                _ => segs.push(InterpSeg::Literal(t.clone())),
+            },
             InterpolatedPart::Expr(e) => {
                 // Preserve Result's complete Success/Error rendering. Logging
                 // or formatting must never erase a failure discriminant.
                 let v = gen_expr(cg, e)?;
+                let from_str = v.ty == LType::Str && v.result_inner.is_none();
                 let s = to_string_value(cg, v)?;
-                fmt.push_str("%s");
-                args.push(format!("i8* {}", s.operand));
+                segs.push(InterpSeg::Dynamic(s, from_str));
             }
         }
     }
-    // Measure, then format into an exactly-sized buffer. The single pass this
-    // replaced `sprintf`d into a fixed 4 KiB block — ~4 KiB wasted on EVERY
-    // interpolation (the dominant heap cost of any string-building program) and
-    // a silent overflow past it. [STRING-INTERPOLATION]
-    Ok(crate::runtime::format_sized(cg, &fmt, &args))
+    // Single-pass exact concatenation with zero `vsnprintf` parsing (#510).
+    // [STRING-INTERPOLATION]
+    match segs.as_slice() {
+        [] => Ok(cg.string_constant("")),
+        [InterpSeg::Literal(text)] => Ok(cg.string_constant(text)),
+        [InterpSeg::Dynamic(s, from_str)] if !from_str || !cg.ownership.on => Ok(s.clone()),
+        _ => {
+            let operands: Vec<String> = segs
+                .into_iter()
+                .map(|seg| match seg {
+                    InterpSeg::Literal(text) => cg.string_constant(&text).operand,
+                    InterpSeg::Dynamic(s, _) => s.operand,
+                })
+                .collect();
+            Ok(crate::runtime::concat_strings(cg, &operands))
+        }
+    }
 }
 
 pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -> Option<&'a Expr> {

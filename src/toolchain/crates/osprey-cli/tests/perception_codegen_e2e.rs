@@ -244,3 +244,48 @@ main () =
     run_gc_and_arc(&root, "a2 20 ok:9:42 1:1:1:boom\n");
     drop(std::fs::remove_dir_all(&root));
 }
+
+// ============================================================================
+// #510: String interpolation bypasses C vsnprintf (osp_format_size/into)
+// ============================================================================
+
+#[test]
+fn issue_510_string_interpolation_emits_no_vsnprintf_and_handles_all_shapes() {
+    let root = testkit::scratch_dir("issue_510_interp").expect("scratch");
+    let file = root.join("repro.ospml");
+    write(
+        &file,
+        r#"module Tables
+    export interp (a: string, b: string) = "${a}${b}"
+    export hex8 (a: string, b: string, c: string, d: string) = "${a}${b}${c}${d}${d}${c}${b}${a}"
+    export mixed (s: string, n: int) = "100% ${s} %s=${toString n} café"
+
+main () =
+    x = "AA"
+    y = "${x}"
+    print "${Tables::interp (x, "BB")}|${Tables::hex8 ("0", "1", "2", "3")}|${Tables::mixed (y, 42)}|${x}"
+    0
+"#,
+    );
+
+    for memory in ["arc", "gc"] {
+        let ir = emit_ir(&file, memory);
+        for (label, needle) in [
+            ("interp", "6x696e74657270"),
+            ("hex8", "4x68657838"),
+            ("mixed", "5x6d69786564"),
+        ] {
+            let body = fn_body(&ir, needle);
+            for forbidden in ["@osp_format_size", "@osp_format_into"] {
+                assert!(
+                    !body.contains(forbidden),
+                    "#510 ({memory}) {label} must not call `{forbidden}`:\n{body}"
+                );
+            }
+        }
+    }
+
+    run_all_modes(&file, "AABB|01233210|100% AA %s=42 café|AA\n");
+    drop(std::fs::remove_dir_all(&root));
+}
+
