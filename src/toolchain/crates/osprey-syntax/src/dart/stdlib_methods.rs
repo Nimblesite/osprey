@@ -325,9 +325,7 @@ impl Lowerer<'_> {
             Expr::Identifier("value".to_owned()),
             fallback,
         );
-        Some(self.let_block(
-            binder, filtered, matched, pos,
-        ))
+        Some(self.let_block(binder, filtered, matched, pos))
     }
 }
 

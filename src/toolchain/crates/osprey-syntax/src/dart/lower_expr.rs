@@ -685,8 +685,7 @@ impl Lowerer<'_> {
         };
         let value = self.lower_expr(expr);
         let rhs = self.with_promoted(name, &inner, build_rhs);
-        let bound_rhs =
-            self.let_block(name, Expr::Identifier(binder.to_owned()), rhs, pos);
+        let bound_rhs = self.let_block(name, Expr::Identifier(binder.to_owned()), rhs, pos);
         Some(super::lower_forms::match_success_as(
             value, binder, bound_rhs, fallback,
         ))
@@ -737,8 +736,7 @@ impl Lowerer<'_> {
                     this.lower_and_operands(rest, pos, true)
                         .unwrap_or(Expr::Bool(true))
                 });
-                let bound_rhs =
-                    self.let_block(name, Expr::Identifier(binder.clone()), rhs, pos);
+                let bound_rhs = self.let_block(name, Expr::Identifier(binder.clone()), rhs, pos);
                 let arm_body = if let Some(members) = members.filter(|m| !m.is_empty()) {
                     let tag_check = tag_matches_expr(
                         Expr::FieldAccess {

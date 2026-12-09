@@ -1227,9 +1227,7 @@ impl Lowerer<'_> {
             arguments: vec![next],
             named_arguments: Vec::new(),
         };
-        Some(self.let_block(
-            recv_name, owner_expr, write, pos,
-        ))
+        Some(self.let_block(recv_name, owner_expr, write, pos))
     }
 
     pub(super) fn next_synth_pos(&mut self, base: Position) -> Position {
