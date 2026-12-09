@@ -1227,7 +1227,7 @@ impl Lowerer<'_> {
             arguments: vec![next],
             named_arguments: Vec::new(),
         };
-        Some(super::lower_forms::let_block(
+        Some(self.let_block(
             recv_name, owner_expr, write, pos,
         ))
     }

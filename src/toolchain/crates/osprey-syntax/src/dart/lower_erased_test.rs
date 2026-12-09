@@ -285,11 +285,9 @@ impl Lowerer<'_> {
             let promoted_body = self.with_promoted(name_a, &inner_a, |this| {
                 this.with_promoted(name_b, &inner_b, |this| lower_branch(this, else_branch))
             });
-            let promoted = super::lower_forms::let2_block(
-                name_a,
-                Expr::Identifier(binder_a.to_owned()),
-                name_b,
-                Expr::Identifier(binder_b.to_owned()),
+            let promoted = self.let2_block(
+                (name_a, Expr::Identifier(binder_a.to_owned())),
+                (name_b, Expr::Identifier(binder_b.to_owned())),
                 promoted_body,
                 pos,
             );
@@ -323,7 +321,7 @@ impl Lowerer<'_> {
             ))),
             position: Some(pos),
         };
-        let promoted = super::lower_forms::let_block(
+        let promoted = self.let_block(
             name_a,
             Expr::Identifier(binder_a.to_owned()),
             promoted_else,

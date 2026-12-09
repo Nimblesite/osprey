@@ -126,7 +126,7 @@ impl Lowerer<'_> {
         {
             let a = self.lower_expr(&first.value);
             let b = self.lower_expr(&second.value);
-            return Some(lower_min_max(a, b, field == "min", pos));
+            return Some(self.lower_min_max(a, b, field == "min", pos));
         }
         if field == "call" {
             let func = self.lower_expr(target);
@@ -325,7 +325,7 @@ impl Lowerer<'_> {
             Expr::Identifier("value".to_owned()),
             fallback,
         );
-        Some(super::lower_forms::let_block(
+        Some(self.let_block(
             binder, filtered, matched, pos,
         ))
     }
@@ -444,21 +444,23 @@ fn last_list_element(list: Expr) -> Expr {
     }
 }
 
-fn lower_min_max(a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
-    const LHS: &str = "__dart#minmax_a";
-    const RHS: &str = "__dart#minmax_b";
-    let cmp = super::lower_forms::bin_op(
-        if is_min { "<" } else { ">" },
-        Expr::Identifier(LHS.to_owned()),
-        Expr::Identifier(RHS.to_owned()),
-        Some(pos),
-    );
-    let chosen = crate::desugar::bool_match(
-        cmp,
-        Expr::Identifier(LHS.to_owned()),
-        Expr::Identifier(RHS.to_owned()),
-    );
-    super::lower_forms::let2_block(LHS, a, RHS, b, chosen, pos)
+impl Lowerer<'_> {
+    fn lower_min_max(&mut self, a: Expr, b: Expr, is_min: bool, pos: Position) -> Expr {
+        const LHS: &str = "__dart#minmax_a";
+        const RHS: &str = "__dart#minmax_b";
+        let cmp = super::lower_forms::bin_op(
+            if is_min { "<" } else { ">" },
+            Expr::Identifier(LHS.to_owned()),
+            Expr::Identifier(RHS.to_owned()),
+            Some(pos),
+        );
+        let chosen = crate::desugar::bool_match(
+            cmp,
+            Expr::Identifier(LHS.to_owned()),
+            Expr::Identifier(RHS.to_owned()),
+        );
+        self.let2_block((LHS, a), (RHS, b), chosen, pos)
+    }
 }
 
 fn lower_sublist(list: Expr, start: Expr, end: Option<Expr>, pos: Position) -> Expr {

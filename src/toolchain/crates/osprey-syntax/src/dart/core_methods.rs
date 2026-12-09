@@ -645,9 +645,7 @@ impl Lowerer<'_> {
                     ),
                     Expr::Integer(-1),
                 );
-                Some(super::lower_forms::let2_block(
-                    str_var, s, start_var, st, found, pos,
-                ))
+                Some(self.let2_block((str_var, s), (start_var, st), found, pos))
             }
             _ => None,
         }

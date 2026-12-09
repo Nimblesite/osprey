@@ -492,7 +492,7 @@ impl Lowerer<'_> {
         let next = apply_compound_op(op, current, self.lower_expr(value), pos);
         let setter = self.receiver_member(receiver, &format!("set_{field}"));
         let write = setter_call(Expr::Identifier(recv_name.to_owned()), setter, next);
-        Some(let_block(recv_name, recv_expr, write, pos))
+        Some(self.let_block(recv_name, recv_expr, write, pos))
     }
 
     fn lower_compound_index_op(
@@ -534,9 +534,7 @@ impl Lowerer<'_> {
             arguments: vec![Expr::Identifier(idx_name.to_owned()), next],
             named_arguments: Vec::new(),
         };
-        Some(let2_block(
-            recv_name, recv_expr, idx_name, idx_expr, write, pos,
-        ))
+        Some(self.let2_block((recv_name, recv_expr), (idx_name, idx_expr), write, pos))
     }
 
     fn lower_local_index_assign(
@@ -650,7 +648,7 @@ impl Lowerer<'_> {
             let next = apply_compound_op(bin_op, current, val, pos);
             positional_call("mapSet", vec![map_ident, key_ident, next])
         };
-        let_block(key_binder, key, body, pos)
+        self.let_block(key_binder, key, body, pos)
     }
 
     fn build_list_index_update(
@@ -684,7 +682,7 @@ impl Lowerer<'_> {
         };
         if self.project.is_some() {
             let call = positional_call("dartListSet", vec![list_ident, idx_ident, next_expr]);
-            return let_block(idx_binder, index, call, pos);
+            return self.let_block(idx_binder, index, call, pos);
         }
         self.synth_seq = self.synth_seq.saturating_add(1);
         let helper = format!("__dart#lset_{}", self.synth_seq);
@@ -1510,49 +1508,43 @@ pub(super) fn let_stmt(name: &str, value: Expr, position: Option<Position>) -> S
     }
 }
 
-/// Synthetic temporaries bind at columns clear of the source's: the checker
-/// records a `let`'s type by function and position, so a temp sharing the
-/// statement's position with another binding (`let xs = { let idx = 1; set(xs,
-/// idx, v) }`) would read that binding's type. The column is the top-bit-set
-/// FNV-1a hash of the temp's name and source column, so two temps at one
-/// statement, or one temp on two statements of a line, land on distinct sites.
-fn temp_pos(name: &str, pos: Position) -> Position {
-    const FNV_OFFSET: u32 = 0x811c_9dc5;
-    const FNV_PRIME: u32 = 0x0100_0193;
-    const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
-    let hash = name
-        .bytes()
-        .chain(pos.column.to_le_bytes())
-        .fold(FNV_OFFSET, |h, b| (h ^ u32::from(b)).wrapping_mul(FNV_PRIME));
-    Position {
-        line: pos.line,
-        column: SYNTHETIC_COLUMN | hash,
+impl Lowerer<'_> {
+    /// A fresh site for a synthetic temporary: the checker records a `let`'s
+    /// type by function and position, so a temp sharing a statement's position
+    /// with another binding (`let xs = { let idx = 1; set(xs, idx, v) }`) would
+    /// read that binding's type. Each temp gets its own ordinal above every
+    /// source column, so no two sites in a file coincide.
+    fn temp_pos(&mut self, pos: Position) -> Position {
+        const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
+        self.temp_seq = self.temp_seq.saturating_add(1);
+        Position {
+            line: pos.line,
+            column: SYNTHETIC_COLUMN | self.temp_seq,
+        }
     }
-}
 
-pub(super) fn let_block(name: &str, value: Expr, body: Expr, pos: Position) -> Expr {
-    Expr::Block {
-        statements: vec![let_stmt(name, value, Some(temp_pos(name, pos)))],
-        value: Some(Box::new(body)),
-        position: Some(pos),
+    pub(super) fn let_block(&mut self, name: &str, value: Expr, body: Expr, pos: Position) -> Expr {
+        let site = self.temp_pos(pos);
+        Expr::Block {
+            statements: vec![let_stmt(name, value, Some(site))],
+            value: Some(Box::new(body)),
+            position: Some(pos),
+        }
     }
-}
 
-pub(super) fn let2_block(
-    n1: &str,
-    v1: Expr,
-    n2: &str,
-    v2: Expr,
-    body: Expr,
-    pos: Position,
-) -> Expr {
-    Expr::Block {
-        statements: vec![
-            let_stmt(n1, v1, Some(temp_pos(n1, pos))),
-            let_stmt(n2, v2, Some(temp_pos(n2, pos))),
-        ],
-        value: Some(Box::new(body)),
-        position: Some(pos),
+    pub(super) fn let2_block(
+        &mut self,
+        (n1, v1): (&str, Expr),
+        (n2, v2): (&str, Expr),
+        body: Expr,
+        pos: Position,
+    ) -> Expr {
+        let (s1, s2) = (self.temp_pos(pos), self.temp_pos(pos));
+        Expr::Block {
+            statements: vec![let_stmt(n1, v1, Some(s1)), let_stmt(n2, v2, Some(s2))],
+            value: Some(Box::new(body)),
+            position: Some(pos),
+        }
     }
 }
 

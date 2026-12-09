@@ -78,6 +78,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) current_mutable: Option<super::mutable_store::MutableOwner>,
     pub(super) mutable_imports: BTreeSet<(String, String)>,
     pub(super) synth_seq: u32,
+    /// Ordinal of the last synthetic temporary's site ([`Self::let_block`]).
+    pub(super) temp_seq: u32,
     /// Functions a body's loops lowered to, emitted after the file's
     /// declarations ([FLAVOR-DART-IMPERATIVE]).
     pub(super) hoisted: Vec<Stmt>,
@@ -127,6 +129,7 @@ impl<'a> Lowerer<'a> {
             current_mutable: None,
             mutable_imports: BTreeSet::new(),
             synth_seq: 0,
+            temp_seq: 0,
             hoisted: Vec::new(),
             pending_stmts: None,
             catching: Vec::new(),
