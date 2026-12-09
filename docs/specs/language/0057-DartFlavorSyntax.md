@@ -1,6 +1,6 @@
 # Dart Flavor Syntax
 
-**Status: implemented.** Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM, targeting a foundational port of Flutter (`@osprey/flutter`) that runs a basic Flutter application natively on Osprey.
+**Status: implemented, with known gaps.** Some `dart:core` calls still return a fixed value instead of Dart's result (`identical`, `RegExp` matching, `String.fromCharCodes`, URI percent-encoding, `DateTime.now`); [#518](https://github.com/Nimblesite/osprey/issues/518) lists them. Concrete Dart 3 syntax surface over Osprey's canonical AST, with no Dart VM, targeting a foundational port of Flutter (`@osprey/flutter`) that runs a basic Flutter application natively on Osprey.
 
 This specification adds a Dart surface to [Language Flavors](0023-LanguageFlavors.md), not a Dart runtime. Its first package port is `@osprey/flutter`, porting Flutter's foundational layers (`foundation`, `painting`, `rendering`, `widgets`, `material`) onto Osprey's immutable values, algebraic data types, Hindley–Milner type system and host-independent frame/event model (modeled on `@osprey/native`).
 
@@ -25,6 +25,10 @@ An unqualified import of an unannotated Dart library under `lib/` sees public de
 ### Library parts — [FLAVOR-DART-PARTS]
 
 A selected library can declare other selected files in the same package with `part 'uri';`. Each file must identify its owner with `part of 'uri';` or with the owner's declared Dart library name. A part may belong to one library and uses the owner's imports and private declarations. The Dart frontend joins the selected sources in directive order and lowers one Osprey module. Dart frontend diagnostics retain the physical part filename and line. Later compiler diagnostics use the joined library's source positions.
+
+## The dart:core module — [FLAVOR-DART-CORE]
+
+Calls on Dart's core types (`String`, `Uri`, `List` and the other `dart:core` and `dart:async` names) lower to one Osprey module, `dart_core::Core`, compiled into every Dart batch. Each call returns what the Dart SDK returns for the same input: `Uri.resolve` merges paths and removes dot segments as [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) does, and `List.generate` calls its generator for every index in order. The module is not the user's code, so the analyzer reports none of its lines. Tests check this module against `dart run` output. The calls that still return a fixed value are listed in [#518](https://github.com/Nimblesite/osprey/issues/518).
 
 ## Concrete syntax and parser — [FLAVOR-DART-CST]
 

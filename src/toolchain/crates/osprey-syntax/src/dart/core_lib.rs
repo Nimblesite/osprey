@@ -161,17 +161,62 @@ module Core {
         }
     }
 
-    export fn Uri_resolve(u: Uri, reference: string) -> Uri = {
-        match startsWith(reference, "/") || contains(reference, "://") {
-            true => Uri_parse(reference)
-            false => {
-                let base = match endsWith(u.path, "/") {
-                    true => u.path
-                    false => u.path + "/"
-                }
-                Uri_parse(base + reference)
+    // RFC 3986 5.2.4: `.` segments vanish and `..` drops the segment before it.
+    fn dotStep(stack: List<string>, seg: string) -> List<string> = match seg == ".." {
+        true => listDrop(stack, 1)
+        false => match seg == "." || length(seg) == 0 {
+            true => stack
+            false => listPrepend(stack, seg)
+        }
+    }
+
+    fn removeDots(path: string) -> string = {
+        let segs = split(path, "/") ?: []
+        let kept = join(listReverse(foldList(segs, [], dotStep)), "/")
+        let last = listGet(listReverse(segs), 0) ?: ""
+        let trailing = length(kept) > 0 && (length(last) == 0 || last == "." || last == "..")
+        let lead = match startsWith(path, "/") { true => "/" false => "" }
+        let tail = match trailing { true => "/" false => "" }
+        lead + kept + tail
+    }
+
+    // RFC 3986 5.2.3: a relative path replaces the base path's last segment.
+    fn mergePaths(u: Uri, path: string) -> string = match u.hasAuthority && length(u.path) == 0 {
+        true => "/" + path
+        false => match contains(u.path, "/") {
+            false => path
+            true => {
+                let segs = split(u.path, "/") ?: []
+                join(listReverse(listDrop(listReverse(segs), 1)), "/") + "/" + path
             }
         }
+    }
+
+    fn targetPath(u: Uri, r: Uri) -> string = match length(r.path) == 0 {
+        true => u.path
+        false => match startsWith(r.path, "/") {
+            true => removeDots(r.path)
+            false => removeDots(mergePaths(u, r.path))
+        }
+    }
+
+    // RFC 3986 5.2.2: a reference with an authority stands alone; otherwise it keeps the base's
+    // scheme and host, and its query too when it names neither a path nor a query.
+    export fn Uri_resolve(u: Uri, reference: string) -> Uri = {
+        let r = Uri_parse(reference)
+        match r.hasAuthority {
+            true => Uri_parse(r.scheme + "://" + r.host + removeDots(r.path) + suffix(r.query, r.fragment))
+            false => {
+                let query = match length(r.path) == 0 && !r.hasQuery { true => u.query false => r.query }
+                let origin = match u.hasAuthority { true => u.scheme + "://" + u.host false => "" }
+                Uri_parse(origin + targetPath(u, r) + suffix(query, r.fragment))
+            }
+        }
+    }
+
+    fn suffix(query: string, fragment: string) -> string = {
+        let q = match length(query) > 0 { true => "?" + query false => "" }
+        match length(fragment) > 0 { true => q + "#" + fragment false => q }
     }
 
     export fn Uri_resolveUri(u: Uri, reference: Uri) -> Uri = Uri_resolve(u, Uri_toString(reference))
@@ -198,7 +243,7 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
-    export fn runZonedGuarded<R>(body: fn() -> R, onError: fn(any, string) -> Unit) -> Result<R, Unit> =
+    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Result<R, Unit> =
         Success { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
@@ -212,11 +257,7 @@ module Core {
     export type SynchronousFuture<T> = SynchronousFuture { value: T }
     export type Completer<T> = Completer { future: T, isCompleted: bool }
     export type Comparator<T> = fn(T, T) -> int
-    export fn dartCompareTo(a: any, b: any) -> int = {
-        let _a = a
-        let _b = b
-        0
-    }
+    export fn dartCompareTo(_a: any, _b: any) -> int = 0
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
@@ -231,7 +272,7 @@ module Core {
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn RangeError_checkValidRange(start: int, end: Result<int, Unit>, len: int) -> int = {
+    export fn RangeError_checkValidRange(_start: int, end: Result<int, Unit>, len: int) -> int = {
         match end {
             Success { value: e } => e
             Error { message: _ } => len
@@ -239,16 +280,16 @@ module Core {
     }
 
     export fn RangeError_checkNotNegative(value: int) -> int = value
-    export fn String_fromCharCodes(codes: List<int>) -> string = ""
-    export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = {
-        match count <= 0 {
-            true => []
-            false => [gen(0)]
-        }
+    export fn String_fromCharCodes(_codes: List<int>) -> string = ""
+    // Dart's List.generate calls gen for 0 until count, in order.
+    export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
+    fn generatedFrom<T>(index: int, count: int, gen: fn(int) -> T, built: List<T>) -> List<T> = match index >= count {
+        true => built
+        false => generatedFrom(index + 1, count, gen, listAppend(built, gen(index)))
     }
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
-    export fn identical(a: any, b: any) -> bool = false
-    export fn identityHashCode(a: any) -> int = 0
+    export fn identical(_a: any, _b: any) -> bool = false
+    export fn identityHashCode(_a: any) -> int = 0
     export fn dartShow(v: any) -> string = dartMapKey(v)
     export fn dartListIndexOfBy<T>(items: List<T>, pred: fn(T) -> bool) -> int = {
         let res = foldList(items, [0, -1], fn(acc, item) => {

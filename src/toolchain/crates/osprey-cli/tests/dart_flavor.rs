@@ -3,6 +3,8 @@
 
 #[path = "dart_flavor/casts.rs"]
 mod casts;
+#[path = "dart_flavor/core_library.rs"]
+mod core_library;
 #[path = "dart_flavor/declarations.rs"]
 mod declarations;
 #[path = "common/effect_execution.rs"]

@@ -1,0 +1,65 @@
+//! `dart:core` calls on strings and `Uri` behave as the Dart SDK's, checked against `dart run`
+//! output under GC and ARC. Implements [FLAVOR-DART-CORE].
+
+use super::assert_flavored_output;
+
+const CORE_CALLS: &str = r"
+void main() {
+  final word = 'osprey flavor';
+  print(word.startsWith('flavor', 7));
+  print(word.startsWith('osprey', 1));
+  print(word.startsWith('', 3));
+  final uri = Uri.parse('https://ospreylang.dev/docs/start?x=1#intro');
+  print(uri.toString());
+  print(uri.removeFragment().toString());
+  print(uri.resolve('../blog/post').toString());
+  print(uri.resolve('./a/./b/../c/').toString());
+  print(uri.resolve('/root/../top').toString());
+  print(uri.resolve('?y=2').toString());
+  print(uri.resolve('#end').toString());
+  print(uri.resolve('').toString());
+  print(uri.resolve('../../../../up').toString());
+  print(uri.resolve('http://other.dev/x/../y').toString());
+  print(uri.resolveUri(Uri.parse('guide')).toString());
+  print(Uri.parse('http://a.b').resolve('c').toString());
+  print(uri.replace(path: '/packages', fragment: 'top').toString());
+  print(uri.replace().toString());
+  Uri? none;
+  print(none.toString());
+  Uri? some = Uri.parse('http://a.b/c');
+  print(some.toString());
+  print(List.generate(5, (i) => i * i));
+  print(List.generate(0, (i) => i));
+  print(List.generate(3, (i) => 'n$i').join(','));
+}";
+
+/// The Dart SDK's output for [`CORE_CALLS`] (`dart run`, Dart 3).
+const DART_OUTPUT: &str = "true\nfalse\ntrue\n\
+https://ospreylang.dev/docs/start?x=1#intro\n\
+https://ospreylang.dev/docs/start?x=1\n\
+https://ospreylang.dev/blog/post\n\
+https://ospreylang.dev/docs/a/c/\n\
+https://ospreylang.dev/top\n\
+https://ospreylang.dev/docs/start?y=2\n\
+https://ospreylang.dev/docs/start?x=1#end\n\
+https://ospreylang.dev/docs/start?x=1\n\
+https://ospreylang.dev/up\n\
+http://other.dev/y\n\
+https://ospreylang.dev/docs/guide\n\
+http://a.b/c\n\
+https://ospreylang.dev/packages?x=1#top\n\
+https://ospreylang.dev/docs/start?x=1#intro\n\
+null\n\
+http://a.b/c\n\
+[0, 1, 4, 9, 16]\n[]\nn0,n1,n2\n";
+
+#[test]
+fn string_uri_and_list_calls_match_the_dart_sdk() {
+    assert_flavored_output("dart_core_calls", "dart", CORE_CALLS, DART_OUTPUT);
+    let run = super::effect_execution::execute("dart_core_quiet", "dart", CORE_CALLS, "arc");
+    assert!(run.is_ok(), "compiler execution failed: {run:?}");
+    let Ok(output) = run else { return };
+    // The injected dart:core module is not the user's code: none of its lines may be reported.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("warning"), "{stderr}");
+}
