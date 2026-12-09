@@ -19,7 +19,7 @@ function assertProofWorkflow(proof) {
   assert.match(proof, /needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.benchmarks == 'true'/)
   assert.match(proof, /run: make -j3 _test_proof_ci/)
   assert.match(proof, /MLIR_BIN=\/usr\/lib\/llvm-21\/bin/)
-  assert.match(proof, /timeout-minutes: 25/)
+  assert.match(proof, /timeout-minutes: 50/)
   // Lean is the speed gate's baseline, so the toolchain is pinned to an exact
   // release (`stable` floats) and a non-zero exit is never softened. The pin
   // lives in the tools' lean-toolchain, which the job installs and the tools

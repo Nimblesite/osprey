@@ -24,7 +24,7 @@ allow_wildcard_imports = true
     let Some(part) = invalid.iter_mut().find(|(path, _)| *path == "lib/b.dart") else {
         return Err("missing test part".to_owned());
     };
-    *part = ("lib/b.dart", "part of 'owner.dart';\nbool unsupported(Object value) => value is Function;\nString _shared() => _word();");
+    *part = ("lib/b.dart", "part of 'owner.dart';\nbool unsupported(Object value) => value is Stream;\nString _shared() => _word();");
     let failure = load_and_check("dart_part_diagnostic", &invalid)
         .err()
         .ok_or("expected an unsupported runtime type test")?;

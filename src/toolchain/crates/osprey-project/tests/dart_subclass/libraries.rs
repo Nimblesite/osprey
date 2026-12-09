@@ -108,7 +108,7 @@ allow_wildcard_imports = true
             ),
             (
                 "vendor/core lib/sources/src/leaf.dart",
-                "String value() => 'pinned source';\nbool unused(Object o) => o is Function;\nextension Lazy on List<int> {\n  Iterable<int> get doubled sync* {\n    for (final n in this) {\n      yield n * 2;\n    }\n  }\n}",
+                "String value() => 'pinned source';\nbool unused(Object o) => o is Stream;\nextension Lazy on List<int> {\n  Iterable<int> get doubled sync* {\n    for (final n in this) {\n      yield n * 2;\n    }\n  }\n}",
             ),
         ];
     load_and_check("dart_package_config", &files)?;
