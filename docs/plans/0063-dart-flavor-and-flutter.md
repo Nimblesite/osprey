@@ -52,6 +52,7 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 
 - [x] `[FLAVOR-DART-FLUTTER-MATERIAL]` Expand `@osprey/flutter` (`widgets.dart` + `rendering.dart`) with `Card`, `Divider`, `TextButton`, `OutlinedButton`, `IconButton`, `Checkbox`, `Switch`, `Chip`, `ListTile`, `LinearProgressIndicator`, `SnackBar`, `AlertDialog`, and `BottomNavigationBar` with Material 3 dimensions, Canvas `DrawOp` painting, and hit-testing
 - [x] `[FLAVOR-DART-FLUTTER-TEST]` Add idiomatic Flutter `testWidgets`, `TestRect` / `getRect`, `firstRenderNode`, and `findByType` to `@osprey/flutter_test`
+- [ ] [FLAVOR-DART-FLUTTER-PORT-MATRIX] Return `flutter_test`, `go_router`, `url_launcher` and `window_size` to the package backend matrix: give the last two a suite, then drop each from `IN_PROGRESS` in `src/toolchain/crates/osprey-cli/tests/python_packages.rs` once their suites pass under GC and ARC. `url_launcher` and `window_size` have no suite yet; the other two still hit three Dart-flavor gaps: a relative import with no `// osprey: namespace=` directive, `=` on a field or index, and `Uri.scheme`. None is published until then.
 - [ ] [FLAVOR-DART-FLUTTER-TEST-WIDGETS] Execute the original Flutter Material suites under GC and ARC. The 206 local checks were removed in 7e280530d. The upstream divider suite passes all 14 cases on stock Flutter.
 
 ## Implemented vs Missing Flutter APIs (Scope Honesty)

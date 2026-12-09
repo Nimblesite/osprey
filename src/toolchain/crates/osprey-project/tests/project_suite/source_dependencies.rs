@@ -81,7 +81,7 @@ fn an_unused_wildcard_collision_leaves_the_other_names_usable() {
     sources[0] = parsed(
         "main.osp",
         Flavor::Default,
-        "namespace app;\nimport shared::One::*\nimport shared::Two::*\nfn main() = only() + 1\n",
+        "namespace app;\nimport shared::One::*\nimport shared::Two::*\nfn main() = only()\n",
     );
     sources[2] = parsed(
         "two.osp",

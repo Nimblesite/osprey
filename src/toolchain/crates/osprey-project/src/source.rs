@@ -27,7 +27,7 @@ pub fn opted_in_source(path: &Path, flavor: &str) -> bool {
 pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBuf>, ProjectError> {
     let mut paths = Vec::new();
     for source_root in &config.source_roots {
-        let path = crate::paths::lexical(&root.join(source_root));
+        let path = root.join(source_root);
         if !path.exists() {
             return Err(missing_source_root(root, source_root));
         }
@@ -35,9 +35,15 @@ pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBu
     }
     paths.extend(opt_in_sources(root, config)?);
     validate_flavor(config, &paths)?;
+    // Ordered by the roots as the manifest spells them [PROJECT-SOURCES], then named lexically so two
+    // spellings of one file are one source [DEBUGGER-SOURCE-MAP].
     paths.sort();
-    paths.dedup();
-    Ok(paths)
+    let mut seen = std::collections::HashSet::new();
+    Ok(paths
+        .iter()
+        .map(|path| crate::paths::lexical(path))
+        .filter(|path| seen.insert(path.clone()))
+        .collect())
 }
 
 /// A source root the manifest at `root` lists but the disk lacks: the manifest's error, naming the
