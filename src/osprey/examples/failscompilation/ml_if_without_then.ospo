@@ -1,6 +1,0 @@
-// [FLAVOR-ML-IF] A condition ends at `then`; without it Osprey reports the one missing word and
-// nothing after it on that line.
-// osprey: flavor=ml
-sign n = if n > 0 1 else 0
-
-print (toString (sign 5))

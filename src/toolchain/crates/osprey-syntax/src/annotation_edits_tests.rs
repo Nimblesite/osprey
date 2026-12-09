@@ -48,7 +48,7 @@ fn annotation_edits_preserve_default_bodies_and_comments() {
 
 #[test]
 fn annotation_edits_remove_ml_headers_and_preserve_exports() {
-    let source = "module Math\n    // 😀 documentation\n    export smaller : int -> int -> int\n    // definition comment\n    smaller a b = if a < b then a else b\n";
+    let source = "module Math\n    // 😀 documentation\n    export smaller : int -> int -> int\n    // definition comment\n    smaller a b = if a < b => a else b\n";
     let candidates = annotation_edits(source, Flavor::Ml);
     assert_eq!(candidates.len(), 1);
     let highlight = candidates
@@ -61,7 +61,7 @@ fn annotation_edits_remove_ml_headers_and_preserve_exports() {
     );
     assert_eq!(
         erased(source, Flavor::Ml, |_| true),
-        "module Math\n    // 😀 documentation\n    // definition comment\n    export smaller a b = if a < b then a else b\n"
+        "module Math\n    // 😀 documentation\n    // definition comment\n    export smaller a b = if a < b => a else b\n"
     );
 }
 

@@ -2,8 +2,8 @@
 // chosen.
 // osprey: flavor=ml
 tier score = if
-    score >= 2000 then "Epic"
-    else "Starter"
-    score >= 500 then "Solid"
+    score >= 2000 => "Epic"
+    else => "Starter"
+    score >= 500 => "Solid"
 
 print (tier 600)

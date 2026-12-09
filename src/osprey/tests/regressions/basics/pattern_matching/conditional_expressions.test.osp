@@ -5,7 +5,22 @@ fn describe(n) = if n < 0 { "negative" } else if n == 0 { "zero" } else { "posit
 
 fn tier(score) = if score >= 2000 { "Epic" } else if score >= 500 { "Solid" } else { "Starter" }
 
+fn grade(n) = if n >= 90 { "A" } else if n >= 80 { "B" } else { "C" }
+
 fn clamp(x) = if x > 10 { 10 } else { x }
+
+fn size(n) = if n >= 100 { "big" } else { "small" }
+
+fn negative(n) = {
+    let shown = toString(n)
+    "negative ${shown}"
+}
+
+fn label(n) = if n < 0 { negative(n) } else { "plain" }
+
+fn isBig(x) = "big" == (if x > 5 { "big" } else { "small" })
+
+fn inner(a, b) = if a { if b { "both" } else { "first" } } else { "neither" }
 
 fn loud(label) = {
     print("evaluated ${label}")
@@ -17,5 +32,6 @@ fn pick(flag) = if flag { loud("chosen") } else { loud("skipped") }
 fn main() = {
     let chosen = pick(true)
     let skipped = pick(false)
-    print("${toString(sign(-5))} ${toString(sign(0))} ${toString(sign(5))}\n${describe(-1)} ${describe(0)} ${describe(7)}\n${tier(2500)} ${tier(2000)} ${tier(600)} ${tier(500)} ${tier(1)}\n${toString(clamp(42))} ${toString(clamp(10))} ${toString(clamp(3))}\n${chosen} ${skipped}")
+    let picks = [if true { 1 } else { 2 }, if false { 3 } else { 4 }]
+    print("${toString(sign(-5))} ${toString(sign(0))} ${toString(sign(5))}\n${describe(-1)} ${describe(0)} ${describe(7)}\n${tier(2500)} ${tier(2000)} ${tier(600)} ${tier(500)} ${tier(1)}\n${grade(95)} ${grade(85)} ${grade(10)}\n${toString(clamp(42))} ${toString(clamp(10))} ${toString(clamp(3))}\n${size(400)} ${size(7)}\n${label(-3)} ${label(3)}\n${toString(isBig(9))} ${toString(isBig(2))}\n${inner(true, true)} ${inner(true, false)} ${inner(false, true)}\n${toString(listLength(picks))} ${toString(listGet(picks, 0) ?: 0)} ${toString(listGet(picks, 1) ?: 0)}\n${chosen} ${skipped}")
 }

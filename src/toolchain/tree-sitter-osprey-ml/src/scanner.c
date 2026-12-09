@@ -11,7 +11,7 @@
 #define shared_deserialize tree_sitter_osprey_ml_shared_deserialize
 
 enum { NEWLINE = INTERPOLATION_SPACE + 1, INDENT, DEDENT,
-  OPEN_PAREN, CLOSE_PAREN, OPEN_LIST, CLOSE_LIST, OPEN_RECORD, CLOSE_RECORD, ARROW, SOFT_NEWLINE, BLOCK_COMMENT, NEGATIVE_GAP };
+  OPEN_PAREN, CLOSE_PAREN, OPEN_LIST, CLOSE_LIST, OPEN_RECORD, CLOSE_RECORD, ARROW, SOFT_NEWLINE, BLOCK_COMMENT, NEGATIVE_GAP, IF_KEYWORD };
 #define INDENT_CAPACITY 128
 #define LAYOUT_HEADER_SIZE 8
 #define INDENT_ENTRY_SIZE 4
@@ -184,7 +184,23 @@ static bool open_comment_or_paren(MlScanner *scanner, TSLexer *lexer, const bool
   return false;
 }
 
+static bool identifier_char(int32_t ch) {
+  return ch == '_' || ch == '\'' || (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+}
+
+// `if` re-opens layout like `=>` does, so a multi-way `if` ending its line works inside brackets
+// ([FLAVOR-ML-IF]); the compiler's layout pass treats both alike.
+static bool if_keyword(MlScanner *scanner, TSLexer *lexer) {
+  advance(lexer);
+  if (lexer->lookahead != 'f') return false;
+  advance(lexer);
+  if (identifier_char(lexer->lookahead)) return false;
+  scanner->after_arrow = true; scanner->arrow_column = lexer->get_column(lexer);
+  lexer->result_symbol = IF_KEYWORD; return true;
+}
+
 static bool code_token(MlScanner *scanner, TSLexer *lexer, const bool *valid) {
+  if (valid[IF_KEYWORD] && lexer->lookahead == 'i') return if_keyword(scanner, lexer);
   if (valid[BLOCK_COMMENT] && lexer->lookahead == '(') return open_comment_or_paren(scanner, lexer, valid);
   if (valid[ARROW] && lexer->lookahead == '=') return punctuation(scanner, lexer, valid);
   if (punctuation(scanner, lexer, valid)) return true;

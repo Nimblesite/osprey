@@ -97,7 +97,7 @@ module Export
 
     // `present` on `json` when it carries `field`, `otherwise` when it does not.
     whenField (json, field, present, otherwise) =
-        if ExportJson::hasField (json, field) then present (json) else otherwise (json)
+        if ExportJson::hasField (json, field) => present (json) else otherwise (json)
 
     (** The line's kind: the one member besides its index member. *)
     kindOf (json, skip) = match json

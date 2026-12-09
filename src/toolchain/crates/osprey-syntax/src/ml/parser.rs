@@ -98,7 +98,6 @@ pub(super) fn parse_annotations(
             annotations: &mut annotations,
             source,
             expression_depth: 0,
-            if_conditions: 0,
         };
         parser.program()
     };
@@ -161,9 +160,6 @@ pub(super) struct Parser<'t> {
     annotations: &'t mut Vec<crate::AnnotationEdit>,
     source: &'t str,
     expression_depth: usize,
-    /// How many `if` conditions enclose the cursor. Inside one, the name `then` ends the
-    /// condition instead of being applied as an argument ([FLAVOR-ML-IF]).
-    if_conditions: usize,
 }
 
 impl Parser<'_> {

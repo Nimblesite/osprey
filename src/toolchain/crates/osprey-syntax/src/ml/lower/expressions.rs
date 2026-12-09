@@ -70,7 +70,8 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             condition,
             then,
             otherwise,
-        } => lower_if(*condition, *then, *otherwise),
+            pos,
+        } => lower_if(*condition, *then, *otherwise, pos),
         MlExpr::Match { scrutinee, arms } => Expr::Match {
             value: Box::new(lower_expr(*scrutinee)),
             arms: arms.into_iter().map(lower_arm).collect(),
@@ -329,9 +330,9 @@ fn lower_perform(effect: String, operation: String, args: Vec<MlExpr>, pos: Posi
 }
 
 /// Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
-fn lower_if(condition: MlExpr, then: MlExpr, otherwise: MlExpr) -> Expr {
+fn lower_if(condition: MlExpr, then: MlExpr, otherwise: MlExpr, pos: Position) -> Expr {
     crate::desugar::bool_match(
-        lower_expr(condition),
+        crate::desugar::positioned(lower_expr(condition), Some(pos)),
         lower_expr(then),
         lower_expr(otherwise),
     )

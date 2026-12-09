@@ -1,0 +1,7 @@
+// [FLAVOR-ML-IF] The `else` of a multi-way `if` takes `=>` like every other case.
+// osprey: flavor=ml
+tier score = if
+    score >= 2000 => "Epic"
+    else "Starter"
+
+print (tier 600)

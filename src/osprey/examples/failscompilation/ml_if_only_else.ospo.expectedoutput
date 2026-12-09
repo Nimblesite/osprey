@@ -1,0 +1,1 @@
+4:4: This `if` has no conditions, only an `else`. Add a `condition => value` line, or use the value directly.

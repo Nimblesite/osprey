@@ -1,0 +1,6 @@
+// [FLAVOR-ML-IF] A multi-way `if` needs at least one condition before its `else`.
+// osprey: flavor=ml
+tier score = if
+    else => "Starter"
+
+print (tier 600)
