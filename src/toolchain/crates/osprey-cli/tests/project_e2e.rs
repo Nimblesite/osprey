@@ -540,6 +540,7 @@ fn assert_device_drain(binary: &Path, song: &Path, folder: &Path) -> TestResult 
 const CODEX_SCORE: &str = "src/studio/tracks/codex-version.json";
 
 /// Hold the actual 160-frame producer at each device receipt so cache publication is deterministic.
+/// `makers` after the clock lets live play read kept notes (perception#18); without it every note is made live.
 fn opening_packets(
     binary: &Path,
     folder: &Path,
@@ -551,7 +552,15 @@ fn opening_packets(
     std::fs::write(&clock, "0")?;
     let mut child = Command::new(binary)
         .current_dir(perception())
-        .args([CODEX_SCORE, &arg(folder), "0", "2", "live", &arg(&clock)])
+        .args([
+            CODEX_SCORE,
+            &arg(folder),
+            "0",
+            "2",
+            "live",
+            &arg(&clock),
+            "makers",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
