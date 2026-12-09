@@ -64,20 +64,23 @@ theorem compiledFieldTake (cells : List (Nat × Val)) (health : Int) :
     fieldResult cells health = .ok (.ptr 0 0, [true, false, false, false], some cells) := by
   kernel_rfl
 
-/-- The straight-line field transfer must load and clear the same field,
-    free the parent read from its owner slot, then return the loaded pointer. -/
+/-- The field transfer must load and clear the same field, free the parent read
+    from its owner slot (behind the exit null test, so a moved owner is never
+    freed), then return the loaded pointer (#507). -/
 def fieldTransfer (f : Func) : Bool :=
   match f.blocks with
   | [⟨[arg], [.const _ _, .const nullReg 0, .const index 0, .alloca owner .ptr,
        .store .ptr nilEntry slot, .store .ptr input saved, .cast base .bitcast .ptr record .ptr,
        .gep addr (.struct [.int 64, .ptr, .ptr, .int 64]) src [.reg first, .const 1],
        .load name .ptr readAt, .store .ptr nilField cleared, .load parent .ptr fromSlot,
-       .call none (.ext .osp_ownership_free) [dropped], .store .ptr nilExit retired],
-       .ret (some returned)⟩] =>
-    nullReg == nilEntry && nullReg == nilField && nullReg == nilExit && owner == slot &&
-    owner == saved && owner == fromSlot && owner == retired && arg == input &&
+       .icmp test .ne .ptr tested nilTest],
+       .condBr cond 1 [] 2 []⟩,
+     ⟨[], [.call none (.ext .osp_ownership_free) [dropped]], .br 2 []⟩,
+     ⟨[], [.store .ptr nilExit retired], .ret (some returned)⟩] =>
+    nullReg == nilEntry && nullReg == nilField && nullReg == nilTest && nullReg == nilExit &&
+    owner == slot && owner == saved && owner == fromSlot && owner == retired && arg == input &&
     arg == record && base == src && index == first && addr == readAt &&
-    addr == cleared && parent == dropped && name == returned
+    addr == cleared && parent == tested && test == cond && parent == dropped && name == returned
   | _ => false
 
 theorem compiledFieldTransfer :
