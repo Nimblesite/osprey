@@ -35,16 +35,14 @@ closureLoop (xs, n, acc) = match n == 0
         g = \d => satAdd n d
         closureLoop (xs, satSub n 1, listAppend acc (satAdd (f n) (g 1)))
 
-main () =
-    xs = mapList (toList (range (0, 20000)), \_ => 1.0)
-    total = match scan (xs, 0, 0.0, "loop")
-        Success v => v
-        Error _ => -1.0
-    swapped = swapLoop ("left", "right", 10001)
-    aliased = aliasLoop ("same", "drop", 2000)
-    failed = match earlyErr ([1, 2, -5, 4], 0, [])
-        Success ok => ok
-        Error why => why
-    closed = listLength (closureLoop ([1, 2, 3], 10000, []))
-    print "${toString total}|${swapped}|${aliased}|${failed}|${toString closed}"
-    0
+xs = mapList (toList (range (0, 20000)), \_ => 1.0)
+total = match scan (xs, 0, 0.0, "loop")
+    Success v => v
+    Error _ => -1.0
+swapped = swapLoop ("left", "right", 10001)
+aliased = aliasLoop ("same", "drop", 2000)
+failed = match earlyErr ([1, 2, -5, 4], 0, [])
+    Success ok => ok
+    Error why => why
+closed = listLength (closureLoop ([1, 2, 3], 10000, []))
+print "${toString total}|${swapped}|${aliased}|${failed}|${toString closed}"

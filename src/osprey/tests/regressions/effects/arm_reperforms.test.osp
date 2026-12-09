@@ -80,14 +80,12 @@ fn anyCase(n) = {
     print(toString(rethrowsAny(n)))
 }
 
-fn main() = {
-    boomCase(fn() => inner(1, "first"))
-    boomCase(fn() => inner(5, "first"))
-    boomCase(fn() => twice(9))
-    boomCase(fn() => twice(0))
-    boomCase(fn() => inner(3, "again"))
-    anyCase(3)
-    anyCase(0)
-    anyCase(12)
-    print("done")
-}
+boomCase(fn() => inner(1, "first"))
+boomCase(fn() => inner(5, "first"))
+boomCase(fn() => twice(9))
+boomCase(fn() => twice(0))
+boomCase(fn() => inner(3, "again"))
+anyCase(3)
+anyCase(0)
+anyCase(12)
+print("done")

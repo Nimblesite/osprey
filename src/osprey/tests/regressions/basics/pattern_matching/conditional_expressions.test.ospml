@@ -2,6 +2,7 @@
 // `else if` chain, the multi-way layout block (top level and inside brackets), branches on their
 // own indented lines, a block-bodied case, nesting, precedence, and a branch never evaluated
 // when not chosen.
+
 sign x = if x < 0 => -1 else 1
 
 describe n =
@@ -44,8 +45,7 @@ loud label =
 
 pick flag = if flag => loud "chosen" else loud "skipped"
 
-main () =
-    chosen = pick true
-    skipped = pick false
-    picks = [if true => 1 else 2, if false => 3 else 4]
-    print "${toString (sign (-5))} ${toString (sign 0)} ${toString (sign 5)}\n${describe (-1)} ${describe 0} ${describe 7}\n${tier 2500} ${tier 2000} ${tier 600} ${tier 500} ${tier 1}\n${grade 95} ${grade 85} ${grade 10}\n${toString (clamp 42)} ${toString (clamp 10)} ${toString (clamp 3)}\n${size 400} ${size 7}\n${label (-3)} ${label 3}\n${toString (isBig 9)} ${toString (isBig 2)}\n${inner (true, true)} ${inner (true, false)} ${inner (false, true)}\n${toString (listLength picks)} ${toString (listGet (picks, 0) ?: 0)} ${toString (listGet (picks, 1) ?: 0)}\n${chosen} ${skipped}"
+chosen = pick true
+skipped = pick false
+picks = [if true => 1 else 2, if false => 3 else 4]
+print "${toString (sign (-5))} ${toString (sign 0)} ${toString (sign 5)}\n${describe (-1)} ${describe 0} ${describe 7}\n${tier 2500} ${tier 2000} ${tier 600} ${tier 500} ${tier 1}\n${grade 95} ${grade 85} ${grade 10}\n${toString (clamp 42)} ${toString (clamp 10)} ${toString (clamp 3)}\n${size 400} ${size 7}\n${label (-3)} ${label 3}\n${toString (isBig 9)} ${toString (isBig 2)}\n${inner (true, true)} ${inner (true, false)} ${inner (false, true)}\n${toString (listLength picks)} ${toString (listGet (picks, 0) ?: 0)} ${toString (listGet (picks, 1) ?: 0)}\n${chosen} ${skipped}"

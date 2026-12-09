@@ -23,12 +23,10 @@ count outcome = match outcome
     Success n => n
     Error _ => 0
 
-main () =
-    xs = mapList (toList (range (0, 16384)), \i => toFloat i * 0.001)
-    okCount = count (viaClosure (xs, 0, 16384))
-    badCount = count (viaClosure ([1.0, 2000000.0, 3.0], 0, 3))
-    offset = 7
-    escaped = keep (\x => satAdd x offset)
-    shadowed = count (shadowCheck 100)
-    print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}"
-    0
+xs = mapList (toList (range (0, 16384)), \i => toFloat i * 0.001)
+okCount = count (viaClosure (xs, 0, 16384))
+badCount = count (viaClosure ([1.0, 2000000.0, 3.0], 0, 3))
+offset = 7
+escaped = keep (\x => satAdd x offset)
+shadowed = count (shadowCheck 100)
+print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}"

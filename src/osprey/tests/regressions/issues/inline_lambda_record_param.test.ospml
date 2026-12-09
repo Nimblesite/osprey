@@ -31,9 +31,7 @@ noteSpan note = note.span
 
 clipSpan clip = clip.span
 
-main () =
-    low = carried (roleRange "bass", \s => Success(value = s.lowHz))
-    high = carried (roleRange "sub", \s => Success(value = s.highHz))
-    missing = carried (roleRange "kazoo", \s => Success(value = s.lowHz))
-    print "${low} ${high} ${missing} ${toString (noteSpan (Note(span = 1, pitch = 2)))} ${toString (clipSpan (Clip(span = 3, gain = 4)))}"
-    0
+low = carried (roleRange "bass", \s => Success(value = s.lowHz))
+high = carried (roleRange "sub", \s => Success(value = s.highHz))
+missing = carried (roleRange "kazoo", \s => Success(value = s.lowHz))
+print "${low} ${high} ${missing} ${toString (noteSpan (Note(span = 1, pitch = 2)))} ${toString (clipSpan (Clip(span = 3, gain = 4)))}"

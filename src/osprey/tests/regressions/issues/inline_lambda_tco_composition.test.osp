@@ -26,13 +26,10 @@ fn count(outcome) = match outcome {
     Error { _ } => 0
 }
 
-fn main() = {
-    let xs = mapList(toList(range(0, 16384)), fn(i) => toFloat(i) * 0.001)
-    let okCount = count(viaClosure(xs, 0, 16384))
-    let badCount = count(viaClosure([1.0, 2000000.0, 3.0], 0, 3))
-    let offset = 7
-    let escaped = keep(fn(x) => satAdd(x, offset))
-    let shadowed = count(shadowCheck(100))
-    print("${toString(okCount)}|${toString(badCount)}|${toString(escaped(35))}|${toString(shadowed)}")
-    0
-}
+let xs = mapList(toList(range(0, 16384)), fn(i) => toFloat(i) * 0.001)
+let okCount = count(viaClosure(xs, 0, 16384))
+let badCount = count(viaClosure([1.0, 2000000.0, 3.0], 0, 3))
+let offset = 7
+let escaped = keep(fn(x) => satAdd(x, offset))
+let shadowed = count(shadowCheck(100))
+print("${toString(okCount)}|${toString(badCount)}|${toString(escaped(35))}|${toString(shadowed)}")

@@ -29,10 +29,7 @@ fn noteSpan(note) = note.span
 
 fn clipSpan(clip) = clip.span
 
-fn main() = {
-    let low = carried(roleRange("bass"), fn(s) => Success { value: s.lowHz })
-    let high = carried(roleRange("sub"), fn(s) => Success { value: s.highHz })
-    let missing = carried(roleRange("kazoo"), fn(s) => Success { value: s.lowHz })
-    print("${low} ${high} ${missing} ${toString(noteSpan(Note { span: 1, pitch: 2 }))} ${toString(clipSpan(Clip { span: 3, gain: 4 }))}")
-    0
-}
+let low = carried(roleRange("bass"), fn(s) => Success { value: s.lowHz })
+let high = carried(roleRange("sub"), fn(s) => Success { value: s.highHz })
+let missing = carried(roleRange("kazoo"), fn(s) => Success { value: s.lowHz })
+print("${low} ${high} ${missing} ${toString(noteSpan(Note { span: 1, pitch: 2 }))} ${toString(clipSpan(Clip { span: 3, gain: 4 }))}")

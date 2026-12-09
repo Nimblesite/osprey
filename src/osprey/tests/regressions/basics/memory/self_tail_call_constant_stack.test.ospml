@@ -1,5 +1,6 @@
 // #507 [GC-ARC-PERCEUS] A self-tail call that moves an owned list into the next call runs in
 // constant native stack under GC and ARC: 131072 levels, each appending to the list it passes on.
+
 encode (samples, i, frames, parts) = match i >= frames
     true => Success(value = join parts "")
     false =>
@@ -8,8 +9,8 @@ encode (samples, i, frames, parts) = match i >= frames
             false => Error(message = "nonfinite")
             true => encode (samples, satAdd i 1, frames, listAppend parts "0123456789abcdef")
 
-// A literal argument selects its own instantiation; the tail call inside it passes a runtime
-// list, so it must call the list instantiation, not loop back into the literal one.
+(** A literal argument selects its own instantiation; the tail call inside it passes a runtime
+    list, so it must call the list instantiation, not loop back into the literal one. *)
 longest words = match words
     [] => 0
     [word, ...rest] => match length word > longest rest

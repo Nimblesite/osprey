@@ -12,17 +12,14 @@ let defaultErr = Error { message: "none" }
 
 fn lookup(i) = listGet(derived, i) ?: "?"
 
-fn main() = {
-    let ints = listAppend(emptyList, 42)
-    let strs = listAppend(emptyList, "ok")
-    let n = match defaultErr {
-        Success { value } => satAdd(value, 1)
-        Error { _ } => 0
-    }
-    let s = match defaultErr {
-        Success { value } => "${value}!"
-        Error { message } => message
-    }
-    print("${lookup(0)}-${lookup(7)}|${middleC.name}:${toString(middleC.midi)}|${toString(listGet(ints, 0) ?: 0)}:${listGet(strs, 0) ?: ""}|${toString(n)}:${s}")
-    0
+let ints = listAppend(emptyList, 42)
+let strs = listAppend(emptyList, "ok")
+let n = match defaultErr {
+    Success { value } => satAdd(value, 1)
+    Error { _ } => 0
 }
+let s = match defaultErr {
+    Success { value } => "${value}!"
+    Error { message } => message
+}
+print("${lookup(0)}-${lookup(7)}|${middleC.name}:${toString(middleC.midi)}|${toString(listGet(ints, 0) ?: 0)}:${listGet(strs, 0) ?: ""}|${toString(n)}:${s}")

@@ -45,19 +45,16 @@ fn closureLoop(xs, n, acc) = match n == 0 {
     }
 }
 
-fn main() = {
-    let xs = mapList(toList(range(0, 20000)), fn(_) => 1.0)
-    let total = match scan(xs, 0, 0.0, "loop") {
-        Success { value } => value
-        Error { _ } => -1.0
-    }
-    let swapped = swapLoop("left", "right", 10001)
-    let aliased = aliasLoop("same", "drop", 2000)
-    let failed = match earlyErr([1, 2, -5, 4], 0, []) {
-        Success { value } => value
-        Error { message } => message
-    }
-    let closed = listLength(closureLoop([1, 2, 3], 10000, []))
-    print("${toString(total)}|${swapped}|${aliased}|${failed}|${toString(closed)}")
-    0
+let xs = mapList(toList(range(0, 20000)), fn(_) => 1.0)
+let total = match scan(xs, 0, 0.0, "loop") {
+    Success { value } => value
+    Error { _ } => -1.0
 }
+let swapped = swapLoop("left", "right", 10001)
+let aliased = aliasLoop("same", "drop", 2000)
+let failed = match earlyErr([1, 2, -5, 4], 0, []) {
+    Success { value } => value
+    Error { message } => message
+}
+let closed = listLength(closureLoop([1, 2, 3], 10000, []))
+print("${toString(total)}|${swapped}|${aliased}|${failed}|${toString(closed)}")

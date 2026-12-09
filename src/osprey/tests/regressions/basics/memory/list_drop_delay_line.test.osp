@@ -1,4 +1,5 @@
 // [BUILTIN-LIST-DROP] (#511) The Default twin of list_drop_delay_line.test.ospml.
+
 fn show(xs) = join(toList(map(range(0, listLength(xs)), fn(i) => toString(listGet(xs, i) ?: -1))), ",")
 
 fn shift(line, block, n) = if n == 0 { line } else { {
@@ -7,13 +8,11 @@ fn shift(line, block, n) = if n == 0 { line } else { {
     shift(listConcat(listDrop(line, block), fresh), block, satSub(n, 1))
 } }
 
-fn main() = {
-    let xs = [1, 2, 3, 4, 5]
-    let words = ["a", "b", "c"]
-    print("${show(listDrop(xs, 0))} | ${show(listDrop(xs, 2))} | ${show(listDrop(xs, 5))} | ${show(listDrop(xs, 9))} | ${show(listDrop(xs, -3))}\n${show(xs)} | ${show(listDrop(listDrop(xs, 1), 2))} | ${listLength(listDrop([], 4))}")
-    let rest = listDrop(words, 1)
-    print("${join(rest, "+")} ${join(words, "+")} ${listGet(rest, 0) ?: "?"}")
-    let line = toList(map(range(0, 24000), fn(i) => toFloat(i)))
-    let shifted = shift(line, 160, 300)
-    print("${listLength(shifted)} ${listGet(shifted, 0) ?: -1.0} ${listGet(shifted, 23999) ?: -1.0}")
-}
+let xs = [1, 2, 3, 4, 5]
+let words = ["a", "b", "c"]
+print("${show(listDrop(xs, 0))} | ${show(listDrop(xs, 2))} | ${show(listDrop(xs, 5))} | ${show(listDrop(xs, 9))} | ${show(listDrop(xs, -3))}\n${show(xs)} | ${show(listDrop(listDrop(xs, 1), 2))} | ${listLength(listDrop([], 4))}")
+let rest = listDrop(words, 1)
+print("${join(rest, "+")} ${join(words, "+")} ${listGet(rest, 0) ?: "?"}")
+let line = toList(map(range(0, 24000), fn(i) => toFloat(i)))
+let shifted = shift(line, 160, 300)
+print("${listLength(shifted)} ${listGet(shifted, 0) ?: -1.0} ${listGet(shifted, 23999) ?: -1.0}")
