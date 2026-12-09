@@ -7,10 +7,10 @@ fn carried(outcome, step) = match outcome {
   Success { value } => step(value)
 }
 
-fn checkPos(v: int) -> Result<int, string> =
+fn checkPos(v) =
   if v < 0 { Error { message: "neg" } } else { Success { value: v } }
 
-fn tailSumList(xs: List<int>, i: int, acc: int) -> int =
+fn tailSumList(xs, i, acc) =
   if i >= listLength(xs) {
     acc
   } else {
@@ -20,14 +20,14 @@ fn tailSumList(xs: List<int>, i: int, acc: int) -> int =
     }
   }
 
-fn tailGrowList(xs: List<int>, n: int) -> List<int> =
+fn tailGrowList(xs, n) =
   if n <= 0 {
     xs
   } else {
     tailGrowList(listAppend(xs, n), wrapSub(n, 1))
   }
 
-fn tailCarried(xs: List<int>, i: int, acc: int) -> int =
+fn tailCarried(xs, i, acc) =
   if i >= listLength(xs) {
     acc
   } else {

@@ -483,7 +483,7 @@ fn a_row_needs_a_function_field_and_declared_effects() {
         "effect Alarm { ring: fn() -> int }\n\
          type Count = { total: int ![Alarm] }\n\
          let count = Count { total: 1 }\n",
-        &["The field `total` of `Count` has an effect row but no function type"],
+        &["The field `total` of `Count` has an effect row but holds no function. Give it a function type, or remove the effect row."],
     );
     assert_rejected_with(
         "type Control = { press: fn(string) -> int ![Nope] }\n\

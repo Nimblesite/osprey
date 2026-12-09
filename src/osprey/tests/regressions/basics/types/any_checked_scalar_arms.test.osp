@@ -19,7 +19,7 @@ fn scalarName(v: any) = match v {
     s: string  => "string ${s} of ${length(s)}"
     b: bool    => "bool ${b}"
     f: float   => "float ${f * 2.0}"
-    { kind, .. } => "row"
+    { kind: _, .. } => "row"
     _          => "other"
 }
 
@@ -142,7 +142,7 @@ fn carriedName(v: any) = match v {
     xs: List<int>       => "ints ${length(xs)}"
     ws: List<string>    => "words ${length(ws)}"
     m: Map<string, int> => "map ${length(m)}"
-    o: Opt<int>         => "opt int"
+    _o: Opt<int>         => "opt int"
     b: Box<string>      => "box text ${b.held}"
     _                   => "other"
 }
@@ -171,7 +171,7 @@ fn typeArmsCase() = checkAll("type arms over any", [
     shapeName(mapSet(Map(), "a", "text")) == "other",
     shapeName(Light) == "light",
     shapeName(Dark { depth: 3 }) == "dark 3",
-    shapeName(|x: int| => x + 1) == "fn 21",
+    shapeName(|x| => x + 1) == "fn 21",
     shapeName(inc) == "fn 21",
     shapeName(textSize) == "other",
     shapeName(5) == "int 5",
@@ -285,10 +285,10 @@ fn familyName(v: any) = match v {
         ints: List<int> => "a list of ${length(ints)} ints"
         _ => "a list"
     }
-    m: Map    => "a map"
-    o: Opt    => "an opt"
-    b: Box    => "a box"
-    r: Result => "a result"
+    _m: Map    => "a map"
+    _o: Opt    => "an opt"
+    _b: Box    => "a box"
+    _r: Result => "a result"
     _         => "other"
 }
 
@@ -316,12 +316,15 @@ fn familyArmsCase() = checkAll("family arms over any", [
 /// [TYPE-ANY-REIFIED] An empty list and a variant without a payload hold no
 /// value of their unknown type argument, so they match the first arm of
 /// their type. A value whose type is written keeps exactly that type.
+/// The arm label both nested-option inputs select.
+fn nestedOption() = "nested option"
+
 fn emptyName(v: any) = match v {
     ws: List<string>       => "words ${length(ws)}"
     xs: List<int>          => "ints ${length(xs)}"
-    oo: Opt<Opt<int>>      => "nested option"
+    _oo: Opt<Opt<int>>      => nestedOption()
     os: List<Opt<int>>     => "options ${length(os)}"
-    o: Opt<string>         => "text option"
+    _o: Opt<string>         => "text option"
     _                      => "other"
 }
 
@@ -333,8 +336,8 @@ fn emptyArmsCase() = checkAll("empty and annotated values over any", [
     emptyName([]) == "words 0",
     emptyName(List()) == "words 0",
     emptyName(noInts) == "ints 0",
-    emptyName(None) == "nested option",
-    emptyName(nestedNone) == "nested option",
+    emptyName(None) == nestedOption(),
+    emptyName(nestedNone) == nestedOption(),
     emptyName(noneList) == "options 2",
     emptyName(["a"]) == "words 1",
     emptyName([1.5]) == "other"
@@ -348,13 +351,13 @@ fn handleName(v: any) = match v {
     f: Fiber<int>         => "fiber ${await(f)}"
     c: Channel<int>       => match recv(c) {
         Success { value } => "channel ${value}"
-        Error { message } => "channel closed"
+        Error { _ } => "channel closed"
     }
-    t: Channel<string>    => "text channel"
+    _t: Channel<string>    => "text channel"
     b: GpuBuffer<float>   => "floats ${gpuLength(b)}"
     i: GpuBuffer<int>     => "ints ${gpuLength(i)}"
     g: (int) -> int       => "int function ${g(20)}"
-    h: Function           => "function"
+    _h: Function           => "function"
     rest: any             => "other ${rest}"
 }
 
@@ -363,14 +366,14 @@ fn five() = 5
 fn channelName(text) = match text {
     true => match Channel(1) {
         Success { value } => match send(value, "w") {
-            Success { value: sent } => handleName(value)
+            Success { _ } => handleName(value)
             Error { message } => message
         }
         Error { message } => message
     }
     false => match Channel(1) {
         Success { value } => match send(value, 7) {
-            Success { value: sent } => handleName(value)
+            Success { _ } => handleName(value)
             Error { message } => message
         }
         Error { message } => message
@@ -390,7 +393,7 @@ fn handleArmsCase() = checkAll("handle, function and any arms over any", [
     bufferName([1, 2, 3]) == "ints 3",
     handleName(inc) == "int function 21",
     handleName(textSize) == "function",
-    handleName(|a: int, b: int| => a) == "function",
+    handleName(|a: int, _b: int| => a) == "function",
     handleName(4) == "other 4",
     handleName([1]) == "other [1]"
 ])
@@ -414,7 +417,7 @@ fn openName(v: any) = match v {
     }
     m: Map<string, int>       => "int map ${length(m)}"
     l: Map<string, List<int>> => "list map ${length(l)}"
-    f: Result                 => "a result"
+    _f: Result                 => "a result"
     _                         => "other"
 }
 
@@ -438,16 +441,16 @@ test("family arms over any select every instantiation", exactly(familyArmsCase))
 
 /// [TYPE-ANY-REIFIED] An arm that names a type parameter tests the type each
 /// call gives it.
-fn isA<T>(v: any, like: T) = match v {
-    x: T       => "the type"
-    xs: List<T> => "a list of it"
-    o: Opt<T>  => "an option of it"
+fn isA<T>(v: any, _like: T) = match v {
+    _x: T       => "the type"
+    _xs: List<T> => "a list of it"
+    _o: Opt<T>  => "an option of it"
     _          => "another"
 }
 
 /// A generic function's `any` parameter is erased like any other: its arms
 /// test the argument instead of trusting the type it was written at.
-fn intOrNot<T>(v: any, like: T) = match v {
+fn intOrNot<T>(v: any, _like: T) = match v {
     n: int => "int ${n}"
     _      => "not int"
 }
@@ -457,13 +460,13 @@ fn intOrNot<T>(v: any, like: T) = match v {
 fn isAfter<T>(v: any, like: T, again) = match again {
     true  => isAfter(v, like, false)
     false => match v {
-        x: T => "the type"
+        _x: T => "the type"
         _    => "another"
     }
 }
 
-fn isInside<T>(v: any, like: T) = (|u: any| => match u {
-    x: T => "the type"
+fn isInside<T>(v: any, _like: T) = (|u: any| => match u {
+    _x: T => "the type"
     _    => "another"
 })(v)
 
@@ -490,7 +493,7 @@ fn typeParameterCase() = checkAll("type parameter arms over any", [
 /// [TYPE-ANY-REIFIED] A value with a type argument nothing fixed is of every
 /// type that fills it: the first arm whose type does selects it.
 fn partName(v: any) = match v {
-    o: Opt<int> => "option of int"
+    _o: Opt<int> => "option of int"
     n: Opt<Opt<string>> => match n {
         Some { value } => match value {
             Some { value } => "some some ${value}"
@@ -587,7 +590,7 @@ fn nestedOpenCase() = checkAll("an open Result in a nested arm", [
 
 /// [TYPE-ANY-REIFIED] A range is the iterator that is a value.
 fn iteratorName(v: any) = match v {
-    s: Iterator<string> => "strings"
+    _s: Iterator<string> => "strings"
     it: Iterator<int>   => "ints ${toList(it)}"
     _                   => "other"
 }
