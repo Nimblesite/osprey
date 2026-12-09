@@ -31,7 +31,7 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 ## downstream: The main branches of the split repositories in target/downstream: Nimblesite/osprey-packages
 ##             with its released toolchain, Nimblesite/perception with its locked packages, Osprey Native
 ##             laid over this checkout (gitignored paths), for the tests that read them. Expect "downstream: <name> at main <commit>" for each. [REPO-SPLIT-CANARY]
-.PHONY: downstream canaries
+.PHONY: downstream canaries flutter-ios bookstore-ios
 downstream:
 	bash scripts/ci/downstream.sh
 
@@ -40,6 +40,16 @@ downstream:
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
 canaries: build downstream
 	$(MAKE) _canaries
+
+## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
+##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
+##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
+flutter-ios:
+	$(MAKE) _flutter-ios
+
+## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
+bookstore-ios:
+	$(MAKE) _bookstore-ios
 
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1

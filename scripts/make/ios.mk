@@ -60,17 +60,13 @@ _test_ios_goldens:
 ## _ios-examples: The iPhone and simulator libraries and the SwiftUI example apps. Device output is unsigned.
 ## _macos-examples: The Mac runtime, the compiler and the three graphics scenes, each a Swift host linked
 ##                  to the Mac slice. [IOS-TARGET-MACOS]
-.PHONY: _ios-examples _macos-examples flutter-ios bookstore-ios
-## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
-##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
-##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
+.PHONY: _ios-examples _macos-examples _flutter-ios _bookstore-ios
 FLUTTER_APP ?= $(or $(APP),counter)
-flutter-ios: _runtime_ios_sim_arc
+_flutter-ios: _runtime_ios_sim_arc
 	OSPREY_FLUTTER_APP=src/osprey/examples/flutter_$(FLUTTER_APP) OSPREY_IOS_NAME=Flutter_$(FLUTTER_APP) \
 	  OSPREY_IOS_ID=org.ospreylang.flutter$(FLUTTER_APP) bash scripts/mobile/flutter-ios.sh
 
-## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
-bookstore-ios: _runtime_ios_sim_arc
+_bookstore-ios: _runtime_ios_sim_arc
 	bash scripts/mobile/bookstore-ios.sh
 
 _ios-examples: _runtime_ios _runtime_ios_sim
