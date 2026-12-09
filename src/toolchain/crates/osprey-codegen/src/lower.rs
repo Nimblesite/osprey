@@ -439,7 +439,26 @@ fn emit_function_body(
     if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
         return Ok(());
     }
+    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
     let body_val = gen_fn_body(cg, name, body)?;
+    let jumped_all = cg.tail.jumped;
+    cg.tail = crate::tco::TailState::default();
+    if self_tco.is_some() && jumped_all {
+        cg.emit("unreachable");
+        let ret_ty = cg
+            .prog
+            .return_type(name)
+            .map(|ty| {
+                let sig = ParamSig::of(&cg.prog, ty);
+                match sig.result_inner {
+                    Some(inner) => Value::result(String::new(), inner).llvm_ty(),
+                    None => sig.ty.as_str().to_owned(),
+                }
+            })
+            .unwrap_or_else(|| cg.fn_ret_ltype(name).unwrap_or(LType::I64).as_str().to_owned());
+        cg.finish_function(&ret_ty, name, &params);
+        return Ok(());
+    }
     crate::iter::reject_escape(cg, &body_val)?;
     let ret = coerce_return(cg, name, body_val)?;
     // Returns transfer +1; everything else the function owned drops here

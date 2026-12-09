@@ -273,6 +273,7 @@ pub(crate) struct Codegen {
     /// classification). Per-function: register names restart at each
     /// `begin_function`.
     rodata_regs: HashSet<String>,
+    pub(crate) tail: crate::tco::TailState,
 }
 
 #[derive(Clone)]
@@ -319,6 +320,7 @@ pub(crate) struct SavedFn {
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
     arc_slot_count: usize,
+    pub(super) tail: crate::tco::TailState,
     rodata_regs: HashSet<String>,
     debug_scope: Option<usize>,
     debug_function: Option<usize>,
@@ -410,6 +412,7 @@ impl Codegen {
             anys: crate::anybox::AnyState::default(),
             arithmetic_faults: BTreeSet::new(),
             seq_fns: HashMap::new(),
+            tail: crate::tco::TailState::default(),
         }
     }
 }

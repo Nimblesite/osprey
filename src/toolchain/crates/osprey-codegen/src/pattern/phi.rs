@@ -53,6 +53,10 @@ pub(super) fn finish_phi(
     crate::arc::close_conditional(cg);
 
     let Some((first_val, _)) = incoming_values.first() else {
+        if cg.tail.active.is_some() && phi_in.is_empty() {
+            cg.emit("unreachable");
+            cg.tail.jumped = true;
+        }
         return Ok(Value::unit());
     };
     let ty = first_val.ty;

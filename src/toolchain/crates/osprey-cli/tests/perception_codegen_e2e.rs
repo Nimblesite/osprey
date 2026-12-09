@@ -289,3 +289,105 @@ main () =
     drop(std::fs::remove_dir_all(&root));
 }
 
+// ============================================================================
+// #507: General self-tail recursion lowers to an explicit constant-stack loop
+// ============================================================================
+
+#[test]
+fn issue_507_self_tail_recursion_with_live_locals_lowers_to_constant_stack_loop() {
+    let root = testkit::scratch_dir("issue_507_tco").expect("scratch");
+    let file = root.join("packet.ospml");
+    write(
+        &file,
+        r#"module Wave
+    export encode (left, right, i, frames, parts) = match i >= frames
+        true => Success(value = join parts "")
+        false =>
+            l = listGet left i ?: 0.0
+            r = listGet right i ?: 0.0
+            tag = match l == r
+                true => "00000000"
+                false => "ffffffff"
+            frame = "${tag}${tag}"
+            match l == l && r == r
+                false => Error(message = "nonfinite")
+                true => encode (left, right, satAdd i 1, frames, listAppend parts frame)
+
+main () =
+    frames = 131072
+    side = toList (map (range (0, frames), \_ => 0.0))
+    match Wave::encode (side, side, 0, frames, [])
+        Success text => print "${toString (length text)}"
+        Error why => print why
+    0
+"#,
+    );
+
+    for memory in ["arc", "gc"] {
+        let ir = emit_ir(&file, memory);
+        // `Wave::encode` -> hex-mangled `4x57617665_6x656e636f6465`
+        let body = fn_body(&ir, "4x57617665_6x656e636f6465");
+        assert!(
+            !body.contains("call { i64, i8, i8* }* @") && !body.contains("call i8* @__osp_"),
+            "#507 ({memory}): Wave::encode must loop without recursive self-call:\n{body}"
+        );
+        assert!(
+            body.contains("@osprey_list_append_take"),
+            "#507 ({memory}): Wave::encode must move `parts` into osprey_list_append_take:\n{body}"
+        );
+    }
+
+    run_all_modes(&file, "2097152\n");
+    drop(std::fs::remove_dir_all(&root));
+}
+
+#[test]
+fn issue_507_self_tail_recursion_permutations_swapped_aliased_early_error_and_list_pattern() {
+    let root = testkit::scratch_dir("issue_507_perms").expect("scratch");
+    let file = root.join("perms.ospml");
+    write(
+        &file,
+        r#"swapLoop (a: string, b: string, n: int) = match n <= 0
+    true => "${a}:${b}"
+    false => swapLoop (b, a, satSub n 1)
+
+aliasLoop (a: string, b: string, n: int) = match n <= 0
+    true => "${a}:${b}"
+    false => aliasLoop (a, a, satSub n 1)
+
+earlyErr (xs: List<int>, i: int, acc: List<string>) = match i >= listLength xs
+    true => Success(value = join acc ",")
+    false =>
+        v = listGet xs i ?: 0
+        item = "n=${toString v}"
+        match v < 0
+            true => Error(message = "neg:${item}")
+            false => earlyErr (xs, satAdd i 1, listAppend acc item)
+
+main () =
+    s = swapLoop ("left", "right", 40001)
+    a = aliasLoop ("same", "drop", 5000)
+    e = match earlyErr ([1, 2, -5, 4], 0, [])
+        Success ok => ok
+        Error why => why
+    print "${s}|${a}|${e}"
+    0
+"#,
+    );
+
+    let ir = emit_ir(&file, "arc");
+    for callee in ["@swapLoop(", "@aliasLoop(", "@earlyErr("] {
+        let name = callee.trim_end_matches('(');
+        let body = fn_body(&ir, name);
+        assert!(
+            !body.contains(&format!("call i8* {callee}"))
+                && !body.contains(&format!("call {{ i64, i8, i8* }}* {callee}")),
+            "#507: `{name}` must lower to a loop without self-call:\n{body}"
+        );
+    }
+
+    run_gc_and_arc(&file, "right:left|same:same|neg:n=-5\n");
+    drop(std::fs::remove_dir_all(&root));
+}
+
+

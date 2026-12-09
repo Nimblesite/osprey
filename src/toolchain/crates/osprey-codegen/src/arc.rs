@@ -24,8 +24,9 @@ mod ownership;
 mod params;
 pub(crate) use borrows::{bind_alias, bind_let, note_rebound};
 pub(crate) use params::{
-    give_arguments, infer as infer_owned_parameters, own_parameter, owns_a_parameter,
-    scope_parameters, OwnedParameters,
+    give_arguments, infer as infer_owned_parameters, own_named_in_current_frame, own_parameter,
+    owns as owns_parameter, owns_a_parameter, scope_parameters, take_parameter_entry,
+    OwnedParameters,
 };
 mod phi;
 mod reads;
@@ -129,6 +130,9 @@ impl ArcLedger {
             fields: takes::FieldReads::new(),
             mixed: std::collections::HashSet::new(),
         }
+    }
+    pub(crate) fn frame_depth(&self) -> usize {
+        self.frames.len().saturating_sub(1)
     }
 }
 
@@ -469,7 +473,7 @@ mod constructors;
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
-pub(crate) use frames::{drop_frame_inline, pop_frame, push_frame, FrameKind};
+pub(crate) use frames::{drop_frame_inline, pop_frame, push_frame, release_frames_from, FrameKind};
 use frames::{release_entries, release_exit_entries};
 mod last_use;
 mod lends;

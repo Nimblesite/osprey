@@ -128,6 +128,7 @@ impl Codegen {
             resume_ctx: self.resume_ctx.take(),
             arc: std::mem::take(&mut self.arc),
             arc_slot_count: self.arc_slot_count,
+            tail: std::mem::take(&mut self.tail),
             rodata_regs: std::mem::take(&mut self.rodata_regs),
             debug_scope: self.debug.as_ref().and_then(|d| d.current_scope),
             debug_function: self.debug.as_ref().and_then(|d| d.current_function),
@@ -191,6 +192,7 @@ impl Codegen {
         self.resume_ctx = saved.resume_ctx;
         self.arc = saved.arc;
         self.arc_slot_count = saved.arc_slot_count;
+        self.tail = saved.tail;
         self.rodata_regs = saved.rodata_regs;
         if let Some(debug) = self.debug.as_mut() {
             debug.current_scope = saved.debug_scope;
@@ -245,6 +247,7 @@ impl Codegen {
         self.resume_ctx = None;
         self.arc = crate::arc::ArcLedger::new();
         self.arc_slot_count = 0;
+        self.tail = crate::tco::TailState::default();
         // Register names restart here, so a previous function's rodata
         // registers would otherwise alias this one's heap values and silently
         // elide their dup/drop [GC-ARC-PERCEUS].

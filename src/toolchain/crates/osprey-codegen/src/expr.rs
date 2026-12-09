@@ -8,7 +8,6 @@ use crate::builder::{Codegen, FnSig};
 use crate::conv::as_i1;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
-use crate::pattern::gen_match;
 use crate::runtime::{gen_print, to_string_value};
 use osprey_ast::{Expr, InterpolatedPart, NamedArgument, Parameter, Position, Stmt};
 
@@ -29,7 +28,6 @@ use arguments::{eval_arg, gen_user_call, is_binary_integer_builtin};
 
 mod block;
 mod identifier;
-use block::gen_block;
 pub(crate) use block::{gen_block_with, gen_body};
 
 /// The Osprey type an expression has before it is generated, where the
@@ -96,6 +94,7 @@ fn spawned(cg: &mut Codegen, body: &Expr) -> Result<Value> {
 }
 
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     match expr {
         Expr::Integer(n) => Ok(Value::new(n.to_string(), LType::I64)),
         Expr::Float(f) => Ok(Value::new(fmt_double(*f), LType::F64)),
@@ -107,7 +106,10 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             function, position, ..
         } => match crate::builtin_values::intrinsic_value(cg, function, *position) {
             Some(value) => value,
-            None => with_application(cg, function, *position, |cg| gen_expr(cg, function)),
+            None => with_application(cg, function, *position, |cg| {
+                cg.tail.position = is_tail;
+                gen_expr(cg, function)
+            }),
         },
         Expr::Binary {
             op, left, right, ..
@@ -117,19 +119,26 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             function,
             arguments,
             named_arguments,
-        } => gen_call(cg, function, arguments, named_arguments),
+        } => {
+            if is_tail
+                && crate::tco::try_emit_self_tail_jump(cg, function, arguments, named_arguments)?
+            {
+                return Ok(Value::unit());
+            }
+            gen_call(cg, function, arguments, named_arguments)
+        }
         Expr::MethodCall {
             target,
             method,
             arguments,
             named_arguments,
         } => gen_method_call(cg, target, method, arguments, named_arguments),
-        Expr::Match { value, arms } => gen_match(cg, value, arms),
+        Expr::Match { value, arms } => crate::pattern::gen_match_tail(cg, value, arms, is_tail),
         Expr::Block {
             statements,
             value,
             position,
-        } => gen_block(cg, statements, value.as_deref(), *position),
+        } => block::gen_block_tail(cg, statements, value.as_deref(), *position, is_tail),
         Expr::TypeConstructor { name, fields, .. } => {
             crate::aggregate::gen_constructor(cg, name, fields)
         }

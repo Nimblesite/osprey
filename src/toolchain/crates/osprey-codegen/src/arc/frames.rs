@@ -38,20 +38,41 @@ pub(crate) fn drop_frame_inline(cg: &mut Codegen) {
     }
 }
 
-/// The function-exit drops: [`release_entries`] with each release behind a null test. On a path
-/// where an owner already moved out (an owned argument passed to a self-tail call), its slot is
-/// null, so the optimiser sees no call after the recursive one and turns the recursion into a
-/// loop: a source-level tail call runs in constant native stack (#507). [GC-ARC-PERCEUS]
-pub(super) fn release_exit_entries(cg: &mut Codegen, entries: &[Entry]) {
-    for e in entries.iter().rev() {
-        let live = cg.emit_reg(format!("load i8*, i8** {}", e.slot));
+/// Release every frame from `start_depth` up to the innermost frame without
+/// mutating the ledger, so a self-TCO back-edge drops per-iteration owners
+/// while sibling match arms keep their entries (#507).
+pub(crate) fn release_frames_from(cg: &mut Codegen, start_depth: usize) {
+    let count = cg.arc.frames.len();
+    for depth in (start_depth..count).rev() {
+        let slots: Vec<String> = cg
+            .arc
+            .frames
+            .get(depth)
+            .map(|frame| frame.iter().rev().map(|e| e.slot.clone()).collect())
+            .unwrap_or_default();
+        release_exit_slots(cg, &slots);
+    }
+}
+
+fn release_exit_slots(cg: &mut Codegen, slots: &[String]) {
+    for slot in slots {
+        let live = cg.emit_reg(format!("load i8*, i8** {slot}"));
         let held = cg.emit_reg(format!("icmp ne i8* {live}, null"));
         let done = cg.open_guard(&held);
         release_operand(cg, &live);
         cg.emit(format!("br label %{done}"));
         cg.start_block(&done);
-        cg.emit(format!("store i8* null, i8** {}", e.slot));
+        cg.emit(format!("store i8* null, i8** {slot}"));
     }
+}
+
+/// The function-exit drops: [`release_entries`] with each release behind a null test. On a path
+/// where an owner already moved out (an owned argument passed to a self-tail call), its slot is
+/// null, so the optimiser sees no call after the recursive one and turns the recursion into a
+/// loop: a source-level tail call runs in constant native stack (#507). [GC-ARC-PERCEUS]
+pub(super) fn release_exit_entries(cg: &mut Codegen, entries: &[Entry]) {
+    let slots: Vec<String> = entries.iter().rev().map(|e| e.slot.clone()).collect();
+    release_exit_slots(cg, &slots);
 }
 
 /// Emit slot-based drops for `entries`, newest first, re-nulling each slot
