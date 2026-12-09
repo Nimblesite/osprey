@@ -26,7 +26,6 @@ Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
 
 WORK = "target/check-programs"
 COMPILER = "\"${OSPREY_BIN:-target/release/osprey}\""
-POOL = 16
 NEWLINE = "\n"
 EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtures/manifests/", "/osprey-types/src/prelude/errors.osp"]
 # The Flutter port is outside this gate until it is finished (issue #504).
@@ -142,12 +141,12 @@ def job_code(kind, i):
     return unwrap_or(parseInt(trim(text(f"{WORK}/{kind}-{i}.code"))), -1)
 
 
-def run_all(kind, jobs):
-    """Every job runs as soon as one of POOL slots frees, never waiting on a batch's slowest
+def run_all(kind, jobs, workers):
+    """Every job runs as soon as a worker slot frees, never waiting on a batch's slowest
     member; each writes its own exit code, and a job that left none failed."""
     indices = toList(map(range(0, len(jobs)), lambda i: i))
     _scripts = mapList(indices, lambda i: job_script(kind, i, job_at(jobs, i)))
-    _pool = run(f"find {WORK} -name '{kind}-*.sh' | xargs -P {POOL} -n 1 sh")
+    _pool = run(f"find {WORK} -name '{kind}-*.sh' | xargs -P {workers} -n 1 sh")
     return mapList(indices, lambda i: job_code(kind, i))
 
 
@@ -234,26 +233,30 @@ def report(jobs, codes):
 
 
 def main_report():
-    setup = run(f"mkdir -p {WORK} && rm -f {WORK}/* && git ls-files '*/osprey.toml' > {WORK}/manifests.txt && git ls-files '*.osp' '*.ospml' '*.py' '*.ts' > {WORK}/sources.txt && pwd > {WORK}/root.txt")
-    return check_all() if setup == 0 else f"setup failed with exit {setup}, 1 failed"
+    workers = unwrap_or(parseInt(unwrap_or(env("OSPREY_TEST_JOBS"), "16")), 0)
+    if workers < 1:
+        return "OSPREY_TEST_JOBS must be a positive integer, 1 failed"
+    else:
+        setup = run(f"mkdir -p {WORK} && rm -f {WORK}/* && git ls-files '*/osprey.toml' > {WORK}/manifests.txt && git ls-files '*.osp' '*.ospml' '*.py' '*.ts' > {WORK}/sources.txt && pwd > {WORK}/root.txt")
+        return check_all(workers) if setup == 0 else f"setup failed with exit {setup}, 1 failed"
 
 
 def is_project(manifest):
     return listContains(mapList(lines(text(manifest)), trim), "[project]")
 
 
-def check_all():
+def check_all(workers):
     root = normalize(trim(text(f"{WORK}/root.txt"))) + "/"
     manifests = filterList(lines(text(f"{WORK}/manifests.txt")), lambda m: not excluded(m) and is_project(m))
     projects = mapList(manifests, lambda m: take(m, len(m) - len("/osprey.toml")))
     project_jobs = toList(map(range(0, len(projects)), lambda i: project_job(i, unwrap_or(listGet(projects, i), ""))))
-    project_codes = run_all("project", project_jobs)
+    project_codes = run_all("project", project_jobs, workers)
     indices = toList(map(range(0, len(projects)), lambda i: i))
     members = foldList(indices, [], lambda acc, i: listConcat(acc, graph_members(root, i)))
     failed = mapList(filterList(indices, lambda i: unwrap_or(listGet(project_codes, i), -1) != 0), lambda i: unwrap_or(listGet(projects, i), ""))
     files = filterList(lines(text(f"{WORK}/sources.txt")), lambda f: is_program(f) and not listContains(members, f) and not under_any(failed, f))
     file_jobs = toList(map(range(0, len(files)), lambda i: file_job(i, unwrap_or(listGet(files, i), ""))))
-    return report(listConcat(project_jobs, file_jobs), listConcat(project_codes, run_all("file", file_jobs)))
+    return report(listConcat(project_jobs, file_jobs), listConcat(project_codes, run_all("file", file_jobs, workers)))
 
 
 def checked():
