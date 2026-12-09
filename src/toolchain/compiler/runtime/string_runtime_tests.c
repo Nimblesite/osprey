@@ -361,9 +361,9 @@ static void test_compare_and_concat(void) {
     assert(osp_string_compare(NULL, NULL) == 0);
     assert(osp_string_compare(NULL, strings[0]) < 0 && osp_string_compare(strings[0], NULL) > 0);
     assert(osp_string_concat(NULL, strings[0]) == NULL && osp_string_concat(strings[0], NULL) == NULL);
-    const char *empty_p = osp_string_concat_parts(0, NULL);
+    char *empty_p = osp_string_concat_parts(0, NULL);
     assert(empty_p != NULL && osp_strlen(empty_p) == 0);
-    release_test_buffer((char *)empty_p);
+    release_test_buffer(empty_p);
     const char *mixed[4] = {strings[1], NULL, strings[2], "!"};
     char *joined4 = osp_string_concat_parts(4, mixed);
     assert(joined4 != NULL && osp_strlen(joined4) == (int64_t)(lengths[1] + lengths[2] + 1));
