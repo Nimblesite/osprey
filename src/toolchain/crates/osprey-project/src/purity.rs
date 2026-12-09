@@ -325,7 +325,7 @@ impl Resolver<'_> {
             self.rewrite_type(ty, context, &mut Locals::default());
         }
         let link = self.link_name(key, false);
-        *name = link.clone();
+        name.clone_from(&link);
         *value = resolved.clone();
         let _ = self.hoisted_link_names.insert(link.clone());
         drop(self.hoisted_constants.insert(key.clone(), binding));
