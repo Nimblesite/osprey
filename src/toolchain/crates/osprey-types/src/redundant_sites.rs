@@ -89,17 +89,21 @@ impl Slot {
 /// reference so a driver can clear it in place.
 type Visit<'a> = &'a mut dyn FnMut(Slot, Option<Position>, &mut Option<TypeExpr>);
 
-/// Every written annotation the rule judges, in walk order.
+/// Every written annotation the rule judges, in walk order. An `any`
+/// annotation is never judged ([`erases`]).
 ///
-/// The index of a [`Site`] in this list is its address: [`erase`] clears the
-/// annotation the same walk reaches at the same index.
+/// A [`Site`]'s members are its walk addresses: [`erase`] clears the
+/// annotation the same walk reaches at the same index, counting the unjudged.
 pub(crate) fn sites(program: &Program) -> Vec<Site> {
     let mut found = Vec::new();
+    let mut address = 0usize;
     let mut scratch = program.clone();
     walk(&mut scratch, &mut |slot, position, annotation| {
-        if let Some(written) = annotation.as_ref().map(render) {
+        let at = address;
+        address += usize::from(annotation.is_some());
+        if let Some(written) = annotation.as_ref().filter(|ty| !erases(ty)).map(render) {
             found.push(Site {
-                members: vec![found.len()],
+                members: vec![at],
                 source: annotation.as_ref().and_then(|ty| ty.position),
                 slot,
                 written,
@@ -108,6 +112,16 @@ pub(crate) fn sites(program: &Program) -> Vec<Site> {
         }
     });
     group_signatures(found)
+}
+
+/// Whether an annotation names `any` anywhere: it asks for an erased value,
+/// which codegen lowers as a box, so it is never inferable away.
+fn erases(ty: &TypeExpr) -> bool {
+    ty.name == "any"
+        || ty.generic_params.iter().any(erases)
+        || ty.parameter_types.iter().any(erases)
+        || ty.array_element.as_deref().is_some_and(erases)
+        || ty.return_type.as_deref().is_some_and(erases)
 }
 
 /// Group only fragments with the same recorded source identity. Matching
