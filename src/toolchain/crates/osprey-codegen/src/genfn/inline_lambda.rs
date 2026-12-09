@@ -19,6 +19,10 @@ pub(crate) struct InlineLambda {
     pub(crate) sig: Option<FnSig>,
     pub(crate) caller_source_fn: Option<String>,
     pub(crate) caller_prog: osprey_types::ProgramTypes,
+    /// The generic functions being inlined where the lambda was written: a
+    /// call inside its body is recursive only against these, not against the
+    /// helper it is beta-reduced into.
+    pub(crate) caller_inlining: std::collections::HashSet<String>,
     pub(crate) captured: CapturedEnv,
 }
 
@@ -48,6 +52,7 @@ impl InlineLambda {
             sig: crate::expr::inline_sig(cg, position),
             caller_source_fn: cg.source_function.clone(),
             caller_prog: cg.prog.clone(),
+            caller_inlining: cg.inlining.clone(),
             captured,
         })
     }
@@ -64,11 +69,13 @@ impl InlineLambda {
         let saved_prog = std::mem::replace(&mut cg.prog, self.caller_prog.clone());
         let saved_app = cg.application_caller.take();
         let saved_src = std::mem::replace(&mut cg.source_function, self.caller_source_fn.clone());
+        let saved_inlining = std::mem::replace(&mut cg.inlining, self.caller_inlining.clone());
         let saved_own = self
             .caller_source_fn
             .as_deref()
             .map(|f| std::mem::replace(&mut cg.ownership.function, f.to_owned()));
         let result = self.apply_in_scope(cg, arg_values, is_tail);
+        cg.inlining = saved_inlining;
         if let Some(own) = saved_own {
             cg.ownership.function = own;
         }
