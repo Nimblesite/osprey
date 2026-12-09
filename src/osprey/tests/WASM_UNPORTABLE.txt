@@ -47,6 +47,7 @@ src/osprey/tests/regressions/db/database_effect.test.osp foreign C import `sqlit
 src/osprey/tests/regressions/db/database_effect.test.ospml foreign C import `sqlite3_open`
 src/osprey/tests/regressions/effects/abort_vs_resume.test.osp a continuation for `Step.run` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/effects/abort_vs_resume.test.ospml a continuation for `Step.run` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/regressions/effects/arm_reperforms.test.osp a continuation for `Boom.raise` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/effects/fiber_effects.test.osp a continuation for `Gift.get` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/effects/fiber_effects.test.ospml a continuation for `Gift.get` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 # The newly added generic handler-value regression declares control Fault.halt;
