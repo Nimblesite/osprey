@@ -134,9 +134,12 @@ regressions/http/websocket_connections.test.osp
 regressions/http/websocket_connections.test.ospml
 regressions/issues/generic_recursion_through_fold.test.ospml
 regressions/issues/handler_state_from_nested_function.test.ospml
+regressions/issues/inline_lambda_tco_composition.test.ospml
 regressions/issues/later_generic_callee_generalized.test.osp
 regressions/issues/map_and_list_element_types.test.osp
 regressions/issues/reperform_reaches_outer_handler.test.ospml
+regressions/issues/self_tail_recursion_constant_stack.test.ospml
+regressions/issues/string_interpolation_concat_parts.test.osp
 regressions/issues/unannotated_record_string_payload.test.ts
 regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
