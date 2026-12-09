@@ -660,8 +660,21 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # valgrind pins libc6-dbg to the runner's exact libc, so a fresh install pulls ~35 MB; a slow
+      # Ubuntu mirror (50 kB/s on 2026-12-09) then outlasted the job's timeout. Keep the packages.
+      - name: Cache valgrind packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/osprey-apt-valgrind
+          key: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-${{ hashFiles('scripts/ci/apt-update.sh') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-
       - name: Install cachegrind
-        run: bash scripts/ci/apt-update.sh && sudo apt-get install --yes --no-install-recommends valgrind
+        run: |
+          mkdir -p ~/.cache/osprey-apt-valgrind/partial
+          bash scripts/ci/apt-update.sh
+          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt-valgrind" -o APT::Keep-Downloaded-Packages=true \
+            -o Acquire::Retries=3 install --yes --no-install-recommends valgrind
+          sudo chown -R "$(id -u):$(id -g)" ~/.cache/osprey-apt-valgrind
       - name: Osprey against checked Rust
         run: python3 src/toolchain/benchmarks/instruction_gate.py
 
