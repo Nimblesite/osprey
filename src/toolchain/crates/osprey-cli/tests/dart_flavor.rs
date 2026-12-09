@@ -83,7 +83,7 @@ void main() {
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("type mismatch") && stderr.contains("int"),
+        stderr.contains("The types `int` and `string` do not match"),
         "{stderr}"
     );
 }

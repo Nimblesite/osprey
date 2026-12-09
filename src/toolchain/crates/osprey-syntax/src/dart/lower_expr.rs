@@ -1472,10 +1472,22 @@ impl Lowerer<'_> {
             };
         }
         let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
-        Expr::MethodCall {
-            target: Box::new(self.lower_expr(target)),
-            method: self.receiver_member(target, field),
-            arguments: pos_args,
+        let method = self.receiver_member(target, field);
+        let receiver = self.lower_expr(target);
+        if type_args.is_empty() {
+            return Expr::MethodCall {
+                target: Box::new(receiver),
+                method,
+                arguments: pos_args,
+                named_arguments: named_args,
+            };
+        }
+        // `o.m<T>(a)` keeps its explicit type arguments as `m<T>(o, a)`, the call a method call
+        // stands for, so the checker holds the arguments to them.
+        let function = self.apply_type_args(Expr::Identifier(method), type_args, pos);
+        Expr::Call {
+            function: Box::new(function),
+            arguments: std::iter::once(receiver).chain(pos_args).collect(),
             named_arguments: named_args,
         }
     }

@@ -193,6 +193,20 @@ impl Lowerer<'_> {
     }
 
     fn field_type_hint(&self, target: &DartExpr, field: &str) -> Option<DartType> {
+        // `Enum.case` is a value of `Enum`, so `Enum.case.field` reads the enum's field getter.
+        if let DartExpr::Ident(owner) = target
+            && !self.bindings.contains_key(owner)
+            && self
+                .project
+                .and_then(|p| p.enum_members.get(owner))
+                .is_some_and(|cases| cases.contains(field))
+        {
+            return Some(DartType::Named {
+                name: owner.clone(),
+                args: Vec::new(),
+                pos: osprey_ast::Position::default(),
+            });
+        }
         if let DartExpr::Ident(owner) = target
             && let Some((_, cls)) = self.project.and_then(|p| p.classes.get(owner))
         {
