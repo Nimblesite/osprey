@@ -44,8 +44,9 @@ fn yields_closure_over(e: &Expr, name: &str) -> bool {
 
 /// The collection builtins whose first argument is the source of a new version
 /// [MEM-OWNERSHIP-STATIC-SHARING].
-const DERIVING: [&str; 8] = [
+const DERIVING: [&str; 9] = [
     "listAppend",
+    "listDrop",
     "listPrepend",
     "listReverse",
     "listSort",

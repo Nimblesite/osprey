@@ -229,7 +229,7 @@ impl Analyzer<'_> {
                     ..aggregate(merged)
                 }
             }
-            "listReverse" | "listSortBy" | "mapRemove" => arguments
+            "listReverse" | "listDrop" | "listSortBy" | "mapRemove" => arguments
                 .first()
                 .and_then(|argument| self.value(argument, scope, env))
                 .unwrap_or_default(),

@@ -346,6 +346,12 @@ pub(crate) static LISTS: &[BuiltinDoc] = &[
         "let reversed = listReverse([1, 2, 3])  // [3, 2, 1]",
     ),
     builtin_doc!(
+        "listDrop",
+        "Returns the list after its first count elements, sharing the source's storage. O(1). A count of zero or less returns the whole list; one past the end returns the empty list.",
+        ["list" => "The list", "count" => "How many leading elements to skip"],
+        "let rest = listDrop([1, 2, 3, 4], 2)  // [3, 4]",
+    ),
+    builtin_doc!(
         "listLength",
         "Returns the number of elements in a list. O(1).",
         ["list" => "The list"],
