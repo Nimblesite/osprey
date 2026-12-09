@@ -1513,14 +1513,20 @@ pub(super) fn let_stmt(name: &str, value: Expr, position: Option<Position>) -> S
 /// Synthetic temporaries bind at columns clear of the source's: the checker
 /// records a `let`'s type by function and position, so a temp sharing the
 /// statement's position with another binding (`let xs = { let idx = 1; set(xs,
-/// idx, v) }`) would read that binding's type.
-const TEMP_LET_COLUMN: u32 = 600_000;
-
+/// idx, v) }`) would read that binding's type. The column is the top-bit-set
+/// FNV-1a hash of the temp's name and source column, so two temps at one
+/// statement, or one temp on two statements of a line, land on distinct sites.
 fn temp_pos(name: &str, pos: Position) -> Position {
-    let slot = name.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 997;
+    const FNV_OFFSET: u32 = 0x811c_9dc5;
+    const FNV_PRIME: u32 = 0x0100_0193;
+    const SYNTHETIC_COLUMN: u32 = 0x8000_0000;
+    let hash = name
+        .bytes()
+        .chain(pos.column.to_le_bytes())
+        .fold(FNV_OFFSET, |h, b| (h ^ u32::from(b)).wrapping_mul(FNV_PRIME));
     Position {
         line: pos.line,
-        column: TEMP_LET_COLUMN.saturating_add(pos.column.saturating_mul(997)).saturating_add(slot),
+        column: SYNTHETIC_COLUMN | hash,
     }
 }
 
