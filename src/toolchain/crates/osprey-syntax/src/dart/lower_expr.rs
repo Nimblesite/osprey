@@ -1471,6 +1471,17 @@ impl Lowerer<'_> {
                 named_arguments: named_args,
             };
         }
+        self.lower_instance_method_call(target, field, type_args, args, pos)
+    }
+
+    fn lower_instance_method_call(
+        &mut self,
+        target: &DartExpr,
+        field: &str,
+        type_args: &[super::ast::DartType],
+        args: &[DartArg],
+        pos: Position,
+    ) -> Expr {
         let (pos_args, named_args) = self.lower_method_call_args(target, field, args, pos);
         let method = self.receiver_member(target, field);
         let receiver = self.lower_expr(target);
