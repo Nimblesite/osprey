@@ -158,6 +158,8 @@ pub struct PerformSite {
 /// One `handle` site's resolved instantiation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandlerSite {
+    /// Checked value of the handled body before any return clause, absent for a mask.
+    pub body: Option<Type>,
     /// The effect's resolved type arguments at this site.
     pub effect_args: Vec<Type>,
     /// Operation name → its instantiated signature.

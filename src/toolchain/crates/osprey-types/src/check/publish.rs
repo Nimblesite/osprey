@@ -99,7 +99,7 @@ pub(super) fn publish_program(
     let handler_sites: HashSet<_> = checker
         .handler_tys
         .iter()
-        .map(|(position, _, _)| (position.line, position.column))
+        .map(|(position, _)| (position.line, position.column))
         .collect();
     let lambda_candidates = open_lambda_vars(&lambdas, &handler_sites, &mut checker.ctx);
     resolve_aliases(
@@ -131,14 +131,11 @@ pub(super) fn publish_program(
         };
         ((pos.line, pos.column), site)
     }));
-    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, args, ops)| {
-        let site = crate::info::HandlerSite {
-            effect_args: args.iter().map(|t| checker.ctx.apply(t)).collect(),
-            ops: ops
-                .iter()
-                .map(|(n, op)| (n.clone(), resolve_op(&mut checker.ctx, op)))
-                .collect(),
-        };
+    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
+        let mut site = raw.clone();
+        for ty in crate::info::Typed::types_mut(&mut site) {
+            *ty = checker.ctx.apply(ty);
+        }
         ((pos.line, pos.column), site)
     }));
     ProgramTypes {

@@ -279,7 +279,7 @@ pub(crate) struct Checker {
     /// Every `handle` site's instantiated effect type arguments and operation
     /// signatures, keyed by its source position — resolved and published for
     /// the code generator.
-    pub(crate) handler_tys: Vec<(Position, Vec<Type>, HashMap<String, crate::info::OpType>)>,
+    pub(crate) handler_tys: Vec<(Position, crate::info::HandlerSite)>,
     /// Every `perform`, `handler` and `mask` site that names a capability
     /// rather than an effect: its position, the capability's effect and its
     /// identity. Implements [EFFECTS-INSTANCE].

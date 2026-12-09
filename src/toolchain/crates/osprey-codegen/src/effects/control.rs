@@ -97,7 +97,8 @@ pub(super) fn gen_resuming_handler(
     let body_fn = format!("__resume_body_{effect}_{id}");
     let drive_fn = format!("__resume_drive_{effect}_{id}");
 
-    let body_answer = emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty)?;
+    let body_answer =
+        emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, site_ops.body.as_ref())?;
     let return_fn = return_clause.map(|_| format!("__handler_return_{effect}_{id}"));
     let answer = match (return_clause, return_fn.as_deref()) {
         (Some(clause), Some(name)) => {
@@ -178,11 +179,22 @@ pub(super) fn emit_resuming_body_fn(
     body: &Expr,
     caps: &[ArmCap],
     env_ty: &str,
+    checked: Option<&osprey_types::Type>,
 ) -> Result<AnswerShape> {
     let saved = cg.enter_nested_body(body);
     reload_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, body)?;
     let body = crate::listlit::escaping(cg, body);
+    // A body that only throws never produces a value. Its catch arm still
+    // sends the checked answer across the mailbox with its full record layout.
+    let body = if let Some(ty @ osprey_types::Type::Record { .. }) = checked {
+        let sig = ParamSig::of(&cg.prog, ty);
+        let mut value = coerce_semantic_param(cg, body, &sig)?;
+        value.inferred_type = Some(ty.clone());
+        value
+    } else {
+        body
+    };
     let answer = AnswerShape::of(&body);
     let boxed = box_codegen_value(cg, body);
     crate::arc::epilogue(cg, None);

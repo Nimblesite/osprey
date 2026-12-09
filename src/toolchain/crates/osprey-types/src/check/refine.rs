@@ -7,8 +7,8 @@ use super::{type_is_resolved, Checker};
 /// distinct and the ordinary discharge proof rejects the remaining operation.
 /// Whether any handler still has arguments [`refine_handler_arguments`] could bind.
 pub(super) fn has_open_handlers(checker: &Checker) -> bool {
-    checker.handler_tys.iter().any(|(_, arguments, _)| {
-        arguments
+    checker.handler_tys.iter().any(|(_, site)| {
+        site.effect_args
             .iter()
             .any(|ty| !type_is_resolved(&checker.ctx.apply(ty)))
     })
@@ -20,7 +20,8 @@ pub(super) fn refine_handler_arguments(
 ) -> bool {
     let before = checker.ctx.bound_count();
     let candidates = instances.handler_inference.borrow();
-    for (position, arguments, _) in checker.handler_tys.clone() {
+    for (position, site) in checker.handler_tys.clone() {
+        let arguments = site.effect_args;
         if arguments
             .iter()
             .all(|ty| type_is_resolved(&checker.ctx.apply(ty)))

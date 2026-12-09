@@ -106,10 +106,10 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
             .iter()
             .any(|error| error.message.contains(crate::error::NOT_CALLABLE)),
         performs,
-        handlers: dedupe_sites(handler_tys.into_iter().map(|(position, arguments, _)| {
+        handlers: dedupe_sites(handler_tys.into_iter().map(|(position, site)| {
             (
                 (position.line, position.column),
-                resolved_effect_keys(checker, &arguments),
+                resolved_effect_keys(checker, &site.effect_args),
             )
         })),
         declared_rows,
