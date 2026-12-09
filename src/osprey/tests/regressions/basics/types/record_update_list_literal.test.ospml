@@ -21,3 +21,10 @@ storeHeld box =
 
 empty = Box(items = [], note = "")
 print "${shown empty}\n${(shown (store empty))}\n${(shown (storeHeld empty))}\n${shown (Box(items = [Item(name = "ctor", size = 5)], note = ""))}"
+
+(* [TYPE-RECORD-UPDATE] The original record and its list survive the accumulator fold (#508). *)
+appendItem (box, size) = box(items = listAppend box.items (Item(name = box.note, size = size)))
+seed = Box(items = [Item(name = "seed", size = 1)], note = "added")
+saved = seed.items
+grown = foldList ([2, 3], seed, appendItem)
+print "${seed.items}|${saved}|${grown.items}"
