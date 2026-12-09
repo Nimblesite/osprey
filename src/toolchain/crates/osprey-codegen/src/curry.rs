@@ -11,6 +11,7 @@
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::expr::gen_expr;
+use crate::expr::LambdaArg;
 use crate::llty::Value;
 use osprey_ast::{Expr, NamedArgument, Position};
 
@@ -172,7 +173,7 @@ fn apply_lambda_group(
         cg.tail.position = is_tail;
         return gen_expr(cg, body);
     };
-    let values = groups.in_caller(cg, |cg| group_values(cg, group))?;
+    let values = groups.in_caller(cg, |cg| group_args(cg, parameters, body, group))?;
     groups.remaining = rest;
     let sig = crate::expr::inline_sig(cg, position);
     cg.tail.position = is_tail;
@@ -217,9 +218,23 @@ fn apply_value_group(
     Ok((value, returned_type))
 }
 
-fn group_values(cg: &mut Codegen, group: &ArgGroup<'_>) -> Result<Vec<Value>> {
-    crate::expr::arg_exprs(group.0, group.1)
-        .into_iter()
-        .map(|a| gen_expr(cg, a))
+/// One group's arguments in caller scope: a lambda literal its parameter only
+/// calls is beta-reduced there, exactly as an uncurried call's is
+/// ([`crate::genfn::inline_argument`]), so both flavors emit one IR.
+fn group_args(
+    cg: &mut Codegen,
+    parameters: &[osprey_ast::Parameter],
+    body: &Expr,
+    group: &ArgGroup<'_>,
+) -> Result<Vec<LambdaArg>> {
+    parameters
+        .iter()
+        .zip(crate::expr::arg_exprs(group.0, group.1))
+        .map(
+            |(p, a)| match crate::genfn::inline_argument(cg, body, &p.name, a) {
+                Some(inline) => Ok(LambdaArg::Inline(Box::new(inline))),
+                None => gen_expr(cg, a).map(LambdaArg::Value),
+            },
+        )
         .collect()
 }

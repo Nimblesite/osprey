@@ -176,7 +176,7 @@ pub(crate) fn apply_lambda_values(
         cg,
         parameters,
         body,
-        values,
+        values.into_iter().map(LambdaArg::Value).collect(),
         sig,
         &mut crate::curry::Groups::default(),
         position,
@@ -187,11 +187,18 @@ pub(crate) fn apply_lambda_values(
 /// this lambda does not itself consume ([`crate::curry`]). While groups remain
 /// the value produced is the spine's result rather than this lambda's return,
 /// so this lambda's return adaptation is skipped until the last group.
+/// One argument a reduced lambda binds: a lowered value, or a lambda literal
+/// beta-reduced at each call of its parameter (#512).
+pub(crate) enum LambdaArg {
+    Value(Value),
+    Inline(Box<crate::genfn::InlineLambda>),
+}
+
 pub(crate) fn reduce_lambda(
     cg: &mut Codegen,
     parameters: &[Parameter],
     body: &Expr,
-    values: Vec<Value>,
+    values: Vec<LambdaArg>,
     sig: Option<&FnSig>,
     rest: &mut crate::curry::Groups<'_>,
     position: Option<Position>,
@@ -202,6 +209,7 @@ pub(crate) fn reduce_lambda(
     // hand — exactly as an inlined call does ([`crate::genfn`]).
     let saved_fn_ptrs = cg.fn_ptr_locals.clone();
     let saved_fn_types = cg.fn_value_types.clone();
+    let saved_inline = cg.inline_lambdas.clone();
     let is_tail = std::mem::replace(&mut cg.tail.position, false);
     let lowered = (|| {
         bind_lambda_params(cg, parameters, values, sig, position)?;
@@ -217,6 +225,7 @@ pub(crate) fn reduce_lambda(
     })();
     cg.fn_ptr_locals = saved_fn_ptrs;
     cg.fn_value_types = saved_fn_types;
+    cg.inline_lambdas = saved_inline;
     cg.pop_scope();
     lowered
 }
@@ -226,7 +235,7 @@ pub(crate) fn reduce_lambda(
 fn bind_lambda_params(
     cg: &mut Codegen,
     parameters: &[Parameter],
-    values: Vec<Value>,
+    values: Vec<LambdaArg>,
     sig: Option<&FnSig>,
     position: Option<Position>,
 ) -> Result<()> {
@@ -234,7 +243,14 @@ fn bind_lambda_params(
         .prog
         .lambda_type(cg.source_function.as_deref(), position)
         .cloned();
-    for (index, (p, v)) in parameters.iter().zip(values).enumerate() {
+    for (index, (p, arg)) in parameters.iter().zip(values).enumerate() {
+        let v = match arg {
+            LambdaArg::Value(v) => v,
+            LambdaArg::Inline(inline) => {
+                drop(cg.inline_lambdas.insert(p.name.clone(), *inline));
+                continue;
+            }
+        };
         bind_lambda_fn_param(cg, &p.name, declared.as_ref(), index);
         let v = match sig.and_then(|s| s.0.get(index)) {
             Some(want) => crate::cast::coerce_semantic_param(cg, v, want)?,

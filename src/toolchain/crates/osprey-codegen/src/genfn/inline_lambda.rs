@@ -112,6 +112,12 @@ impl InlineLambda {
 fn capture_env(cg: &Codegen, free: &BTreeSet<String>) -> Option<CapturedEnv> {
     let mut env = CapturedEnv::default();
     for name in free {
+        // A let-bound lambda keeps its definition only in its own scope: bound
+        // here as a plain value it would lose GPU kernel extraction and its
+        // debug scope, so the call keeps its closure.
+        if cg.lambdas.contains_key(name) && !cg.file_lambdas.contains_key(name) {
+            return None;
+        }
         if let Some(cell) = cg.cell_slots.get(name).cloned() {
             env.cells.push((name.clone(), cell));
         } else if let Some(val) = cg.lookup(name) {
@@ -121,8 +127,6 @@ fn capture_env(cg: &Codegen, free: &BTreeSet<String>) -> Option<CapturedEnv> {
             env.inline_lambdas.push((name.clone(), inline));
         } else if let Some(target) = cg.call_aliases.get(name).cloned() {
             env.aliases.push((name.clone(), target));
-        } else if cg.lambdas.contains_key(name) && !cg.file_lambdas.contains_key(name) {
-            return None;
         }
     }
     Some(env)
@@ -151,6 +155,30 @@ impl CapturedEnv {
 /// Whether `param` is only ever directly called with `arity` arguments inside
 /// `body` (at least once and at most twice, never escaping as a value or across
 /// a closure/spawn/handler boundary).
+/// The lambda literal `arg` beta-reduced at each call of `param` inside
+/// `callee_body`, when it is only ever called there and its captures can cross
+/// into that scope. Debug builds keep every lambda's own scope.
+pub(crate) fn inline_argument(
+    cg: &Codegen,
+    callee_body: &Expr,
+    param: &str,
+    arg: &Expr,
+) -> Option<InlineLambda> {
+    let Expr::Lambda {
+        parameters,
+        body,
+        position,
+        ..
+    } = arg
+    else {
+        return None;
+    };
+    if cg.emits_debug_info() || !called_only(callee_body, param, parameters.len()) {
+        return None;
+    }
+    InlineLambda::capture(cg, parameters, body, *position)
+}
+
 pub(crate) fn called_only(body: &Expr, param: &str, arity: usize) -> bool {
     let mut scan = CallOnlyScan {
         param,

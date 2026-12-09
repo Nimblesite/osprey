@@ -21,6 +21,7 @@ mod lambdas;
 use lambdas::{apply_bound_lambda, apply_lambda, with_lambda_captures};
 pub(crate) use lambdas::{
     apply_lambda_values, concrete_lambda_type, fit_lambda_return, inline_sig, reduce_lambda,
+    LambdaArg,
 };
 mod arguments;
 pub(crate) use arguments::{call_with_values, has_value_form};

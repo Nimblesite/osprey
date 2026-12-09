@@ -3,7 +3,7 @@
 //! Higher-order calls retain inline aliases and indirect closure dispatch.
 
 mod inline_lambda;
-pub(crate) use inline_lambda::{called_only, tail_calls_param, InlineLambda};
+pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
 
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -113,7 +113,14 @@ fn expand_call(
         cg.cov_hit_inline_fn(name);
     }
     // Caller arguments precede both the lexical barrier and recursion guard.
-    let lowered = lower_inline_args(cg, name, params, body, args, named)?;
+    let lowered = lower_inline_args(
+        cg,
+        name,
+        params,
+        applied_body(body, rest.len()),
+        args,
+        named,
+    )?;
     finish_expansion(cg, name, params, body, lowered, rest, share, is_tail)
 }
 
@@ -296,6 +303,19 @@ pub(crate) enum InlineArg {
     Value(Box<Value>, Option<osprey_types::Type>),
 }
 
+/// The body a curried spine's later `groups` reach: each consumes one leading
+/// lambda by beta-reduction, so a parameter called only inside those lambdas
+/// is still only called ([FLAVOR-ML-CURRY]).
+fn applied_body(mut body: &Expr, groups: usize) -> &Expr {
+    for _ in 0..groups {
+        match body {
+            Expr::Lambda { body: inner, .. } => body = inner,
+            _ => break,
+        }
+    }
+    body
+}
+
 /// Lower every argument of an inlined call in the CALLER's scope, in call
 /// order.
 fn lower_inline_args(
@@ -334,15 +354,7 @@ fn lower_inline_arg(
     a: &Expr,
     declared: Option<&osprey_types::Type>,
 ) -> Result<InlineArg> {
-    if let Expr::Lambda {
-        parameters,
-        body,
-        position,
-        ..
-    } = a
-        && called_only(callee_body, &p.name, parameters.len())
-        && let Some(inline) = InlineLambda::capture(cg, parameters, body, *position)
-    {
+    if let Some(inline) = inline_argument(cg, callee_body, &p.name, a) {
         return Ok(InlineArg::Lambda(Box::new(inline)));
     }
     if let Some(value) = crate::closure::adapted_argument(cg, a, declared)? {

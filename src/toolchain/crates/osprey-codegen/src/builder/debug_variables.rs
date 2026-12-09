@@ -3,6 +3,12 @@ use super::{CellSlot, Codegen, DebugState};
 use crate::llty::Value;
 
 impl Codegen {
+    /// Whether this module carries native debug metadata: each lambda then
+    /// keeps its own function and scope instead of being beta-reduced.
+    pub(crate) fn emits_debug_info(&self) -> bool {
+        self.debug.is_some()
+    }
+
     /// A declaration becomes visible only after its initializer and debug store.
     /// Assignments and capture reloads retain their existing lexical scopes.
     /// Implements [DEBUGGER-BINDING-LIFETIME].
