@@ -176,7 +176,10 @@ pub(crate) fn apply_lambda_values(
         cg,
         parameters,
         body,
-        values.into_iter().map(LambdaArg::Value).collect(),
+        values
+            .into_iter()
+            .map(|v| LambdaArg::Value(Box::new(v)))
+            .collect(),
         sig,
         &mut crate::curry::Groups::default(),
         position,
@@ -190,7 +193,7 @@ pub(crate) fn apply_lambda_values(
 /// One argument a reduced lambda binds: a lowered value, or a lambda literal
 /// beta-reduced at each call of its parameter (#512).
 pub(crate) enum LambdaArg {
-    Value(Value),
+    Value(Box<Value>),
     Inline(Box<crate::genfn::InlineLambda>),
 }
 
@@ -245,7 +248,7 @@ fn bind_lambda_params(
         .cloned();
     for (index, (p, arg)) in parameters.iter().zip(values).enumerate() {
         let v = match arg {
-            LambdaArg::Value(v) => v,
+            LambdaArg::Value(v) => *v,
             LambdaArg::Inline(inline) => {
                 drop(cg.inline_lambdas.insert(p.name.clone(), *inline));
                 continue;
@@ -266,13 +269,13 @@ fn bind_lambda_params(
 /// lambda's own inferred parameter type names it; otherwise a field two
 /// records declare is quarantined on the untracked receiver (#512).
 fn typed_param(mut v: Value, declared: Option<&osprey_types::Type>, index: usize) -> Value {
-    if v.inferred_type.is_none() {
-        if let Some(osprey_types::Type::Fun { params, .. }) = declared {
-            v.inferred_type = params
-                .get(index)
-                .filter(|ty| !osprey_types::has_type_var(ty))
-                .cloned();
-        }
+    if v.inferred_type.is_none()
+        && let Some(osprey_types::Type::Fun { params, .. }) = declared
+    {
+        v.inferred_type = params
+            .get(index)
+            .filter(|ty| !osprey_types::has_type_var(ty))
+            .cloned();
     }
     v
 }

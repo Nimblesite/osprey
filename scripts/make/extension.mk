@@ -117,6 +117,12 @@ _vsix_bundle_packages: _vsix_bundle _vsix_package_design target/osprey-pkg targe
 	cp target/package-workspace.wasm "$$DEST/package-workspace.wasm"; \
 	echo "  staged the laid package manager's client, registry server and workspace -> $$DEST/"
 
+# The native ABI constants the bundle verifier reads, from the tracked layout header. The
+# extension test job never compiles, so it generates them here. CI tests only.
+.PHONY: _vsix_abi
+_vsix_abi:
+	node $(EXT_DIR)/scripts/generate-native-abi.mjs
+
 # Refuse missing or stale build artifacts before running the full editor suite.
 # Test jobs have no WASI toolchain and must not compile a second package client.
 .PHONY: _vsix_verify
@@ -127,7 +133,7 @@ _vsix_verify:
 	  cmp -s "$${INPUT%:*}" "$(EXT_DIR)/bin/$(EXT_PLATFORM)/$${INPUT#*:}" || \
 	    { echo "FAIL: missing or stale bundled $${INPUT#*:}; run make _vsix_bundle_packages"; exit 1; }; \
 	done
-	cd $(EXT_DIR) && npm run generate-abi && node scripts/verify-package-client.mjs --packages --apps $(NATIVE_APPS)
+	cd $(EXT_DIR) && node scripts/verify-package-client.mjs --packages --apps $(NATIVE_APPS)
 
 # Package, then prove the VSIX carries the bundled compiler: `vsce` ships
 # whatever `.vscodeignore` leaves behind and reports success either way, so a

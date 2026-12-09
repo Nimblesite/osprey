@@ -233,7 +233,7 @@ fn group_args(
         .map(
             |(p, a)| match crate::genfn::inline_argument(cg, body, &p.name, a) {
                 Some(inline) => Ok(LambdaArg::Inline(Box::new(inline))),
-                None => gen_expr(cg, a).map(LambdaArg::Value),
+                None => gen_expr(cg, a).map(|v| LambdaArg::Value(Box::new(v))),
             },
         )
         .collect()
