@@ -393,7 +393,12 @@ const CAST_BINDER: &str = "__dart#cast";
 impl Lowerer<'_> {
     /// [FLAVOR-DART-CHECKED-CAST] Preserve the receiver and check its nominal tag when needed.
     pub(super) fn lower_cast(&mut self, expr: &DartExpr, ty: &DartType, pos: Position) -> Expr {
-        let source = self.expression_type_hint(expr);
+        // In a vtable method specialized for a concrete class, `this` is that
+        // class, as `this is T` already reads it.
+        let source = match (expr, &self.vtable_receiver_type) {
+            (DartExpr::Ident(name), Some(receiver)) if name == "this" => Some(receiver.clone()),
+            _ => self.expression_type_hint(expr),
+        };
         if let Some(DartType::Nullable(inner)) = &source
             && !matches!(ty, DartType::Nullable(_))
             && dart_type_string(inner) == dart_type_string(ty)

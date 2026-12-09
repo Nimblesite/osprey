@@ -5,13 +5,31 @@ use std::collections::BTreeSet;
 
 impl ProjectIndex {
     pub(super) fn instance_member_type(&self, instance: &DartType, name: &str) -> Option<DartType> {
+        self.inherited_type(instance, |class| declared_member(class, name))
+    }
+
+    /// What calling instance method `name` on `instance` returns, the nearest
+    /// declaration's return type seen through `instance`'s type arguments.
+    pub(super) fn instance_method_return(
+        &self,
+        instance: &DartType,
+        name: &str,
+    ) -> Option<DartType> {
+        self.inherited_type(instance, |class| declared_method_return(class, name))
+    }
+
+    fn inherited_type<'c>(
+        &'c self,
+        instance: &DartType,
+        declared: impl Fn(&'c DartClass) -> Option<&'c Option<DartType>>,
+    ) -> Option<DartType> {
         let DartType::Named { name: class, .. } = instance else {
             return None;
         };
         for (owner, _) in self.instantiated_ancestors(class).into_iter().rev() {
-            if let Some(declared) = declared_member(owner, name) {
+            if let Some(found) = declared(owner) {
                 let view = self.instantiated_supertype(instance, &owner.name)?;
-                return Some(patch_type(declared.as_ref()?, owner, &view, &[]));
+                return Some(patch_type(found.as_ref()?, owner, &view, &[]));
             }
         }
         None
@@ -157,6 +175,14 @@ fn declared_member<'a>(class: &'a DartClass, name: &str) -> Option<&'a Option<Da
         .iter()
         .find(|method| !method.is_static && method.is_getter && method.name == name)
         .map(|getter| &getter.return_type)
+}
+
+fn declared_method_return<'a>(class: &'a DartClass, name: &str) -> Option<&'a Option<DartType>> {
+    class
+        .methods
+        .iter()
+        .find(|method| !method.is_static && !method.is_getter && method.name == name)
+        .map(|method| &method.return_type)
 }
 
 pub(super) fn declared_instance(class: &DartClass) -> DartType {

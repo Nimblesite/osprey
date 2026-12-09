@@ -1,7 +1,7 @@
 //! Declared Dart types used to resolve contextual enum shorthand.
 use super::ast::{DartExpr, DartField, DartParam, DartType};
 use super::lower::{enum_variant_name, Lowerer};
-use osprey_ast::Expr;
+use osprey_ast::{Expr, Position};
 use std::collections::BTreeMap;
 
 impl Lowerer<'_> {
@@ -166,22 +166,22 @@ impl Lowerer<'_> {
             DartExpr::Int(_) => Some(DartType::Named {
                 name: "int".to_owned(),
                 args: Vec::new(),
-                pos: osprey_ast::Position { line: 1, column: 1 },
+                pos: Position { line: 1, column: 1 },
             }),
             DartExpr::Float(_) => Some(DartType::Named {
                 name: "double".to_owned(),
                 args: Vec::new(),
-                pos: osprey_ast::Position { line: 1, column: 1 },
+                pos: Position { line: 1, column: 1 },
             }),
             DartExpr::Bool(_) => Some(DartType::Named {
                 name: "bool".to_owned(),
                 args: Vec::new(),
-                pos: osprey_ast::Position { line: 1, column: 1 },
+                pos: Position { line: 1, column: 1 },
             }),
             DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(DartType::Named {
                 name: "String".to_owned(),
                 args: Vec::new(),
-                pos: osprey_ast::Position { line: 1, column: 1 },
+                pos: Position { line: 1, column: 1 },
             }),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
             // Unary minus and `~` keep their numeric operand's type.
@@ -204,7 +204,7 @@ impl Lowerer<'_> {
             return Some(DartType::Named {
                 name: owner.clone(),
                 args: Vec::new(),
-                pos: osprey_ast::Position::default(),
+                pos: Position::default(),
             });
         }
         if let DartExpr::Ident(owner) = target
@@ -239,7 +239,7 @@ impl Lowerer<'_> {
             return Some(DartType::Named {
                 name: "Iterator".to_owned(),
                 args: vec![elem.clone()],
-                pos: osprey_ast::Position::default(),
+                pos: Position::default(),
             });
         }
         if let Some(core_ty) = core_member_type(&owner, field) {
@@ -252,7 +252,7 @@ impl Lowerer<'_> {
         &self,
         callee: &DartExpr,
         type_args: &[DartType],
-        pos: osprey_ast::Position,
+        pos: Position,
         expression: &DartExpr,
     ) -> Option<DartType> {
         if let DartExpr::Ident(name) = callee {
@@ -297,7 +297,7 @@ impl Lowerer<'_> {
         target: &DartExpr,
         field: &str,
         type_args: &[DartType],
-        pos: osprey_ast::Position,
+        pos: Position,
     ) -> Option<DartType> {
         if let DartExpr::Ident(owner) = target {
             if owner == "Uri" {
@@ -398,7 +398,10 @@ impl Lowerer<'_> {
         if let Some(ret) = core_method_return_type(&owner, field) {
             return Some(ret);
         }
-        self.project?.instance_member_type(&owner, field)
+        let project = self.project?;
+        project
+            .instance_method_return(&owner, field)
+            .or_else(|| project.instance_member_type(&owner, field))
     }
 
     fn null_aware_member_type(
@@ -522,8 +525,7 @@ impl Lowerer<'_> {
         {
             let src_nullable = matches!(value_hint, Some(DartType::Nullable(_)));
             let target_te = self.lower_type(expected_ty);
-            let fallback =
-                self.ctor_default_for_type(Some(expected_ty), osprey_ast::Position::default());
+            let fallback = self.ctor_default_for_type(Some(expected_ty), Position::default());
             let typed_pat = osprey_ast::Pattern::TypeAnnotated {
                 name: "__dart#dyn".to_owned(),
                 ty: target_te,
@@ -554,7 +556,7 @@ impl Lowerer<'_> {
         &mut self,
         params: &[DartParam],
         body: &super::ast::DartFnBody,
-        pos: osprey_ast::Position,
+        pos: Position,
         expected: &DartType,
     ) -> Option<Expr> {
         let (expected_params, expected_ret) = self.resolve_fn_signature(expected)?;
@@ -656,7 +658,7 @@ pub(super) fn substitute_type(ty: &DartType, map: &BTreeMap<String, DartType>) -
 }
 
 fn core_member_type(owner: &DartType, field: &str) -> Option<DartType> {
-    let pos = osprey_ast::Position::default();
+    let pos = Position::default();
     let named = |n: &str| DartType::Named {
         name: n.to_owned(),
         args: Vec::new(),
@@ -768,7 +770,7 @@ fn coerce_nullable_typed(
 }
 
 fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
-    let pos = osprey_ast::Position::default();
+    let pos = Position::default();
     let named = |n: &str| DartType::Named {
         name: n.to_owned(),
         args: Vec::new(),
@@ -799,7 +801,7 @@ fn constructor_target(callee: &DartExpr) -> Option<(&str, Option<&str>)> {
     }
 }
 
-pub(super) fn named_dart_type(name: &str, pos: osprey_ast::Position) -> DartType {
+pub(super) fn named_dart_type(name: &str, pos: Position) -> DartType {
     DartType::Named {
         name: name.to_owned(),
         args: Vec::new(),
