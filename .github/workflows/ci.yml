@@ -766,7 +766,7 @@ jobs:
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
-    # take as long as the rest together, so they run beside it in seven parts
+    # take as long as the rest together, so they run beside it in parts
     # weighed by measured replay time (ARC runtime alone is half the theorems;
     # growWhen and safeGet replay for minutes on each backend, so bounds
     # runs one row per kernel backend).
@@ -793,6 +793,8 @@ jobs:
             backends: wasm
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean
+          - part: emitted IR (tail calls and inline lambdas)
+            gates: _test_gate_tco-inline-ir-lean
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
