@@ -262,6 +262,7 @@ fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Val
         .peekable();
     let mut operands = Vec::new();
     while let Some(part) = parts.next() {
+        let mut rendered = matches!(part, InterpolatedPart::Text(_));
         let value = match part {
             InterpolatedPart::Text(text) => {
                 let mut joined = text.clone();
@@ -274,15 +275,14 @@ fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Val
             }
             InterpolatedPart::Expr(expr) => {
                 let value = gen_expr(cg, expr)?;
+                rendered = !cg.ownership.on && value.ty != LType::Str;
                 to_string_value(cg, value)?
             }
         };
-        // Under ownership a rendered bool or Result may borrow its string.
-        // Concatenation gives a single dynamic segment its own storage too.
-        if operands.is_empty()
-            && parts.peek().is_none()
-            && (!cg.ownership.on || matches!(part, InterpolatedPart::Text(_)))
-        {
+        // A string segment may be borrowed (an extern's buffer, a field), and
+        // under ownership a rendered bool or Result may borrow its string too:
+        // concatenation gives a single such segment its own storage.
+        if operands.is_empty() && parts.peek().is_none() && rendered {
             return Ok(value);
         }
         operands.push(value.operand);
