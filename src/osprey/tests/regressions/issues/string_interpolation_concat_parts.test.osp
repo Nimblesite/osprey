@@ -13,6 +13,10 @@ fn main() = {
     let pair = "${"hi"}:${"there"}"
     let line = formatLine("αβ", 42, true, "end")
     let many = manyParts("k")
-    print("${empty}${single}|${pair}|${line}|${many}")
+    let truth = "${true}"
+    let comparison = "${1 < 2}"
+    let success = "${Success { value: 7 }}"
+    let failure = "${Error { message: "bad" }}"
+    print("${truth}|${comparison}|${success}|${failure}\n${empty}${single}|${pair}|${line}|${many}")
     0
 }

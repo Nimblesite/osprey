@@ -253,47 +253,41 @@ fn fmt_double(f: f64) -> String {
     }
 }
 
-enum InterpSeg {
-    Literal(String),
-    Dynamic(Value, bool),
-}
-
+/// Collect the string operands in evaluation order. Adjacent literal fragments
+/// form one constant, even when the parser splits an escape into its own part.
 fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Value> {
-    let mut segs: Vec<InterpSeg> = Vec::new();
-    for part in parts {
-        match part {
-            InterpolatedPart::Text(t) if t.is_empty() => {}
-            InterpolatedPart::Text(t) => match segs.last_mut() {
-                Some(InterpSeg::Literal(prev)) => prev.push_str(t),
-                _ => segs.push(InterpSeg::Literal(t.clone())),
-            },
-            InterpolatedPart::Expr(e) => {
-                // Preserve Result's complete Success/Error rendering. Logging
-                // or formatting must never erase a failure discriminant.
-                let v = gen_expr(cg, e)?;
-                let from_str = v.ty == LType::Str && v.result_inner.is_none();
-                let s = to_string_value(cg, v)?;
-                segs.push(InterpSeg::Dynamic(s, from_str));
+    let mut parts = parts
+        .iter()
+        .filter(|part| !matches!(part, InterpolatedPart::Text(t) if t.is_empty()))
+        .peekable();
+    let mut operands = Vec::new();
+    while let Some(part) = parts.next() {
+        let value = match part {
+            InterpolatedPart::Text(text) => {
+                let mut joined = text.clone();
+                while let Some(InterpolatedPart::Text(next)) =
+                    parts.next_if(|part| matches!(part, InterpolatedPart::Text(_)))
+                {
+                    joined.push_str(next);
+                }
+                cg.string_constant(&joined)
             }
+            InterpolatedPart::Expr(expr) => {
+                let value = gen_expr(cg, expr)?;
+                to_string_value(cg, value)?
+            }
+        };
+        // Under ownership a rendered bool or Result may borrow its string.
+        // Concatenation gives a single dynamic segment its own storage too.
+        if operands.is_empty()
+            && parts.peek().is_none()
+            && (!cg.ownership.on || matches!(part, InterpolatedPart::Text(_)))
+        {
+            return Ok(value);
         }
+        operands.push(value.operand);
     }
-    // Single-pass exact concatenation with zero `vsnprintf` parsing (#510).
-    // [STRING-INTERPOLATION]
-    match segs.as_slice() {
-        [] => Ok(cg.string_constant("")),
-        [InterpSeg::Literal(text)] => Ok(cg.string_constant(text)),
-        [InterpSeg::Dynamic(s, from_str)] if !from_str || !cg.ownership.on => Ok(s.clone()),
-        _ => {
-            let operands: Vec<String> = segs
-                .into_iter()
-                .map(|seg| match seg {
-                    InterpSeg::Literal(text) => cg.string_constant(&text).operand,
-                    InterpSeg::Dynamic(s, _) => s.operand,
-                })
-                .collect();
-            Ok(crate::runtime::concat_strings(cg, &operands))
-        }
-    }
+    Ok(crate::runtime::concat_strings(cg, &operands))
 }
 
 pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -> Option<&'a Expr> {
