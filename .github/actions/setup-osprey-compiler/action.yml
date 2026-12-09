@@ -86,7 +86,7 @@ runs:
         APT_CACHE="$HOME/.cache/osprey-apt"
         mkdir -p "$APT_CACHE/partial"
         apt_install() { sudo apt-get -o Dir::Cache::Archives="$APT_CACHE" -o APT::Keep-Downloaded-Packages=true install -y "$@"; }
-        sudo apt-get update
+        bash scripts/ci/apt-update.sh
         apt_install clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg
         clang --version
         LLVM_VER=21
@@ -95,7 +95,7 @@ runs:
           | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
         echo "deb https://apt.llvm.org/${VERSION_CODENAME}/ llvm-toolchain-${VERSION_CODENAME}-${LLVM_VER} main" \
           | sudo tee /etc/apt/sources.list.d/llvm-${LLVM_VER}.list >/dev/null
-        sudo apt-get update
+        bash scripts/ci/apt-update.sh
         # No fallback to the distro lldb: 18's DAP server is the known-broken
         # one above, so falling back to it trades a loud install failure for
         # eight silent test failures.
