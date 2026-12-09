@@ -1,13 +1,11 @@
 // [BUILTIN-LIST-DROP] (#511) The Default twin of list_drop_delay_line.test.ospml.
 fn show(xs) = join(toList(map(range(0, listLength(xs)), fn(i) => toString(listGet(xs, i) ?: -1))), ",")
 
-fn shift(line, block, n) = if n == 0 { line } else { shiftOnce(line, block, n) }
-
-fn shiftOnce(line, block, n) = {
+fn shift(line, block, n) = if n == 0 { line } else { {
     let start = satMul(n, 1000)
     let fresh = toList(map(range(0, block), fn(i) => toFloat(satAdd(start, i))))
     shift(listConcat(listDrop(line, block), fresh), block, satSub(n, 1))
-}
+} }
 
 fn main() = {
     let xs = [1, 2, 3, 4, 5]
