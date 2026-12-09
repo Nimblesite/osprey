@@ -1,0 +1,9 @@
+// [FLAVOR-ML-IF] In a multi-way `if` the `else` is the last case: a case after it could never be
+// chosen.
+// osprey: flavor=ml
+tier score = if
+    score >= 2000 then "Epic"
+    else "Starter"
+    score >= 500 then "Solid"
+
+print (tier 600)

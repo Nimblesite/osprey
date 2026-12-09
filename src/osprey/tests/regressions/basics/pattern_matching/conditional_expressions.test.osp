@@ -1,0 +1,21 @@
+// [GRAMMAR-IF-ELSE] The Default twin of conditional_expressions.test.ospml [FLAVOR-ML-IF].
+fn sign(x) = if x < 0 { -1 } else { 1 }
+
+fn describe(n) = if n < 0 { "negative" } else if n == 0 { "zero" } else { "positive" }
+
+fn tier(score) = if score >= 2000 { "Epic" } else if score >= 500 { "Solid" } else { "Starter" }
+
+fn clamp(x) = if x > 10 { 10 } else { x }
+
+fn loud(label) = {
+    print("evaluated ${label}")
+    label
+}
+
+fn pick(flag) = if flag { loud("chosen") } else { loud("skipped") }
+
+fn main() = {
+    let chosen = pick(true)
+    let skipped = pick(false)
+    print("${toString(sign(-5))} ${toString(sign(0))} ${toString(sign(5))}\n${describe(-1)} ${describe(0)} ${describe(7)}\n${tier(2500)} ${tier(2000)} ${tier(600)} ${tier(500)} ${tier(1)}\n${toString(clamp(42))} ${toString(clamp(10))} ${toString(clamp(3))}\n${chosen} ${skipped}")
+}

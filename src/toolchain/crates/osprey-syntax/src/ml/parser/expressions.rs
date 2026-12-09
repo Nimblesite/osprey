@@ -247,6 +247,9 @@ impl Parser<'_> {
     /// Whether the token `j` ahead of the cursor could begin an atom. Lookahead
     /// needs this to decide a shape before committing to it.
     pub(in crate::ml) fn starts_atom_at(&self, j: usize) -> bool {
+        if self.at_then(j) {
+            return false;
+        }
         matches!(
             self.peek_at(j),
             TokKind::Int(_)
@@ -292,6 +295,7 @@ impl Parser<'_> {
                 MlExpr::Str { raw, pos }
             }
             TokKind::KwMatch => self.match_expr(),
+            TokKind::KwIf => self.if_expr(),
             TokKind::KwSpawn => self.spawn_expr(),
             TokKind::KwPerform => self.perform_expr(),
             TokKind::KwHandler => self.handler_value_expr(),
