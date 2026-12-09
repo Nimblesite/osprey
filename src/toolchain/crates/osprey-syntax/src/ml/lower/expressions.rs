@@ -68,16 +68,11 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             body,
             pos,
         } => lower_lambda_node(params, uncurried, *body, pos),
-        // Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
         MlExpr::If {
             condition,
             then,
             otherwise,
-        } => crate::desugar::bool_match(
-            lower_expr(*condition),
-            lower_expr(*then),
-            lower_expr(*otherwise),
-        ),
+        } => lower_if(*condition, *then, *otherwise),
         MlExpr::Match { scrutinee, arms } => Expr::Match {
             value: Box::new(lower_expr(*scrutinee)),
             arms: arms.into_iter().map(lower_arm).collect(),
@@ -329,6 +324,15 @@ pub(in crate::ml) fn lower_block(
 /// flavors emit the same exhaustive Success/Error match.
 pub(in crate::ml) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
     crate::desugar::result_default(scrutinee, fallback)
+}
+
+/// Implements [FLAVOR-ML-IF]: the same Boolean match Default's `if` lowers to.
+fn lower_if(condition: MlExpr, then: MlExpr, otherwise: MlExpr) -> Expr {
+    crate::desugar::bool_match(
+        lower_expr(condition),
+        lower_expr(then),
+        lower_expr(otherwise),
+    )
 }
 
 pub(in crate::ml) fn lower_arm(arm: MlArm) -> MatchArm {
