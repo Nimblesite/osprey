@@ -30,7 +30,7 @@ Native is small (about 11k lines), so splitting it now would barely cut the repo
 2. The compiler-side Native code is generated from `src/toolchain/schemas/native.td` and is the only interface the hosts link against.
 3. The Perception split has run for 4 weeks without a cross-repo red build on `main`.
 
-The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The release reads nothing of Native: the proof workbench, `@osprey/signal_flow`, `uitest`, `vscode`, `graphics` and the CMS editor moved to Native ([REPO-SPLIT-NATIVE-APPS]), so the VSIX carries no workbench and the release gate refuses one.
+The owner split Native before these held. So the apps, hosts and tests here that use Native read it from Native's `main`, laid over this checkout by `make downstream`: every CI job that builds or tests them lays it first. The compiler-side ABI stays here: `src/toolchain/schemas/native.td` generates `src/toolchain/compiler/runtime/native_abi.h`. The proof workbench, `@osprey/signal_flow`, `uitest`, `vscode`, `graphics` and the CMS editor moved to Native ([REPO-SPLIT-NATIVE-APPS]); this repository holds no workbench code, and the VSIX bundles Native's deployed `@osprey/workbench` package ([EDITOR-VSIX-WORKBENCH](../specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench)).
 
 ### Why CI tests clone main, not submodules [REPO-SPLIT-MAIN]
 

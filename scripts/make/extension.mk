@@ -86,12 +86,13 @@ target/local-registry.stamp: target/osprey-pkg $$(LOCAL_REGISTRY_SOURCES)
 	bash scripts/ci/local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
 	@touch $@
 
-# The proof workbench is Osprey Native's: every bundle picks up the release pinned in
-# scripts/ci/workbench-release, whole, into bin/<platform>/apps/ [WORKBENCH-VSIX-PICKUP].
+# The proof workbench is Osprey Native's: every bundle builds its locked registry package,
+# @osprey/workbench (scripts/ci/workbench/osprey.lock), with this compiler into bin/<platform>/apps/
+# [WORKBENCH-VSIX-PICKUP].
 NATIVE_APPS := osprey.workbench.open
 .PHONY: _vsix_bundle_workbench
-_vsix_bundle_workbench:
-	bash scripts/ci/workbench-bundle.sh "$(EXT_DIR)/bin/$(EXT_PLATFORM)"
+_vsix_bundle_workbench: $(BIN) | _runtime_wasm
+	bash scripts/ci/workbench-bundle.sh $(BIN) "$(EXT_DIR)/bin/$(EXT_PLATFORM)/apps"
 
 _vsix_bundle: _vsix_bundle_workbench
 	@set -e; DEST="$(EXT_DIR)/bin/$(EXT_PLATFORM)"; $(MKDIR) "$$DEST"; \

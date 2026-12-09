@@ -293,6 +293,22 @@ jobs:
           name: osprey-${{ matrix.platform }}
           path: dist/*.tar.gz*
 
+      # The proof workbench, built once from its locked registry package, @osprey/workbench, with this
+      # release's compiler and wasm toolchain [WORKBENCH-VSIX-PICKUP]; every VSIX leg bundles it.
+      - name: Build the proof workbench from its registry package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot bash scripts/ci/workbench-bundle.sh target/release/osprey target/apps
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: osprey-apps
+          path: target/apps/
+          if-no-files-found: error
+
   # --------------------------------------------------------------------------
   github-release:
     name: Publish GitHub Release
@@ -524,6 +540,10 @@ jobs:
         with:
           name: osprey-${{ matrix.artifact }}
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-apps
+          path: src/toolchain/vscode-extension/bin/${{ matrix.target }}/apps
       - name: Stage bundled compiler + manifest
         shell: bash
         env:
@@ -534,8 +554,6 @@ jobs:
           dest="src/toolchain/vscode-extension/bin/${{ matrix.target }}"
           mkdir -p "$dest"
           cp -r "dist/osprey-${VERSION}-${{ matrix.target }}/." "$dest/"
-          # The proof workbench: Osprey Native's pinned release, picked up whole [WORKBENCH-VSIX-PICKUP].
-          bash scripts/ci/workbench-bundle.sh "$dest"
           # Stamp + bundle shipwright.json so the extension can version-check the
           # bundled binary at activation. [EDITOR-VERSIONING]
           node -e '

@@ -1,2 +1,4 @@
-tag=v0.6.0
-sha256=c6bc14363256a22b62709e1eb46e488c8556322b1fc6d7f8490a66dbda3e79ec
+client=v0.9.3
+client_sums=46582de4cd8ef2e3b90c1d947aab9c666acdd59c4c07d4905c0a72a79fed5f95
+launcher=v0.7.1
+launcher_sums=fc7f291e32636fd1ebdd1ae4dc2bb1eeebafdb26d95ec2f273eec2dd613dd79b
