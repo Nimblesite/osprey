@@ -76,7 +76,12 @@ pub(crate) fn lit_length(cg: &mut Codegen, v: &Value) -> Option<Value> {
 /// [`to_runtime_list`] first — see [`lit_length`] for what happens when it does
 /// not.
 pub(crate) fn is_lit(v: &Value) -> bool {
-    lit_elem(v.osp_ty.as_deref()).is_some()
+    is_lit_owner(v.osp_ty.as_deref())
+}
+
+/// `true` when an owner tag names the flat list-literal layout.
+pub(crate) fn is_lit_owner(osp_ty: Option<&str>) -> bool {
+    lit_elem(osp_ty).is_some()
 }
 
 /// The element tag inference resolved for the list literal at `position`, when

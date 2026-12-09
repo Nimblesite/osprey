@@ -62,11 +62,23 @@ pub(crate) fn begin_self_tco(
     }
     let param_names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
     let is_varying = scan_self_tail(cg, name, &param_names, body)?;
+    if takes_list_literal(param_sig, &is_varying) {
+        return None;
+    }
     if !ownership_allows_varying(cg, name, param_sig, &is_varying) {
         return None;
     }
     let varying = allocate_varying_slots(cg, parameters, param_sig, llvm_params, &is_varying);
     Some(enter_loop_header(cg, name, param_names, varying))
+}
+
+/// An instantiation whose varying parameter is a flat list literal cannot loop:
+/// the tail call passes a runtime list, which selects the list instantiation.
+fn takes_list_literal(param_sig: &[(ParamSig, Option<String>)], is_varying: &[bool]) -> bool {
+    param_sig
+        .iter()
+        .zip(is_varying)
+        .any(|((_, owner), &varies)| varies && crate::listlit::is_lit_owner(owner.as_deref()))
 }
 
 fn ownership_allows_varying(

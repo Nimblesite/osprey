@@ -10,9 +10,19 @@ fn encode(samples, i, frames, parts) = match i >= frames {
     }
 }
 
+/// A literal argument selects its own instantiation; the tail call inside it passes a runtime
+/// list, so it must call the list instantiation, not loop back into the literal one.
+fn longest(words) = match words {
+    [] => 0
+    [word, ...rest] => match length(word) > longest(rest) {
+        true => length(word)
+        false => longest(rest)
+    }
+}
+
 let frames = 131072
 let samples = toList(map(range(0, frames), fn(_) => 0.0))
 match encode(samples, 0, frames, []) {
-    Success { value } => print("${length(value)}")
+    Success { value } => print("${length(value)} ${longest(["a1", "b22"])} ${longest(["abc", "d", "e${toString(42)}"])} ${longest(["x${toString(1)}"])} ${longest(toList(map(range(0, 12), fn(i) => "w${toString(i)}")))}")
     Error { message } => print(message)
 }
