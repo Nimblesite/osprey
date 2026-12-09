@@ -136,6 +136,7 @@
   "functions/listconcat.md",
   "functions/listcontains.md",
   "functions/listdir.md",
+  "functions/listdrop.md",
   "functions/listget.md",
   "functions/listlength.md",
   "functions/listprepend.md",
