@@ -10,6 +10,7 @@ pub(crate) struct LexicalScopeState {
     scopes: Vec<HashMap<String, Value>>,
     scope_ids: Vec<usize>,
     lambdas: HashMap<String, LambdaDef>,
+    inline_lambdas: HashMap<String, crate::genfn::InlineLambda>,
     lambda_envs: HashMap<String, Environment>,
     call_aliases: HashMap<String, String>,
     fn_ptr_locals: HashMap<String, FnSig>,
@@ -56,6 +57,7 @@ impl LexicalScopeState {
         std::mem::swap(&mut self.scopes, &mut cg.scopes);
         std::mem::swap(&mut self.scope_ids, &mut cg.scope_ids);
         std::mem::swap(&mut self.lambdas, &mut cg.lambdas);
+        std::mem::swap(&mut self.inline_lambdas, &mut cg.inline_lambdas);
         std::mem::swap(&mut self.lambda_envs, &mut cg.lambda_envs);
         std::mem::swap(&mut self.call_aliases, &mut cg.call_aliases);
         std::mem::swap(&mut self.fn_ptr_locals, &mut cg.fn_ptr_locals);
@@ -82,6 +84,7 @@ impl Codegen {
         let _ = self.handler_value_captures.remove(name);
         drop(self.call_aliases.remove(name));
         drop(self.lambdas.remove(name));
+        drop(self.inline_lambdas.remove(name));
         drop(self.lambda_envs.remove(name));
         drop(self.fn_ptr_locals.remove(name));
         drop(self.fn_value_types.remove(name));

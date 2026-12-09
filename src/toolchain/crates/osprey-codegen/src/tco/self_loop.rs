@@ -6,11 +6,13 @@
 //! elision, so tail recursion executes in O(1) native stack under GC, ARC,
 //! ownership, debug (`-O0`), and wasm32. [GC-ARC-PERCEUS]
 
+use super::scan::{callee_ident, match_call_args, scan_self_tail};
+use super::unwrap_block;
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
-use crate::llty::LType;
-use osprey_ast::{Expr, NamedArgument, Parameter, Stmt};
+use crate::llty::{LType, Value};
+use osprey_ast::{Expr, NamedArgument, Parameter};
 use std::collections::BTreeSet;
 
 /// Active self-tail-loop state attached to [`Codegen`] while lowering a
@@ -45,131 +47,8 @@ pub(crate) struct SelfTailLoop {
     pub(crate) varying: Vec<VaryingParam>,
 }
 
-/// Peel single-expression blocks and type applications around a callee.
-fn callee_ident(mut expr: &Expr) -> Option<&str> {
-    loop {
-        match expr {
-            Expr::Block {
-                statements,
-                value: Some(inner),
-                ..
-            } if statements.is_empty() => expr = inner,
-            Expr::TypeApply { function, .. } => expr = function,
-            Expr::Identifier(name) => return Some(name.as_str()),
-            _ => return None,
-        }
-    }
-}
-
-fn unwrap_trivial(mut expr: &Expr) -> &Expr {
-    while let Expr::Block {
-        statements,
-        value: Some(inner),
-        ..
-    } = expr
-    {
-        if !statements.is_empty() {
-            break;
-        }
-        expr = inner;
-    }
-    expr
-}
-
-/// Ordered argument references for a call to `param_names` (positional or named).
-fn match_call_args<'a>(
-    param_names: &[String],
-    arguments: &'a [Expr],
-    named_arguments: &'a [NamedArgument],
-) -> Option<Vec<&'a Expr>> {
-    if named_arguments.is_empty() {
-        return (arguments.len() == param_names.len()).then(|| arguments.iter().collect());
-    }
-    if !arguments.is_empty() || named_arguments.len() != param_names.len() {
-        return None;
-    }
-    param_names
-        .iter()
-        .map(|p| {
-            named_arguments
-                .iter()
-                .find(|n| &n.name == p)
-                .map(|n| &n.value)
-        })
-        .collect()
-}
-
-/// Collect tail-position self-call argument vectors and track which parameters
-/// stay invariant across every tail call.
-struct TailScan<'a> {
-    name: &'a str,
-    param_names: &'a [String],
-    found_tail_call: bool,
-    varying: Vec<bool>,
-}
-
-impl<'a> TailScan<'a> {
-    fn new(name: &'a str, param_names: &'a [String]) -> Self {
-        Self {
-            name,
-            param_names,
-            found_tail_call: false,
-            varying: vec![false; param_names.len()],
-        }
-    }
-
-    fn visit(&mut self, expr: &Expr, shadowed: &BTreeSet<String>) {
-        if shadowed.contains(self.name) {
-            return;
-        }
-        match expr {
-            Expr::Block {
-                statements,
-                value: Some(tail),
-                ..
-            } => {
-                let mut inner = shadowed.clone();
-                for stmt in statements {
-                    if let Stmt::Let { name, .. } = stmt {
-                        let _ = inner.insert(name.clone());
-                    }
-                }
-                self.visit(tail, &inner);
-            }
-            Expr::Match { arms, .. } => {
-                for arm in arms {
-                    let mut inner = shadowed.clone();
-                    inner.extend(osprey_ast::freevars::pattern_bindings(&arm.pattern));
-                    self.visit(&arm.body, &inner);
-                }
-            }
-            Expr::Call {
-                function,
-                arguments,
-                named_arguments,
-            } if callee_ident(function) == Some(self.name) => {
-                let Some(args) = match_call_args(self.param_names, arguments, named_arguments)
-                else {
-                    return;
-                };
-                self.found_tail_call = true;
-                for (i, (param, arg)) in self.param_names.iter().zip(args).enumerate() {
-                    let same = !shadowed.contains(param)
-                        && matches!(unwrap_trivial(arg), Expr::Identifier(id) if id == param);
-                    if !same && let Some(slot) = self.varying.get_mut(i) {
-                        *slot = true;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
 /// Prepare a general self-tail loop if `body` contains at least one self-tail
 /// call and every varying managed parameter satisfies ownership constraints.
-/// Returns `Some(SelfTailLoop)` after emitting the entry allocas, jumping to
-/// `%tco.loop`, and binding the loaded varying parameters.
 pub(crate) fn begin_self_tco(
     cg: &mut Codegen,
     name: &str,
@@ -182,21 +61,38 @@ pub(crate) fn begin_self_tco(
         return None;
     }
     let param_names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
-    let mut scan = TailScan::new(name, &param_names);
-    scan.visit(body, &BTreeSet::new());
-    if !scan.found_tail_call {
+    let is_varying = scan_self_tail(cg, name, &param_names, body)?;
+    if !ownership_allows_varying(cg, name, param_sig, &is_varying) {
         return None;
     }
-    // Under static ownership, every varying managed parameter must already be
-    // owned by the function so entry never needs a runtime retain.
-    if cg.ownership.on {
-        for (i, ((pty, _), is_varying)) in param_sig.iter().zip(&scan.varying).enumerate() {
-            if *is_varying && pty.ty.is_managed_ptr() && !crate::arc::owns_parameter(cg, name, i) {
-                return None;
-            }
-        }
+    let varying = allocate_varying_slots(cg, parameters, param_sig, llvm_params, &is_varying);
+    Some(enter_loop_header(cg, name, param_names, varying))
+}
+
+fn ownership_allows_varying(
+    cg: &Codegen,
+    name: &str,
+    param_sig: &[(ParamSig, Option<String>)],
+    is_varying: &[bool],
+) -> bool {
+    if !cg.ownership.on {
+        return true;
     }
-    let varying = allocate_varying_slots(cg, parameters, param_sig, llvm_params, &scan.varying);
+    param_sig
+        .iter()
+        .zip(is_varying)
+        .enumerate()
+        .all(|(i, ((pty, _), &varies))| {
+            !varies || !pty.ty.is_managed_ptr() || crate::arc::owns_parameter(cg, name, i)
+        })
+}
+
+fn enter_loop_header(
+    cg: &mut Codegen,
+    name: &str,
+    param_names: Vec<String>,
+    varying: Vec<VaryingParam>,
+) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
     cg.start_block(&loop_label);
@@ -210,11 +106,13 @@ pub(crate) fn begin_self_tco(
         loop_frame_depth,
         varying,
     };
-    cg.tail.active = Some(state.clone());
-    cg.tail.position = true;
-    cg.tail.arm_position = false;
-    cg.tail.jumped = false;
-    Some(state)
+    cg.tail = TailState {
+        active: Some(state.clone()),
+        position: true,
+        arm_position: false,
+        jumped: false,
+    };
+    state
 }
 
 fn allocate_varying_slots(
@@ -224,41 +122,50 @@ fn allocate_varying_slots(
     llvm_params: &[(LType, String)],
     is_varying: &[bool],
 ) -> Vec<VaryingParam> {
-    let mut out = Vec::new();
-    for (i, (((p, (pty, owner)), (_, reg)), &varies)) in parameters
+    parameters
         .iter()
         .zip(param_sig)
         .zip(llvm_params)
         .zip(is_varying)
         .enumerate()
-    {
-        if !varies {
-            continue;
-        }
-        let managed = pty.ty.is_managed_ptr();
-        let ty_str = pty.ty.as_str();
-        let slot = cg.hoist_slot(ty_str);
-        let incoming = format!("%{reg}");
-        if managed && !crate::arc::take_parameter_entry(cg, &p.name) {
-            crate::arc::retain_operand(cg, &incoming);
-        }
-        cg.emit(format!("store {ty_str} {incoming}, {ty_str}* {slot}"));
-        let inferred_type = cg
-            .prog
-            .param_types(&cg.ownership.function)
-            .and_then(|types| types.get(i))
-            .cloned();
-        out.push(VaryingParam {
-            index: i,
-            name: p.name.clone(),
-            slot,
-            sig: pty.clone(),
-            owner: owner.clone(),
-            inferred_type,
-            managed,
-        });
+        .filter(|(_, (_, varies))| **varies)
+        .map(|(i, (((p, (pty, owner)), (_, reg)), _))| {
+            make_varying_slot(cg, i, p, pty, owner.as_ref(), reg)
+        })
+        .collect()
+}
+
+fn make_varying_slot(
+    cg: &mut Codegen,
+    index: usize,
+    p: &Parameter,
+    pty: &ParamSig,
+    owner: Option<&String>,
+    reg: &str,
+) -> VaryingParam {
+    let managed = pty.ty.is_managed_ptr();
+    let ty_str = pty.ty.as_str();
+    let slot = cg.hoist_slot(ty_str);
+    let incoming = format!("%{reg}");
+    if managed && !crate::arc::take_parameter_entry(cg, &p.name) {
+        crate::arc::retain_operand(cg, &incoming);
     }
-    out
+    cg.emit(format!("store {ty_str} {incoming}, {ty_str}* {slot}"));
+    let inferred_type = pty.inferred_type.clone().or_else(|| {
+        cg.prog
+            .param_types(&cg.ownership.function)
+            .and_then(|types| types.get(index))
+            .cloned()
+    });
+    VaryingParam {
+        index,
+        name: p.name.clone(),
+        slot,
+        sig: pty.clone(),
+        owner: owner.cloned(),
+        inferred_type,
+        managed,
+    }
 }
 
 fn load_varying_params(cg: &mut Codegen, varying: &[VaryingParam]) {
@@ -268,9 +175,8 @@ fn load_varying_params(cg: &mut Codegen, varying: &[VaryingParam]) {
         if vp.managed {
             cg.emit(format!("store {ty_str} null, {ty_str}* {}", vp.slot));
         }
-        let mut val =
-            crate::cast::incoming_param(cg, loaded, vp.sig.clone(), vp.owner.clone());
-        val.inferred_type = vp.inferred_type.clone();
+        let mut val = crate::cast::incoming_param(cg, loaded, vp.sig.clone(), vp.owner.clone());
+        val.inferred_type.clone_from(&vp.inferred_type);
         if vp.managed {
             crate::arc::own_named_in_current_frame(cg, &vp.name, &val);
         }
@@ -296,23 +202,36 @@ pub(crate) fn try_emit_self_tail_jump(
     let Some(ordered) = match_call_args(&state.param_names, arguments, named_arguments) else {
         return Ok(false);
     };
-    // Verify invariant arguments still evaluate to the exact invariant binding
-    // (guards against local shadowing of an invariant parameter).
-    let varying_indices: BTreeSet<usize> = state.varying.iter().map(|v| v.index).collect();
-    for (i, arg) in ordered.iter().enumerate() {
-        if !varying_indices.contains(&i) {
-            let Some(param_name) = state.param_names.get(i) else {
-                return Ok(false);
-            };
-            if !matches!(unwrap_trivial(arg), Expr::Identifier(id) if id == param_name) {
-                return Ok(false);
-            }
-        }
+    if !invariants_preserved(&state, &ordered) {
+        return Ok(false);
     }
+    let Some(next_vals) = eval_next_varying(cg, &state, &ordered)? else {
+        return Ok(false);
+    };
+    store_and_loop(cg, &state, next_vals);
+    Ok(true)
+}
+
+fn invariants_preserved(state: &SelfTailLoop, ordered: &[&Expr]) -> bool {
+    let varying_indices: BTreeSet<usize> = state.varying.iter().map(|v| v.index).collect();
+    ordered.iter().enumerate().all(|(i, arg)| {
+        varying_indices.contains(&i)
+            || state
+                .param_names
+                .get(i)
+                .is_some_and(|p| matches!(unwrap_block(arg), Expr::Identifier(id) if id == p))
+    })
+}
+
+fn eval_next_varying<'a>(
+    cg: &mut Codegen,
+    state: &'a SelfTailLoop,
+    ordered: &[&Expr],
+) -> Result<Option<Vec<(&'a VaryingParam, Value)>>> {
     let mut next_vals = Vec::with_capacity(state.varying.len());
     for vp in &state.varying {
         let Some(&arg_expr) = ordered.get(vp.index) else {
-            return Ok(false);
+            return Ok(None);
         };
         let raw = gen_expr(cg, arg_expr)?;
         let escaped = crate::listlit::escaping(cg, raw);
@@ -324,6 +243,10 @@ pub(crate) fn try_emit_self_tail_jump(
         }
         next_vals.push((vp, coerced));
     }
+    Ok(Some(next_vals))
+}
+
+fn store_and_loop(cg: &mut Codegen, state: &SelfTailLoop, next_vals: Vec<(&VaryingParam, Value)>) {
     for (vp, val) in next_vals {
         let ty_str = vp.sig.ty.as_str();
         cg.emit(format!("store {ty_str} {}, {ty_str}* {}", val.operand, vp.slot));
@@ -331,5 +254,4 @@ pub(crate) fn try_emit_self_tail_jump(
     crate::arc::release_frames_from(cg, state.loop_frame_depth);
     cg.emit(format!("br label %{}", state.loop_label));
     cg.tail.jumped = true;
-    Ok(true)
 }

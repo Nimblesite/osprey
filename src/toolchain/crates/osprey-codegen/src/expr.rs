@@ -16,7 +16,7 @@ use operators::{checked_intrinsic, gen_binary, gen_checked_arith, gen_unary};
 pub(crate) use operators::{emit_overflow_arith, gen_comparison};
 mod calls;
 pub(crate) use calls::{callee_name, unapplied, with_application};
-use calls::{gen_call, gen_method_call};
+use calls::{gen_call_tail, gen_method_call};
 mod lambdas;
 use lambdas::{apply_bound_lambda, apply_lambda, with_lambda_captures};
 pub(crate) use lambdas::{
@@ -125,7 +125,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             {
                 return Ok(Value::unit());
             }
-            gen_call(cg, function, arguments, named_arguments)
+            gen_call_tail(cg, function, arguments, named_arguments, is_tail)
         }
         Expr::MethodCall {
             target,

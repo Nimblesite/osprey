@@ -5,6 +5,7 @@
 //! `i64` iff `(a + b) + c` does, so left-associating into `%tco.acc` preserves
 //! both the value and every `Arith.overflow` trap.
 
+mod scan;
 mod self_loop;
 pub(crate) use self_loop::{begin_self_tco, try_emit_self_tail_jump, TailState};
 

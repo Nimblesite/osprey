@@ -228,7 +228,9 @@ fn emit_at(
             // callback slot — the same placement `gen_function` uses for a
             // monomorphic definition [TESTING-COVERAGE-CODEGEN].
             cg.cov_hit_inline_fn(name);
-            (plist, lower_body(cg, body, &target.sig))
+            let param_sig: Vec<_> = params.iter().cloned().zip(owners.iter().cloned()).collect();
+            let lowered = lower_body(cg, name, parameters, body, &target.sig, &param_sig, &plist);
+            (plist, lowered)
         })
     });
     cg.application_caller = selecting_caller;
@@ -368,14 +370,25 @@ fn param_of(v: &Value) -> ParamSig {
 
 /// Lower the instantiation's body and emit its `ret`, fitted to the declared
 /// return slot exactly as a top-level function's body is.
-fn lower_body(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<Value> {
+fn lower_body(
+    cg: &mut Codegen,
+    name: &str,
+    parameters: &[Parameter],
+    body: &Expr,
+    sig: &FnSig,
+    param_sig: &[(ParamSig, Option<String>)],
+    plist: &[(LType, String)],
+) -> Result<Value> {
     // Cell promotion is per lowered body, and `enter_nested_fn` cleared the
     // host's set: without repopulating it here a `mut` this body declares and a
     // handler arm captures is never promoted, so the arm writes a private copy
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
-    crate::closure::lower_fn_body(cg, body, Some(sig))
+    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    let result = crate::closure::lower_fn_body(cg, body, Some(sig));
+    cg.tail = crate::tco::TailState::default();
+    result
 }
 
 /// A function that owns a parameter keeps what it is given, so a list literal

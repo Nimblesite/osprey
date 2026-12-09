@@ -202,11 +202,14 @@ pub(crate) fn reduce_lambda(
     // hand — exactly as an inlined call does ([`crate::genfn`]).
     let saved_fn_ptrs = cg.fn_ptr_locals.clone();
     let saved_fn_types = cg.fn_value_types.clone();
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     let lowered = (|| {
         bind_lambda_params(cg, parameters, values, sig, position)?;
         let final_group = rest.is_empty();
+        cg.tail.position = is_tail;
         let value = crate::curry::apply_groups(cg, body, rest)?;
-        if final_group {
+        cg.tail.position = false;
+        if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, sig)
         } else {
             Ok(value)

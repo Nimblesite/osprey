@@ -31,6 +31,7 @@ pub(crate) fn try_spine(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
+    is_tail: bool,
 ) -> Result<Option<Value>> {
     let Some(Spine {
         head,
@@ -48,7 +49,7 @@ pub(crate) fn try_spine(
         return Ok(None);
     };
     crate::expr::with_application(cg, &Expr::Identifier(head.to_owned()), application, |cg| {
-        crate::genfn::try_inline(cg, head, first.0, first.1, rest)
+        crate::genfn::try_inline(cg, head, first.0, first.1, rest, is_tail)
     })
 }
 
@@ -127,7 +128,9 @@ pub(crate) fn apply_groups(
     body: &Expr,
     groups: &mut Groups<'_>,
 ) -> Result<Value> {
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     if groups.is_empty() {
+        cg.tail.position = is_tail;
         return gen_expr(cg, body);
     }
     match body {
@@ -135,11 +138,10 @@ pub(crate) fn apply_groups(
             statements,
             value,
             position,
-        } => {
-            crate::expr::gen_block_with(cg, statements, value.as_deref(), *position, |cg, tail| {
-                apply_groups(cg, tail, groups)
-            })
-        }
+        } => crate::expr::gen_block_with(cg, statements, value.as_deref(), *position, |cg, tail| {
+            cg.tail.position = is_tail;
+            apply_groups(cg, tail, groups)
+        }),
         Expr::Lambda {
             parameters,
             body: inner,
@@ -150,7 +152,7 @@ pub(crate) fn apply_groups(
             .first()
             .is_some_and(|group| parameters.len() == group.0.len() + group.1.len()) =>
         {
-            apply_lambda_group(cg, parameters, inner, *position, groups)
+            apply_lambda_group(cg, parameters, inner, *position, groups, is_tail)
         }
         _ => apply_value_groups(cg, body, groups),
     }
@@ -162,13 +164,16 @@ fn apply_lambda_group(
     body: &Expr,
     position: Option<Position>,
     groups: &mut Groups<'_>,
+    is_tail: bool,
 ) -> Result<Value> {
     let Some((group, rest)) = groups.remaining.split_first() else {
+        cg.tail.position = is_tail;
         return gen_expr(cg, body);
     };
     let values = groups.in_caller(cg, |cg| group_values(cg, group))?;
     groups.remaining = rest;
     let sig = crate::expr::inline_sig(cg, position);
+    cg.tail.position = is_tail;
     crate::expr::reduce_lambda(cg, parameters, body, values, sig.as_ref(), groups, position)
 }
 

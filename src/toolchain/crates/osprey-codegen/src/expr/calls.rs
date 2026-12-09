@@ -173,12 +173,22 @@ pub(super) fn gen_call(
     arguments: &[Expr],
     named: &[NamedArgument],
 ) -> Result<Value> {
+    gen_call_tail(cg, function, arguments, named, false)
+}
+
+pub(super) fn gen_call_tail(
+    cg: &mut Codegen,
+    function: &Expr,
+    arguments: &[Expr],
+    named: &[NamedArgument],
+    is_tail: bool,
+) -> Result<Value> {
     if let Expr::TypeApply {
         function, position, ..
     } = function
     {
         return with_application(cg, function, *position, |cg| {
-            gen_call(cg, unapplied(function), arguments, named)
+            gen_call_tail(cg, unapplied(function), arguments, named, is_tail)
         });
     }
     // A directly-applied lambda (`x |> fn(y) => …`, `(fn(y) => …)(x)`) is
@@ -198,7 +208,7 @@ pub(super) fn gen_call(
     // inlined specialisation and have no closure ABI to materialise
     // [FLAVOR-ML-CURRY]. This runs before the closure-cell path below because
     // that path would build exactly the cell that cannot exist.
-    if let Some(v) = crate::curry::try_spine(cg, function, arguments, named)? {
+    if let Some(v) = crate::curry::try_spine(cg, function, arguments, named, is_tail)? {
         return Ok(v);
     }
     // `makeAdder(5)(3)` — the callee is itself a call producing a function
@@ -232,6 +242,16 @@ pub(super) fn gen_call(
         .cloned()
         .unwrap_or_else(|| ident.clone());
     let name = name.as_str();
+    // A lambda literal passed to a call-only parameter of an inlined generic
+    // helper beta-reduces directly without closure allocation (#512).
+    if let Some(inline) = cg.inline_lambdas.get(name).cloned() {
+        let slots = arg_exprs(arguments, named);
+        let mut values = Vec::with_capacity(slots.len());
+        for arg in slots {
+            values.push(gen_expr(cg, arg)?);
+        }
+        return inline.apply(cg, values, is_tail);
+    }
     // A call through a function-typed local (`f(x)` where `f` holds a closure
     // cell) goes through the cell FIRST — the cell snapshots captures at
     // creation, the one capture semantics. The beta-reduction fast path below
@@ -266,7 +286,7 @@ pub(super) fn gen_call(
             }
             // A generic user function is specialised by inlining its body with
             // the concrete argument types at this call site.
-            if let Some(v) = crate::genfn::try_inline(cg, name, arguments, named, &[])? {
+            if let Some(v) = crate::genfn::try_inline(cg, name, arguments, named, &[], is_tail)? {
                 return Ok(v);
             }
             gen_user_call(cg, name, arguments, named)

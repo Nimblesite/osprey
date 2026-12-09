@@ -371,4 +371,97 @@ main () =
     drop(std::fs::remove_dir_all(&root));
 }
 
+#[test]
+fn issue_507_polymorphic_self_tail_loop_with_parameter_capturing_closure() {
+    let root = testkit::scratch_dir("issue_507_closure").expect("scratch");
+    let file = root.join("closure_loop.ospml");
+    write(
+        &file,
+        r#"go (xs, n, acc) = match n == 0
+    true => acc
+    false =>
+        f = \k => satAdd (listLength xs) k
+        g = \d => satAdd n d
+        go (xs, satSub n 1, listAppend acc (satAdd (f n) (g 1)))
 
+main () =
+    big = toList (map (range (0, 256), \i => i))
+    out = go (big, 50000, [])
+    print "${listLength out}:${listGet out 0 ?: -1}:${listGet out 49999 ?: -1}"
+    0
+"#,
+    );
+
+    let ir = emit_ir(&file, "arc");
+    let body = fn_body(&ir, "@go$mono0(");
+    assert!(
+        !body.contains("call i8* @go$mono0("),
+        "#507: polymorphic @go$mono0 with parameter-capturing closure must loop:\n{body}"
+    );
+    run_gc_and_arc(&file, "50000:100257:259\n");
+    drop(std::fs::remove_dir_all(&root));
+}
+
+// ============================================================================
+// #512: Inline lambda beta-reduction in generic helpers + TCO composition
+// ============================================================================
+
+#[test]
+fn issue_512_carried_lambda_beta_reduces_without_closure_and_loops_via_tco() {
+    let root = testkit::scratch_dir("issue_512_clo").expect("scratch");
+    let file = root.join("clo.ospml");
+    write(
+        &file,
+        r#"carried (outcome, step) = match outcome
+    Error why => Error(message = why)
+    Success value => step value
+
+checked value = match value == value && abs value <= 1000000.0
+    false => Error(message = "bad")
+    true => Success(value = value)
+
+viaClosure (xs, i, n) = match i >= n
+    true => Success(value = n)
+    false => carried (checked (listGet xs i ?: 0.0), \_ => viaClosure (xs, satAdd i 1, n))
+
+keep f = f
+
+shadowCheck (v: int) =
+    carried (Success(value = 5), \value => Success(value = satAdd v value))
+
+count outcome = match outcome
+    Success n => n
+    Error _ => 0
+
+main () =
+    xs = mapList (toList (range (0, 65536)), \i => toFloat i * 0.001)
+    okCount = count (viaClosure (xs, 0, 65536))
+    badCount = count (viaClosure ([1.0, 2000000.0, 3.0], 0, 3))
+    offset = 7
+    escaped = keep (\x => satAdd x offset)
+    shadowed = count (shadowCheck 100)
+    print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}"
+    0
+"#,
+    );
+
+    for memory in ["arc", "gc"] {
+        let ir = emit_ir(&file, memory);
+        let body = fn_body(&ir, "@viaClosure(");
+        assert!(
+            !body.contains("__closure_fn_"),
+            "#512 ({memory}): viaClosure must beta-reduce lambda with zero closure:\n{body}"
+        );
+        assert!(
+            !body.contains("i64 2049)"),
+            "#512 ({memory}): viaClosure must not allocate a closure cell:\n{body}"
+        );
+        assert!(
+            !body.contains("call { i64, i8, i8* }* @viaClosure("),
+            "#512 ({memory}): viaClosure must loop via TCO without recursive call:\n{body}"
+        );
+    }
+
+    run_gc_and_arc(&file, "65536|0|42|105\n");
+    drop(std::fs::remove_dir_all(&root));
+}
