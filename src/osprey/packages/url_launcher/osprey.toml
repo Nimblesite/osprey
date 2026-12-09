@@ -12,3 +12,6 @@ keywords = ["flutter", "url_launcher", "dart"]
 
 [modules]
 allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

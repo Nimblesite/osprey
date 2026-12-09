@@ -126,6 +126,21 @@ by design. The setting is for the editor only: `osprey <file> --check`
 on an excluded file still prints every error and fails, and the book's
 `.expectederror` goldens and osprey-cli's `examples_compile` check those errors.
 
+### Project switch `[LSP-DIAGNOSTICS-MANIFEST]`
+
+A project or package turns its own editor diagnostics off in `osprey.toml`:
+
+```toml
+[analysis]
+diagnostics = false
+```
+
+The language server then reports nothing for any file under that manifest,
+open or not; the nearest enclosing `osprey.toml` decides. The default is
+`true`, and a manifest that fails to load keeps diagnostics on so its own
+errors show. Like the exclude globs this is for the editor only: the CLI still
+checks and fails. The unfinished Flutter port's packages and examples set it.
+
 Scope settings apply live without a restart. Startup, workspace-folder changes,
 and watched source/manifest changes refresh findings; shrinking the scope,
 closing an excluded buffer, deleting a file, or disabling diagnostics clears

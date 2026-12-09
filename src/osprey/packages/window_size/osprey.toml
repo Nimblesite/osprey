@@ -12,3 +12,6 @@ keywords = ["flutter", "window_size", "dart"]
 
 [modules]
 allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

@@ -7,3 +7,6 @@ entry = "main.ospml"
 
 [modules]
 allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

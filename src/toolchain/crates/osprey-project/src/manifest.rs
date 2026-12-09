@@ -50,6 +50,10 @@ pub struct ProjectConfig {
     /// `[lints]` levels over the defaults; a `[package]` manifest is a package
     /// ([LINT-LEVELS]).
     pub lints: osprey_types::LintLevels,
+    /// `[analysis] diagnostics = false` turns the editor's diagnostics off for
+    /// every file under the project; the CLI still reports every error
+    /// ([LSP-DIAGNOSTICS-MANIFEST]).
+    pub diagnostics: bool,
 }
 
 /// Validate a package or command-line memory strategy [MEM-LINT-SELECTION].
@@ -99,6 +103,17 @@ impl ProjectConfig {
             .ok()
             .flatten()
             .map_or_default(|config| config.lints)
+    }
+
+    /// Whether the project nearest `path` wants editor diagnostics; a manifest
+    /// that fails to load keeps them on so its errors show
+    /// ([LSP-DIAGNOSTICS-MANIFEST]).
+    #[must_use]
+    pub fn diagnostics_enabled(path: &Path) -> bool {
+        Self::nearest(path)
+            .ok()
+            .flatten()
+            .is_none_or(|config| config.diagnostics)
     }
 
     /// Load the nearest enclosing project or package manifest.
@@ -151,6 +166,7 @@ impl ProjectConfig {
             dependencies: Vec::new(),
             discipline: None,
             lints: osprey_types::LintLevels::default(),
+            diagnostics: true,
         }
     }
 
@@ -232,6 +248,7 @@ fn apply_key(
         ("modules", "allow_wildcard_imports") => {
             parse_bool(value).map(|v| config.allow_wildcard_imports = v)
         }
+        ("analysis", "diagnostics") => parse_bool(value).map(|v| config.diagnostics = v),
         ("project", "types") => codec::parse_string(value).map(|v| config.types = Some(v)),
         ("dependencies", name) => {
             parse_dependency(name, value).map(|d| config.dependencies.push(d))

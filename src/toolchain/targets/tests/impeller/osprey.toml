@@ -7,3 +7,6 @@ default_namespace = "frame"
 
 [modules]
 allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false
