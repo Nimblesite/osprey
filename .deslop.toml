@@ -48,4 +48,17 @@ exclude = [
   "src/osprey/examples/flutter_stopwatch/**",
   "src/osprey/examples/flutter_todo/**",
   "scripts/mobile/flutter_host/**",
+  # The Dart flavor and Flutter port: frontend, its tests, scripts and Impeller targets.
+  "src/toolchain/crates/osprey-syntax/src/dart/**",
+  "src/toolchain/crates/osprey-syntax/tests/dart*.rs",
+  "src/toolchain/crates/osprey-cli/tests/dart_flavor.rs",
+  "src/toolchain/crates/osprey-cli/tests/dart_flavor/**",
+  "src/toolchain/crates/osprey-project/src/dart_packages.rs",
+  "src/toolchain/crates/osprey-project/tests/dart_subclass.rs",
+  "src/toolchain/crates/osprey-project/tests/dart_subclass/**",
+  "src/osprey/examples/failscompilation/dart_*",
+  "src/osprey/tests/flavors/dart/**",
+  "scripts/mobile/*flutter*",
+  "scripts/tests/flutter-*",
+  "src/toolchain/targets/**/impeller/**",
 ]
