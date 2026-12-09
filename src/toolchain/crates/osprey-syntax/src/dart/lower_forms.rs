@@ -1510,9 +1510,23 @@ pub(super) fn let_stmt(name: &str, value: Expr, position: Option<Position>) -> S
     }
 }
 
+/// Synthetic temporaries bind at columns clear of the source's: the checker
+/// records a `let`'s type by function and position, so a temp sharing the
+/// statement's position with another binding (`let xs = { let idx = 1; set(xs,
+/// idx, v) }`) would read that binding's type.
+const TEMP_LET_COLUMN: u32 = 600_000;
+
+fn temp_pos(name: &str, pos: Position) -> Position {
+    let slot = name.bytes().fold(0_u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 997;
+    Position {
+        line: pos.line,
+        column: TEMP_LET_COLUMN.saturating_add(pos.column.saturating_mul(997)).saturating_add(slot),
+    }
+}
+
 pub(super) fn let_block(name: &str, value: Expr, body: Expr, pos: Position) -> Expr {
     Expr::Block {
-        statements: vec![let_stmt(name, value, Some(pos))],
+        statements: vec![let_stmt(name, value, Some(temp_pos(name, pos)))],
         value: Some(Box::new(body)),
         position: Some(pos),
     }
@@ -1527,7 +1541,10 @@ pub(super) fn let2_block(
     pos: Position,
 ) -> Expr {
     Expr::Block {
-        statements: vec![let_stmt(n1, v1, Some(pos)), let_stmt(n2, v2, Some(pos))],
+        statements: vec![
+            let_stmt(n1, v1, Some(temp_pos(n1, pos))),
+            let_stmt(n2, v2, Some(temp_pos(n2, pos))),
+        ],
         value: Some(Box::new(body)),
         position: Some(pos),
     }
