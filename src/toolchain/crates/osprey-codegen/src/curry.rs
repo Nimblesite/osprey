@@ -138,10 +138,12 @@ pub(crate) fn apply_groups(
             statements,
             value,
             position,
-        } => crate::expr::gen_block_with(cg, statements, value.as_deref(), *position, |cg, tail| {
-            cg.tail.position = is_tail;
-            apply_groups(cg, tail, groups)
-        }),
+        } => {
+            crate::expr::gen_block_with(cg, statements, value.as_deref(), *position, |cg, tail| {
+                cg.tail.position = is_tail;
+                apply_groups(cg, tail, groups)
+            })
+        }
         Expr::Lambda {
             parameters,
             body: inner,

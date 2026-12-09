@@ -324,7 +324,13 @@ fn one_list_handle(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value
 fn list_drop(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let h = handle_arg(cg, args, 0)?;
     let n = boxed_arg(cg, args, 1)?;
-    Ok(derive_list(cg, &h, "osprey_list_drop", "i8*, i64", &[&h.operand, &n.operand]))
+    Ok(derive_list(
+        cg,
+        &h,
+        "osprey_list_drop",
+        "i8*, i64",
+        &[&h.operand, &n.operand],
+    ))
 }
 
 /// Call `cname`, which returns a new list derived from `h` (+1), handing it

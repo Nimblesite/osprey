@@ -290,7 +290,13 @@ fn lists(e: &mut TypeEnv) {
         Type::list(t()),
     );
     // [BUILTIN-LIST-DROP] The list after its first `n` elements (#511).
-    poly(e, "listDrop", vec![0], vec![Type::list(t()), i()], Type::list(t()));
+    poly(
+        e,
+        "listDrop",
+        vec![0],
+        vec![Type::list(t()), i()],
+        Type::list(t()),
+    );
     poly(e, "listLength", vec![0], vec![Type::list(t())], i());
     poly(
         e,

@@ -108,7 +108,10 @@ impl Parser<'_> {
             self.error_at(at, MISSING_ELSE);
             return MlExpr::Bool(false);
         };
-        cases.into_iter().rev().fold(otherwise, |otherwise, case| conditional(case, otherwise))
+        cases
+            .into_iter()
+            .rev()
+            .fold(otherwise, |otherwise, case| conditional(case, otherwise))
     }
 
     /// `else => result`, the last case of a multi-way `if`.

@@ -149,12 +149,7 @@ fn concat_many(cg: &mut Codegen, parts: &[String]) -> Value {
         "getelementptr {arr_ty}, {arr_ty}* {slot}, i64 0, i64 0"
     ));
     let n = count.to_string();
-    let buf = cg.call(
-        "i8*",
-        "osp_string_concat_parts",
-        "i64, i8**",
-        &[&n, &base],
-    );
+    let buf = cg.call("i8*", "osp_string_concat_parts", "i64, i8**", &[&n, &base]);
     let v = Value::new(buf, LType::Str);
     crate::arc::own(cg, &v);
     v

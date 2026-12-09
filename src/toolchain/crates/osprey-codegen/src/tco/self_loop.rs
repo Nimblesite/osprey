@@ -249,7 +249,10 @@ fn eval_next_varying<'a>(
 fn store_and_loop(cg: &mut Codegen, state: &SelfTailLoop, next_vals: Vec<(&VaryingParam, Value)>) {
     for (vp, val) in next_vals {
         let ty_str = vp.sig.ty.as_str();
-        cg.emit(format!("store {ty_str} {}, {ty_str}* {}", val.operand, vp.slot));
+        cg.emit(format!(
+            "store {ty_str} {}, {ty_str}* {}",
+            val.operand, vp.slot
+        ));
     }
     crate::arc::release_frames_from(cg, state.loop_frame_depth);
     cg.emit(format!("br label %{}", state.loop_label));

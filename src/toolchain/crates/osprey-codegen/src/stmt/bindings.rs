@@ -235,12 +235,7 @@ fn finish_binding(cg: &mut Codegen, name: &str, source: &Expr, value: Value, dec
 
 /// Re-tag a bound handle with the element ABI inference resolved for it. Not a
 /// handle, or a handle whose element is still polymorphic: unchanged.
-fn tag_handle_element(
-    cg: &Codegen,
-    name: &str,
-    position: Option<Position>,
-    value: Value,
-) -> Value {
+fn tag_handle_element(cg: &Codegen, name: &str, position: Option<Position>, value: Value) -> Value {
     let Some(ty) = cg
         .prog
         .let_type_named(cg.source_function.as_deref(), name, position)

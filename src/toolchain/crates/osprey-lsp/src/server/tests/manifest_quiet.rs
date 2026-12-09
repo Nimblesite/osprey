@@ -18,11 +18,13 @@ async fn manifest_switches_project_diagnostics_off() -> Result<(), Box<dyn std::
         std::fs::create_dir_all(root.join(folder))?;
         std::fs::write(root.join(folder).join("bad.osp"), BROKEN)?;
         if let Some(enabled) = manifest {
-            let text = format!("[project]\nname = \"{folder}\"\n\n[analysis]\ndiagnostics = {enabled}\n");
+            let text =
+                format!("[project]\nname = \"{folder}\"\n\n[analysis]\ndiagnostics = {enabled}\n");
             std::fs::write(root.join(folder).join("osprey.toml"), text)?;
         }
     }
-    let uri = |folder: &str| crate::workspace::uri_of(&root.join(folder).join("bad.osp")).expect("uri");
+    let uri =
+        |folder: &str| crate::workspace::uri_of(&root.join(folder).join("bad.osp")).expect("uri");
     let reported = |reports: &[Value], folder: &str| {
         reports.iter().any(|p| {
             p["uri"] == uri(folder) && p["diagnostics"].as_array().is_some_and(|d| !d.is_empty())
@@ -38,13 +40,25 @@ async fn manifest_switches_project_diagnostics_off() -> Result<(), Box<dyn std::
         .await);
     h.notify("initialized", json!({})).await;
     let reports = settled(&mut h, 501).await;
-    assert!(reported(&reports, "loud"), "diagnostics = true reports: {reports:?}");
-    assert!(reported(&reports, "plain"), "no manifest reports: {reports:?}");
-    assert!(!reported(&reports, "quiet"), "diagnostics = false is quiet: {reports:?}");
+    assert!(
+        reported(&reports, "loud"),
+        "diagnostics = true reports: {reports:?}"
+    );
+    assert!(
+        reported(&reports, "plain"),
+        "no manifest reports: {reports:?}"
+    );
+    assert!(
+        !reported(&reports, "quiet"),
+        "diagnostics = false is quiet: {reports:?}"
+    );
     let opened = json!({"textDocument":{"uri":uri("quiet"),"languageId":"osprey","version":1,"text":BROKEN}});
     h.notify("textDocument/didOpen", opened).await;
     let reports = settled(&mut h, 502).await;
-    assert!(!reported(&reports, "quiet"), "an open file stays quiet: {reports:?}");
+    assert!(
+        !reported(&reports, "quiet"),
+        "an open file stays quiet: {reports:?}"
+    );
     h.shutdown_and_exit().await;
     std::fs::remove_dir_all(root)?;
     Ok(())

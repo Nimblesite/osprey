@@ -148,9 +148,9 @@ impl Harness {
     }
 }
 
+mod manifest_quiet;
 mod project_features;
 mod project_tests;
-mod manifest_quiet;
 
 async fn assert_refreshed(h: &mut Harness, uri: &str, expected: &Value) {
     let notification = tokio::time::timeout(std::time::Duration::from_secs(3), h.next_report())

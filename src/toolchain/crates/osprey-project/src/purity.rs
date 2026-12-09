@@ -130,9 +130,9 @@ pub(crate) fn allocates_heap(expression: &Expr) -> bool {
         Expr::Block {
             statements, value, ..
         } => {
-            statements.iter().any(|statement| {
-                matches!(statement, Stmt::Let { value, .. } if allocates_heap(value))
-            }) || value.as_deref().is_some_and(allocates_heap)
+            statements.iter().any(
+                |statement| matches!(statement, Stmt::Let { value, .. } if allocates_heap(value)),
+            ) || value.as_deref().is_some_and(allocates_heap)
         }
         Expr::Binary {
             op, left, right, ..
@@ -141,9 +141,11 @@ pub(crate) fn allocates_heap(expression: &Expr) -> bool {
                 || allocates_heap(left)
                 || allocates_heap(right)
         }
-        Expr::Pipe { left, right } | Expr::Index { target: left, index: right } => {
-            allocates_heap(left) || allocates_heap(right)
-        }
+        Expr::Pipe { left, right }
+        | Expr::Index {
+            target: left,
+            index: right,
+        } => allocates_heap(left) || allocates_heap(right),
         Expr::Unary { operand, .. }
         | Expr::FieldAccess {
             target: operand, ..
@@ -296,7 +298,10 @@ impl Resolver<'_> {
         self.error(
             info.map_or(0, |constant| constant.source),
             info.and_then(|constant| constant.position),
-            format!("constant initializer cycle involving `{}`", key.source_name()),
+            format!(
+                "constant initializer cycle involving `{}`",
+                key.source_name()
+            ),
         );
         let _ = self.invalid_constants.insert(key.clone());
     }

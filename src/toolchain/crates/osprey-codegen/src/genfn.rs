@@ -92,7 +92,10 @@ fn recursive_inline(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "expansion threads call args and tail flag")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "expansion threads call args and tail flag"
+)]
 fn expand_call(
     cg: &mut Codegen,
     name: &str,
@@ -114,7 +117,10 @@ fn expand_call(
     finish_expansion(cg, name, params, body, lowered, rest, share, is_tail)
 }
 
-#[expect(clippy::too_many_arguments, reason = "expansion threads lowered args and tail flag")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "expansion threads lowered args and tail flag"
+)]
 fn finish_expansion(
     cg: &mut Codegen,
     name: &str,
@@ -306,7 +312,13 @@ fn lower_inline_args(
             .into_iter()
             .enumerate()
             .map(|(i, (p, a))| {
-                lower_inline_arg(cg, callee_body, p, a, declared.as_ref().and_then(|d| d.get(i)))
+                lower_inline_arg(
+                    cg,
+                    callee_body,
+                    p,
+                    a,
+                    declared.as_ref().and_then(|d| d.get(i)),
+                )
             })
             .collect()
     })
