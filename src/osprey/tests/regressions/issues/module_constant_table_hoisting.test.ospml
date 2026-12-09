@@ -1,0 +1,28 @@
+(** #509: Pure monomorphic heap-allocating module constants hoist to module
+    globals once while polymorphic empty collections and Result constructors
+    stay usable at multiple concrete types. *)
+
+type Note =
+    Note
+        name : string
+        midi : int
+
+table = ["C", "D", "E", "F", "G", "A", "B"]
+derived = listAppend table "C2"
+middleC = Note(name = "C4", midi = 60)
+emptyList = []
+defaultErr = Error(message = "none")
+
+lookup i = listGet derived i ?: "?"
+
+main () =
+    ints = listAppend emptyList 42
+    strs = listAppend emptyList "ok"
+    n = match defaultErr
+        Success v => satAdd v 1
+        Error _ => 0
+    s = match defaultErr
+        Success v => "${v}!"
+        Error m => m
+    print "${lookup 0}-${lookup 7}|${middleC.name}:${toString middleC.midi}|${toString (listGet ints 0 ?: 0)}:${listGet strs 0 ?: ""}|${toString n}:${s}"
+    0
