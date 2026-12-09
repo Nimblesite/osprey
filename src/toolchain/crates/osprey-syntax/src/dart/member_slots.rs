@@ -133,7 +133,7 @@ impl MemberSlot {
                     parameters: Vec::new(),
                     return_type: None,
                     body: Box::new(body),
-                    position: None,
+                    position: Some(field.pos),
                 }
             }
             SlotMember::Field(field) => {
@@ -150,6 +150,8 @@ impl MemberSlot {
         }
     }
 
+    /// Every slot lambda carries its member's position: the checker records a
+    /// lambda's type by function and source position, and codegen looks it up.
     pub(super) fn empty_value(&self) -> Expr {
         match &self.member {
             SlotMember::Method(method) => {
@@ -173,10 +175,10 @@ impl MemberSlot {
                         arguments: Vec::new(),
                         named_arguments: Vec::new(),
                     }),
-                    position: None,
+                    position: Some(method.pos),
                 }
             }
-            SlotMember::CellGetter(_) => Expr::Lambda {
+            SlotMember::CellGetter(field) => Expr::Lambda {
                 parameters: Vec::new(),
                 return_type: None,
                 body: Box::new(Expr::Call {
@@ -186,7 +188,7 @@ impl MemberSlot {
                     arguments: Vec::new(),
                     named_arguments: Vec::new(),
                 }),
-                position: None,
+                position: Some(field.pos),
             },
             SlotMember::Field(_) => super::nullable::null_expr(),
         }
