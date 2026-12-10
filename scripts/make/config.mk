@@ -55,6 +55,9 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 # (osprey searches src/toolchain/compiler/bin at --run time).
 CC  ?= cc
 AR  ?= ar
+# The C runtime recipes name $(CC)/$(AR) themselves; exporting them would hand `make build CC=gcc`
+# to cargo's build scripts, which on the Windows MSVC toolchain then fail to compile with gcc.
+unexport CC AR
 BIN ?= target/release/osprey
 AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
