@@ -32,7 +32,7 @@ mod suite_scratch;
 /// Write `body` to a uniquely-named temp `.osp` (the name doubles as the file
 /// stem, which `--compile` turns into the output executable's name).
 fn temp_osp(name: &str, body: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("osprey_cli_e2e_{name}.osp"));
+    let path = testkit::scratch_path(&format!("cli_e2e_{name}")).with_extension("osp");
     // A failed write surfaces as a downstream "cannot read"/parse failure that
     // trips the test's own assertions — so no panic is needed here.
     drop(std::fs::write(&path, body));
