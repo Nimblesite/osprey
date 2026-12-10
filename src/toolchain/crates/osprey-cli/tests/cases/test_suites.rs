@@ -307,3 +307,54 @@ fn error_result_assertions_render_the_error() {
         &[],
     );
 }
+
+fn free_loopback_port() -> std::io::Result<u16> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    Ok(listener.local_addr()?.port())
+}
+
+fn socket_twin_sources(port: u16) -> (String, String) {
+    let osp = format!(
+        "fn reply(_m: string, _p: string, _h: string, _b: string) = HttpResponse {{ status: 200, headers: \"Content-Type: text/plain\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }}\n\
+         test(\"exclusive bind\", fn() => {{\n\
+             let id = (httpCreateServer({port}, \"127.0.0.1\") ?: -1)\n\
+             let ok = match httpListen(id, reply) {{\n\
+                 Success => true\n\
+                 Error => false\n\
+             }}\n\
+             let _wait = sleep(1000)\n\
+             let _done = (httpStopServer(id) ?: -1)\n\
+             expect(ok, true)\n\
+         }})\n"
+    );
+    let ospml = format!(
+        "reply (_m, _p, _h, _b) = HttpResponse(status = 200, headers = \"Content-Type: text/plain\", contentType = \"text/plain\", streamFd = (0 - 1), isComplete = true, partialBody = \"ok\")\nbindExclusive () =\n    id = httpCreateServer {port} \"127.0.0.1\" ?: -1\n    ok = match httpListen id reply\n        Success _ => true\n        Error _ => false\n    _wait = sleep 1000\n    _done = httpStopServer id ?: -1\n    expect (ok, true)\ntest (\"exclusive bind\", bindExclusive)\n"
+    );
+    (osp, ospml)
+}
+
+// [TESTING-PARALLEL]: Default/ML twins share one loopback port so their LLVM IR
+// and goldens stay identical; `osprey test` serializes socket-binding suites
+// just as `run_test_corpus.sh` does, so parallel workers never collide on bind.
+#[test]
+fn test_subcommand_serializes_socket_binding_twins() -> std::io::Result<()> {
+    let dir = temp_dir("suite_socket_twins");
+    let (osp, ospml) = socket_twin_sources(free_loopback_port()?);
+    drop(write_in(&dir, "twin.test.osp", &osp));
+    drop(write_in(&dir, "twin.test.ospml", &ospml));
+    let mut cmd = osprey();
+    let _ = cmd
+        .args(["test", dir.to_string_lossy().as_ref()])
+        .env("OSPREY_TEST_JOBS", "2");
+    let o = finish(&mut cmd);
+    o.expect_stdout(
+        0,
+        &[
+            "twin.test.osp",
+            "twin.test.ospml",
+            "# suites: 2 passed, 0 failed",
+        ],
+        &[],
+    );
+    Ok(())
+}

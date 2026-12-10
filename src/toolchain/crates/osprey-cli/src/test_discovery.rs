@@ -3,6 +3,38 @@
 
 use std::path::{Path, PathBuf};
 
+/// Builtins that contend for a host port or interleave child output; matching
+/// `run_test_corpus.sh`, suites naming any of these run serially so sibling
+/// flavor twins sharing a port never collide under parallel `osprey test`.
+const SERIALIZED_BUILTINS: [&str; 6] = [
+    "httpListen",
+    "httpCreateServer",
+    "websocketListen",
+    "websocketServerListen",
+    "websocketCreateServer",
+    "spawnProcess",
+];
+
+pub(crate) fn needs_serial_run(path: &Path) -> bool {
+    if path.is_dir() {
+        return std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| {
+                let child = entry.path();
+                !skipped_dir_entry(&child)
+                    && entry.file_type().is_ok_and(|kind| !kind.is_symlink())
+                    && needs_serial_run(&child)
+            });
+    }
+    std::fs::read_to_string(path).is_ok_and(|text| {
+        SERIALIZED_BUILTINS
+            .iter()
+            .any(|marker| text.contains(marker))
+    })
+}
+
 /// A single file runs as-is regardless of naming, and a directory holding an
 /// `osprey.toml` is one project suite ([TESTING-PROJECT-SUITE]); any other
 /// directory is searched for `[TESTING-FILE-CONVENTION]` files, sorted for a
@@ -134,6 +166,24 @@ mod tests {
         std::fs::write(root.join("osprey.toml"), "").expect("write manifest");
         assert_eq!(discover(&root), vec![root.clone()]);
 
+        drop(std::fs::remove_dir_all(&root));
+    }
+
+    #[test]
+    fn socket_and_process_suites_are_marked_serial() {
+        let root = std::env::temp_dir().join(format!("osprey_serial_{}", std::process::id()));
+        let plain = root.join("plain.test.osp");
+        let server = root.join("server.test.osp");
+        let project = root.join("app");
+        std::fs::create_dir_all(&project).expect("create serial test fixture");
+        std::fs::write(&plain, "test(\"add\", fn() => expect(1 + 1, 2))\n").expect("write plain");
+        std::fs::write(&server, "let s = httpCreateServer(18080, \"127.0.0.1\")\n")
+            .expect("write server");
+        std::fs::write(project.join("main.osp"), "let p = spawnProcess(\"x\")\n")
+            .expect("write project");
+        assert!(!needs_serial_run(&plain));
+        assert!(needs_serial_run(&server));
+        assert!(needs_serial_run(&project));
         drop(std::fs::remove_dir_all(&root));
     }
 }
