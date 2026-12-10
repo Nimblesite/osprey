@@ -80,12 +80,23 @@ proof_pids=()
 proof_failed=0
 spawn() {
   local limit=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
+  reap_ended
   while (( ${#proof_pids[@]} >= limit )); do
-    wait "${proof_pids[0]}" || proof_failed=1
-    proof_pids=("${proof_pids[@]:1}")
+    sleep 0.2
+    reap_ended
   done
   "$@" &
   proof_pids+=($!)
+}
+
+# Collect every replay that has ended, whichever it is, so one long replay never
+# holds the free slots behind it (bash records an ended job's status for `wait`).
+reap_ended() {
+  local pid kept=()
+  for pid in ${proof_pids[@]+"${proof_pids[@]}"}; do
+    if kill -0 "$pid" 2> /dev/null; then kept+=("$pid"); else wait "$pid" || proof_failed=1; fi
+  done
+  proof_pids=(${kept[@]+"${kept[@]}"})
 }
 
 await_all() {
