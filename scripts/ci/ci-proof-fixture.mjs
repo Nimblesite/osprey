@@ -27,7 +27,7 @@ function prepare(root) {
   executable(root, 'scripts/proof/ownership-ledger.sh', 'ledger')
   executable(root, 'scripts/proof/ownership-lowering.sh', 'lowering')
   const includes = ['tests.mk', 'proof.mk'].filter(name => existsSync(`scripts/make/${name}`))
-  writeFileSync(join(root, 'Makefile'), 'SHELL := /bin/bash\nBIN := target/osprey\nMKDIR := mkdir -p\n' +
+  writeFileSync(join(root, 'Makefile'), 'SHELL := /bin/bash\nBIN := target/osprey\nMKDIR := mkdir -p\nDIFF_TEXT := diff\n' +
     includes.map(name => `include ${resolve('scripts/make', name)}\n`).join('') +
     '_test_disciplines: ; @python3 fixture-disciplines\n')
 }
