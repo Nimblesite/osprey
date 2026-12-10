@@ -150,10 +150,15 @@ mod tests {
 
     #[test]
     fn debug_source_splits_file_and_directory() {
-        let src = DebugSource::from_path("/tmp/example.osp");
+        let (full, expected_dir) = if cfg!(windows) {
+            (r"C:\tmp\example.osp", r"C:\tmp")
+        } else {
+            ("/tmp/example.osp", "/tmp")
+        };
+        let src = DebugSource::from_path(full);
         assert_eq!(src.filename, "example.osp");
-        assert_eq!(src.directory, "/tmp");
-        assert_eq!(src.path(), PathBuf::from("/tmp/example.osp"));
+        assert_eq!(src.directory, expected_dir);
+        assert_eq!(src.path(), PathBuf::from(full));
     }
 
     #[test]

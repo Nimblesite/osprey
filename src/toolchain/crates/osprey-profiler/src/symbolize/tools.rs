@@ -194,12 +194,22 @@ fn hex_chains(unslid_addrs: &[u64]) -> Vec<Vec<SymFrame>> {
         .collect()
 }
 
-/// First `name` on `PATH` that exists as a file.
+/// First `name` (or `name` + `EXE_SUFFIX` on Windows) on `PATH` that exists as a file.
 fn find_tool(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let with_exe = (!suffix.is_empty() && !name.to_ascii_lowercase().ends_with(suffix))
+        .then(|| format!("{name}{suffix}"));
+    std::env::split_paths(&path).find_map(|dir| {
+        let exact = dir.join(name);
+        if exact.is_file() {
+            return Some(exact);
+        }
+        with_exe
+            .as_deref()
+            .map(|exe| dir.join(exe))
+            .filter(|candidate| candidate.is_file())
+    })
 }
 
 /// Distributions may install LLVM tools with only a versioned executable name.
@@ -219,11 +229,15 @@ fn find_symbolizer() -> Option<PathBuf> {
 
 fn symbolizer_version(entry: &std::fs::DirEntry) -> Option<(u32, PathBuf)> {
     let name = entry.file_name();
-    let version = name
-        .to_str()?
-        .strip_prefix("llvm-symbolizer-")?
-        .parse::<u32>()
-        .ok()?;
+    let stem = name.to_str()?;
+    let stem = if cfg!(windows) {
+        stem.strip_suffix(".exe")
+            .or_else(|| stem.strip_suffix(".EXE"))
+            .unwrap_or(stem)
+    } else {
+        stem
+    };
+    let version = stem.strip_prefix("llvm-symbolizer-")?.parse::<u32>().ok()?;
     Some((version, entry.path()))
 }
 
@@ -257,7 +271,8 @@ fn run_with_stdin(command: &mut Command, input: &str) -> Option<String> {
 /// innermost inline frame first. Unresolved addresses (`??`) become
 /// single hex-frame chains.
 fn parse_llvm_output(out: &str, unslid_addrs: &[u64]) -> Vec<Vec<SymFrame>> {
-    let blocks: Vec<&str> = out
+    let normalized = out.replace("\r\n", "\n");
+    let blocks: Vec<&str> = normalized
         .split("\n\n")
         .map(str::trim)
         .filter(|b| !b.is_empty())
