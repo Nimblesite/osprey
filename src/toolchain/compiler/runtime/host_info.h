@@ -40,7 +40,7 @@ int64_t osprey_monotonic_millis(void) { return clock_millis(CLOCK_MONOTONIC); }
 // standalone symbolic mock where string_runtime.c is not linked.
 static char *host_info_copy(const char *text) {
 #ifdef OSP_SYMBOLIC
-  return strdup(text);
+  return text != NULL ? strdup(text) : NULL;
 #else
   return osp_host_string_copy(text);
 #endif
@@ -192,6 +192,11 @@ char *osprey_find_on_path(const char *name) {
 // count is outside 0..=OSP_RANDOM_BYTES_MAX.
 OspreyList *osprey_secure_random_bytes(int64_t count) {
   osp_io_error_clear();
+#ifdef OSP_SYMBOLIC
+  (void)count;
+  osp_io_error_text(OP_RANDOM_BYTES, "symbolic", "no random bytes in symbolic mode");
+  return NULL;
+#else
   if (count < 0 || count > OSP_RANDOM_BYTES_MAX) {
     char asked[24];
     (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
@@ -216,6 +221,7 @@ OspreyList *osprey_secure_random_bytes(int64_t count) {
     wipe[i] = 0;
   }
   return osprey_list_builder_seal(builder);
+#endif
 }
 #else
 OspreyList *osprey_secure_random_bytes(int64_t count) {

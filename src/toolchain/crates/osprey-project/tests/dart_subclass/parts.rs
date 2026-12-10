@@ -28,8 +28,9 @@ allow_wildcard_imports = true
     let failure = load_and_check("dart_part_diagnostic", &invalid)
         .err()
         .ok_or("expected an unsupported runtime type test")?;
-    if !failure.contains("lib/b.dart\"), line: Some(2)")
-        || !failure.contains("FLAVOR-DART-RUNTIME-TYPE")
+    let normalized = failure.replace("\\\\", "/");
+    if !normalized.contains("lib/b.dart\"), line: Some(2)")
+        || !normalized.contains("FLAVOR-DART-RUNTIME-TYPE")
     {
         return Err(failure);
     }
