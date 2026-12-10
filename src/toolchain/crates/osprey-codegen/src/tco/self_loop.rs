@@ -13,7 +13,6 @@ use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, NamedArgument, Parameter};
-use std::collections::BTreeSet;
 
 /// Active self-tail-loop state attached to [`Codegen`] while lowering a
 /// self-tail-recursive function body.
@@ -45,6 +44,7 @@ pub(crate) struct SelfTailLoop {
     pub(crate) loop_label: String,
     pub(crate) loop_frame_depth: usize,
     pub(crate) varying: Vec<VaryingParam>,
+    pub(crate) invariants: Vec<(usize, String)>,
 }
 
 /// Prepare a general self-tail loop if `body` contains at least one self-tail
@@ -68,8 +68,29 @@ pub(crate) fn begin_self_tco(
     if !ownership_allows_varying(cg, name, param_sig, &is_varying) {
         return None;
     }
+    let invariants = record_invariants(cg, parameters, &is_varying)?;
     let varying = allocate_varying_slots(cg, parameters, param_sig, llvm_params, &is_varying);
-    Some(enter_loop_header(cg, name, param_names, varying))
+    Some(enter_loop_header(
+        cg,
+        name,
+        param_names,
+        varying,
+        invariants,
+    ))
+}
+
+fn record_invariants(
+    cg: &Codegen,
+    parameters: &[Parameter],
+    is_varying: &[bool],
+) -> Option<Vec<(usize, String)>> {
+    let mut invariants = Vec::new();
+    for (i, (p, &varies)) in parameters.iter().zip(is_varying).enumerate() {
+        if !varies {
+            invariants.push((i, cg.lookup(&p.name)?.operand));
+        }
+    }
+    Some(invariants)
 }
 
 /// An instantiation whose varying parameter is a flat list literal cannot loop:
@@ -104,6 +125,7 @@ fn enter_loop_header(
     name: &str,
     param_names: Vec<String>,
     varying: Vec<VaryingParam>,
+    invariants: Vec<(usize, String)>,
 ) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
@@ -117,6 +139,7 @@ fn enter_loop_header(
         loop_label,
         loop_frame_depth,
         varying,
+        invariants,
     };
     cg.tail = TailState {
         active: Some(state.clone()),
@@ -208,13 +231,13 @@ pub(crate) fn try_emit_self_tail_jump(
     let Some(state) = cg.tail.active.clone() else {
         return Ok(false);
     };
-    if callee_ident(function) != Some(state.name.as_str()) {
+    if callee_ident(function) != Some(state.name.as_str()) || cg.is_local_binding(&state.name) {
         return Ok(false);
     }
     let Some(ordered) = match_call_args(&state.param_names, arguments, named_arguments) else {
         return Ok(false);
     };
-    if !invariants_preserved(&state, &ordered) {
+    if !invariants_preserved(cg, &state, &ordered) {
         return Ok(false);
     }
     let Some(next_vals) = eval_next_varying(cg, &state, &ordered)? else {
@@ -224,14 +247,18 @@ pub(crate) fn try_emit_self_tail_jump(
     Ok(true)
 }
 
-fn invariants_preserved(state: &SelfTailLoop, ordered: &[&Expr]) -> bool {
-    let varying_indices: BTreeSet<usize> = state.varying.iter().map(|v| v.index).collect();
-    ordered.iter().enumerate().all(|(i, arg)| {
-        varying_indices.contains(&i)
-            || state
-                .param_names
-                .get(i)
-                .is_some_and(|p| matches!(unwrap_block(arg), Expr::Identifier(id) if id == p))
+fn invariants_preserved(cg: &Codegen, state: &SelfTailLoop, ordered: &[&Expr]) -> bool {
+    state.invariants.iter().all(|(i, orig_operand)| {
+        let Some(param) = state.param_names.get(*i) else {
+            return false;
+        };
+        ordered.get(*i).is_some_and(|arg| {
+            matches!(unwrap_block(arg), Expr::Identifier(id) if id == param)
+                && !cg.cell_slots.contains_key(param)
+                && cg
+                    .lookup(param)
+                    .is_some_and(|val| val.operand == *orig_operand)
+        })
     })
 }
 

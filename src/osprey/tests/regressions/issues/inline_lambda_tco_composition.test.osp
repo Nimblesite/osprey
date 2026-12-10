@@ -21,6 +21,26 @@ fn keep(f) = f
 
 fn shadowCheck(v) = carried(Success { value: 5 }, fn(value) => Success { value: satAdd(v, value) })
 
+fn curried(x) = fn(step) => step(x)
+
+fn loopShadow(acc, n) = match n {
+    0 => acc
+    1 => loopShadow(acc, 0)
+    _ => curried(10)(fn(v) => {
+        let acc = satAdd(acc, v)
+        loopShadow(acc, satSub(n, 1))
+    })
+}
+
+fn shadowSelf(n) = match n {
+    0 => 1
+    1 => {
+        let shadowSelf = fn(k) => satAdd(k, 100)
+        shadowSelf(n)
+    }
+    _ => shadowSelf(satSub(n, 1))
+}
+
 fn count(outcome) = match outcome {
     Success { value } => value
     Error { _ } => 0
@@ -32,4 +52,6 @@ let badCount = count(viaClosure([1.0, 2000000.0, 3.0], 0, 3))
 let offset = 7
 let escaped = keep(fn(x) => satAdd(x, offset))
 let shadowed = count(shadowCheck(100))
-print("${toString(okCount)}|${toString(badCount)}|${toString(escaped(35))}|${toString(shadowed)}")
+let curriedShadow = loopShadow(0, 20000)
+let selfShadow = shadowSelf(3)
+print("${toString(okCount)}|${toString(badCount)}|${toString(escaped(35))}|${toString(shadowed)}|${toString(curriedShadow)}|${toString(selfShadow)}")

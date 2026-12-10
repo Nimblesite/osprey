@@ -105,8 +105,11 @@ impl<'a> TailScan<'a> {
     fn visit_block(&mut self, stmts: &[Stmt], tail: &Expr, shadowed: &BTreeSet<String>) {
         let mut inner = shadowed.clone();
         for stmt in stmts {
-            if let Stmt::Let { name, .. } = stmt {
-                let _ = inner.insert(name.clone());
+            match stmt {
+                Stmt::Let { name, .. } | Stmt::Function { name, .. } => {
+                    let _ = inner.insert(name.clone());
+                }
+                _ => {}
             }
         }
         self.visit(tail, &inner);
@@ -160,7 +163,7 @@ impl<'a> TailScan<'a> {
         named_arguments: &[NamedArgument],
         shadowed: &BTreeSet<String>,
     ) {
-        let Some(helper) = callee_ident(function) else {
+        let Some((helper, groups)) = call_spine(function, arguments, named_arguments) else {
             return;
         };
         if shadowed.contains(helper) || !self.visited_helpers.insert(helper.to_owned()) {
@@ -168,8 +171,13 @@ impl<'a> TailScan<'a> {
         }
         if let Some((hparams, hbody, _)) = self.cg.fn_defs.get(helper)
             && !crate::monofn::calls_itself(helper, hbody)
+            && let Some((pairs, inner_body)) = peel_helper_groups(hparams, hbody, &groups)
         {
-            self.visit_helper_lambdas(hparams, hbody, arguments, named_arguments, shadowed);
+            let mut later = BTreeSet::new();
+            for (params, args, named) in pairs.into_iter().rev() {
+                self.visit_helper_lambdas(params, inner_body, args, named, shadowed, &later);
+                later.extend(params.iter().map(|p| p.name.clone()));
+            }
         }
         let _ = self.visited_helpers.remove(helper);
     }
@@ -181,15 +189,17 @@ impl<'a> TailScan<'a> {
         arguments: &[Expr],
         named_arguments: &[NamedArgument],
         shadowed: &BTreeSet<String>,
+        shadowed_in_helper: &BTreeSet<String>,
     ) {
         let hnames: Vec<String> = hparams.iter().map(|p| p.name.clone()).collect();
         let Some(args) = match_call_args(&hnames, arguments, named_arguments) else {
             return;
         };
         for (hp, arg) in hparams.iter().zip(args) {
-            if let Expr::Lambda {
-                parameters, body, ..
-            } = arg
+            if !shadowed_in_helper.contains(&hp.name)
+                && let Expr::Lambda {
+                    parameters, body, ..
+                } = arg
                 && crate::genfn::called_only(hbody, &hp.name, parameters.len())
                 && crate::genfn::tail_calls_param(hbody, &hp.name)
             {
@@ -199,4 +209,53 @@ impl<'a> TailScan<'a> {
             }
         }
     }
+}
+
+type ArgGroups<'a> = Vec<(&'a [Expr], &'a [NamedArgument])>;
+type HelperPairs<'a> = Vec<(&'a [Parameter], &'a [Expr], &'a [NamedArgument])>;
+
+fn call_spine<'a>(
+    mut expr: &'a Expr,
+    arguments: &'a [Expr],
+    named_arguments: &'a [NamedArgument],
+) -> Option<(&'a str, ArgGroups<'a>)> {
+    let mut groups = vec![(arguments, named_arguments)];
+    loop {
+        match unwrap_block(expr) {
+            Expr::TypeApply { function, .. } => expr = function,
+            Expr::Call {
+                function,
+                arguments,
+                named_arguments,
+            } => {
+                groups.push((arguments.as_slice(), named_arguments.as_slice()));
+                expr = function;
+            }
+            Expr::Identifier(name) => {
+                groups.reverse();
+                return Some((name.as_str(), groups));
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn peel_helper_groups<'a>(
+    hparams: &'a [Parameter],
+    mut hbody: &'a Expr,
+    groups: &[(&'a [Expr], &'a [NamedArgument])],
+) -> Option<(HelperPairs<'a>, &'a Expr)> {
+    let (first, rest) = groups.split_first()?;
+    let mut pairs = vec![(hparams, first.0, first.1)];
+    for &(args, named) in rest {
+        let Expr::Lambda {
+            parameters, body, ..
+        } = unwrap_block(hbody)
+        else {
+            return None;
+        };
+        pairs.push((parameters.as_slice(), args, named));
+        hbody = body;
+    }
+    Some((pairs, hbody))
 }
