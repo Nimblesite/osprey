@@ -17,9 +17,9 @@ _test_proof_kernel: _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_ker
 _test_proof_kernel_gc _test_proof_kernel_arc: _test_proof_kernel_%:
 	@$(MKDIR) target/proof
 	./$(BIN) src/osprey/examples/proof/kernel --run --memory=$* 2>/dev/null > target/proof/kernel.$*.txt
-	diff target/proof/kernel.$*.txt src/osprey/examples/proof/kernel/expectedoutput
+	$(DIFF_TEXT) target/proof/kernel.$*.txt src/osprey/examples/proof/kernel/expectedoutput
 	cd src/osprey/examples/proof/export_check && ../../../../../$(BIN) . --run --memory=$* 2>/dev/null > ../../../../../target/proof/export-check.$*.txt
-	diff target/proof/export-check.$*.txt src/osprey/examples/proof/export_check/expectedoutput
+	$(DIFF_TEXT) target/proof/export-check.$*.txt src/osprey/examples/proof/export_check/expectedoutput
 	./$(BIN) src/osprey/examples/proof/kernel/tests --run --memory=$* 2>/dev/null > target/proof/kernel-tests.$*.txt; status=$$?; tail -1 target/proof/kernel-tests.$*.txt; test $$status -eq 0
 	grep -q "failed=0" target/proof/kernel-tests.$*.txt
 
@@ -43,8 +43,8 @@ _test_disciplines_passthrough:
 	@echo "==> [disciplines] passthrough checker suite..."
 	./$(BIN) test src/osprey/examples/disciplines/passthrough
 	@echo "==> [disciplines] passthrough round trip: GC, ARC, wasm32..."
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=arc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	@$(MKDIR) target/disciplines
 	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/roundtrip --target=wasm32 --compile -o target/disciplines/roundtrip.wasm >/dev/null 2>&1)
 	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/roundtrip.wasm src/osprey/examples/disciplines/roundtrip/expectedoutput)
@@ -53,7 +53,7 @@ _test_disciplines_passthrough:
 	@cp src/osprey/examples/disciplines/roundtrip/src/main.ospml src/osprey/examples/disciplines/roundtrip/src/numbers.ospml target/disciplines/roundtrip-hm/src/
 	@grep -v 'osprey: types=passthrough' src/osprey/examples/disciplines/roundtrip/src/count.ospml > target/disciplines/roundtrip-hm/src/count.ospml
 	@grep -v '@osprey/passthrough' src/osprey/examples/disciplines/roundtrip/osprey.toml > target/disciplines/roundtrip-hm/osprey.toml
-	set -o pipefail && ./$(BIN) target/disciplines/roundtrip-hm --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) target/disciplines/roundtrip-hm --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	@echo "==> [disciplines] the checker is what rejected a broken module..."
 	@rm -rf target/disciplines/roundtrip-broken && $(MKDIR) target/disciplines/roundtrip-broken/src
 	@cp src/osprey/examples/disciplines/roundtrip/src/main.ospml src/osprey/examples/disciplines/roundtrip/src/numbers.ospml src/osprey/examples/disciplines/roundtrip/src/count.ospml target/disciplines/roundtrip-broken/src/
@@ -136,10 +136,12 @@ DISCIPLINE_WASM ?= 1
 
 # The compiler names a file by its native path: C:\...\x.ospml on Windows. The
 # goldens hold it relative and with `/`, so the checkout root goes in either form
-# and the separators before the line's first `:` become `/`. A Windows checkout
-# may give the golden CRLF ends where the compiler's stderr has LF.
+# and the separators before the line's first `:` become `/`. .gitattributes keeps
+# expectedoutput fixtures LF on every host while Windows executables print CRLF
+# to stdout, so DIFF_TEXT strips trailing CR on Windows and stays byte-exact on POSIX.
 CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
 CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
+DIFF_TEXT = diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr)
 
 # discipline_roundtrip: one reference discipline proved through the whole seam
 # (checker build, protocol, erasure, signature ascription), not just its
@@ -153,8 +155,8 @@ CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHE
 # holds no checkout path.
 define discipline_roundtrip
 	@echo "==> [disciplines] $(1): GC, ARC, wasm32 against expectedoutput..."
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=arc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/expectedoutput
 	@$(MKDIR) target/disciplines
 	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/$(2) --target=wasm32 --compile -o target/disciplines/$(1).wasm >/dev/null 2>&1)
 	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/$(1).wasm src/osprey/examples/disciplines/$(2)/expectedoutput)
@@ -166,7 +168,7 @@ define discipline_roundtrip
 	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
 	$(if $(4),$(4),@true)
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(1)-rejected.txt 2>&1; test $$? -ne 0
-	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
+	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
 	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
