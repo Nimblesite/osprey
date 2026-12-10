@@ -7,6 +7,7 @@
 #define OSPREY_FILE_DIR_TESTS_H
 
 #include <errno.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -235,6 +236,46 @@ static void t_directory_out_of_memory(void) {
   (void)rmdir(dir_fixture);
 }
 
+// [BUILTIN-FILE-REMOVE-TREE] Removing a deeply nested tree (200 levels:
+// >800 KiB of recursive PATH_MAX stack frames) from a 512 KiB worker thread
+// stack (macOS's default pthread stack) must succeed without stack overflow.
+typedef struct {
+  const char *root;
+  int64_t status;
+} DeepRemoveJob;
+
+static void *deep_remove_worker(void *arg) {
+  DeepRemoveJob *job = (DeepRemoveJob *)arg;
+  osp_io_error_clear();
+  job->status = osprey_remove_tree(job->root);
+  return NULL;
+}
+
+static void t_remove_tree_deep_posix(void) {
+  char root[128], path[1024];
+  snprintf(root, sizeof root, "/tmp/osprey_deep_tree_%ld", (long)getpid());
+  (void)osprey_remove_tree(root);
+  CHECK(mkdir(root, 0700) == 0);
+  size_t len = (size_t)snprintf(path, sizeof path, "%s", root);
+  for (int depth = 0; depth < 200; depth++) {
+    len += (size_t)snprintf(path + len, sizeof path - len, "/d");
+    CHECK(mkdir(path, 0700) == 0);
+  }
+  snprintf(path + len, sizeof path - len, "/leaf");
+  write_x(path);
+  DeepRemoveJob job = {root, -1};
+  pthread_attr_t attr;
+  CHECK(pthread_attr_init(&attr) == 0);
+  CHECK(pthread_attr_setstacksize(&attr, 512 * 1024) == 0);
+  pthread_t worker;
+  CHECK(pthread_create(&worker, &attr, deep_remove_worker, &job) == 0);
+  (void)pthread_attr_destroy(&attr);
+  CHECK(pthread_join(worker, NULL) == 0 && job.status == 0);
+  char *kind = osprey_path_kind(root);
+  CHECK(kind != NULL && strcmp(kind, "missing") == 0);
+  osp_release(kind);
+}
+
 // Every directory case, in the order the runtime depends on them.
 static void run_directory_tests(void) {
   t_list_dir();
@@ -246,6 +287,7 @@ static void run_directory_tests(void) {
   t_read_file_out_of_memory();
   t_directory_out_of_memory();
   run_path_and_host_tests();
+  t_remove_tree_deep_posix();
 }
 
 #endif // OSPREY_FILE_DIR_TESTS_H

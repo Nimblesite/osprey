@@ -37,11 +37,11 @@ static pthread_mutex_t capture_mutex = PTHREAD_MUTEX_INITIALIZER;
 // Appends `n` bytes, keeping the buffer NUL-terminated; past the limit or out
 // of memory it marks the overflow and keeps what it had.
 static void capture_append(CaptureBuffer *buffer, const char *bytes, size_t n) {
-  size_t need = buffer->len + n + 1;
-  if (buffer->overflow || need > CAPTURE_LIMIT) {
+  if (buffer->overflow || n >= CAPTURE_LIMIT || buffer->len > CAPTURE_LIMIT - 1 - n) {
     buffer->overflow = 1;
     return;
   }
+  size_t need = buffer->len + n + 1;
   if (need > buffer->cap) {
     size_t cap = buffer->cap == 0 ? 4096 : buffer->cap;
     while (cap < need) {
@@ -63,6 +63,9 @@ static void capture_append(CaptureBuffer *buffer, const char *bytes, size_t n) {
 // The program then each element of `args`, NULL-terminated; NULL if out of memory.
 static char **capture_argv(const char *program, OspreyList *args) {
   int64_t count = args == NULL ? 0 : osprey_list_length(args);
+  if (count < 0) {
+    return NULL;
+  }
   char **argv = calloc((size_t)count + 2, sizeof *argv);
   if (argv == NULL) {
     return NULL;
@@ -84,7 +87,9 @@ static void capture_drain(int out_fd, int err_fd, CaptureBuffer *out, CaptureBuf
   CaptureBuffer *sinks[2] = {out, err};
   char chunk[8192];
   while (fds[0].fd >= 0 || fds[1].fd >= 0) {
-    if (poll(fds, 2, -1) < 0 && errno != EINTR) {
+    int ready = poll(fds, 2, -1);
+    if (ready < 0) {
+      if (errno == EINTR) continue;
       return;
     }
     for (int i = 0; i < 2; i++) {
@@ -135,12 +140,34 @@ static void capture_child(char *const argv[], const char *cwd, const int out[2],
   _exit(127);
 }
 
+// Creates a pipe with FD_CLOEXEC on both ends so concurrent forks never inherit it.
+static int capture_pipe_cloexec(int pair[2]) {
+  if (pipe(pair) != 0) return -1;
+  if (fcntl(pair[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(pair[1], F_SETFD, FD_CLOEXEC) != 0) {
+    return -1;
+  }
+  return 0;
+}
+
+// Reads the child's exec/chdir errno from `fd`, retrying across EINTR.
+static int capture_read_errno(int fd) {
+  int failure = 0;
+  size_t got = 0;
+  while (got < sizeof failure) {
+    ssize_t n = read(fd, (char *)&failure + got, sizeof failure - got);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) return 0;
+    got += (size_t)n;
+  }
+  return failure;
+}
+
 // Forks and runs argv; 0 with the child's status, or the errno that stopped
 // it (no pipes, no fork, exec or chdir refused).
 static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, CaptureBuffer *err,
                        int64_t *status) {
   int o[2] = {-1, -1}, e[2] = {-1, -1}, r[2] = {-1, -1};
-  if (pipe(o) != 0 || pipe(e) != 0 || pipe(r) != 0 || fcntl(r[1], F_SETFD, FD_CLOEXEC) != 0) {
+  if (capture_pipe_cloexec(o) != 0 || capture_pipe_cloexec(e) != 0 || capture_pipe_cloexec(r) != 0) {
     int saved = errno;
     capture_close(o[0], o[1], e[0]);
     capture_close(e[1], r[0], r[1]);
@@ -151,10 +178,7 @@ static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, 
     capture_child(argv, cwd, o, e, r);
   }
   capture_close(o[1], e[1], r[1]);
-  int failure = pid < 0 ? errno : 0;
-  if (pid > 0 && read(r[0], &failure, sizeof failure) != (ssize_t)sizeof failure) {
-    failure = 0;
-  }
+  int failure = pid < 0 ? errno : capture_read_errno(r[0]);
   if (pid > 0 && failure == 0) {
     capture_drain(o[0], e[0], out, err);
   }
@@ -379,8 +403,10 @@ static char *capture_text(int64_t handle, int errors) {
   pthread_mutex_lock(&capture_mutex);
   Capture *capture = capture_at(handle);
   const char *text = capture == NULL ? NULL : errors ? capture->err : capture->out;
-  char *copy = osp_host_string_copy(text == NULL ? "" : text);
+  char *snapshot = text != NULL ? strdup(text) : NULL;
   pthread_mutex_unlock(&capture_mutex);
+  char *copy = osp_host_string_copy(snapshot != NULL ? snapshot : "");
+  free(snapshot);
   return copy;
 }
 
@@ -389,6 +415,7 @@ char *osprey_run_stdout(int64_t handle) { return capture_text(handle, 0); }
 char *osprey_run_stderr(int64_t handle) { return capture_text(handle, 1); }
 
 int64_t osprey_run_free(int64_t handle) {
+  osp_io_error_clear();
   pthread_mutex_lock(&capture_mutex);
   Capture *capture = capture_at(handle);
   if (capture != NULL) {
@@ -397,7 +424,11 @@ int64_t osprey_run_free(int64_t handle) {
     *capture = (Capture){0};
   }
   pthread_mutex_unlock(&capture_mutex);
-  return capture == NULL ? -1 : 0;
+  if (capture == NULL) {
+    osp_io_error_text("runFree", "handle", "unknown handle");
+    return -1;
+  }
+  return 0;
 }
 
 #endif // OSPREY_PROCESS_CAPTURE_H

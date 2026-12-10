@@ -211,6 +211,7 @@ C_SRC_builtins_runtime_tests = runtime/builtins_runtime_tests.c runtime/builtins
 C_SRC_test_system_runtime = runtime/test_system_runtime.c runtime/test_system_failures.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_system_runtime = -pthread
 C_SRC_test_file_runtime = runtime/test_file_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
+C_LIBS_test_file_runtime = -pthread
 C_SRC_tensor_list_tests = runtime/tensor_list_tests.c runtime/tensor_list.c $(TENSOR_READER_SRC) runtime/list_runtime.c runtime/list_rebuild.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_FLAGS_test_http_length_validation = $(OSSL_CFLAGS)
 C_SRC_test_http_length_validation = runtime/test_http_length_validation.c

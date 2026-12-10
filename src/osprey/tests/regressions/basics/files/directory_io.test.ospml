@@ -81,3 +81,41 @@ showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", localByte
 readBack "${root}/direct.bin"
 showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", [1, 256]))
 readBack "${root}/direct.bin"
+
+checkInt (op, label, res: Result<int, string>) = match res
+    Success value => print "${op} ${shown label}: ${toString value}"
+    Error message => print "${op} refused: ${toString (contains (message, op))}"
+
+checkStr (op, label, res: Result<string, string>) = match res
+    Success value => print "${op} ${shown label}: ${value}"
+    Error message => print "${op} ${shown label} refused: ${toString (contains (message, op))}"
+
+checkPositive (op, label, res: Result<int, string>) = match res
+    Success value => print "${op} ${shown label} positive: ${toString (value > 0)}"
+    Error message => print "${op} refused: ${toString (contains (message, op))}"
+
+exclPath = "${root}/excl"
+leafPath = "${root}/leaf.txt"
+absentPath = "${root}/absent"
+movedPath = "${root}/moved.txt"
+
+checkInt ("makeDirExclusive", exclPath, makeDirExclusive exclPath)
+checkInt ("makeDirExclusive", exclPath, makeDirExclusive exclPath)
+checkStr ("pathKind", exclPath, pathKind exclPath)
+checkStr ("pathKind", leafPath, pathKind leafPath)
+checkStr ("pathKind", absentPath, pathKind absentPath)
+checkPositive ("fileMode", leafPath, fileMode leafPath)
+checkPositive ("fileMode", absentPath, fileMode absentPath)
+checkInt ("linkCount", leafPath, linkCount leafPath)
+checkInt ("linkCount", absentPath, linkCount absentPath)
+checkInt ("renamePath", "${shown leafPath} -> ${shown movedPath}", renamePath (leafPath, movedPath))
+checkStr ("pathKind", leafPath, pathKind leafPath)
+checkStr ("pathKind", movedPath, pathKind movedPath)
+checkInt ("removeFile", movedPath, removeFile movedPath)
+checkInt ("removeFile", movedPath, removeFile movedPath)
+checkInt ("removeFile", exclPath, removeFile exclPath)
+checkStr ("findOnPath", "osprey_missing_program_99999", findOnPath "osprey_missing_program_99999")
+checkStr ("findOnPath", "a/b", findOnPath "a/b")
+checkInt ("removeTree", root, removeTree root)
+checkInt ("removeTree", root, removeTree root)
+checkStr ("pathKind", root, pathKind root)

@@ -136,7 +136,7 @@ static int path_trim_dir(const char **dir, size_t *n) {
 
 // `name` in the directory `dir` (length `n`) with one suffix that runs, or NULL.
 static char *path_probe(const char *dir, size_t n, const char *name) {
-  if (!path_trim_dir(&dir, &n)) {
+  if (!path_trim_dir(&dir, &n) || n >= OSP_PATH_MAX) {
     return NULL;
   }
   char candidate[OSP_PATH_MAX];
@@ -188,14 +188,23 @@ OspreyList *osprey_secure_random_bytes(int64_t count) {
     return NULL;
   }
   OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+  if (builder == NULL) {
+    osp_io_error_set(OP_RANDOM_BYTES, "allocate", ENOMEM);
+    return NULL;
+  }
   unsigned char chunk[256];
-  for (int64_t done = 0; builder != NULL && done < count; done += (int64_t)sizeof chunk) {
-    osp_random_bytes(chunk, sizeof chunk);
-    for (int64_t i = 0; i < (int64_t)sizeof chunk && done + i < count; i++) {
+  for (int64_t done = 0; done < count; done += (int64_t)sizeof chunk) {
+    size_t take = (size_t)(count - done) < sizeof chunk ? (size_t)(count - done) : sizeof chunk;
+    osp_random_bytes(chunk, take);
+    for (size_t i = 0; i < take; i++) {
       osprey_list_builder_push_of(builder, (int64_t)chunk[i], 0);
     }
   }
-  return builder == NULL ? NULL : osprey_list_builder_seal(builder);
+  volatile unsigned char *wipe = chunk;
+  for (size_t i = 0; i < sizeof chunk; i++) {
+    wipe[i] = 0;
+  }
+  return osprey_list_builder_seal(builder);
 }
 
 #endif // OSPREY_HOST_INFO_H

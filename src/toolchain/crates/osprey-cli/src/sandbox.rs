@@ -289,6 +289,7 @@ mod tests {
 
     #[test]
     fn sandbox_flags_process_builtins() {
+        only_flag_gates(PROCESS_FNS, "--sandbox", |policy| policy.process = false);
         let v = violations(
             &prog("let p = spawnProcess(\"echo hi\", h)\n"),
             Policy::sandbox(),

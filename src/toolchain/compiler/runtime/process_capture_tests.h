@@ -18,6 +18,8 @@
 #include <windows.h>
 #else
 #include <limits.h>
+#include <pthread.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -80,6 +82,19 @@ static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
     *out_code = pc_helper_cwd();
     return 1;
   }
+#ifndef _WIN32
+  if (strcmp(argv[2], "sleep-brief") == 0) {
+    usleep(120000);
+    fputs("slept", stdout);
+    *out_code = 0;
+    return 1;
+  }
+  if (strcmp(argv[2], "self-kill") == 0) {
+    raise(SIGKILL);
+    *out_code = 1;
+    return 1;
+  }
+#endif
   *out_code = 99;
   return 1;
 }
@@ -212,6 +227,69 @@ static void pc_test_failures(const char *exe) {
   osp_io_error_clear();
 }
 
+// [BUILTIN-PROCESS-ARGV] runFree clears stale thread-local I/O errors on both
+// success and unknown handles so an earlier failure never leaks through.
+static void pc_test_run_free_error_isolation(const char *exe) {
+  osp_io_error_text("readFile", "secret.key", "permission denied");
+  assert(osprey_run_free(999) == -1);
+  assert(osp_io_error() != NULL && strstr(osp_io_error(), "runFree") != NULL);
+  assert(strstr(osp_io_error(), "secret.key") == NULL);
+  osp_io_error_clear();
+  static const char *const items[] = {"--capture-helper", "echo-args", "ok", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, "");
+  assert(h >= 0);
+  osp_io_error_text("readFile", "stale.txt", "denied");
+  assert(osprey_run_free(h) == 0 && osp_io_error() == NULL);
+  osp_release(args);
+}
+
+#ifndef _WIN32
+typedef struct {
+  const char *exe;
+  int ok;
+} PcSleeper;
+
+static void *pc_sleeper_thread(void *arg) {
+  PcSleeper *job = (PcSleeper *)arg;
+  static const char *const items[] = {"--capture-helper", "sleep-brief", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(job->exe, args, "");
+  job->ok = h >= 0 && osprey_run_status(h) == 0;
+  if (h >= 0) {
+    char *out = osprey_run_stdout(h);
+    job->ok = job->ok && out != NULL && strcmp(out, "slept") == 0;
+    osp_release(out);
+    job->ok = job->ok && osprey_run_free(h) == 0;
+  }
+  osp_release(args);
+  return NULL;
+}
+
+// [BUILTIN-PROCESS-ARGV] Signal death reports 128 + signal, and concurrent
+// runArgv calls never inherit each other's pipe write ends across fork/exec.
+static void pc_test_posix_signal_and_concurrent(const char *exe) {
+  static const char *const kill_items[] = {"--capture-helper", "self-kill", NULL};
+  OspreyList *kill_args = pc_args_list(kill_items);
+  int64_t kh = osprey_run_argv(exe, kill_args, "");
+  assert(kh >= 0 && osprey_run_status(kh) == 128 + SIGKILL && osprey_run_free(kh) == 0);
+  osp_release(kill_args);
+  PcSleeper sleeper = {exe, 0};
+  pthread_t thread;
+  assert(pthread_create(&thread, NULL, pc_sleeper_thread, &sleeper) == 0);
+  static const char *const fast_items[] = {"--capture-helper", "echo-args", "fast", NULL};
+  OspreyList *fast_args = pc_args_list(fast_items);
+  for (int i = 0; i < 6; i++) {
+    int64_t fh = osprey_run_argv(exe, fast_args, "");
+    assert(fh >= 0 && osprey_run_status(fh) == 0);
+    pc_expect_out(fh, "[fast]");
+    assert(osprey_run_free(fh) == 0);
+  }
+  osp_release(fast_args);
+  assert(pthread_join(thread, NULL) == 0 && sleeper.ok);
+}
+#endif
+
 static void run_process_capture_tests(const char *argv0) {
   char exe[1024];
   pc_self_exe(argv0, exe, sizeof exe);
@@ -219,6 +297,10 @@ static void run_process_capture_tests(const char *argv0) {
   pc_test_streams_and_status(exe);
   pc_test_cwd(exe);
   pc_test_failures(exe);
+  pc_test_run_free_error_isolation(exe);
+#ifndef _WIN32
+  pc_test_posix_signal_and_concurrent(exe);
+#endif
 }
 
 #endif // OSPREY_PROCESS_CAPTURE_TESTS_H

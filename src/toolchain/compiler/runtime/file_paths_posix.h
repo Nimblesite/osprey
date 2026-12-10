@@ -65,39 +65,72 @@ int64_t osprey_remove_file(const char *path) {
   return path_done(OP_REMOVE_FILE, path, path_absent(failure) ? 0 : failure);
 }
 
-static int remove_entry(const char *path);
+typedef struct {
+  char *path;
+  int expanded;
+} RemoveNode;
 
-// Every entry under the directory `path`, removed depth first; 0 or the errno.
-static int remove_children(const char *path) {
-  DIR *dir = opendir(path);
-  if (dir == NULL) {
-    return errno;
+typedef struct {
+  RemoveNode *items;
+  size_t len;
+  size_t cap;
+} RemoveStack;
+
+// Pushes a heap-owned path onto the iterative removal stack; 0 or ENOMEM.
+static int remove_push(RemoveStack *stack, const char *path, int expanded) {
+  if (stack->len == stack->cap) {
+    size_t cap = stack->cap == 0 ? 16 : stack->cap * 2;
+    RemoveNode *grown = (RemoveNode *)realloc(stack->items, cap * sizeof *grown);
+    if (grown == NULL) return ENOMEM;
+    stack->items = grown;
+    stack->cap = cap;
   }
-  char child[OSP_PATH_MAX];
-  int failure = 0;
+  char *copy = strdup(path);
+  if (copy == NULL) return ENOMEM;
+  stack->items[stack->len++] = (RemoveNode){copy, expanded};
+  return 0;
+}
+
+// Schedules `path` for rmdir after pushing all of its children; closes DIR
+// immediately so depth never stacks open descriptors or PATH_MAX frames.
+static int remove_expand(RemoveStack *stack, const char *path) {
+  DIR *dir = opendir(path);
+  if (dir == NULL) return errno;
+  char *child = (char *)malloc(OSP_PATH_MAX);
+  int failure = child == NULL ? ENOMEM : remove_push(stack, path, 1);
   for (struct dirent *entry; failure == 0 && (errno = 0, entry = readdir(dir)) != NULL;) {
     if (!is_dot_entry(entry->d_name)) {
-      failure = osp_path_child(child, sizeof child, path, entry->d_name) == 0 ? ENAMETOOLONG : remove_entry(child);
+      failure = osp_path_child(child, OSP_PATH_MAX, path, entry->d_name) == 0 ? ENAMETOOLONG
+                                                                              : remove_push(stack, child, 0);
     }
   }
   failure = failure != 0 ? failure : errno;
+  free(child);
   (void)closedir(dir);
   return failure;
 }
 
-// One path removed: a directory after its children, anything else (a symlink
-// included, never followed) by unlink. 0, or the errno.
-static int remove_entry(const char *path) {
-  struct stat info;
-  int failure = path_lstat(path, &info);
-  if (failure != 0) {
-    return path_absent(failure) ? 0 : failure;
+// Removes one path iteratively: directories after their children, anything else
+// (including symlinks, never followed) by unlink. 0, or the errno.
+static int remove_entry(const char *root) {
+  RemoveStack stack = {0};
+  int failure = remove_push(&stack, root, 0);
+  while (failure == 0 && stack.len > 0) {
+    RemoveNode node = stack.items[--stack.len];
+    struct stat info;
+    if (node.expanded) {
+      failure = rmdir(node.path) == 0 ? 0 : errno;
+    } else if ((failure = path_lstat(node.path, &info)) != 0) {
+      failure = path_absent(failure) ? 0 : failure;
+    } else {
+      failure = S_ISDIR(info.st_mode) ? remove_expand(&stack, node.path)
+                                      : (unlink(node.path) == 0 ? 0 : errno);
+    }
+    free(node.path);
   }
-  if (!S_ISDIR(info.st_mode)) {
-    return unlink(path) == 0 ? 0 : errno;
-  }
-  failure = remove_children(path);
-  return failure != 0 ? failure : rmdir(path) == 0 ? 0 : errno;
+  while (stack.len > 0) free(stack.items[--stack.len].path);
+  free(stack.items);
+  return failure;
 }
 
 int64_t osprey_remove_tree(const char *path) {

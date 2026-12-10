@@ -229,6 +229,40 @@ fn websocket_language_surface_links_to_runtime() {
 }
 
 #[test]
+fn run_argv_language_surface_captures_streams_and_status() {
+    // [BUILTIN-PROCESS-ARGV] Runs the compiled osprey binary itself with
+    // `--version` so the test is shell-free and cross-platform.
+    let exe = env!("CARGO_BIN_EXE_osprey").replace('\\', "\\\\");
+    let source = format!(
+        "match runArgv(\"{exe}\", [\"--version\"], \"\") {{\n\
+             Success {{ value }} => {{\n\
+                 print(\"status=${{toString(runStatus(value))}}\")\n\
+                 print(\"out=${{toString(contains(runStdout(value), \"osprey\"))}} err=${{toString(length(runStderr(value)) == 0)}}\")\n\
+                 match runFree(value) {{\n\
+                     Success {{ value: freed }} => print(\"freed=${{toString(freed)}}\")\n\
+                     Error {{ message }} => print(\"free-err=${{message}}\")\n\
+                 }}\n\
+             }}\n\
+             Error {{ message }} => print(\"run-err=${{message}}\")\n\
+         }}\n\
+         match runArgv(\"osprey_missing_binary_99999\", [], \"\") {{\n\
+             Success {{ value }} => print(\"unexpected=${{toString(value)}}\")\n\
+             Error {{ message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
+         }}\n\
+         match runFree(999) {{\n\
+             Success {{ value }} => print(\"unexpected-free=${{toString(value)}}\")\n\
+             Error {{ message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
+         }}\n"
+    );
+    let o = run_source("run_argv_runtime", &source, &["--run"]);
+    assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
+    assert_eq!(
+        o.stdout,
+        "status=0\nout=true err=true\nfreed=0\nmissing=true\nbad-free=true\n"
+    );
+}
+
+#[test]
 fn quiet_suppresses_the_ok_line() {
     let o = run_source("quiet", HELLO, &["--check", "--quiet"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
