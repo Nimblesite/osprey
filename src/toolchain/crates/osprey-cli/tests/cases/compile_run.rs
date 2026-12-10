@@ -78,7 +78,7 @@ fn explicit_resume_runs_the_performer_continuation() {
     let o = run_source("resume_effect", RESUME_EFFECT, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(
-        o.stdout.replace("\r\n", "\n"),
+        o.stdout,
         "after parse: answer=3\nafter load: answer=3\ntotal=3\n"
     );
 }
@@ -232,7 +232,7 @@ fn websocket_language_surface_links_to_runtime() {
         &["--run"],
     );
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
-    assert_eq!(o.stdout.replace("\r\n", "\n"), "true\n");
+    assert_eq!(o.stdout, "true\n");
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn run_argv_language_surface_captures_streams_and_status() {
     let o = run_source("run_argv_runtime", &source, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(
-        o.stdout.replace("\r\n", "\n"),
+        o.stdout,
         "status=0\nout=true err=true\nfreed=0\nmissing=true\nbad-free=true\n"
     );
 }

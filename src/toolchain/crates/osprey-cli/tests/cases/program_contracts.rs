@@ -279,7 +279,7 @@ fn the_source_graph_names_each_sources_namespaces_modules_and_members() {
                 text("kind").to_owned(),
                 text("name").to_owned(),
                 text("source")
-                    .rsplit('/')
+                    .rsplit(['/', '\\'])
                     .next()
                     .unwrap_or_default()
                     .to_owned(),

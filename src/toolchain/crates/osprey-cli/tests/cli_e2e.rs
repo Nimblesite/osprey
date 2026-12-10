@@ -141,13 +141,13 @@ impl Out {
     }
 }
 
-/// The captured output of a finished child.
+/// The captured output of a finished child, with Windows CRLF normalized to LF.
 impl From<std::process::Output> for Out {
     fn from(out: std::process::Output) -> Self {
         Out {
             code: out.status.code(),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"),
+            stderr: String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
         }
     }
 }

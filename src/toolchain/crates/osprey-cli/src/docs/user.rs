@@ -76,14 +76,22 @@ fn file_name(source: &osprey_project::SourceFile, root: &Path) -> io::Result<Str
 }
 
 /// A source file as the reader would name it in their own checkout: relative to
-/// the documented root, or bare where it sits outside one.
+/// the documented root, or bare where it sits outside one, always with POSIX
+/// slashes so generated docs are portable across hosts.
 fn relative_path(source: &osprey_project::SourceFile, root: &Path) -> io::Result<String> {
     let canonical = osprey_project::paths::canonical(&source.path)?;
     let relative = canonical
         .strip_prefix(root)
         .ok()
         .unwrap_or_else(|| Path::new(source.path.file_name().unwrap_or_default()));
-    Ok(relative.display().to_string())
+    Ok(portable_slashes(relative))
+}
+
+fn portable_slashes(path: &Path) -> String {
+    path.components()
+        .map(|component| component.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn render_pages(
@@ -384,4 +392,17 @@ fn render_symbol(symbol: &Value, name: &str) -> String {
 
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::portable_slashes;
+    use std::path::Path;
+
+    #[test]
+    fn relative_doc_paths_use_posix_slashes() {
+        let nested = Path::new("src").join("nested").join("cart.osp");
+        assert_eq!(portable_slashes(&nested), "src/nested/cart.osp");
+        assert_eq!(portable_slashes(Path::new("cart.osp")), "cart.osp");
+    }
 }
