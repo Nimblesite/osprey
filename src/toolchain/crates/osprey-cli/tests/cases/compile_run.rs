@@ -153,15 +153,22 @@ fn two_resume_sites_on_different_branches_stay_legal() {
 #[test]
 fn compile_writes_executable_to_cwd() {
     let prog = temp_osp("compile", HELLO);
-    // `compile_program_to_disk` names the output after the source stem, in cwd.
-    let artifact = repo_root().join("osprey_cli_e2e_compile");
+    // `compile_program_to_disk` names the output after the source stem, in cwd;
+    // the scratch stem carries the test process id, so it is read, not spelled.
+    let stem = prog
+        .file_stem()
+        .expect("scratch stem")
+        .to_string_lossy()
+        .into_owned();
+    assert!(stem.starts_with("osprey_cli_e2e_compile_"), "{stem}");
+    let artifact = repo_root().join(&stem);
     drop(std::fs::remove_file(&artifact));
     let o = run_file(&prog, &["--compile"]);
     let produced = artifact.exists();
     drop(std::fs::remove_file(&artifact));
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert!(produced, "expected executable at {}", artifact.display());
-    assert!(o.stdout.contains("osprey_cli_e2e_compile"), "{}", o.stdout);
+    assert!(o.stdout.contains(&stem), "{}", o.stdout);
 }
 
 #[test]
