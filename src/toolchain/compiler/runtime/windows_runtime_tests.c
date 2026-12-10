@@ -172,6 +172,49 @@ static void t_windows_listener_exclusive(void) {
   assert(l2 >= 0);
   close(l2);
 }
+
+osp_string_list *osp_win_args_from_cmdline(const wchar_t *cmd);
+
+static void win_assert_args(const wchar_t *cmd, int64_t count, const char *const *want) {
+  osp_string_list *list = osp_win_args_from_cmdline(cmd);
+  assert(list != NULL && list->length == count);
+  for (int64_t i = 0; i < count; i++) {
+    assert(list->items[i] != NULL && strcmp(list->items[i], want[i]) == 0);
+  }
+  osp_release(list);
+}
+
+// [BUILTIN-PROCESS-ARGS] Wide GetCommandLineW preserves UTF-8 args and UCRT quoting.
+static void t_windows_utf8_args(void) {
+  const char *empty_prog[] = {NULL};
+  win_assert_args(L"", 0, empty_prog);
+  win_assert_args(L"\"C:\\Program Files\\app.exe\"", 0, empty_prog);
+  const char *unicode_and_quoting[] = {
+      "--run", "", "two words", "a\"b", "a\\", "a b\"c",
+      "\xC3\xBCn\xC3\xAF", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "\xF0\x9F\xA6\x80",
+  };
+  win_assert_args(
+      L"\"C:\\Program Files\\osprey.exe\" --run \"\" \"two words\" \"a\\\"b\" \"a\\\\\" "
+      L"\"a b\"\"c\" \x00FC" L"n\x00EF \x65E5\x672C\x8A9E \xD83E\xDD80",
+      9, unicode_and_quoting);
+}
+
+// [BUILTIN-PROCESS-ENV] Wide GetEnvironmentVariableW preserves UTF-8 and empty values.
+static void t_windows_utf8_env(void) {
+  assert(SetEnvironmentVariableW(L"OSP_WIN_UTF8_TEST",
+                                 L"\x00FC" L"n\x00EF-\x65E5\x672C\x8A9E-\xD83E\xDD80"));
+  char *val = osp_process_env("OSP_WIN_UTF8_TEST");
+  assert(val != NULL &&
+         strcmp(val, "\xC3\xBCn\xC3\xAF-\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E-\xF0\x9F\xA6\x80") == 0);
+  osp_release(val);
+  assert(SetEnvironmentVariableW(L"OSP_WIN_UTF8_TEST", L""));
+  val = osp_process_env("OSP_WIN_UTF8_TEST");
+  assert(val != NULL && strcmp(val, "") == 0);
+  osp_release(val);
+  assert(SetEnvironmentVariableW(L"OSP_WIN_UTF8_TEST", NULL));
+  assert(osp_process_env("OSP_WIN_UTF8_TEST") == NULL);
+  assert(osp_process_env("") == NULL && osp_process_env(NULL) == NULL);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -195,6 +238,8 @@ int main(int argc, char **argv) {
   t_windows_remove_tree_small_stack();
   t_windows_heap_ceiling();
   t_windows_listener_exclusive();
+  t_windows_utf8_args();
+  t_windows_utf8_env();
 #endif
   printf("ALL WINDOWS RUNTIME TESTS PASSED\n");
   return 0;

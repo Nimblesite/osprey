@@ -48,8 +48,8 @@ fn finish(command: &mut Command) -> Output {
     let result = command.output().expect("run osprey");
     Output {
         code: result.status.code(),
-        stdout: String::from_utf8_lossy(&result.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&result.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+        stderr: String::from_utf8_lossy(&result.stderr).replace("\r\n", "\n"),
     }
 }
 
@@ -247,13 +247,16 @@ fn bank_project_runs_and_builds_byte_exact_against_expectedoutput() {
     assert_eq!(output.stdout, expected_output());
 
     let project = copy_fixture("build");
-    let artifact = project.join("talon-bank");
+    let artifact = project.join(format!("talon-bank{}", std::env::consts::EXE_SUFFIX));
     drop(checked(run_in(&project, &["build", "--quiet"])));
     assert!(artifact.is_file(), "missing {}", artifact.display());
 
     let executed = Command::new(&artifact).output().expect("run built project");
     assert!(executed.status.success());
-    assert_eq!(String::from_utf8_lossy(&executed.stdout), expected_output());
+    assert_eq!(
+        String::from_utf8_lossy(&executed.stdout).replace("\r\n", "\n"),
+        expected_output()
+    );
     drop(std::fs::remove_dir_all(project));
 }
 
