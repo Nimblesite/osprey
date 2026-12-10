@@ -299,7 +299,9 @@ static void gc_init_main(void) {
 static void *gc_managed_alloc(size_t size, uint32_t flags) {
   if (!g_init) {
     gc_init_main();
-  } else if (gc_my_baton() == NULL && !g_off) {
+  } else if (heap_is_mt() && !g_off && gc_my_baton() == NULL) {
+    // Single-threaded, the allocating thread is the one that latched g_main, so
+    // the pthread_self/pthread_equal baton lookup is skipped on every allocation (#516).
     g_off = 1; // a thread outside the baton allocates: disable collection forever
     if (g_debug) {
       fprintf(stderr, "[osp-gc] collection disabled: a non-baton thread allocated after %zu collections\n",
