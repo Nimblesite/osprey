@@ -6,7 +6,7 @@ pub(crate) fn assert_run(output: &std::process::Output, expected: &str, label: &
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{label}: {stderr}");
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
         expected,
         "{label}: {stderr}"
     );

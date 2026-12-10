@@ -4,9 +4,9 @@
 mod launcher;
 use launcher::osprey as launcher;
 
-use std::io::{self, Write};
+use std::io;
 use std::path::PathBuf;
-use std::process::{Output, Stdio};
+use std::process::Output;
 
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
@@ -15,7 +15,7 @@ mod effect_execution;
 fn assert_stdout(output: &Output, expected: &str, context: &str) {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{context}: {stderr}");
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
     assert_eq!(stdout, expected, "{context} stdout");
 }
 
@@ -328,21 +328,9 @@ let observed = {
 print(toString(observed))
 ";
 
-    let mut child = launcher()
-        .args(["/dev/stdin", "--run", "--quiet", "--memory=arc"])
-        .env("OSPREY_ARC_DEBUG", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    child
-        .stdin
-        .as_mut()
-        .ok_or_else(|| io::Error::other("osprey child did not expose piped stdin"))?
-        .write_all(source.as_bytes())?;
-    let output = child.wait_with_output()?;
+    let output = effect_execution::execute("generic_effect_result", "osp", source, "arc")?;
 
-    assert_stdout(&output, "Success(42)\n", "arc stdin generic effect result");
+    assert_stdout(&output, "Success(42)\n", "arc generic effect result");
     assert_clean_arc("arc", &output);
     Ok(())
 }

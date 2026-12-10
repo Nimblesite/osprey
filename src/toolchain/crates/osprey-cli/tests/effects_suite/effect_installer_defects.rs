@@ -28,7 +28,8 @@ fn run_source(name: &str, extension: &str, body: &str) -> (Option<i32>, String) 
                 "{}{}",
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
-            ),
+            )
+            .replace("\r\n", "\n"),
         ),
         Err(e) => (None, format!("spawn failed: {e}")),
     }

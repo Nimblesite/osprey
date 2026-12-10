@@ -136,7 +136,7 @@ fn ml_curried_effects_reach_value_and_resuming_handlers_in_every_memory_mode() {
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
             "direct=10,control=10,audit=4\n",
             "{memory}"
         );

@@ -101,7 +101,7 @@ fn compile_echo_binary() -> Result<PathBuf, String> {
     let source = dir.join("echo.osp");
     std::fs::write(&source, ECHO_SOURCE)
         .map_err(|e| format!("could not write {}: {e}", source.display()))?;
-    let out = dir.join("echo");
+    let out = dir.join(format!("echo{}", std::env::consts::EXE_SUFFIX));
     let compile = Command::new(env!("CARGO_BIN_EXE_osprey"))
         .arg(&source)
         .args(["--compile", "--quiet", "-o"])

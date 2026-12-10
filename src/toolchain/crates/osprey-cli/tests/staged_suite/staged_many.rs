@@ -43,7 +43,9 @@ fn run_under(source: &str, memory: &str, name: &str) -> String {
         .output();
     drop(std::fs::remove_dir_all(&dir));
     match ran {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
+        Ok(out) if out.status.success() => {
+            String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
+        }
         Ok(out) => format!("FAILED: {}", String::from_utf8_lossy(&out.stderr)),
         Err(error) => format!("FAILED: {error}"),
     }
