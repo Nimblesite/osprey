@@ -52,8 +52,13 @@ fn rejects_unsupported_build_options_before_toolchain_work() {
         for target in targets() {
             let args =
                 ["app.osp", &format!("--target={}", target.name), option].map(str::to_string);
-            let cli = crate::parse_args(&args).expect("valid arguments");
-            assert!(validate(&cli, target).is_err(), "{option} {}", target.name);
+            let rejected = match crate::parse_args(&args) {
+                Ok(cli) => validate(&cli, target).is_err(),
+                Err(message) => {
+                    cfg!(windows) && option == "--profile" && message.contains("--profile")
+                }
+            };
+            assert!(rejected, "{option} {}", target.name);
         }
     }
     for target in targets() {

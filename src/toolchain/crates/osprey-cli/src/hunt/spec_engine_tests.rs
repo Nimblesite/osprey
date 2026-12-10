@@ -27,7 +27,8 @@ pub(super) fn spec_command(
     module: &str,
 ) -> Vec<String> {
     let (seconds, megabytes) = budget;
-    let spec = include_str!("../../../../../../docs/specs/tooling/SymbolicExecution.md");
+    let spec = include_str!("../../../../../../docs/specs/tooling/SymbolicExecution.md")
+        .replace("\r\n", "\n");
     let block = spec
         .split("```text\nklee ")
         .nth(1)
