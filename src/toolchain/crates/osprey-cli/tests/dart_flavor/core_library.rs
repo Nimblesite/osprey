@@ -31,6 +31,10 @@ void main() {
   print(List.generate(5, (i) => i * i));
   print(List.generate(0, (i) => i));
   print(List.generate(3, (i) => 'n$i').join(','));
+  final nums = <int>[10, 20, 30];
+  nums[1] = 99;
+  nums[2] += 5;
+  print(nums);
 }";
 
 /// The Dart SDK's output for [`CORE_CALLS`] (`dart run`, Dart 3).
@@ -51,7 +55,7 @@ https://ospreylang.dev/packages?x=1#top\n\
 https://ospreylang.dev/docs/start?x=1#intro\n\
 null\n\
 http://a.b/c\n\
-[0, 1, 4, 9, 16]\n[]\nn0,n1,n2\n";
+[0, 1, 4, 9, 16]\n[]\nn0,n1,n2\n[10, 99, 35]\n";
 
 #[test]
 fn string_uri_and_list_calls_match_the_dart_sdk() {
