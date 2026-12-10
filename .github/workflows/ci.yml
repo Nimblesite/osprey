@@ -1098,7 +1098,8 @@ jobs:
           test "${#bundles[@]}" -eq 1
           bundle_dir=$(mktemp -d)
           trap 'rm -rf "$bundle_dir"' EXIT
-          unzip -q "${bundles[0]}" 'extension/bin/*' -d "$bundle_dir"
+          # -W with `**`: the whole tree on every host, MSYS2 included, whose unzip stops `*` at `/`.
+          unzip -q -W "${bundles[0]}" 'extension/bin/**' -d "$bundle_dir"
           mkdir -p src/toolchain/vscode-extension/bin
           cp -R "$bundle_dir/extension/bin/." src/toolchain/vscode-extension/bin/
       - name: Restore artifact permissions

@@ -328,6 +328,6 @@ console.error(
     "rustc lint can see it. Call it from product code, or delete it.\n",
 );
 for (const item of dead) {
-  console.error(`  ${item.path.slice(REPO_ROOT.length + 1)}:${item.line}  ${item.kind} ${item.name}`);
+  console.error(`  ${item.path.slice(REPO_ROOT.length + 1).split(sep).join("/")}:${item.line}  ${item.kind} ${item.name}`);
 }
 process.exit(1);

@@ -58,11 +58,13 @@ RUST_WORKSPACE_MEMBERS = sed -n '/^members = \[/,/^\]/p' src/toolchain/Cargo.tom
 # imports, which cannot execute outside Zed; its launch policy (command.rs) is
 # unit-tested and its real stdio coverage belongs to the osprey-lsp suite.
 RUST_COV_EXEMPT ?= zed-extension
+# Portable to Windows: `jq -j` keeps a native jq's CRLF out of the values, and an
+# `SF:` path may carry a drive colon and backslashes, so it is normalized, not split on `:`.
 _coverage_check_rust:
 	@if [ ! -f "$(COVERAGE_THRESHOLDS_FILE)" ]; then echo "FAIL: $(COVERAGE_THRESHOLDS_FILE) not found"; exit 1; fi; \
 	if [ ! -f $(RUST_LCOV) ]; then echo "[rust] FAIL: $(RUST_LCOV) not produced"; exit 1; fi; \
 	fail=0; members=$$($(RUST_WORKSPACE_MEMBERS)); \
-	for crate in $$(jq -er '.projects.rust | keys[]' "$(COVERAGE_THRESHOLDS_FILE)"); do \
+	for crate in $$(jq -ej '.projects.rust | keys | join(" ")' "$(COVERAGE_THRESHOLDS_FILE)"); do \
 	  printf '%s\n' $$members | grep -q "\(^\|/\)$$crate$$" || { \
 	    echo "[rust] $$crate FAIL: gated in $(COVERAGE_THRESHOLDS_FILE) but not a workspace member"; fail=1; }; \
 	done; \
@@ -71,9 +73,9 @@ _coverage_check_rust:
 	  if printf '%s\n' $(RUST_COV_EXEMPT) | grep -qx "$$crate"; then echo "[rust] $$crate EXEMPT (RUST_COV_EXEMPT)"; continue; fi; \
 	  jq -e --arg c "$$crate" '.projects.rust | has($$c)' "$(COVERAGE_THRESHOLDS_FILE)" >/dev/null || { \
 	    echo "[rust] $$crate FAIL: workspace member $$member is neither gated in $(COVERAGE_THRESHOLDS_FILE) nor in RUST_COV_EXEMPT -- an ungated crate cannot regress visibly"; fail=1; continue; }; \
-	  threshold=$$(jq -er --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -F: -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{in_c=index($$2,c)>0} in_c&&/^LH:/{h+=$$2} in_c&&/^LF:/{f+=$$2} END{printf "%d %d",h+0,f+0}' $(RUST_LCOV)); \
-	  lh=$$1; lf=$$2; \
+	  threshold=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
+	  set -- $$(awk -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{p=substr($$0,4); gsub(/\\/,"/",p); in_c=index(p,c)>0; next} in_c{split($$0,kv,":"); t[kv[1]]+=kv[2]} END{printf "%d %d %d %d",t["LH"],t["LF"],t["FNH"],t["FNF"]}' $(RUST_LCOV)); \
+	  lh=$$1; lf=$$2; fh=$$3; ff=$$4; \
 	  if [ "$$lf" -eq 0 ]; then echo "[rust] $$crate FAIL: no lines found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  pct=$$(awk "BEGIN{printf \"%.1f\", $$lh/$$lf*100}"); \
 	  pct_int=$$(awk "BEGIN{printf \"%d\", $$lh/$$lf*100}"); \
@@ -82,9 +84,7 @@ _coverage_check_rust:
 	  else \
 	    echo "[rust] $$crate OK: $${pct}% >= $${threshold}% ($$lh/$$lf lines)"; \
 	  fi; \
-	  functions=$$(jq -er --arg c "$$crate" '.projects.rust[$$c].functions | if type == "number" and . >= 0 and . <= 100 and floor == . then . else error("Rust function threshold must be an integer in 0..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -F: -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{in_c=index($$2,c)>0} in_c&&/^FNH:/{h+=$$2} in_c&&/^FNF:/{f+=$$2} END{printf "%d %d",h+0,f+0}' $(RUST_LCOV)); \
-	  fh=$$1; ff=$$2; \
+	  functions=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].functions | if type == "number" and . >= 0 and . <= 100 and floor == . then . else error("Rust function threshold must be an integer in 0..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
 	  if [ "$$ff" -eq 0 ]; then echo "[rust] $$crate FAIL: no functions found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  fpct=$$(awk "BEGIN{printf \"%.1f\", $$fh/$$ff*100}"); \
 	  fpct_int=$$(awk "BEGIN{printf \"%d\", $$fh/$$ff*100}"); \

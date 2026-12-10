@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { classify } from './ci-scope.mjs'
-import { runStagedBundleFixture, nativeArchives, withTempDir } from './ci-bundle-fixture.mjs'
+import { runStagedBundleFixture, nativeArchives, exe, withTempDir } from './ci-bundle-fixture.mjs'
 import { targetsMainPullRequests } from './workflow-pr-target.mjs'
 import { registerLintContracts } from './ci-lint-contract-tests.mjs'
 import { registerProofContracts } from './ci-proof-contract-tests.mjs'
@@ -274,7 +274,7 @@ const stagedBundleFixture = (change) => runStagedBundleFixture(extensionJob, cha
 test('staged bundle verification fails closed without recompiling a payload', () => {
   const complete = stagedBundleFixture()
   assert.equal(complete.status, 0, complete.stdout + complete.stderr)
-  for (const name of ['osprey', 'osprey-pkg', 'osprey-registry', 'package-workspace.wasm', ...nativeArchives]) {
+  for (const name of [`osprey${exe}`, `osprey-pkg${exe}`, `osprey-registry${exe}`, 'package-workspace.wasm', ...nativeArchives]) {
     const missing = stagedBundleFixture((root, platform) => rmSync(join(root, platform, name)))
     assert.notEqual(missing.status, 0, `${name}: missing payload accepted`)
     const stale = stagedBundleFixture((root, platform) => writeFileSync(join(root, platform, name), 'stale'))
@@ -309,7 +309,7 @@ test('staged bundle verification fails closed without recompiling a payload', ()
   assert.match(invalid.stderr, /Invalid package workspace WASM/)
   const shadowed = stagedBundleFixture((root, platform) => {
     writeFileSync(join(root, '_vsix_verify'), 'unrelated file')
-    rmSync(join(root, platform, 'osprey-pkg'))
+    rmSync(join(root, platform, `osprey-pkg${exe}`))
   })
   assert.notEqual(shadowed.status, 0, 'a same-named file must not bypass bundle verification')
 })
