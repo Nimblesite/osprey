@@ -52,7 +52,7 @@ fn osprey(args: &[&str]) -> (Option<i32>, String, String) {
     else {
         return (None, String::new(), "the compiler did not start".into());
     };
-    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
     (status.code(), text(stdout), text(stderr))
 }
 
