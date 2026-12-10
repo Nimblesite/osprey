@@ -24,9 +24,9 @@ mod ownership;
 mod params;
 pub(crate) use borrows::{bind_alias, bind_let, note_rebound};
 pub(crate) use params::{
-    give_arguments, infer as infer_owned_parameters, own_named_in_current_frame, own_parameter,
-    owns as owns_parameter, owns_a_parameter, scope_parameters, take_parameter_entry,
-    with_unscoped_parameters, OwnedParameters,
+    give_arguments, give_one_argument, infer as infer_owned_parameters, own_named_in_current_frame,
+    own_parameter, owns as owns_parameter, owns_a_parameter, scope_parameters,
+    take_parameter_entry, with_unscoped_parameters, OwnedParameters,
 };
 mod phi;
 mod reads;
@@ -34,6 +34,8 @@ pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
     sealed as sealed_moves,
 };
+#[cfg(test)]
+pub(crate) use ownership::with_thread_ownership;
 pub(crate) use ownership::{
     second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
 };
@@ -318,10 +320,8 @@ fn bind_counted(cg: &mut Codegen, name: &str, v: &Value) {
     );
 }
 
-/// Drop the ledger entry for `v` from whichever open region holds it, so the
-/// epilogue neither dups nor drops it. Returns false when `v` is a borrow (a
-/// parameter, a field load, a phi) the function never owned — the caller then
-/// falls back to dup-on-return.
+/// Drop the ledger entry for `v` from whichever open region holds it so the
+/// epilogue moves rather than retains it; false for borrows.
 fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
     if !managed(cg, v) {
         return false;
@@ -365,11 +365,8 @@ fn push_parent(cg: &mut Codegen, entry: Entry) {
     }
 }
 
-/// Emit `osp_retain` on a raw `i8*` operand — the mirror of
-/// [`release_operand`]. Unlike [`dup_store`] this does not inspect the operand
-/// form, so a caller that pairs it with a release cannot go out of balance for
-/// a value spelled as a constant. Both hooks are null-safe and ignore pointers
-/// the heap never registered (rodata), so an unconditional pair is correct.
+/// Emit `osp_retain` on a raw `i8*` operand — the mirror of [`release_operand`].
+/// Both hooks are null-safe and ignore unmanaged pointers (rodata).
 pub(crate) fn retain_operand(cg: &mut Codegen, operand: &str) {
     second_owner(cg, operand, None, Need::Shared);
     count_call(cg, operand);
@@ -473,7 +470,10 @@ mod constructors;
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
-pub(crate) use frames::{drop_frame_inline, pop_frame, push_frame, release_frames_from, FrameKind};
+pub(crate) use frames::{
+    drop_frame_inline, leave_scope_preserving, pop_frame, push_frame, release_frames_from,
+    FrameKind,
+};
 use frames::{release_entries, release_exit_entries};
 mod last_use;
 mod lends;

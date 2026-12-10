@@ -10,6 +10,31 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(test)]
+thread_local! {
+    static THREAD_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `body` with compile-time ownership checking enabled on the current thread
+/// only, so parallel unit tests never race on [`REQUESTED`].
+#[cfg(test)]
+pub(crate) fn with_thread_ownership<T>(body: impl FnOnce() -> T) -> T {
+    THREAD_REQUESTED.with(|flag| {
+        let prev = flag.replace(true);
+        let out = body();
+        flag.set(prev);
+        out
+    })
+}
+
+fn is_requested() -> bool {
+    #[cfg(test)]
+    if THREAD_REQUESTED.with(std::cell::Cell::get) {
+        return true;
+    }
+    REQUESTED.load(Ordering::Relaxed)
+}
+
 /// The symbol prefix of every helper function the compiler synthesises.
 const SYNTHESISED: &str = "osp.";
 
@@ -142,7 +167,7 @@ impl OwnershipCheck {
     /// A check that is on when `--memory=ownership` asked for it.
     pub(crate) fn requested() -> OwnershipCheck {
         OwnershipCheck {
-            on: REQUESTED.load(Ordering::Relaxed),
+            on: is_requested(),
             position: None,
             function: String::new(),
             found: Vec::new(),

@@ -46,19 +46,8 @@ fn is_catch_all(pattern: &Pattern) -> bool {
 }
 
 /// The identifier named by a scrutinee expression, peeling empty single-value blocks.
-fn scrutinee_ident(mut expr: &Expr) -> Option<&str> {
-    while let Expr::Block {
-        statements,
-        value: Some(inner),
-        ..
-    } = expr
-    {
-        if !statements.is_empty() {
-            break;
-        }
-        expr = inner;
-    }
-    match expr {
+fn scrutinee_ident(expr: &Expr) -> Option<&str> {
+    match crate::tco::unwrap_block(expr) {
         Expr::Identifier(name) => Some(name.as_str()),
         _ => None,
     }

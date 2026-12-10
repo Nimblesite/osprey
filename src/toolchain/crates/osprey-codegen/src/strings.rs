@@ -252,7 +252,7 @@ fn call_two_strings(cg: &mut Codegen, args: &[Expr], result: &str, name: &str) -
 
 /// Single non-NUL byte literal, if `expr` is one (peeling empty blocks).
 fn single_non_nul_byte(expr: &Expr) -> Option<u8> {
-    let Expr::Str(lit) = peel_empty_block(expr) else {
+    let Expr::Str(lit) = crate::tco::unwrap_block(expr) else {
         return None;
     };
     let [byte] = lit.as_bytes() else {
@@ -261,26 +261,11 @@ fn single_non_nul_byte(expr: &Expr) -> Option<u8> {
     (*byte != 0).then_some(*byte)
 }
 
-fn peel_empty_block(mut expr: &Expr) -> &Expr {
-    while let Expr::Block {
-        statements,
-        value: Some(inner),
-        ..
-    } = expr
-    {
-        if !statements.is_empty() {
-            break;
-        }
-        expr = inner;
-    }
-    expr
-}
-
 /// `startsWith(s, prefix) -> bool`: inline 1-byte non-NUL literals (`s != null && s[0] == c`)
 /// and empty literals (`s != null`) to avoid C calls and `osp_strlen` on hot scans.
 fn starts_with(cg: &mut Codegen, args: &[Expr], named: &[NamedArgument]) -> Result<Value> {
     if let Some(prefix_expr) = args.get(1) {
-        if let Expr::Str(lit) = peel_empty_block(prefix_expr)
+        if let Expr::Str(lit) = crate::tco::unwrap_block(prefix_expr)
             && lit.is_empty()
         {
             let s = arg(cg, args, 0, LType::Str)?;

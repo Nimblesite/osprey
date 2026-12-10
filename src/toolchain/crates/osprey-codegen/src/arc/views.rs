@@ -19,20 +19,7 @@ pub(crate) type NonEscapingParams = BTreeMap<String, Vec<bool>>;
 const READONLY_LIST_BUILTINS: [&str; 5] =
     ["listLength", "length", "isEmpty", "listGet", "listContains"];
 
-fn unwrap_block(mut expr: &Expr) -> &Expr {
-    while let Expr::Block {
-        statements,
-        value: Some(inner),
-        ..
-    } = expr
-    {
-        if !statements.is_empty() {
-            break;
-        }
-        expr = inner;
-    }
-    expr
-}
+use crate::tco::unwrap_block;
 
 fn free_mentions(expr: &Expr, name: &str) -> bool {
     let mut free = BTreeSet::new();

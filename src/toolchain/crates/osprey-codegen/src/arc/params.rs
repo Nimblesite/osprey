@@ -343,6 +343,14 @@ pub(crate) fn scope_parameters(cg: &mut Codegen) {
     }
 }
 
+/// Hand one managed argument to a callee that owns its parameter.
+pub(crate) fn give_one_argument(cg: &mut Codegen, argument: &Value) {
+    if super::managed(cg, argument) && !super::consume_into_store(cg, &argument.operand) {
+        super::second_owner_of(cg, argument, None, Need::Given);
+        super::retain_val(cg, argument);
+    }
+}
+
 /// `function` is about to be called with `arguments`: each one it owns is
 /// handed over. A fresh value or a binding at its last use moves; anything
 /// else needs a reference of its own to give. In the ledger model the gift is
@@ -353,10 +361,8 @@ pub(crate) fn give_arguments(cg: &mut Codegen, function: &str, arguments: &[Valu
         return;
     }
     for (index, argument) in arguments.iter().enumerate() {
-        let managed = owns(cg, function, index) && super::managed(cg, argument);
-        if managed && !super::consume_into_store(cg, &argument.operand) {
-            super::second_owner_of(cg, argument, None, Need::Given);
-            super::retain_val(cg, argument);
+        if owns(cg, function, index) {
+            give_one_argument(cg, argument);
         }
     }
 }

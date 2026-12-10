@@ -8,14 +8,14 @@
 mod arith;
 mod scan;
 mod self_loop;
-pub(crate) use arith::{record_arith_summary, ArithSummaries};
+pub(crate) use arith::{record_arith_summary, unwrap_block, ArithSummaries};
 pub(crate) use self_loop::{begin_self_tco, try_emit_self_tail_jump, TailState};
 
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
-use arith::{guard_nonneg, is_int_type, is_pure_nonneg, unwrap_block};
+use arith::{guard_nonneg, is_int_type, is_pure_nonneg};
 use osprey_ast::{Expr, MatchArm, Parameter, Pattern};
 use std::collections::BTreeSet;
 

@@ -375,3 +375,26 @@ fn string_byte_literals_specialize_and_rodata_returns_skip_release() {
     let run = function_body(&ir, "define internal i64 @run(i64 %$p0)");
     testkit::contents(&run, &["@pickWord"], &["@osp_release(", "@osp_retain("]);
 }
+
+#[test]
+fn inlined_generic_owned_param_moves_empty_list_under_ownership() {
+    let source = "fn addThree(x) = wrapAdd(x, 3)\n\
+                  fn restWith(n, step, acc) = match n <= 0 {\n\
+                      true => acc\n\
+                      false => restWith(wrapSub(n, 1), step, listAppend(acc, step(n)))\n\
+                  }\n\
+                  fn walkWith(n, step, acc) = match n <= 0 {\n\
+                      true => acc\n\
+                      false => restWith(wrapSub(n, 1), step, listAppend(acc, step(n)))\n\
+                  }\n\
+                  fn main() = print(toString(listLength(walkWith(3, addThree, []))))\n";
+    let parsed = parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let result = arc::with_thread_ownership(|| compile_program(&parsed.program));
+    let ir = result.expect("inlined generic with owned list accumulator must pass ownership");
+    testkit::contents(
+        &ir,
+        &["@osprey_list_append_take"],
+        &["@osprey_list_append_of"],
+    );
+}
