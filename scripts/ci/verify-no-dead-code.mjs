@@ -126,13 +126,9 @@ const sources = () =>
     .filter(Boolean)
     .map(name => join(REPO_ROOT, name));
 
-const hasTestPath = (path) =>
-  path.includes("/tests/") ||
-  path.includes("/test/") ||
-  path.endsWith("_tests.rs") ||
-  path.includes("test_support") ||
-  path.includes("testutil") ||
-  path.includes("/benchmarks/");
+// Matched on the POSIX spelling, so a Windows path's `\tests\` is a test directory too.
+const TEST_PATH = /\/tests?\/|_tests\.rs$|test_support|testutil|\/benchmarks\//;
+const hasTestPath = (path) => TEST_PATH.test(path.split(sep).join("/"));
 
 const isTestFile = (path) => testModules.has(path) || hasTestPath(path);
 
