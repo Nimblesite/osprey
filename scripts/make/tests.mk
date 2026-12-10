@@ -290,7 +290,9 @@ _test_windows_runtime:
 
 _test_gc_stack_root:
 	@echo "==> [c-runtime] GC caller-stack root regression..."
-	@cd src/toolchain/compiler && $(call C_SUITE_CMD,memory_gc_stack_root_tests)
+	@cd src/toolchain/compiler && if [ "$$OS" = "Windows_NT" ]; then \
+		mkdir -p bin && $(CC) $(T) -shared -DOSP_GC_DLL_FIXTURE runtime/memory_gc_stack_root_tests.c runtime/memory_gc.c $(C_TEST_MEMORY_LIBS) -lm -o bin/memory_gc_dll_roots.dll; \
+	fi && $(call C_SUITE_CMD,memory_gc_stack_root_tests)
 
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))

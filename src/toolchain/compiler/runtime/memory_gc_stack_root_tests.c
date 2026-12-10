@@ -75,23 +75,104 @@ static void churn_and_clobber(unsigned char byte) {
   }
 }
 
+static unsigned char *alloc_filled(unsigned char byte) {
+  unsigned char *p = osp_alloc(64);
+  CHECK(p != NULL);
+  memset(p, byte, 64);
+  return p;
+}
+
+static unsigned char *g_native_bss_root;
+static unsigned char *g_native_data_root = (unsigned char *)1;
+
+__attribute__((noinline)) static void init_native_global_roots(void) {
+  g_native_bss_root = alloc_filled(0x6B);
+  g_native_data_root = alloc_filled(0x3D);
+}
+
+#if defined(_WIN32) && defined(OSP_GC_DLL_FIXTURE)
+__declspec(dllexport) void osp_gc_dll_init_roots(void) {
+  init_native_global_roots();
+}
+
+__declspec(dllexport) void osp_gc_dll_collect_and_churn(void) {
+  osp_collect();
+  churn_and_clobber(0xDD);
+  osp_collect();
+  churn_and_clobber(0xEE);
+}
+
+__declspec(dllexport) int osp_gc_dll_verify_roots(void) {
+  if (g_checks <= 0) return 3;
+  for (int i = 0; i < 64; i++) {
+    if (g_native_bss_root[i] != 0x6B) return 1;
+    if (g_native_data_root[i] != 0x3D) return 2;
+  }
+  return 0;
+}
+#else
+static void check_filled(const unsigned char *p, unsigned char byte) {
+  for (int i = 0; i < 64; i++) {
+    CHECK(p[i] == byte);
+  }
+}
 static void t_outer_stack_root_survives_nested_collection(void) {
-  unsigned char *volatile root = osp_alloc(64);
-  CHECK(root != NULL);
-  memset(root, 0x5A, 64);
+  unsigned char *volatile root = alloc_filled(0x5A);
   churn_and_clobber(0xA5);
   osp_collect();
   churn_and_clobber(0xC3);
-  for (int i = 0; i < 64; i++) {
-    CHECK(root[i] == 0x5A);
-  }
+  check_filled(root, 0x5A);
 }
+
+static void t_global_roots_survive_collection(void) {
+  init_native_global_roots();
+  churn_and_clobber(0xB4);
+  osp_collect();
+  churn_and_clobber(0xD2);
+  check_filled(g_native_bss_root, 0x6B);
+  check_filled(g_native_data_root, 0x3D);
+  g_native_bss_root = NULL;
+  g_native_data_root = NULL;
+}
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+static void load_proc(HMODULE h, const char *name, void *dst, size_t n) {
+  FARPROC p = GetProcAddress(h, name);
+  CHECK(p != NULL);
+  memcpy(dst, &p, n);
+}
+
+static void t_dll_global_roots_survive_collection(void) {
+  typedef void (*void_fn)(void);
+  typedef int (*int_fn)(void);
+  HMODULE h = LoadLibraryA("bin/memory_gc_dll_roots.dll");
+  CHECK(h != NULL);
+  void_fn init_fn = NULL;
+  void_fn churn_fn = NULL;
+  int_fn verify_fn = NULL;
+  load_proc(h, "osp_gc_dll_init_roots", &init_fn, sizeof(init_fn));
+  load_proc(h, "osp_gc_dll_collect_and_churn", &churn_fn, sizeof(churn_fn));
+  load_proc(h, "osp_gc_dll_verify_roots", &verify_fn, sizeof(verify_fn));
+  init_fn();
+  churn_fn();
+  CHECK(verify_fn() == 0);
+  FreeLibrary(h);
+}
+#endif
 
 int main(void) {
   t_outer_stack_root_survives_nested_collection();
+  t_global_roots_survive_collection();
+#if defined(_WIN32)
+  t_dll_global_roots_survive_collection();
+#endif
   printf("[ok] memory_gc_stack_root: %ld assertions\n", g_checks);
   return 0;
 }
+#endif
 #else
 size_t osp_gc_live_objects(void);
 size_t osp_gc_collections(void);

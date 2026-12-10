@@ -3,6 +3,48 @@
 #define OSPREY_GC_NATIVE_ROOTS_H
 #include <setjmp.h>
 
+#if defined(_WIN32)
+// A data symbol inside the PE image (EXE or DLL) holding this runtime so
+// GetModuleHandleExW locates the runtime's own module rather than the host EXE.
+static WCHAR g_win_module_anchor;
+
+static uintptr_t gc_win_module_base(void) {
+  HMODULE mod = NULL;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          &g_win_module_anchor, &mod)) {
+    mod = GetModuleHandleW(NULL);
+  }
+  return (uintptr_t)mod;
+}
+
+static bool gc_win_section_scannable(DWORD ch) {
+  const DWORD rw = IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
+  return (ch & rw) == rw && !(ch & IMAGE_SCN_MEM_DISCARDABLE);
+}
+
+static void gc_scan_win_module(void) {
+  uintptr_t base = gc_win_module_base();
+  if (!base) return;
+  IMAGE_DOS_HEADER dos;
+  memcpy(&dos, (const void *)base, sizeof(dos));
+  if (dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0) return;
+  uintptr_t nt_addr = base + (uintptr_t)dos.e_lfanew;
+  IMAGE_NT_HEADERS nt;
+  memcpy(&nt, (const void *)nt_addr, sizeof(nt));
+  if (nt.Signature != IMAGE_NT_SIGNATURE) return;
+  uintptr_t sec_base = nt_addr + offsetof(IMAGE_NT_HEADERS, OptionalHeader) +
+                       nt.FileHeader.SizeOfOptionalHeader;
+  for (WORD i = 0; i < nt.FileHeader.NumberOfSections; i++) {
+    IMAGE_SECTION_HEADER sec;
+    memcpy(&sec, (const void *)(sec_base + (size_t)i * sizeof(sec)), sizeof(sec));
+    if (!gc_win_section_scannable(sec.Characteristics)) continue;
+    DWORD sz = sec.Misc.VirtualSize ? sec.Misc.VirtualSize : sec.SizeOfRawData;
+    if (sz) gc_scan_range(base + sec.VirtualAddress, base + sec.VirtualAddress + sz);
+  }
+}
+#endif
+
 static void gc_scan_data(void) {
 #if defined(__APPLE__)
   const struct mach_header_64 *mh =
@@ -24,22 +66,9 @@ static void gc_scan_data(void) {
   extern char _end[];
   gc_scan_range((uintptr_t)__data_start, (uintptr_t)_end);
 #elif defined(_WIN32)
-  // The executable's writable sections (.data, .bss and their kin) from its PE
-  // headers: a global holding the only reference to a managed block is a root
-  // here exactly as on macOS and Linux.
-  const uint8_t *image = (const uint8_t *)GetModuleHandleW(NULL);
-  if (!image) {
-    return;
-  }
-  const IMAGE_NT_HEADERS *nt =
-      (const IMAGE_NT_HEADERS *)(image + ((const IMAGE_DOS_HEADER *)image)->e_lfanew);
-  const IMAGE_SECTION_HEADER *section = IMAGE_FIRST_SECTION(nt);
-  for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++) {
-    if (section[i].Characteristics & IMAGE_SCN_MEM_WRITE) {
-      uintptr_t lo = (uintptr_t)image + section[i].VirtualAddress;
-      gc_scan_range(lo, lo + section[i].Misc.VirtualSize);
-    }
-  }
+  // The runtime module's readable, writable, non-discardable PE sections
+  // (.data, .bss and their kin), whether linked into an EXE or a Windows DLL.
+  gc_scan_win_module();
 #endif
 }
 
