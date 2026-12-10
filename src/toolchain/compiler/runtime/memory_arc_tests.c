@@ -204,13 +204,17 @@ static void t_wrapped_cluster(void) {
     CHECK(*arc_missed(key) != key);
     key += 8;
   }
-  // [MEM-ARC-RECENT] A member a lookup confirmed answers from the recent cache, a non-member
-  // twice from the missed cache, and removal clears the recent entry it leaves behind.
-  uintptr_t stranger = key;
+  // [MEM-ARC-RECENT] A member a lookup confirmed answers from the recent cache, an in-range
+  // non-member twice from the missed cache, an out-of-range non-member skips both caches, and
+  // removal clears the recent entry it leaves behind.
+  uintptr_t in_range_stranger = keys[0] + 8;
+  uintptr_t out_of_range_stranger = key;
   CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]) && *arc_recent(keys[0]) == keys[0]);
   CHECK(arc_lookup_body(keys[0]) == arc_hdr((void *)keys[0]));
-  CHECK(arc_lookup_body(stranger) == NULL && *arc_missed(stranger) == stranger);
-  CHECK(arc_lookup_body(stranger) == NULL);
+  CHECK(arc_lookup_body(in_range_stranger) == NULL &&
+        *arc_missed(in_range_stranger) == in_range_stranger);
+  CHECK(arc_lookup_body(in_range_stranger) == NULL);
+  CHECK(arc_lookup_body(out_of_range_stranger) == NULL);
   for (size_t i = 0; i < 3; ++i) {
     CHECK(arc_find(keys[i]) == &g_tab[g_cap - 1]);
     arc_remove(arc_find(keys[i]));

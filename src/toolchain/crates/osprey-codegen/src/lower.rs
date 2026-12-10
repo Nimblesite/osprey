@@ -168,6 +168,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
 
     record_declarations(&mut cg, program);
     crate::arc::infer_owned_parameters(&mut cg, program);
+    crate::arc::infer_non_escaping_params(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
 
     let mut top_level: Vec<&Stmt> = Vec::new();

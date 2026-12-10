@@ -485,8 +485,14 @@ mod takes;
 pub(crate) use takes::note_field;
 mod unwind;
 pub(crate) mod versions;
+mod views;
 pub(crate) use constructors::{
-    consume_into_store, give_binding, store_owned, transfer_iteration_or_retain, transfer_or_retain,
+    consume_into_store, give_binding, store_owned, transfer_iteration_or_retain,
+    transfer_loop_owner_or_retain, transfer_or_retain,
 };
 pub(crate) use last_use::release_dead_after;
 pub(crate) use unwind::instrument as instrument_unwind;
+pub(crate) use views::{
+    expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param,
+    NonEscapingParams,
+};

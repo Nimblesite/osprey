@@ -71,9 +71,28 @@ static void builder_grow_root(OspreyListBuilder *b) {
   b->shift += OSPREY_LIST_BITS;
 }
 
-/* The builder is a transient it alone owns, so each branch MOVES its root and
-   tail references — except the path-copying one, which leaves the old root
-   unreachable and takes its own tail reference. */
+/* Insert `tail_node` in place into the builder's exclusively-owned internal
+   trie nodes, avoiding path-copying and retain/release churn while building. */
+static void builder_insert_tail(int32_t level, OspreyListNode *parent,
+                                OspreyListNode *tail_node,
+                                int64_t in_tree_count) {
+  int32_t sub = (int32_t)(((in_tree_count - 1) >> level) & OSPREY_LIST_MASK);
+  if (level == OSPREY_LIST_BITS) {
+    parent->slots[sub] = (int64_t)(uintptr_t)tail_node;
+    return;
+  }
+  OspreyListNode *child = as_node_ptr(parent->slots[sub]);
+  if (child != NULL) {
+    builder_insert_tail(level - OSPREY_LIST_BITS, child, tail_node,
+                        in_tree_count);
+  } else {
+    OspreyListNode *wrapped = wrap_path(tail_node, level - OSPREY_LIST_BITS);
+    parent->slots[sub] = (int64_t)(uintptr_t)wrapped;
+  }
+}
+
+/* The builder is a transient it alone owns, so every branch MOVES its root and
+   tail references in place without path-copying. */
 static void builder_push_tail_to_tree(OspreyListBuilder *b) {
   int64_t in_tree = b->length - (int64_t)b->tail_count;
   int64_t capacity_at_shift = (int64_t)1 << (b->shift + OSPREY_LIST_BITS);
@@ -83,11 +102,7 @@ static void builder_push_tail_to_tree(OspreyListBuilder *b) {
   } else if (in_tree + OSPREY_LIST_BRANCH > capacity_at_shift) {
     builder_grow_root(b);
   } else {
-    OspreyListNode *old_root = b->root;
-    b->root =
-        push_tail(b->shift, old_root, b->tail, in_tree + OSPREY_LIST_BRANCH);
-    osp_release(old_root);
-    osp_release(b->tail);
+    builder_insert_tail(b->shift, b->root, b->tail, in_tree + OSPREY_LIST_BRANCH);
   }
   b->tail = NULL;
   b->tail_count = 0;
@@ -118,23 +133,81 @@ void osprey_list_builder_push_borrowed(OspreyListBuilder *b, int64_t v) {
   osprey_list_builder_push_of(b, v, b->elem_managed);
 }
 
-OspreyList *osprey_list_builder_seal(OspreyListBuilder *b) {
-  builder_unlink(b);
+static OspreyList *builder_seal_body(OspreyListBuilder *b) {
   if (b->length == 0) {
-    free(b);
     return osprey_list_empty();
   }
-  OspreyList *l = alloc_list(b->length, b->shift, b->tail_count, b->root,
-                             b->tail, 0, b->elem_managed, NULL);
+  return alloc_list(b->length, b->shift, b->tail_count, b->root,
+                    b->tail, 0, b->elem_managed, NULL);
+}
+
+OspreyList *osprey_list_builder_seal(OspreyListBuilder *b) {
+  builder_unlink(b);
+  OspreyList *l = builder_seal_body(b);
   free(b);
   return l;
 }
 
-/* Copy `src`'s elements into `b`; a C-internal rebuild BORROWS what it reads. */
+/* Locate the contiguous leaf slice of `l` starting at logical index `i`. */
+static void list_chunk_at(OspreyList *l, int64_t i, int64_t **slots, int32_t *avail) {
+  int64_t j = l->offset + i;
+  int64_t off = l->offset + l->length - (int64_t)l->tail_count;
+  int64_t rem = l->length - i;
+  if (j >= off) {
+    int32_t pos = (int32_t)(j - off);
+    int32_t n = l->tail_count - pos;
+    *slots = &l->tail->slots[pos];
+    *avail = rem < n ? (int32_t)rem : n;
+    return;
+  }
+  int32_t pos = (int32_t)(j & OSPREY_LIST_MASK);
+  int32_t n = OSPREY_LIST_BRANCH - pos;
+  if (l->front != NULL && (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS)) {
+    *slots = &l->front->slots[pos];
+  } else {
+    OspreyListNode *node = l->root;
+    for (int32_t s = l->shift; s > 0; s -= OSPREY_LIST_BITS) {
+      node = (OspreyListNode *)(uintptr_t)node->slots[(j >> s) & OSPREY_LIST_MASK];
+    }
+    *slots = &node->slots[pos];
+  }
+  *avail = rem < n ? (int32_t)rem : n;
+}
+
+static void builder_append_slice(OspreyListBuilder *b, const int64_t *slots,
+                                 int64_t count) {
+  int em = b->elem_managed;
+  int64_t copied = 0;
+  while (copied < count) {
+    if (b->tail == NULL || b->tail_count == OSPREY_LIST_BRANCH) {
+      if (b->tail != NULL) builder_push_tail_to_tree(b);
+      b->tail = alloc_node(node_layout(0, em));
+      b->tail_count = 0;
+    }
+    int64_t space = (int64_t)(OSPREY_LIST_BRANCH - b->tail_count);
+    int64_t take = (count - copied) < space ? (count - copied) : space;
+    memcpy(&b->tail->slots[b->tail_count], &slots[copied],
+           (size_t)take * sizeof(int64_t));
+    if (em) {
+      for (int64_t k = 0; k < take; k++) {
+        retain_elem(slots[copied + k], 1);
+      }
+    }
+    b->tail_count += (int32_t)take;
+    b->length += take;
+    copied += take;
+  }
+}
+
+/* Copy `src`'s elements into `b` in leaf-sized chunks; BORROWS what it reads. */
 static void builder_push_all(OspreyListBuilder *b, OspreyList *src) {
   int64_t n = osprey_list_length(src);
-  for (int64_t i = 0; i < n; i++) {
-    osprey_list_builder_push_borrowed(b, osprey_list_get(src, i));
+  for (int64_t i = 0; i < n;) {
+    int64_t *slots = NULL;
+    int32_t avail = 0;
+    list_chunk_at(src, i, &slots, &avail);
+    builder_append_slice(b, slots, avail);
+    i += avail;
   }
 }
 
@@ -152,20 +225,20 @@ OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b) {
     osp_retain(a);
     return (OspreyList *)a;
   }
-  OspreyListBuilder *bld =
-      osprey_list_builder_new_of(osprey_list_elem_managed(a));
-  builder_push_all(bld, a);
-  builder_push_all(bld, b);
-  return osprey_list_builder_seal(bld);
+  OspreyListBuilder bld = {0};
+  bld.elem_managed = osprey_list_elem_managed(a);
+  builder_push_all(&bld, a);
+  builder_push_all(&bld, b);
+  return builder_seal_body(&bld);
 }
 
 OspreyList *osprey_list_reverse(OspreyList *l) {
-  OspreyListBuilder *b =
-      osprey_list_builder_new_of(osprey_list_elem_managed(l));
+  OspreyListBuilder b = {0};
+  b.elem_managed = osprey_list_elem_managed(l);
   for (int64_t i = osprey_list_length(l) - 1; i >= 0; i--) {
-    osprey_list_builder_push_borrowed(b, osprey_list_get(l, i));
+    osprey_list_builder_push_borrowed(&b, osprey_list_get(l, i));
   }
-  return osprey_list_builder_seal(b);
+  return builder_seal_body(&b);
 }
 
 /* Natural ascending order for [BUILTIN-LIST-SORT]: strings compare by byte
@@ -228,12 +301,10 @@ OspreyList *osprey_list_sort(OspreyList *l) {
     src[i] = osprey_list_get(l, i);
   }
   list_sort_range(l, src, scratch, 0, n);
-  OspreyListBuilder *b =
-      osprey_list_builder_new_of(osprey_list_elem_managed(l));
-  for (int64_t i = 0; i < n; i++) {
-    osprey_list_builder_push_borrowed(b, src[i]);
-  }
+  OspreyListBuilder b = {0};
+  b.elem_managed = osprey_list_elem_managed(l);
+  builder_append_slice(&b, src, n);
   free(src);
   free(scratch);
-  return osprey_list_builder_seal(b);
+  return builder_seal_body(&b);
 }

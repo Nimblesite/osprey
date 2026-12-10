@@ -59,17 +59,15 @@ static int count_copies(int prepend, int64_t n) {
 }
 
 // [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): a list nothing else holds is
-// extended in place and the same header comes back, its count still one. An
-// append copies only when the tail chunk is full; a prepend when the front
-// chunk has to settle into the tree, and for the first two, which open it.
+// extended in place and the same header comes back, its count still one. Both
+// append and prepend copy only when a 32-element chunk fills (1 + (n-1)/32).
 static void t_take_extends_a_sole_owner_in_place(void) {
   for (int s = 1; s < TAKE_SIZE_COUNT; s++) {
     int64_t n = TAKE_SIZES[s];
     for (int prepend = 0; prepend < 2; prepend++) {
       size_t base = osp_arc_live_objects();
-      int settled = prepend ? 2 + (int)((n - 2) / OSPREY_LIST_BRANCH)
-                            : 1 + (int)((n - 1) / OSPREY_LIST_BRANCH);
-      CHECK(count_copies(prepend, n) == (prepend && n == 1 ? 1 : settled));
+      int settled = 1 + (int)((n - 1) / OSPREY_LIST_BRANCH);
+      CHECK(count_copies(prepend, n) == settled);
       CHECK(osp_arc_live_objects() == base);
     }
   }

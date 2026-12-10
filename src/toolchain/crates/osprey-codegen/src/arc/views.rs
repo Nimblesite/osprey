@@ -1,0 +1,313 @@
+//! Non-escaping list parameter and expression analysis for stack-allocated
+//! `[..., ...rest]` list views (`osprey_list_view_into`).
+//!
+//! A parameter `p` of a top-level function is non-escaping when every path
+//! through the function only inspects `p` (read-only list queries, pattern
+//! matches, or passing `p` / its list tails to other non-escaping parameters)
+//! and never returns, stores, captures, derives from, or suspends over it.
+//! Proved by optimistic fixed-point iteration over the elaborated module.
+
+use super::Codegen;
+use osprey_ast::{AstNode, Expr, MatchArm, Parameter, Pattern, Program, Stmt};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// For each top-level function, which parameters never escape.
+pub(crate) type NonEscapingParams = BTreeMap<String, Vec<bool>>;
+
+/// Read-only list builtins whose first argument is only inspected and never
+/// escapes or is alias-returned.
+const READONLY_LIST_BUILTINS: [&str; 5] = [
+    "listLength",
+    "length",
+    "isEmpty",
+    "listGet",
+    "listContains",
+];
+
+fn unwrap_block(mut expr: &Expr) -> &Expr {
+    while let Expr::Block {
+        statements,
+        value: Some(inner),
+        ..
+    } = expr
+    {
+        if !statements.is_empty() {
+            break;
+        }
+        expr = inner;
+    }
+    expr
+}
+
+fn free_mentions(expr: &Expr, name: &str) -> bool {
+    let mut free = BTreeSet::new();
+    osprey_ast::freevars::free_idents(expr, &mut free);
+    free.contains(name)
+}
+
+fn is_ident(expr: &Expr, name: &str) -> bool {
+    matches!(unwrap_block(expr), Expr::Identifier(id) if id == name)
+}
+
+fn contains_effect_or_spawn(node: AstNode<'_>) -> bool {
+    let here = matches!(
+        node,
+        AstNode::Expression(
+            Expr::Perform { .. }
+                | Expr::Handler { .. }
+                | Expr::Spawn { .. }
+                | Expr::Resume { .. }
+        )
+    );
+    if here {
+        return true;
+    }
+    let mut below = false;
+    node.for_each_child(|child| {
+        if !below {
+            below = contains_effect_or_spawn(child);
+        }
+    });
+    below
+}
+
+fn non_escaping_in_block(
+    statements: &[Stmt],
+    tail: Option<&Expr>,
+    name: &str,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    let mut local = shadowed.clone();
+    for stmt in statements {
+        match stmt {
+            Stmt::Let {
+                name: bound, value, ..
+            } => {
+                if !non_escaping_in_expr(value, name, table, &local) {
+                    return false;
+                }
+                let _ = local.insert(bound.clone());
+                if bound == name {
+                    return true;
+                }
+            }
+            Stmt::Expr { value, .. } => {
+                if !non_escaping_in_expr(value, name, table, &local) {
+                    return false;
+                }
+            }
+            other => {
+                let mut free = BTreeSet::new();
+                osprey_ast::freevars::free_idents_of_stmts(
+                    std::slice::from_ref(other),
+                    None,
+                    &mut free,
+                );
+                if free.contains(name) {
+                    return false;
+                }
+            }
+        }
+    }
+    tail.is_none_or(|value| non_escaping_in_expr(value, name, table, &local))
+}
+
+fn non_escaping_in_scrutinee_arm(
+    arm: &MatchArm,
+    name: &str,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    let mut inner = shadowed.clone();
+    match &arm.pattern {
+        Pattern::List { elements, rest } => {
+            for pat in elements {
+                inner.extend(osprey_ast::freevars::pattern_bindings(pat));
+            }
+            let tail_ok = match rest.as_deref() {
+                Some(tail) if tail != "_" => {
+                    let ok = non_escaping_in_expr(&arm.body, tail, table, &inner);
+                    let _ = inner.insert(tail.to_owned());
+                    ok
+                }
+                _ => true,
+            };
+            tail_ok && non_escaping_in_expr(&arm.body, name, table, &inner)
+        }
+        Pattern::Wildcard => non_escaping_in_expr(&arm.body, name, table, &inner),
+        Pattern::Binding(bound) => {
+            let bound_ok = bound == "_" || non_escaping_in_expr(&arm.body, bound, table, &inner);
+            let _ = inner.insert(bound.clone());
+            bound_ok && non_escaping_in_expr(&arm.body, name, table, &inner)
+        }
+        _ => false,
+    }
+}
+
+fn non_escaping_in_match(
+    value: &Expr,
+    arms: &[MatchArm],
+    name: &str,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    if is_ident(value, name) {
+        return arms
+            .iter()
+            .all(|arm| non_escaping_in_scrutinee_arm(arm, name, table, shadowed));
+    }
+    if !non_escaping_in_expr(value, name, table, shadowed) {
+        return false;
+    }
+    arms.iter().all(|arm| {
+        let mut inner = shadowed.clone();
+        inner.extend(osprey_ast::freevars::pattern_bindings(&arm.pattern));
+        non_escaping_in_expr(&arm.body, name, table, &inner)
+    })
+}
+
+fn callee_borrows_arg(
+    function: &Expr,
+    index: usize,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    let Some(Expr::Identifier(callee)) = super::params::named_callee(function) else {
+        return false;
+    };
+    if shadowed.contains(callee) {
+        return false;
+    }
+    if index == 0 && READONLY_LIST_BUILTINS.contains(&callee.as_str()) {
+        return true;
+    }
+    table
+        .get(callee.as_str())
+        .and_then(|flags| flags.get(index))
+        .copied()
+        .unwrap_or(false)
+}
+
+fn non_escaping_in_call(
+    function: &Expr,
+    arguments: &[Expr],
+    named_arguments: &[osprey_ast::NamedArgument],
+    name: &str,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    if !named_arguments.is_empty() || free_mentions(function, name) {
+        return false;
+    }
+    arguments.iter().enumerate().all(|(idx, arg)| {
+        if is_ident(arg, name) {
+            callee_borrows_arg(function, idx, table, shadowed)
+        } else {
+            non_escaping_in_expr(arg, name, table, shadowed)
+        }
+    })
+}
+
+fn non_escaping_in_expr(
+    expr: &Expr,
+    name: &str,
+    table: &NonEscapingParams,
+    shadowed: &BTreeSet<String>,
+) -> bool {
+    if shadowed.contains(name) || !free_mentions(expr, name) {
+        return true;
+    }
+    if contains_effect_or_spawn(AstNode::Expression(expr)) {
+        return false;
+    }
+    match expr {
+        Expr::Block {
+            statements, value, ..
+        } => non_escaping_in_block(statements, value.as_deref(), name, table, shadowed),
+        Expr::Match { value, arms } => non_escaping_in_match(value, arms, name, table, shadowed),
+        Expr::Call {
+            function,
+            arguments,
+            named_arguments,
+        } => non_escaping_in_call(function, arguments, named_arguments, name, table, shadowed),
+        Expr::Binary { left, right, .. } => {
+            !is_ident(left, name)
+                && !is_ident(right, name)
+                && non_escaping_in_expr(left, name, table, shadowed)
+                && non_escaping_in_expr(right, name, table, shadowed)
+        }
+        Expr::Unary { operand, .. } => {
+            !is_ident(operand, name) && non_escaping_in_expr(operand, name, table, shadowed)
+        }
+        Expr::Index { target, index } => {
+            !is_ident(index, name)
+                && (is_ident(target, name) || non_escaping_in_expr(target, name, table, shadowed))
+                && non_escaping_in_expr(index, name, table, shadowed)
+        }
+        _ => false,
+    }
+}
+
+/// Infer which parameters of each top-level function never escape.
+pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
+    let mut defs: Vec<(&str, &[Parameter], &Expr)> = Vec::new();
+    let mut table: NonEscapingParams = BTreeMap::new();
+    for stmt in &program.statements {
+        if let Stmt::Function {
+            name,
+            parameters,
+            body,
+            ..
+        } = stmt
+        {
+            defs.push((name.as_str(), parameters.as_slice(), body));
+            drop(table.insert(name.clone(), vec![true; parameters.len()]));
+        }
+    }
+    loop {
+        let mut changed = false;
+        for &(name, params, body) in &defs {
+            let shadowed: BTreeSet<String> = params.iter().map(|p| p.name.clone()).collect();
+            for (idx, param) in params.iter().enumerate() {
+                if !table.get(name).and_then(|v| v.get(idx)).copied().unwrap_or(false) {
+                    continue;
+                }
+                let mut others = shadowed.clone();
+                let _ = others.remove(&param.name);
+                if !non_escaping_in_expr(body, &param.name, &table, &others)
+                    && let Some(slot) = table.get_mut(name).and_then(|v| v.get_mut(idx))
+                {
+                    *slot = false;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    cg.ownership.non_escaping_params = table;
+}
+
+/// Whether `function`'s `index`-th parameter is statically proven non-escaping.
+pub(crate) fn is_non_escaping_param(cg: &Codegen, function: &str, index: usize) -> bool {
+    let written = crate::monofn::source_name(function);
+    cg.ownership
+        .non_escaping_params
+        .get(written)
+        .and_then(|flags| flags.get(index))
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Whether `name` does not escape `expr` and `expr` performs no control effect
+/// or fiber spawn that could outlive a stack-allocated list view.
+pub(crate) fn expr_non_escaping(cg: &Codegen, expr: &Expr, name: &str) -> bool {
+    let mut shadowed: BTreeSet<String> = cg.fn_ptr_locals.keys().cloned().collect();
+    shadowed.extend(cg.lambdas.keys().cloned());
+    shadowed.extend(cg.call_aliases.keys().cloned());
+    let _ = shadowed.remove(name);
+    !contains_effect_or_spawn(AstNode::Expression(expr))
+        && non_escaping_in_expr(expr, name, &cg.ownership.non_escaping_params, &shadowed)
+}

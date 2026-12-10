@@ -275,12 +275,12 @@ fn matching_a_list_lookup_allocates_no_result() {
         "define internal i8* @named(i8* %$p0, i64 %$p1)",
     ] {
         let body = function_body(&ir, header);
-        let bounds = body.find("@osprey_list_in_bounds").unwrap_or(usize::MAX);
-        let read = body.find("@osprey_list_get").unwrap_or(0);
-        let in_bounds = body.get(read.min(body.len())..).expect("char boundary");
-        let branch_at = in_bounds.find("br label").unwrap_or(0);
-        let in_bounds = in_bounds.get(..branch_at).expect("char boundary");
-        testkit::contents(in_bounds, &["@osprey_list_get"], &["@osp_alloc"]);
+        testkit::contents(
+            &body,
+            &["@osprey_list_try_get"],
+            &["@osprey_list_in_bounds", "@osprey_list_get"],
+        );
+        let lookup = body.find("@osprey_list_try_get").unwrap_or(usize::MAX);
         let built = body.find("@osp_alloc").unwrap_or(usize::MAX);
         assert_eq!(
             built != usize::MAX,
@@ -288,17 +288,8 @@ fn matching_a_list_lookup_allocates_no_result() {
             "only a bound failure builds its record:\n{body}"
         );
         assert!(
-            built == usize::MAX || built > bounds,
-            "{header} builds the failure before the bounds check:\n{body}"
-        );
-        let branch = body
-            .get(bounds.min(body.len())..)
-            .expect("char boundary")
-            .find("br i1")
-            .map(|at| at + bounds);
-        assert!(
-            branch.is_some_and(|at| at < read),
-            "{header} reads before the bounds branch:\n{body}"
+            built == usize::MAX || built > lookup,
+            "{header} builds the failure before the lookup:\n{body}"
         );
     }
 }
@@ -330,5 +321,39 @@ fn fold_moves_accumulator_after_earlier_borrow_and_keeps_same_stmt_alias_safe() 
         &keep,
         &["@osprey_list_append_of"],
         &["@osprey_list_append_take"],
+    );
+}
+
+#[test]
+fn non_escaping_list_tails_use_stack_views_and_skip_wildcard_heads() {
+    let ir = module(
+        "fn sumL(xs: List<int>) -> int = match xs { [] => 0  [h, ...t] => h + sumL(t) }\n\
+         fn skipOdd(xs: List<int>) -> int = match xs { [] => 0  [_, ...t] => sumL(t) }\n\
+         fn tailOf(xs: List<int>) -> List<int> = match xs { [] => []  [_, ...t] => t }\n\
+         fn below(p: int, xs: List<int>) -> List<int> = match xs {\n\
+             [] => []\n\
+             [h, ...t] => if h < p { listPrepend(below(p, t), h) } else { below(p, t) }\n\
+         }\n\
+         print(toString(skipOdd([1, 2, 3]) + listLength(tailOf([1, 2])) + listLength(below(2, [1, 2, 3]))))\n",
+    );
+    let sum = function_body(&ir, "define internal i64 @sumL(i8* %$p0)");
+    testkit::contents(
+        &sum,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_drop", "@osp_release("],
+    );
+    let skip = function_body(&ir, "define internal i64 @skipOdd(i8* %$p0)");
+    testkit::contents(
+        &skip,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_get", "@osprey_list_drop"],
+    );
+    let tail = function_body(&ir, "define internal i8* @tailOf(i8* %$p0)");
+    testkit::contents(&tail, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
+    let below = function_body(&ir, "define internal i8* @below(i64 %$p0, i8* %$p1)");
+    testkit::contents(
+        &below,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_drop", "@osp_retain("],
     );
 }

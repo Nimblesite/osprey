@@ -123,6 +123,8 @@ pub(crate) struct OwnershipCheck {
     pub(crate) found: Vec<SecondOwner>,
     /// Which parameters each function owns [MEM-OWNERSHIP-STATIC-PARAMETERS].
     pub(crate) owned_parameters: super::OwnedParameters,
+    /// Which parameters each function never lets escape (stack-allocated list views).
+    pub(crate) non_escaping_params: super::NonEscapingParams,
     /// Where each closure that lends its captures is written, as line and
     /// column [MEM-OWNERSHIP-STATIC-CLOSURES].
     pub(crate) lent_closures: std::collections::BTreeSet<(u32, u32)>,
@@ -143,6 +145,7 @@ impl OwnershipCheck {
             function: String::new(),
             found: Vec::new(),
             owned_parameters: super::OwnedParameters::new(),
+            non_escaping_params: super::NonEscapingParams::new(),
             lent_closures: std::collections::BTreeSet::new(),
             lent_lists: std::collections::BTreeSet::new(),
             reading: false,
