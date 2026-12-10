@@ -313,8 +313,39 @@ int64_t await_process(int64_t process_id) {
   return proc->exit_code;
 }
 
+#ifndef OSP_SYMBOLIC
 // runArgv: argv with no shell, captured to completion (#519).
 #include "process_capture.h"
+#else
+#include "collection_runtime.h"
+
+int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd) {
+  (void)program;
+  (void)args;
+  (void)cwd;
+  return -1;
+}
+
+int64_t osprey_run_status(int64_t handle) {
+  (void)handle;
+  return -1;
+}
+
+char *osprey_run_stdout(int64_t handle) {
+  (void)handle;
+  return NULL;
+}
+
+char *osprey_run_stderr(int64_t handle) {
+  (void)handle;
+  return NULL;
+}
+
+int64_t osprey_run_free(int64_t handle) {
+  (void)handle;
+  return -1;
+}
+#endif
 #endif // !__wasm__ — fork/exec/pthreads are absent on wasm32-wasip1
 
 // read_file / write_file live in file_runtime.c: they are portable, they share

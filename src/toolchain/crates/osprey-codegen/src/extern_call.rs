@@ -152,6 +152,16 @@ fn lookup(name: &str) -> Option<Sig> {
         // `sleep(ms)` is milliseconds via the fiber runtime. Its native status
         // is discarded by the Unit language surface [CONCURRENCY-SLEEP].
         "sleep" => sig("fiber_sleep", &[I64], Ret::StatusUnit),
+        _ => return http_and_ws_lookup(name),
+    })
+}
+
+/// HTTP server/client (`http_*_runtime.c`) and WebSocket (`websocket_*_runtime.c`).
+fn http_and_ws_lookup(name: &str) -> Option<Sig> {
+    use LType::{Ptr, Str};
+    const I64: LType = LType::I64;
+    let sig = |cname, params, ret| Sig { cname, params, ret };
+    Some(match name {
         // --- HTTP server/client (http_*_runtime.c); httpListen arg1 is the handler ---
         "httpCreateServer" => sig("http_create_server", &[I64, Str], Ret::ResultInt),
         "httpListen" => sig("http_listen", &[I64, Ptr], Ret::ResultInt),

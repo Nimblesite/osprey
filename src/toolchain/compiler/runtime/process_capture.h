@@ -69,7 +69,8 @@ static char **capture_argv(const char *program, OspreyList *args) {
   }
   argv[0] = (char *)(intptr_t)program;
   for (int64_t i = 0; i < count; i++) {
-    argv[i + 1] = (char *)(intptr_t)osprey_list_get(args, i);
+    const char *item = (const char *)(intptr_t)osprey_list_get(args, i);
+    argv[i + 1] = (char *)(intptr_t)(item == NULL ? "" : item);
   }
   return argv;
 }
@@ -99,42 +100,55 @@ static void capture_drain(int out_fd, int err_fd, CaptureBuffer *out, CaptureBuf
   }
 }
 
+static void capture_close_fd(int fd) {
+  if (fd >= 0) {
+    close(fd);
+  }
+}
+
+static void capture_close(int a, int b, int c) {
+  capture_close_fd(a);
+  capture_close_fd(b);
+  capture_close_fd(c);
+}
+
 // The child: stdout and stderr onto the pipes, stdin from /dev/null, into
-// `cwd`, then exec. A failure writes its errno down `report` and exits.
+// `cwd`, then exec. Closes inherited pipe ends before exec; a failure writes
+// its errno down `report[1]` and exits.
 static void capture_child(char *const argv[], const char *cwd, const int out[2], const int err[2],
-                          int report) {
+                          const int report[2]) {
   int null_in = open("/dev/null", O_RDONLY);
   if (null_in >= 0) {
     dup2(null_in, STDIN_FILENO);
+    if (null_in > STDERR_FILENO) close(null_in);
   }
   dup2(out[1], STDOUT_FILENO);
   dup2(err[1], STDERR_FILENO);
+  capture_close(out[0], out[1], err[0]);
+  capture_close(err[1], report[0], -1);
   if (cwd[0] == '\0' || chdir(cwd) == 0) {
     execvp(argv[0], argv);
   }
   int failure = errno;
-  ssize_t wrote = write(report, &failure, sizeof failure);
+  ssize_t wrote = write(report[1], &failure, sizeof failure);
   (void)wrote;
   _exit(127);
-}
-
-static void capture_close(int a, int b, int c) {
-  close(a);
-  close(b);
-  close(c);
 }
 
 // Forks and runs argv; 0 with the child's status, or the errno that stopped
 // it (no pipes, no fork, exec or chdir refused).
 static int capture_run(char *const argv[], const char *cwd, CaptureBuffer *out, CaptureBuffer *err,
                        int64_t *status) {
-  int o[2], e[2], r[2];
+  int o[2] = {-1, -1}, e[2] = {-1, -1}, r[2] = {-1, -1};
   if (pipe(o) != 0 || pipe(e) != 0 || pipe(r) != 0 || fcntl(r[1], F_SETFD, FD_CLOEXEC) != 0) {
-    return errno;
+    int saved = errno;
+    capture_close(o[0], o[1], e[0]);
+    capture_close(e[1], r[0], r[1]);
+    return saved;
   }
   pid_t pid = fork();
   if (pid == 0) {
-    capture_child(argv, cwd, o, e, r[1]);
+    capture_child(argv, cwd, o, e, r);
   }
   capture_close(o[1], e[1], r[1]);
   int failure = pid < 0 ? errno : 0;
@@ -181,6 +195,7 @@ static int capture_win_errno(DWORD error) {
   return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND || error == ERROR_DIRECTORY ? ENOENT
          : error == ERROR_ACCESS_DENIED                                                          ? EACCES
          : error == ERROR_BAD_EXE_FORMAT                                                         ? ENOEXEC
+         : error == ERROR_FILENAME_EXCED_RANGE                                                   ? E2BIG
                                                                                                  : EIO;
 }
 
@@ -220,10 +235,12 @@ static int capture_spawn(char *cmdline, const char *cwd, HANDLE out, HANDLE err,
   memset(&si, 0, sizeof si);
   si.cb = sizeof si;
   si.dwFlags = STARTF_USESTDHANDLES;
-  si.hStdInput = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  si.hStdInput = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
   si.hStdOutput = out;
   si.hStdError = err;
-  SetHandleInformation(si.hStdInput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  if (si.hStdInput != INVALID_HANDLE_VALUE) {
+    SetHandleInformation(si.hStdInput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  }
   BOOL ok = CreateProcessA(NULL, cmdline, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, cwd[0] == '\0' ? NULL : cwd,
                            &si, pi);
   int failure = ok ? 0 : capture_win_errno(GetLastError());
@@ -243,17 +260,25 @@ static void capture_collect(HANDLE process, HANDLE out, HANDLE err, CaptureBuffe
   (void)capture_read_pipe(&main_reader);
   if (threaded) {
     pthread_join(thread, NULL);
+  } else {
+    (void)capture_read_pipe(&reader);
   }
   WaitForSingleObject(process, INFINITE);
   DWORD code = 0;
   *status = GetExitCodeProcess(process, &code) ? (int64_t)code : -1;
 }
 
+static void capture_close_handle(HANDLE h) {
+  if (h != NULL && h != INVALID_HANDLE_VALUE) {
+    CloseHandle(h);
+  }
+}
+
 static void capture_close4(HANDLE a, HANDLE b, HANDLE c, HANDLE d) {
-  CloseHandle(a);
-  CloseHandle(b);
-  CloseHandle(c);
-  CloseHandle(d);
+  capture_close_handle(a);
+  capture_close_handle(b);
+  capture_close_handle(c);
+  capture_close_handle(d);
 }
 
 // The command line CreateProcess re-splits into exactly argv, or NULL.

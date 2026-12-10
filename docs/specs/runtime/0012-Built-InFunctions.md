@@ -1106,6 +1106,28 @@ returns `-1`.
 
 The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `-1` even after its slot holds another process. `-2` means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed with `-2` even when every slot was free.
 
+### Shell-free argv execution — [BUILTIN-PROCESS-ARGV]
+
+```osprey
+runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
+runStatus(handle: int) -> int
+runStdout(handle: int) -> string
+runStderr(handle: int) -> string
+runFree(handle: int) -> Result<int, string>
+```
+
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `runFree` (as `Error`), and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+
+```osprey
+match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
+    Success { value } => {
+        print("status=${toString(runStatus(value))} out=${trim(runStdout(value))}")
+        let _ = runFree(value)
+    }
+    Error { message } => print(message)
+}
+```
+
 ## JSON Document Functions — [BUILTIN-JSON]
 
 ```osprey
