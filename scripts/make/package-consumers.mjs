@@ -4,7 +4,10 @@
 //        node package-consumers.mjs <compiler> <package>
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, normalize } from 'node:path'
+import { posix } from 'node:path'
+
+// Git and osprey.toml paths are POSIX on every host, Windows included.
+const { dirname, join, normalize } = posix
 
 const [first, name] = process.argv.slice(2)
 const source = `src/osprey/packages/${name}/src`
