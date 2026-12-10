@@ -54,7 +54,7 @@ def definition_problems(path, hits):
     if path.suffix != ".py":
         return match_arm_problems(path, hits)
     try:
-        nodes = list(ast.walk(ast.parse(path.read_text())))
+        nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
         kinds = {node.lineno: "executable statement" for node in nodes if executable_statement(node)}
         kinds.update({node.lineno: "function definition" for node in nodes if concrete_function(node)})
         return [f"missing {kinds[line]} counter: {path.name}:{line}"
@@ -67,7 +67,7 @@ def match_arm_problems(path, hits):
     # Cross-check ordinary arm entries independently of compiler-emitted rows.
     # Bindings, type arrows and lambdas are not match arm declarations.
     arm = TYPESCRIPT_ARM if path.suffix == ".ts" else MATCH_ARM
-    lines = {index for index, line in enumerate(without_comments(path.read_text()).splitlines(), 1)
+    lines = {index for index, line in enumerate(without_comments(path.read_text(encoding="utf-8")).splitlines(), 1)
              if arm.match(line)}
     return [f"missing match arm counter: {path.name}:{line}"
             for line in sorted(lines - set(hits))]
@@ -122,7 +122,7 @@ def source_inputs(root, name, kind=PACKAGES_DIR):
     root = Path(root).resolve()
     package = root / kind / name
     suite = package / "tests"
-    manifest = tomllib.loads((suite / "osprey.toml").read_text())
+    manifest = tomllib.loads((suite / "osprey.toml").read_text(encoding="utf-8"))
     roots = [package / "src", suite] + declared_roots(suite, manifest.get("project"))
     files = {package / "osprey.toml", suite / "osprey.toml", suite / "expected_output.txt"}
     for base in roots:
@@ -176,7 +176,7 @@ def seal_evidence(root, name, report, before, kind=PACKAGES_DIR):
 
 def evidence_problems(root, name, report, kind=PACKAGES_DIR):
     try:
-        evidence = json.loads(evidence_path(report).read_text(), object_pairs_hook=unique_object)
+        evidence = json.loads(evidence_path(report).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
         valid = (evidence.get("package") == report_name(kind, name)
                  and evidence.get("inputs") == source_inputs(root, name, kind)
                  and evidence.get("report_sha256") == digest(report))
@@ -234,7 +234,7 @@ def replace_measurements(path, config, snapshot, destination):
             json.dump(snapshot, output, indent=2)
             output.write("\n")
         with configuration_lock(path), configuration_lock(destination):
-            if json.loads(path.read_text(), object_pairs_hook=unique_object) != config:
+            if json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object) != config:
                 raise ValueError("threshold configuration changed during measurement; retry")
             temporary.chmod(path.stat().st_mode)
             temporary.replace(destination)

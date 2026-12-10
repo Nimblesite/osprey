@@ -152,7 +152,7 @@ def own_source_file(root: Path, kind: str, name: str, rel: tuple[str, ...]) -> P
 
 def has_definitions(path: Path) -> bool:
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except OSError:
         return False
     if path.suffix == ".py":
