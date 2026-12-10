@@ -17,6 +17,7 @@
 #include "memory_hooks.h"
 #include "osprey_path.h"
 #include "test_alloc.h"
+#include "file_paths_tests.h"
 
 OspreyList *osprey_list_dir(const char *path);
 int64_t osprey_make_dir(const char *path);
@@ -224,6 +225,9 @@ static void t_directory_out_of_memory(void) {
   osp_alloc_fail_size(sizeof "file"); // the kind's copy
   CHECK(osprey_kind_of(leaf) == NULL && strstr(osp_io_error(), "kindOf") != NULL);
   osp_alloc_fail_off();
+  osp_alloc_fail_size(sizeof "file"); // path_word's copy
+  CHECK(osprey_path_kind(leaf) == NULL && strstr(osp_io_error(), "pathKind") != NULL);
+  osp_alloc_fail_off();
   char nested[160];
   snprintf(nested, sizeof nested, "%s/nested", dir_fixture);
   (void)unlink(leaf);
@@ -241,6 +245,7 @@ static void run_directory_tests(void) {
   t_kind_other_and_missing_parent();
   t_read_file_out_of_memory();
   t_directory_out_of_memory();
+  run_path_and_host_tests();
 }
 
 #endif // OSPREY_FILE_DIR_TESTS_H

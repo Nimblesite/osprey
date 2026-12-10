@@ -554,6 +554,33 @@ match randomBelow 0
     Error message => 0 - 1       // Error
 ```
 
+### `secureRandomBytes(n: int) -> Result<List<int>, string>` — [BUILTIN-RANDOM-BYTES]
+
+Draws `n` bytes (`0 <= n <= 65536`) from the operating system's CSPRNG (the same source `random()` uses) and returns them as a `List<int>` of values in `0..=255`, for keys, nonces and login state without shelling out to `/dev/urandom`. A count outside `0..=65536` returns `Error` naming the requested count and range (`secureRandomBytes: <n>: count must be 0 to 65536`). Works on every target, including Windows and wasm32.
+
+```osprey
+let nonce = secureRandomBytes(16) ?: []
+```
+
+## Host Clocks and Platform Identity
+
+### `nowUnixMillis() -> int` and `monotonicMillis() -> int` — [BUILTIN-CLOCK]
+
+`nowUnixMillis` reads the UTC wall clock as milliseconds since the Unix epoch (`CLOCK_REALTIME` on POSIX/WASI, `GetSystemTimeAsFileTime` on Windows) without spawning a shell. `monotonicMillis` reads a monotonic clock in milliseconds (`CLOCK_MONOTONIC` on POSIX/WASI, `GetTickCount64` on Windows) that never moves backwards; only differences between two readings are meaningful, for timeouts, retries and backoff. Both work on every target, including Windows and wasm32.
+
+```osprey
+let epochSeconds = nowUnixMillis() / 1000
+fn elapsedSince(start) = monotonicMillis() - start
+```
+
+### `osName() -> string` — [BUILTIN-OS-NAME]
+
+Returns the target operating system as one lowercase word: `"macos"`, `"linux"`, `"windows"`, `"wasi"` or `"unix"`. Works on every target without spawning `uname`.
+
+```osprey
+let host = osName()  // "macos", "linux", "windows", "wasi" or "unix"
+```
+
 ## Structural Comparison — [BUILTIN-STRUCTURAL-EQUALS]
 
 ### `structuralEquals(a: T, b: T) -> bool`
@@ -931,6 +958,67 @@ match listDir("src") {
 
 Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
+### `pathKind(path: string) -> Result<string, string>` — [BUILTIN-FILE-PATHKIND]
+
+Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Error`; only a path that cannot be checked (such as an unreadable parent directory) is an `Error` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match pathKind("osprey.lock") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}
+```
+
+### `fileMode(path: string) -> Result<int, string>` — [BUILTIN-FILE-MODE]
+
+Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match fileMode("run.sh") {
+    Success { value } => print("mode: ${toString(value)}")
+    Error { message } => print(message)
+}
+```
+
+### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
+
+Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `removeFile(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE]
+
+Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `removeTree(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE-TREE]
+
+Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `renamePath(from: string, to: string) -> Result<int, string>` — [BUILTIN-FILE-RENAME]
+
+Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `makeDirExclusive(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR-EXCLUSIVE]
+
+Creates one new directory exclusively and fails with `Error` if anything already exists at `path`, so it works as a lock or a private scratch claim. On POSIX the directory is created with mode `0700` (owner-only); on Windows it inherits the parent directory's ACL (owner-only inside the per-user temp directory). `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `tempDir() -> string` — [BUILTIN-TEMP-DIR]
+
+Returns the host directory for temporary files with no trailing separator: `TMPDIR` (fallback `/tmp`) on POSIX and WASI, or `TEMP`, then `TMP`, then `USERPROFILE` (fallback `C:\Windows\Temp`) on Windows.
+
+```osprey
+let scratch = "${tempDir()}/osprey-work"
+```
+
+### `findOnPath(name: string) -> Result<string, string>` — [BUILTIN-FIND-ON-PATH]
+
+Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match findOnPath("git") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}
+```
+
 ### `loadTensor(path: string, name: string) -> Result<List<float>, string>` — [BUILTIN-FILE-TENSOR]
 
 Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each an `Error` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
@@ -967,6 +1055,13 @@ runtime operation that reports no reason falls back to a fixed description.
 ### `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>`
 Starts a process and returns its handle. The callback receives the handle,
 event kind (`1` stdout, `2` stderr, `3` exit), and event text.
+
+`spawnProcess` passes `command` to the platform's shell: `/bin/sh -c <command>`
+on POSIX, and `cmd.exe /c <command>` (up to 8191 characters) on Windows. Quoting,
+redirection and built-in commands differ between `/bin/sh` and `cmd.exe`, so the
+same command string does not behave identically across operating systems. For
+portable file, path, clock, temp-directory and `PATH` operations, use the
+shell-free built-ins documented above instead of shelling out.
 
 ```osprey
 fn processEventHandler(processID, eventType, data) = match eventType {
