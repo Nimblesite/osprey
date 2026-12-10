@@ -112,7 +112,7 @@ _coverage_check_rust:
 C_TEST_MEMORY_SRC = runtime/memory_gc.c
 # file_runtime.c builds listDir's List<string> results, so every suite linking it
 # links the string and list runtimes too; C_SUITE_BUILD dedupes overlaps.
-FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
+FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/random_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
 C_TEST_MEMORY_LIBS = -pthread
 OSSL_CFLAGS = $(OSSL) `pkg-config --cflags openssl 2>/dev/null || echo ""`
 OSSL_LIBS   = `pkg-config --libs openssl 2>/dev/null || echo "-lssl -lcrypto"`

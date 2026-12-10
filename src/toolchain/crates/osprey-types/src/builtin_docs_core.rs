@@ -489,8 +489,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
         "monotonicMillis",
         "Milliseconds on a clock that never goes backwards, for timeouts and backoff. Only differences between two readings mean anything.",
         [],
-        "let start = monotonicMillis()
-let elapsed = monotonicMillis() - start",
+        "fn elapsedSince(start) = monotonicMillis() - start",
     ),
     builtin_doc!(
         "osName",

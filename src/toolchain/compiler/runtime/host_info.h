@@ -80,7 +80,13 @@ char *osprey_temp_dir(void) {
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC)
 #ifdef _WIN32
 #define OSP_PATH_LIST_SEP ';'
-static const char *const PATH_SUFFIXES[] = {"", ".exe", ".cmd", ".bat", ".com"};
+static const char *const PATH_SUFFIXES[] = {".exe", ".com", ".cmd", ".bat", ""};
+
+// Windows runs only a name with an extension: a bare `name` matches as typed
+// only when it already carries one ("git.exe"), as `where` does.
+static int path_suffix_fits(const char *name, const char *suffix) {
+  return suffix[0] != '\0' || strchr(name, '.') != NULL;
+}
 
 static int path_runnable(const char *candidate) {
   DWORD attributes = GetFileAttributesA(candidate);
@@ -89,6 +95,12 @@ static int path_runnable(const char *candidate) {
 #else
 #define OSP_PATH_LIST_SEP ':'
 static const char *const PATH_SUFFIXES[] = {""};
+
+static int path_suffix_fits(const char *name, const char *suffix) {
+  (void)name;
+  (void)suffix;
+  return 1;
+}
 
 static int path_runnable(const char *candidate) {
   struct stat info;
@@ -102,7 +114,8 @@ static char *path_probe(const char *dir, size_t n, const char *name) {
   for (size_t i = 0; i < sizeof PATH_SUFFIXES / sizeof PATH_SUFFIXES[0]; i++) {
     int length = snprintf(candidate, sizeof candidate, "%.*s%c%s%s", n == 0 ? 1 : (int)n, n == 0 ? "." : dir,
                           OSP_PATH_SEP, name, PATH_SUFFIXES[i]);
-    if (length > 0 && (size_t)length < sizeof candidate && path_runnable(candidate)) {
+    if (length > 0 && (size_t)length < sizeof candidate && path_suffix_fits(name, PATH_SUFFIXES[i]) &&
+        path_runnable(candidate)) {
       return osp_host_string_copy(candidate);
     }
   }
@@ -140,7 +153,9 @@ char *osprey_find_on_path(const char *name) {
 OspreyList *osprey_secure_random_bytes(int64_t count) {
   osp_io_error_clear();
   if (count < 0 || count > OSP_RANDOM_BYTES_MAX) {
-    osp_io_error_text(OP_RANDOM_BYTES, NULL, "count must be 0 to 65536");
+    char asked[24];
+    (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
+    osp_io_error_text(OP_RANDOM_BYTES, asked, "count must be 0 to 65536");
     return NULL;
   }
   OspreyListBuilder *builder = osprey_list_builder_new_of(0);
