@@ -11,9 +11,6 @@
 static const char OP_FIND_ON_PATH[] = "findOnPath";
 static const char OP_RANDOM_BYTES[] = "secureRandomBytes";
 
-// The most bytes one secureRandomBytes call draws; a larger ask is refused.
-#define OSP_RANDOM_BYTES_MAX 65536
-
 void osp_random_bytes(void *buf, size_t len);
 
 #if defined(_WIN32) && !defined(OSP_SYMBOLIC)
@@ -39,18 +36,28 @@ int64_t osprey_now_unix_millis(void) { return clock_millis(CLOCK_REALTIME); }
 int64_t osprey_monotonic_millis(void) { return clock_millis(CLOCK_MONOTONIC); }
 #endif
 
+// Allocates a managed copy on native/wasm, or a libc strdup copy in KLEE's
+// standalone symbolic mock where string_runtime.c is not linked.
+static char *host_info_copy(const char *text) {
+#ifdef OSP_SYMBOLIC
+  return strdup(text);
+#else
+  return osp_host_string_copy(text);
+#endif
+}
+
 // The host the program was built for, one lowercase word.
 char *osprey_os_name(void) {
 #if defined(__wasm__)
-  return osp_host_string_copy("wasi");
+  return host_info_copy("wasi");
 #elif defined(_WIN32)
-  return osp_host_string_copy("windows");
+  return host_info_copy("windows");
 #elif defined(__APPLE__)
-  return osp_host_string_copy("macos");
+  return host_info_copy("macos");
 #elif defined(__linux__)
-  return osp_host_string_copy("linux");
+  return host_info_copy("linux");
 #else
-  return osp_host_string_copy("unix");
+  return host_info_copy("unix");
 #endif
 }
 
@@ -80,7 +87,7 @@ char *osprey_temp_dir(void) {
   for (size_t n = strlen(trimmed); n > floor && (trimmed[n - 1] == '/' || trimmed[n - 1] == '\\'); n--) {
     trimmed[n - 1] = '\0';
   }
-  return osp_host_string_copy(trimmed);
+  return host_info_copy(trimmed);
 }
 
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC)
@@ -177,6 +184,10 @@ char *osprey_find_on_path(const char *name) {
 }
 #endif
 
+#ifndef OSP_SYMBOLIC
+// The most bytes one secureRandomBytes call draws; a larger ask is refused.
+#define OSP_RANDOM_BYTES_MAX 65536
+
 // `count` bytes from the OS CSPRNG as a List<int> of 0..=255, or NULL when the
 // count is outside 0..=OSP_RANDOM_BYTES_MAX.
 OspreyList *osprey_secure_random_bytes(int64_t count) {
@@ -206,5 +217,12 @@ OspreyList *osprey_secure_random_bytes(int64_t count) {
   }
   return osprey_list_builder_seal(builder);
 }
+#else
+OspreyList *osprey_secure_random_bytes(int64_t count) {
+  (void)count;
+  osp_io_error_text(OP_RANDOM_BYTES, "symbolic", "no random byte list on this target");
+  return NULL;
+}
+#endif
 
 #endif // OSPREY_HOST_INFO_H

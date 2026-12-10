@@ -45,19 +45,6 @@ fileMode <root>/leaf.txt positive: true
 fileMode refused: true
 linkCount <root>/leaf.txt: 1
 linkCount refused: true
-hard link <root>/twin.txt: true
-linkCount <root>/leaf.txt: 2
-linkCount <root>/twin.txt: 2
-pathKind <root>/twin.txt: file
-hard link <root>/third.txt: true
-linkCount <root>/leaf.txt: 3
-linkCount <root>/third.txt: 3
-removeFile <root>/twin.txt: 0
-linkCount <root>/leaf.txt: 2
-linkCount <root>/third.txt: 2
-removeFile <root>/third.txt: 0
-linkCount <root>/leaf.txt: 1
-linkCount refused: true
 renamePath <root>/leaf.txt -> <root>/moved.txt: 0
 pathKind <root>/leaf.txt: missing
 pathKind <root>/moved.txt: file

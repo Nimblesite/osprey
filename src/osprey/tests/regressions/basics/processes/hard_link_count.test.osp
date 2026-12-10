@@ -1,0 +1,56 @@
+// [BUILTIN-FILE-LINKS] [BUILTIN-PROCESS-ARGV] Each hard link raises every
+// name's linkCount (1 -> 2 -> 3), and removing names lowers it back to 1:
+// osprey-pkg refuses a hard-linked package file by this count
+// (osprey-packages#200). `ln` makes links on POSIX, `mklink /H` on Windows.
+
+let root = "osprey_hard_link_${random()}_${random()}"
+let leafPath = "${root}/leaf.txt"
+let twinPath = "${root}/twin.txt"
+let thirdPath = "${root}/third.txt"
+
+fn shown(path) = replace(path, root, "<root>") ?: path
+
+fn checkInt(op, label, res) = match res {
+    Success { value } => print("${op} ${shown(label)}: ${toString(value)}")
+    Error { message } => print("${op} refused: ${toString(contains(message, op))}")
+}
+
+fn checkKind(label, res) = match res {
+    Success { value } => print("pathKind ${shown(label)}: ${value}")
+    Error { message } => print("pathKind refused: ${toString(contains(message, "pathKind"))}")
+}
+
+fn native(path) = if osName() == "windows" { replace(path, "/", "\\") ?: path } else { path }
+
+fn hardLink(target, link) = if osName() == "windows" {
+    runArgv("cmd.exe", ["/c", "mklink", "/H", native(link), native(target)], "")
+} else {
+    runArgv("ln", [target, link], "")
+}
+
+fn linked(target, link) = match hardLink(target, link) {
+    Success { value } => {
+        let status = runStatus(value)
+        let _freed = runFree(value)
+        print("hard link ${shown(link)}: ${toString(status == 0)}")
+    }
+    Error { message } => print("hard link refused: ${message}")
+}
+
+checkInt("makeDir", root, makeDir(root))
+checkInt("writeFile", leafPath, writeFile(leafPath, "leaf\n"))
+checkInt("linkCount", leafPath, linkCount(leafPath))
+linked(leafPath, twinPath)
+checkInt("linkCount", leafPath, linkCount(leafPath))
+checkInt("linkCount", twinPath, linkCount(twinPath))
+checkKind(twinPath, pathKind(twinPath))
+linked(twinPath, thirdPath)
+checkInt("linkCount", leafPath, linkCount(leafPath))
+checkInt("linkCount", thirdPath, linkCount(thirdPath))
+checkInt("removeFile", twinPath, removeFile(twinPath))
+checkInt("linkCount", leafPath, linkCount(leafPath))
+checkInt("linkCount", thirdPath, linkCount(thirdPath))
+checkInt("removeFile", thirdPath, removeFile(thirdPath))
+checkInt("linkCount", leafPath, linkCount(leafPath))
+checkInt("linkCount", twinPath, linkCount(twinPath))
+checkInt("removeTree", root, removeTree(root))

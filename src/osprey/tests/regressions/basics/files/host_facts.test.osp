@@ -15,7 +15,7 @@ print("monotonic non-decreasing: ${toString(t0 >= 0 && t1 >= t0)}")
 let scratch = tempDir()
 print("tempDir non-empty: ${toString(length(scratch) > 0)}")
 
-fn checkBytes(n: int) = match secureRandomBytes(n) {
+fn checkBytes(n) = match secureRandomBytes(n) {
     Success { value } => {
         let allInRange = foldList(value, true, fn(ok, b) => ok && b >= 0 && b <= 255)
         print("bytes(${toString(n)}): ok len=${toString(length(value))} range=${toString(allInRange)}")
