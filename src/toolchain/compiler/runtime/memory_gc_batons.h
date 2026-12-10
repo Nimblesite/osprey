@@ -6,6 +6,113 @@
 #ifndef OSPREY_GC_BATONS_H
 #define OSPREY_GC_BATONS_H
 
+// --- per-thread lockless TLAB helpers (#516) ---------------------------------
+
+static void gc_tlab_flush(OspGcBaton *self) {
+  if (!self) {
+    return;
+  }
+  g_bytes += self->tlab_limit - self->tlab_rem;
+  g_count += atomic_exchange_explicit(&self->tlab_count, 0, memory_order_relaxed);
+  g_tlab_reserved -= self->tlab_limit;
+  self->tlab_limit = 0;
+  self->tlab_rem = 0;
+}
+
+static void gc_flush_all_batons(void) {
+  gc_tlab_flush(&g_main_baton);
+  memset(g_main_baton.room, 0, sizeof g_main_baton.room);
+  for (OspGcBaton *b = g_batons; b; b = b->next) {
+    gc_tlab_flush(b);
+    memset(b->room, 0, sizeof b->room);
+  }
+}
+
+// Byte slice granted to one baton under g_lock, bounded by both the collection
+// trigger and the process heap ceiling so TLABs never bypass either.
+static size_t gc_tlab_grant(void) {
+  if (g_off || g_pages_off) {
+    return 0;
+  }
+  size_t slice = OSP_GC_TLAB_SLICE;
+#ifndef OSP_SYMBOLIC
+  size_t used = g_bytes + g_tlab_reserved;
+  size_t ceil_room = used < g_heap_limit ? g_heap_limit - used : 0;
+  if (ceil_room < slice) {
+    slice = ceil_room;
+  }
+#endif
+  size_t pressure = g_bytes + g_scanned_since;
+  size_t trigger = g_thresh > g_retry_at ? g_thresh : g_retry_at;
+  size_t gc_room = pressure < trigger ? trigger - pressure : 0;
+  return gc_room < slice ? gc_room : slice;
+}
+
+static void gc_tlab_refill(OspGcBaton *self, size_t size) {
+  if (!self) {
+    return;
+  }
+  size_t bucket = size ? (size + OSP_GC_GRAIN - 1) / OSP_GC_GRAIN : 1;
+  if (!self->room[bucket] && g_room[bucket]) {
+    OspGcPage *page = g_room[bucket];
+    g_room[bucket] = page->next;
+    page->next = NULL;
+    self->room[bucket] = page;
+  }
+  size_t grant = gc_tlab_grant();
+  self->tlab_limit = grant;
+  self->tlab_rem = grant;
+  g_tlab_reserved += grant;
+}
+
+static void gc_tlab_return(OspGcBaton *self) {
+  gc_tlab_flush(self);
+  for (size_t b = 1; b <= OSP_GC_CLASSES; b++) {
+    OspGcPage *page = self->room[b];
+    if (page) {
+      page->next = g_room[b];
+      g_room[b] = page;
+      self->room[b] = NULL;
+    }
+  }
+}
+
+// Lockless fast path: pop a cell from this thread's exclusive page within its
+// pre-reserved byte slice. Returns NULL to fall back to the locked slow path.
+static inline void *gc_tlab_pop(OspGcBaton *self, size_t size, uint32_t flags) {
+  if (__builtin_expect(!self || size > OSP_GC_SMALL_MAX || gc_wanted(), 0)) {
+    return NULL;
+  }
+  size_t bucket = size ? (size + OSP_GC_GRAIN - 1) / OSP_GC_GRAIN : 1;
+  OspGcPage *page = self->room[bucket];
+  size_t rem = self->tlab_rem;
+  if (__builtin_expect(!page || rem == 0 || size > rem, 0)) {
+    return NULL;
+  }
+  self->tlab_rem = rem - size;
+  void *p = gc_page_take(page, size, flags, &self->room[bucket], NULL);
+  size_t count = atomic_load_explicit(&self->tlab_count, memory_order_relaxed);
+  atomic_store_explicit(&self->tlab_count, count + 1, memory_order_relaxed);
+  return p;
+}
+
+static void *gc_alloc_slow(size_t size, uint32_t flags) {
+  heap_lock();
+  OspGcBaton *self = gc_my_baton();
+  gc_tlab_flush(self);
+  void *p = gc_managed_alloc(size, flags);
+  if (p && size <= OSP_GC_SMALL_MAX && !g_pages_off) {
+    gc_tlab_refill(gc_my_baton(), size);
+  }
+  heap_unlock();
+  return p;
+}
+
+static inline void *gc_alloc(size_t size, uint32_t flags) {
+  void *p = gc_tlab_pop(gc_my_baton(), size, flags);
+  return __builtin_expect(p != NULL, 1) ? p : gc_alloc_slow(size, flags);
+}
+
 void *osp_mem_scanned_alloc(size_t size) {
   OspGcScanned *s = (OspGcScanned *)malloc(sizeof(OspGcScanned) + size);
   if (s == NULL) {
@@ -82,10 +189,11 @@ void osp_mem_baton_thread_enter(void) {
 
 void osp_mem_baton_thread_exit(void) {
   OspGcBaton *self = g_self_baton;
-  if (self == NULL) {
+  if (self == NULL || self == &g_main_baton) {
     return;
   }
   heap_lock();
+  gc_tlab_return(self);
   for (OspGcBaton **link = &g_batons; *link; link = &(*link)->next) {
     if (*link == self) {
       *link = self->next;
@@ -102,6 +210,7 @@ void osp_mem_baton_park(const void *lowest) {
   heap_lock();
   OspGcBaton *self = gc_my_baton();
   if (self != NULL) {
+    gc_tlab_flush(self);
     self->parked_at = (uintptr_t)lowest;
   }
   gc_wake_safepoint();

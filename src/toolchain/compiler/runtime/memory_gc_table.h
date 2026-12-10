@@ -5,6 +5,16 @@
 #ifndef OSPREY_GC_TABLE_H
 #define OSPREY_GC_TABLE_H
 
+static inline uint32_t gc_mark_load(const OspGcMeta *m) {
+  return atomic_load_explicit(&m->mark, memory_order_relaxed);
+}
+static inline void gc_mark_store(OspGcMeta *m, uint32_t v) {
+  atomic_store_explicit(&m->mark, v, memory_order_relaxed);
+}
+static inline void gc_mark_release(OspGcMeta *m, uint32_t v) {
+  atomic_store_explicit(&m->mark, v, memory_order_release);
+}
+
 // --- heap table --------------------------------------------------------------
 
 static size_t gc_hash(uintptr_t base, size_t cap) {
@@ -18,28 +28,40 @@ static size_t gc_hash(uintptr_t base, size_t cap) {
   return (size_t)(h ^ (h >> 33)) & (cap - 1);
 }
 
-static OspGcPage *gc_page_of(uintptr_t w);
-static OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w);
+static inline OspGcPage *gc_page_of(uintptr_t w);
+static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w);
 
 // The state of the block whose first byte is `w`: a cell of a page, or a block of
 // its own in the table. NULL for every other word.
-static OspGcMeta *gc_lookup(uintptr_t w) {
-  // Most scanned words are zeros, small integers and floats. The bounds turn them
-  // away before the table, where every zero would walk whatever cluster sits at its
-  // slot (2,600 slots in a Signal Flow suite on Linux, for every zero on the heap).
-  if (w < g_lowest || w > g_highest) {
+static inline OspGcMeta *gc_lookup(uintptr_t w) {
+  // Most scanned words are zeros, small integers and floats. The bounds and
+  // word-alignment checks turn them away before any hash or table probe (#516).
+  if (w < g_lowest || w > g_highest || (w & (OSP_GC_WORD - 1)) != 0) {
     return NULL;
   }
   OspGcPage *page = gc_page_of(w);
   if (page) {
     return gc_page_cell(page, w);
   }
-  for (size_t i = gc_hash(w, g_cap); g_cap != 0 && g_tab[i].base != 0; i = (i + 1) & (g_cap - 1)) {
+  if (g_tab_count == 0) {
+    return NULL;
+  }
+  for (size_t i = gc_hash(w, g_cap); g_tab[i].base != 0; i = (i + 1) & (g_cap - 1)) {
     if (g_tab[i].base == w) {
       return &g_tab[i].meta;
     }
   }
   return NULL;
+}
+
+// Lookup for mutator queries (string length, immortal, layout, realloc) that may
+// race a sibling thread's lockless TLAB publication (#516).
+static inline OspGcMeta *gc_lookup_mt(uintptr_t w) {
+  OspGcMeta *e = gc_lookup(w);
+  if (e && heap_is_mt()) {
+    atomic_thread_fence(memory_order_acquire);
+  }
+  return e;
 }
 
 // The smallest table that holds `count` objects under the 3/4 load ceiling.
@@ -59,7 +81,8 @@ static void gc_place(OspGcEnt *tab, size_t cap, uintptr_t base, size_t size, uin
     i = (i + 1) & (cap - 1);
   }
   tab[i].base = base;
-  tab[i].meta = (OspGcMeta){.size = (uint32_t)size, .mark = flags};
+  tab[i].meta.size = (uint32_t)size;
+  gc_mark_store(&tab[i].meta, flags);
 }
 
 // Move every tracked block into a fresh table of `cap` slots, dropping the
@@ -71,7 +94,7 @@ static int gc_resize(size_t cap) {
   }
   for (size_t i = 0; i < g_cap; i++) {
     if (g_tab[i].base != 0) {
-      gc_place(tab, cap, g_tab[i].base, g_tab[i].meta.size, g_tab[i].meta.mark & GC_PERSISTENT);
+      gc_place(tab, cap, g_tab[i].base, g_tab[i].meta.size, gc_mark_load(&g_tab[i].meta) & GC_PERSISTENT);
     }
   }
   free(g_tab);
@@ -97,10 +120,10 @@ static int gc_insert(uintptr_t base, size_t size, uint32_t flags) {
 
 // --- mark --------------------------------------------------------------------
 
-static void gc_ms_push(uintptr_t w) {
+static void gc_ms_push(uintptr_t w, uint32_t size) {
   if (g_ms_top == g_ms_cap) {
     size_t cap = g_ms_cap ? g_ms_cap * 2 : OSP_GC_INIT_MARK_STACK;
-    uintptr_t *ms = (uintptr_t *)realloc(g_ms, cap * sizeof(uintptr_t));
+    OspGcMark *ms = (OspGcMark *)realloc(g_ms, cap * sizeof(OspGcMark));
     if (!ms) {
       g_ms_dropped = 1; // `w` is marked but untraced: gc_trace re-scans the marked blocks
       return;
@@ -108,7 +131,18 @@ static void gc_ms_push(uintptr_t w) {
     g_ms = ms;
     g_ms_cap = cap;
   }
-  g_ms[g_ms_top++] = w;
+  g_ms[g_ms_top++] = (OspGcMark){.base = w, .size = size};
+}
+
+// Mark an entry and push it for tracing only when its body may hold pointers (#516).
+static inline void gc_mark_entry(uintptr_t w, OspGcMeta *e) {
+  uint32_t mark = gc_mark_load(e);
+  if (!(mark & GC_MARKED)) {
+    gc_mark_store(e, mark | GC_MARKED);
+    if (!(mark & GC_LEAF)) {
+      gc_ms_push(w, e->size);
+    }
+  }
 }
 
 // A word that may alias any object, so the scan reads it without aliasing UB.
@@ -124,9 +158,8 @@ static void gc_scan_range(uintptr_t lo, uintptr_t hi) {
   for (; p + OSP_GC_WORD <= hi; p += OSP_GC_WORD) {
     uintptr_t w = *(const OspGcWord *)p;
     OspGcMeta *e = gc_lookup(w);
-    if (e && !(e->mark & GC_MARKED)) {
-      e->mark |= GC_MARKED;
-      gc_ms_push(w);
+    if (e) {
+      gc_mark_entry(w, e);
     }
   }
 }

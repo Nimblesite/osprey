@@ -96,6 +96,8 @@ static inline void *alloc_trie_storage(size_t size, int64_t layout, int clear) {
 #ifdef OSP_ARC_SHIM_H
   void *body = osp_alloc_checked(osp_alloc_tagged_noinit((int64_t)size, layout), "list", size);
   if (clear) memset(body, 0, size);
+#elif defined(OSP_GC_SHIM_H)
+  void *body = osp_alloc_checked(osp_gc_alloc_layout(size, layout, clear), "list", size);
 #else
   (void)clear;
   void *body = osp_alloc_checked(calloc(1, size), "list", size);

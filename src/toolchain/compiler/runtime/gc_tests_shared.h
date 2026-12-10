@@ -18,17 +18,19 @@
 void *osp_alloc(int64_t size);
 void *osp_gc_malloc(size_t size);
 void *osp_gc_calloc(size_t n, size_t size);
+void *osp_gc_alloc_layout(size_t size, int64_t layout, int clear);
 void *osp_gc_realloc(void *old, size_t size);
 void osp_gc_free(void *p);
 size_t osp_gc_live_objects(void);
 size_t osp_gc_collections(void);
 size_t osp_gc_table_capacity(void);
 size_t osp_gc_pages(void);
+size_t osp_gc_slow_allocs(void);
 
-extern long g_checks;
+extern _Atomic long g_checks;
 #define CHECK(c)                                                               \
   do {                                                                         \
-    g_checks++;                                                                \
+    atomic_fetch_add_explicit(&g_checks, 1, memory_order_relaxed);             \
     assert(c);                                                                 \
   } while (0)
 
@@ -67,6 +69,8 @@ static inline void *alloc_churn(int rounds, size_t size) {
 // memory_gc_thread_tests.c
 void t_scanned_blocks_are_roots(void);
 void t_threads_collect_together(void);
+void t_multithreaded_alloc_is_lockless(void);
+void t_concurrent_tlab_stress(void);
 void t_parked_thread_stays_a_root(void);
 void t_busy_thread_cannot_block_an_allocator(void);
 void t_unregistered_thread_exit_is_a_no_op(void);
@@ -95,6 +99,8 @@ void t_hooks_inert(void);
 void t_libc_shape_tables(void);
 void t_string_length_table(void);
 void t_live_count_exact(void);
+void t_layout_allocation_matches_set_layout(void);
+void t_all_small_classes_and_offsets(void);
 
 // memory_gc_page_tests.c
 void gc_test_child_prints(const char *self, const char *setup, const char *flag, const char *want);

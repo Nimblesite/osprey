@@ -60,14 +60,16 @@
 #define OSP_GC_MIN_HEAP_BYTES ((size_t)4u << 20)
 // The table tracks only blocks past the largest size class, so it starts small.
 #define OSP_GC_INIT_TABLE_CAP ((size_t)1u << 8)
-#define OSP_GC_INIT_MARK_STACK ((size_t)1u << 14)
+#define OSP_GC_INIT_MARK_STACK ((size_t)1u << 13)
+#define OSP_GC_TLAB_SLICE ((size_t)64u << 10)  // per-thread lockless byte slice (#516)
 
 // The state of one managed block: payload size, and GC_MARKED while reached in
 // the current collection beside its lifetime flags. Size as u32 (Osprey heap
-// values are far below 4 GiB) keeps it at 8 bytes.
+// values are far below 4 GiB) keeps it at 8 bytes. `mark` is atomic so sibling
+// threads can probe a TLAB page's cells safely while its owner allocates (#516).
 typedef struct {
   uint32_t size;
-  uint32_t mark;
+  _Atomic uint32_t mark;
 } OspGcMeta;
 
 // A block of its own in the heap table: base address (the key) and state.
@@ -76,6 +78,12 @@ typedef struct {
   uintptr_t base;
   OspGcMeta meta;
 } OspGcEnt;
+
+// Mark-stack entry: carries payload size so gc_trace_pending never calls gc_lookup (#516).
+typedef struct {
+  uintptr_t base;
+  uint32_t size;
+} OspGcMark;
 
 typedef struct OspGcPage OspGcPage; // memory_gc_pages.h
 
@@ -104,7 +112,6 @@ typedef struct OspGcPage OspGcPage; // memory_gc_pages.h
 static int g_init = 0;     // first allocation has run (main thread + base known)
 static int g_off = 0;      // collection permanently disabled (saw a 2nd thread)
 static size_t g_off_report_at = (size_t)256 << 20; // next uncollected size to log
-static pthread_t g_main;   // the sole-allocator thread that may collect
 #ifndef OSP_SYMBOLIC
 static uintptr_t g_base;   // highest address of the main thread's stack
 #endif
@@ -116,12 +123,13 @@ static size_t g_tab_count = 0; // of those, the ones in the table
 static uintptr_t g_lowest = UINTPTR_MAX; // the lowest base ever tracked; none yet, so nothing is in range
 static uintptr_t g_highest = 0;          // the highest base ever tracked
 
-static uintptr_t *g_ms = NULL; // mark stack of pending object bases
+static OspGcMark *g_ms = NULL; // mark stack of pending non-leaf blocks
 static size_t g_ms_cap = 0;
 static size_t g_ms_top = 0;
 static int g_ms_dropped = 0; // a push found no memory this collection
 
 static size_t g_bytes = 0;                          // managed bytes since last GC
+static size_t g_tlab_reserved = 0;                  // sum of every baton's tlab_limit (#516)
 // Scanned-block bytes since the last GC. They count towards the next one: only
 // a collection finds the dead handles whose fibers and channels own them.
 static size_t g_scanned_since = 0;
@@ -129,6 +137,7 @@ static size_t g_min_heap = OSP_GC_MIN_HEAP_BYTES;   // floor for the adaptive bu
 static size_t g_thresh = OSP_GC_MIN_HEAP_BYTES;     // next-collection budget
 static int g_debug = 0;      // OSPREY_GC_DEBUG: print per-collection stats
 static size_t g_ncollect = 0;
+static size_t g_slow_allocs = 0;
 
 #include "memory_finalizers.h"
 
@@ -155,6 +164,10 @@ typedef struct OspGcBaton {
   uintptr_t base;
   uintptr_t parked_at; // lowest live stack address while parked; 0 while running
   struct OspGcBaton *next;
+  OspGcPage *room[OSP_GC_CLASSES + 1]; // per-thread exclusive size-class pages (#516)
+  size_t tlab_rem;                     // remaining bytes in the current slice
+  size_t tlab_limit;                   // pre-reserved byte budget
+  _Atomic size_t tlab_count;           // blocks handed out since last flush
 } OspGcBaton;
 
 typedef struct OspGcScanned {
@@ -169,9 +182,11 @@ static OspGcBaton *g_batons = NULL;
 static OspGcScanned *g_scanned = NULL;
 static _Thread_local OspGcBaton *g_self_baton = NULL;
 
-static OspGcBaton *gc_my_baton(void) {
-  return g_init && pthread_equal(pthread_self(), g_main) ? &g_main_baton : g_self_baton;
+static inline OspGcBaton *gc_my_baton(void) {
+  return __builtin_expect(!heap_is_mt(), 1) ? (g_init ? &g_main_baton : NULL) : g_self_baton;
 }
+
+static void gc_flush_all_batons(void);
 
 // Whether this thread may trace now: it holds the baton and nobody else can be
 // mutating. A thread that is mid-handoff only delays the collection to the next
@@ -222,11 +237,8 @@ __attribute__((unused)) static void gc_scan_others(const OspGcBaton *self) {
 
 static void gc_trace_pending(void) {
   while (g_ms_top > 0) {
-    uintptr_t w = g_ms[--g_ms_top];
-    const OspGcMeta *e = gc_lookup(w);
-    if (e && !(e->mark & GC_LEAF)) {
-      gc_scan_range(w, w + e->size);
-    }
+    OspGcMark m = g_ms[--g_ms_top];
+    gc_scan_range(m.base, m.base + m.size);
   }
 }
 
@@ -245,6 +257,7 @@ static void gc_trace(void) {
 
 // Caller holds g_lock. The root provider covers all active callers and globals.
 static void gc_collect_locked(void) {
+  gc_flush_all_batons();
   heap_note_peak(g_bytes);
   g_ms_top = 0;
   gc_defer_waits();
@@ -267,7 +280,9 @@ static void gc_collect_locked(void) {
 // First-allocation setup: latch the sole collecting thread + its stack base and
 // read the env knobs. Runs once (g_init), under g_lock.
 static void gc_init_main(void) {
-  g_main = pthread_self();
+  if (g_self_baton == NULL) {
+    g_self_baton = &g_main_baton;
+  }
 #ifndef OSP_SYMBOLIC
   g_base = gc_stack_base();
   g_main_baton.base = g_base;
@@ -297,11 +312,10 @@ static void gc_init_main(void) {
 // block past the largest class, or any block when no page can be had, is a libc
 // block of its own in the table, freed by the sweep. [MEM-BACKENDS]
 static void *gc_managed_alloc(size_t size, uint32_t flags) {
+  g_slow_allocs++;
   if (!g_init) {
     gc_init_main();
-  } else if (heap_is_mt() && !g_off && gc_my_baton() == NULL) {
-    // Single-threaded, the allocating thread is the one that latched g_main, so
-    // the pthread_self/pthread_equal baton lookup is skipped on every allocation (#516).
+  } else if (!g_off && gc_my_baton() == NULL) {
     g_off = 1; // a thread outside the baton allocates: disable collection forever
     if (g_debug) {
       fprintf(stderr, "[osp-gc] collection disabled: a non-baton thread allocated after %zu collections\n",
@@ -316,13 +330,16 @@ static void *gc_managed_alloc(size_t size, uint32_t flags) {
     g_off_report_at *= 2;
   }
   size_t pressure = g_bytes + g_scanned_since;
-  if (g_collection_wanted || (pressure > g_thresh && pressure >= g_retry_at)) {
+  if (gc_wanted() || (pressure > g_thresh && pressure >= g_retry_at)) {
     gc_safepoint();
   }
-  if (heap_over_limit(g_bytes, size) && !gc_make_room(size)) {
+  if (heap_over_limit(g_bytes + g_tlab_reserved, size) && !gc_make_room(size)) {
     return NULL;
   }
-  void *p = size <= OSP_GC_SMALL_MAX && !g_pages_off ? gc_page_alloc(size, flags) : NULL;
+  OspGcBaton *self = gc_my_baton();
+  size_t bucket = size ? (size + OSP_GC_GRAIN - 1) / OSP_GC_GRAIN : 1;
+  OspGcPage **local = self && size <= OSP_GC_SMALL_MAX ? &self->room[bucket] : NULL;
+  void *p = size <= OSP_GC_SMALL_MAX && !g_pages_off ? gc_page_alloc(local, size, flags) : NULL;
   if (p) {
     g_count++;
     g_bytes += size;
@@ -340,10 +357,17 @@ static void *gc_managed_alloc(size_t size, uint32_t flags) {
   return p;
 }
 
+#include "memory_gc_batons.h"
+
 // --- public ABI --------------------------------------------------------------
 // Implements the [MEM-BACKENDS] C interface (docs/specs/compiler/0018-MemoryManagement.md §Custom Managers).
 
-void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
+void *osp_alloc(int64_t size) {
+  if (size > 0 && (uint64_t)size > SIZE_MAX) {
+    return NULL;
+  }
+  return gc_alloc(size > 0 ? (size_t)size : 0, 0);
+}
 
 // Link anchor (memory_hooks.h): main calls this so an allocation-free program
 // still extracts this object. The collector arms lazily; only the runner watch starts here.
@@ -358,23 +382,19 @@ void *osp_alloc_tagged(int64_t size, int64_t meta) {
   if ((size > 0 && (uint64_t)size > SIZE_MAX) ||
       (text && (size < 1 || (uint64_t)size > UINT32_MAX))) return NULL;
   uint32_t flags = text ? (GC_STRING | GC_LEAF) : gc_final_flags(meta);
-  heap_lock();
-  void *p = gc_managed_alloc(size > 0 ? (size_t)size : 0, flags);
-  heap_unlock();
-  return p;
+  return gc_alloc(size > 0 ? (size_t)size : 0, flags);
 }
 
 int64_t osp_mem_string_length(const void *p) {
   uintptr_t addr = (uintptr_t)p;
   if (__builtin_expect(!heap_is_mt(), 1)) {
-    if (addr < g_lowest || addr > g_highest) return -1;
     OspGcMeta *e = gc_lookup(addr);
-    return e && (e->mark & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
+    return e && (gc_mark_load(e) & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
   }
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspGcMeta *e = gc_lookup(addr);
-  int64_t length = e && (e->mark & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
+  OspGcMeta *e = gc_lookup_mt(addr);
+  int64_t length = e && (gc_mark_load(e) & GC_STRING) && e->size ? (int64_t)e->size - 1 : -1;
   if (!held) heap_unlock();
   return length;
 }
@@ -405,9 +425,9 @@ void osp_mem_immortal(void *p) {
   }
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspGcMeta *e = gc_lookup((uintptr_t)p);
+  OspGcMeta *e = gc_lookup_mt((uintptr_t)p);
   OspGcPage *page = gc_page_of((uintptr_t)p);
-  if (e) e->mark |= GC_PINNED;
+  if (e) atomic_fetch_or_explicit(&e->mark, GC_PINNED, memory_order_relaxed);
   if (e && page) page->pinned = 1;
   if (!held) heap_unlock();
 }
@@ -416,7 +436,6 @@ void osp_mem_immortal(void *p) {
 void osp_mem_notify_multithreaded(void) {
   atomic_store_explicit(&g_heap_mt, 1, memory_order_release);
 }
-#include "memory_gc_batons.h"
 
 // Lifetime flags mirror the layout kinds without enlarging the GC entry. A layout set
 // to OSP_MEM_RAW declares opaque bytes with no children (a scalar list leaf), so the
@@ -431,9 +450,9 @@ static uint32_t gc_layout_flags(int64_t meta) {
 
 void osp_mem_set_layout(void *p, int64_t meta) {
   heap_lock();
-  OspGcMeta *e = gc_lookup((uintptr_t)p);
+  OspGcMeta *e = gc_lookup_mt((uintptr_t)p);
   // Existing finalizer ownership is unchanged.
-  if (e) e->mark = (e->mark & ~(GC_STRING | GC_LEAF)) | gc_layout_flags(meta);
+  if (e) gc_mark_release(e, (gc_mark_load(e) & ~(GC_STRING | GC_LEAF)) | gc_layout_flags(meta));
   heap_unlock();
 }
 
@@ -444,31 +463,6 @@ void osp_collect(void) {
   }
   heap_unlock();
 }
-
-// --- diagnostics (read-only snapshots; not on any hot path) ------------------
-static size_t gc_snapshot(const size_t *counter) {
-  heap_lock();
-  size_t n = *counter;
-  heap_unlock();
-  return n;
-}
-
-// Objects currently tracked by the collector. Immediately after osp_collect()
-// returns on the main thread this equals the reachable (live) set, so tooling
-// and the conformance tests can assert that unreachable churn was reclaimed.
-size_t osp_gc_live_objects(void) { return gc_snapshot(&g_count); }
-
-// Slots in the heap table. Lets a test confirm the table keeps the capacity a
-// steady workload needs across collections, and gives it back once unused.
-size_t osp_gc_table_capacity(void) { return gc_snapshot(&g_cap); }
-
-// Size-class pages currently held. Lets a test confirm small blocks fill pages,
-// dead cells are reused, and a page with no live cell is handed back.
-size_t osp_gc_pages(void) { return gc_snapshot(&g_npages); }
-
-// Collections run since start. Lets a test confirm a collection actually fired
-// (or, after the multithread latch, that collection stopped firing).
-size_t osp_gc_collections(void) { return gc_snapshot(&g_ncollect); }
 
 #include "memory_gc_libc.h"
 

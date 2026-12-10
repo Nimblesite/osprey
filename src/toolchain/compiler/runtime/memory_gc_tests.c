@@ -14,7 +14,7 @@
 // no VLAs, prototypes, const-correct.
 #include "gc_tests_shared.h"
 
-long g_checks = 0;
+_Atomic long g_checks = 0;
 
 #define GOLDEN_CHURN_ROUNDS 40000
 #define GOLDEN_CHURN_SIZE ((size_t)64) /* 40000 * 64 = ~2.4x the 1 MiB budget */
@@ -465,6 +465,8 @@ int main(int argc, char **argv) {
   t_reclaims_unrooted();
   t_immortal_pins_without_roots();
   t_leaf_bodies_are_not_traced();
+  t_layout_allocation_matches_set_layout();
+  t_all_small_classes_and_offsets();
   t_root_keeps_alive();
   t_interior_pointer();
   t_sweep_reseats_survivors();
@@ -478,10 +480,12 @@ int main(int argc, char **argv) {
   t_runner_poll_ends_an_orphan();
   t_scanned_blocks_are_roots();
   t_threads_collect_together();
+  t_multithreaded_alloc_is_lockless();
+  t_concurrent_tlab_stress();
   t_parked_thread_stays_a_root();
   t_busy_thread_cannot_block_an_allocator();
   t_unregistered_thread_exit_is_a_no_op();
   t_multithread_disables_collection(); // LAST: disables collection forever
-  printf("[ok] memory_gc: %ld assertions\n", g_checks);
+  printf("[ok] memory_gc: %ld assertions\n", atomic_load(&g_checks));
   return 0;
 }

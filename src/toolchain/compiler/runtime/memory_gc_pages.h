@@ -20,6 +20,7 @@
 
 typedef struct OspGcPage {
   uint32_t cell;   // bytes per cell
+  uint32_t recip;  // ceil(2^32 / cell) for exact division-free index lookup (#516)
   uint32_t ncells; // cells the page holds
   uint32_t bump;   // cells handed out at least once; the rest were never used
   uint32_t free;   // first dead cell, as its index + 1 (0: none); a dead cell's size is the next
@@ -33,14 +34,27 @@ typedef struct OspGcPage {
 
 static OspGcPage **g_pages = NULL; // open-addressing set of every page, keyed by address
 static size_t g_pages_cap = 0;
+static unsigned g_pages_shift = 0; // 64 - log2(g_pages_cap) for Fibonacci page hash (#516)
 static size_t g_npages = 0;
 static OspGcPage *g_room[OSP_GC_CLASSES + 1]; // per class: pages with a cell to give
 static int g_pages_off = 0; // OSPREY_GC_PAGES=0: every block is a table block
 
 // --- the page set --------------------------------------------------------------
 
-static void gc_pages_put(OspGcPage **set, size_t cap, OspGcPage *page) {
-  size_t i = gc_hash((uintptr_t)page, cap);
+static inline size_t gc_page_hash(uintptr_t key, unsigned shift) {
+  return (size_t)(((uint64_t)(key >> 16) * 0x9E3779B97F4A7C15ull) >> shift);
+}
+
+static unsigned gc_pages_shift_for(size_t cap) {
+  unsigned shift = 64;
+  for (size_t c = cap; c > 1; c >>= 1) {
+    shift--;
+  }
+  return shift;
+}
+
+static void gc_pages_put(OspGcPage **set, size_t cap, unsigned shift, OspGcPage *page) {
+  size_t i = gc_page_hash((uintptr_t)page, shift);
   while (set[i] != NULL) {
     i = (i + 1) & (cap - 1);
   }
@@ -58,26 +72,28 @@ static int gc_pages_reserve(void) {
   if (!set) {
     return 0;
   }
+  unsigned shift = gc_pages_shift_for(cap);
   for (size_t i = 0; i < g_pages_cap; i++) {
     if (g_pages[i] != NULL) {
-      gc_pages_put(set, cap, g_pages[i]);
+      gc_pages_put(set, cap, shift, g_pages[i]);
     }
   }
   free(g_pages);
   g_pages = set;
   g_pages_cap = cap;
+  g_pages_shift = shift;
   return 1;
 }
 
 // Take `page` out of the set, closing the gap so every probe run stays unbroken.
 static void gc_pages_remove(const OspGcPage *page) {
   size_t mask = g_pages_cap - 1;
-  size_t gap = gc_hash((uintptr_t)page, g_pages_cap);
+  size_t gap = gc_page_hash((uintptr_t)page, g_pages_shift);
   while (g_pages[gap] != page) {
     gap = (gap + 1) & mask;
   }
   for (size_t j = (gap + 1) & mask; g_pages[j] != NULL; j = (j + 1) & mask) {
-    size_t home = gc_hash((uintptr_t)g_pages[j], g_pages_cap);
+    size_t home = gc_page_hash((uintptr_t)g_pages[j], g_pages_shift);
     if (((j - home) & mask) >= ((j - gap) & mask)) {
       g_pages[gap] = g_pages[j];
       gap = j;
@@ -88,12 +104,13 @@ static void gc_pages_remove(const OspGcPage *page) {
 }
 
 // The page `w` points into, or NULL.
-static OspGcPage *gc_page_of(uintptr_t w) {
+static inline OspGcPage *gc_page_of(uintptr_t w) {
   if (g_npages == 0) {
     return NULL;
   }
   uintptr_t key = w & OSP_GC_PAGE_MASK;
-  for (size_t i = gc_hash(key, g_pages_cap); g_pages[i] != NULL; i = (i + 1) & (g_pages_cap - 1)) {
+  size_t mask = g_pages_cap - 1;
+  for (size_t i = gc_page_hash(key, g_pages_shift); g_pages[i] != NULL; i = (i + 1) & mask) {
     if ((uintptr_t)g_pages[i] == key) {
       return g_pages[i];
     }
@@ -103,20 +120,22 @@ static OspGcPage *gc_page_of(uintptr_t w) {
 
 // The state of the cell whose first byte is `w`, or NULL when `w` is anything
 // else: a byte inside a cell, the page's header, a dead or never-used cell.
-static OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w) {
+// Checks immutable `ncells` and atomic `mark` so sibling threads can probe safely
+// while the page's owner allocates from it lock-free (#516).
+static inline OspGcMeta *gc_page_cell(OspGcPage *page, uintptr_t w) {
   if (w < page->cells) {
     return NULL;
   }
-  uintptr_t offset = w - page->cells;
-  uintptr_t index = offset / page->cell;
-  if (index >= page->bump || index * page->cell != offset) {
+  uint32_t offset = (uint32_t)(w - page->cells);
+  uint32_t index = (uint32_t)(((uint64_t)offset * page->recip) >> 32);
+  if (index >= page->ncells || index * page->cell != offset) {
     return NULL;
   }
   OspGcMeta *meta = &page->meta[index];
-  return (meta->mark & GC_USED) ? meta : NULL;
+  return (gc_mark_load(meta) & GC_USED) ? meta : NULL;
 }
 
-static uintptr_t gc_cell_at(const OspGcPage *page, uint32_t index) {
+static inline uintptr_t gc_cell_at(const OspGcPage *page, uint32_t index) {
   return page->cells + (uintptr_t)index * page->cell;
 }
 
@@ -154,18 +173,52 @@ static OspGcPage *gc_page_new(size_t cell) {
   size_t count = (OSP_GC_PAGE_BYTES - sizeof(OspGcPage)) / (cell + sizeof(OspGcMeta));
   uintptr_t cells = (start + sizeof(OspGcPage) + count * sizeof(OspGcMeta) + OSP_GC_GRAIN - 1) & ~(OSP_GC_GRAIN - 1);
   count -= cells + count * cell > start + OSP_GC_PAGE_BYTES; // the alignment took at most one cell
-  *page = (OspGcPage){.cell = (uint32_t)cell, .ncells = (uint32_t)count, .cells = cells};
-  gc_pages_put(g_pages, g_pages_cap, page);
+  *page = (OspGcPage){
+      .cell = (uint32_t)cell,
+      .recip = (uint32_t)(((1ULL << 32) + cell - 1) / cell),
+      .ncells = (uint32_t)count,
+      .cells = cells,
+  };
+  memset(page->meta, 0, count * sizeof(OspGcMeta));
+  gc_pages_put(g_pages, g_pages_cap, g_pages_shift, page);
   g_npages++;
   g_lowest = start < g_lowest ? start : g_lowest;
   g_highest = start + OSP_GC_PAGE_BYTES > g_highest ? start + OSP_GC_PAGE_BYTES : g_highest;
   return page;
 }
 
-// A cell for `size` bytes under `flags`, or NULL when no page can be had (the
-// caller then tracks a block of its own). Dead cells go first, lowest address
-// first; then the cells never used.
-static void *gc_page_alloc(size_t size, uint32_t flags) {
+// Pop one cell from `page` (dead cells first, then bump), detaching it from
+// `*slot` once full. Used by both lockless TLABs and global slow-path allocs (#516).
+static inline void *gc_page_take(OspGcPage *page, size_t size, uint32_t flags,
+                                 OspGcPage **slot, OspGcPage *next_if_full) {
+  uint32_t f = page->free, index;
+  if (f) {
+    index = f - 1;
+    f = page->meta[index].size;
+    page->free = f;
+  } else {
+    index = page->bump++;
+  }
+  if (!f && page->bump == page->ncells) {
+    *slot = next_if_full;
+  }
+  OspGcMeta *meta = &page->meta[index];
+  meta->size = (uint32_t)size;
+  gc_mark_release(meta, flags | GC_USED);
+  page->live++;
+  if (flags & GC_FINAL) {
+    page->finals++;
+  }
+  uintptr_t cell = gc_cell_at(page, index);
+  return (void *)cell;
+}
+
+// A cell for `size` bytes under `flags`, preferring the caller's TLAB page if it
+// still has cells, or NULL when no page can be had.
+static void *gc_page_alloc(OspGcPage **local_slot, size_t size, uint32_t flags) {
+  if (local_slot && *local_slot) {
+    return gc_page_take(*local_slot, size, flags, local_slot, NULL);
+  }
   size_t bucket = size ? (size + OSP_GC_GRAIN - 1) / OSP_GC_GRAIN : 1;
   OspGcPage *page = g_room[bucket];
   if (!page) {
@@ -175,18 +228,7 @@ static void *gc_page_alloc(size_t size, uint32_t flags) {
     }
     g_room[bucket] = page;
   }
-  uint32_t index = page->free ? page->free - 1 : page->bump++;
-  if (page->free) {
-    page->free = page->meta[index].size;
-  }
-  if (!page->free && page->bump == page->ncells) {
-    g_room[bucket] = page->next;
-  }
-  page->meta[index] = (OspGcMeta){.size = (uint32_t)size, .mark = flags | GC_USED};
-  page->live++;
-  page->finals += (flags & GC_FINAL) != 0;
-  uintptr_t cell = gc_cell_at(page, index);
-  return (void *)cell;
+  return gc_page_take(page, size, flags, &g_room[bucket], page->next);
 }
 
 // --- collection ----------------------------------------------------------------
@@ -196,9 +238,8 @@ static void gc_pages_scan_pinned(void) {
   for (size_t i = 0; i < g_pages_cap; i++) {
     OspGcPage *page = g_pages[i];
     for (uint32_t c = 0; page && page->pinned && c < page->bump; c++) {
-      if ((page->meta[c].mark & (GC_USED | GC_PINNED | GC_MARKED)) == (GC_USED | GC_PINNED)) {
-        page->meta[c].mark |= GC_MARKED;
-        gc_ms_push(gc_cell_at(page, c));
+      if ((gc_mark_load(&page->meta[c]) & (GC_USED | GC_PINNED)) == (GC_USED | GC_PINNED)) {
+        gc_mark_entry(gc_cell_at(page, c), &page->meta[c]);
       }
     }
   }
@@ -209,7 +250,7 @@ static void gc_pages_rescan_marked(void) {
   for (size_t i = 0; i < g_pages_cap; i++) {
     const OspGcPage *page = g_pages[i];
     for (uint32_t c = 0; page && c < page->bump; c++) {
-      if ((page->meta[c].mark & (GC_USED | GC_MARKED | GC_LEAF)) == (GC_USED | GC_MARKED)) {
+      if ((gc_mark_load(&page->meta[c]) & (GC_USED | GC_MARKED | GC_LEAF)) == (GC_USED | GC_MARKED)) {
         gc_scan_range(gc_cell_at(page, c), gc_cell_at(page, c) + page->meta[c].size);
       }
     }
@@ -222,9 +263,10 @@ static void gc_pages_finalize_dead(void) {
   for (size_t i = 0; i < g_pages_cap; i++) {
     OspGcPage *page = g_pages[i];
     for (uint32_t c = 0; page && page->finals && c < page->bump; c++) {
-      if ((page->meta[c].mark & (GC_USED | GC_FINAL | GC_MARKED)) == (GC_USED | GC_FINAL)) {
+      uint32_t mark = gc_mark_load(&page->meta[c]);
+      if ((mark & (GC_USED | GC_FINAL | GC_MARKED)) == (GC_USED | GC_FINAL)) {
         uintptr_t cell = gc_cell_at(page, c);
-        gc_finalize_block(page->meta[c].mark, (void *)cell);
+        gc_finalize_block(mark, (void *)cell);
       }
     }
   }
@@ -236,17 +278,19 @@ static void gc_page_sweep(OspGcPage *page) {
   uint32_t dead = 0;
   for (uint32_t c = page->bump; c-- > 0;) {
     OspGcMeta *meta = &page->meta[c];
-    if (meta->mark & GC_MARKED) {
-      meta->mark &= ~GC_MARKED;
+    uint32_t mark = gc_mark_load(meta);
+    if (mark & GC_MARKED) {
+      gc_mark_store(meta, mark & ~GC_MARKED);
       g_count++;
       g_bytes += meta->size;
       continue;
     }
-    if (meta->mark & GC_USED) {
+    if (mark & GC_USED) {
       page->live--;
-      page->finals -= (meta->mark & GC_FINAL) != 0;
+      page->finals -= (mark & GC_FINAL) != 0;
     }
-    *meta = (OspGcMeta){.size = dead, .mark = 0};
+    meta->size = dead;
+    gc_mark_store(meta, 0);
     dead = c + 1;
   }
   page->free = dead;

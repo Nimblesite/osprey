@@ -7,7 +7,7 @@
 // outlives this collection, so they all run before any block is freed or reused.
 static void gc_finalize_dead(void) {
   for (size_t i = 0; i < g_cap; i++) {
-    uint32_t mark = g_tab[i].meta.mark;
+    uint32_t mark = gc_mark_load(&g_tab[i].meta);
     if (g_tab[i].base != 0 && (mark & (GC_FINAL | GC_MARKED)) == GC_FINAL) {
       gc_finalize_block(mark, (void *)g_tab[i].base);
     }
@@ -25,7 +25,7 @@ static void gc_free_dead(void) {
     if (g_tab[i].base == 0) {
       continue;
     }
-    if (g_tab[i].meta.mark & GC_MARKED) {
+    if (gc_mark_load(&g_tab[i].meta) & GC_MARKED) {
       g_tab_count++;
       g_bytes += g_tab[i].meta.size;
     } else {
@@ -42,17 +42,25 @@ static void gc_free_dead(void) {
 // moves again and no probe run crosses a waiting one, so every run a lookup
 // walks stays unbroken.
 static void gc_reseat(size_t i) {
-  OspGcEnt e = g_tab[i];
+  uintptr_t base = g_tab[i].base;
+  uint32_t size = g_tab[i].meta.size;
+  uint32_t mark = gc_mark_load(&g_tab[i].meta);
   g_tab[i].base = 0;
-  while (e.base != 0) {
-    e.meta.mark &= GC_PERSISTENT;
-    size_t j = gc_hash(e.base, g_cap);
-    while (g_tab[j].base != 0 && !(g_tab[j].meta.mark & GC_MARKED)) {
+  while (base != 0) {
+    mark &= GC_PERSISTENT;
+    size_t j = gc_hash(base, g_cap);
+    while (g_tab[j].base != 0 && !(gc_mark_load(&g_tab[j].meta) & GC_MARKED)) {
       j = (j + 1) & (g_cap - 1);
     }
-    OspGcEnt waiting = g_tab[j];
-    g_tab[j] = e;
-    e = waiting;
+    uintptr_t nb = g_tab[j].base;
+    uint32_t ns = g_tab[j].meta.size;
+    uint32_t nm = gc_mark_load(&g_tab[j].meta);
+    g_tab[j].base = base;
+    g_tab[j].meta.size = size;
+    gc_mark_store(&g_tab[j].meta, mark);
+    base = nb;
+    size = ns;
+    mark = nm;
   }
 }
 
@@ -68,7 +76,7 @@ static void gc_sweep(void) {
   gc_finalize_dead();
   gc_free_dead();
   for (size_t i = 0; i < g_cap; i++) {
-    if (g_tab[i].base != 0 && (g_tab[i].meta.mark & GC_MARKED)) {
+    if (g_tab[i].base != 0 && (gc_mark_load(&g_tab[i].meta) & GC_MARKED)) {
       gc_reseat(i);
     }
   }
@@ -91,9 +99,8 @@ static void gc_sweep(void) {
 // segment this collector cannot scan.
 static void gc_scan_pinned(void) {
   for (size_t i = 0; i < g_cap; i++) {
-    if (g_tab[i].base != 0 && (g_tab[i].meta.mark & (GC_PINNED | GC_MARKED)) == GC_PINNED) {
-      g_tab[i].meta.mark |= GC_MARKED;
-      gc_ms_push(g_tab[i].base);
+    if (g_tab[i].base != 0 && (gc_mark_load(&g_tab[i].meta) & GC_PINNED)) {
+      gc_mark_entry(g_tab[i].base, &g_tab[i].meta);
     }
   }
   gc_pages_scan_pinned();
@@ -104,7 +111,7 @@ static void gc_scan_pinned(void) {
 static void gc_rescan_marked(void) {
   for (size_t i = 0; i < g_cap; i++) {
     const OspGcMeta *meta = &g_tab[i].meta;
-    if (g_tab[i].base != 0 && (meta->mark & (GC_MARKED | GC_LEAF)) == GC_MARKED) {
+    if (g_tab[i].base != 0 && (gc_mark_load(meta) & (GC_MARKED | GC_LEAF)) == GC_MARKED) {
       gc_scan_range(g_tab[i].base, g_tab[i].base + meta->size);
     }
   }

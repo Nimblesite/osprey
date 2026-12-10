@@ -208,3 +208,89 @@ void t_live_count_exact(void) {
   osp_collect();
   CHECK(osp_gc_live_objects() <= base);
 }
+
+// [GC-TRACE-LEAF] (#516) A container unit's block allocated with its layout in one
+// call: zeroed when asked, a RAW leaf never traced and a PTR_ARRAY block traced.
+__attribute__((noinline)) static void make_layout_pair(
+    volatile uintptr_t *holder_out, volatile uintptr_t *traced_out, volatile uintptr_t *ignored_out) {
+  char *traced = osp_alloc_tagged(7, OSP_MEM_STRING);
+  char *ignored = osp_alloc_tagged(8, OSP_MEM_STRING);
+  void **holder = osp_gc_alloc_layout(2 * WORD, OSP_MEM_PTR_ARRAY, 1);
+  void **leaf = osp_gc_alloc_layout(2 * WORD, OSP_MEM_RAW, 1);
+  CHECK(traced && ignored && holder && leaf);
+  CHECK(holder[0] == NULL && holder[1] == NULL && leaf[0] == NULL && leaf[1] == NULL);
+  memcpy(traced, "traced", 7);
+  memcpy(ignored, "ignored", 8);
+  holder[0] = traced;
+  leaf[0] = ignored;
+  osp_mem_immortal(holder);
+  osp_mem_immortal(leaf);
+  *holder_out = (uintptr_t)holder ^ HIDE_MASK;
+  *traced_out = (uintptr_t)traced ^ HIDE_MASK;
+  *ignored_out = (uintptr_t)ignored ^ HIDE_MASK;
+}
+
+void t_layout_allocation_matches_set_layout(void) {
+  volatile uintptr_t holder = 0, traced = 0, ignored = 0;
+  make_layout_pair(&holder, &traced, &ignored);
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+  CHECK(holder != 0);
+  CHECK(osp_mem_string_length((const char *)(traced ^ HIDE_MASK)) == 6);
+  CHECK(strcmp((const char *)(traced ^ HIDE_MASK), "traced") == 0);
+  CHECK(osp_mem_string_length((const char *)(ignored ^ HIDE_MASK)) == -1);
+  for (size_t size = 1; size <= 4096; size = size * 3 + 1) {
+    unsigned char *zeroed = osp_gc_alloc_layout(size, OSP_MEM_PTR_ARRAY, 1);
+    CHECK(zeroed != NULL);
+    for (size_t i = 0; i < size; i++) CHECK(zeroed[i] == 0);
+    memset(zeroed, 0xA5, size);
+    CHECK(osp_gc_alloc_layout(size, OSP_MEM_RAW, 0) != NULL);
+  }
+}
+
+// (#516) Every small size class (16..1024) maps cell bases exactly via reciprocal
+// division and rejects every non-base interior offset (aligned or misaligned).
+void t_all_small_classes_and_offsets(void) {
+  static char *kept[64 * 4];
+  int n = 0;
+  for (size_t bucket = 1; bucket <= 64; bucket++) {
+    size_t cell = bucket * 16;
+    for (int k = 0; k < 4; k++) {
+      size_t sz = cell - (size_t)(k % 3);
+      char *s = osp_alloc_tagged((int64_t)sz, OSP_MEM_STRING);
+      CHECK(s != NULL && ((uintptr_t)s & 15) == 0);
+      memset(s, (char)('a' + (bucket % 26)), sz - 1);
+      s[sz - 1] = '\0';
+      kept[n++] = s;
+    }
+  }
+  osp_collect();
+  for (int i = 0; i < n; i++) {
+    size_t cell = (size_t)(i / 4 + 1) * 16;
+    size_t sz = cell - (size_t)((i % 4) % 3);
+    uintptr_t base = (uintptr_t)kept[i];
+    CHECK(osp_mem_string_length(kept[i]) == (int64_t)sz - 1);
+    CHECK(osp_mem_string_length((const char *)(base + 1)) == -1);
+    CHECK(osp_mem_string_length((const char *)(base + 8)) == -1);
+    CHECK(osp_mem_string_length((const char *)(base + cell - 1)) == -1);
+    if (cell > 16) CHECK(osp_mem_string_length((const char *)(base + cell / 2)) == -1);
+  }
+  memset(kept, 0, sizeof kept);
+  osp_collect();
+}
+
+// (#516) On a multithreaded heap, small allocations use per-thread lockless TLAB
+// pages instead of acquiring the global heap mutex on every allocation.
+void t_multithreaded_alloc_is_lockless(void) {
+  osp_mem_notify_multithreaded();
+  osp_mem_baton_prepare();
+  size_t slow_before = osp_gc_slow_allocs();
+  for (int i = 0; i < 20000; i++) {
+    CHECK(osp_alloc(64) && osp_alloc_tagged(32, OSP_MEM_STRING) && osp_gc_malloc(24));
+    CHECK(osp_gc_alloc_layout(48, OSP_MEM_RAW, 0) && osp_gc_alloc_layout(48, OSP_MEM_PTR_ARRAY, 1));
+  }
+  CHECK(osp_gc_slow_allocs() - slow_before < 1000);
+}
