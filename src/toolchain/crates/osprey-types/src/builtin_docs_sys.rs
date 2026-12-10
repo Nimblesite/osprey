@@ -576,4 +576,36 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
         ["handle" => "Process ID from spawnProcess"],
         PROCESS_EXAMPLE,
     ),
+    builtin_doc!(
+        "runArgv",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason.",
+        ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStatus",
+        "The exit status of a finished `runArgv` run; a POSIX child killed by a signal reads 128 plus the signal. An unknown handle is `-1`.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStdout",
+        "Everything a finished `runArgv` run wrote to stdout, as text.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStderr",
+        "Everything a finished `runArgv` run wrote to stderr, as text.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runFree",
+        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is an `Error`.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
 ];
+
+const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Error { message } => print(message)\n}";

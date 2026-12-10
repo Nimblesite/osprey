@@ -312,6 +312,9 @@ int64_t await_process(int64_t process_id) {
   pthread_join(proc->monitor_thread, NULL);
   return proc->exit_code;
 }
+
+// runArgv: argv with no shell, captured to completion (#519).
+#include "process_capture.h"
 #endif // !__wasm__ — fork/exec/pthreads are absent on wasm32-wasip1
 
 // read_file / write_file live in file_runtime.c: they are portable, they share

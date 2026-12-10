@@ -108,7 +108,16 @@ pub(crate) const NETWORK_FNS: &[&str] = &[
     "fileServerStart",
     "fileServerStop",
 ];
-pub(crate) const PROCESS_FNS: &[&str] = &["spawnProcess", "awaitProcess", "cleanupProcess"];
+pub(crate) const PROCESS_FNS: &[&str] = &[
+    "spawnProcess",
+    "awaitProcess",
+    "cleanupProcess",
+    "runArgv",
+    "runStatus",
+    "runStdout",
+    "runStderr",
+    "runFree",
+];
 /// The visualiser render runs ffmpeg, so it is process spawning.
 pub(crate) const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
 /// The transport builtins that read a file: the file server and the render.

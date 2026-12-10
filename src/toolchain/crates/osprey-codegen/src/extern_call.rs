@@ -143,6 +143,12 @@ fn lookup(name: &str) -> Option<Sig> {
         "spawnProcess" => sig("spawn_process_with_handler", &[Str, Ptr], Ret::ResultInt),
         "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),
         "cleanupProcess" => sig("fiber_cleanup_process", &[I64], Ret::Unit),
+        // [BUILTIN-PROCESS-ARGV] (process_capture.h): argv, no shell, captured.
+        "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt),
+        "runStatus" => sig("osprey_run_status", &[I64], Ret::Int),
+        "runStdout" => sig("osprey_run_stdout", &[I64], Ret::Str),
+        "runStderr" => sig("osprey_run_stderr", &[I64], Ret::Str),
+        "runFree" => sig("osprey_run_free", &[I64], Ret::ResultInt),
         // `sleep(ms)` is milliseconds via the fiber runtime. Its native status
         // is discarded by the Unit language surface [CONCURRENCY-SLEEP].
         "sleep" => sig("fiber_sleep", &[I64], Ret::StatusUnit),
