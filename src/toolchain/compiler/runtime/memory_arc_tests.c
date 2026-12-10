@@ -215,6 +215,10 @@ static void t_wrapped_cluster(void) {
         *arc_missed(in_range_stranger) == in_range_stranger);
   CHECK(arc_lookup_body(in_range_stranger) == NULL);
   CHECK(arc_lookup_body(out_of_range_stranger) == NULL);
+  arc_insert(in_range_stranger);
+  CHECK(*arc_missed(in_range_stranger) != in_range_stranger &&
+        arc_lookup_body(in_range_stranger) == arc_hdr((void *)in_range_stranger));
+  arc_remove(arc_find(in_range_stranger));
   for (size_t i = 0; i < 3; ++i) {
     CHECK(arc_find(keys[i]) == &g_tab[g_cap - 1]);
     arc_remove(arc_find(keys[i]));
