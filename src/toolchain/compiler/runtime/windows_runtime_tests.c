@@ -2,6 +2,13 @@
 // exercises every shell-free path/host builtin (#519), `runArgv` with Win32
 // CommandLineToArgvW quoting (#519), and OpenSSL loading the Windows system
 // ROOT certificate store without MSYS2 CA files (#492).
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include <assert.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -13,6 +20,7 @@
 #include "file_paths_tests.h"
 #include "process_capture_tests.h"
 #include "win_spawn_failure_tests.h"
+#include "socket_platform.h"
 
 #ifdef _WIN32
 // [#492] Loads the Windows ROOT store into a bare SSL_CTX (no default verify
@@ -38,6 +46,132 @@ static void t_windows_tls_roots(void) {
   pt_env_restore("SSL_CERT_FILE", saved_file);
   pt_env_restore("SSL_CERT_DIR", saved_dir);
 }
+
+typedef struct {
+  const char *root;
+  int64_t status;
+} WinDeepRemoveJob;
+
+static DWORD WINAPI win_deep_remove_thread(LPVOID arg) {
+  WinDeepRemoveJob *job = (WinDeepRemoveJob *)arg;
+  osp_io_error_clear();
+  job->status = osprey_remove_tree(job->root);
+  return 0;
+}
+
+// Creates a 50-level nested tree ending in a read-only file.
+static void win_make_deep_tree(char *root, size_t root_cap) {
+  char *tmp = osprey_temp_dir();
+  assert(tmp != NULL);
+  snprintf(root, root_cap, "%s\\osp_win_deep_%lu", tmp, (unsigned long)GetCurrentProcessId());
+  osp_release(tmp);
+  (void)osprey_remove_tree(root);
+  assert(CreateDirectoryA(root, NULL));
+  char path[260];
+  size_t len = (size_t)snprintf(path, sizeof path, "%s", root);
+  for (int depth = 0; depth < 50; depth++) {
+    len += (size_t)snprintf(path + len, sizeof path - len, "\\d");
+    assert(CreateDirectoryA(path, NULL));
+  }
+  snprintf(path + len, sizeof path - len, "\\f");
+  pt_write(path, "deep");
+  assert(SetFileAttributesA(path, FILE_ATTRIBUTE_READONLY));
+}
+
+// [BUILTIN-FILE-REMOVE-TREE] Removing a 50-level nested tree on a 64 KiB
+// Win32 thread stack must succeed without overflowing the stack or leaking
+// FindFirstFile handles.
+static void t_windows_remove_tree_small_stack(void) {
+  char root[128];
+  win_make_deep_tree(root, sizeof root);
+  DWORD handles_before = 0, handles_after = 0;
+  assert(GetProcessHandleCount(GetCurrentProcess(), &handles_before));
+  WinDeepRemoveJob job = {root, -1};
+  HANDLE thread = CreateThread(NULL, 64 * 1024, win_deep_remove_thread, &job,
+                               STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+  assert(thread != NULL);
+  assert(WaitForSingleObject(thread, 10000) == WAIT_OBJECT_0);
+  CloseHandle(thread);
+  assert(GetProcessHandleCount(GetCurrentProcess(), &handles_after));
+  assert(job.status == 0 && handles_after <= handles_before);
+  char *kind = osprey_path_kind(root);
+  assert(kind != NULL && strcmp(kind, "missing") == 0);
+  osp_release(kind);
+}
+
+size_t osp_win_heap_limit(void);
+
+// [MEM-HEAP-CEILING] Windows defaults to half physical memory rather than
+// SIZE_MAX (unbounded), refusing single requests larger than the ceiling.
+static void t_windows_heap_ceiling(void) {
+  void *probe = osp_alloc_tagged(16, OSP_MEM_RAW);
+  assert(probe != NULL);
+  osp_release(probe);
+  if (getenv("OSPREY_HEAP_MAX_MB") != NULL) {
+    return;
+  }
+  MEMORYSTATUSEX mem;
+  mem.dwLength = sizeof mem;
+  assert(GlobalMemoryStatusEx(&mem) && mem.ullTotalPhys > 0);
+  size_t expected = (size_t)(mem.ullTotalPhys / 2);
+  size_t limit = osp_win_heap_limit();
+  assert(limit == expected && limit < SIZE_MAX);
+  assert(osp_alloc_tagged((int64_t)(limit + 4096), OSP_MEM_RAW) == NULL);
+}
+
+static int win_bind_loopback(int port, int use_listener_opt) {
+  int fd = (int)socket(AF_INET, SOCK_STREAM, 0);
+  assert(fd >= 0);
+  int one = 1;
+  int opt = use_listener_opt ? OSP_LISTEN_REUSE : SO_REUSEADDR;
+  assert(setsockopt(fd, SOL_SOCKET, opt, (const char *)&one, sizeof one) == 0);
+  struct sockaddr_in addr = {0};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = htons((uint16_t)port);
+  if (bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static void win_trigger_server_time_wait(int listener, int port) {
+  int client = (int)socket(AF_INET, SOCK_STREAM, 0);
+  assert(client >= 0);
+  struct sockaddr_in addr = {0};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  addr.sin_port = htons((uint16_t)port);
+  assert(connect(client, (struct sockaddr *)&addr, sizeof addr) == 0);
+  int accepted = (int)accept(listener, NULL, NULL);
+  assert(accepted >= 0);
+  assert(send(accepted, "ok", 2, 0) == 2);
+  close(accepted); // Server active close puts (127.0.0.1:port, client) in TIME_WAIT.
+  char buf[8];
+  assert(recv(client, buf, sizeof buf, 0) == 2);
+  close(client);
+}
+
+// Security: Windows SO_REUSEADDR permits local port hijacking; our listener
+// option (SO_EXCLUSIVEADDRUSE) blocks both duplicate listeners and SO_REUSEADDR
+// hijackers while still allowing immediate rebind after server-close TIME_WAIT.
+static void t_windows_listener_exclusive(void) {
+  osprey_wsa_init();
+  int l1 = win_bind_loopback(0, 1);
+  assert(l1 >= 0 && listen(l1, 16) == 0);
+  struct sockaddr_in bound = {0};
+  socklen_t len = sizeof bound;
+  assert(getsockname(l1, (struct sockaddr *)&bound, &len) == 0);
+  int port = ntohs(bound.sin_port);
+  assert(win_bind_loopback(port, 1) < 0);
+  assert(win_bind_loopback(port, 0) < 0);
+  win_trigger_server_time_wait(l1, port);
+  close(l1);
+  int l2 = win_bind_loopback(port, 1);
+  assert(l2 >= 0);
+  close(l2);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -58,6 +192,9 @@ int main(int argc, char **argv) {
   pc_self_exe(argv[0], self_exe, sizeof self_exe);
   run_win_spawn_failure_tests(self_exe);
   t_windows_tls_roots();
+  t_windows_remove_tree_small_stack();
+  t_windows_heap_ceiling();
+  t_windows_listener_exclusive();
 #endif
   printf("ALL WINDOWS RUNTIME TESTS PASSED\n");
   return 0;

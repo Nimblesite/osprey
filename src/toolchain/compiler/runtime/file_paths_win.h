@@ -70,29 +70,97 @@ int64_t osprey_link_count(const char *path) {
   return links;
 }
 
-// One path removed: a directory (not a reparse point) after its children, a
-// directory link by RemoveDirectory, anything else by DeleteFile. 0 or errno.
-static int win_remove_entry(const char *path);
+// Iterative removal work stack: avoids OSP_PATH_MAX recursion frames and keeps
+// at most one FindFirstFile handle open regardless of directory depth.
+typedef struct {
+  char **paths;
+  unsigned char *ready;
+  size_t len;
+  size_t cap;
+} WinRemoveWork;
 
-static int win_remove_children(const char *path) {
+static int win_work_grow(WinRemoveWork *work) {
+  size_t next = work->cap ? work->cap * 2 : 16;
+  char **paths = (char **)realloc(work->paths, next * sizeof *paths);
+  if (!paths) {
+    return ENOMEM;
+  }
+  work->paths = paths;
+  unsigned char *flags = (unsigned char *)realloc(work->ready, next * sizeof *flags);
+  if (!flags) {
+    return ENOMEM;
+  }
+  work->ready = flags;
+  work->cap = next;
+  return 0;
+}
+
+static int win_work_push(WinRemoveWork *work, const char *path, unsigned char ready) {
+  if (work->len == work->cap && win_work_grow(work) != 0) {
+    return ENOMEM;
+  }
+  char *copy = strdup(path);
+  if (!copy) {
+    return ENOMEM;
+  }
+  work->paths[work->len] = copy;
+  work->ready[work->len] = ready;
+  work->len++;
+  return 0;
+}
+
+static void win_work_free(WinRemoveWork *work) {
+  for (size_t i = 0; i < work->len; i++) {
+    free(work->paths[i]);
+  }
+  free(work->paths);
+  free(work->ready);
+}
+
+static int win_queue_children(WinRemoveWork *work, const char *dir) {
   WIN32_FIND_DATAA found;
   int failure = 0;
-  HANDLE search = win_open_search(path, &found, &failure);
+  HANDLE search = win_open_search(dir, &found, &failure);
   if (search == INVALID_HANDLE_VALUE) {
     return failure;
   }
-  char child[OSP_PATH_MAX];
+  char *child = (char *)malloc(OSP_PATH_MAX);
+  failure = child ? win_work_push(work, dir, 1) : ENOMEM;
   do {
-    if (strcmp(found.cFileName, ".") != 0 && strcmp(found.cFileName, "..") != 0) {
-      failure = osp_path_child(child, sizeof child, path, found.cFileName) == 0 ? ENAMETOOLONG : win_remove_entry(child);
+    if (failure == 0 && strcmp(found.cFileName, ".") != 0 && strcmp(found.cFileName, "..") != 0) {
+      failure = osp_path_child(child, OSP_PATH_MAX, dir, found.cFileName) == 0 ? ENAMETOOLONG
+                                                                               : win_work_push(work, child, 0);
     }
   } while (failure == 0 && FindNextFileA(search, &found));
   DWORD last = failure == 0 ? GetLastError() : ERROR_NO_MORE_FILES;
+  free(child);
   (void)FindClose(search);
   return failure != 0 ? failure : last == ERROR_NO_MORE_FILES ? 0 : win_errno(last);
 }
 
-static int win_remove_one(const char *path, int recursive) {
+static int win_remove_leaf(const char *path, DWORD attributes) {
+  if ((attributes & FILE_ATTRIBUTE_READONLY) != 0) {
+    (void)SetFileAttributesA(path, attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);
+  }
+  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    return DeleteFileA(path) ? 0 : win_errno(GetLastError());
+  }
+  return RemoveDirectoryA(path) ? 0 : win_errno(GetLastError());
+}
+
+static int win_remove_single(const char *path) {
+  int failure = 0;
+  DWORD attributes = win_attributes(path, &failure);
+  if (failure != 0) {
+    return path_absent(failure) ? 0 : failure;
+  }
+  return win_walkable_dir(attributes) ? EISDIR : win_remove_leaf(path, attributes);
+}
+
+static int win_remove_step(WinRemoveWork *work, const char *path, unsigned char ready) {
+  if (ready) {
+    return RemoveDirectoryA(path) ? 0 : win_errno(GetLastError());
+  }
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
@@ -101,25 +169,31 @@ static int win_remove_one(const char *path, int recursive) {
   if ((attributes & FILE_ATTRIBUTE_READONLY) != 0) {
     (void)SetFileAttributesA(path, attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);
   }
-  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
-    return DeleteFileA(path) ? 0 : win_errno(GetLastError());
-  }
-  if (win_walkable_dir(attributes)) {
-    failure = recursive ? win_remove_children(path) : EISDIR;
-  }
-  return failure != 0 ? failure : RemoveDirectoryA(path) ? 0 : win_errno(GetLastError());
+  return win_walkable_dir(attributes) ? win_queue_children(work, path)
+                                      : win_remove_leaf(path, attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);
 }
 
-static int win_remove_entry(const char *path) { return win_remove_one(path, 1); }
+static int win_remove_tree(const char *root) {
+  WinRemoveWork work = {0};
+  int failure = win_work_push(&work, root, 0);
+  while (failure == 0 && work.len > 0) {
+    work.len--;
+    char *path = work.paths[work.len];
+    failure = win_remove_step(&work, path, work.ready[work.len]);
+    free(path);
+  }
+  win_work_free(&work);
+  return failure;
+}
 
 int64_t osprey_remove_file(const char *path) {
   osp_io_error_clear();
-  return path_done(OP_REMOVE_FILE, path, path == NULL ? EINVAL : win_remove_one(path, 0));
+  return path_done(OP_REMOVE_FILE, path, path == NULL ? EINVAL : win_remove_single(path));
 }
 
 int64_t osprey_remove_tree(const char *path) {
   osp_io_error_clear();
-  return path_done(OP_REMOVE_TREE, path, path == NULL ? EINVAL : win_remove_one(path, 1));
+  return path_done(OP_REMOVE_TREE, path, path == NULL ? EINVAL : win_remove_tree(path));
 }
 
 // MOVEFILE_REPLACE_EXISTING gives rename(2)'s replace-the-target contract.
