@@ -192,11 +192,6 @@ char *osprey_find_on_path(const char *name) {
 // count is outside 0..=OSP_RANDOM_BYTES_MAX.
 OspreyList *osprey_secure_random_bytes(int64_t count) {
   osp_io_error_clear();
-#ifdef OSP_SYMBOLIC
-  (void)count;
-  osp_io_error_text(OP_RANDOM_BYTES, "symbolic", "no random bytes in symbolic mode");
-  return NULL;
-#else
   if (count < 0 || count > OSP_RANDOM_BYTES_MAX) {
     char asked[24];
     (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
@@ -221,7 +216,6 @@ OspreyList *osprey_secure_random_bytes(int64_t count) {
     wipe[i] = 0;
   }
   return osprey_list_builder_seal(builder);
-#endif
 }
 #else
 OspreyList *osprey_secure_random_bytes(int64_t count) {
