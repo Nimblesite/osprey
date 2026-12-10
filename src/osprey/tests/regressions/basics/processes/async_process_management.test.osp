@@ -167,3 +167,54 @@ fn processRecycleCase() = {
     ])
 }
 test("released process slots are reused for later spawns", processRecycleCase)
+
+/// Native path separator for `cmd.exe /c mklink /H` on Windows.
+fn nativePath(path) = if osName() == "windows" { replace(path, "/", "\\") ?: "${path}" } else { "${path}" }
+
+/// Creates a hard link `link` pointing to `target` without a shell on POSIX
+/// (`ln`) or via `mklink /H` on Windows. [BUILTIN-FILE-LINKS] [BUILTIN-PROCESS-ARGV]
+fn makeHardLink(target, link) = match (if osName() == "windows" {
+    runArgv("cmd.exe", ["/c", "mklink", "/H", nativePath(link), nativePath(target)], "")
+} else {
+    runArgv("ln", ["${target}", "${link}"], "")
+}) {
+    Success { value } => {
+        let code = runStatus(value)
+        let _freed = runFree(value)
+        code == 0
+    }
+    Error => false
+}
+
+fn linkCountMissing(path) = match linkCount(path) {
+    Success => false
+    Error { message } => contains(message, "linkCount")
+}
+
+/// [BUILTIN-FILE-LINKS] Each hard link raises every name's count (1 -> 2 -> 3),
+/// and removing names lowers it back to 1, so osprey-pkg can refuse hard-linked
+/// package files (osprey-packages#200).
+fn hardLinkCountCase() = {
+    let root = "${tempDir()}/osprey_hardlinks_${random()}_${random()}"
+    let leaf = "${root}/leaf.txt"
+    let twin = "${root}/twin.txt"
+    let third = "${root}/third.txt"
+    let made = (makeDirExclusive(root) ?: -1) == 0 && (writeFile(leaf, "body") ?: -1) >= 0
+    let c1 = linkCount(leaf) ?: -1
+    let l1 = makeHardLink(leaf, twin)
+    let c2 = [linkCount(leaf) ?: -1, linkCount(twin) ?: -1]
+    let kTwin = pathKind(twin) ?: ""
+    let l2 = makeHardLink(twin, third)
+    let c3 = [linkCount(leaf) ?: -1, linkCount(third) ?: -1]
+    let rm1 = (removeFile(twin) ?: -1) == 0
+    let c4 = [linkCount(leaf) ?: -1, linkCount(third) ?: -1]
+    let rm2 = (removeFile(third) ?: -1) == 0
+    let c5 = linkCount(leaf) ?: -1
+    let gone = linkCountMissing(twin)
+    let cleaned = (removeTree(root) ?: -1) == 0
+    checkAll("hard links raise and lower linkCount", [
+        made, c1 == 1, l1, structuralEquals(c2, [2, 2]), kTwin == "file", l2,
+        structuralEquals(c3, [3, 3]), rm1, structuralEquals(c4, [2, 2]), rm2, c5 == 1, gone, cleaned
+    ])
+}
+test("hard links raise and lower linkCount", hardLinkCountCase)
