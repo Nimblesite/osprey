@@ -253,7 +253,7 @@ C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_t
 C_LIBS_file_server_tests = -pthread $(if $(MSYSTEM),$(OSSL_LIBS) -lbcrypt -lws2_32)
 # Windows-only runtime suite (#519 shell-free path/host/runArgv builtins and
 # #492 Windows system ROOT certificate store), executed in ci-windows.yml.
-C_FLAGS_windows_runtime_tests = $(OSSL_CFLAGS)
+C_FLAGS_windows_runtime_tests = $(OSSL_CFLAGS) -DOSP_WIN_SPAWN_SEAMS=1
 C_SRC_windows_runtime_tests = runtime/windows_runtime_tests.c runtime/http_client_transport.c runtime/http_shared.c runtime/http_fields.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_windows_runtime_tests = -pthread $(OSSL_LIBS) $(if $(MSYSTEM),-lcrypt32 -lbcrypt -lws2_32)
 # Owns media_render_runtime.c: real posix_spawnp calls against fake tools.

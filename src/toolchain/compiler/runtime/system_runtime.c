@@ -99,23 +99,52 @@ typedef struct {
 
 #include "system_process_records.h"
 
+#ifdef OSP_WIN_SPAWN_SEAMS
+extern void *osp_win_seam_malloc(size_t size);
+extern char *osp_win_seam_strdup(const char *s);
+extern int osp_win_seam_mutex_init(pthread_mutex_t *m, const pthread_mutexattr_t *a);
+extern BOOL osp_win_seam_create_pipe(PHANDLE rd, PHANDLE wr, LPSECURITY_ATTRIBUTES sa, DWORD sz);
+extern BOOL osp_win_seam_set_handle_info(HANDLE h, DWORD mask, DWORD flags);
+extern BOOL osp_win_seam_create_process(LPCSTR app, LPSTR cmd, LPSECURITY_ATTRIBUTES pa,
+                                        LPSECURITY_ATTRIBUTES ta, BOOL inherit, DWORD flags,
+                                        LPVOID env, LPCSTR dir, LPSTARTUPINFOA si,
+                                        LPPROCESS_INFORMATION pi);
+extern int osp_win_seam_thread_start(pthread_t *t, void *(*fn)(void *), void *arg, bool detached);
+#define OSP_WIN_MALLOC(sz) osp_win_seam_malloc(sz)
+#define OSP_WIN_STRDUP(s) osp_win_seam_strdup(s)
+#define OSP_WIN_MUTEX_INIT(m, a) osp_win_seam_mutex_init(m, a)
+#define OSP_WIN_CREATE_PIPE(r, w, sa, sz) osp_win_seam_create_pipe(r, w, sa, sz)
+#define OSP_WIN_SET_HANDLE_INFO(h, m, f) osp_win_seam_set_handle_info(h, m, f)
+#define OSP_WIN_CREATE_PROCESS(a, c, pa, ta, i, fl, e, d, si, pi) \
+  osp_win_seam_create_process(a, c, pa, ta, i, fl, e, d, si, pi)
+#define OSP_WIN_THREAD_START(t, fn, arg, det) osp_win_seam_thread_start(t, fn, arg, det)
+#else
+#define OSP_WIN_MALLOC(sz) malloc(sz)
+#define OSP_WIN_STRDUP(s) strdup(s)
+#define OSP_WIN_MUTEX_INIT(m, a) pthread_mutex_init(m, a)
+#define OSP_WIN_CREATE_PIPE(r, w, sa, sz) CreatePipe(r, w, sa, sz)
+#define OSP_WIN_SET_HANDLE_INFO(h, m, f) SetHandleInformation(h, m, f)
+#define OSP_WIN_CREATE_PROCESS(a, c, pa, ta, i, fl, e, d, si, pi) \
+  CreateProcessA(a, c, pa, ta, i, fl, e, d, si, pi)
+#define OSP_WIN_THREAD_START(t, fn, arg, det) osp_thread_start(t, fn, arg, det)
+#endif
+
 // Close both ends of a handle pair created for a process that will not run.
 static void close_handle_pair(HANDLE first, HANDLE second) {
   CloseHandle(first);
   CloseHandle(second);
 }
 
-// Drain whatever is currently readable on a pipe, dispatching it to the handler.
+// Drain all bytes currently readable on a pipe, dispatching each chunk to the handler.
 static void drain_pipe(ProcessResult *proc, HANDLE pipe, int64_t event_type) {
   DWORD avail = 0;
-  if (!PeekNamedPipe(pipe, NULL, 0, NULL, &avail, NULL) || avail == 0) {
-    return;
-  }
-
-  char buffer[1024];
-  DWORD to_read = avail < sizeof(buffer) - 1 ? avail : (DWORD)(sizeof(buffer) - 1);
-  DWORD got = 0;
-  if (ReadFile(pipe, buffer, to_read, &got, NULL) && got > 0) {
+  while (PeekNamedPipe(pipe, NULL, 0, NULL, &avail, NULL) && avail > 0) {
+    char buffer[1024];
+    DWORD to_read = avail < sizeof(buffer) - 1 ? avail : (DWORD)(sizeof(buffer) - 1);
+    DWORD got = 0;
+    if (!ReadFile(pipe, buffer, to_read, &got, NULL) || got == 0) {
+      return;
+    }
     buffer[got] = '\0';
     process_event(proc, event_type, buffer);
   }
@@ -180,7 +209,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
     return process_id;
   }
 
-  ProcessResult *proc = malloc(sizeof(ProcessResult));
+  ProcessResult *proc = OSP_WIN_MALLOC(sizeof(ProcessResult));
   if (!proc) {
     pthread_mutex_unlock(&process_mutex);
     return -3;
@@ -189,13 +218,13 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   proc->process_id = process_id;
   proc->exit_code = -999;
   proc->is_running = true;
-  if (pthread_mutex_init(&proc->mutex, NULL) != 0) {
+  if (OSP_WIN_MUTEX_INIT(&proc->mutex, NULL) != 0) {
     free(proc);
     pthread_mutex_unlock(&process_mutex);
     return -3;
   }
   adopt_process_callback(proc, callback);
-  proc->command = strdup(command);
+  proc->command = OSP_WIN_STRDUP(command);
   if (proc->command == NULL) {
     return abandon_process(proc, -3);
   }
@@ -205,10 +234,10 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   // that succeeded when the second one fails.
   SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
   HANDLE out_rd = NULL, out_wr = NULL, err_rd = NULL, err_wr = NULL;
-  if (!CreatePipe(&out_rd, &out_wr, &sa, 0)) {
+  if (!OSP_WIN_CREATE_PIPE(&out_rd, &out_wr, &sa, 0)) {
     return abandon_process(proc, -4);
   }
-  if (!CreatePipe(&err_rd, &err_wr, &sa, 0)) {
+  if (!OSP_WIN_CREATE_PIPE(&err_rd, &err_wr, &sa, 0)) {
     close_handle_pair(out_rd, out_wr);
     return abandon_process(proc, -4);
   }
@@ -216,8 +245,8 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   // non-inheritable the child would hold a copy of each, and the reads here
   // would never see EOF because the write end is not the only one left open.
   // That is a spawn that can never finish, so it is a spawn that must fail.
-  if (!SetHandleInformation(out_rd, HANDLE_FLAG_INHERIT, 0) ||
-      !SetHandleInformation(err_rd, HANDLE_FLAG_INHERIT, 0)) {
+  if (!OSP_WIN_SET_HANDLE_INFO(out_rd, HANDLE_FLAG_INHERIT, 0) ||
+      !OSP_WIN_SET_HANDLE_INFO(err_rd, HANDLE_FLAG_INHERIT, 0)) {
     close_handle_pair(out_rd, out_wr);
     close_handle_pair(err_rd, err_wr);
     return abandon_process(proc, -4);
@@ -231,7 +260,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
   si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
 
   PROCESS_INFORMATION pi = {0};
-  BOOL ok = CreateProcessA(NULL, cmdline, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
+  BOOL ok = OSP_WIN_CREATE_PROCESS(NULL, cmdline, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi);
 
   // The write ends belong to the child now; close our copies so reads see EOF.
   CloseHandle(out_wr);
@@ -250,7 +279,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback) {
 
   // Monitor thread fires user callbacks concurrently with the caller.
   osp_mem_notify_multithreaded();
-  if (osp_thread_start(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
+  if (OSP_WIN_THREAD_START(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
     // Same contract as the POSIX -5 arm: end the unmonitorable child and WAIT
     // for it before releasing the handle. The WAIT is what proves nothing is
     // left, not the request: TerminateProcess is asynchronous, so its success
