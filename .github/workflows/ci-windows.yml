@@ -92,6 +92,12 @@ jobs:
         shell: msys2 {0}
         run: make _test_file_server CC=gcc
 
+      # [#519] [#492] Shell-free path/host builtins, runArgv (CommandLineToArgvW
+      # quoting) and loading the Windows system ROOT certificate store.
+      - name: Shell-free builtins, runArgv and Windows TLS roots
+        shell: msys2 {0}
+        run: make _test_windows_runtime CC=gcc
+
       - name: Build osprey (release)
         run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
 

@@ -251,6 +251,11 @@ FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.
 C_FLAGS_file_server_tests = $(if $(MSYSTEM),$(OSSL_CFLAGS))
 C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_tests.c runtime/file_server_test_files.c runtime/file_server_runtime.c $(FILE_SERVER_WINSOCK)
 C_LIBS_file_server_tests = -pthread $(if $(MSYSTEM),$(OSSL_LIBS) -lbcrypt -lws2_32)
+# Windows-only runtime suite (#519 shell-free path/host/runArgv builtins and
+# #492 Windows system ROOT certificate store), executed in ci-windows.yml.
+C_FLAGS_windows_runtime_tests = $(OSSL_CFLAGS)
+C_SRC_windows_runtime_tests = runtime/windows_runtime_tests.c runtime/http_client_transport.c runtime/http_shared.c runtime/http_fields.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
+C_LIBS_windows_runtime_tests = -pthread $(OSSL_LIBS) $(if $(MSYSTEM),-lcrypt32 -lbcrypt -lws2_32)
 # Owns media_render_runtime.c: real posix_spawnp calls against fake tools.
 C_SRC_media_render_runtime_tests = runtime/media_render_runtime_tests.c runtime/media_render_runtime.c
 C_PROFILE_profiler_runtime_tests = $(PROF_T)
@@ -274,10 +279,14 @@ C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$
 
 # [FFI-FILE-SERVER-FOLDER] The file server's suite alone, built and run in place: how
 # Windows CI proves hostile names and links answer 404 there.
-.PHONY: _test_file_server
+.PHONY: _test_file_server _test_windows_runtime
 _test_file_server:
 	@echo "==> [c-runtime] file server suite..."
 	@cd src/toolchain/compiler && $(call C_SUITE_CMD,file_server_tests)
+
+_test_windows_runtime:
+	@echo "==> [c-runtime] Windows builtins, runArgv and TLS ROOT store..."
+	@cd src/toolchain/compiler && $(call C_SUITE_CMD,windows_runtime_tests)
 
 _test_gc_stack_root:
 	@echo "==> [c-runtime] GC caller-stack root regression..."

@@ -130,7 +130,7 @@ static int tls_add_win_cert(X509_STORE *store, PCCERT_CONTEXT cert) {
 // Loads the Windows system ROOT certificate store into `ctx` when the caller
 // has not pinned SSL_CERT_FILE or SSL_CERT_DIR (#492). Windows OpenSSL builds
 // carry no portable CA bundle, so HTTPS fails without the OS trust store.
-static int tls_load_windows_roots(SSL_CTX *ctx) {
+int osp_tls_load_windows_roots(SSL_CTX *ctx) {
   const char *cert_file = getenv("SSL_CERT_FILE");
   const char *cert_dir = getenv("SSL_CERT_DIR");
   if ((cert_file != NULL && cert_file[0] != '\0') || (cert_dir != NULL && cert_dir[0] != '\0')) {
@@ -165,7 +165,7 @@ static SSL_CTX *tls_client_ctx(void) {
   if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1 ||
       SSL_CTX_set_default_verify_paths(ctx) != 1
 #ifdef _WIN32
-      || tls_load_windows_roots(ctx) != 1
+      || osp_tls_load_windows_roots(ctx) != 1
 #endif
   ) {
     SSL_CTX_free(ctx);
