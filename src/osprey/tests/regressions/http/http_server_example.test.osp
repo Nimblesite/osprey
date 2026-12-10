@@ -42,7 +42,7 @@ fn slowRoute() = {
 }
 
 // Test HTTP server creation
-print("Creating HTTP server on loopback...")
+print("Creating HTTP server on port 18080...")
 let serverId = (httpCreateServer(18080, "127.0.0.1") ?: -1)
 print("Server created with ID: ${serverId}")
 
@@ -77,7 +77,7 @@ fn handleHttpRequest(method, path, _headers: string, _body: string) = match meth
 // Start the server listening with our comprehensive handler
 print("Starting server listener with callback handler...")
 let listenResult = (httpListen(serverId, handleHttpRequest) ?: -1)
-print("Server listening on loopback")
+print("Server listening on http://127.0.0.1:18080")
 
 /// Issues one `method` request for `path`, printing the request line and its
 /// status line in the order the golden records them.

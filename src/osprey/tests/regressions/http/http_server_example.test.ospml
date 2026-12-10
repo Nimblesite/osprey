@@ -39,8 +39,8 @@ slowRoute () =
         Error message => check "setup refused" "none" message
     jsonResponse (200, "{\"late\": true}")
 
-print "Creating HTTP server on loopback..."
-serverId = httpCreateServer 19080 "127.0.0.1" ?: -1
+print "Creating HTTP server on port 18080..."
+serverId = httpCreateServer 18080 "127.0.0.1" ?: -1
 print "Server created with ID: ${serverId}"
 
 notFoundBody () = "{\"error\": \"Not found\"}"
@@ -72,7 +72,7 @@ handleHttpRequest (method, path, _headers, _body) =
 
 print "Starting server listener with callback handler..."
 listenResult = httpListen serverId handleHttpRequest ?: -1
-print "Server listening on loopback"
+print "Server listening on http://127.0.0.1:18080"
 
 (** Issues one `method` request for `path`, printing the request line then the
     status line in the order the golden records them. *)
@@ -89,7 +89,7 @@ request (client, method, path, payload) =
     status
 
 print "Creating HTTP client..."
-clientId = httpCreateClient "http://127.0.0.1:19080" 5000 ?: -1
+clientId = httpCreateClient "http://127.0.0.1:18080" 5000 ?: -1
 print "Client created with ID: ${clientId}\n=== Testing HTTP Methods ==="
 
 (** Verify GET, POST, PUT and DELETE against the routes the handler serves. *)
@@ -103,7 +103,7 @@ deleteResult = request (clientId, "DELETE", "/api/users/1", "")
 // A client that gives up after 300 ms: the handler notices it left, and the
 // listener serves the next request.
 print "=== Testing Client Gone ==="
-impatient = httpCreateClient "http://127.0.0.1:19080" 300 ?: -1
+impatient = httpCreateClient "http://127.0.0.1:18080" 300 ?: -1
 slowResult = match httpGet impatient "/slow" ""
     Success value => value
     Error _ => -2

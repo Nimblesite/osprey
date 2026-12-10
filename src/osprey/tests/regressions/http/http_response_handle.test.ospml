@@ -40,9 +40,9 @@ freeLine h =
         Error _message => "free-err-double"
 
 run () =
-    serverId = httpCreateServer 19095 "127.0.0.1" ?: -1
+    serverId = httpCreateServer 18095 "127.0.0.1" ?: -1
     _listenResult = httpListen serverId handleRequest ?: -1
-    clientId = httpCreateClient "http://127.0.0.1:19095" 5000 ?: -1
+    clientId = httpCreateClient "http://127.0.0.1:18095" 5000 ?: -1
     resp = httpGetResponse clientId "/" ""
     summary = match resp
         Success value =>

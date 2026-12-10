@@ -255,18 +255,18 @@ lengthsThatLie client =
 originCase (port, work) = \() => withHostileOrigin (port, work)
 
 testCases [
-    { name = "chunk sizes beyond the body are refused", work = originCase (19110, sizesBeyondTheBody) },
-    { name = "chunk sizes that do not parse are refused", work = originCase (19111, sizesThatAreNotSizes) },
-    { name = "chunk data without its CRLF is refused", work = originCase (19112, dataWithoutItsCrlf) },
-    { name = "truncated framing is refused", work = originCase (19113, framingCutShort) },
-    { name = "well-formed framing decodes", work = originCase (19114, wellFormedBodies) },
-    { name = "only a final chunked coding means chunked", work = originCase (19115, whichResponsesAreChunked) },
-    { name = "GET and POST share the decoder", work = originCase (19116, getAndPostAgree) },
-    { name = "repeated attacks leave the client working", work = originCase (19117, survivesRepeatedAttacks) },
-    { name = "204 and 304 have no body", work = originCase (19118, statusesWithoutABody) },
-    { name = "repeated Transfer-Encoding lines are one list", work = originCase (19119, repeatedHeaderLines) },
-    { name = "bodies past the transport buffer decode", work = originCase (19120, bodiesPastTheBuffer) },
-    { name = "heads that hide framing are refused", work = originCase (19121, headsThatHideFraming) },
-    { name = "statuses are three digits", work = originCase (19122, statusesThatAreNotStatuses) },
-    { name = "a handler's lying length is replaced", work = originCase (19123, lengthsThatLie) }
+    { name = "chunk sizes beyond the body are refused", work = originCase (18110, sizesBeyondTheBody) },
+    { name = "chunk sizes that do not parse are refused", work = originCase (18111, sizesThatAreNotSizes) },
+    { name = "chunk data without its CRLF is refused", work = originCase (18112, dataWithoutItsCrlf) },
+    { name = "truncated framing is refused", work = originCase (18113, framingCutShort) },
+    { name = "well-formed framing decodes", work = originCase (18114, wellFormedBodies) },
+    { name = "only a final chunked coding means chunked", work = originCase (18115, whichResponsesAreChunked) },
+    { name = "GET and POST share the decoder", work = originCase (18116, getAndPostAgree) },
+    { name = "repeated attacks leave the client working", work = originCase (18117, survivesRepeatedAttacks) },
+    { name = "204 and 304 have no body", work = originCase (18118, statusesWithoutABody) },
+    { name = "repeated Transfer-Encoding lines are one list", work = originCase (18119, repeatedHeaderLines) },
+    { name = "bodies past the transport buffer decode", work = originCase (18120, bodiesPastTheBuffer) },
+    { name = "heads that hide framing are refused", work = originCase (18121, headsThatHideFraming) },
+    { name = "statuses are three digits", work = originCase (18122, statusesThatAreNotStatuses) },
+    { name = "a handler's lying length is replaced", work = originCase (18123, lengthsThatLie) }
 ]

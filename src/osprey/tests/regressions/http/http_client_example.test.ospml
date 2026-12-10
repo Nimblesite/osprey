@@ -11,9 +11,9 @@ localResponse (_method, _path, _headers, _body) = HttpResponse(
 )
 
 localHttpRoundTrip () =
-    server = httpCreateServer 19107 "127.0.0.1" ?: -1
+    server = httpCreateServer 18107 "127.0.0.1" ?: -1
     listening = httpListen server localResponse ?: -1
-    client = httpCreateClient "http://127.0.0.1:19107" 1000 ?: -1
+    client = httpCreateClient "http://127.0.0.1:18107" 1000 ?: -1
     status = httpGet client "/health" "" ?: -1
     closed = httpCloseClient client ?: -1
     stopped = httpStopServer server ?: -1

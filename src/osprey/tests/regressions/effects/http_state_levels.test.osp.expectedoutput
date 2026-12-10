@@ -1,4 +1,4 @@
-server up
+server up on :18280
 seeded task #1 from a background fiber
 [client] POST /tasks <- buy oat milk
   server replied 201
