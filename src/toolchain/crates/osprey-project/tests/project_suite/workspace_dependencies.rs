@@ -178,6 +178,69 @@ fn an_installed_release_and_a_declared_path_stay_the_solvers_business() {
     assert_eq!(found(&pathed), ["pathed/lib.ospml"]);
 }
 
+/// A registry project (#441): the package client installs each release under
+/// `.osprey/packages/<key>/<digest>/`, and its own dependencies beside it, so
+/// `osprey --check` and the language server read them as the client's build does.
+#[test]
+fn a_registry_project_reads_its_installed_releases_transitively() {
+    let workspace = Workspace::new("registry");
+    let app = workspace.package_depending("app", "@o/app", &["@o/native"]);
+    // The package client's own sub-table form, as Perception Studio writes it.
+    let manifest = app.join("osprey.toml");
+    let mut text = fs::read_to_string(&manifest).expect("manifest");
+    text.push_str(
+        "\n[dependencies.\"@o/json\"]\nepoch = 1\nmin_release = 1\ncapabilities = [\"io/files\"]\n",
+    );
+    fs::write(manifest, text).expect("manifest");
+    let install = |key: &str, directory: &str, dependencies: &str| {
+        let release = app.join(".osprey/packages").join(key).join(directory);
+        fs::create_dir_all(release.join("src")).expect("release source");
+        fs::write(
+            release.join("osprey.toml"),
+            format!("[project]\nname = \"{directory}\"\nsource_roots = [\"src\"]\n{dependencies}[package]\nname = \"{key}\"\n"),
+        )
+        .expect("release manifest");
+        write_source(
+            &release,
+            "src/lib.ospml",
+            &format!("namespace {directory}\nwidth x = x\n"),
+        );
+    };
+    install(
+        "@o/native",
+        "native",
+        "[dependencies]\n\"@o/graphics\" = { epoch = 1, min_release = 1 }\n",
+    );
+    install("@o/graphics", "graphics", "");
+    install("@o/json", "json", "");
+    assert_eq!(
+        found(&app),
+        [
+            "app/lib.ospml",
+            "graphics/lib.ospml",
+            "json/lib.ospml",
+            "native/lib.ospml"
+        ]
+    );
+    // Two releases sharing a namespace are their own layouts, not this project's folder drift.
+    write_source(
+        &app.join(".osprey/packages/@o/json/json"),
+        "src/lib.ospml",
+        "namespace native\nwidest x = x\n",
+    );
+    write_source(&app, "src/lib.ospml", "namespace app\nfn main() = print(\"${native::width(1) + graphics::width(2) + native::widest(3)}\")\n");
+    let project = assembled(&app);
+    assert_eq!(project.sources.len(), 4, "{:?}", project.warnings);
+    assert!(
+        project
+            .warnings
+            .iter()
+            .all(|warning| warning.rule != "namespace-folder-drift"),
+        "{:?}",
+        project.warnings
+    );
+}
+
 #[test]
 fn a_root_the_manifest_already_lists_is_not_read_twice() {
     let workspace = Workspace::new("listed");

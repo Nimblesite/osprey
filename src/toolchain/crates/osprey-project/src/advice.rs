@@ -156,8 +156,14 @@ fn namespace_folders<'a>(
         if let Some(parent) = sources
             .get(contribution.source)
             .and_then(|source| crate::math::folder(&source.path))
-            // Another package's folders are its own layout, not this project's drift.
-            .filter(|parent| crate::source::within(&config.directory, parent))
+            // Another package's folders, beside it or installed in it, are its own layout.
+            .filter(|parent| {
+                crate::source::within(&config.directory, parent)
+                    && !crate::source::within(
+                        &config.directory.join(crate::discipline::INSTALL_ROOT),
+                        parent,
+                    )
+            })
         {
             let _ = folders
                 .entry(contribution.namespace.label())

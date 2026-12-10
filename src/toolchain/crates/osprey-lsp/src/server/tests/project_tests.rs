@@ -217,6 +217,52 @@ async fn sibling_syntax_errors_preserve_existing_type_errors() {
     std::fs::remove_dir_all(root).expect("remove fixture");
 }
 
+/// #441: a registry project names its packages under `[dependencies."@org/name"]` and the
+/// package client installs them under `.osprey/packages`; the editor reads them as its build does,
+/// so their symbols resolve, and an absent one is still reported.
+#[tokio::test]
+async fn a_registry_project_resolves_its_installed_packages() {
+    let main = "print(\"${native::width(2)} ${helper(1)}\")\n";
+    let helper = "helper x = native::widest(x)\n";
+    let (root, uri, _sibling) = sibling_project("registry project", "registry", main, helper);
+    let release = root.join(".osprey/packages/@o/native/digest");
+    std::fs::create_dir_all(release.join("src")).expect("release");
+    std::fs::write(
+        release.join("osprey.toml"),
+        "[project]\nname = \"native\"\nsource_roots = [\"src\"]\n[package]\nname = \"@o/native\"\n",
+    )
+    .expect("release manifest");
+    std::fs::write(
+        release.join("src/lib.ospml"),
+        "namespace native\nwidth x = x\nwidest x = width(x)\n",
+    )
+    .expect("release source");
+    let manifest = root.join("osprey.toml");
+    let text = std::fs::read_to_string(&manifest).expect("manifest");
+    std::fs::write(
+        &manifest,
+        format!("{text}\n[dependencies.\"@o/native\"]\nepoch = 1\nmin_release = 1\n"),
+    )
+    .expect("manifest");
+    let mut h = Harness::start();
+    let report = h.open_at(&uri, main).await.params.expect("diagnostics");
+    assert_eq!(report.get("diagnostics"), Some(&json!([])), "{report}");
+    let missing = "print(\"${native::narrow(2)} ${helper(1)}\")\n";
+    h.notify(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":missing}]}),
+    )
+    .await;
+    let changed = h.read_message().await.params.expect("changed diagnostics");
+    assert_eq!(
+        lines_reporting(&changed, "native::narrow"),
+        [0],
+        "{changed}"
+    );
+    h.shutdown_and_exit().await;
+    std::fs::remove_dir_all(root).expect("remove fixture");
+}
+
 /// The `message`-matching diagnostics of a report, as their zero-based lines.
 fn lines_reporting(report: &Value, fragment: &str) -> Vec<u64> {
     let diagnostics = report.get("diagnostics").and_then(Value::as_array);

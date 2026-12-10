@@ -206,6 +206,9 @@ fn parse_line(
         section.clear();
         section.push_str(name.trim());
         config.lints.package |= section == "package";
+        if let Some(Err(message)) = open_dependency_table(section, config) {
+            errors.push(ProjectError::manifest(line, message));
+        }
         return;
     }
     let Some((key, value)) = codec::split_assignment(content) else {
@@ -253,6 +256,9 @@ fn apply_key(
         ("dependencies", name) => {
             parse_dependency(name, value).map(|d| config.dependencies.push(d))
         }
+        (table, key) if table.starts_with(DEPENDENCY_TABLE) => {
+            table_dependency_key(key, value, config)
+        }
         ("discipline", key) => apply_discipline_key(key, value, config),
         ("lints", rule) => codec::parse_string(value)
             .and_then(|level| osprey_types::LintLevel::parse(&level))
@@ -262,6 +268,26 @@ fn apply_key(
     if let Err(message) = result {
         errors.push(ProjectError::manifest(line, message));
     }
+}
+
+/// The header prefix of a `[dependencies."@org/name"]` table, the package client's other form.
+const DEPENDENCY_TABLE: &str = "dependencies.";
+
+/// Declares the dependency a `[dependencies."@org/name"]` header names; its keys follow.
+fn open_dependency_table(section: &str, config: &mut ProjectConfig) -> Option<Result<(), String>> {
+    let name = section.strip_prefix(DEPENDENCY_TABLE)?;
+    Some(codec::parse_string(name.trim()).map(|name| {
+        config.dependencies.push(Dependency { name, path: None });
+    }))
+}
+
+/// One key of a dependency table: only `path` concerns the compiler.
+fn table_dependency_key(key: &str, value: &str, config: &mut ProjectConfig) -> Result<(), String> {
+    let Some(dependency) = config.dependencies.last_mut() else {
+        return Ok(());
+    };
+    dependency.path = declared_path(dependency.path.take(), &format!("{key} = {value}"))?;
+    Ok(())
 }
 
 /// `"@org/name" = { epoch = 1, min_release = 1 }` or `{ path = "../pkg" }`.
