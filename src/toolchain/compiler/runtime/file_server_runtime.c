@@ -355,7 +355,7 @@ static int listen_on(const char *address, int *port) {
     return -1;
   }
   int one = 1;
-  setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);
+  setsockopt(fd, SOL_SOCKET, OSP_LISTEN_REUSE, (const char *)&one, sizeof one);
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
   addr.sin_family = AF_INET;

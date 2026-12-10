@@ -29,6 +29,16 @@
 static inline void osprey_wsa_init(void) {}
 #endif
 
+// The option every listener sets so a restarted server rebinds its port at once without
+// sharing it. POSIX SO_REUSEADDR only skips TIME_WAIT and still refuses a second live bind;
+// Windows SO_REUSEADDR lets another socket bind the same port and take its connections, so
+// Windows uses SO_EXCLUSIVEADDRUSE, which refuses that second bind instead.
+#ifdef _WIN32
+#define OSP_LISTEN_REUSE SO_EXCLUSIVEADDRUSE
+#else
+#define OSP_LISTEN_REUSE SO_REUSEADDR
+#endif
+
 static inline uint64_t osp_monotonic_ms(void) {
 #ifdef _WIN32
   return (uint64_t)GetTickCount64();

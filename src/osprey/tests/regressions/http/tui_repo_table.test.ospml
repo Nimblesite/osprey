@@ -70,9 +70,9 @@ renderResponse h =
             ""
 
 run () =
-    serverId = httpCreateServer 18099 "127.0.0.1" ?: -1
+    serverId = httpCreateServer 19099 "127.0.0.1" ?: -1
     _listenResult = httpListen serverId handleRequest ?: -1
-    clientId = httpCreateClient "http://127.0.0.1:18099" 5000 ?: -1
+    clientId = httpCreateClient "http://127.0.0.1:19099" 5000 ?: -1
     resp = httpGetResponse clientId "/repos" ""
     bodyText = match resp
         Success value =>

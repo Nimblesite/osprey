@@ -1,3 +1,6 @@
+# Every text file checks out with LF on every host, Windows included: make recipes, shell
+# scripts and byte-compared fixtures break under core.autocrlf's CRLF (#519). Rules below override it.
+* text=auto eol=lf
 *.jpeg filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
