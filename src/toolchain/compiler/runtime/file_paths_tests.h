@@ -25,6 +25,7 @@
 
 #include "collection_runtime.h"
 #include "io_error.h"
+#include "host_rules_tests.h"
 #include "memory_hooks.h"
 
 char *osprey_path_kind(const char *path);
@@ -482,6 +483,7 @@ static void run_path_and_host_tests(void) {
   t_temp_dir();
   t_find_on_path();
   t_secure_random_bytes();
+  run_host_rules_tests();
 }
 
 #endif // OSPREY_FILE_PATHS_TESTS_H

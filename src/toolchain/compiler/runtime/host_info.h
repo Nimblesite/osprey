@@ -185,14 +185,11 @@ char *osprey_find_on_path(const char *name) {
 #endif
 
 #ifndef OSP_SYMBOLIC
-// The most bytes one secureRandomBytes call draws; a larger ask is refused.
-#define OSP_RANDOM_BYTES_MAX 65536
-
 // `count` bytes from the OS CSPRNG as a List<int> of 0..=255, or NULL when the
 // count is outside 0..=OSP_RANDOM_BYTES_MAX.
 OspreyList *osprey_secure_random_bytes(int64_t count) {
   osp_io_error_clear();
-  if (count < 0 || count > OSP_RANDOM_BYTES_MAX) {
+  if (!osp_random_count_ok(count)) {
     char asked[24];
     (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
     osp_io_error_text(OP_RANDOM_BYTES, asked, "count must be 0 to 65536");

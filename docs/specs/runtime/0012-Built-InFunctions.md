@@ -980,6 +980,10 @@ match fileMode("run.sh") {
 }
 ```
 
+#### The host rules are proved — [BUILTIN-FILE-RULES]
+
+Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) proves their compiled LLVM IR in Lean's kernel, replays its theorems in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires four IR mutants to lose their theorems.
+
 ### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
 
 Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.

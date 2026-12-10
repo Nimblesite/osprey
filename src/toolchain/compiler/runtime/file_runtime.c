@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "collection_runtime.h"
+#include "host_rules.h"
 #include "io_error.h"
 #include "memory_hooks.h"
 #include "osprey_path.h"
@@ -279,6 +280,15 @@ static OspreyList *list_dir_sealed(OspreyListBuilder *builder, int failure, cons
   return list;
 }
 #endif
+
+// [BUILTIN-FILE-RULES] The host builtins' pure decisions (host_rules.h), proved on their IR.
+bool osp_path_absent(int64_t err) { return err == ENOENT || err == ENOTDIR; }
+
+int64_t osp_win_mode_bits(bool readonly, bool directory) {
+  return directory ? (readonly ? 0555 : 0777) : (readonly ? 0444 : 0666);
+}
+
+bool osp_random_count_ok(int64_t count) { return count >= 0 && count <= OSP_RANDOM_BYTES_MAX; }
 
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
 // One directory entry's full path, with OSP_PATH_SEP appended when the entry

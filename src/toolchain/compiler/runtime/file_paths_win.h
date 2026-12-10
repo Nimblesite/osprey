@@ -5,8 +5,6 @@
 #ifndef OSPREY_FILE_PATHS_WIN_H
 #define OSPREY_FILE_PATHS_WIN_H
 
-static int path_absent(int err) { return err == ENOENT || err == ENOTDIR; }
-
 // Attributes of `path` or INVALID_FILE_ATTRIBUTES with *err set; NULL is EINVAL.
 static DWORD path_attributes(const char *path, int *err) {
   *err = path == NULL ? EINVAL : 0;
@@ -24,7 +22,7 @@ char *osprey_path_kind(const char *path) {
   osp_io_error_clear();
   int failure = 0;
   DWORD attributes = path_attributes(path, &failure);
-  if (failure != 0 && !path_absent(failure)) {
+  if (failure != 0 && !osp_path_absent(failure)) {
     osp_io_error_set(OP_PATH_KIND, path, failure);
     return NULL;
   }
@@ -41,8 +39,7 @@ int64_t osprey_file_mode(const char *path) {
     osp_io_error_set(OP_FILE_MODE, path, failure);
     return -1;
   }
-  int64_t mode = (attributes & FILE_ATTRIBUTE_READONLY) != 0 ? 0444 : 0666;
-  return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ? mode | 0111 : mode;
+  return osp_win_mode_bits((attributes & FILE_ATTRIBUTE_READONLY) != 0, (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
 }
 
 // The hard-link count from the open file's information, without following a
@@ -152,7 +149,7 @@ static int win_remove_single(const char *path) {
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
-    return path_absent(failure) ? 0 : failure;
+    return osp_path_absent(failure) ? 0 : failure;
   }
   return win_walkable_dir(attributes) ? EISDIR : win_remove_leaf(path, attributes);
 }
@@ -164,7 +161,7 @@ static int win_remove_step(WinRemoveWork *work, const char *path, unsigned char 
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
-    return path_absent(failure) ? 0 : failure;
+    return osp_path_absent(failure) ? 0 : failure;
   }
   if ((attributes & FILE_ATTRIBUTE_READONLY) != 0) {
     (void)SetFileAttributesA(path, attributes & ~(DWORD)FILE_ATTRIBUTE_READONLY);
