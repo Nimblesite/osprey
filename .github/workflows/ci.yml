@@ -814,9 +814,12 @@ jobs:
           - part: emitted IR (tail calls and inline lambdas, arc)
             gates: _test_gate_tco-inline-ir-lean
             backends: arc
+          # Two replays at a time: tailGrowList_two's wasm replay (~40 min) ran past
+          # the cap when three more node processes shared the runner's four cores.
           - part: emitted IR (tail calls and inline lambdas, wasm)
             gates: _test_gate_tco-inline-ir-lean
             backends: wasm
+            jobs: 2
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -933,6 +936,7 @@ jobs:
         if: ${{ matrix.gates }}
         env:
           PROOF_BACKENDS: ${{ matrix.backends }}
+          PROOF_JOBS: ${{ matrix.jobs }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
