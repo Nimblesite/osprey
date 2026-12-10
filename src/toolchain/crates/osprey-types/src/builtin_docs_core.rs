@@ -473,4 +473,29 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
         ["n" => "Exclusive upper bound; must be positive"],
         "let d = randomBelow(6) ?: 0  // a fair die face 0..5",
     ),
+    builtin_doc!(
+        "secureRandomBytes",
+        "Draws `n` bytes (0 to 65536) from the OS entropy source as a `List<int>` of 0 to 255, for keys, nonces and login state. Returns `Result<List<int>, string>`; a count outside the range is an `Error`.",
+        ["n" => "How many bytes to draw, 0 to 65536"],
+        "let nonce = secureRandomBytes(16) ?: []",
+    ),
+    builtin_doc!(
+        "nowUnixMillis",
+        "The wall clock as milliseconds since the Unix epoch (UTC), with no shell. Use `monotonicMillis` to measure durations.",
+        [],
+        "let seconds = nowUnixMillis() / 1000",
+    ),
+    builtin_doc!(
+        "monotonicMillis",
+        "Milliseconds on a clock that never goes backwards, for timeouts and backoff. Only differences between two readings mean anything.",
+        [],
+        "let start = monotonicMillis()
+let elapsed = monotonicMillis() - start",
+    ),
+    builtin_doc!(
+        "osName",
+        "The operating system the program was built for: `\"linux\"`, `\"macos\"`, `\"windows\"`, `\"wasi\"` or `\"unix\"`.",
+        [],
+        "let opener = if osName() == \"macos\" { \"open\" } else { \"xdg-open\" }",
+    ),
 ];

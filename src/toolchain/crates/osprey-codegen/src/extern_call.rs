@@ -113,6 +113,32 @@ fn lookup(name: &str) -> Option<Sig> {
         ),
         // [BUILTIN-FILE-MAKEDIR] (file_runtime.c): one directory, idempotent.
         "makeDir" => sig("osprey_make_dir", &[Str], Ret::ResultInt),
+        // --- shell-free path and host builtins (file_paths_*.h, host_info.h) [#519] ---
+        "pathKind" => sig(
+            "osprey_path_kind",
+            &[Str],
+            Ret::ResultStr(Some("pathKind: could not state the path")),
+        ),
+        "fileMode" => sig("osprey_file_mode", &[Str], Ret::ResultInt),
+        "linkCount" => sig("osprey_link_count", &[Str], Ret::ResultInt),
+        "removeFile" => sig("osprey_remove_file", &[Str], Ret::ResultInt),
+        "removeTree" => sig("osprey_remove_tree", &[Str], Ret::ResultInt),
+        "renamePath" => sig("osprey_rename_path", &[Str, Str], Ret::ResultInt),
+        "makeDirExclusive" => sig("osprey_make_dir_exclusive", &[Str], Ret::ResultInt),
+        "tempDir" => sig("osprey_temp_dir", &[], Ret::Str),
+        "findOnPath" => sig(
+            "osprey_find_on_path",
+            &[Str],
+            Ret::ResultStr(Some("findOnPath: not found on PATH")),
+        ),
+        "osName" => sig("osprey_os_name", &[], Ret::Str),
+        "nowUnixMillis" => sig("osprey_now_unix_millis", &[], Ret::Int),
+        "monotonicMillis" => sig("osprey_monotonic_millis", &[], Ret::Int),
+        "secureRandomBytes" => sig(
+            "osprey_secure_random_bytes",
+            &[I64],
+            Ret::ResultInts(Some("secureRandomBytes: no bytes drawn")),
+        ),
         // --- processes [BUILTIN-PROCESS] (system_runtime.c); arg 2 is callback ---
         "spawnProcess" => sig("spawn_process_with_handler", &[Str, Ptr], Ret::ResultInt),
         "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),

@@ -237,8 +237,33 @@ int64_t write_file(char *filename, char *content) {
 static const char OP_LIST_DIR[] = "listDir";
 static const char OP_KIND_OF[] = "kindOf";
 static const char OP_MAKE_DIR[] = "makeDir";
+static const char OP_PATH_KIND[] = "pathKind";
+static const char OP_FILE_MODE[] = "fileMode";
+static const char OP_LINK_COUNT[] = "linkCount";
+static const char OP_REMOVE_FILE[] = "removeFile";
+static const char OP_REMOVE_TREE[] = "removeTree";
+static const char OP_RENAME_PATH[] = "renamePath";
+static const char OP_MAKE_DIR_EXCLUSIVE[] = "makeDirExclusive";
 
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC)
+// A path op's status: 0, or -1 with `failure` (an errno) recorded for `op`.
+static int64_t path_done(const char *op, const char *path, int failure) {
+  if (failure != 0) {
+    osp_io_error_set(op, path, failure);
+    return -1;
+  }
+  return 0;
+}
+
+// A fresh copy of the answer `word`, or NULL with ENOMEM recorded for `op`.
+static char *path_word(const char *op, const char *path, const char *word) {
+  char *copy = osp_host_string_copy(word);
+  if (copy == NULL) {
+    osp_io_error_set(op, path, ENOMEM);
+  }
+  return copy;
+}
+
 // The listing a platform's entry walk filled: sealed when every entry was
 // pushed, otherwise NULL with the reason recorded, never a partial list.
 static OspreyList *list_dir_sealed(OspreyListBuilder *builder, int failure, const char *path) {
@@ -363,8 +388,10 @@ int64_t osprey_make_dir(const char *path) {
   osp_io_error_set(OP_MAKE_DIR, path, failure == EEXIST ? ENOTDIR : failure);
   return -1;
 }
+#include "file_paths_posix.h"
 #elif defined(_WIN32) && !defined(OSP_SYMBOLIC)
 #include "file_dirs_win.h"
+#include "file_paths_win.h"
 #else
 // wasm32 (no directory syscalls in this WASI profile) and KLEE's bitcode libc
 // (no dirent or mkdir: an unmodelled call) refuse every directory operation
@@ -385,4 +412,27 @@ int64_t osprey_make_dir(const char *path) {
   osp_io_error_text(OP_MAKE_DIR, path, NO_DIRECTORIES);
   return -1;
 }
+
+char *osprey_path_kind(const char *path) {
+  osp_io_error_text(OP_PATH_KIND, path, NO_DIRECTORIES);
+  return NULL;
+}
+
+static int64_t no_path_op(const char *op, const char *path) {
+  osp_io_error_text(op, path, NO_DIRECTORIES);
+  return -1;
+}
+
+int64_t osprey_file_mode(const char *path) { return no_path_op(OP_FILE_MODE, path); }
+int64_t osprey_link_count(const char *path) { return no_path_op(OP_LINK_COUNT, path); }
+int64_t osprey_remove_file(const char *path) { return no_path_op(OP_REMOVE_FILE, path); }
+int64_t osprey_remove_tree(const char *path) { return no_path_op(OP_REMOVE_TREE, path); }
+int64_t osprey_rename_path(const char *from, const char *to) {
+  (void)to;
+  return no_path_op(OP_RENAME_PATH, from);
+}
+int64_t osprey_make_dir_exclusive(const char *path) { return no_path_op(OP_MAKE_DIR_EXCLUSIVE, path); }
 #endif
+
+// ===== Host facts: clocks, OS, temp dir, PATH, secure bytes (#519) =========
+#include "host_info.h"

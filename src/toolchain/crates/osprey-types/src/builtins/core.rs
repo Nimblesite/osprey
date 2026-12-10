@@ -129,6 +129,13 @@ fn randomness(e: &mut TypeEnv) {
     // Error when n <= 0. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW].
     mono(e, "random", vec![], i());
     mono(e, "randomBelow", vec![i()], res(i()));
+    // [BUILTIN-RANDOM-BYTES] `n` CSPRNG bytes as 0..=255, for keys and nonces.
+    mono(e, "secureRandomBytes", vec![i()], res(Type::list(i())));
+    // [BUILTIN-CLOCK] Wall clock (Unix epoch) and monotonic milliseconds.
+    mono(e, "nowUnixMillis", vec![], i());
+    mono(e, "monotonicMillis", vec![], i());
+    // [BUILTIN-OS-NAME] "linux", "macos", "windows", "wasi" or "unix".
+    mono(e, "osName", vec![], s());
 }
 
 fn signals(e: &mut TypeEnv) {

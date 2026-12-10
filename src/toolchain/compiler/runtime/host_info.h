@@ -1,0 +1,157 @@
+// host_info.h — the shell-free host facts every target answers: the wall and
+// monotonic clocks, the OS name, the temp directory, a PATH lookup and secure
+// random bytes (#519). Included once by file_runtime.c, which is in every
+// archive. Implements [BUILTIN-CLOCK], [BUILTIN-OS-NAME], [BUILTIN-TEMP-DIR],
+// [BUILTIN-FIND-ON-PATH], [BUILTIN-RANDOM-BYTES].
+#ifndef OSPREY_HOST_INFO_H
+#define OSPREY_HOST_INFO_H
+
+#include <time.h>
+
+static const char OP_FIND_ON_PATH[] = "findOnPath";
+static const char OP_RANDOM_BYTES[] = "secureRandomBytes";
+
+// The most bytes one secureRandomBytes call draws; a larger ask is refused.
+#define OSP_RANDOM_BYTES_MAX 65536
+
+void osp_random_bytes(void *buf, size_t len);
+
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
+// 100 ns FILETIME ticks between 1601-01-01 and the Unix epoch.
+#define OSP_EPOCH_TICKS 116444736000000000LL
+
+int64_t osprey_now_unix_millis(void) {
+  FILETIME now;
+  GetSystemTimeAsFileTime(&now);
+  int64_t ticks = (int64_t)(((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime);
+  return (ticks - OSP_EPOCH_TICKS) / 10000;
+}
+
+int64_t osprey_monotonic_millis(void) { return (int64_t)GetTickCount64(); }
+#else
+static int64_t clock_millis(clockid_t clock) {
+  struct timespec now;
+  return clock_gettime(clock, &now) == 0 ? (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 : -1;
+}
+
+int64_t osprey_now_unix_millis(void) { return clock_millis(CLOCK_REALTIME); }
+
+int64_t osprey_monotonic_millis(void) { return clock_millis(CLOCK_MONOTONIC); }
+#endif
+
+// The host the program was built for, one lowercase word.
+char *osprey_os_name(void) {
+#if defined(__wasm__)
+  return osp_host_string_copy("wasi");
+#elif defined(_WIN32)
+  return osp_host_string_copy("windows");
+#elif defined(__APPLE__)
+  return osp_host_string_copy("macos");
+#elif defined(__linux__)
+  return osp_host_string_copy("linux");
+#else
+  return osp_host_string_copy("unix");
+#endif
+}
+
+// The directory for scratch files with no trailing separator: TMPDIR (TEMP,
+// then TMP on Windows), else the platform default.
+char *osprey_temp_dir(void) {
+#ifdef _WIN32
+  static const char *const names[] = {"TEMP", "TMP", "USERPROFILE"};
+  const char *fallback = "C:\\Windows\\Temp";
+#else
+  static const char *const names[] = {"TMPDIR"};
+  const char *fallback = "/tmp";
+#endif
+  const char *dir = NULL;
+  for (size_t i = 0; dir == NULL && i < sizeof names / sizeof names[0]; i++) {
+    const char *value = getenv(names[i]);
+    dir = value != NULL && value[0] != '\0' ? value : NULL;
+  }
+  char trimmed[OSP_PATH_MAX];
+  (void)snprintf(trimmed, sizeof trimmed, "%s", dir != NULL ? dir : fallback);
+  for (size_t n = strlen(trimmed); n > 1 && (trimmed[n - 1] == '/' || trimmed[n - 1] == '\\'); n--) {
+    trimmed[n - 1] = '\0';
+  }
+  return osp_host_string_copy(trimmed);
+}
+
+#if !defined(__wasm__) && !defined(OSP_SYMBOLIC)
+#ifdef _WIN32
+#define OSP_PATH_LIST_SEP ';'
+static const char *const PATH_SUFFIXES[] = {"", ".exe", ".cmd", ".bat", ".com"};
+
+static int path_runnable(const char *candidate) {
+  DWORD attributes = GetFileAttributesA(candidate);
+  return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+#else
+#define OSP_PATH_LIST_SEP ':'
+static const char *const PATH_SUFFIXES[] = {""};
+
+static int path_runnable(const char *candidate) {
+  struct stat info;
+  return stat(candidate, &info) == 0 && S_ISREG(info.st_mode) && access(candidate, X_OK) == 0;
+}
+#endif
+
+// `name` in the directory `dir` (length `n`) with one suffix that runs, or NULL.
+static char *path_probe(const char *dir, size_t n, const char *name) {
+  char candidate[OSP_PATH_MAX];
+  for (size_t i = 0; i < sizeof PATH_SUFFIXES / sizeof PATH_SUFFIXES[0]; i++) {
+    int length = snprintf(candidate, sizeof candidate, "%.*s%c%s%s", n == 0 ? 1 : (int)n, n == 0 ? "." : dir,
+                          OSP_PATH_SEP, name, PATH_SUFFIXES[i]);
+    if (length > 0 && (size_t)length < sizeof candidate && path_runnable(candidate)) {
+      return osp_host_string_copy(candidate);
+    }
+  }
+  return NULL;
+}
+
+// The first runnable `name` along PATH, as `command -v` (`where` on Windows)
+// finds it. A name with a separator is never looked up.
+char *osprey_find_on_path(const char *name) {
+  osp_io_error_clear();
+  const char *path = getenv("PATH");
+  if (name == NULL || name[0] == '\0' || strpbrk(name, "/\\") != NULL || path == NULL) {
+    osp_io_error_text(OP_FIND_ON_PATH, name, name == NULL || path != NULL ? "not a bare program name" : "PATH is unset");
+    return NULL;
+  }
+  for (const char *dir = path;; dir++) {
+    const char *end = strchr(dir, OSP_PATH_LIST_SEP);
+    size_t n = end != NULL ? (size_t)(end - dir) : strlen(dir);
+    char *found = path_probe(dir, n, name);
+    if (found != NULL || end == NULL) {
+      return found != NULL ? found : (osp_io_error_text(OP_FIND_ON_PATH, name, "not found on PATH"), NULL);
+    }
+    dir = end;
+  }
+}
+#else
+char *osprey_find_on_path(const char *name) {
+  osp_io_error_text(OP_FIND_ON_PATH, name, "no PATH lookup on this target");
+  return NULL;
+}
+#endif
+
+// `count` bytes from the OS CSPRNG as a List<int> of 0..=255, or NULL when the
+// count is outside 0..=OSP_RANDOM_BYTES_MAX.
+OspreyList *osprey_secure_random_bytes(int64_t count) {
+  osp_io_error_clear();
+  if (count < 0 || count > OSP_RANDOM_BYTES_MAX) {
+    osp_io_error_text(OP_RANDOM_BYTES, NULL, "count must be 0 to 65536");
+    return NULL;
+  }
+  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+  unsigned char chunk[256];
+  for (int64_t done = 0; builder != NULL && done < count; done += (int64_t)sizeof chunk) {
+    osp_random_bytes(chunk, sizeof chunk);
+    for (int64_t i = 0; i < (int64_t)sizeof chunk && done + i < count; i++) {
+      osprey_list_builder_push_of(builder, (int64_t)chunk[i], 0);
+    }
+  }
+  return builder == NULL ? NULL : osprey_list_builder_seal(builder);
+}
+
+#endif // OSPREY_HOST_INFO_H
