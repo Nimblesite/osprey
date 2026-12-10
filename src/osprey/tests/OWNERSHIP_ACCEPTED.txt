@@ -77,6 +77,8 @@ regressions/basics/field_access_comprehensive.test.osp
 regressions/basics/field_access_comprehensive.test.ospml
 regressions/basics/files/file_io_json_workflow.test.osp
 regressions/basics/files/file_io_json_workflow.test.ospml
+regressions/basics/files/host_facts.test.osp
+regressions/basics/files/host_facts.test.ospml
 regressions/basics/games/adventure_game.test.osp
 regressions/basics/games/adventure_game.test.ospml
 regressions/basics/games/space_trader.test.osp
