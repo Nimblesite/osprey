@@ -76,10 +76,8 @@ suite("WASI worker failure boundary", () => {
     const runtime = await stub({ start: [0x00] });
     try {
       await assert.rejects(runtime.open(open), /unreachable/);
-      // After the worker is gone, a call must still be answered at once.
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      // Refused at once means settled before the event loop turns once: no
-      // timer, the call timeout included, can have fired by then.
+      // The failed open has observed the worker's death, so a later call must
+      // settle before the event loop turns once: no timer can have fired.
       const call = runtime.event(touch);
       const turned = new Promise((resolve) => setImmediate(() => resolve("pending")));
       const settled = await Promise.race([call.then(() => "resolved", () => "rejected"), turned]);
