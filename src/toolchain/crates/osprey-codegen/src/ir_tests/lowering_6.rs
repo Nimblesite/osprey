@@ -357,3 +357,21 @@ fn non_escaping_list_tails_use_stack_views_and_skip_wildcard_heads() {
         &["@osprey_list_drop", "@osp_retain("],
     );
 }
+
+#[test]
+fn string_byte_literals_specialize_and_rodata_returns_skip_release() {
+    let ir = module(
+        "fn pickWord(k: int) -> string = match k { 0 => \"the\"  _ => \"other\" }\n\
+         fn score(w: string) -> int = (if contains(w, \"o\") { 7 } else { 0 }) + (if startsWith(w, \"t\") { 3 } else { 0 })\n\
+         fn run(k: int) -> int = score(pickWord(k))\n\
+         print(toString(run(0)))\n",
+    );
+    let score = function_body(&ir, "define internal i64 @score(i8* %$p0)");
+    testkit::contents(
+        &score,
+        &["@osp_string_index_of_byte", "load i8, i8*"],
+        &["@osp_string_index_of(", "@osp_string_starts_with"],
+    );
+    let run = function_body(&ir, "define internal i64 @run(i64 %$p0)");
+    testkit::contents(&run, &["@pickWord"], &["@osp_release(", "@osp_retain("]);
+}

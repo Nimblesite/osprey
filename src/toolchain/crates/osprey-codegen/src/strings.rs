@@ -36,13 +36,7 @@ pub(crate) fn r#gen(
 ) -> Result<Option<Value>> {
     let v = match name {
         "contains" => contains(cg, args, named)?,
-        "startsWith" => bool_from_i64(
-            cg,
-            "osp_string_starts_with",
-            &[(0, LType::Str), (1, LType::Str)],
-            args,
-            named,
-        )?,
+        "startsWith" => starts_with(cg, args, named)?,
         "endsWith" => bool_from_i64(
             cg,
             "osp_string_ends_with",
@@ -256,16 +250,98 @@ fn call_two_strings(cg: &mut Codegen, args: &[Expr], result: &str, name: &str) -
     Ok(cg.call(result, name, "i8*, i8*", &[&first.operand, &second.operand]))
 }
 
+/// Single non-NUL byte literal, if `expr` is one (peeling empty blocks).
+fn single_non_nul_byte(expr: &Expr) -> Option<u8> {
+    let Expr::Str(lit) = peel_empty_block(expr) else {
+        return None;
+    };
+    let [byte] = lit.as_bytes() else {
+        return None;
+    };
+    (*byte != 0).then_some(*byte)
+}
+
+fn peel_empty_block(mut expr: &Expr) -> &Expr {
+    while let Expr::Block {
+        statements,
+        value: Some(inner),
+        ..
+    } = expr
+    {
+        if !statements.is_empty() {
+            break;
+        }
+        expr = inner;
+    }
+    expr
+}
+
+/// `startsWith(s, prefix) -> bool`: inline 1-byte non-NUL literals (`s != null && s[0] == c`)
+/// and empty literals (`s != null`) to avoid C calls and `osp_strlen` on hot scans.
+fn starts_with(cg: &mut Codegen, args: &[Expr], named: &[NamedArgument]) -> Result<Value> {
+    if let Some(prefix_expr) = args.get(1) {
+        if let Expr::Str(lit) = peel_empty_block(prefix_expr)
+            && lit.is_empty()
+        {
+            let s = arg(cg, args, 0, LType::Str)?;
+            let r = cg.emit_reg(format!("icmp ne i8* {}, null", s.operand));
+            return Ok(Value::new(r, LType::I1));
+        }
+        if let Some(byte) = single_non_nul_byte(prefix_expr) {
+            return starts_with_byte(cg, args, byte);
+        }
+    }
+    bool_from_i64(
+        cg,
+        "osp_string_starts_with",
+        &[(0, LType::Str), (1, LType::Str)],
+        args,
+        named,
+    )
+}
+
+fn starts_with_byte(cg: &mut Codegen, args: &[Expr], byte: u8) -> Result<Value> {
+    let s = arg(cg, args, 0, LType::Str)?;
+    let is_null = cg.emit_reg(format!("icmp eq i8* {}, null", s.operand));
+    let (null_bb, load_bb, done_bb) = cg.diamond(&is_null);
+    cg.start_block(&null_bb);
+    cg.emit(format!("br label %{done_bb}"));
+    cg.start_block(&load_bb);
+    let ch = cg.emit_reg(format!("load i8, i8* {}", s.operand));
+    let eq = cg.emit_reg(format!("icmp eq i8 {ch}, {byte}"));
+    cg.emit(format!("br label %{done_bb}"));
+    cg.start_block(&done_bb);
+    let r = cg.emit_reg(format!(
+        "phi i1 [ false, %{null_bb} ], [ {eq}, %{load_bb} ]"
+    ));
+    Ok(Value::new(r, LType::I1))
+}
+
+/// Search `args[0]` for `args[1]`, specializing 1-byte non-NUL literals to
+/// `osp_string_index_of_byte` (one `strchr`/`memchr`, skipping `osp_strlen`).
+fn find_index(cg: &mut Codegen, args: &[Expr]) -> Result<String> {
+    if let Some(byte) = args.get(1).and_then(single_non_nul_byte) {
+        let s = arg(cg, args, 0, LType::Str)?;
+        return Ok(cg.call(
+            "i64",
+            "osp_string_index_of_byte",
+            "i8*, i32",
+            &[&s.operand, &byte.to_string()],
+        ));
+    }
+    call_two_strings(cg, args, "i64", "osp_string_index_of")
+}
+
 /// `contains(s, needle) -> bool` uses the same complete byte spans as `indexOf`.
 fn contains(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Result<Value> {
-    let index = call_two_strings(cg, args, "i64", "osp_string_index_of")?;
+    let index = find_index(cg, args)?;
     let r = cg.emit_reg(format!("icmp sge i64 {index}, 0"));
     Ok(Value::new(r, LType::I1))
 }
 
 /// `indexOf(s, needle) -> Result<int, _>` (`-1` ⇒ Error).
 fn index_of(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Result<Value> {
-    let idx = call_two_strings(cg, args, "i64", "osp_string_index_of")?;
+    let idx = find_index(cg, args)?;
     let iserr = cg.emit_reg(format!("icmp slt i64 {idx}, 0"));
     let val = cg.emit_reg(format!("select i1 {iserr}, i64 0, i64 {idx}"));
     make_result_if_err(

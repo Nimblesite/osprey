@@ -183,6 +183,9 @@ pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -
         Some(fiber) => fiber.restore(v),
         None => v,
     };
+    if crate::arc::returns_rodata(cg, name) {
+        cg.mark_rodata(&v.operand);
+    }
     crate::arc::own(cg, &v);
     Ok(v)
 }

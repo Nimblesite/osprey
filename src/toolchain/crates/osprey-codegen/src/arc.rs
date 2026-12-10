@@ -493,6 +493,6 @@ pub(crate) use constructors::{
 pub(crate) use last_use::release_dead_after;
 pub(crate) use unwind::instrument as instrument_unwind;
 pub(crate) use views::{
-    expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param,
+    expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param, returns_rodata,
     NonEscapingParams,
 };

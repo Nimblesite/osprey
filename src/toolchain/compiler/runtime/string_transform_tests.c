@@ -302,6 +302,9 @@ void test_embedded_nul_text(void) {
     assert(osp_string_ends_with(s, bc) == 1 && osp_string_ends_with(s, "c") == 1);
     assert(osp_string_index_of(s, mid) == 1 && osp_string_index_of(s, nul) == 1);
     assert(osp_string_index_of(s, "b") == 2 && osp_string_index_of(s, "abc") == -1);
+    assert(osp_string_index_of_byte(s, 'b') == 2 && osp_string_index_of_byte(s, 'z') == -1);
+    assert(osp_string_index_of_byte("hello", 'o') == 4 && osp_string_index_of_byte("hello", 'z') == -1);
+    assert(osp_string_index_of_byte(NULL, 'a') == -1);
     assert(osp_string_index_of(s, ab) == 0 && osp_string_index_of(s, bc) == 3);
     bytes_are(osp_string_take(s, 2), "a\0", 2);
     bytes_are(osp_string_drop(s, 2), "b\0c", 3);

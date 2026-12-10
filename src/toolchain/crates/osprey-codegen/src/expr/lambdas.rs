@@ -197,6 +197,14 @@ pub(crate) enum LambdaArg {
     Inline(Box<crate::genfn::InlineLambda>),
 }
 
+struct LambdaSpec<'a> {
+    parameters: &'a [Parameter],
+    body: &'a Expr,
+    sig: Option<&'a FnSig>,
+    position: Option<Position>,
+    own_first: bool,
+}
+
 /// [`apply_lambda_values`] for a fold step whose first parameter receives the
 /// owned accumulator as a named binding tracked by last-use moves
 /// [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING].
@@ -208,18 +216,21 @@ pub(crate) fn apply_fold_lambda_values(
     sig: Option<&FnSig>,
     position: Option<Position>,
 ) -> Result<Value> {
-    reduce_lambda_inner(
-        cg,
+    let spec = LambdaSpec {
         parameters,
         body,
+        sig,
+        position,
+        own_first: true,
+    };
+    reduce_lambda_inner(
+        cg,
+        &spec,
         values
             .into_iter()
             .map(|v| LambdaArg::Value(Box::new(v)))
             .collect(),
-        sig,
         &mut crate::curry::Groups::default(),
-        position,
-        true,
     )
 }
 
@@ -232,19 +243,21 @@ pub(crate) fn reduce_lambda(
     rest: &mut crate::curry::Groups<'_>,
     position: Option<Position>,
 ) -> Result<Value> {
-    reduce_lambda_inner(cg, parameters, body, values, sig, rest, position, false)
+    let spec = LambdaSpec {
+        parameters,
+        body,
+        sig,
+        position,
+        own_first: false,
+    };
+    reduce_lambda_inner(cg, &spec, values, rest)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn reduce_lambda_inner(
     cg: &mut Codegen,
-    parameters: &[Parameter],
-    body: &Expr,
+    spec: &LambdaSpec<'_>,
     values: Vec<LambdaArg>,
-    sig: Option<&FnSig>,
     rest: &mut crate::curry::Groups<'_>,
-    position: Option<Position>,
-    own_first: bool,
 ) -> Result<Value> {
     cg.push_scope();
     // `fn_ptr_locals` is per-FUNCTION, not per-scope ([`Codegen::begin_function`]),
@@ -255,18 +268,25 @@ fn reduce_lambda_inner(
     let saved_inline = cg.inline_lambdas.clone();
     let is_tail = std::mem::replace(&mut cg.tail.position, false);
     let lower = |cg: &mut Codegen| {
-        bind_lambda_params(cg, parameters, values, sig, position, own_first)?;
+        bind_lambda_params(
+            cg,
+            spec.parameters,
+            values,
+            spec.sig,
+            spec.position,
+            spec.own_first,
+        )?;
         let final_group = rest.is_empty();
         cg.tail.position = is_tail;
-        let value = eval_lambda_body(cg, body, rest, own_first)?;
+        let value = eval_lambda_body(cg, spec.body, rest, spec.own_first)?;
         cg.tail.position = false;
         if final_group && !cg.tail.jumped {
-            fit_lambda_return(cg, value, sig)
+            fit_lambda_return(cg, value, spec.sig)
         } else {
             Ok(value)
         }
     };
-    let lowered = if own_first {
+    let lowered = if spec.own_first {
         crate::arc::with_unscoped_parameters(cg, lower)
     } else {
         lower(cg)

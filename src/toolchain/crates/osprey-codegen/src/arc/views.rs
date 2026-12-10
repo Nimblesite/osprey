@@ -16,13 +16,8 @@ pub(crate) type NonEscapingParams = BTreeMap<String, Vec<bool>>;
 
 /// Read-only list builtins whose first argument is only inspected and never
 /// escapes or is alias-returned.
-const READONLY_LIST_BUILTINS: [&str; 5] = [
-    "listLength",
-    "length",
-    "isEmpty",
-    "listGet",
-    "listContains",
-];
+const READONLY_LIST_BUILTINS: [&str; 5] =
+    ["listLength", "length", "isEmpty", "listGet", "listContains"];
 
 fn unwrap_block(mut expr: &Expr) -> &Expr {
     while let Expr::Block {
@@ -53,10 +48,7 @@ fn contains_effect_or_spawn(node: AstNode<'_>) -> bool {
     let here = matches!(
         node,
         AstNode::Expression(
-            Expr::Perform { .. }
-                | Expr::Handler { .. }
-                | Expr::Spawn { .. }
-                | Expr::Resume { .. }
+            Expr::Perform { .. } | Expr::Handler { .. } | Expr::Spawn { .. } | Expr::Resume { .. }
         )
     );
     if here {
@@ -270,7 +262,12 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         for &(name, params, body) in &defs {
             let shadowed: BTreeSet<String> = params.iter().map(|p| p.name.clone()).collect();
             for (idx, param) in params.iter().enumerate() {
-                if !table.get(name).and_then(|v| v.get(idx)).copied().unwrap_or(false) {
+                if !table
+                    .get(name)
+                    .and_then(|v| v.get(idx))
+                    .copied()
+                    .unwrap_or(false)
+                {
                     continue;
                 }
                 let mut others = shadowed.clone();
@@ -288,6 +285,56 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         }
     }
     cg.ownership.non_escaping_params = table;
+    cg.ownership.rodata_returns = infer_rodata_returns(&defs);
+}
+
+fn expr_returns_rodata(expr: &Expr, known: &BTreeSet<String>) -> bool {
+    if contains_effect_or_spawn(AstNode::Expression(expr)) {
+        return false;
+    }
+    match unwrap_block(expr) {
+        Expr::Str(lit) => !lit.contains('\0'),
+        Expr::Block {
+            value: Some(tail), ..
+        } => expr_returns_rodata(tail, known),
+        Expr::Match { arms, .. } => {
+            !arms.is_empty() && arms.iter().all(|arm| expr_returns_rodata(&arm.body, known))
+        }
+        Expr::Call {
+            function,
+            named_arguments,
+            ..
+        } if named_arguments.is_empty() => matches!(
+            super::params::named_callee(function),
+            Some(Expr::Identifier(callee)) if known.contains(callee)
+        ),
+        _ => false,
+    }
+}
+
+fn infer_rodata_returns(defs: &[(&str, &[Parameter], &Expr)]) -> BTreeSet<String> {
+    let mut known: BTreeSet<String> = defs.iter().map(|&(name, _, _)| name.to_owned()).collect();
+    loop {
+        let next: BTreeSet<String> = known
+            .iter()
+            .filter(|name| {
+                defs.iter()
+                    .find(|&&(def_name, _, _)| def_name == name.as_str())
+                    .is_some_and(|&(_, _, body)| expr_returns_rodata(body, &known))
+            })
+            .cloned()
+            .collect();
+        if next.len() == known.len() {
+            return next;
+        }
+        known = next;
+    }
+}
+
+/// Whether every return path of `function` produces a static rodata string literal.
+pub(crate) fn returns_rodata(cg: &Codegen, function: &str) -> bool {
+    let written = crate::monofn::source_name(function);
+    cg.ownership.rodata_returns.contains(written)
 }
 
 /// Whether `function`'s `index`-th parameter is statically proven non-escaping.
