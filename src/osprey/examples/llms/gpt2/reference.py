@@ -45,7 +45,13 @@ def _load_libm():
     """The system math library whose single-precision entries the compiled
     program calls: clang lowers `llvm.exp.f32`, `llvm.log.f32` and `tanhf` to
     `expf`, `logf` and `tanhf` on this host ([BUILTIN-MATH])."""
-    for name in (ctypes.util.find_library("m"), "libm.so.6", "/usr/lib/libSystem.B.dylib"):
+    for name in (
+        ctypes.util.find_library("m"),
+        "libm.so.6",
+        "/usr/lib/libSystem.B.dylib",
+        "ucrtbase.dll",
+        "msvcrt.dll",
+    ):
         if not name:
             continue
         try:

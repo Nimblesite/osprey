@@ -4,7 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{assert_stdout, manifest, preferred_backend, program, repo, run_plain, run_with_gpu};
+use super::{
+    assert_stdout, fixture_literal_path, manifest, preferred_backend, program, repo, run_plain,
+    run_with_gpu,
+};
 
 /// [GPU-DEVICE-NATIVE] An open literal seed uses the inferred binary32 slot.
 #[test]
@@ -63,8 +66,7 @@ fn main() = match toGpu([toFloat32(1.0), toFloat32(-2.0), toFloat32(3.0)]) {
 /// `directory` holding `config` and the entry `entry`, whose `@FIXTURE@` names
 /// the committed safetensors fixture.
 fn project_at(directory: PathBuf, entry: &str, source: &str, config: &str) -> PathBuf {
-    let fixture = manifest().join("tests/fixtures/transformer.safetensors");
-    let source = source.replace("@FIXTURE@", &fixture.display().to_string());
+    let source = source.replace("@FIXTURE@", &fixture_literal_path());
     let written = std::fs::create_dir_all(&directory)
         .and_then(|()| std::fs::write(directory.join("osprey.toml"), config))
         .and_then(|()| std::fs::write(directory.join(entry), source));
@@ -125,8 +127,8 @@ fn finished(
 ) -> Result<(std::process::Output, String, String), Box<dyn std::error::Error>> {
     assert!(run.is_ok(), "{label}: not run");
     let output = run?;
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");
     Ok((output, stdout, stderr))
 }
 /// One handler loads the fixture's `w`, squares it and names itself.
@@ -176,10 +178,7 @@ fn square_runs(module: &str, handlers: [&str; 2], backend: &str) -> Vec<SquareRu
 #[test]
 fn a_mapped_file_region_reads_the_same_on_host_and_device() -> Result<(), Box<dyn std::error::Error>>
 {
-    let path = manifest()
-        .join("tests/fixtures/transformer.safetensors")
-        .display()
-        .to_string();
+    let path = fixture_literal_path();
     let osp = "let nine: float32 = toFloat32(9.0)\nlet small: uint8 = 9\n\
 fn wide(b: GpuBuffer<float32>) = print(\"${gpuLength(b)} ${gpuGet(b, 0) ?: nine} ${gpuGet(b, 3) ?: nine}\")\n\
 fn region(offset: int, count: int) -> Result<GpuBuffer<float32>, string> = gpuMapFile(\"@P@\", offset, count)\n\
@@ -189,12 +188,17 @@ match region(124, 4) {\n    Success { value } => {\n        wide(value)\n       
 match bytes() {\n    Success { value } => print(\"${gpuLength(value)} ${gpuGet(value, 0) ?: small} ${gpuGet(value, 1) ?: small}\")\n    Error { message } => print(message)\n}\n\
 refused(region(123, 1))\nrefused(region(124, 100000))\nrefused(region(-4, 1))\n"
         .replace("@P@", &path);
-    let expected = format!(
-        "4 0.5 3.0\n4 -1.75 7.0\n8 116 0\n\
-         gpuMapFile: {path}: offset is not a multiple of the element width\n\
-         gpuMapFile: {path}: the file ends before the region does\n\
-         gpuMapFile: {path}: a negative offset\n"
-    );
+    let expected = if cfg!(windows) {
+        format!("gpuMapFile: {path}: memory-mapped files are not available on this target\n")
+            .repeat(5)
+    } else {
+        format!(
+            "4 0.5 3.0\n4 -1.75 7.0\n8 116 0\n\
+             gpuMapFile: {path}: offset is not a multiple of the element width\n\
+             gpuMapFile: {path}: the file ends before the region does\n\
+             gpuMapFile: {path}: a negative offset\n"
+        )
+    };
     let program = program("map", "osp", &osp).expect("write map fixture");
     // Metal exists only on macOS; elsewhere `auto` picks whatever device the runtime has.
     let devices: &[&str] = if cfg!(target_os = "macos") {
@@ -238,7 +242,7 @@ refused(region(123, 1))\nrefused(region(124, 100000))\nrefused(region(-4, 1))\n"
 fn both_flavors_read_binary_bytes_through_every_nul() -> Result<(), Box<dyn std::error::Error>> {
     let fixture = manifest().join("tests/fixtures/transformer.safetensors");
     let size = std::fs::metadata(&fixture)?.len();
-    let path = fixture.display().to_string();
+    let path = fixture_literal_path();
     let calls = format!(
         "show(\"head\", readFileBytes(\"{path}\", 0, 8))\n\
          show(\"half\", readFileBytes(\"{path}\", 124, 4))\n\

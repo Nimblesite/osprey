@@ -121,7 +121,7 @@ fn assert_generators_agree(stdin: &str, device: &str) -> std::io::Result<String>
         python.stdout, default.stdout,
         "stdout bytes differ on {device}"
     );
-    Ok(String::from_utf8_lossy(&python.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&python.stdout).replace("\r\n", "\n"))
 }
 
 /// [FLAVOR-PYTHON-GPU]: the Python-flavor generator is a self-contained port

@@ -27,11 +27,17 @@ const TWINS: [(&str, &str); 2] = [
 fn manifest() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
+fn fixture_literal_path() -> String {
+    manifest()
+        .join("tests/fixtures/transformer.safetensors")
+        .display()
+        .to_string()
+        .replace('\\', "/")
+}
 /// Write `template` with the fixture's absolute path spliced in, as `name.ext`;
 /// a failed write yields `None` and the test reports it through its own assertion.
 fn program(name: &str, ext: &str, template: &str) -> Option<PathBuf> {
-    let fixture = manifest().join("tests/fixtures/transformer.safetensors");
-    let source = template.replace("@FIXTURE@", &fixture.display().to_string());
+    let source = template.replace("@FIXTURE@", &fixture_literal_path());
     let path = testkit::scratch_path(name).with_extension(ext);
     std::fs::write(&path, source).ok().map(|()| path)
 }
@@ -52,8 +58,8 @@ fn run_with_memory(path: &Path, backend: &str, memory: &str) -> (Option<i32>, St
     match output {
         Ok(out) => (
             out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
+            String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"),
+            String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
         ),
         Err(_) => (None, String::new(), String::new()),
     }
@@ -263,7 +269,11 @@ fn assert_dense_fixture(path: &Path, mode: &str) {
     let Ok(output) = output else { return };
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{mode}: {stderr}");
-    assert_eq!(output.stdout, b"1000040 1000000 127\n", "{mode}: payload");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "1000040 1000000 127\n",
+        "{mode}: payload"
+    );
     assert!(stderr.contains(ARC_CLEAN), "{mode}: leaked");
 }
 
