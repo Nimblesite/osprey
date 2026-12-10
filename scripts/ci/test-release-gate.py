@@ -20,6 +20,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import shutil
+
+# The bash on PATH: Windows process creation searches System32 first, whose bash.exe is WSL's, not MSYS2's.
+BASH = shutil.which("bash") or "bash"
 
 WORKFLOW = pathlib.Path(".github/workflows/release.yml")
 STEP = "Assert the release actually happened"
@@ -139,7 +143,7 @@ def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME
     with tempfile.TemporaryDirectory(prefix="osprey-release-") as directory:
         root = pathlib.Path(directory)
         lay_package_fixture(root, archives, empty_archive, hunt)
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
         tarball = root/f"dist/osprey-0.0.0-test-{platform}.tar.gz"
         members = tarfile.open(tarball).getnames() if tarball.exists() else []
         return result, [name.split("/", 1)[-1] for name in members]
@@ -226,7 +230,7 @@ def package_build_failures(text):
         native = write_exe(root/"bin/osprey-native", '#!/bin/sh\n[ "$1" = new ] && [ "$3" = --host ] && [ "$4" = none ] || exit 2\nmkdir -p "$2/host" "$2/src"\necho entry > "$2/host/entry.ospml"\necho slices > "$2/host/slices.ospml"\n')
         pkg = write_exe(root/"bin/osprey-pkg", f'#!/bin/sh\nif [ "$1" = fetch ]; then\n  d="$3/.osprey/packages/@osprey/workbench/{hex_digest}"\n  mkdir -p "$d/assets" "$d/lessons" "$d/LICENSES"\n  echo "{{}}" > "$d/lessons/catalogue.json"\n  echo "body{{}}" > "$d/assets/workbench.css"\n  echo "MIT" > "$d/LICENSES/NOTICE"\n  echo \'{{"key":"workbench"}}\' > "$d/vscode-host.json"\n  exit 0\nfi\n[ "$1" = build ] && [ "$2" = --release ] || exit 3\ncomp="$4"; shift 7; exec "$comp" dummy "$@"\n')
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OSPREY_NATIVE": str(native), "OSPREY_PKG": str(pkg)}
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True, env=env)
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True, env=env)
         if result.returncode != 0:
             return [f"release app build failed\n{result.stdout}{result.stderr}"]
         staged = root/"target/apps/workbench"
@@ -247,7 +251,7 @@ def staging_failures(text, target="linux-x64", version="0.0.0-test"):
     with tempfile.TemporaryDirectory(prefix="osprey-stage-") as directory:
         root = pathlib.Path(directory)
         stage_fixture(root, target, version)
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
                                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version})
         bundle = root/"src"/"toolchain"/"vscode-extension"/"bin"/target
         if result.returncode != 0:
@@ -262,13 +266,15 @@ def staging_failures(text, target="linux-x64", version="0.0.0-test"):
 
 def run(script, results, scope, summary):
     env = {
-        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        # jq's own directory first: on Windows it lives in MSYS2's /ucrt64/bin, outside this list.
+        "PATH": os.pathsep.join([os.path.dirname(shutil.which("jq") or "/usr/bin"),
+                                 "/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]),
         "GITHUB_STEP_SUMMARY": summary,
         "RESULTS": json.dumps(results),
         "WANT_FULL": scope[0], "WANT_BUILD": scope[1], "WANT_VSIX": scope[2],
         "WANT_SITE": scope[3], "IS_PRERELEASE": scope[4],
     }
-    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    done = subprocess.run([BASH, "-c", script], env=env, capture_output=True, text=True)
     return done.returncode == 0, done.stdout + done.stderr
 
 
