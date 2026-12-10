@@ -43,7 +43,7 @@ fn page(slug: &str, title: &str, group: &str, markdown: &str) -> Page {
 }
 
 fn fresh_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("osprey_html_test_{tag}"));
+    let dir = crate::testkit::scratch_path(&format!("html_test_{tag}"));
     drop(std::fs::remove_dir_all(&dir));
     dir
 }
