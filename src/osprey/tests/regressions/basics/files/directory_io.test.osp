@@ -92,9 +92,9 @@ readBack("${root}/direct.bin")
 showWrite("${root}/direct.bin", writeFileBytes("${root}/direct.bin", [1, 256]))
 readBack("${root}/direct.bin")
 
-// [BUILTIN-FILE-PATHKIND] [BUILTIN-FILE-MODE] [BUILTIN-FILE-LINKS]
-// [BUILTIN-FILE-MAKEDIR-EXCLUSIVE] [BUILTIN-FILE-RENAME]
-// [BUILTIN-FILE-REMOVE] [BUILTIN-FILE-REMOVE-TREE] [BUILTIN-FIND-ON-PATH] (#519)
+/// [BUILTIN-FILE-PATHKIND] [BUILTIN-FILE-MODE] [BUILTIN-FILE-LINKS]
+/// [BUILTIN-FILE-MAKEDIR-EXCLUSIVE] [BUILTIN-FILE-RENAME]
+/// [BUILTIN-FILE-REMOVE] [BUILTIN-FILE-REMOVE-TREE] [BUILTIN-FIND-ON-PATH] (#519)
 fn checkInt(op, label, res: Result<int, string>) = match res {
     Success { value } => print("${op} ${shown(label)}: ${toString(value)}")
     Error { message } => print("${op} refused: ${toString(contains(message, op))}")
