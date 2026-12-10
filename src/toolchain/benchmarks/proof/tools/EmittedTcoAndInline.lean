@@ -155,6 +155,16 @@ theorem tailGrowList_zero (xs : List Val) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+/-- For EVERY list `xs`, `n = 1` loops once appending `1`, returning the new
+    list at `rc = 1` and freeing the one intermediate version. -/
+theorem tailGrowList_one (xs : List Val) :
+    observeGrow xs 1 =
+      .ok ⟨some (.list (xs ++ [.int 1]) false false),
+           [(.list (xs ++ [.int 1]) false false, 1)], 1⟩ := by
+  kernel_rfl
+
+set_option maxRecDepth 32000 in
+set_option maxHeartbeats 4000000 in
 /-- For EVERY list `xs`, `n = 2` loops twice appending `2, 1`, returning the
     final list at `rc = 1` and freeing both intermediate versions (0 leaks, 0 double-free). -/
 theorem tailGrowList_two (xs : List Val) :

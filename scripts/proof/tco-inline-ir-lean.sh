@@ -3,10 +3,11 @@
 # LLVM IR for general self-tail recursion (#507) and inline lambda beta-reduction
 # composed with TCO (#512) in `tco_and_inline.osp`:
 #   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
-# Every theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
-# and four compiler-bug LLVM IR mutants (leaked per-iteration Result, double-free
-# on varying managed slot, leaked list append, dropped loop counter store) must
-# each lose their theorem in Lean's kernel.
+# Each theorem is replayed in Osprey's proof kernel across gc, arc and wasm32,
+# except where the replay lists below say otherwise, and four compiler-bug LLVM
+# IR mutants (leaked per-iteration Result, double-free on varying managed slot,
+# leaked list append, dropped loop counter store) must each lose their theorem
+# in Lean's kernel.
 #   tco-inline-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -47,11 +48,19 @@ export_and_replay() {
   replay "$name.ndjson" "EmittedTcoAndInline.$name" "$axioms" "$out/emitted"
 }
 
+# tailGrowList_two, the longest replay, starts first and runs on arc and wasm.
+# The gc build of the same kernel took 757 s locally and over 48 min on a CI
+# runner, half of it in the collector, so gc replays tailGrowList_one; Lean's
+# kernel checks tailGrowList_two on every row. [IR-LEAN-KERNEL-RFL]
+grow_backends=$(tr ' ' '\n' <<< "${PROOF_BACKENDS:-gc arc wasm}" | grep -vx gc | tr '\n' ' ' || true)
+if [[ -n ${grow_backends// } ]]; then
+  PROOF_BACKENDS=$grow_backends spawn export_and_replay tailGrowList_two "none"
+fi
 for name in tailSumList_no_self_call tailGrowList_no_self_call \
             tailCarried_no_self_call tailCarried_no_indirect_call \
             checkPos_positive checkPos_negative \
             tailSumList_empty tailSumList_three \
-            tailGrowList_zero tailGrowList_two; do
+            tailGrowList_zero tailGrowList_one; do
   spawn export_and_replay "$name" "none"
 done
 # tailCarried_two and tailCarried_early_error are checked by Lean's kernel in
