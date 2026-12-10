@@ -78,7 +78,7 @@ fn explicit_resume_runs_the_performer_continuation() {
     let o = run_source("resume_effect", RESUME_EFFECT, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(
-        o.stdout,
+        o.stdout.replace("\r\n", "\n"),
         "after parse: answer=3\nafter load: answer=3\ntotal=3\n"
     );
 }
@@ -161,7 +161,7 @@ fn compile_writes_executable_to_cwd() {
         .to_string_lossy()
         .into_owned();
     assert!(stem.starts_with("osprey_cli_e2e_compile_"), "{stem}");
-    let artifact = repo_root().join(&stem);
+    let artifact = repo_root().join(format!("{stem}{}", std::env::consts::EXE_SUFFIX));
     drop(std::fs::remove_file(&artifact));
     let o = run_file(&prog, &["--compile"]);
     let produced = artifact.exists();
@@ -232,7 +232,7 @@ fn websocket_language_surface_links_to_runtime() {
         &["--run"],
     );
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
-    assert_eq!(o.stdout, "true\n");
+    assert_eq!(o.stdout.replace("\r\n", "\n"), "true\n");
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn run_argv_language_surface_captures_streams_and_status() {
     let o = run_source("run_argv_runtime", &source, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(
-        o.stdout,
+        o.stdout.replace("\r\n", "\n"),
         "status=0\nout=true err=true\nfreed=0\nmissing=true\nbad-free=true\n"
     );
 }
@@ -307,9 +307,13 @@ fn a_generic_closure_value_is_rejected_by_the_type_gate() {
 fn compile_reports_a_failing_c_compiler() {
     // `false` runs and exits non-zero -> the "cc failed to compile" branch.
     let prog = temp_osp("ccfail", HELLO);
+    let stem = prog
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .expect("temp source stem");
     let o = run_file_cc(&prog, "--compile", "false");
     drop(std::fs::remove_file(
-        repo_root().join("osprey_cli_e2e_ccfail"),
+        repo_root().join(format!("{stem}{}", std::env::consts::EXE_SUFFIX)),
     ));
     o.expect_rejected(&[]);
 }
