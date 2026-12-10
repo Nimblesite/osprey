@@ -197,6 +197,32 @@ pub(crate) enum LambdaArg {
     Inline(Box<crate::genfn::InlineLambda>),
 }
 
+/// [`apply_lambda_values`] for a fold step whose first parameter receives the
+/// owned accumulator as a named binding tracked by last-use moves
+/// [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING].
+pub(crate) fn apply_fold_lambda_values(
+    cg: &mut Codegen,
+    parameters: &[Parameter],
+    body: &Expr,
+    values: Vec<Value>,
+    sig: Option<&FnSig>,
+    position: Option<Position>,
+) -> Result<Value> {
+    reduce_lambda_inner(
+        cg,
+        parameters,
+        body,
+        values
+            .into_iter()
+            .map(|v| LambdaArg::Value(Box::new(v)))
+            .collect(),
+        sig,
+        &mut crate::curry::Groups::default(),
+        position,
+        true,
+    )
+}
+
 pub(crate) fn reduce_lambda(
     cg: &mut Codegen,
     parameters: &[Parameter],
@@ -206,6 +232,20 @@ pub(crate) fn reduce_lambda(
     rest: &mut crate::curry::Groups<'_>,
     position: Option<Position>,
 ) -> Result<Value> {
+    reduce_lambda_inner(cg, parameters, body, values, sig, rest, position, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reduce_lambda_inner(
+    cg: &mut Codegen,
+    parameters: &[Parameter],
+    body: &Expr,
+    values: Vec<LambdaArg>,
+    sig: Option<&FnSig>,
+    rest: &mut crate::curry::Groups<'_>,
+    position: Option<Position>,
+    own_first: bool,
+) -> Result<Value> {
     cg.push_scope();
     // `fn_ptr_locals` is per-FUNCTION, not per-scope ([`Codegen::begin_function`]),
     // so a function-typed lambda parameter registered below must be unwound by
@@ -214,23 +254,45 @@ pub(crate) fn reduce_lambda(
     let saved_fn_types = cg.fn_value_types.clone();
     let saved_inline = cg.inline_lambdas.clone();
     let is_tail = std::mem::replace(&mut cg.tail.position, false);
-    let lowered = (|| {
-        bind_lambda_params(cg, parameters, values, sig, position)?;
+    let lower = |cg: &mut Codegen| {
+        bind_lambda_params(cg, parameters, values, sig, position, own_first)?;
         let final_group = rest.is_empty();
         cg.tail.position = is_tail;
-        let value = crate::curry::apply_groups(cg, body, rest)?;
+        let value = eval_lambda_body(cg, body, rest, own_first)?;
         cg.tail.position = false;
         if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, sig)
         } else {
             Ok(value)
         }
-    })();
+    };
+    let lowered = if own_first {
+        crate::arc::with_unscoped_parameters(cg, lower)
+    } else {
+        lower(cg)
+    };
     cg.fn_ptr_locals = saved_fn_ptrs;
     cg.fn_value_types = saved_fn_types;
     cg.inline_lambdas = saved_inline;
     cg.pop_scope();
     lowered
+}
+
+fn eval_lambda_body(
+    cg: &mut Codegen,
+    body: &Expr,
+    rest: &mut crate::curry::Groups<'_>,
+    own_first: bool,
+) -> Result<Value> {
+    if own_first && !matches!(body, Expr::Block { .. }) {
+        crate::arc::scope_parameters(cg);
+        crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
+        let value = crate::curry::apply_groups(cg, body, rest);
+        crate::arc::end_moves(cg);
+        value
+    } else {
+        crate::curry::apply_groups(cg, body, rest)
+    }
 }
 
 /// Bind a lambda's parameters to its argument values, coercing each to the
@@ -241,13 +303,14 @@ fn bind_lambda_params(
     values: Vec<LambdaArg>,
     sig: Option<&FnSig>,
     position: Option<Position>,
+    own_first: bool,
 ) -> Result<()> {
     let declared = cg
         .prog
         .lambda_type(cg.source_function.as_deref(), position)
         .cloned();
     for (index, (p, arg)) in parameters.iter().zip(values).enumerate() {
-        let v = match arg {
+        let raw = match arg {
             LambdaArg::Value(v) => *v,
             LambdaArg::Inline(inline) => {
                 drop(cg.inline_lambdas.insert(p.name.clone(), *inline));
@@ -255,13 +318,26 @@ fn bind_lambda_params(
             }
         };
         bind_lambda_fn_param(cg, &p.name, declared.as_ref(), index);
+        let mark = crate::arc::frame_mark(cg);
+        let raw_copy = (own_first && index == 0).then(|| raw.clone());
         let v = match sig.and_then(|s| s.0.get(index)) {
-            Some(want) => crate::cast::coerce_semantic_param(cg, v, want)?,
-            None => v,
+            Some(want) => crate::cast::coerce_semantic_param(cg, raw, want)?,
+            None => raw,
         };
+        if let Some(orig) = raw_copy {
+            own_fold_acc(cg, &p.name, &orig, &v, mark);
+        }
         cg.bind(p.name.clone(), typed_param(v, declared.as_ref(), index));
     }
     Ok(())
+}
+
+fn own_fold_acc(cg: &mut Codegen, name: &str, raw: &Value, coerced: &Value, mark: usize) {
+    if crate::arc::frame_mark(cg) > mark {
+        crate::arc::own(cg, raw);
+    } else {
+        crate::arc::own_named_in_current_frame(cg, name, coerced);
+    }
 }
 
 /// An argument that reaches a lambda through a generic caller (an inlined

@@ -302,3 +302,33 @@ fn matching_a_list_lookup_allocates_no_result() {
         );
     }
 }
+
+#[test]
+fn fold_moves_accumulator_after_earlier_borrow_and_keeps_same_stmt_alias_safe() {
+    let ir = module(
+        "fn countWords(n) = range(0, n) |> fold({ \"a\": 0 }, |m, i| => {\n\
+             let seen = (mapGet(m, \"a\") ?: 0) + i\n\
+             mapSet(m, \"a\", seen)\n\
+         })\n\
+         fn conditional(n) = range(0, n) |> fold([], |acc, i| => if i > 0 { listAppend(acc, i) } else { acc })\n\
+         fn either(c, a, b) = if c { a } else { b }\n\
+         fn keepOld(n) = range(0, n) |> fold([], |acc, i| => either(i > 0, listAppend(acc, i), acc))\n\
+         print(toString(length(countWords(3))))\n\
+         print(toString(listLength(conditional(3))))\n\
+         print(toString(listLength(keepOld(3))))\n",
+    );
+    let count = function_body(&ir, "define internal i8* @countWords(i64 %$p0)");
+    testkit::contents(&count, &["@osprey_map_set_take"], &["@osprey_map_set_of"]);
+    let cond = function_body(&ir, "define internal i8* @conditional(i64 %$p0)");
+    testkit::contents(
+        &cond,
+        &["@osprey_list_append_take"],
+        &["@osprey_list_append_of"],
+    );
+    let keep = function_body(&ir, "define internal i8* @keepOld(i64 %$p0)");
+    testkit::contents(
+        &keep,
+        &["@osprey_list_append_of"],
+        &["@osprey_list_append_take"],
+    );
+}

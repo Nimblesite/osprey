@@ -84,6 +84,9 @@ static size_t g_arc_resident = 0;
 // (binarytrees churns ~16M objects: ~64M skipped). g_present is NOT gated: it
 // is load-bearing for table sizing (arc_target_cap) on every run.
 static int g_arc_track = 0;
+// Collapses `!heap_is_mt() && !g_arc_track && !g_scribble_frees && g_debug_armed`
+// into one hot-path check for arc_fast_pop.
+static atomic_int g_arc_fast_alloc = 0;
 
 static inline void arc_live_inc(size_t bytes) {
   if (g_arc_track) {
@@ -194,6 +197,9 @@ static void arc_arm_debug(void) {
       g_arc_track = 1; // gate the hot-path live counters on (arc_live_inc/dec)
       (void)atexit(arc_report_leaks);
     }
+    atomic_store_explicit(&g_arc_fast_alloc,
+                          !g_arc_track && !g_scribble_frees && !heap_is_mt(),
+                          memory_order_relaxed);
   }
 }
 
@@ -248,8 +254,8 @@ static void *arc_request(int64_t size, int64_t meta, int zero) {
 // arc_alloc_locked when a same-size block is already parked on g_arc_pool.
 static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
   if (__builtin_expect(
-          !heap_is_mt() && !g_arc_track && g_debug_armed && size > 0 &&
-              (uint64_t)size <= OSP_POOL_MAX_CAP,
+          atomic_load_explicit(&g_arc_fast_alloc, memory_order_relaxed) &&
+              (uint64_t)size - 1u < OSP_POOL_MAX_CAP,
           1)) {
     size_t cap = osp_pool_cap((size_t)size);
     void *body = osp_pool_pop(&g_arc_pool, cap);
@@ -310,6 +316,7 @@ void osp_mem_notify_multithreaded(void) {
   fputs("FATAL: WASI ARC cannot activate multiple threads\n", stderr);
   abort();
 #else
+  atomic_store_explicit(&g_arc_fast_alloc, 0, memory_order_relaxed);
   atomic_store_explicit(&g_heap_mt, 1, memory_order_release);
 #endif
 }

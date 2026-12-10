@@ -311,6 +311,15 @@ pub(crate) fn own_named_in_current_frame(cg: &mut Codegen, name: &str, v: &Value
     }
 }
 
+/// Run `body` with a fresh unscoped-parameter set so an inline fold step scopes
+/// only its own owned accumulator without disturbing enclosing parameters.
+pub(crate) fn with_unscoped_parameters<T>(cg: &mut Codegen, body: impl FnOnce(&mut Codegen) -> T) -> T {
+    let saved = std::mem::take(&mut cg.arc.unscoped_parameters);
+    let out = body(cg);
+    cg.arc.unscoped_parameters = saved;
+    out
+}
+
 /// The function body's own block has opened: its owned parameters live in that
 /// block's scope, like bindings made there, so last-use release and moves see
 /// them.

@@ -1,7 +1,8 @@
 //! Preserve application types and lexical bindings when selecting callbacks.
-use super::{Callback, Codegen, CodegenError, Expr, Result};
+use super::{invoke, Callback, Codegen, CodegenError, Expr, Result};
 use crate::closure::forwarding_body;
-use crate::expr::gen_expr;
+use crate::expr::{apply_fold_lambda_values, gen_expr};
+use crate::llty::Value;
 
 /// Resolve known local bodies; computed and module-stored values retain cells.
 pub(crate) fn of(cg: &mut Codegen, expr: &Expr) -> Result<Callback> {
@@ -179,15 +180,46 @@ fn value(cg: &mut Codegen, expr: &Expr) -> Result<Callback> {
     Ok(Callback::Value(handle.operand, sig))
 }
 
-/// Whether a fold step may be given its accumulator to extend in place: a
-/// step that reads it again after deriving from it, such as
-/// `either (c, listAppend acc x, acc)`, must see the version it was given, so
-/// it only borrows [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING].
-pub(crate) fn takes_accumulator(cg: &Codegen, step: &Callback) -> bool {
-    match step {
-        Callback::Lambda(params, body, ..) | Callback::Closed(_, params, body, ..) => params
-            .first()
-            .is_none_or(|acc| crate::arc::read_at_most_once(cg, body, &acc.name)),
-        _ => true,
+/// Apply `combine(acc_val, elem)`, owning a managed accumulator as a named
+/// binding for inline lambdas so earlier borrows (`mapGet(m, w)`) allow a
+/// last-use move (`mapSet(m, w, v)`), while same-statement multi-reads
+/// (`either(c, listAppend(acc, x), acc)`) still borrow safely
+/// [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-SHARING].
+pub(super) fn invoke_fold_step(
+    cg: &mut Codegen,
+    cb: &Callback,
+    acc_val: Value,
+    elem: Value,
+) -> Result<Value> {
+    let owned = acc_val.ty.is_managed_ptr();
+    match cb {
+        Callback::Lambda(params, body, sig, position) if owned && !params.is_empty() => {
+            apply_fold_lambda_values(
+                cg,
+                params,
+                body,
+                vec![acc_val, elem],
+                sig.as_ref(),
+                *position,
+            )
+        }
+        Callback::Closed(env, params, body, sig, position) if owned && !params.is_empty() => {
+            crate::closure::within_env(cg, env, body, |cg| {
+                apply_fold_lambda_values(
+                    cg,
+                    params,
+                    body,
+                    vec![acc_val, elem],
+                    sig.as_ref(),
+                    *position,
+                )
+            })
+        }
+        _ => {
+            if owned {
+                crate::arc::own(cg, &acc_val);
+            }
+            invoke(cg, cb, vec![acc_val, elem])
+        }
     }
 }

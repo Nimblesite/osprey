@@ -26,13 +26,13 @@ pub(crate) use borrows::{bind_alias, bind_let, note_rebound};
 pub(crate) use params::{
     give_arguments, infer as infer_owned_parameters, own_named_in_current_frame, own_parameter,
     owns as owns_parameter, owns_a_parameter, scope_parameters, take_parameter_entry,
-    OwnedParameters,
+    with_unscoped_parameters, OwnedParameters,
 };
 mod phi;
 mod reads;
 pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
-    read_at_most_once, sealed as sealed_moves,
+    sealed as sealed_moves,
 };
 pub(crate) use ownership::{
     second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
@@ -485,6 +485,8 @@ mod takes;
 pub(crate) use takes::note_field;
 mod unwind;
 pub(crate) mod versions;
-pub(crate) use constructors::{consume_into_store, give_binding, store_owned, transfer_or_retain};
+pub(crate) use constructors::{
+    consume_into_store, give_binding, store_owned, transfer_iteration_or_retain, transfer_or_retain,
+};
 pub(crate) use last_use::release_dead_after;
 pub(crate) use unwind::instrument as instrument_unwind;
