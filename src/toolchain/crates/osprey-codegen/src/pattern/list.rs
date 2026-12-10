@@ -57,7 +57,8 @@ pub(super) fn gen_list_match(
             let tail = rest
                 .as_deref()
                 .filter(|name| *name != "_" && body_references(&arm.body, name));
-            let stack = tail.is_some_and(|name| can_stack_view(cg, scrut_ident, &arm.body, name));
+            let stack =
+                tail.is_some_and(|name| can_stack_view(cg, scrut_ident, elements, &arm.body, name));
             bind_list_arm_mode(cg, &list_val, &[], tail, n, stack);
             Ok(())
         })?;
@@ -87,7 +88,13 @@ fn body_references(body: &Expr, name: &str) -> bool {
     free.contains(name)
 }
 
-fn can_stack_view(cg: &Codegen, scrut_ident: Option<&str>, body: &Expr, tail_name: &str) -> bool {
+fn can_stack_view(
+    cg: &Codegen,
+    scrut_ident: Option<&str>,
+    elements: &[Pattern],
+    body: &Expr,
+    tail_name: &str,
+) -> bool {
     if !crate::arc::expr_non_escaping(cg, body, tail_name) {
         return false;
     }
@@ -97,10 +104,21 @@ fn can_stack_view(cg: &Codegen, scrut_ident: Option<&str>, body: &Expr, tail_nam
     {
         return false;
     }
-    if let Some(loop_state) = &cg.tail.active
-        && body_references(body, &loop_state.name)
-    {
-        return scrut_ident.is_some_and(|s| loop_state.is_borrowed_view(s));
+    if let Some(loop_state) = &cg.tail.active {
+        if let Some(scrut) = scrut_ident
+            && scrut != tail_name
+            && !elements.iter().any(|p| {
+                osprey_ast::freevars::pattern_bindings(p)
+                    .iter()
+                    .any(|b| b == scrut)
+            })
+            && body_references(body, scrut)
+        {
+            return false;
+        }
+        if body_references(body, &loop_state.name) {
+            return scrut_ident.is_some_and(|s| loop_state.is_borrowed_view(s));
+        }
     }
     true
 }

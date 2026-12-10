@@ -14,10 +14,15 @@ use std::collections::{BTreeMap, BTreeSet};
 /// For each top-level function, which parameters never escape.
 pub(crate) type NonEscapingParams = BTreeMap<String, Vec<bool>>;
 
-/// Read-only list builtins whose first argument is only inspected and never
-/// escapes or is alias-returned.
-const READONLY_LIST_BUILTINS: [&str; 5] =
-    ["listLength", "length", "isEmpty", "listGet", "listContains"];
+/// Read-only list builtins `(name, exact_arity)` whose first argument is only
+/// inspected and never escapes or is alias-returned.
+const READONLY_LIST_BUILTINS: [(&str, usize); 5] = [
+    ("listLength", 1),
+    ("length", 1),
+    ("isEmpty", 1),
+    ("listGet", 2),
+    ("listContains", 2),
+];
 
 use crate::tco::unwrap_block;
 
@@ -76,14 +81,17 @@ fn non_escaping_in_block(
                     return false;
                 }
             }
+            Stmt::Function { name: bound, .. } => {
+                if stmt_free_mentions(stmt, name) {
+                    return false;
+                }
+                let _ = local.insert(bound.clone());
+                if bound == name {
+                    return true;
+                }
+            }
             other => {
-                let mut free = BTreeSet::new();
-                osprey_ast::freevars::free_idents_of_stmts(
-                    std::slice::from_ref(other),
-                    None,
-                    &mut free,
-                );
-                if free.contains(name) {
+                if stmt_free_mentions(other, name) {
                     return false;
                 }
             }
@@ -106,7 +114,9 @@ fn non_escaping_in_scrutinee_arm(
             }
             let tail_ok = match rest.as_deref() {
                 Some(tail) if tail != "_" => {
-                    let ok = non_escaping_in_expr(&arm.body, tail, table, &inner);
+                    let mut tail_shadowed = inner.clone();
+                    let _ = tail_shadowed.remove(tail);
+                    let ok = non_escaping_in_expr(&arm.body, tail, table, &tail_shadowed);
                     let _ = inner.insert(tail.to_owned());
                     ok
                 }
@@ -149,6 +159,7 @@ fn non_escaping_in_match(
 fn callee_borrows_arg(
     function: &Expr,
     index: usize,
+    arg_count: usize,
     table: &NonEscapingParams,
     shadowed: &BTreeSet<String>,
 ) -> bool {
@@ -158,11 +169,16 @@ fn callee_borrows_arg(
     if shadowed.contains(callee) {
         return false;
     }
-    if index == 0 && READONLY_LIST_BUILTINS.contains(&callee.as_str()) {
+    if index == 0
+        && READONLY_LIST_BUILTINS
+            .iter()
+            .any(|&(name, arity)| name == callee.as_str() && arity == arg_count)
+    {
         return true;
     }
     table
         .get(callee.as_str())
+        .filter(|flags| flags.len() == arg_count)
         .and_then(|flags| flags.get(index))
         .copied()
         .unwrap_or(false)
@@ -181,7 +197,7 @@ fn non_escaping_in_call(
     }
     arguments.iter().enumerate().all(|(idx, arg)| {
         if is_ident(arg, name) {
-            callee_borrows_arg(function, idx, table, shadowed)
+            callee_borrows_arg(function, idx, arguments.len(), table, shadowed)
         } else {
             non_escaping_in_expr(arg, name, table, shadowed)
         }
@@ -275,31 +291,69 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
     cg.ownership.rodata_returns = infer_rodata_returns(&defs);
 }
 
-fn expr_returns_rodata(expr: &Expr, known: &BTreeSet<String>) -> bool {
+fn stmt_free_mentions(stmt: &Stmt, name: &str) -> bool {
+    let mut free = BTreeSet::new();
+    osprey_ast::freevars::free_idents_of_stmts(std::slice::from_ref(stmt), None, &mut free);
+    free.contains(name)
+}
+
+fn bind_block_shadows(statements: &[Stmt], shadowed: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut local = shadowed.clone();
+    for stmt in statements {
+        if let Stmt::Let { name, .. } | Stmt::Function { name, .. } = stmt {
+            let _ = local.insert(name.clone());
+        }
+    }
+    local
+}
+
+fn expr_returns_rodata(
+    expr: &Expr,
+    known: &BTreeSet<String>,
+    arities: &BTreeMap<String, usize>,
+    shadowed: &BTreeSet<String>,
+) -> bool {
     if contains_effect_or_spawn(AstNode::Expression(expr)) {
         return false;
     }
     match unwrap_block(expr) {
         Expr::Str(lit) => !lit.contains('\0'),
         Expr::Block {
-            value: Some(tail), ..
-        } => expr_returns_rodata(tail, known),
+            statements,
+            value: Some(tail),
+            ..
+        } => {
+            let local = bind_block_shadows(statements, shadowed);
+            expr_returns_rodata(tail, known, arities, &local)
+        }
         Expr::Match { arms, .. } => {
-            !arms.is_empty() && arms.iter().all(|arm| expr_returns_rodata(&arm.body, known))
+            !arms.is_empty()
+                && arms.iter().all(|arm| {
+                    let mut inner = shadowed.clone();
+                    inner.extend(osprey_ast::freevars::pattern_bindings(&arm.pattern));
+                    expr_returns_rodata(&arm.body, known, arities, &inner)
+                })
         }
         Expr::Call {
             function,
+            arguments,
             named_arguments,
-            ..
         } if named_arguments.is_empty() => matches!(
             super::params::named_callee(function),
-            Some(Expr::Identifier(callee)) if known.contains(callee)
+            Some(Expr::Identifier(callee))
+                if !shadowed.contains(callee)
+                    && known.contains(callee)
+                    && arities.get(callee) == Some(&arguments.len())
         ),
         _ => false,
     }
 }
 
 fn infer_rodata_returns(defs: &[(&str, &[Parameter], &Expr)]) -> BTreeSet<String> {
+    let arities: BTreeMap<String, usize> = defs
+        .iter()
+        .map(|&(name, params, _)| (name.to_owned(), params.len()))
+        .collect();
     let mut known: BTreeSet<String> = defs.iter().map(|&(name, _, _)| name.to_owned()).collect();
     loop {
         let next: BTreeSet<String> = known
@@ -307,7 +361,11 @@ fn infer_rodata_returns(defs: &[(&str, &[Parameter], &Expr)]) -> BTreeSet<String
             .filter(|name| {
                 defs.iter()
                     .find(|&&(def_name, _, _)| def_name == name.as_str())
-                    .is_some_and(|&(_, _, body)| expr_returns_rodata(body, &known))
+                    .is_some_and(|&(_, params, body)| {
+                        let shadowed: BTreeSet<String> =
+                            params.iter().map(|p| p.name.clone()).collect();
+                        expr_returns_rodata(body, &known, &arities, &shadowed)
+                    })
             })
             .cloned()
             .collect();

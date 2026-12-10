@@ -398,3 +398,33 @@ fn inlined_generic_owned_param_moves_empty_list_under_ownership() {
         &["@osprey_list_append_of"],
     );
 }
+
+#[test]
+fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
+    let ir = module(
+        "fn readCurried(xs: List<int>) -> fn(int) -> int = fn(n: int) => listLength(xs) + n\n\
+         fn captureTail(xs: List<int>) -> fn(int) -> int = match xs {\n\
+             [] => fn(n: int) => n\n\
+             [_, ...rest] => readCurried(rest)\n\
+         }\n\
+         fn staticText() -> string = \"hi\"\n\
+         fn viaParam(staticText: fn() -> string) -> string = staticText()\n\
+         fn useViaParam(n: int) -> int = length(viaParam(fn() => \"dyn:${n}\"))\n\
+         fn pairLen(xs: List<int>, acc: int) -> int = match xs {\n\
+             [] => acc\n\
+             [h, ...rest] => pairLen(rest, acc + h + listLength(xs))\n\
+         }\n\
+         let f = captureTail([1, 2, 3])\n\
+         print(toString(f(4) + useViaParam(7) + pairLen([10, 20, 30], 0)))\n",
+    );
+    let capture = function_body(&ir, "define internal i8* @captureTail(i8* %$p0)");
+    testkit::contents(
+        &capture,
+        &["@osprey_list_drop"],
+        &["@osprey_list_view_into"],
+    );
+    let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
+    testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
+    let pair = function_body(&ir, "define internal i64 @pairLen(i8* %$p0, i64 %$p1)");
+    testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
+}

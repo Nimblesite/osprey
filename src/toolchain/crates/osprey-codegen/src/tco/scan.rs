@@ -162,19 +162,42 @@ impl<'a> TailScan<'a> {
             ) = (scrut, &arm.pattern)
                 && tail != "_"
             {
-                for ((param, orig), next) in self
-                    .param_names
-                    .iter()
-                    .zip(views.iter())
-                    .zip(&mut next_views)
-                {
-                    if param == s && orig.contains(s) {
-                        let _ = next.insert(tail.clone());
-                    }
-                }
+                self.record_list_tail(s, tail, &bound, &arm.body, views, &mut next_views);
             }
             inner.extend(bound);
             self.visit(&arm.body, &inner, &next_views);
+        }
+    }
+
+    fn record_list_tail(
+        &mut self,
+        scrut: &str,
+        tail: &str,
+        bound: &[String],
+        body: &Expr,
+        views: &[BTreeSet<String>],
+        next_views: &mut [BTreeSet<String>],
+    ) {
+        let mut free = BTreeSet::new();
+        osprey_ast::freevars::free_idents(body, &mut free);
+        let uses_tail = free.contains(tail);
+        let uses_scrut = !bound.iter().any(|b| b == scrut) && free.contains(scrut);
+        for (i, ((param, orig), next)) in self
+            .param_names
+            .iter()
+            .zip(views.iter())
+            .zip(next_views.iter_mut())
+            .enumerate()
+        {
+            if param == scrut && orig.contains(scrut) {
+                if uses_tail && uses_scrut {
+                    if let Some(slot) = self.view_only.get_mut(i) {
+                        *slot = false;
+                    }
+                } else if !uses_scrut {
+                    let _ = next.insert(tail.to_owned());
+                }
+            }
         }
     }
 
