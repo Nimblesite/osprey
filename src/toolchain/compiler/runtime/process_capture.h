@@ -365,10 +365,35 @@ static int64_t capture_failed(const char *program, int failure, CaptureBuffer *o
   return -1;
 }
 
+// The lower-cased ASCII letter, so the suffix check needs no locale.
+static char capture_lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
+
+// [BUILTIN-PROCESS-ARGV-BATCH] Whether `program` names a batch script: it ends in .bat or
+// .cmd, in any case, once the trailing dots and spaces Windows strips from a name are gone.
+static int capture_is_batch(const char *program) {
+  size_t n = strlen(program);
+  while (n > 0 && (program[n - 1] == '.' || program[n - 1] == ' ')) {
+    n--;
+  }
+  if (n < 4 || program[n - 4] != '.') {
+    return 0;
+  }
+  char ext[4] = {capture_lower(program[n - 3]), capture_lower(program[n - 2]), capture_lower(program[n - 1]), '\0'};
+  return strcmp(ext, "bat") == 0 || strcmp(ext, "cmd") == 0;
+}
+
+static const char CAPTURE_BATCH_REFUSED[] =
+    "batch scripts run through cmd.exe, which re-parses their arguments; run cmd.exe /c with trusted text instead";
+
 // [BUILTIN-PROCESS-ARGV] Runs `program` (found on PATH) with `args` in `cwd`
 // ("" = here) to completion; a handle for runStatus/runStdout/runStderr.
+// [BUILTIN-PROCESS-ARGV-BATCH] A batch script is refused on every host before anything runs.
 int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd) {
   osp_io_error_clear();
+  if (program != NULL && capture_is_batch(program)) {
+    osp_io_error_text(OP_RUN_ARGV, program, CAPTURE_BATCH_REFUSED);
+    return -1;
+  }
   char **argv = program == NULL || program[0] == '\0' ? NULL : capture_argv(program, args);
   if (argv == NULL) {
     osp_io_error_set(OP_RUN_ARGV, program, program == NULL || program[0] == '\0' ? EINVAL : ENOMEM);

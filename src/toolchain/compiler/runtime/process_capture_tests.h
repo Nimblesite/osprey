@@ -157,6 +157,62 @@ static void pc_test_argv_quoting(const char *exe) {
   osp_release(args);
 }
 
+// [BUILTIN-PROCESS-ARGV] Every hostile argument reaches the child byte for byte:
+// quotes, backslash runs before quotes and at the end, whitespace of every kind,
+// and the characters cmd.exe and /bin/sh would act on, which runArgv never hands to either.
+static void pc_test_argv_permutations(const char *exe) {
+  static const char *const hostile[] = {
+      "\"", "\"\"", "\\", "\\\\", "\\\"", "\\\\\"", "a\\\\\"b", "\\\\server\\share\\", " ", "\t",
+      "tab\there", "two  spaces", "trailing ", " leading", "^caret^", "!bang!", "%PATH%", "*?[glob]",
+      "~tilde", "a&b|c<d>e", "(paren)", "'single'", "`tick`", "$HOME", "a\"&echo INJECTED&\"", NULL,
+  };
+  for (size_t i = 0; hostile[i] != NULL; i++) {
+    const char *items[] = {"--capture-helper", "echo-args", hostile[i], "after", NULL};
+    OspreyList *args = pc_args_list(items);
+    int64_t h = osprey_run_argv(exe, args, "");
+    assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+    char want[128];
+    assert((size_t)snprintf(want, sizeof want, "[%s][after]", hostile[i]) < sizeof want);
+    pc_expect_out(h, want);
+    pc_expect_err(h, "");
+    assert(osprey_run_free(h) == 0);
+    osp_release(args);
+  }
+}
+
+// [BUILTIN-PROCESS-ARGV-BATCH] A batch script runs only through cmd.exe, which re-parses its
+// arguments (`&`, `|`, `%`, `!`, `"`), so no quoting makes it safe: runArgv refuses any
+// program named *.bat or *.cmd, in any case and with the trailing dots and spaces Windows
+// strips, on every host, before anything runs, and the injected command never executes.
+static void pc_test_batch_refused(void) {
+  FILE *script = fopen("pc_batch_probe.cmd", "wb");
+  assert(script != NULL);
+  assert(fputs("@echo off\r\necho [%~1]\r\n", script) >= 0 && fclose(script) == 0);
+  static const char *const names[] = {
+      "pc_batch_probe.cmd", "pc_batch_probe.CMD", "pc_batch_probe.bat", "pc_batch_probe.BaT",
+      "pc_batch_probe.cmd.", "pc_batch_probe.cmd ", "pc_batch_probe.bat. . ", "./pc_batch_probe.cmd",
+      "dir\\pc_batch_probe.Cmd", NULL,
+  };
+  const char *items[] = {"a\"&echo INJECTED>pc_batch_marker&\"", NULL};
+  OspreyList *args = pc_args_list(items);
+  for (size_t i = 0; names[i] != NULL; i++) {
+    assert(osprey_run_argv(names[i], args, "") == -1);
+    assert(osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+    assert(strstr(osp_io_error(), "batch") != NULL && strstr(osp_io_error(), "cmd.exe") != NULL);
+  }
+  // Names that only resemble a batch script are not refused as one: they fail as missing programs.
+  static const char *const programs[] = {"pc_probe.cmdx", "pc_probe.bash", "pc_cmd", "pc_probebat", "pc_probe.bat.exe", NULL};
+  for (size_t i = 0; programs[i] != NULL; i++) {
+    assert(osprey_run_argv(programs[i], args, "") == -1);
+    assert(osp_io_error() != NULL && strstr(osp_io_error(), "batch") == NULL);
+  }
+  FILE *marker = fopen("pc_batch_marker", "rb");
+  assert(marker == NULL);
+  assert(remove("pc_batch_probe.cmd") == 0);
+  osp_release(args);
+  osp_io_error_clear();
+}
+
 // [BUILTIN-PROCESS-ARGV] Captures multi-chunk stdout (>4 KiB), stderr, and status.
 static void pc_test_streams_and_status(const char *exe) {
   static const char *const items[] = {"--capture-helper", "streams", NULL};
@@ -294,6 +350,8 @@ static void run_process_capture_tests(const char *argv0) {
   char exe[1024];
   pc_self_exe(argv0, exe, sizeof exe);
   pc_test_argv_quoting(exe);
+  pc_test_argv_permutations(exe);
+  pc_test_batch_refused();
   pc_test_streams_and_status(exe);
   pc_test_cwd(exe);
   pc_test_failures(exe);

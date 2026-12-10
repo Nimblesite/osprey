@@ -1128,6 +1128,10 @@ match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
 }
 ```
 
+#### Batch scripts are refused — [BUILTIN-PROCESS-ARGV-BATCH]
+
+A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses its arguments: `&`, `|`, `%`, `!` and `"` act as commands, so no argument quoting makes them safe. `runArgv` therefore returns `Error` for any program whose name ends in `.bat` or `.cmd`, in any case and ignoring the trailing dots and spaces Windows drops from a name. It does this on every host, before anything runs. A program that really needs `cmd.exe` names it, `runArgv("cmd.exe", ["/c", ...], cwd)`, and passes only trusted text.
+
 ## JSON Document Functions — [BUILTIN-JSON]
 
 ```osprey
