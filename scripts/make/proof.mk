@@ -138,6 +138,9 @@ DISCIPLINE_WASM ?= 1
 # goldens hold it relative and with `/`, so the checkout root goes in either form
 # (CHECKOUT_NATIVE, config.mk) and the separators before the line's first `:` become `/`.
 CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
+# config.mk sets DIFF_TEXT (with --strip-trailing-cr on Windows); fallback keeps
+# standalone proof.mk includes (e.g. scripts/ci/ci-proof-fixture.mjs) working.
+DIFF_TEXT ?= diff
 
 # discipline_roundtrip: one reference discipline proved through the whole seam
 # (checker build, protocol, erasure, signature ascription), not just its
