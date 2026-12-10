@@ -254,23 +254,40 @@ static int capture_pipes(HANDLE out[2], HANDLE err[2]) {
   return 0;
 }
 
+static wchar_t *capture_utf8_to_wide(const char *utf8) {
+  int need = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0);
+  if (need <= 0) {
+    return NULL;
+  }
+  wchar_t *wide = (wchar_t *)malloc((size_t)need * sizeof *wide);
+  if (wide && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, wide, need) != need) {
+    free(wide);
+    return NULL;
+  }
+  return wide;
+}
+
 static int capture_spawn(char *cmdline, const char *cwd, HANDLE out, HANDLE err, PROCESS_INFORMATION *pi) {
-  STARTUPINFOA si;
+  wchar_t *wcmd = capture_utf8_to_wide(cmdline);
+  wchar_t *wcwd = cwd[0] == '\0' ? NULL : capture_utf8_to_wide(cwd);
+  if (wcmd == NULL || (cwd[0] != '\0' && wcwd == NULL)) {
+    free(wcmd);
+    free(wcwd);
+    return EINVAL;
+  }
+  STARTUPINFOW si;
   memset(&si, 0, sizeof si);
   si.cb = sizeof si;
   si.dwFlags = STARTF_USESTDHANDLES;
-  si.hStdInput = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+  si.hStdInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
   si.hStdOutput = out;
   si.hStdError = err;
-  if (si.hStdInput != INVALID_HANDLE_VALUE) {
-    SetHandleInformation(si.hStdInput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-  }
-  BOOL ok = CreateProcessA(NULL, cmdline, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, cwd[0] == '\0' ? NULL : cwd,
-                           &si, pi);
+  if (si.hStdInput != INVALID_HANDLE_VALUE) SetHandleInformation(si.hStdInput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  BOOL ok = CreateProcessW(NULL, wcmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, wcwd, &si, pi);
   int failure = ok ? 0 : capture_win_errno(GetLastError());
-  if (si.hStdInput != INVALID_HANDLE_VALUE) {
-    CloseHandle(si.hStdInput);
-  }
+  if (si.hStdInput != INVALID_HANDLE_VALUE) CloseHandle(si.hStdInput);
+  free(wcmd);
+  free(wcwd);
   return failure;
 }
 

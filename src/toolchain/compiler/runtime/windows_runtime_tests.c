@@ -215,6 +215,37 @@ static void t_windows_utf8_env(void) {
   assert(osp_process_env("OSP_WIN_UTF8_TEST") == NULL);
   assert(osp_process_env("") == NULL && osp_process_env(NULL) == NULL);
 }
+
+// [BUILTIN-PROCESS-ARGV] [BUILTIN-PROCESS-ARGS] UTF-8 arguments survive
+// runArgv -> CreateProcessW -> GetCommandLineW -> args() end-to-end on Windows.
+static void t_windows_run_argv_utf8(const char *self_exe) {
+  static const char *const items[] = {
+      "--win-echo-utf8-args",
+      "\xC3\xBCn\xC3\xAF",
+      "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E",
+      "\xF0\x9F\xA6\x80",
+      NULL,
+  };
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(self_exe, args, "");
+  assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+  pc_expect_out(
+      h, "[\xC3\xBCn\xC3\xAF][\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E][\xF0\x9F\xA6\x80]");
+  assert(osprey_run_free(h) == 0);
+  osp_release(args);
+}
+
+static int win_echo_utf8_helper(void) {
+  (void)_setmode(_fileno(stdout), _O_BINARY);
+  osp_string_list *args = osp_process_args();
+  assert(args != NULL);
+  for (int64_t i = 1; i < args->length; i++) {
+    printf("[%s]", args->items[i]);
+  }
+  fflush(stdout);
+  osp_release(args);
+  return 0;
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -222,6 +253,9 @@ int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--win-sleep-helper") == 0) {
     Sleep(30000);
     return 0;
+  }
+  if (argc >= 2 && strcmp(argv[1], "--win-echo-utf8-args") == 0) {
+    return win_echo_utf8_helper();
   }
 #endif
   int helper_code = 0;
@@ -240,6 +274,7 @@ int main(int argc, char **argv) {
   t_windows_listener_exclusive();
   t_windows_utf8_args();
   t_windows_utf8_env();
+  t_windows_run_argv_utf8(self_exe);
 #endif
   printf("ALL WINDOWS RUNTIME TESTS PASSED\n");
   return 0;
