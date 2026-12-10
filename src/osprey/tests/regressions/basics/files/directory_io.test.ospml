@@ -108,6 +108,39 @@ checkPositive ("fileMode", leafPath, fileMode leafPath)
 checkPositive ("fileMode", absentPath, fileMode absentPath)
 checkInt ("linkCount", leafPath, linkCount leafPath)
 checkInt ("linkCount", absentPath, linkCount absentPath)
+
+(* [BUILTIN-FILE-LINKS] Each hard link raises every name's count, and removing a
+   name lowers it again: osprey-pkg refuses a hard-linked package file by this
+   count (osprey-packages#200). `ln` makes the links on POSIX, `mklink /H` on Windows. *)
+twinPath = "${root}/twin.txt"
+thirdPath = "${root}/third.txt"
+
+native path = if osName () == "windows" => replace (path, "/", "\\") ?: path else path
+
+hardLink (target, link) =
+    if osName () == "windows" => runArgv ("cmd.exe", ["/c", "mklink", "/H", native link, native target], "")
+    else runArgv ("ln", [target, link], "")
+
+linked (target, link) = match hardLink (target, link)
+    Success value =>
+        status = runStatus value
+        _freed = runFree value
+        print "hard link ${shown link}: ${toString (status == 0)}"
+    Error message => print "hard link refused: ${message}"
+
+linked (leafPath, twinPath)
+checkInt ("linkCount", leafPath, linkCount leafPath)
+checkInt ("linkCount", twinPath, linkCount twinPath)
+checkStr ("pathKind", twinPath, pathKind twinPath)
+linked (twinPath, thirdPath)
+checkInt ("linkCount", leafPath, linkCount leafPath)
+checkInt ("linkCount", thirdPath, linkCount thirdPath)
+checkInt ("removeFile", twinPath, removeFile twinPath)
+checkInt ("linkCount", leafPath, linkCount leafPath)
+checkInt ("linkCount", thirdPath, linkCount thirdPath)
+checkInt ("removeFile", thirdPath, removeFile thirdPath)
+checkInt ("linkCount", leafPath, linkCount leafPath)
+checkInt ("linkCount", twinPath, linkCount twinPath)
 checkInt ("renamePath", "${shown leafPath} -> ${shown movedPath}", renamePath (leafPath, movedPath))
 checkStr ("pathKind", leafPath, pathKind leafPath)
 checkStr ("pathKind", movedPath, pathKind movedPath)
