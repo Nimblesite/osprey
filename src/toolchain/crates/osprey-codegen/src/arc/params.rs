@@ -44,8 +44,9 @@ fn yields_closure_over(e: &Expr, name: &str) -> bool {
 
 /// The collection builtins whose first argument is the source of a new version
 /// [MEM-OWNERSHIP-STATIC-SHARING].
-const DERIVING: [&str; 8] = [
+const DERIVING: [&str; 9] = [
     "listAppend",
+    "listDrop",
     "listPrepend",
     "listReverse",
     "listSort",
@@ -240,7 +241,7 @@ pub(crate) fn owns_a_parameter(cg: &Codegen, function: &str) -> bool {
     owned_by(cg, function).is_some()
 }
 
-pub(super) fn owns(cg: &Codegen, function: &str, index: usize) -> bool {
+pub(crate) fn owns(cg: &Codegen, function: &str, index: usize) -> bool {
     let owned = owned_by(cg, function);
     owned
         .and_then(|owned| owned.get(index))
@@ -269,11 +270,52 @@ pub(crate) fn own_parameter(cg: &mut Codegen, function: &str, index: usize, name
     super::push_parent(cg, entry);
 }
 
+/// Remove an owned parameter's frame-0 ledger entry and null its initial slot,
+/// returning `true` when the caller transferred ownership of `name` (#507).
+pub(crate) fn take_parameter_entry(cg: &mut Codegen, name: &str) -> bool {
+    let Some(frame) = cg.arc.frames.first_mut() else {
+        return false;
+    };
+    let Some(at) = frame
+        .iter()
+        .rposition(|e| e.name.as_deref() == Some(name) && !e.lent)
+    else {
+        return false;
+    };
+    let slot = frame.remove(at).slot;
+    cg.arc.unscoped_parameters.retain(|param| param != name);
+    cg.emit(format!("store i8* null, i8** {slot}"));
+    true
+}
+
+/// Register a loop-reloaded managed parameter as an owned named binding in the
+/// current iteration frame so last-use moves take it in place (#507).
+pub(crate) fn own_named_in_current_frame(cg: &mut Codegen, name: &str, v: &Value) {
+    if !super::managed(cg, v) {
+        return;
+    }
+    let pointer = super::as_i8ptr(cg, v);
+    let slot = cg.hoist_arc_slot();
+    cg.emit(format!("store i8* {pointer}, i8** {slot}"));
+    let entry = Entry {
+        operand: v.operand.clone(),
+        name: Some(name.to_owned()),
+        binding_scope: cg.scope_id(),
+        slot,
+        pure_scalar: false,
+        lent: false,
+    };
+    cg.arc.unscoped_parameters.push(name.to_owned());
+    if let Some(frame) = cg.arc.frames.last_mut() {
+        frame.push(entry);
+    }
+}
+
 /// The function body's own block has opened: its owned parameters live in that
 /// block's scope, like bindings made there, so last-use release and moves see
 /// them.
 pub(crate) fn scope_parameters(cg: &mut Codegen) {
-    if cg.arc.frames.len() != 1 || cg.arc.unscoped_parameters.is_empty() {
+    if cg.arc.unscoped_parameters.is_empty() {
         return;
     }
     let scope = cg.scope_id();

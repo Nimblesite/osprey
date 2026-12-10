@@ -43,6 +43,10 @@ fn parses_llvm_symbolizer_blocks() {
         chains.get(3).expect("entry 3").first().unwrap().name,
         "0x40"
     );
+    // Windows `llvm-symbolizer.exe` emits CRLF line and block endings.
+    let crlf_out = out.replace('\n', "\r\n");
+    let crlf_chains = parse_llvm_output(&crlf_out, &[0x10, 0x20, 0x30, 0x40]);
+    assert_eq!(crlf_chains, chains);
 }
 
 #[test]
@@ -95,7 +99,8 @@ fn atos_hex_and_blank_lines_become_hex_frames() {
 
 #[test]
 fn find_tool_walks_path() {
-    assert!(find_tool("sh").is_some());
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
+    assert!(find_tool(shell).is_some());
     assert!(find_tool("definitely-not-a-real-tool-osprey").is_none());
 }
 
@@ -195,8 +200,15 @@ fn unresolvable_objects_fall_back_to_hex_frames() {
 
 #[test]
 fn run_capture_returns_none_on_nonzero_exit() {
-    let mut fail = Command::new("sh");
-    let _ = fail.arg("-c").arg("exit 3");
+    let mut fail = if cfg!(windows) {
+        let mut cmd = Command::new("cmd");
+        let _ = cmd.args(["/C", "exit 3"]);
+        cmd
+    } else {
+        let mut cmd = Command::new("sh");
+        let _ = cmd.arg("-c").arg("exit 3");
+        cmd
+    };
     assert!(run_capture(&mut fail).is_none());
     let mut spawn_fail = Command::new("/definitely-not-a-real-tool-osprey");
     assert!(run_capture(&mut spawn_fail).is_none());

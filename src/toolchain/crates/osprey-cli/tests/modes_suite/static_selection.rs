@@ -251,7 +251,10 @@ fn static_selection_and_dynamic_shadowing_execute_with_the_selected_answers() {
             "{}",
             String::from_utf8_lossy(&result.stderr)
         );
-        assert_eq!(String::from_utf8_lossy(&result.stdout), "captured:42|7|3\n");
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+            "captured:42|7|3\n"
+        );
     }
 }
 

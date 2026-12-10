@@ -43,7 +43,7 @@ impl Registry {
     pub fn discover(config: &ProjectConfig) -> Result<Self, ProjectError> {
         let mut registry = Self::default();
         for dependency in &config.dependencies {
-            let Some(root) = locate(&config.directory, dependency) else {
+            let Some(root) = dependency_root(&config.directory, dependency) else {
                 continue;
             };
             if let Some(discipline) = read(&root, dependency)? {
@@ -84,11 +84,16 @@ impl Registry {
 /// A dependency's directory: its `path` when given, else the single installed
 /// release under `.osprey/packages/<name>/`. A dependency with neither is not
 /// a discipline and is skipped; the solver reports missing packages.
-fn locate(project: &Path, dependency: &Dependency) -> Option<PathBuf> {
-    if let Some(path) = &dependency.path {
-        return Some(project.join(path));
+fn dependency_root(project: &Path, dependency: &Dependency) -> Option<PathBuf> {
+    match &dependency.path {
+        Some(path) => Some(project.join(path)),
+        None => locate(project, &dependency.name),
     }
-    let installed = project.join(INSTALL_ROOT).join(&dependency.name);
+}
+
+/// The single installed release of `key` under `.osprey/packages/<key>/`.
+pub(crate) fn locate(project: &Path, key: &str) -> Option<PathBuf> {
+    let installed = project.join(INSTALL_ROOT).join(key);
     let mut releases: Vec<PathBuf> = std::fs::read_dir(installed)
         .ok()?
         .flatten()

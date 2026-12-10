@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { classify } from './ci-scope.mjs'
-import { runStagedBundleFixture, nativeArchives, withTempDir } from './ci-bundle-fixture.mjs'
+import { runStagedBundleFixture, nativeArchives, exe, withTempDir } from './ci-bundle-fixture.mjs'
 import { targetsMainPullRequests } from './workflow-pr-target.mjs'
 import { registerLintContracts } from './ci-lint-contract-tests.mjs'
 import { registerProofContracts } from './ci-proof-contract-tests.mjs'
@@ -100,8 +100,13 @@ test('extension tests receive and reuse the build job\'s complete bundle', () =>
   assert.ok(testRecipe.indexOf('$(MAKE) _vsix_bundle_packages') < testRecipe.indexOf('$(MAKE) _test_vscode_extension'))
   assert.ok(testRecipe.indexOf('$(MAKE) downstream') < testRecipe.indexOf('$(MAKE) _vsix_bundle_packages'))
   const shipped = readFileSync('scripts/make/extension.mk', 'utf8').match(/^_vsix_bundle:[^\n]*\n(?:\t[^\n]*\n)+/m)?.[0] ?? ''
-  // The proof workbench is Osprey Native's to ship [REPO-SPLIT-NATIVE-APPS].
-  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager|workbench/)
+  assert.doesNotMatch(shipped, /osprey-pkg|osprey-registry|package-workspace|packages\/manager/)
+  // The proof workbench is Osprey Native's [REPO-SPLIT-NATIVE-APPS]: the bundle builds only its locked
+  // registry package, and no workbench source lives here [WORKBENCH-VSIX-PICKUP].
+  assert.match(shipped, /^_vsix_bundle: _vsix_bundle_workbench$/m)
+  assert.match(readFileSync('scripts/make/extension.mk', 'utf8'), /^_vsix_bundle_workbench: \$\(BIN\) \| _runtime_wasm\n\tbash scripts\/ci\/workbench-bundle\.sh \$\(BIN\) "\$\(EXT_DIR\)\/bin\/\$\(EXT_PLATFORM\)\/apps"$/m)
+  assert.match(readFileSync('scripts/ci/workbench-release', 'utf8'), /^client=v\d+\.\d+\.\d+\nclient_sums=[0-9a-f]{64}\nlauncher=v\d+\.\d+\.\d+\nlauncher_sums=[0-9a-f]{64}\n$/)
+  assert.match(readFileSync('scripts/ci/workbench/osprey.lock', 'utf8'), /"name":"workbench","scope":"osprey"/)
   assert.doesNotMatch(buildJob, /workbench/)
   for (const required of [/name: Restore bundled extension assets/, /chmod \+x[^\n]*target\/osprey-pkg/,
     /chmod \+x[^\n]*src\/toolchain\/vscode-extension\/bin\/linux-x64\/osprey-pkg/]) assert.match(extensionJob, required)
@@ -207,7 +212,7 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
   // Osprey Native's app journeys and hosts run in its CI [REPO-SPLIT].
   const workflows = readdirSync('.github/workflows').map((name) => readFileSync(`.github/workflows/${name}`, 'utf8')).join('\n')
-  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /osprey\/workbench|workbench\.wasm|_workbench/, /packages\/(uitest|signal_flow)\/tests/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
+  for (const gone of [/test-android|targets\/android\/tests/, /tests inbox/, /tests bank\b/, /(?<!@)osprey\/workbench|workbench-proof-assets|_workbench-/, /packages\/(uitest|signal_flow)\/tests/, /agent-headless/, /test-agent/, /synth\.dll|agent\.dll|probe\.dll|casting\.dll|signal-flow\.dll/, /examples\/talon\/app/, /examples\/casting\/test/, /examples\/storage\/test/]) {
     assert.doesNotMatch(workflows, gone, String(gone))
   }
 })
@@ -269,7 +274,7 @@ const stagedBundleFixture = (change) => runStagedBundleFixture(extensionJob, cha
 test('staged bundle verification fails closed without recompiling a payload', () => {
   const complete = stagedBundleFixture()
   assert.equal(complete.status, 0, complete.stdout + complete.stderr)
-  for (const name of ['osprey', 'osprey-pkg', 'osprey-registry', 'package-workspace.wasm', ...nativeArchives]) {
+  for (const name of [`osprey${exe}`, `osprey-pkg${exe}`, `osprey-registry${exe}`, 'package-workspace.wasm', ...nativeArchives]) {
     const missing = stagedBundleFixture((root, platform) => rmSync(join(root, platform, name)))
     assert.notEqual(missing.status, 0, `${name}: missing payload accepted`)
     const stale = stagedBundleFixture((root, platform) => writeFileSync(join(root, platform, name), 'stale'))
@@ -284,6 +289,19 @@ test('staged bundle verification fails closed without recompiling a payload', ()
     assert.notEqual(packaged.status, 0, 'a bundle carrying registry packages accepted')
     assert.match(packaged.stderr, /The VSIX bundles no packages/)
   }
+  // [EDITOR-VSIX-WORKBENCH] The restored bundle must carry Osprey Native's workbench release, whole and unchanged.
+  const app = 'apps/workbench'
+  for (const [label, change, problem] of [
+    ['no workbench', (root, platform) => rmSync(join(root, platform, 'apps'), { recursive: true }), /Missing bundled application for osprey\.workbench\.open/],
+    ['a changed asset', (root, platform) => writeFileSync(join(root, platform, app, 'workbench/workbench.css'), 'body{color:red}'), /is not the one its release lists/],
+    ['an added file', (root, platform) => writeFileSync(join(root, platform, app, 'workbench/extra.css'), 'x'), /is not the one its release lists/],
+    ['a missing module', (root, platform) => rmSync(join(root, platform, app, 'workbench.wasm')), /Missing bundled application file workbench\.wasm/],
+    ['another ABI', (root, platform) => writeFileSync(join(root, platform, app, 'bundle.json'), readFileSync(join(root, platform, app, 'bundle.json'), 'utf8').replace('abab', 'cdcd')), /was built for native ABI cdcd/],
+  ]) {
+    const refused = stagedBundleFixture(change)
+    assert.notEqual(refused.status, 0, `${label}: accepted`)
+    assert.match(refused.stderr, problem, label)
+  }
   const invalid = stagedBundleFixture((root, platform) => {
     for (const file of ['target/package-workspace.wasm', `${platform}/package-workspace.wasm`]) writeFileSync(join(root, file), 'invalid WASM')
   })
@@ -291,7 +309,7 @@ test('staged bundle verification fails closed without recompiling a payload', ()
   assert.match(invalid.stderr, /Invalid package workspace WASM/)
   const shadowed = stagedBundleFixture((root, platform) => {
     writeFileSync(join(root, '_vsix_verify'), 'unrelated file')
-    rmSync(join(root, platform, 'osprey-pkg'))
+    rmSync(join(root, platform, `osprey-pkg${exe}`))
   })
   assert.notEqual(shadowed.status, 0, 'a same-named file must not bypass bundle verification')
 })
@@ -424,11 +442,16 @@ test('the coverage gate reads the merge of every Rust shard', () => {
 
 registerLintContracts(ciJob('analyse'))
 
+const assertCodeJob = (name, runPattern) => {
+  const job = ciJob(name)
+  assert.match(job, /needs: \[changes, build\]/)
+  assert.match(job, /if:.*needs\.changes\.outputs\.code/)
+  if (runPattern) assert.match(job, runPattern)
+  return job
+}
+
 test('package source coverage runs independently and blocks the required coverage gate', () => {
-  const packages = ciJob('test-packages')
-  assert.match(packages, /needs: \[changes, build\]/)
-  assert.match(packages, /if:.*needs\.changes\.outputs\.code/)
-  assert.match(packages, /run: make _test_packages/)
+  const packages = assertCodeJob('test-packages', /run: make _test_packages/)
   assert.match(packages, /name: Upload package coverage\n\s+if: always\(\)/)
   assert.match(packages, /name: coverage-packages/)
   assert.match(packages, /if-no-files-found: error/)
@@ -449,10 +472,7 @@ test('C runtime coverage consumes reports from a single instrumented test run', 
 })
 
 test('application ports have an independent complete backend gate', () => {
-  const apps = ciJob('test-python-app-ports')
-  assert.match(apps, /needs: \[changes, build\]/)
-  assert.match(apps, /if:.*needs\.changes\.outputs\.code/)
-  assert.match(apps, /run: make _test_python_app_ports/)
+  assertCodeJob('test-python-app-ports', /run: make _test_python_app_ports/)
 })
 
 // [CI-GPT2-PARITY] The GPT-2 cross-flavor parity test is #[ignore]d for its checkpoint, so the
@@ -461,9 +481,7 @@ test('application ports have an independent complete backend gate', () => {
 // `--exact` on a renamed test runs nothing and passes, so the name the recipe passes is held to the
 // #[ignore]d test in the source.
 test('the ignored GPT-2 parity test runs in CI from a cached checkpoint, by name', () => {
-  const parity = ciJob('test-gpt2-parity')
-  assert.match(parity, /needs: \[changes, build\]/)
-  assert.match(parity, /if:.*needs\.changes\.outputs\.code/)
+  const parity = assertCodeJob('test-gpt2-parity', /run: make _test_gpt2_parity\s*$/m)
   assert.match(parity, /- name: Restore the GPT-2 checkpoint\n\s+id: gpt2-weights\n\s+uses: actions\/cache\/restore@v6\n\s+with:\n\s+path: src\/osprey\/examples\/llms\/gpt2\/weights\n\s+key: gpt2-weights-/)
   assert.match(parity, /- name: Download the GPT-2 checkpoint\n\s+if: steps\.gpt2-weights\.outputs\.cache-hit != 'true'\n\s+run: make _gpt2_weights\n\s+- name: Save the GPT-2 checkpoint\n\s+if: steps\.gpt2-weights\.outputs\.cache-hit != 'true'\n\s+uses: actions\/cache\/save@v6/)
   assert.match(parity, /run: make _test_gpt2_parity\s*$/m)

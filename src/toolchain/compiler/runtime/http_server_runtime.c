@@ -220,7 +220,7 @@ static int open_listener(void) {
     return -2;
   }
   int enabled = 1;
-  if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&enabled,
+  if (setsockopt(socket_fd, SOL_SOCKET, OSP_LISTEN_REUSE, (const char *)&enabled,
                  sizeof(enabled)) < 0) {
     close(socket_fd);
     return -3;

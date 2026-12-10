@@ -35,9 +35,15 @@ pub(crate) fn discover(root: &Path, config: &ProjectConfig) -> Result<Vec<PathBu
     }
     paths.extend(opt_in_sources(root, config)?);
     validate_flavor(config, &paths)?;
+    // Ordered by the roots as the manifest spells them [PROJECT-SOURCES], then named lexically so two
+    // spellings of one file are one source [DEBUGGER-SOURCE-MAP].
     paths.sort();
-    paths.dedup();
-    Ok(paths)
+    let mut seen = std::collections::HashSet::new();
+    Ok(paths
+        .iter()
+        .map(|path| crate::paths::lexical(path))
+        .filter(|path| seen.insert(path.clone()))
+        .collect())
 }
 
 /// A source root the manifest at `root` lists but the disk lacks: the manifest's error, naming the
@@ -110,13 +116,13 @@ pub(crate) fn is_native_source(path: &Path) -> bool {
 }
 
 pub(crate) fn contains(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
-    let path = normalize(path);
+    let path = crate::paths::lexical(path);
     (is_source(&path) || opt_in_selected(root, config, &path)) && inside_roots(root, config, &path)
 }
 
 fn inside_roots(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
     config.source_roots.iter().any(|source_root| {
-        let source_root = normalize(&root.join(source_root));
+        let source_root = crate::paths::lexical(&root.join(source_root));
         path == source_root
             || path.strip_prefix(&source_root).is_ok_and(|relative| {
                 relative
@@ -136,7 +142,7 @@ struct OptIn {
     listed: fn(&ProjectConfig) -> &[PathBuf],
 }
 
-const OPT_IN: [OptIn; 2] = [
+const OPT_IN: [OptIn; 3] = [
     OptIn {
         label: "Python",
         extension: "py",
@@ -149,6 +155,12 @@ const OPT_IN: [OptIn; 2] = [
         flavor: osprey_syntax::Flavor::TypeScript,
         listed: |config| &config.typescript_sources,
     },
+    OptIn {
+        label: "Dart",
+        extension: "dart",
+        flavor: osprey_syntax::Flavor::Dart,
+        listed: |config| &config.dart_sources,
+    },
 ];
 
 fn opt_in_selected(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
@@ -156,7 +168,7 @@ fn opt_in_selected(root: &Path, config: &ProjectConfig, path: &Path) -> bool {
         flavor.is(path)
             && flavor
                 .selections(config)
-                .any(|selected| normalize(&root.join(selected)) == path)
+                .any(|selected| crate::paths::lexical(&root.join(selected)) == path)
     })
 }
 
@@ -237,7 +249,7 @@ impl OptIn {
         config: &ProjectConfig,
         source: &Path,
     ) -> Result<PathBuf, ProjectError> {
-        let path = normalize(&root.join(source));
+        let path = crate::paths::lexical(&root.join(source));
         if source.is_absolute() || !self.is(&path) || !inside_roots(root, config, &path) {
             let message = format!(
                 "{} source must be a manifest-relative .{} file inside a declared source root",
@@ -274,24 +286,13 @@ fn selection_error(path: &Path, message: &str) -> ProjectError {
 
 /// Whether `path` lies under `directory`, however either spells `..`.
 pub(crate) fn within(directory: &Path, path: &Path) -> bool {
-    let directory = normalize(directory);
+    let directory = crate::paths::lexical(directory);
     if directory == Path::new(".") {
         return !path
             .components()
             .any(|part| part == std::path::Component::ParentDir);
     }
-    normalize(path).starts_with(directory)
-}
-
-fn normalize(path: &Path) -> PathBuf {
-    path.components().fold(PathBuf::new(), |mut result, part| {
-        if part == std::path::Component::ParentDir {
-            let _ = result.pop();
-        } else {
-            result.push(part);
-        }
-        result
-    })
+    crate::paths::lexical(path).starts_with(directory)
 }
 
 fn hidden(path: &Path) -> bool {
@@ -512,6 +513,32 @@ mod tests {
         assert_eq!(
             parsed.ok().map(|config| config.typescript_sources),
             Some(vec![PathBuf::from("src/routes.ts")])
+        );
+        std::fs::remove_dir_all(root)
+    }
+
+    /// [FLAVOR-DART-SELECT]: `.dart` is opt-in via `[project].dart_sources`.
+    #[test]
+    fn dart_sources_are_opt_in() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("osprey_dart_sources_{}", std::process::id()));
+        std::fs::create_dir_all(root.join("src"))?;
+        for path in ["src/main.dart", "src/widgets.dart", "src/ignored.dart"] {
+            std::fs::write(root.join(path), "void main() {}")?;
+        }
+        let mut config = ProjectConfig::for_root(&root);
+        config.dart_sources = vec!["src/widgets.dart".into()];
+        config.entry = Some("src/main.dart".into());
+        let found = discover(&root, &config).map(|paths| {
+            let mut names: Vec<_> = paths
+                .iter()
+                .filter_map(|path| path.file_name()?.to_str().map(str::to_owned))
+                .collect();
+            names.sort();
+            names
+        });
+        assert_eq!(
+            found.ok(),
+            Some(vec!["main.dart".to_owned(), "widgets.dart".to_owned()])
         );
         std::fs::remove_dir_all(root)
     }

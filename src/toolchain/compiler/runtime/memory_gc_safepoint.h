@@ -14,8 +14,8 @@
 #define OSPREY_GC_SAFEPOINT_H
 #ifdef OSP_SYMBOLIC
 // Symbolic runs have one thread, so nothing is ever waited for.
-static const int g_collection_wanted = 0;
 static const size_t g_retry_at = 0;
+static inline int gc_wanted(void) { return 0; }
 static void gc_safepoint(void) {
   if (gc_may_collect()) {
     gc_collect_locked();
@@ -32,9 +32,13 @@ static void gc_wake_safepoint(void) {}
 #define OSP_GC_RETRY_GAP_MAX ((size_t)256u << 20)
 
 static pthread_cond_t g_safepoint = PTHREAD_COND_INITIALIZER;
-static int g_collection_wanted = 0;
+static atomic_int g_collection_wanted = 0;
 static size_t g_retry_at = 0;  // no collection is attempted below this many bytes
 static size_t g_retry_gap = 0; // how far the last put-off moved g_retry_at
+
+static inline int gc_wanted(void) {
+  return __builtin_expect(atomic_load_explicit(&g_collection_wanted, memory_order_relaxed), 0);
+}
 
 static void gc_safepoint_deadline(struct timespec *deadline) {
   clock_gettime(CLOCK_REALTIME, deadline);
@@ -54,14 +58,14 @@ static void gc_safepoint_wait(OspGcBaton *self) {
   struct timespec deadline;
   gc_safepoint_deadline(&deadline);
   int in_time = 1;
-  while (in_time && g_collection_wanted && !gc_may_collect()) {
+  while (in_time && gc_wanted() && !gc_may_collect()) {
     in_time = pthread_cond_timedwait(&g_safepoint, &g_lock, &deadline) != ETIMEDOUT;
   }
   self->parked_at = 0;
 }
 
 static void gc_collection_settled(size_t retry_gap) {
-  g_collection_wanted = 0;
+  atomic_store_explicit(&g_collection_wanted, 0, memory_order_release);
   g_retry_gap = retry_gap;
   g_retry_at = retry_gap ? g_bytes + retry_gap : 0;
   pthread_cond_broadcast(&g_safepoint);
@@ -78,11 +82,11 @@ static void gc_safepoint(void) {
   if (g_off || self == NULL) {
     return;
   }
-  g_collection_wanted = 1;
+  atomic_store_explicit(&g_collection_wanted, 1, memory_order_release);
   if (!gc_may_collect()) {
     gc_safepoint_wait(self);
   }
-  if (!g_collection_wanted) {
+  if (!gc_wanted()) {
     return; // Another thread collected, or put it off, while this one was parked.
   }
   if (gc_may_collect()) {
@@ -95,7 +99,7 @@ static void gc_safepoint(void) {
 
 // A thread that stops running may be the last one a waiter needs.
 static void gc_wake_safepoint(void) {
-  if (g_collection_wanted) {
+  if (gc_wanted()) {
     pthread_cond_broadcast(&g_safepoint);
   }
 }
@@ -115,8 +119,8 @@ static int gc_make_room(size_t size) {
   for (int asks = 0; asks < OSP_GC_CEILING_ASKS && g_ncollect == collections && !g_off && gc_my_baton(); asks++) {
     gc_safepoint();
   }
-  if (heap_over_limit(g_bytes, size)) {
-    heap_exhausted("gc", g_bytes, size);
+  if (heap_over_limit(g_bytes + g_tlab_reserved, size)) {
+    heap_exhausted("gc", g_bytes + g_tlab_reserved, size);
   }
   return 1;
 }

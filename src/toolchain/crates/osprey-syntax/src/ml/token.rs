@@ -52,6 +52,10 @@ pub(crate) enum TokKind {
     KwFalse,
     /// `match`.
     KwMatch,
+    /// `if` — opens a conditional expression ([FLAVOR-ML-IF]).
+    KwIf,
+    /// `else` — the result when no condition holds ([FLAVOR-ML-IF]).
+    KwElse,
     /// `type` — introduces a union/enum/record type declaration ([FLAVOR-ML-TYPE]).
     KwType,
     /// `extern` — introduces an external (FFI) function declaration ([FLAVOR-ML-EXTERN]).
@@ -163,6 +167,8 @@ const KEYWORDS: &[(&str, TokKind)] = &[
     ("true", TokKind::KwTrue),
     ("false", TokKind::KwFalse),
     ("match", TokKind::KwMatch),
+    ("if", TokKind::KwIf),
+    ("else", TokKind::KwElse),
     ("type", TokKind::KwType),
     ("extern", TokKind::KwExtern),
     ("spawn", TokKind::KwSpawn),

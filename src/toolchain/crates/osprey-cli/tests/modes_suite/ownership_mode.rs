@@ -42,7 +42,7 @@ fn programs(folder: &str) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
+    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
 }
 
 /// `program` prints its golden under the collector and under ownership, and

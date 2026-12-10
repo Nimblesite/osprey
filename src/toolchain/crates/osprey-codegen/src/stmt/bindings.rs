@@ -135,11 +135,11 @@ fn typed_initializer(
     declaration: bool,
 ) -> Result<Value> {
     let inner = binding_result_inner(cg, name, position, declaration);
-    let generated = generate_initializer(cg, value, position)?;
+    let generated = generate_initializer(cg, name, value, position)?;
     let fitted = fit_result(cg, generated, inner)?;
-    let fitted = fit_literal(cg, position, fitted)?;
-    let bound = tag_handle_element(cg, position, fitted);
-    infer_binding(cg, position, bound)
+    let fitted = fit_literal(cg, name, position, fitted)?;
+    let bound = tag_handle_element(cg, name, position, fitted);
+    infer_binding(cg, name, position, bound)
 }
 
 /// A literal reaches a sized binding with its default spelling — `int` as
@@ -147,12 +147,13 @@ fn typed_initializer(
 /// `let w: float32 = 1.5`. It holds the value exactly ([TYPE-NUMERIC-LITERAL]).
 pub(super) fn fit_literal(
     cg: &mut Codegen,
+    name: &str,
     position: Option<Position>,
     value: Value,
 ) -> Result<Value> {
     let wanted = cg
         .prog
-        .let_type(cg.source_function.as_deref(), position)
+        .let_type_named(cg.source_function.as_deref(), name, position)
         .and_then(osprey_types::numeric::Numeric::of_type);
     crate::conv::fit_literal(cg, value, wanted)
 }
@@ -164,7 +165,7 @@ fn binding_result_inner(
     declaration: bool,
 ) -> Option<LType> {
     cg.prog
-        .let_type(cg.source_function.as_deref(), position)
+        .let_type_named(cg.source_function.as_deref(), name, position)
         .and_then(crate::types::result_inner)
         .or_else(|| {
             if declaration {
@@ -177,10 +178,11 @@ fn binding_result_inner(
 
 fn generate_initializer(
     cg: &mut Codegen,
+    name: &str,
     value: &Expr,
     position: Option<Position>,
 ) -> Result<Value> {
-    let expected = factory_lambda_abi(cg, value, position);
+    let expected = factory_lambda_abi(cg, name, value, position);
     let prior = std::mem::replace(&mut cg.expected_lambda, expected);
     let generated = gen_expr(cg, value);
     cg.expected_lambda = prior;
@@ -188,10 +190,15 @@ fn generate_initializer(
 }
 
 /// Erase while the source still carries its concrete generic shape. [TYPE-ANY]
-fn infer_binding(cg: &mut Codegen, position: Option<Position>, bound: Value) -> Result<Value> {
+fn infer_binding(
+    cg: &mut Codegen,
+    name: &str,
+    position: Option<Position>,
+    bound: Value,
+) -> Result<Value> {
     let Some(ty) = cg
         .prog
-        .let_type(cg.source_function.as_deref(), position)
+        .let_type_named(cg.source_function.as_deref(), name, position)
         .filter(|ty| !osprey_types::has_type_var(ty))
         .cloned()
     else {
@@ -228,8 +235,11 @@ fn finish_binding(cg: &mut Codegen, name: &str, source: &Expr, value: Value, dec
 
 /// Re-tag a bound handle with the element ABI inference resolved for it. Not a
 /// handle, or a handle whose element is still polymorphic: unchanged.
-fn tag_handle_element(cg: &Codegen, position: Option<Position>, value: Value) -> Value {
-    let Some(ty) = cg.prog.let_type(cg.source_function.as_deref(), position) else {
+fn tag_handle_element(cg: &Codegen, name: &str, position: Option<Position>, value: Value) -> Value {
+    let Some(ty) = cg
+        .prog
+        .let_type_named(cg.source_function.as_deref(), name, position)
+    else {
         return value;
     };
     let Some(sig) = crate::builder::FiberSig::of(&cg.prog, ty) else {

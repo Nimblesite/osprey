@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "test_system_shared.h"
+#include "process_capture_tests.h"
 
 // Include the system runtime header (we'll define the interface)
 extern int64_t spawn_process_with_handler(const char *command,
@@ -284,6 +285,10 @@ static void test_exit_drains_buffered_output(void) {
 }
 
 int main(int argc, char **argv) {
+  int helper_code = 0;
+  if (pc_maybe_run_helper(argc, argv, &helper_code)) {
+    return helper_code;
+  }
   if (argc == 2 && strcmp(argv[1], "--buffered-output-only") == 0) {
     test_exit_drains_buffered_output();
     return 0;
@@ -301,6 +306,7 @@ int main(int argc, char **argv) {
   test_process_argument_rejection();
   test_signalled_child_reports_minus_one();
   test_exit_drains_buffered_output();
+  run_process_capture_tests(argv[0]);
   // LAST: fills the process table, then releases it.
   run_descriptor_exhaustion_tests();
 

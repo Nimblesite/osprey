@@ -36,3 +36,23 @@ wrote 4 raw bytes to <root>/direct.bin
 read <root>/direct.bin: [0, 128, 255, 0]
 writeFileBytes refused: true true
 read <root>/direct.bin: [0, 128, 255, 0]
+makeDirExclusive <root>/excl: 0
+makeDirExclusive refused: true
+pathKind <root>/excl: dir
+pathKind <root>/leaf.txt: file
+pathKind <root>/absent: missing
+fileMode <root>/leaf.txt positive: true
+fileMode refused: true
+linkCount <root>/leaf.txt: 1
+linkCount refused: true
+renamePath <root>/leaf.txt -> <root>/moved.txt: 0
+pathKind <root>/leaf.txt: missing
+pathKind <root>/moved.txt: file
+removeFile <root>/moved.txt: 0
+removeFile <root>/moved.txt: 0
+removeFile refused: true
+findOnPath osprey_missing_program_99999 refused: true
+findOnPath a/b refused: true
+removeTree <root>: 0
+removeTree <root>: 0
+pathKind <root>: missing

@@ -1,0 +1,35 @@
+// iOS/Native GPU canvas host boundary for the Dart-flavor Flutter Counter App.
+namespace app
+
+import ui::Views
+import ui::Runtime
+import flutter_examples
+import counter::App
+
+effect KeepSnap
+    keepSnap : App::CounterAppState_Snapshot => Unit
+
+mut live = flutter_examples::empty ()
+mut snap = App::CounterAppState_empty ()
+
+framed work =
+    App::CounterAppState_scope (\() =>
+        _ = App::CounterAppState_restore snap
+        out = work ()
+        perform KeepSnap.keepSnap (App::CounterAppState_snapshot ())
+        out)
+
+hosted work =
+    handle KeepSnap
+        keepSnap next => snap := next
+    handle flutter_examples::Keep
+        keep next => live := next
+    Runtime::guarded (\() => Views::shared (\() => framed work))
+
+argument (_ : string) = 0
+
+open (_ : int, _ : int, _ : string, _ : string, _ : bool) =
+    hosted (\() => flutter_examples::runAttached (\() => App::main (), 393.0, 852.0))
+
+event (_ : int, kind, _ : int, _ : string, _ : string, x, y, down, _ : bool) =
+    hosted (\() => flutter_examples::touchAttached (\() => App::main (), live, kind, x, y, down))

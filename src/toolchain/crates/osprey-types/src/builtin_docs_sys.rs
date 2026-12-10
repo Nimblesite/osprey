@@ -84,6 +84,84 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         "match makeDir(\"out/notes\") {\n    Success { value } => print(\"ready\")\n    Error { message } => print(message)\n}"
     ),
     builtin_doc!(
+        "pathKind",
+        "Classifies one path without following a symlink: `\"missing\"`, `\"dir\"`, `\"file\"`, `\"symlink\"` or `\"other\"`. An absent path is `\"missing\"`; only a path that cannot be checked (an unreadable parent) is an `Error` naming the reason.",
+        ["path" => "Path to classify"],
+        "match pathKind(\"osprey.lock\") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "fileMode",
+        "The permission bits of one path (`0o755` is `493`), without following a symlink. Windows has no permission bits: a read-only file is `0o444`, anything else `0o666`, and no file is executable.",
+        ["path" => "Path to inspect"],
+        "match fileMode(\"run.sh\") {
+    Success { value } => print(\"executable: ${value % 128 >= 64}\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "linkCount",
+        "How many hard links name one path's file, without following a symlink. Returns `Result<int, string>`.",
+        ["path" => "Path to inspect"],
+        "match linkCount(\"data.bin\") {
+    Success { value } => print(\"${value} links\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "removeFile",
+        "Deletes one file or symlink, idempotently: an absent path is success. A directory or a permission failure is an `Error` naming the reason.",
+        ["path" => "Path of the file to delete"],
+        "match removeFile(\"out/stale.txt\") {
+    Success { value } => print(\"gone\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "removeTree",
+        "Deletes a file or a whole directory tree, never following a symlink out of it; an absent path is success. Returns `Result<int, string>`.",
+        ["path" => "Path of the tree to delete"],
+        "match removeTree(\"build\") {
+    Success { value } => print(\"clean\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "renamePath",
+        "Moves `from` to `to`, replacing a file already at `to`, atomically where the OS allows (same file system). Returns `Result<int, string>`.",
+        ["from" => "Current path", "to" => "New path"],
+        "match renamePath(\"lock.tmp\", \"osprey.lock\") {
+    Success { value } => print(\"published\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "makeDirExclusive",
+        "Creates one owner-only directory (mode 700 on POSIX) and fails if anything already exists there, so it works as a lock or a private scratch claim.",
+        ["path" => "Path of the directory to claim"],
+        "match makeDirExclusive(\"${tempDir()}/login-${random()}\") {
+    Success { value } => print(\"claimed\")
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
+        "tempDir",
+        "The directory for scratch files, with no trailing separator: `TMPDIR` (Windows: `TEMP`, then `TMP`), else `/tmp` or the Windows temp directory.",
+        [],
+        "let scratch = \"${tempDir()}/osprey-work\""
+    ),
+    builtin_doc!(
+        "findOnPath",
+        "The first runnable program called `name` along `PATH`, as `command -v` finds it (Windows also tries `.exe`, `.cmd`, `.bat` and `.com`). A missing program is an `Error`.",
+        ["name" => "Bare program name, with no separator"],
+        "match findOnPath(\"git\") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}"
+    ),
+    builtin_doc!(
         "fileSize",
         "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is an `Error` naming the reason.",
         ["path" => "Path to the file"],
@@ -498,4 +576,36 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
         ["handle" => "Process ID from spawnProcess"],
         PROCESS_EXAMPLE,
     ),
+    builtin_doc!(
+        "runArgv",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason.",
+        ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStatus",
+        "The exit status of a finished `runArgv` run; a POSIX child killed by a signal reads 128 plus the signal. An unknown handle is `-1`.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStdout",
+        "Everything a finished `runArgv` run wrote to stdout, as text.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runStderr",
+        "Everything a finished `runArgv` run wrote to stderr, as text.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
+    builtin_doc!(
+        "runFree",
+        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is an `Error`.",
+        ["handle" => "Handle from runArgv"],
+        RUN_EXAMPLE,
+    ),
 ];
+
+const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Error { message } => print(message)\n}";

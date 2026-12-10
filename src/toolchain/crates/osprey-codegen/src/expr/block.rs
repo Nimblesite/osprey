@@ -3,36 +3,46 @@
 use super::{gen_expr, Codegen, Expr, Position, Result, Stmt, Value};
 
 pub(crate) fn gen_body(cg: &mut Codegen, body: &Expr) -> Result<Value> {
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     let value = if let Expr::Block {
         statements,
         value,
         position,
     } = body
     {
-        gen_block_contents(cg, statements, value.as_deref(), *position, gen_expr)
+        gen_block_contents(cg, statements, value.as_deref(), *position, |cg, e| {
+            cg.tail.position = is_tail;
+            gen_expr(cg, e)
+        })
     } else {
-        gen_tail_body(cg, body)
+        gen_tail_body(cg, body, is_tail)
     }?;
     let _ = cg.set_debug_position(crate::stmt::tail_position(body));
     Ok(value)
 }
 
 /// A body that is one expression is its own tail [GC-ARC-PERCEUS].
-fn gen_tail_body(cg: &mut Codegen, body: &Expr) -> Result<Value> {
+fn gen_tail_body(cg: &mut Codegen, body: &Expr, is_tail: bool) -> Result<Value> {
     crate::arc::scope_parameters(cg);
     crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
+    cg.tail.position = is_tail;
     let value = gen_expr(cg, body);
+    cg.tail.position = false;
     crate::arc::end_moves(cg);
     value
 }
 
-pub(super) fn gen_block(
+pub(super) fn gen_block_tail(
     cg: &mut Codegen,
     statements: &[Stmt],
     value: Option<&Expr>,
     position: Option<Position>,
+    is_tail: bool,
 ) -> Result<Value> {
-    gen_block_with(cg, statements, value, position, gen_expr)
+    gen_block_with(cg, statements, value, position, |cg, e| {
+        cg.tail.position = is_tail;
+        gen_expr(cg, e)
+    })
 }
 
 pub(crate) fn gen_block_with(
@@ -48,7 +58,9 @@ pub(crate) fn gen_block_with(
         .or(position);
     cg.with_debug_scope(start, |cg| {
         let result = gen_block_contents(cg, statements, value, position, tail)?;
-        cg.mark_debug_block_exit(position)?;
+        if !cg.tail.jumped {
+            cg.mark_debug_block_exit(position)?;
+        }
         Ok(result)
     })
 }

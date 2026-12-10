@@ -115,4 +115,11 @@ fn processes(e: &mut TypeEnv) {
     );
     mono(e, "awaitProcess", vec![i()], i());
     mono(e, "cleanupProcess", vec![i()], u());
+    // [BUILTIN-PROCESS-ARGV] A program from an argv list, no shell, captured
+    // to completion; the handle is read by the accessors and freed by runFree.
+    mono(e, "runArgv", vec![s(), Type::list(s()), s()], res(i()));
+    mono(e, "runStatus", vec![i()], i());
+    mono(e, "runStdout", vec![i()], s());
+    mono(e, "runStderr", vec![i()], s());
+    mono(e, "runFree", vec![i()], res(i()));
 }

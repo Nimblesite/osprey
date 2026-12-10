@@ -32,6 +32,7 @@ impl Checker {
             }
         }
         for stmt in statements {
+            let reported = self.errors.len();
             match stmt {
                 Stmt::Type {
                     name,
@@ -98,6 +99,7 @@ impl Checker {
                 }
                 _ => {}
             }
+            self.locate_errors_since(reported, osprey_ast::stmt_meta::statement_position(stmt));
         }
     }
 }

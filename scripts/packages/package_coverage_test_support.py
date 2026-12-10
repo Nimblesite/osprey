@@ -8,14 +8,15 @@ import unittest
 from pathlib import Path
 from package_coverage_evidence import seal_evidence, source_inputs
 from package_coverage_projects import APPS_DIR, PACKAGES_DIR, report_name
+from python_tool import python_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKER = ROOT / "scripts/packages/package_coverage.py"
 FOOTER = "# coverage total: 90.0% (9/10 lines)\n# suites: 1 passed, 0 failed\n"
 GOLDEN = "ok demo\n1 passed, 0 failed\n"
-FAKE_COMPILER = '''#!/usr/bin/env python3
-import json, os, sys, time
+FAKE_COMPILER = '''import json, os, sys, time
 from pathlib import Path
+sys.stdout.reconfigure(newline="\\n")  # LF like the real compiler, on Windows too
 args = sys.argv[1:]
 report = Path(args[args.index("--coverage-json") + 1])
 suite = Path(args[args.index("test") + 1])
@@ -178,7 +179,8 @@ def add_package(root, name, kind=PACKAGES_DIR):
 
 def add_sources(root, name, sources, expected=GOLDEN, kind=PACKAGES_DIR):
     project = root / kind / name
-    (project / "tests" / "expected_output.txt").write_text(expected)
+    # Goldens are byte-compared, so they are LF on every host, as in the repository.
+    (project / "tests" / "expected_output.txt").write_text(expected, newline="\n")
     for relative, text in sources.items():
         path = project / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,7 +246,7 @@ class CoverageTestCase(unittest.TestCase):
         if suite_manifest is not None:
             (project / "tests" / "osprey.toml").write_text(suite_manifest)
         if oracle is not None:
-            (project / "tests" / "entry.expectedoutput").write_text(oracle)
+            (project / "tests" / "entry.expectedoutput").write_text(oracle, newline="\n")
         fixture.write_spec(app_spec(primary, entry))
         return fixture
 
@@ -311,9 +313,6 @@ def make_fixture(base, packages, thresholds=None, apps=None):
     for kind, group in ((PACKAGES_DIR, packages), (APPS_DIR, apps or {})):
         for name, spec in group.items():
             add_project_files(root, kind, name, spec)
-    compiler = root / "fake-compiler.py"
-    compiler.write_text(FAKE_COMPILER)
-    compiler.chmod(0o755)
-    return Fixture(root, compiler)
+    return Fixture(root, python_tool(root / "fake-compiler.py", FAKE_COMPILER))
 
 

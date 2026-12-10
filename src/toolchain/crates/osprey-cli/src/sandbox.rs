@@ -87,6 +87,14 @@ const FS_FNS: &[&str] = &[
     "listDir",
     "kindOf",
     "makeDir",
+    "pathKind",
+    "fileMode",
+    "linkCount",
+    "removeFile",
+    "removeTree",
+    "renamePath",
+    "makeDirExclusive",
+    "findOnPath",
 ];
 /// Raw TLS sessions, the local route and the file server: network reach beyond
 /// HTTP, gated with it.
@@ -100,7 +108,16 @@ pub(crate) const NETWORK_FNS: &[&str] = &[
     "fileServerStart",
     "fileServerStop",
 ];
-pub(crate) const PROCESS_FNS: &[&str] = &["spawnProcess", "awaitProcess", "cleanupProcess"];
+pub(crate) const PROCESS_FNS: &[&str] = &[
+    "spawnProcess",
+    "awaitProcess",
+    "cleanupProcess",
+    "runArgv",
+    "runStatus",
+    "runStdout",
+    "runStderr",
+    "runFree",
+];
 /// The visualiser render runs ffmpeg, so it is process spawning.
 pub(crate) const MEDIA_FNS: &[&str] = &["mediaRender", "mediaUnrender"];
 /// The transport builtins that read a file: the file server and the render.
@@ -196,13 +213,13 @@ mod tests {
         policy.fs = false;
         let v = violations(
             &prog(
-                "let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet wb = writeFileBytes(\"b.bin\", [0, 255])\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\n",
+                "let b = readFileBytes(\"a\", 0, 1)\nlet c = readFile(\"a.txt\")\nlet n = fileSize(\"a.txt\")\nlet w = writeFile(\"b\", c)\nlet wb = writeFileBytes(\"b.bin\", [0, 255])\nlet m: Result<GpuBuffer<float32>, string> = gpuMapFile(\"m\", 0, 1)\nlet t = loadTensor(\"m\", \"w\")\nlet g = gpuLoadTensor(\"m\", \"w\")\nlet r = gpuLoad(\"m\", 0, 1)\nlet d = listDir(\".\")\nlet k = kindOf(\".\")\nlet md = makeDir(\"d\")\nlet pk = pathKind(\".\")\nlet fm = fileMode(\".\")\nlet lc = linkCount(\".\")\nlet rf = removeFile(\"b\")\nlet rt = removeTree(\"d\")\nlet rn = renamePath(\"a\", \"b\")\nlet mx = makeDirExclusive(\"x\")\nlet fp = findOnPath(\"git\")\n",
             ),
             policy,
         );
         assert_eq!(
             v.len(),
-            12,
+            20,
             "every builtin that reads or writes a file is gated: {v:?}"
         );
         assert!(v.iter().all(|m| m.contains("--no-fs")));
@@ -219,6 +236,14 @@ mod tests {
             "listDir",
             "kindOf",
             "makeDir",
+            "pathKind",
+            "fileMode",
+            "linkCount",
+            "removeFile",
+            "removeTree",
+            "renamePath",
+            "makeDirExclusive",
+            "findOnPath",
         ] {
             assert!(v.iter().any(|m| m.contains(f)), "{f} is not gated: {v:?}");
         }
@@ -264,6 +289,7 @@ mod tests {
 
     #[test]
     fn sandbox_flags_process_builtins() {
+        only_flag_gates(PROCESS_FNS, "--sandbox", |policy| policy.process = false);
         let v = violations(
             &prog("let p = spawnProcess(\"echo hi\", h)\n"),
             Policy::sandbox(),

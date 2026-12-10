@@ -17,7 +17,22 @@ pub(crate) fn gen_update(
         .ok_or_else(|| CodegenError::invalid(format!("`{record}` is not a record")))?;
     let block = record_block(cg, &owner, base.inferred_type.as_ref())
         .ok_or_else(|| CodegenError::unknown(&owner))?;
+    let base = record_pointer(cg, base);
     copy_record(cg, &owner, &base, &block, fields)
+}
+
+/// A record that came back through the uniform word ABI (a list element, a
+/// handler's answer) is still its word here: recover the pointer the copy reads.
+fn record_pointer(cg: &mut Codegen, base: Value) -> Value {
+    if base.ty != crate::llty::LType::I64 {
+        return base;
+    }
+    let pointer = crate::conv::unbox_from_i64(cg, &base.operand, crate::llty::LType::Ptr);
+    Value {
+        operand: pointer.operand,
+        ty: pointer.ty,
+        ..base
+    }
 }
 
 fn copy_record(

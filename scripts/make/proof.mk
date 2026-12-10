@@ -17,9 +17,9 @@ _test_proof_kernel: _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_ker
 _test_proof_kernel_gc _test_proof_kernel_arc: _test_proof_kernel_%:
 	@$(MKDIR) target/proof
 	./$(BIN) src/osprey/examples/proof/kernel --run --memory=$* 2>/dev/null > target/proof/kernel.$*.txt
-	diff target/proof/kernel.$*.txt src/osprey/examples/proof/kernel/expectedoutput
+	$(DIFF_TEXT) target/proof/kernel.$*.txt src/osprey/examples/proof/kernel/expectedoutput
 	cd src/osprey/examples/proof/export_check && ../../../../../$(BIN) . --run --memory=$* 2>/dev/null > ../../../../../target/proof/export-check.$*.txt
-	diff target/proof/export-check.$*.txt src/osprey/examples/proof/export_check/expectedoutput
+	$(DIFF_TEXT) target/proof/export-check.$*.txt src/osprey/examples/proof/export_check/expectedoutput
 	./$(BIN) src/osprey/examples/proof/kernel/tests --run --memory=$* 2>/dev/null > target/proof/kernel-tests.$*.txt; status=$$?; tail -1 target/proof/kernel-tests.$*.txt; test $$status -eq 0
 	grep -q "failed=0" target/proof/kernel-tests.$*.txt
 
@@ -43,8 +43,8 @@ _test_disciplines_passthrough:
 	@echo "==> [disciplines] passthrough checker suite..."
 	./$(BIN) test src/osprey/examples/disciplines/passthrough
 	@echo "==> [disciplines] passthrough round trip: GC, ARC, wasm32..."
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/roundtrip --run --memory=arc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	@$(MKDIR) target/disciplines
 	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/roundtrip --target=wasm32 --compile -o target/disciplines/roundtrip.wasm >/dev/null 2>&1)
 	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/roundtrip.wasm src/osprey/examples/disciplines/roundtrip/expectedoutput)
@@ -53,7 +53,7 @@ _test_disciplines_passthrough:
 	@cp src/osprey/examples/disciplines/roundtrip/src/main.ospml src/osprey/examples/disciplines/roundtrip/src/numbers.ospml target/disciplines/roundtrip-hm/src/
 	@grep -v 'osprey: types=passthrough' src/osprey/examples/disciplines/roundtrip/src/count.ospml > target/disciplines/roundtrip-hm/src/count.ospml
 	@grep -v '@osprey/passthrough' src/osprey/examples/disciplines/roundtrip/osprey.toml > target/disciplines/roundtrip-hm/osprey.toml
-	set -o pipefail && ./$(BIN) target/disciplines/roundtrip-hm --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/roundtrip/expectedoutput
+	set -o pipefail && ./$(BIN) target/disciplines/roundtrip-hm --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/roundtrip/expectedoutput
 	@echo "==> [disciplines] the checker is what rejected a broken module..."
 	@rm -rf target/disciplines/roundtrip-broken && $(MKDIR) target/disciplines/roundtrip-broken/src
 	@cp src/osprey/examples/disciplines/roundtrip/src/main.ospml src/osprey/examples/disciplines/roundtrip/src/numbers.ospml src/osprey/examples/disciplines/roundtrip/src/count.ospml target/disciplines/roundtrip-broken/src/
@@ -136,9 +136,7 @@ DISCIPLINE_WASM ?= 1
 
 # The compiler names a file by its native path: C:\...\x.ospml on Windows. The
 # goldens hold it relative and with `/`, so the checkout root goes in either form
-# and the separators before the line's first `:` become `/`. A Windows checkout
-# may give the golden CRLF ends where the compiler's stderr has LF.
-CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
+# (CHECKOUT_NATIVE, config.mk) and the separators before the line's first `:` become `/`.
 CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
 
 # discipline_roundtrip: one reference discipline proved through the whole seam
@@ -153,8 +151,8 @@ CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHE
 # holds no checkout path.
 define discipline_roundtrip
 	@echo "==> [disciplines] $(1): GC, ARC, wasm32 against expectedoutput..."
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=gc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
-	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=arc 2>/dev/null | diff - src/osprey/examples/disciplines/$(2)/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=gc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/expectedoutput
+	set -o pipefail && ./$(BIN) src/osprey/examples/disciplines/$(2) --run --memory=arc 2>/dev/null | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/expectedoutput
 	@$(MKDIR) target/disciplines
 	$(if $(filter 1,$(DISCIPLINE_WASM)),./$(BIN) src/osprey/examples/disciplines/$(2) --target=wasm32 --compile -o target/disciplines/$(1).wasm >/dev/null 2>&1)
 	$(if $(filter 1,$(DISCIPLINE_WASM)),node scripts/wasm/wasm-smoke.mjs target/disciplines/$(1).wasm src/osprey/examples/disciplines/$(2)/expectedoutput)
@@ -166,7 +164,7 @@ define discipline_roundtrip
 	sed 's|"../$(1)"|"../../../src/osprey/examples/disciplines/$(1)"|' src/osprey/examples/disciplines/$(2)/osprey.toml > target/disciplines/$(2)/osprey.toml
 	$(if $(4),$(4),@true)
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(1)-rejected.txt 2>&1; test $$? -ne 0
-	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
+	$(CHECKOUT_RELATIVE) target/disciplines/$(1)-rejected.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/rejected.expectedoutput
 	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
@@ -218,7 +216,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean arc-codegen-ir-lean safety-ir-lean bounds-phi-ir-lean fiber-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean bounds-phi-ir-lean fiber-ir-lean tco-inline-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -227,6 +225,8 @@ _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -235,6 +235,8 @@ _test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 
 # [PROOF-COVERAGE] How much of the repository the proof kernel verifies: one JSON
 # report per workspace crate, the C runtime and each program a gate proves, in

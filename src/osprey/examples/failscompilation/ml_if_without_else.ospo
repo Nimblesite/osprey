@@ -1,0 +1,10 @@
+// [FLAVOR-ML-IF] An ML `if` is an expression, so its `else` is mandatory, in the two-way and the
+// multi-way form alike; the error points at the `if`.
+// osprey: flavor=ml
+sign n = if n > 0 => 1
+
+tier score = if
+    score >= 2000 => "Epic"
+    score >= 500 => "Solid"
+
+print (toString (sign 5))

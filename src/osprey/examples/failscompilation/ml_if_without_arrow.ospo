@@ -1,0 +1,8 @@
+// [FLAVOR-ML-IF] A condition ends at `=>`; without it Osprey reports the one missing arrow and
+// nothing after it on that line or past its enclosing bracket.
+// osprey: flavor=ml
+sign n = if n > 0 1 else 0
+
+limits = [if true 1 else 2, 3]
+
+print (toString (sign 5))

@@ -19,7 +19,7 @@ pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
         Flavor::Python => crate::python::parse_python_tree(source)
             .map_or_else(|_| Vec::new(), |tree| nodes_of(&tree, &PYTHON_PROSE)),
         Flavor::Ml => crate::ml::prose_ranges(source),
-        Flavor::TypeScript => Vec::new(),
+        Flavor::TypeScript | Flavor::Dart => Vec::new(),
     }
 }
 

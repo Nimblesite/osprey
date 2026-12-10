@@ -52,6 +52,7 @@ impl Checker {
         if let Some(position) = expression_position(e) {
             self.expr_position = Some(position);
         }
+        let reported = self.errors.len();
         let ty = osprey_ast::with_stack(|| {
             if let Some(error) = crate::arithmetic::constant_overflow(e) {
                 self.errors.push(error);
@@ -63,8 +64,23 @@ impl Checker {
             }
             ty
         });
+        self.locate_errors_since(reported, self.expr_position);
         self.expr_position = outer;
         ty
+    }
+
+    /// Anchor every error reported since `reported` that carries no position
+    /// at `position`: the expression being inferred or the declaration being
+    /// collected. None then prints unlocated or lands on line 1 of the entry
+    /// file. Implements [TYPE-ERROR-LOCATED].
+    pub(crate) fn locate_errors_since(
+        &mut self,
+        reported: usize,
+        position: Option<osprey_ast::Position>,
+    ) {
+        for error in self.errors.iter_mut().skip(reported) {
+            error.position = error.position.or(position);
+        }
     }
 
     fn infer_expr_raw(&mut self, e: &Expr, env: &TypeEnv) -> Type {

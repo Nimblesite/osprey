@@ -28,6 +28,34 @@ pub fn canonical_or_given(path: &Path) -> PathBuf {
     canonical(path).unwrap_or_else(|_| plain(path))
 }
 
+/// `path` without `.` components and with `..` folded, so two spellings of one file
+/// (`app/./main.osp`, `app/../shared/tax.osp`) name one location; symlinks are left alone so the
+/// result still names the file as the editor opened it. Debug metadata depends on this: LLDB
+/// matches a breakpoint's path literally [DEBUGGER-SOURCE-MAP]. A `..` after a symlinked folder
+/// stays, because the OS resolves it from the link's target, not from where the link sits.
+#[must_use]
+pub fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir if folds(&normal) => _ = normal.pop(),
+            other => normal.push(other.as_os_str()),
+        }
+    }
+    if normal.as_os_str().is_empty() {
+        normal.push(".");
+    }
+    normal
+}
+
+/// Whether a `..` after `path` can be folded away: `path` names a folder by its own
+/// spelling (not `..`, not a root) and is not a symlink.
+fn folds(path: &Path) -> bool {
+    path.file_name().is_some() && !path.is_symlink()
+}
+
 /// `path` without the verbatim prefix of a Windows drive path. A verbatim UNC or device path
 /// (`\\?\UNC\…`, `\\?\GLOBALROOT\…`) has no plain drive spelling and is returned as it is, as is
 /// every path on a system without the prefix.
@@ -99,6 +127,29 @@ mod tests {
         let missing = Path::new("no/such/folder/anywhere");
         assert_eq!(canonical_or_given(missing), missing.to_path_buf());
         assert_eq!(canonical_or_given(Path::new(".")), here);
+        Ok(())
+    }
+
+    /// `link/..` is the parent of the link's TARGET, as the OS resolves it: a
+    /// project reached through a symlinked folder (the proof speed gate's
+    /// `m1_export/kernel`) names its sibling sources `../kernel/src/…`.
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_step_out_of_a_symlinked_folder_is_kept_for_the_os() -> std::io::Result<()> {
+        let base = std::env::temp_dir().join(format!("osprey-lexical-{}", std::process::id()));
+        let real = base.join("examples").join("export_check");
+        std::fs::create_dir_all(&real)?;
+        std::fs::create_dir_all(base.join("examples").join("kernel"))?;
+        std::fs::write(base.join("examples").join("kernel").join("level.ospml"), "")?;
+        std::fs::create_dir_all(base.join("bench"))?;
+        let link = base.join("bench").join("kernel");
+        std::os::unix::fs::symlink(&real, &link)?;
+        let source = lexical(&link.join("../kernel/level.ospml"));
+        let found = source.is_file();
+        assert_eq!(lexical(&base.join("a/./b/../c")), base.join("a/c"));
+        assert_eq!(lexical(Path::new("x/..")), PathBuf::from("."));
+        std::fs::remove_dir_all(&base)?;
+        assert!(found, "{} does not reach examples/kernel", source.display());
         Ok(())
     }
 }

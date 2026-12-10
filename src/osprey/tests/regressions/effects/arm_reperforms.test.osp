@@ -1,0 +1,91 @@
+// A control arm that performs its own operation again, so an outer handler
+// takes it, abandons the inner handler's whole activation: its environment,
+// its suspended body and the mailbox its arm was reading. Under ARC every one
+// of them is released, at every nesting depth and payload kind (#470).
+// [EFFECTS-RESUME-NESTING] [MULTI-COST-ABORT]
+
+effect Boom {
+    control raise: fn(string) -> Unit
+}
+
+effect Thrown {
+    control throw: fn(any) -> Unit
+}
+
+fn risky(n) = match n > 2 {
+    true => {
+        perform Boom.raise("too " + "big: " + toString(n))
+        "never"
+    }
+    false => "ok " + toString(n)
+}
+
+/// One handler between `risky` and the caller; its arm throws on.
+fn inner(n, tag) = {
+    handle Boom {
+        raise e => {
+            perform Boom.raise(tag + " saw " + e)
+            "never"
+        }
+    }
+    risky(n)
+}
+
+/// Two handlers deep; each arm throws on.
+fn twice(n) = {
+    handle Boom {
+        raise e => {
+            perform Boom.raise("middle(" + e + ")")
+            "never"
+        }
+    }
+    inner(n, "deep")
+}
+
+fn throwsAny(n) = match n > 0 {
+    true => {
+        perform Thrown.throw("boxed " + toString(n))
+        0
+    }
+    false => 7
+}
+
+/// An `any` payload thrown on from an arm.
+fn rethrowsAny(n) = {
+    handle Thrown {
+        throw e => {
+            perform Thrown.throw(e)
+            0
+        }
+    }
+    throwsAny(n)
+}
+
+let caughtLabel = "outer caught: "
+
+/// The outer handler ends the case: a `control` arm without `resume` answers
+/// for the rest of the block.
+fn boomCase(run: fn() -> string) = {
+    handle Boom { raise e => print(caughtLabel + e) }
+    print(run())
+}
+
+fn anyCase(n) = {
+    handle Thrown {
+        throw e => print(caughtLabel + match e {
+            text: string => text
+            _ => "something else"
+        })
+    }
+    print(toString(rethrowsAny(n)))
+}
+
+boomCase(fn() => inner(1, "first"))
+boomCase(fn() => inner(5, "first"))
+boomCase(fn() => twice(9))
+boomCase(fn() => twice(0))
+boomCase(fn() => inner(3, "again"))
+anyCase(3)
+anyCase(0)
+anyCase(12)
+print("done")

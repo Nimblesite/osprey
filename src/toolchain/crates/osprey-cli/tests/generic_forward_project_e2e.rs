@@ -98,7 +98,7 @@ fn run_project(name: &str, expected: &str, project: impl FnOnce(&Path)) {
         .expect("run osprey");
     drop(std::fs::remove_dir_all(&root));
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
         expected,
         "stderr={}",
         String::from_utf8_lossy(&output.stderr)

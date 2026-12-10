@@ -67,6 +67,13 @@ fn the_profiled_example_compiles_cleanly_with_debug_info() -> io::Result<()> {
     let built = binary.exists();
     // A leftover binary in the temp dir is harmless; the build result is what is asserted.
     let _removed = std::fs::remove_file(&binary);
+    if cfg!(windows) {
+        assert!(
+            !output.status.success() && !built && stderr.contains("--profile is not supported"),
+            "Windows refuses the POSIX-only profiler explicitly: {stderr}"
+        );
+        return Ok(());
+    }
     assert!(
         output.status.success() && built,
         "busy.osp builds for the profiler: {stderr}"

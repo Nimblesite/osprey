@@ -61,6 +61,9 @@ bool transport_closed(const Transport *t, ssize_t n);
 short transport_wants(const Transport *t, ssize_t n, short direction);
 TurnWait transport_wait(const Transport *t, short events);
 void transport_close(const Transport *t);
+#ifdef _WIN32
+int osp_tls_load_windows_roots(SSL_CTX *ctx);
+#endif
 
 // Performs the request over http:// or https:// and returns the raw response, up
 // to the end of its framing, in a freshly allocated, NUL-terminated buffer (caller

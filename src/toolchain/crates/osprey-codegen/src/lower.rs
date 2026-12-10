@@ -272,6 +272,17 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     crate::arc::ownership_verdict(&cg, cg.render())
 }
 
+/// Whether the declared return type is one of the function's own declared
+/// type parameters, as in `fn fail<T>(code: int) -> T` ([TYPE-GENERICS-FN]).
+fn returns_type_param(
+    type_params: &[osprey_ast::TypeParam],
+    return_type: Option<&osprey_ast::TypeExpr>,
+) -> bool {
+    return_type.is_some_and(|ret| {
+        ret.generic_params.is_empty() && type_params.iter().any(|param| param.name == ret.name)
+    })
+}
+
 /// Pre-pass: record parameter names so named-argument calls can be ordered,
 /// parse `effect` operation signatures for `handle`/`perform`, and note the
 /// generic bodies that are specialised by inlining rather than emitted.
@@ -280,11 +291,16 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
         match stmt {
             Stmt::Function {
                 name,
+                type_params,
                 parameters,
+                return_type,
                 body,
                 position,
                 ..
             } => {
+                if returns_type_param(type_params, return_type.as_ref()) {
+                    _ = cg.param_returns.insert(name.clone());
+                }
                 drop(cg.fn_params.insert(
                     name.clone(),
                     parameters.iter().map(|p| p.name.clone()).collect(),
@@ -423,7 +439,30 @@ fn emit_function_body(
     if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
         return Ok(());
     }
+    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
     let body_val = gen_fn_body(cg, name, body)?;
+    let jumped_all = cg.tail.jumped;
+    cg.tail = crate::tco::TailState::default();
+    if self_tco.is_some() && jumped_all {
+        cg.emit("unreachable");
+        let ret_ty = cg.prog.return_type(name).map_or_else(
+            || {
+                cg.fn_ret_ltype(name)
+                    .unwrap_or(LType::I64)
+                    .as_str()
+                    .to_owned()
+            },
+            |ty| {
+                let sig = ParamSig::of(&cg.prog, ty);
+                match sig.result_inner {
+                    Some(inner) => Value::result(String::new(), inner).llvm_ty(),
+                    None => sig.ty.as_str().to_owned(),
+                }
+            },
+        );
+        cg.finish_function(&ret_ty, name, &params);
+        return Ok(());
+    }
     crate::iter::reject_escape(cg, &body_val)?;
     let ret = coerce_return(cg, name, body_val)?;
     // Returns transfer +1; everything else the function owned drops here

@@ -125,7 +125,7 @@ def validate_inventory(root: Path, config: object, verify_golden: bool) -> tuple
 
 def read_report(path: Path) -> tuple[dict | None, list[str]]:
     try:
-        data = json.loads(path.read_text(), object_pairs_hook=unique_object)
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     except OSError:
         return None, [f"missing coverage report: {path}"]
     except ValueError as error:
@@ -163,7 +163,7 @@ def validate_source_file(local: Path, key: str, body: object) -> tuple[dict | No
     lines = body.get("lines") if isinstance(body, dict) else None
     if not isinstance(lines, dict) or not lines:
         return None, [f"no line counters for {key}"]
-    hits, problems = validated_hits(lines, len(local.read_text().splitlines()), key)
+    hits, problems = validated_hits(lines, len(local.read_text(encoding="utf-8").splitlines()), key)
     problems += definition_problems(local, hits)
     if problems:
         return None, problems
@@ -280,7 +280,7 @@ def write_log(path: Path, command: list[str], completed: subprocess.CompletedPro
     if error is not None:
         parts.append(error + "\n")
     try:
-        path.write_text("".join(parts))
+        path.write_text("".join(parts), encoding="utf-8")
     except OSError:
         return False
     return True
@@ -407,7 +407,7 @@ def write_summary(reports: Path, results: list[dict], mode: str) -> str | None:
 
 def load_config(path: Path) -> tuple[object, str | None]:
     try:
-        return json.loads(path.read_text(), object_pairs_hook=unique_object), None
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object), None
     except (OSError, ValueError) as error:
         return None, f"cannot read {path}: {error}"
 
@@ -502,4 +502,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # UTF-8 on every host: Windows' locale encoding cannot print every diagnostic it quotes.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     sys.exit(main())

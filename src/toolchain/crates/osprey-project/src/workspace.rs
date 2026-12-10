@@ -1,27 +1,28 @@
-//! Workspace packages: a dependency's source beside the package naming it.
+//! Dependency source the package client would build with: an installed release
+//! under `.osprey/packages`, else a workspace package beside the one naming it.
 //! Implements [PACKAGE-WORKSPACE].
 
-use crate::discipline::INSTALL_ROOT;
-use crate::manifest::Dependency;
+use crate::discipline::{locate, INSTALL_ROOT};
 use crate::manifest_codec as codec;
 use crate::ProjectConfig;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// Adds the source of every dependency, transitively, that sits beside `root`
-/// under the key its own manifest declares. A declared `path` is a discipline's
-/// and an installed release is the package client's, so neither is touched.
+/// Adds the source of every dependency, transitively: the release the package
+/// client installed for it (#441), else the package beside `root` under the key
+/// its own manifest declares. A declared `path` is a discipline's, so it is not touched.
 pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
     let mut pending = config.dependencies.clone();
     let mut seen = BTreeSet::new();
     while let Some(dependency) = pending.pop() {
-        if !seen.insert(dependency.name.clone()) || !is_workspace(root, &dependency) {
+        if !seen.insert(dependency.name.clone()) || dependency.path.is_some() {
             continue;
         }
-        let Some((directory, sibling)) = sibling(root, &dependency.name) else {
+        let Some((prefix, sibling)) =
+            release(root, &dependency.name).or_else(|| sibling(root, &dependency.name))
+        else {
             continue;
         };
-        let prefix = Path::new("..").join(directory);
         extend(&mut config.source_roots, &prefix, &sibling.source_roots);
         extend(&mut config.python_sources, &prefix, &sibling.python_sources);
         extend(
@@ -29,17 +30,26 @@ pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
             &prefix,
             &sibling.typescript_sources,
         );
+        extend(&mut config.dart_sources, &prefix, &sibling.dart_sources);
         pending.extend(sibling.dependencies);
     }
 }
 
-fn is_workspace(root: &Path, dependency: &Dependency) -> bool {
-    dependency.path.is_none() && !root.join(INSTALL_ROOT).join(&dependency.name).exists()
+/// The installed release of `key` and its manifest, as a path relative to `root`.
+fn release(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
+    let directory = locate(root, key)?;
+    let manifest = directory.join("osprey.toml");
+    let config = ProjectConfig::parse(&std::fs::read_to_string(&manifest).ok()?, &manifest).ok()?;
+    Some((directory.strip_prefix(root).ok()?.to_path_buf(), config))
 }
 
 /// The directory named by the key's last segment beside `root`, when its
 /// manifest declares exactly that key: a directory name alone proves nothing.
-fn sibling(root: &Path, key: &str) -> Option<(String, ProjectConfig)> {
+/// A key the package client installed is never a sibling, even with no release yet.
+fn sibling(root: &Path, key: &str) -> Option<(PathBuf, ProjectConfig)> {
+    if root.join(INSTALL_ROOT).join(key).exists() {
+        return None;
+    }
     let directory = key.rsplit('/').next()?;
     let package = root.join("..").join(directory);
     if crate::paths::canonical(&package).ok()? == crate::paths::canonical(root).ok()? {
@@ -50,7 +60,7 @@ fn sibling(root: &Path, key: &str) -> Option<(String, ProjectConfig)> {
     (package_key(&text).as_deref() == Some(key))
         .then(|| ProjectConfig::parse(&text, &manifest).ok())
         .flatten()
-        .map(|config| (directory.to_string(), config))
+        .map(|config| (Path::new("..").join(directory), config))
 }
 
 /// `[package].name`, which the compiler otherwise leaves to the package client.

@@ -7,17 +7,9 @@ fn an_omitted_memory_flag_links_the_gc_runtime() {
         "managed_default",
         "extern fn osp_gc_collections() -> int\nprint(osp_gc_collections())\n",
     );
-    let output = osprey()
-        .arg(source)
-        .args(["--run", "--quiet"])
-        .output()
-        .expect("run compiler");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(output.stdout, b"0\n");
+    let out = super::finish(osprey().arg(source).args(["--run", "--quiet"]));
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert_eq!(out.stdout, "0\n");
 }
 
 #[test]
@@ -137,17 +129,9 @@ fn a_package_memory_setting_controls_linting_and_codegen() {
     )
     .expect("ARC witness");
     std::fs::write(&manifest, "[package]\nmemory = \"arc\"\n").expect("package setting");
-    let output = osprey()
-        .arg(&file)
-        .args(["--run", "--quiet"])
-        .output()
-        .expect("run package witness");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(output.stdout, b"true\n");
+    let out = super::finish(osprey().arg(&file).args(["--run", "--quiet"]));
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert_eq!(out.stdout, "true\n");
     for value in ["allow", "info"] {
         let config =
             format!("[project]\nmemory = \"arc\"\n[lints]\nmemory-manual-retain = \"{value}\"\n");

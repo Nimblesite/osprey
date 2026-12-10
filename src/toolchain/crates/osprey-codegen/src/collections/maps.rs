@@ -188,6 +188,10 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     // The sealed handle's tag records the entries' value type; an empty
     // literal has none to record [`MAP_TAG`].
     let mut elem: Option<String> = None;
+    // Every entry's built type, so a later entry that fixes a hole an earlier
+    // one left open (`None` then `Some { value: 65 }`) decides the literal's
+    // type ([TYPE-ANY-REIFIED]).
+    let mut built: Vec<osprey_types::Type> = Vec::new();
     for e in entries {
         let k = gen_expr(cg, &e.key)?;
         let k = coerce_to(cg, k, LType::Str)?;
@@ -213,6 +217,7 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
         let managed = managed_flag(&v);
         crate::arc::transfer_or_retain(cg, &v);
         elem = crate::llty::elem_spelling(&v);
+        built.extend(built_type(&v));
         let v = box_to_i64(cg, v);
         cg.call_void(
             "osprey_map_builder_put_of",
@@ -221,10 +226,31 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
         );
     }
     let sealed = cg.call("i8*", "osprey_map_builder_seal", "i8*", &[&bld]);
-    Ok(own_handle(
-        cg,
-        Value::handle(sealed, map_owner(elem.as_deref())),
-    ))
+    let mut made = Value::handle(sealed, map_owner(elem.as_deref()));
+    made.reified = literal_value_type(&built).map(|value| {
+        let key = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
+        osprey_types::Type::con(osprey_types::names::MAP, vec![key, value])
+    });
+    Ok(own_handle(cg, made))
+}
+
+/// A map literal's value type from its entries' built types: a complete one
+/// when any entry has it, else the half-known type every entry agrees on.
+/// Entries that leave different holes open give no type, because a hole the
+/// literal tagged open would let an `any` arm accept a payload of another type.
+fn literal_value_type(built: &[osprey_types::Type]) -> Option<osprey_types::Type> {
+    let complete = built
+        .iter()
+        .find(|ty| !osprey_types::has_type_var(ty))
+        .cloned();
+    let first = built.first().cloned();
+    complete.or_else(|| first.filter(|ty| built.iter().all(|other| other == ty)))
+}
+
+/// The type a value written into a literal is known to have, complete or
+/// half-known.
+fn built_type(v: &Value) -> Option<osprey_types::Type> {
+    v.semantic_type().or_else(|| v.half_known().cloned())
 }
 
 /// Shared runtime map lookup → `Result<V, _>` (also used by `m[key]` indexing).

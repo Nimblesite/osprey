@@ -1,0 +1,5 @@
+// [FLAVOR-ML-IF] An `if` condition must be a `bool`, as in a Boolean match.
+// osprey: flavor=ml
+sign n = if n => 1 else 0
+
+print (toString (sign 5))

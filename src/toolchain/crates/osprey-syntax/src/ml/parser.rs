@@ -38,6 +38,7 @@
 
 mod blocks;
 mod collections;
+mod conditionals;
 mod declarations;
 mod effect_declarations;
 mod effects;

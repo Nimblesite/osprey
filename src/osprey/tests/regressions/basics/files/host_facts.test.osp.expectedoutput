@@ -1,0 +1,9 @@
+osName known: true
+nowUnixMillis plausible: true
+monotonic non-decreasing: true
+tempDir non-empty: true
+bytes(0): ok len=0 range=true
+bytes(16): ok len=16 range=true
+bytes(300): ok len=300 range=true
+bytes(-1): err=true
+bytes(65537): err=true

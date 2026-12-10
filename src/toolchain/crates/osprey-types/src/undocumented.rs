@@ -48,7 +48,7 @@ pub fn documentation_warnings(program: &Program, flavor: Flavor) -> Vec<TypeWarn
 /// How `flavor` spells a documentation comment.
 const fn doc_comment(flavor: Flavor) -> &'static str {
     match flavor {
-        Flavor::Default => "`///` doc comment",
+        Flavor::Default | Flavor::Dart => "`///` doc comment",
         Flavor::Ml => "`(** ... *)` doc comment",
         Flavor::Python => "docstring",
         Flavor::TypeScript => "`/** ... */` doc comment",

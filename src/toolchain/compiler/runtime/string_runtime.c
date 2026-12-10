@@ -84,6 +84,27 @@ char *osp_string_concat(const char *left, const char *right) {
     return out;
 }
 
+/* [STRING-INTERPOLATION] Concatenate `count` strings with one allocation and
+   no format parsing (#510); caches up to 16 part lengths on the stack. */
+char *osp_string_concat_parts(int64_t count, const char *const *parts) {
+    if (count <= 0 || !parts) return osp_string_empty_internal();
+    size_t stack_lens[16];
+    size_t total = 0;
+    for (int64_t i = 0; i < count; i++) {
+        size_t n = parts[i] ? (size_t)osp_strlen(parts[i]) : 0;
+        if (i < 16) stack_lens[i] = n;
+        if (n > UINT32_MAX - 1 - total) return NULL;
+        total += n;
+    }
+    char *out = osp_string_alloc_internal(total), *w = out;
+    if (!out) return NULL;
+    for (int64_t i = 0; i < count; i++) {
+        size_t n = i < 16 ? stack_lens[i] : (parts[i] ? (size_t)osp_strlen(parts[i]) : 0);
+        if (n) { memcpy(w, parts[i], n); w += n; }
+    }
+    return out;
+}
+
 int64_t osp_string_is_empty(const char *s) {
     if (!s) return 1;
     return osp_strlen(s) == 0;

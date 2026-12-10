@@ -83,6 +83,8 @@ mod generics_variance_tests;
 mod handler_scope;
 mod info;
 mod lint_level;
+#[cfg(test)]
+mod located_error_tests;
 mod many;
 pub use many::captured_effects;
 mod init_order;
@@ -167,7 +169,10 @@ pub use redundant::{
 pub use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
-pub use ty::{has_type_var, names, render_with_holes, with_constraints, Scheme, Type, VarId, HOLE};
+pub use ty::{
+    any_type_var, has_type_var, names, render_with_holes, with_constraints, Scheme, Type, VarId,
+    HOLE,
+};
 pub use undocumented::{documentation_warnings, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
 pub use unused::{checked_method_reads, unused_symbols, UnusedKind, UnusedSymbol};
 pub use unused_private::{unused_privates, UNUSED_PRIVATE};

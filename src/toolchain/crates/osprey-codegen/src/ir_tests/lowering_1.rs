@@ -244,15 +244,18 @@ fn debug_compile_emits_source_level_metadata() {
     let ir =
         debug_module("fn add(a: int, b: int) -> int = satAdd(a, b)\nlet x = add(1, 2)\nprint(x)\n");
     let expected_dwarf_version = if cfg!(target_os = "macos") { 4 } else { 5 };
+    let source = tmp_source("debug.osp");
+    let expected_path = source.path().display().to_string().replace('\\', "\\\\");
+    let expected_dir = source.directory.replace('\\', "\\\\");
 
     shows(
         &ir,
         &[
-            "source_filename = \"/tmp/debug.osp\"",
+            &format!("source_filename = \"{expected_path}\""),
             "!llvm.dbg.cu = !{!",
             "!llvm.module.flags = !{!",
             "!DICompileUnit(",
-            "!DIFile(filename: \"debug.osp\", directory: \"/tmp\")",
+            &format!("!DIFile(filename: \"debug.osp\", directory: \"{expected_dir}\")"),
             &format!("!\"Dwarf Version\", i32 {expected_dwarf_version}"),
             "!DISubprogram(name: \"add\"",
             "!DISubprogram(name: \"main\"",

@@ -554,6 +554,33 @@ match randomBelow 0
     Error message => 0 - 1       // Error
 ```
 
+### `secureRandomBytes(n: int) -> Result<List<int>, string>` — [BUILTIN-RANDOM-BYTES]
+
+Draws `n` bytes (`0 <= n <= 65536`) from the operating system's CSPRNG (the same source `random()` uses) and returns them as a `List<int>` of values in `0..=255`, for keys, nonces and login state without shelling out to `/dev/urandom`. A count outside `0..=65536` returns `Error` naming the requested count and range (`secureRandomBytes: <n>: count must be 0 to 65536`). Works on every target, including Windows and wasm32.
+
+```osprey
+let nonce = secureRandomBytes(16) ?: []
+```
+
+## Host Clocks and Platform Identity
+
+### `nowUnixMillis() -> int` and `monotonicMillis() -> int` — [BUILTIN-CLOCK]
+
+`nowUnixMillis` reads the UTC wall clock as milliseconds since the Unix epoch (`CLOCK_REALTIME` on POSIX/WASI, `GetSystemTimeAsFileTime` on Windows) without spawning a shell. `monotonicMillis` reads a monotonic clock in milliseconds (`CLOCK_MONOTONIC` on POSIX/WASI, `GetTickCount64` on Windows) that never moves backwards; only differences between two readings are meaningful, for timeouts, retries and backoff. Both work on every target, including Windows and wasm32.
+
+```osprey
+let epochSeconds = nowUnixMillis() / 1000
+fn elapsedSince(start) = monotonicMillis() - start
+```
+
+### `osName() -> string` — [BUILTIN-OS-NAME]
+
+Returns the target operating system as one lowercase word: `"macos"`, `"linux"`, `"windows"`, `"wasi"` or `"unix"`. Works on every target without spawning `uname`.
+
+```osprey
+let host = osName()  // "macos", "linux", "windows", "wasi" or "unix"
+```
+
 ## Structural Comparison — [BUILTIN-STRUCTURAL-EQUALS]
 
 ### `structuralEquals(a: T, b: T) -> bool`
@@ -931,6 +958,71 @@ match listDir("src") {
 
 Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
+### `pathKind(path: string) -> Result<string, string>` — [BUILTIN-FILE-PATHKIND]
+
+Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Error`; only a path that cannot be checked (such as an unreadable parent directory) is an `Error` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match pathKind("osprey.lock") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}
+```
+
+### `fileMode(path: string) -> Result<int, string>` — [BUILTIN-FILE-MODE]
+
+Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match fileMode("run.sh") {
+    Success { value } => print("mode: ${toString(value)}")
+    Error { message } => print(message)
+}
+```
+
+#### The host rules are proved — [BUILTIN-FILE-RULES]
+
+Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) proves their compiled LLVM IR in Lean's kernel, replays its theorems in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires four IR mutants to lose their theorems.
+
+### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
+
+Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `removeFile(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE]
+
+Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `removeTree(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE-TREE]
+
+Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `renamePath(from: string, to: string) -> Result<int, string>` — [BUILTIN-FILE-RENAME]
+
+Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `makeDirExclusive(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR-EXCLUSIVE]
+
+Creates one new directory exclusively and fails with `Error` if anything already exists at `path`, so it works as a lock or a private scratch claim. On POSIX the directory is created with mode `0700` (owner-only); on Windows it inherits the parent directory's ACL (owner-only inside the per-user temp directory). `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+### `tempDir() -> string` — [BUILTIN-TEMP-DIR]
+
+Returns the host directory for temporary files with no trailing separator: `TMPDIR` (fallback `/tmp`) on POSIX and WASI, or `TEMP`, then `TMP`, then `USERPROFILE` (fallback `C:\Windows\Temp`) on Windows.
+
+```osprey
+let scratch = "${tempDir()}/osprey-work"
+```
+
+### `findOnPath(name: string) -> Result<string, string>` — [BUILTIN-FIND-ON-PATH]
+
+Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+
+```osprey
+match findOnPath("git") {
+    Success { value } => print(value)
+    Error { message } => print(message)
+}
+```
+
 ### `loadTensor(path: string, name: string) -> Result<List<float>, string>` — [BUILTIN-FILE-TENSOR]
 
 Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each an `Error` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
@@ -967,6 +1059,13 @@ runtime operation that reports no reason falls back to a fixed description.
 ### `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>`
 Starts a process and returns its handle. The callback receives the handle,
 event kind (`1` stdout, `2` stderr, `3` exit), and event text.
+
+`spawnProcess` passes `command` to the platform's shell: `/bin/sh -c <command>`
+on POSIX, and `cmd.exe /c <command>` (up to 8191 characters) on Windows. Quoting,
+redirection and built-in commands differ between `/bin/sh` and `cmd.exe`, so the
+same command string does not behave identically across operating systems. For
+portable file, path, clock, temp-directory and `PATH` operations, use the
+shell-free built-ins documented above instead of shelling out.
 
 ```osprey
 fn processEventHandler(processID, eventType, data) = match eventType {
@@ -1010,6 +1109,32 @@ returns `-1`.
 ### Slot reuse — [BUILTIN-PROCESS-RECYCLE]
 
 The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `-1` even after its slot holds another process. `-2` means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed with `-2` even when every slot was free.
+
+### Shell-free argv execution — [BUILTIN-PROCESS-ARGV]
+
+```osprey
+runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
+runStatus(handle: int) -> int
+runStdout(handle: int) -> string
+runStderr(handle: int) -> string
+runFree(handle: int) -> Result<int, string>
+```
+
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `runFree` (as `Error`), and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+
+```osprey
+match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
+    Success { value } => {
+        print("status=${toString(runStatus(value))} out=${trim(runStdout(value))}")
+        let _ = runFree(value)
+    }
+    Error { message } => print(message)
+}
+```
+
+#### Batch scripts are refused — [BUILTIN-PROCESS-ARGV-BATCH]
+
+A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses its arguments: `&`, `|`, `%`, `!` and `"` act as commands, so no argument quoting makes them safe. `runArgv` therefore returns `Error` for any program whose name ends in `.bat` or `.cmd`, in any case and ignoring the trailing dots and spaces Windows drops from a name. It does this on every host, before anything runs. A program that really needs `cmd.exe` names it, `runArgv("cmd.exe", ["/c", ...], cwd)`, and passes only trusted text.
 
 ## JSON Document Functions — [BUILTIN-JSON]
 
@@ -1225,6 +1350,9 @@ Concatenates two lists. `left + right` is equivalent.
 
 #### `listReverse(list: List<T>) -> List<T>` — [BUILTIN-LIST-REVERSE]
 Returns the elements in reverse order.
+
+#### `listDrop(list: List<T>, count: int) -> List<T>` — [BUILTIN-LIST-DROP]
+Returns the suffix after the first `count` elements in constant time by sharing the original storage. A count of zero or less returns the full list. A count at least as large as the list's length returns an empty list.
 
 #### `listContains(list: List<T>, value: T) -> bool` — [BUILTIN-LIST-CONTAINS]
 Compares `value` with each element by `==`

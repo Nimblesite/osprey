@@ -15,7 +15,12 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -26,7 +31,14 @@ static size_t g_heap_peak = 0;         // the most bytes the managed heap has he
 
 // Half of physical memory, or no ceiling where the host does not report it.
 static size_t heap_limit_default(void) {
-#if defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE) && !defined(OSP_SYMBOLIC)
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
+  MEMORYSTATUSEX status;
+  status.dwLength = sizeof status;
+  if (GlobalMemoryStatusEx(&status) && status.ullTotalPhys > 0) {
+    uint64_t half = status.ullTotalPhys / 2;
+    return (uint64_t)(size_t)half == half ? (size_t)half : SIZE_MAX;
+  }
+#elif defined(_SC_PHYS_PAGES) && defined(_SC_PAGESIZE) && !defined(OSP_SYMBOLIC)
   long pages = sysconf(_SC_PHYS_PAGES);
   long page = sysconf(_SC_PAGESIZE);
   if (pages > 0 && page > 0 && (uint64_t)pages <= SIZE_MAX / (uint64_t)page) {
@@ -35,6 +47,11 @@ static size_t heap_limit_default(void) {
 #endif
   return SIZE_MAX;
 }
+
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
+size_t osp_win_heap_limit(void);
+size_t osp_win_heap_limit(void) { return g_heap_limit; }
+#endif
 
 // Read the knob. Each backend calls this once, before its first allocation.
 static void heap_limit_arm(void) {

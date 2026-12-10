@@ -1,0 +1,364 @@
+// Portable POSIX + Windows tests for runArgv, runStatus, runStdout, runStderr
+// and runFree (process_capture.h, #519). Uses self-re-exec so argv quoting is
+// tested against the real OS loader/CRT (CommandLineToArgvW on Windows, execvp
+// on POSIX) with zero shell involvement. Implements [BUILTIN-PROCESS-ARGV].
+#ifndef OSPREY_PROCESS_CAPTURE_TESTS_H
+#define OSPREY_PROCESS_CAPTURE_TESTS_H
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <fcntl.h>
+#include <io.h>
+#include <process.h>
+#include <windows.h>
+#else
+#include <limits.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include "collection_runtime.h"
+#include "io_error.h"
+#include "memory_hooks.h"
+#include "string_runtime.h"
+
+int64_t osprey_run_argv(const char *program, OspreyList *args, const char *cwd);
+int64_t osprey_run_status(int64_t handle);
+char *osprey_run_stdout(int64_t handle);
+char *osprey_run_stderr(int64_t handle);
+int64_t osprey_run_free(int64_t handle);
+
+// Child helper mode: handles `--capture-helper <mode> [args...]` and exits.
+static int pc_helper_streams(void) {
+#ifdef _WIN32
+  (void)_setmode(_fileno(stdout), _O_BINARY);
+  (void)_setmode(_fileno(stderr), _O_BINARY);
+#endif
+  for (int i = 0; i < 6000; i++) {
+    fputc('O', stdout);
+  }
+  fputs("err-line-1\nerr-line-2\n", stderr);
+  fflush(stdout);
+  fflush(stderr);
+  return 7;
+}
+
+static int pc_helper_cwd(void) {
+  FILE *f = fopen("marker.txt", "rb");
+  if (f == NULL) {
+    fputs("missing-marker", stderr);
+    return 2;
+  }
+  char buf[64];
+  size_t n = fread(buf, 1, sizeof buf - 1, f);
+  buf[n] = '\0';
+  fclose(f);
+  fputs(buf, stdout);
+  return 0;
+}
+
+// Returns 1 and writes exit code to `*out_code` if argv invoked helper mode.
+static int pc_maybe_run_helper(int argc, char **argv, int *out_code) {
+  if (argc < 3 || strcmp(argv[1], "--capture-helper") != 0) return 0;
+  if (strcmp(argv[2], "echo-args") == 0) {
+    for (int i = 3; i < argc; i++) {
+      printf("[%s]", argv[i]);
+    }
+    *out_code = 0;
+    return 1;
+  }
+  if (strcmp(argv[2], "streams") == 0) {
+    *out_code = pc_helper_streams();
+    return 1;
+  }
+  if (strcmp(argv[2], "cwd") == 0) {
+    *out_code = pc_helper_cwd();
+    return 1;
+  }
+#ifndef _WIN32
+  if (strcmp(argv[2], "sleep-brief") == 0) {
+    usleep(120000);
+    fputs("slept", stdout);
+    *out_code = 0;
+    return 1;
+  }
+  if (strcmp(argv[2], "self-kill") == 0) {
+    raise(SIGKILL);
+    *out_code = 1;
+    return 1;
+  }
+#endif
+  *out_code = 99;
+  return 1;
+}
+
+// Builds a List<string> from a NULL-terminated array of C strings.
+static OspreyList *pc_args_list(const char *const *items) {
+  OspreyListBuilder *b = osprey_list_builder_new_of(1);
+  assert(b != NULL);
+  for (size_t i = 0; items[i] != NULL; i++) {
+    char *copy = osp_host_string_copy(items[i]);
+    assert(copy != NULL);
+    osprey_list_builder_push_of(b, (int64_t)(intptr_t)copy, 1);
+  }
+  OspreyList *list = osprey_list_builder_seal(b);
+  assert(list != NULL);
+  return list;
+}
+
+// Resolves this test binary's absolute path so changing `cwd` still finds it.
+static void pc_self_exe(const char *argv0, char *out, size_t cap) {
+#ifdef _WIN32
+  (void)argv0;
+  DWORD len = GetModuleFileNameA(NULL, out, (DWORD)cap);
+  assert(len > 0 && len < (DWORD)cap);
+#else
+  char resolved[PATH_MAX];
+  assert(realpath(argv0, resolved) != NULL);
+  int wrote = snprintf(out, cap, "%s", resolved);
+  assert(wrote > 0 && (size_t)wrote < cap);
+#endif
+}
+
+// Checks stdout matches `want` and releases the returned string.
+static void pc_expect_out(int64_t handle, const char *want) {
+  char *got = osprey_run_stdout(handle);
+  assert(got != NULL && strcmp(got, want) == 0);
+  osp_release(got);
+}
+
+// Checks stderr matches `want` and releases the returned string.
+static void pc_expect_err(int64_t handle, const char *want) {
+  char *got = osprey_run_stderr(handle);
+  assert(got != NULL && strcmp(got, want) == 0);
+  osp_release(got);
+}
+
+// [BUILTIN-PROCESS-ARGV] Spaces, quotes, backslashes, empty arg, and shell
+// metacharacters survive verbatim with no shell expansion on POSIX or Windows.
+static void pc_test_argv_quoting(const char *exe) {
+  static const char *const items[] = {
+      "--capture-helper", "echo-args", "plain", "two words", "",
+      "quote\"here", "trail\\", "slash\\\"quote", "$(echo NO);echo NO|cat&%PATH%", NULL,
+  };
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, "");
+  assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+  pc_expect_out(h, "[plain][two words][][quote\"here][trail\\][slash\\\"quote][$(echo NO);echo NO|cat&%PATH%]");
+  pc_expect_err(h, "");
+  assert(osprey_run_free(h) == 0);
+  osp_release(args);
+}
+
+// [BUILTIN-PROCESS-ARGV] Every hostile argument reaches the child byte for byte:
+// quotes, backslash runs before quotes and at the end, whitespace of every kind,
+// and the characters cmd.exe and /bin/sh would act on, which runArgv never hands to either.
+static void pc_test_argv_permutations(const char *exe) {
+  static const char *const hostile[] = {
+      "\"", "\"\"", "\\", "\\\\", "\\\"", "\\\\\"", "a\\\\\"b", "\\\\server\\share\\", " ", "\t",
+      "tab\there", "two  spaces", "trailing ", " leading", "^caret^", "!bang!", "%PATH%", "*?[glob]",
+      "~tilde", "a&b|c<d>e", "(paren)", "'single'", "`tick`", "$HOME", "a\"&echo INJECTED&\"", NULL,
+  };
+  for (size_t i = 0; hostile[i] != NULL; i++) {
+    const char *items[] = {"--capture-helper", "echo-args", hostile[i], "after", NULL};
+    OspreyList *args = pc_args_list(items);
+    int64_t h = osprey_run_argv(exe, args, "");
+    assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+    char want[128];
+    assert((size_t)snprintf(want, sizeof want, "[%s][after]", hostile[i]) < sizeof want);
+    pc_expect_out(h, want);
+    pc_expect_err(h, "");
+    assert(osprey_run_free(h) == 0);
+    osp_release(args);
+  }
+}
+
+// [BUILTIN-PROCESS-ARGV-BATCH] A batch script runs only through cmd.exe, which re-parses its
+// arguments (`&`, `|`, `%`, `!`, `"`), so no quoting makes it safe: runArgv refuses any
+// program named *.bat or *.cmd, in any case and with the trailing dots and spaces Windows
+// strips, on every host, before anything runs, and the injected command never executes.
+static void pc_test_batch_refused(void) {
+  FILE *script = fopen("pc_batch_probe.cmd", "wb");
+  assert(script != NULL);
+  assert(fputs("@echo off\r\necho [%~1]\r\n", script) >= 0 && fclose(script) == 0);
+  static const char *const names[] = {
+      "pc_batch_probe.cmd", "pc_batch_probe.CMD", "pc_batch_probe.bat", "pc_batch_probe.BaT",
+      "pc_batch_probe.cmd.", "pc_batch_probe.cmd ", "pc_batch_probe.bat. . ", "./pc_batch_probe.cmd",
+      "dir\\pc_batch_probe.Cmd", NULL,
+  };
+  const char *items[] = {"a\"&echo INJECTED>pc_batch_marker&\"", NULL};
+  OspreyList *args = pc_args_list(items);
+  for (size_t i = 0; names[i] != NULL; i++) {
+    assert(osprey_run_argv(names[i], args, "") == -1);
+    assert(osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+    assert(strstr(osp_io_error(), "batch") != NULL && strstr(osp_io_error(), "cmd.exe") != NULL);
+  }
+  // Names that only resemble a batch script are not refused as one: they fail as missing programs.
+  static const char *const programs[] = {"pc_probe.cmdx", "pc_probe.bash", "pc_cmd", "pc_probebat", "pc_probe.bat.exe", NULL};
+  for (size_t i = 0; programs[i] != NULL; i++) {
+    assert(osprey_run_argv(programs[i], args, "") == -1);
+    assert(osp_io_error() != NULL && strstr(osp_io_error(), "batch") == NULL);
+  }
+  FILE *marker = fopen("pc_batch_marker", "rb");
+  assert(marker == NULL);
+  assert(remove("pc_batch_probe.cmd") == 0);
+  osp_release(args);
+  osp_io_error_clear();
+}
+
+// [BUILTIN-PROCESS-ARGV] Captures multi-chunk stdout (>4 KiB), stderr, and status.
+static void pc_test_streams_and_status(const char *exe) {
+  static const char *const items[] = {"--capture-helper", "streams", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, NULL);
+  assert(h >= 0 && osp_io_error() == NULL);
+  assert(osprey_run_status(h) == 7);
+  char *out = osprey_run_stdout(h);
+  assert(out != NULL && strlen(out) == 6000 && out[0] == 'O' && out[5999] == 'O');
+  osp_release(out);
+  pc_expect_err(h, "err-line-1\nerr-line-2\n");
+  assert(osprey_run_free(h) == 0);
+  // Freed and out-of-range handles report -1 / "" cleanly.
+  assert(osprey_run_status(h) == -1 && osprey_run_free(h) == -1);
+  assert(osprey_run_status(-1) == -1 && osprey_run_status(999) == -1);
+  pc_expect_out(h, "");
+  pc_expect_err(-1, "");
+  osp_release(args);
+}
+
+// Creates a temporary folder containing `marker.txt` for the `cwd` test.
+static void pc_make_cwd_fixture(char *dir, size_t cap, char *marker, size_t mcap) {
+#ifdef _WIN32
+  char base[MAX_PATH + 1];
+  DWORD len = GetTempPathA(sizeof base, base);
+  assert(len > 0 && len < sizeof base);
+  while (len > 1 && (base[len - 1] == '\\' || base[len - 1] == '/')) base[--len] = '\0';
+  snprintf(dir, cap, "%s/osprey_capture_cwd_%d", base, _getpid());
+  (void)_mkdir(dir);
+#else
+  snprintf(dir, cap, "/tmp/osprey_capture_cwd_%ld", (long)getpid());
+  (void)mkdir(dir, 0700);
+#endif
+  snprintf(marker, mcap, "%s/marker.txt", dir);
+  FILE *f = fopen(marker, "wb");
+  assert(f != NULL && fputs("from-cwd", f) >= 0 && fclose(f) == 0);
+}
+
+// [BUILTIN-PROCESS-ARGV] Runs the child in `cwd` and cleans up the fixture.
+static void pc_test_cwd(const char *exe) {
+  char dir[384], marker[416];
+  pc_make_cwd_fixture(dir, sizeof dir, marker, sizeof marker);
+  static const char *const items[] = {"--capture-helper", "cwd", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, dir);
+  assert(h >= 0 && osp_io_error() == NULL && osprey_run_status(h) == 0);
+  pc_expect_out(h, "from-cwd");
+  assert(osprey_run_free(h) == 0);
+  osp_release(args);
+  assert(remove(marker) == 0);
+#ifdef _WIN32
+  assert(_rmdir(dir) == 0);
+#else
+  assert(rmdir(dir) == 0);
+#endif
+}
+
+// [BUILTIN-PROCESS-ARGV] Refuses NULL/empty program, missing program, and bad cwd.
+static void pc_test_failures(const char *exe) {
+  assert(osprey_run_argv(NULL, NULL, "") == -1 && osp_io_error() != NULL &&
+         strstr(osp_io_error(), "runArgv") != NULL);
+  assert(osprey_run_argv("", NULL, "") == -1 && osp_io_error() != NULL &&
+         strstr(osp_io_error(), "runArgv") != NULL);
+  assert(osprey_run_argv("osprey_no_such_program_99999", NULL, "") == -1 &&
+         osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+  assert(osprey_run_argv(exe, NULL, "/osprey/nonexistent/cwd/99999") == -1 &&
+         osp_io_error() != NULL && strstr(osp_io_error(), "runArgv") != NULL);
+  osp_io_error_clear();
+}
+
+// [BUILTIN-PROCESS-ARGV] runFree clears stale thread-local I/O errors on both
+// success and unknown handles so an earlier failure never leaks through.
+static void pc_test_run_free_error_isolation(const char *exe) {
+  osp_io_error_text("readFile", "secret.key", "permission denied");
+  assert(osprey_run_free(999) == -1);
+  assert(osp_io_error() != NULL && strstr(osp_io_error(), "runFree") != NULL);
+  assert(strstr(osp_io_error(), "secret.key") == NULL);
+  osp_io_error_clear();
+  static const char *const items[] = {"--capture-helper", "echo-args", "ok", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(exe, args, "");
+  assert(h >= 0);
+  osp_io_error_text("readFile", "stale.txt", "denied");
+  assert(osprey_run_free(h) == 0 && osp_io_error() == NULL);
+  osp_release(args);
+}
+
+#ifndef _WIN32
+typedef struct {
+  const char *exe;
+  int ok;
+} PcSleeper;
+
+static void *pc_sleeper_thread(void *arg) {
+  PcSleeper *job = (PcSleeper *)arg;
+  static const char *const items[] = {"--capture-helper", "sleep-brief", NULL};
+  OspreyList *args = pc_args_list(items);
+  int64_t h = osprey_run_argv(job->exe, args, "");
+  job->ok = h >= 0 && osprey_run_status(h) == 0;
+  if (h >= 0) {
+    char *out = osprey_run_stdout(h);
+    job->ok = job->ok && out != NULL && strcmp(out, "slept") == 0;
+    osp_release(out);
+    job->ok = job->ok && osprey_run_free(h) == 0;
+  }
+  osp_release(args);
+  return NULL;
+}
+
+// [BUILTIN-PROCESS-ARGV] Signal death reports 128 + signal, and concurrent
+// runArgv calls never inherit each other's pipe write ends across fork/exec.
+static void pc_test_posix_signal_and_concurrent(const char *exe) {
+  static const char *const kill_items[] = {"--capture-helper", "self-kill", NULL};
+  OspreyList *kill_args = pc_args_list(kill_items);
+  int64_t kh = osprey_run_argv(exe, kill_args, "");
+  assert(kh >= 0 && osprey_run_status(kh) == 128 + SIGKILL && osprey_run_free(kh) == 0);
+  osp_release(kill_args);
+  PcSleeper sleeper = {exe, 0};
+  pthread_t thread;
+  assert(pthread_create(&thread, NULL, pc_sleeper_thread, &sleeper) == 0);
+  static const char *const fast_items[] = {"--capture-helper", "echo-args", "fast", NULL};
+  OspreyList *fast_args = pc_args_list(fast_items);
+  for (int i = 0; i < 6; i++) {
+    int64_t fh = osprey_run_argv(exe, fast_args, "");
+    assert(fh >= 0 && osprey_run_status(fh) == 0);
+    pc_expect_out(fh, "[fast]");
+    assert(osprey_run_free(fh) == 0);
+  }
+  osp_release(fast_args);
+  assert(pthread_join(thread, NULL) == 0 && sleeper.ok);
+}
+#endif
+
+static void run_process_capture_tests(const char *argv0) {
+  char exe[1024];
+  pc_self_exe(argv0, exe, sizeof exe);
+  pc_test_argv_quoting(exe);
+  pc_test_argv_permutations(exe);
+  pc_test_batch_refused();
+  pc_test_streams_and_status(exe);
+  pc_test_cwd(exe);
+  pc_test_failures(exe);
+  pc_test_run_free_error_isolation(exe);
+#ifndef _WIN32
+  pc_test_posix_signal_and_concurrent(exe);
+#endif
+}
+
+#endif // OSPREY_PROCESS_CAPTURE_TESTS_H

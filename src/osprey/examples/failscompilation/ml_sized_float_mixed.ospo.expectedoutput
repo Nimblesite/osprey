@@ -1,3 +1,3 @@
 8:16: The types `float32` and `float` do not match. Change one side so both have the same type.
-cannot compare `float32` with `float`: `<` needs two operands of one type
+9:16: cannot compare `float32` with `float`: `<` needs two operands of one type
 10:15: The types `float16` and `float32` do not match. Change one side so both have the same type.

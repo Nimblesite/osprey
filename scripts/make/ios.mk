@@ -60,7 +60,15 @@ _test_ios_goldens:
 ## _ios-examples: The iPhone and simulator libraries and the SwiftUI example apps. Device output is unsigned.
 ## _macos-examples: The Mac runtime, the compiler and the three graphics scenes, each a Swift host linked
 ##                  to the Mac slice. [IOS-TARGET-MACOS]
-.PHONY: _ios-examples _macos-examples
+.PHONY: _ios-examples _macos-examples _flutter-ios _bookstore-ios
+FLUTTER_APP ?= $(or $(APP),counter)
+_flutter-ios: _runtime_ios_sim_arc
+	OSPREY_FLUTTER_APP=src/osprey/examples/flutter_$(FLUTTER_APP) OSPREY_IOS_NAME=Flutter_$(FLUTTER_APP) \
+	  OSPREY_IOS_ID=org.ospreylang.flutter$(FLUTTER_APP) bash scripts/mobile/flutter-ios.sh
+
+_bookstore-ios: _runtime_ios_sim_arc
+	bash scripts/mobile/bookstore-ios.sh
+
 _ios-examples: _runtime_ios _runtime_ios_sim
 	$(COMPILER_BUILD)
 	OSPREY_BIN="$(CURDIR)/$(BIN)" bash src/osprey/examples/ios/build.sh ios

@@ -1,0 +1,14 @@
+// [TYPE-ANY-REIFIED] A value converted to `any` carries its exact type, so
+// the conversion needs every type argument. `Box { held: None }` leaves the
+// `Opt` argument open: nothing written into it says what `None` is a missing
+// value of. Binding it with its type first, as in
+// `let empty: Box<Opt<int>> = Box { held: None }`, converts.
+type Opt<T> = Some { value: T } | None
+type Box<T> = { held: T }
+
+fn describe(v: any) -> string = match v {
+    b: Box<Opt<int>> => "box"
+    _ => "other"
+}
+
+print(describe(Box { held: None }))

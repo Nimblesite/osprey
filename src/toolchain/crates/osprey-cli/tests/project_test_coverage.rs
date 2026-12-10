@@ -212,7 +212,7 @@ fn mixed_absolute_and_relative_roots_keep_hits_on_their_own_lines() -> TestResul
         "namespace checks\n\ntest (\"cross-root call\", \\() => expect (example::Flow::next 4, 5))\n",
     );
     for library in [
-        root.join("sdk").display().to_string(),
+        root.join("sdk").display().to_string().replace('\\', "\\\\"),
         "../../sdk".to_owned(),
     ] {
         write(
@@ -349,7 +349,10 @@ fn ownership_has_its_own_cached_ir_and_object_in_either_build_order() -> TestRes
                 .env("OSPREY_TEST_CACHE_DIR", root.join("cache"))
                 .output()?;
             assert!(output.status.success(), "{output:?}");
-            assert_eq!(output.stdout, b"7\n");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+                "7\n"
+            );
         }
         assert_eq!(artifact_counts(&root)?, [2, 2, 3]);
         finished(root)?;

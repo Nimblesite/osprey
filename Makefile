@@ -29,9 +29,9 @@ build: _runtime _runtime_klee $(EXT_NODE_DEPS)
 	cd $(EXT_DIR) && npm run compile
 
 ## downstream: The main branches of the split repositories in target/downstream: Nimblesite/osprey-packages
-##             with its released toolchain, Nimblesite/perception also laid over this checkout
-##             (gitignored paths), for the tests that read them. Expect "downstream: <name> at main <commit>" for each. [REPO-SPLIT-CANARY]
-.PHONY: downstream canaries
+##             with its released toolchain, Nimblesite/perception with its locked packages, Osprey Native
+##             laid over this checkout (gitignored paths), for the tests that read them. Expect "downstream: <name> at main <commit>" for each. [REPO-SPLIT-CANARY]
+.PHONY: downstream canaries flutter-ios bookstore-ios
 downstream:
 	bash scripts/ci/downstream.sh
 
@@ -40,6 +40,16 @@ downstream:
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
 canaries: build downstream
 	$(MAKE) _canaries
+
+## flutter-ios: Build a Dart-flavor Flutter example app and launch it on the iOS Simulator.
+##              APP=counter|calculator|stopwatch|todo (default counter); OSPREY_IOS_HEADLESS=1 skips opening the Simulator window.
+##              Expect "Deployed Flutter<App> (org.ospreylang.flutter<app>) to iOS Simulator <udid>".
+flutter-ios:
+	$(MAKE) _flutter-ios
+
+## bookstore-ios: Build the unchanged Bookstore app and its exact vendored dependencies and launch it on the iOS Simulator (CHECK_ONLY=1: compiler check only).
+bookstore-ios:
+	$(MAKE) _bookstore-ios
 
 _canaries:
 	$(MAKE) -k -C src/toolchain/targets/tests casting perception packages OSPREY_PREBUILT=1
@@ -189,7 +199,7 @@ _invalidate_ci_stamp:
 
 .PHONY: _ci-contracts
 _ci-contracts:
-	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs
+	node --test scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 

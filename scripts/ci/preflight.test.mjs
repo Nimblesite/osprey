@@ -175,6 +175,6 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
-  assert.equal(gates.length, 7, 'each emitted-IR part runs its own gates')
-  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 7, 'every gate runs once')
+  assert.equal(gates.length, 10, 'each emitted-IR part runs its own gates, bounds and tco-inline once per kernel backend')
+  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 9, 'every gate runs once')
 })

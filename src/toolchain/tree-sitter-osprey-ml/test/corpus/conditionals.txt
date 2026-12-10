@@ -1,0 +1,180 @@
+==================
+[FLAVOR-ML-IF] Two-way, else-if chain, multi-way and bracketed if
+==================
+sign x = if x < 0 => -1 else 1
+describe n =
+    if n < 0 => "negative"
+    else if n == 0 => "zero"
+    else "positive"
+size n = if n >= 100 => "big"
+    else "small"
+tier score = if
+    score >= 2000 => "Epic"
+    else => "Starter"
+grade n = (if
+    n >= 90 => "A"
+    else => "C")
+------------------
+
+(source_file
+  (statement
+    (function_declaration
+      (identifier)
+      (ml_parameters
+        (parameter
+          (identifier)))
+      (expression
+        (if_expression
+          (expression
+            (binary_expression
+              (expression
+                (primary_expression
+                  (identifier)))
+              (expression
+                (primary_expression
+                  (literal
+                    (integer))))))
+          (expression
+            (unary_expression
+              (expression
+                (primary_expression
+                  (literal
+                    (integer))))))
+          (expression
+            (primary_expression
+              (literal
+                (integer))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (ml_parameters
+        (parameter
+          (identifier)))
+      (block
+        (statement
+          (expression_statement
+            (expression
+              (if_expression
+                (expression
+                  (binary_expression
+                    (expression
+                      (primary_expression
+                        (identifier)))
+                    (expression
+                      (primary_expression
+                        (literal
+                          (integer))))))
+                (expression
+                  (primary_expression
+                    (literal
+                      (string
+                        (string_content)))))
+                (expression
+                  (if_expression
+                    (expression
+                      (binary_expression
+                        (expression
+                          (primary_expression
+                            (identifier)))
+                        (expression
+                          (primary_expression
+                            (literal
+                              (integer))))))
+                    (expression
+                      (primary_expression
+                        (literal
+                          (string
+                            (string_content)))))
+                    (expression
+                      (primary_expression
+                        (literal
+                          (string
+                            (string_content))))))))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (ml_parameters
+        (parameter
+          (identifier)))
+      (expression
+        (if_expression
+          (expression
+            (binary_expression
+              (expression
+                (primary_expression
+                  (identifier)))
+              (expression
+                (primary_expression
+                  (literal
+                    (integer))))))
+          (expression
+            (primary_expression
+              (literal
+                (string
+                  (string_content)))))
+          (expression
+            (primary_expression
+              (literal
+                (string
+                  (string_content)))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (ml_parameters
+        (parameter
+          (identifier)))
+      (expression
+        (if_expression
+          (if_case
+            (expression
+              (binary_expression
+                (expression
+                  (primary_expression
+                    (identifier)))
+                (expression
+                  (primary_expression
+                    (literal
+                      (integer))))))
+            (expression
+              (primary_expression
+                (literal
+                  (string
+                    (string_content))))))
+          (else_case
+            (expression
+              (primary_expression
+                (literal
+                  (string
+                    (string_content))))))))))
+  (statement
+    (function_declaration
+      (identifier)
+      (ml_parameters
+        (parameter
+          (identifier)))
+      (expression
+        (primary_expression
+          (parenthesized_expression
+            (expression
+              (if_expression
+                (if_case
+                  (expression
+                    (binary_expression
+                      (expression
+                        (primary_expression
+                          (identifier)))
+                      (expression
+                        (primary_expression
+                          (literal
+                            (integer))))))
+                  (expression
+                    (primary_expression
+                      (literal
+                        (string
+                          (string_content))))))
+                (else_case
+                  (expression
+                    (primary_expression
+                      (literal
+                        (string
+                          (string_content))))))))))))))

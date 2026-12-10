@@ -51,14 +51,25 @@ fn invocation_solves(cli: &Cli, input: &CompilationInput) -> (usize, ExitCode) {
     (osprey_types::effect_check_count() - start, code)
 }
 
-#[test]
-fn every_target_and_mode_spends_only_the_gate_solve() {
-    let host = if cfg!(target_os = "macos") {
+fn host_target() -> &'static str {
+    if cfg!(target_os = "macos") {
         "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows-x64"
     } else {
         "linux-x64"
-    };
-    let targets = [host, "ios-sim", "android-arm64", "android-x64", "native"];
+    }
+}
+
+#[test]
+fn every_target_and_mode_spends_only_the_gate_solve() {
+    let targets = [
+        host_target(),
+        "ios-sim",
+        "android-arm64",
+        "android-x64",
+        "native",
+    ];
     let mut extra = Vec::new();
     for (name, source) in [("plain", PLAIN), ("staged", STAGED)] {
         let input = script(source);
@@ -82,11 +93,7 @@ fn every_target_and_mode_spends_only_the_gate_solve() {
 #[test]
 fn a_plain_program_is_checked_exactly_once_on_the_host_boundary() {
     let input = script(PLAIN);
-    let host = if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux-x64"
-    };
+    let host = host_target();
     for mode in ["--check", "--llvm"] {
         assert_eq!(
             invocation_solves(&target_cli(mode, host), &input).0,
@@ -120,11 +127,7 @@ fn default_warnings_do_not_recheck_effects() {
 /// the backend, and must not prove it again. [TYPE-EFFECT-PROOF-COUNT]
 #[test]
 fn a_staged_program_is_checked_exactly_once_on_every_boundary() {
-    let host = if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux-x64"
-    };
+    let host = host_target();
     let mut extra = Vec::new();
     for (name, source) in [
         ("static", STAGED),

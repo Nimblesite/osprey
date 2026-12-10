@@ -153,15 +153,22 @@ fn two_resume_sites_on_different_branches_stay_legal() {
 #[test]
 fn compile_writes_executable_to_cwd() {
     let prog = temp_osp("compile", HELLO);
-    // `compile_program_to_disk` names the output after the source stem, in cwd.
-    let artifact = repo_root().join("osprey_cli_e2e_compile");
+    // `compile_program_to_disk` names the output after the source stem, in cwd;
+    // the scratch stem carries the test process id, so it is read, not spelled.
+    let stem = prog
+        .file_stem()
+        .expect("scratch stem")
+        .to_string_lossy()
+        .into_owned();
+    assert!(stem.starts_with("osprey_cli_e2e_compile_"), "{stem}");
+    let artifact = repo_root().join(format!("{stem}{}", std::env::consts::EXE_SUFFIX));
     drop(std::fs::remove_file(&artifact));
     let o = run_file(&prog, &["--compile"]);
     let produced = artifact.exists();
     drop(std::fs::remove_file(&artifact));
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert!(produced, "expected executable at {}", artifact.display());
-    assert!(o.stdout.contains("osprey_cli_e2e_compile"), "{}", o.stdout);
+    assert!(o.stdout.contains(&stem), "{}", o.stdout);
 }
 
 #[test]
@@ -229,6 +236,40 @@ fn websocket_language_surface_links_to_runtime() {
 }
 
 #[test]
+fn run_argv_language_surface_captures_streams_and_status() {
+    // [BUILTIN-PROCESS-ARGV] Runs the compiled osprey binary itself with
+    // `--version` so the test is shell-free and cross-platform.
+    let exe = env!("CARGO_BIN_EXE_osprey").replace('\\', "\\\\");
+    let source = format!(
+        "match runArgv(\"{exe}\", [\"--version\"], \"\") {{\n\
+             Success {{ value }} => {{\n\
+                 print(\"status=${{toString(runStatus(value))}}\")\n\
+                 print(\"out=${{toString(contains(runStdout(value), \"osprey\"))}} err=${{toString(length(runStderr(value)) == 0)}}\")\n\
+                 match runFree(value) {{\n\
+                     Success {{ value: freed }} => print(\"freed=${{toString(freed)}}\")\n\
+                     Error {{ message }} => print(\"free-err=${{message}}\")\n\
+                 }}\n\
+             }}\n\
+             Error {{ message }} => print(\"run-err=${{message}}\")\n\
+         }}\n\
+         match runArgv(\"osprey_missing_binary_99999\", [], \"\") {{\n\
+             Success {{ value }} => print(\"unexpected=${{toString(value)}}\")\n\
+             Error {{ message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
+         }}\n\
+         match runFree(999) {{\n\
+             Success {{ value }} => print(\"unexpected-free=${{toString(value)}}\")\n\
+             Error {{ message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
+         }}\n"
+    );
+    let o = run_source("run_argv_runtime", &source, &["--run"]);
+    assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
+    assert_eq!(
+        o.stdout,
+        "status=0\nout=true err=true\nfreed=0\nmissing=true\nbad-free=true\n"
+    );
+}
+
+#[test]
 fn quiet_suppresses_the_ok_line() {
     let o = run_source("quiet", HELLO, &["--check", "--quiet"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
@@ -266,9 +307,13 @@ fn a_generic_closure_value_is_rejected_by_the_type_gate() {
 fn compile_reports_a_failing_c_compiler() {
     // `false` runs and exits non-zero -> the "cc failed to compile" branch.
     let prog = temp_osp("ccfail", HELLO);
+    let stem = prog
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .expect("temp source stem");
     let o = run_file_cc(&prog, "--compile", "false");
     drop(std::fs::remove_file(
-        repo_root().join("osprey_cli_e2e_ccfail"),
+        repo_root().join(format!("{stem}{}", std::env::consts::EXE_SUFFIX)),
     ));
     o.expect_rejected(&[]);
 }

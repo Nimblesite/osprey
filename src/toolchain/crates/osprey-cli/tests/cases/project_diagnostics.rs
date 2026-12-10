@@ -43,7 +43,8 @@ fn project_type_diagnostics_map_back_to_physical_source_lines() {
         .lines()
         .position(|line| line.contains("show amount ="))
         .map_or(0, |line| line.saturating_add(1));
-    let money = project.join("domain/money.ospml");
+    let money =
+        osprey_project::paths::canonical_or_given(&project.join("domain").join("money.ospml"));
     let output = run(&[arg(&project), "--check".to_string()]);
     assert_ne!(output.code, Some(0));
     let expected = format!("{}:{line}:", money.display());
@@ -107,13 +108,14 @@ fn numeric_operator_errors_map_back_to_the_declaring_module() {
             12,
         ),
     ] {
-        let file = project.join(format!("domain/numeric.{extension}"));
+        let file = project.join("domain").join(format!("numeric.{extension}"));
         std::fs::write(&file, source).expect("write numeric source");
+        let canonical = osprey_project::paths::canonical_or_given(&file);
         let output = run(&[arg(&project), "--check".to_string(), "--quiet".to_string()]);
         assert_eq!(output.code, Some(1), "{}", output.stderr);
         let expected = format!(
             "{}:2:{column}: The operator `*` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.",
-            file.display()
+            canonical.display()
         );
         assert!(output.stderr.contains(&expected), "{}", output.stderr);
         std::fs::remove_file(file).expect("remove numeric source");

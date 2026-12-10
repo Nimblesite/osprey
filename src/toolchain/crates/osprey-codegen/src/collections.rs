@@ -133,6 +133,7 @@ pub(crate) fn r#gen(
         "listPrepend" => list_insert(cg, "prepend", args)?,
         "listConcat" => list_concat(cg, args)?,
         "listReverse" => one_list_handle(cg, "osprey_list_reverse", args)?,
+        "listDrop" => list_drop(cg, args)?,
         "listSort" => one_list_handle(cg, "osprey_list_sort", args)?,
         "listGet" => list_get(cg, args)?,
         "listContains" => list_contains(cg, args)?,
@@ -315,10 +316,30 @@ fn one_list_i64(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value> {
 /// keeps the source's element tag.
 fn one_list_handle(cg: &mut Codegen, cname: &str, args: &[Expr]) -> Result<Value> {
     let h = handle_arg(cg, args, 0)?;
+    Ok(derive_list(cg, &h, cname, "i8*", &[&h.operand]))
+}
+
+/// `listDrop(xs, n)`: the list after its first `n` elements, an O(1) header
+/// over `xs`'s own trie ([BUILTIN-LIST-DROP], #511).
+fn list_drop(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
+    let h = handle_arg(cg, args, 0)?;
+    let n = boxed_arg(cg, args, 1)?;
+    Ok(derive_list(
+        cg,
+        &h,
+        "osprey_list_drop",
+        "i8*, i64",
+        &[&h.operand, &n.operand],
+    ))
+}
+
+/// Call `cname`, which returns a new list derived from `h` (+1), handing it
+/// `h` as its source version.
+fn derive_list(cg: &mut Codegen, h: &Value, cname: &str, sig: &str, operands: &[&str]) -> Value {
     let source = versions::take_source(cg, h.clone());
-    let r = cg.call("i8*", cname, "i8*", &[&h.operand]);
+    let r = cg.call("i8*", cname, sig, operands);
     versions::release_source(cg, &source);
-    Ok(derived_list(cg, r, tagged_elem(&h).as_deref()))
+    derived_list(cg, r, tagged_elem(h).as_deref())
 }
 
 /// `f(handle, element, elem_managed) -> handle` — `listAppend` / `listPrepend`.

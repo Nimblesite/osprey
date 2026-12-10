@@ -252,7 +252,8 @@ test('rejects --theorem without a value', () => {
 // a chosen status.
 const PROOF_MK = path.join(REPO, 'scripts/make/proof.mk');
 const CONFIG_MK = path.join(REPO, 'scripts/make/config.mk');
-const GOLDEN_PIPE = /\| diff - (\S*examples\/disciplines\/\S+)$/;
+// `$(DIFF_TEXT)` is `diff`, with --strip-trailing-cr on a Windows checkout.
+const GOLDEN_PIPE = /\| (?:\$\(DIFF_TEXT\)|diff(?: --strip-trailing-cr)?) +- (\S*examples\/disciplines\/\S+)$/;
 const CRASH_STATUS = 23;
 const FIXTURE_BIN = 'fake-osprey';
 

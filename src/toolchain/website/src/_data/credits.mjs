@@ -18,6 +18,8 @@ const AUDIT = fileURLToPath(
 // the project instead of guessing at names. These are the only hand-kept facts;
 // licences, links and audit status all come from license-audit.json.
 const PACKAGES = {
+  ...Object.fromEntries(["flutter", "flutter_test", "go_router", "url_launcher", "window_size"]
+    .map((id) => [id, { project: id === "flutter" ? "Flutter" : id, name: `@osprey/${id}`, relationship: "port" }])),
   chromecast: {
     project: "CPython CAST v2 sender (project-owned)",
     authors: "NIMBLESITE PTY LTD, Australia",
@@ -185,16 +187,17 @@ const packageLink = (id) => `${REPO}/tree/main/src/osprey/packages/${id}`;
 function buildPackages(audit) {
   return Object.entries(audit.packages).map(([id, entry]) => {
     const info = PACKAGES[id];
-    if (!info) throw new Error(`credits.mjs: name the authors of src/osprey/packages/${id}`);
     const upstream = entry.upstreams?.[0];
+    const authors = info?.authors ?? upstream?.notice_attribution?.join(", ");
+    if (!info || !authors) throw new Error(`credits.mjs: name the authors of src/osprey/packages/${id}`);
     const reference = entry.references?.[0];
     const ospreyUrl = packageLink(id);
     return {
       id,
-      name: `@osprey/${id.replaceAll("_", "-")}`,
+      name: info.name ?? `@osprey/${id.replaceAll("_", "-")}`,
       project: info.project,
       projectUrl: reference?.repository ?? upstream?.repository ?? null,
-      authors: info.authors,
+      authors,
       license: entry.license,
       // Only a licence text we can point at gets a link: this column is the
       // Osprey package's licence, and must not read as the upstream's.

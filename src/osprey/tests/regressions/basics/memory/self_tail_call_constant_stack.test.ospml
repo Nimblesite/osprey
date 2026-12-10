@@ -1,0 +1,24 @@
+// #507 [GC-ARC-PERCEUS] A self-tail call that moves an owned list into the next call runs in
+// constant native stack under GC and ARC: 131072 levels, each appending to the list it passes on.
+
+encode (samples, i, frames, parts) = match i >= frames
+    true => Success(value = join parts "")
+    false =>
+        sample = listGet samples i ?: 0.0
+        match sample == sample
+            false => Error(message = "nonfinite")
+            true => encode (samples, satAdd i 1, frames, listAppend parts "0123456789abcdef")
+
+(** A literal argument selects its own instantiation; the tail call inside it passes a runtime
+    list, so it must call the list instantiation, not loop back into the literal one. *)
+longest words = match words
+    [] => 0
+    [word, ...rest] => match length word > longest rest
+        true => length word
+        false => longest rest
+
+frames = 131072
+samples = toList (map (range (0, frames), \_ => 0.0))
+match encode (samples, 0, frames, [])
+    Success text => print "${length text} ${longest ["a1", "b22"]} ${longest ["abc", "d", "e${toString 42}"]} ${longest ["x${toString 1}"]} ${longest (toList (map (range (0, 12), \i => "w${toString i}")))}"
+    Error why => print why

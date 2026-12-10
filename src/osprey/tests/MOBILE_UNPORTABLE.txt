@@ -53,10 +53,13 @@ src/osprey/tests/regressions/basics/processes/async_process_management.test.osp 
 src/osprey/tests/regressions/basics/processes/async_process_management.test.ospml process spawning builtin `awaitProcess`
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.osp process spawning builtin `spawnProcess`
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.ospml process spawning builtin `spawnProcess`
+src/osprey/tests/regressions/basics/processes/hard_link_count.test.osp process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/hard_link_count.test.ospml process spawning builtin `runArgv`
 src/osprey/tests/regressions/db/database_effect.test.osp link directive `// @link: sqlite3`
 src/osprey/tests/regressions/db/database_effect.test.ospml link directive `// @link: sqlite3`
 src/osprey/tests/regressions/effects/abort_vs_resume.test.osp a continuation for `Step.run` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/abort_vs_resume.test.ospml a continuation for `Step.run` (a suspended continuation cannot cross or outlive a synchronous host call)
+src/osprey/tests/regressions/effects/arm_reperforms.test.osp a continuation for `Boom.raise` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/fiber_effects.test.osp a continuation for `Gift.get` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/fiber_effects.test.ospml a continuation for `Gift.get` (a suspended continuation cannot cross or outlive a synchronous host call)
 # The newly added generic handler-value regression declares control Fault.halt;

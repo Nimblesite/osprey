@@ -199,11 +199,17 @@ pub(crate) struct Checker {
     /// editor hover can show the type of an unannotated binding. Resolved and
     /// published by [`infer_program`]. Implements [LSP-HOVER-VARIABLES]
     let_tys: Vec<(Site, Type)>,
+    /// File-scope `let` binding types keyed by linkage name, so multi-file
+    /// hoisted constants sharing a `(line, column)` never collide (#509).
+    top_level_let_tys: Vec<(String, Type)>,
     /// Every list literal's inferred `List<T>`, keyed by the literal's source
     /// position. An empty literal carries no element the backend can read a
     /// representation from, so this table is its only source of one. Resolved
     /// and published by [`infer_program`].
     pub(crate) list_tys: Vec<(Site, Type)>,
+    /// Each type arm over an erased `any` that names a type parameter, keyed
+    /// by its annotation ([TYPE-ANY-REIFIED]).
+    pub(crate) arm_tys: Vec<(Site, Type)>,
     /// Fresh substitutions at value uses, retained for the effect proof.
     pub(crate) instantiations: HashMap<usize, HashMap<VarId, Type>>,
     /// Dotted call identity: a field name, or receiver-first function dispatch.
@@ -273,7 +279,7 @@ pub(crate) struct Checker {
     /// Every `handle` site's instantiated effect type arguments and operation
     /// signatures, keyed by its source position — resolved and published for
     /// the code generator.
-    pub(crate) handler_tys: Vec<(Position, Vec<Type>, HashMap<String, crate::info::OpType>)>,
+    pub(crate) handler_tys: Vec<(Position, crate::info::HandlerSite)>,
     /// Every `perform`, `handler` and `mask` site that names a capability
     /// rather than an effect: its position, the capability's effect and its
     /// identity. Implements [EFFECTS-INSTANCE].

@@ -1,0 +1,12 @@
+[project]
+name = "flutter_todo"
+source_roots = ["main.ospml", "src", "../flutter_counter/src/host.ospml", "../../packages/flutter/src", "../../../../../osprey-native/src/osprey/packages/native/src", "../../../../../osprey-native/src/osprey/packages/graphics/src", "../../packages/json/src"]
+dart_sources = ["../../packages/flutter/src/foundation.dart", "../../packages/flutter/src/gestures.dart", "../../packages/flutter/src/painting.dart", "../../packages/flutter/src/widgets.dart", "../../packages/flutter/src/rendering.dart", "../../packages/flutter/src/material.dart", "src/todo_app.dart"]
+default_namespace = "app"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

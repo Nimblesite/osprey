@@ -1,1 +1,1 @@
-handler operation `Tile.size` expects 1 parameter(s), got 2
+11:4: handler operation `Tile.size` expects 1 parameter(s), got 2

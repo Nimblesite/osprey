@@ -1,0 +1,5 @@
+# @osprey/window_size: licensing and upstream acknowledgement
+
+This package ports [window_size](https://github.com/google/flutter-desktop-embedding/tree/eb3964990cf19629c89ff8cb4a37640c7b3d5601/plugins/window_size) 0.1.0 to Osprey's Dart flavor. window_size is Apache-2.0 licensed, Copyright 2019 Google LLC. `lib/`, `README.md` and `pubspec.yaml` are that upstream release reproduced unchanged as the porting reference, and `src/` ports it. The upstream copyright, conditions and disclaimer are retained in [LICENSES/window_size-Apache-2.0.txt](LICENSES/window_size-Apache-2.0.txt) and apply to all of that material; where an upstream file header refers to the LICENSE file, it means that file.
+
+The Osprey implementation is licensed under MIT, Copyright (c) 2026 NIMBLESITE PTY LTD, Australia; see [LICENSE](LICENSE). This does not replace or claim ownership of Google LLC's rights. The cumulative expression is `MIT AND Apache-2.0`. Reproduce this notice with source and binary distributions containing that material. Upstream project names provide acknowledgement and imply no endorsement.

@@ -49,8 +49,7 @@ pub(crate) fn lambda_value(
     position: Option<Position>,
 ) -> Result<Value> {
     let ty = lambda_type(cg, position)?;
-    let sig = Codegen::fn_value_sig(&cg.prog, &ty)
-        .ok_or_else(|| CodegenError::invalid("lambda has no inferred function type"))?;
+    let sig = Codegen::fn_value_sig(&cg.prog, &ty).ok_or_else(|| untyped_lambda(cg, position))?;
     let mut value = emit_closure(cg, parameters, body, &sig, position)?;
     value.inferred_type = Some(ty);
     Ok(value)
@@ -60,7 +59,7 @@ fn lambda_type(cg: &Codegen, position: Option<Position>) -> Result<osprey_types:
     let inferred = cg
         .prog
         .lambda_type(cg.source_function.as_deref(), position)
-        .ok_or_else(|| CodegenError::invalid("lambda has no inferred function type"))?;
+        .ok_or_else(|| untyped_lambda(cg, position))?;
     if crate::types::fn_value_concrete(inferred) {
         Ok(inferred.clone())
     } else {
@@ -80,6 +79,13 @@ fn specialized_lambda_type(cg: &Codegen, position: Option<Position>) -> Result<o
 }
 
 /// Which lambda a message is about: its enclosing function and source line.
+fn untyped_lambda(cg: &Codegen, position: Option<Position>) -> CodegenError {
+    CodegenError::invalid(format!(
+        "lambda has no inferred function type{}",
+        lambda_site(cg, position)
+    ))
+}
+
 fn lambda_site(cg: &Codegen, position: Option<Position>) -> String {
     let function = cg
         .source_function

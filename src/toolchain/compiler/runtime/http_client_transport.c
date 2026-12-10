@@ -16,6 +16,8 @@
 #include <openssl/x509_vfy.h> // X509_VERIFY_PARAM
 
 #ifdef _WIN32
+#include <stdlib.h>
+#include <wincrypt.h>
 #define osp_poll WSAPoll
 #else
 #include <fcntl.h>
@@ -110,6 +112,45 @@ int64_t transport_connect(Transport *t, const char *host, int port) {
   return transport_without_blocking(t->sock) ? 0 : -3;
 }
 
+#ifdef _WIN32
+// Imports one ASN.1 certificate from Windows CryptoAPI into `store`.
+// Returns 1 if added or already present, 0 otherwise.
+static int tls_add_win_cert(X509_STORE *store, PCCERT_CONTEXT cert) {
+  if ((cert->dwCertEncodingType & X509_ASN_ENCODING) == 0) return 0;
+  const unsigned char *der = cert->pbCertEncoded;
+  X509 *x509 = d2i_X509(NULL, &der, (long)cert->cbCertEncoded);
+  if (!x509) return 0;
+  int ok = X509_STORE_add_cert(store, x509) == 1 ||
+           ERR_GET_REASON(ERR_peek_last_error()) == X509_R_CERT_ALREADY_IN_HASH_TABLE;
+  ERR_clear_error();
+  X509_free(x509);
+  return ok;
+}
+
+// Loads the Windows system ROOT certificate store into `ctx` when the caller
+// has not pinned SSL_CERT_FILE or SSL_CERT_DIR (#492). Windows OpenSSL builds
+// carry no portable CA bundle, so HTTPS fails without the OS trust store.
+int osp_tls_load_windows_roots(SSL_CTX *ctx) {
+  const char *cert_file = getenv("SSL_CERT_FILE");
+  const char *cert_dir = getenv("SSL_CERT_DIR");
+  if ((cert_file != NULL && cert_file[0] != '\0') || (cert_dir != NULL && cert_dir[0] != '\0')) {
+    return 1;
+  }
+  X509_STORE *x509_store = SSL_CTX_get_cert_store(ctx);
+  HCERTSTORE win_store = x509_store
+      ? CertOpenStore(CERT_STORE_PROV_SYSTEM_A, 0, 0,
+                      CERT_SYSTEM_STORE_CURRENT_USER | CERT_STORE_READONLY_FLAG, "ROOT")
+      : NULL;
+  if (!win_store) return 0;
+  size_t loaded = 0;
+  for (PCCERT_CONTEXT cert = NULL; (cert = CertEnumCertificatesInStore(win_store, cert)) != NULL;) {
+    loaded += (size_t)tls_add_win_cert(x509_store, cert);
+  }
+  (void)CertCloseStore(win_store, 0);
+  return loaded > 0;
+}
+#endif
+
 // The verified client context [HTTP-STATUS-CLIENT]: TLS 1.2 floor, mandatory
 // peer verification (SSL_VERIFY_PEER) and the platform trust store, which
 // honours SSL_CERT_FILE/SSL_CERT_DIR. A trust store that cannot be loaded is an
@@ -122,7 +163,11 @@ static SSL_CTX *tls_client_ctx(void) {
   // The protocol floor is load-bearing: continuing without it would let a
   // peer negotiate TLS 1.0/1.1, so a failure must refuse the context.
   if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1 ||
-      SSL_CTX_set_default_verify_paths(ctx) != 1) {
+      SSL_CTX_set_default_verify_paths(ctx) != 1
+#ifdef _WIN32
+      || osp_tls_load_windows_roots(ctx) != 1
+#endif
+  ) {
     SSL_CTX_free(ctx);
     return NULL;
   }

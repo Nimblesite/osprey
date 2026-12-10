@@ -1,0 +1,24 @@
+// A Material divider laid out and painted by the Dart-flavor renderer.
+// Only its emitted display-list commands may determine the pixels in the host.
+namespace frame
+
+import fixture::DividerFixture
+import flutter::Painting
+import flutter::Rendering
+
+extern impeller_test_rect (x : float) (y : float) (w : float) (h : float) (argb : int) -> int
+
+paint (w, h) =
+    layout = Rendering::layoutWidget<int> (DividerFixture::buildDivider (), Painting::boxConstraintsTight (w, h), [])
+    ops = Rendering::paintRenderTree layout.node
+    results = Rendering::mapDrawOps (
+        ops,
+        \(x, y, width, height, color, _) => impeller_test_rect (x, y, width, height, color),
+        \(_, _, _, _, _) => -1,
+        \(_, _, _, _, _, _, _) => -1
+    )
+    match listGet results 0
+        Success count => match length results == 1
+            true => count
+            false => -1
+        Error _ => -1

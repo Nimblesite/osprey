@@ -19,7 +19,7 @@ function assertProofWorkflow(proof) {
   assert.match(proof, /needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.benchmarks == 'true'/)
   assert.match(proof, /run: make -j3 _test_proof_ci/)
   assert.match(proof, /MLIR_BIN=\/usr\/lib\/llvm-21\/bin/)
-  assert.match(proof, /timeout-minutes: 25/)
+  assert.match(proof, /timeout-minutes: 50/)
   // Lean is the speed gate's baseline, so the toolchain is pinned to an exact
   // release (`stable` floats) and a non-zero exit is never softened. The pin
   // lives in the tools' lean-toolchain, which the job installs and the tools
@@ -55,8 +55,8 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(graph, /--skip-lean|--memory=default|\|\| true/)
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
-  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'arc-codegen-ir-lean',
-    'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean']) {
+  for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'arc-codegen-ir-lean',
+    'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean', 'tco-inline-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the

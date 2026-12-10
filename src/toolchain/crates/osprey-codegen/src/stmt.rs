@@ -220,6 +220,7 @@ fn generic_returned_lambda(cg: &Codegen, value: &Expr) -> Option<ReturnedLambda>
 
 fn factory_lambda_abi(
     cg: &Codegen,
+    name: &str,
     value: &Expr,
     position: Option<Position>,
 ) -> Option<(Vec<Position>, osprey_types::Type)> {
@@ -232,7 +233,7 @@ fn factory_lambda_abi(
     }
     let ty = cg
         .prog
-        .let_type(cg.source_function.as_deref(), position)?
+        .let_type_named(cg.source_function.as_deref(), name, position)?
         .clone();
     crate::types::fn_value_concrete(&ty).then_some((lambdas, ty))
 }

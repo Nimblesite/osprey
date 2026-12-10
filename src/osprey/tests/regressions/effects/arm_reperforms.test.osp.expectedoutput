@@ -1,0 +1,9 @@
+ok 1
+outer caught: first saw too big: 5
+outer caught: middle(deep saw too big: 9)
+ok 0
+outer caught: again saw too big: 3
+outer caught: boxed 3
+7
+outer caught: boxed 12
+done

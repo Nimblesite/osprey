@@ -1,0 +1,45 @@
+// [IR-LEAN-TCO-INLINE] General self-tail recursion (#507) and inline lambda
+// beta-reduction composed with TCO (#512) verified via ir_lean and Osprey's
+// proof kernel under `--memory=arc`.
+
+fn carried(outcome, step) = match outcome {
+  Error { _ } => 0
+  Success { value } => step(value)
+}
+
+fn checkPos(v) =
+  if v < 0 { Error { message: "neg" } } else { Success { value: v } }
+
+fn tailSumList(xs, i, acc) =
+  if i >= listLength(xs) {
+    acc
+  } else {
+    match listGet(xs, i) {
+      Success { value } => tailSumList(xs, wrapAdd(i, 1), wrapAdd(acc, value))
+      Error { _ } => acc
+    }
+  }
+
+fn tailGrowList(xs, n) =
+  if n <= 0 {
+    xs
+  } else {
+    tailGrowList(listAppend(xs, n), wrapSub(n, 1))
+  }
+
+fn tailCarried(xs, i, acc) =
+  if i >= listLength(xs) {
+    acc
+  } else {
+    match listGet(xs, i) {
+      Success { value } => carried(checkPos(value), fn(v) => tailCarried(xs, wrapAdd(i, 1), wrapAdd(acc, v)))
+      Error { _ } => acc
+    }
+  }
+
+fn main() = {
+  let ys = tailGrowList([10, 20], 2)
+  let s = tailSumList(ys, 0, 0)
+  let c = tailCarried(ys, 0, 0)
+  wrapAdd(s, c)
+}

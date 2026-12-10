@@ -126,6 +126,7 @@ pub(crate) struct Codegen {
     /// same lambda is also materialized as a closure cell (`crate::closure`)
     /// so the name works as a first-class value.
     pub(crate) lambdas: HashMap<String, LambdaDef>,
+    pub(crate) inline_lambdas: HashMap<String, crate::genfn::InlineLambda>,
     /// FILE-SCOPE lambdas that materialise no closure cell because their type
     /// is still generic. `lambdas` is per-function state cleared by
     /// [`Codegen::begin_function`], which is right for a local beta-reduction
@@ -187,6 +188,9 @@ pub(crate) struct Codegen {
     /// Monomorphic `(int, int) -> int` wrappers `fn f(a, b) = a + b`, recognized
     /// by checked-add accumulator TCO (`crate::tco`).
     pub(crate) add_wrappers: HashSet<String>,
+    /// Functions whose declared return type is one of their own declared type
+    /// parameters (`fn fail<T>(code: int) -> T`), see [`crate::monofn`].
+    pub(crate) param_returns: HashSet<String>,
     /// Generic functions currently being inlined — a re-entry guard so a
     /// (mutually) recursive generic call falls back to a direct call instead of
     /// inlining forever.
@@ -270,6 +274,7 @@ pub(crate) struct Codegen {
     /// classification). Per-function: register names restart at each
     /// `begin_function`.
     rodata_regs: HashSet<String>,
+    pub(crate) tail: crate::tco::TailState,
 }
 
 #[derive(Clone)]
@@ -316,6 +321,8 @@ pub(crate) struct SavedFn {
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
     arc_slot_count: usize,
+    pub(super) tail: crate::tco::TailState,
+    pub(super) inline_lambdas: HashMap<String, crate::genfn::InlineLambda>,
     rodata_regs: HashSet<String>,
     debug_scope: Option<usize>,
     debug_function: Option<usize>,
@@ -358,6 +365,7 @@ impl Codegen {
             source_function: None,
             iter_stages: HashMap::new(),
             lambdas: HashMap::new(),
+            inline_lambdas: HashMap::new(),
             file_lambdas: HashMap::new(),
             application_caller: None,
             expression_type: None,
@@ -378,6 +386,7 @@ impl Codegen {
             obj_count: 0,
             fn_defs: HashMap::new(),
             add_wrappers: HashSet::new(),
+            param_returns: HashSet::new(),
             inlining: HashSet::new(),
             inline_expansions: 0,
             monofns: HashMap::new(),
@@ -406,6 +415,7 @@ impl Codegen {
             anys: crate::anybox::AnyState::default(),
             arithmetic_faults: BTreeSet::new(),
             seq_fns: HashMap::new(),
+            tail: crate::tco::TailState::default(),
         }
     }
 }

@@ -96,6 +96,7 @@ pub(crate) fn specialize_values(
     body: &Expr,
     values: Vec<Value>,
 ) -> Result<Value> {
+    let values = crate::anybox::erased_arguments(cg, parameters, values)?;
     let values = kept_values(cg, name, values);
     let key = format!(
         "{}{}",
@@ -227,7 +228,9 @@ fn emit_at(
             // callback slot — the same placement `gen_function` uses for a
             // monomorphic definition [TESTING-COVERAGE-CODEGEN].
             cg.cov_hit_inline_fn(name);
-            (plist, lower_body(cg, body, &target.sig))
+            let param_sig: Vec<_> = params.iter().cloned().zip(owners.iter().cloned()).collect();
+            let lowered = lower_body(cg, name, parameters, body, &target.sig, &param_sig, &plist);
+            (plist, lowered)
         })
     });
     cg.application_caller = selecting_caller;
@@ -300,6 +303,12 @@ fn return_slot(
     name: &str,
 ) -> Result<(LType, Option<LType>, Option<String>, osprey_types::Type)> {
     let ty = cg.prog.return_type(name).ok_or_else(|| unresolved(name))?;
+    let unit = osprey_types::Type::unit();
+    let ty = if never_returned(cg, name, ty) {
+        &unit
+    } else {
+        ty
+    };
     if !crate::types::abi_shape_concrete(ty) {
         return Err(unresolved(name));
     }
@@ -309,6 +318,26 @@ fn return_slot(
         return_owner(cg, ty),
         ty.clone(),
     ))
+}
+
+/// Whether `name` is declared to return one of its own type parameters and
+/// that variable is one none of its parameters mention, as in
+/// `fn fail<T>(code: int) -> T`. A return type inference left open is not
+/// this case: it keeps the annotation diagnostic. No argument can supply a
+/// `T`, so the body only "returns" one by diverging or recursing, and a call
+/// that leaves `T` free never receives a value: the result has no
+/// representation to choose and travels as `Unit` ([TYPE-GENERICS-FN]).
+fn never_returned(cg: &Codegen, name: &str, ty: &osprey_types::Type) -> bool {
+    let osprey_types::Type::Var(var) = ty else {
+        return false;
+    };
+    if !cg.param_returns.contains(source_name(name)) {
+        return false;
+    }
+    let params = cg.prog.param_types(name).unwrap_or(&[]);
+    !params
+        .iter()
+        .any(|param| osprey_types::any_type_var(param, &|found| found == *var))
 }
 
 /// Share the closure ABI's Result payload and ordinary return ownership rules.
@@ -341,14 +370,25 @@ fn param_of(v: &Value) -> ParamSig {
 
 /// Lower the instantiation's body and emit its `ret`, fitted to the declared
 /// return slot exactly as a top-level function's body is.
-fn lower_body(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<Value> {
+fn lower_body(
+    cg: &mut Codegen,
+    name: &str,
+    parameters: &[Parameter],
+    body: &Expr,
+    sig: &FnSig,
+    param_sig: &[(ParamSig, Option<String>)],
+    plist: &[(LType, String)],
+) -> Result<Value> {
     // Cell promotion is per lowered body, and `enter_nested_fn` cleared the
     // host's set: without repopulating it here a `mut` this body declares and a
     // handler arm captures is never promoted, so the arm writes a private copy
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
-    crate::closure::lower_fn_body(cg, body, Some(sig))
+    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    let result = crate::closure::lower_fn_body(cg, body, Some(sig));
+    cg.tail = crate::tco::TailState::default();
+    result
 }
 
 /// A function that owns a parameter keeps what it is given, so a list literal

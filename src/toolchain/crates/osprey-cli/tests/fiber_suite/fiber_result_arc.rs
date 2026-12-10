@@ -10,8 +10,9 @@
 use super::repo_root;
 use repo_root::repo_root;
 
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -97,11 +98,19 @@ fn wait_bounded(child: &mut Child, out: Drain, err: Drain) -> io::Result<Output>
 }
 
 fn run_arc(source: &str) -> io::Result<Output> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "osprey_fiber_arc_{}_{}.osp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&path, source)?;
     let mut child = Command::new(env!("CARGO_BIN_EXE_osprey"))
         .current_dir(repo_root())
-        .args(["/dev/stdin", "--run", "--quiet", "--memory=arc"])
+        .arg(&path)
+        .args(["--run", "--quiet", "--memory=arc"])
         .env("OSPREY_ARC_DEBUG", "1")
-        .stdin(Stdio::piped())
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -113,12 +122,9 @@ fn run_arc(source: &str) -> io::Result<Output> {
         Some(pipe) => Drain::start(pipe),
         None => return Err(io::Error::other("no stderr pipe")),
     };
-    match child.stdin.take() {
-        // Closed by the drop, so the program reads a real end-of-file.
-        Some(mut pipe) => pipe.write_all(source.as_bytes())?,
-        None => return Err(io::Error::other("no stdin pipe")),
-    }
-    wait_bounded(&mut child, out, err)
+    let result = wait_bounded(&mut child, out, err);
+    drop(std::fs::remove_file(&path));
+    result
 }
 
 /// Awaited fiber results under ARC, as `(source, stdout)`: an overflow error
@@ -217,7 +223,10 @@ fn assert_arc_clean(source: &str, stdout: Option<&str>, why: &str) -> io::Result
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "stderr={stderr}");
     if let Some(expected) = stdout {
-        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+            expected
+        );
     }
     assert!(
         stderr.contains("[osp-arc] exit: 0 live objects"),
@@ -299,7 +308,7 @@ fn an_unusable_capacity_is_an_error_the_program_handles() -> io::Result<()> {
             "fn channelOf(n) = Channel(n)\nprint(match {call} {{\n    Success {{ value }} => {{\n        send(value, [1, 2, 3])\n        \"created\"\n    }}\n    Error {{ message }} => \"refused: ${{message}}\"\n}})\nprint(\"still running\")\n"
         );
         let output = run_arc(&source)?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             output.status.success(),

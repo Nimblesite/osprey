@@ -32,7 +32,7 @@ mod suite_scratch;
 /// Write `body` to a uniquely-named temp `.osp` (the name doubles as the file
 /// stem, which `--compile` turns into the output executable's name).
 fn temp_osp(name: &str, body: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("osprey_cli_e2e_{name}.osp"));
+    let path = testkit::scratch_path(&format!("cli_e2e_{name}")).with_extension("osp");
     // A failed write surfaces as a downstream "cannot read"/parse failure that
     // trips the test's own assertions — so no panic is needed here.
     drop(std::fs::write(&path, body));
@@ -141,13 +141,13 @@ impl Out {
     }
 }
 
-/// The captured output of a finished child.
+/// The captured output of a finished child, with Windows CRLF normalized to LF.
 impl From<std::process::Output> for Out {
     fn from(out: std::process::Output) -> Self {
         Out {
             code: out.status.code(),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            stdout: String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"),
+            stderr: String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"),
         }
     }
 }
@@ -199,13 +199,10 @@ fn run_args_with_stdin(args: &[&str], input: &str) -> Out {
     }
 }
 
-/// [BUILTIN-STRING-JOIN] over a RUNTIME string list. `join` works on a list
-/// literal and on an unbound `words`/`lines` result (both flat) and SEGFAULTS
-/// (exit 139, no output) on every runtime list: one built by `listAppend`,
-/// one returned by `toList`, and a `words` result bound to a name — which the
-/// binding now settles into the runtime layout [BUILTIN-LIST-GET], so
-/// `let ws = words(s)` then `join(ws, …)` crashes where it used to work.
-/// This pins the crash; the fix belongs to `osp_string_join`'s lowering.
+/// [BUILTIN-STRING-JOIN] over a RUNTIME string list: `join` accepts every list
+/// representation, including one built by `listAppend`, one returned by
+/// `toList` and a `words` result bound to a name [BUILTIN-LIST-GET]. All three
+/// once segfaulted (exit 139); this pins that they now join correctly (#351).
 #[test]
 fn join_accepts_every_string_list_representation() {
     let out = run_source(

@@ -112,6 +112,18 @@ fn binary32_spelling(spelling: &str) -> String {
 /// The linker flag that reserves an 8 MiB main-thread stack on Windows.
 const WINDOWS_MAIN_STACK: &str = "-Wl,--stack,8388608";
 
+/// System libraries every Windows executable needs beyond libc: an 8 MiB stack,
+/// winpthreads, and for HTTP/TLS clients Winsock plus `CryptoAPI` (`CertOpenStore`
+/// for the Windows ROOT certificate store, #492).
+fn windows_platform_flags(http: bool) -> Vec<String> {
+    let mut flags = vec![WINDOWS_MAIN_STACK.into(), "-lpthread".into()];
+    if http {
+        flags.push("-lws2_32".into());
+        flags.push("-lcrypt32".into());
+    }
+    flags
+}
+
 fn platform_flags(http: bool, libm: bool) -> Vec<String> {
     let mut flags = Vec::new();
     // Place libraries after the object/archive that references their symbols.
@@ -119,14 +131,7 @@ fn platform_flags(http: bool, libm: bool) -> Vec<String> {
         flags.push("-lm".into());
     }
     if cfg!(windows) {
-        // The main thread gets the 8 MiB stack macOS and Linux give it, not
-        // Windows' 1 MiB default, so a recursion a fiber or the main thread
-        // finishes elsewhere finishes here too [FAILURE-EXPLICIT].
-        flags.push(WINDOWS_MAIN_STACK.into());
-        flags.push("-lpthread".into());
-        if http {
-            flags.push("-lws2_32".into());
-        }
+        flags.extend(windows_platform_flags(http));
     }
     flags
 }
@@ -462,6 +467,18 @@ mod tests {
             assert!(!needs_libm(ir), "{ir}");
         }
     }
+    #[test]
+    fn windows_http_links_winsock_and_crypt32() {
+        let plain = super::windows_platform_flags(false);
+        assert!(plain.contains(&super::WINDOWS_MAIN_STACK.to_owned()));
+        assert!(plain.contains(&"-lpthread".to_owned()));
+        assert!(!plain.contains(&"-lws2_32".to_owned()));
+        assert!(!plain.contains(&"-lcrypt32".to_owned()));
+
+        let http = super::windows_platform_flags(true);
+        assert!(http.contains(&"-lws2_32".to_owned()));
+        assert!(http.contains(&"-lcrypt32".to_owned()));
+    }
 }
 
 #[cfg(test)]
@@ -477,7 +494,12 @@ mod install_layout_tests {
         // very first native link on an installed compiler (issue #304).
         let resolves = |name: &str, bin: &str, expected: &str| {
             let candidates = runtime_lib_candidates(name, Some(Path::new(bin)));
-            assert!(candidates.contains(&expected.to_owned()), "{candidates:#?}");
+            assert!(
+                candidates
+                    .iter()
+                    .any(|candidate| Path::new(candidate) == Path::new(expected)),
+                "{candidates:#?}"
+            );
         };
         resolves(
             "libfiber_runtime_gc.a",

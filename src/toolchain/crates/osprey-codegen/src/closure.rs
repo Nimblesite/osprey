@@ -459,10 +459,14 @@ pub(crate) fn emit_return(cg: &mut Codegen, value: &Value) {
 /// monomorphised instantiation bodies fit their declared return slot alike.
 pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) -> Result<Value> {
     let outer = std::mem::replace(&mut cg.value_discarded, false);
-    let lowered =
-        crate::expr::gen_body(cg, body).and_then(|v| crate::expr::fit_lambda_return(cg, v, own));
+    let lowered = crate::expr::gen_body(cg, body);
     cg.value_discarded = outer;
     let value = lowered?;
+    if cg.tail.jumped {
+        cg.emit("unreachable");
+        return Ok(value);
+    }
+    let value = crate::expr::fit_lambda_return(cg, value, own)?;
     emit_return(cg, &value);
     Ok(value)
 }

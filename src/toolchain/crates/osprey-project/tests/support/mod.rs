@@ -13,6 +13,7 @@ pub(crate) fn config(entry: &str) -> ProjectConfig {
         source_roots: vec![PathBuf::from("src")],
         python_sources: Vec::new(),
         typescript_sources: Vec::new(),
+        dart_sources: Vec::new(),
         default_namespace: Some("app".to_string()),
         entry: Some(PathBuf::from(entry)),
         memory: None,
@@ -21,6 +22,7 @@ pub(crate) fn config(entry: &str) -> ProjectConfig {
         types: None,
         dependencies: Vec::new(),
         discipline: None,
+        diagnostics: true,
         lints: osprey_types::LintLevels::default(),
     }
 }
@@ -32,6 +34,7 @@ pub(crate) fn main_name(flavor: Flavor) -> &'static str {
         Flavor::Default => "main.osp",
         Flavor::Python => "main.py",
         Flavor::TypeScript => "main.ts",
+        Flavor::Dart => "main.dart",
     }
 }
 

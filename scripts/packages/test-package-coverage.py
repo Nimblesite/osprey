@@ -53,10 +53,12 @@ class PackageThresholdTests(CoverageTestCase):
         # 19 concurrent `osprey test` collections exhausted the CI runner's memory (exit 143), twice.
         checker = runpy.run_path(str(ROOT / "scripts/packages/package_coverage.py"))
         names = [f"package-{index}" for index in range(19)]
-        self.assertEqual(checker["worker_count"](names, cpus=4), 2)
-        self.assertEqual(checker["worker_count"](names[:2], cpus=4), 2)
-        self.assertEqual(checker["worker_count"]([], cpus=4), 1)
-        self.assertEqual(checker["worker_count"](names, cpus=None), min(2, os.cpu_count() or 1))
+        with patch.dict(os.environ):
+            os.environ.pop("OSPREY_PACKAGE_JOBS", None)
+            self.assertEqual(checker["worker_count"](names, cpus=4), 2)
+            self.assertEqual(checker["worker_count"](names[:2], cpus=4), 2)
+            self.assertEqual(checker["worker_count"]([], cpus=4), 1)
+            self.assertEqual(checker["worker_count"](names, cpus=None), min(2, os.cpu_count() or 1))
         with patch.dict(os.environ, {"OSPREY_PACKAGE_JOBS": "6"}):
             self.assertEqual(checker["worker_count"](names, cpus=4), 6)
         for invalid in ("0", "-1", "two", "\u00b2"):

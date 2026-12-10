@@ -9,10 +9,13 @@
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::expr::gen_expr;
-use crate::llty::Value;
+use crate::llty::{LType, Value};
 use osprey_ast::{Expr, MatchArm, Pattern};
 
 mod alternatives;
+mod erased;
+mod erased_record;
+mod erased_result;
 mod list;
 mod literal;
 mod nested;
@@ -59,6 +62,27 @@ fn close_chain(
 }
 
 pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Result<Value> {
+    gen_match_tail(cg, value, arms, false)
+}
+
+pub(crate) fn gen_match_tail(
+    cg: &mut Codegen,
+    value: &Expr,
+    arms: &[MatchArm],
+    is_tail: bool,
+) -> Result<Value> {
+    let saved = std::mem::replace(&mut cg.tail.arm_position, is_tail);
+    let result = gen_match_arms(cg, value, arms, is_tail);
+    cg.tail.arm_position = saved;
+    result
+}
+
+fn gen_match_arms(
+    cg: &mut Codegen,
+    value: &Expr,
+    arms: &[MatchArm],
+    is_tail: bool,
+) -> Result<Value> {
     if std::env::var("OSPREY_DBG_MATCH").is_ok() {
         eprintln!(
             "DBG gen_match in {:?}: scrutinee {:?}  arms {:?}",
@@ -68,7 +92,9 @@ pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Re
     if let Some(fused) = result::gen_list_get_match(cg, value, arms)? {
         return Ok(fused);
     }
+    cg.tail.arm_position = false;
     let disc = gen_expr(cg, value)?;
+    cg.tail.arm_position = is_tail;
     if any_arm(arms, |p| matches!(p, Pattern::Or(_))) {
         return alternatives::gen_alternatives_match(cg, &disc, arms);
     }
@@ -77,6 +103,16 @@ pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Re
             || union_owner(cg, arms).is_none_or(|owner| owner == "Result"))
     {
         return gen_result_match(cg, &disc, arms);
+    }
+    if disc.ty == LType::Any
+        && any_arm(arms, |p| {
+            matches!(
+                p,
+                Pattern::Structural { .. } | Pattern::Literal(_) | Pattern::TypeAnnotated { .. }
+            )
+        })
+    {
+        return erased::gen_erased_match(cg, &disc, arms);
     }
     if any_arm(arms, |p| matches!(p, Pattern::List { .. })) {
         return gen_list_match(cg, &disc, arms);
@@ -102,7 +138,13 @@ fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) ->
     // — whose owners disagree, so it carries none — was then read as whichever
     // one the receiver's type predicted, dereferencing a `{ length, data }`
     // header as an `OspreyList` ([`crate::listlit::escaping`]).
+    cg.tail.position = cg.tail.arm_position;
     let raw = crate::expr::gen_body(cg, body)?;
+    cg.tail.position = false;
+    if cg.tail.jumped {
+        cg.tail.jumped = false;
+        return Ok(());
+    }
     let v = crate::listlit::escaping(cg, raw);
     let exit = cg.fresh_label();
     cg.emit(format!("br label %{exit}"));

@@ -1,2 +1,2 @@
-constructor `Success` has no field `data`
-constructor `Success` requires field `value`
+7:0: constructor `Success` has no field `data`
+7:0: constructor `Success` requires field `value`

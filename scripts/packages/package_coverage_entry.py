@@ -133,7 +133,7 @@ def entry_source(root, kind, name):
     """Resolve the project entry and its own reporting path, if it has one."""
     manifest = root / kind / name / "osprey.toml"
     try:
-        project = tomllib.loads(manifest.read_text()).get("project")
+        project = tomllib.loads(manifest.read_text(encoding="utf-8")).get("project")
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise ValueError(f"cannot read {manifest}: {error}") from error
     if not isinstance(project, dict):

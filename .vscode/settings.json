@@ -32,7 +32,17 @@
     "**/sample-registry/**",
     "**/packages/manager/cli/e2e/consumer/**",
     "**/fixtures/manifests/**",
-    "**/osprey-types/src/prelude/errors.osp"
+    "**/osprey-types/src/prelude/errors.osp",
+    "**/packages/url_launcher_platform_interface/**",
+    "**/packages/collection/**",
+    "**/packages/logging/**",
+    "**/packages/meta/**",
+    "**/packages/adaptive_breakpoints/**",
+    "**/packages/adaptive_navigation/**",
+    "**/packages/plugin_platform_interface/**",
+    "**/packages/test/**",
+    "**/examples/bookstore/**",
+    "**/scripts/mobile/flutter_host/**"
   ],
   "claudeCode.initialPermissionMode": "bypassPermissions",
   "claudeCode.allowDangerouslySkipPermissions": true

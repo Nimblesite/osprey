@@ -146,3 +146,46 @@ processRecycleCase () =
         awaitProcess before.processID == -1, awaitProcess after.processID == -1
     ]
 test "released process slots are reused for later spawns" processRecycleCase
+
+(** Native path separator for `cmd.exe /c mklink /H` on Windows. *)
+nativePath path = if osName () == "windows" => replace (path, "/", "\\") ?: "${path}" else "${path}"
+
+(** Creates a hard link `link` pointing to `target` without a shell on POSIX
+    (`ln`) or via `mklink /H` on Windows. [BUILTIN-FILE-LINKS] [BUILTIN-PROCESS-ARGV] *)
+makeHardLink (target, link) = match (if osName () == "windows" => runArgv ("cmd.exe", ["/c", "mklink", "/H", nativePath link, nativePath target], "") else runArgv ("ln", ["${target}", "${link}"], ""))
+    Success value =>
+        code = runStatus value
+        _freed = runFree value
+        code == 0
+    Error _message => false
+
+linkCountMissing path = match linkCount path
+    Success _value => false
+    Error message => contains (message, "linkCount")
+
+(** [BUILTIN-FILE-LINKS] Each hard link raises every name's count (1 -> 2 -> 3),
+    and removing names lowers it back to 1, so osprey-pkg can refuse hard-linked
+    package files (osprey-packages#200). *)
+hardLinkCountCase () =
+    root = "${tempDir ()}/osprey_hardlinks_${random ()}_${random ()}"
+    leaf = "${root}/leaf.txt"
+    twin = "${root}/twin.txt"
+    third = "${root}/third.txt"
+    made = (makeDirExclusive root ?: -1) == 0 && (writeFile (leaf, "body") ?: -1) >= 0
+    c1 = linkCount leaf ?: -1
+    l1 = makeHardLink (leaf, twin)
+    c2 = [linkCount leaf ?: -1, linkCount twin ?: -1]
+    kTwin = pathKind twin ?: ""
+    l2 = makeHardLink (twin, third)
+    c3 = [linkCount leaf ?: -1, linkCount third ?: -1]
+    rm1 = (removeFile twin ?: -1) == 0
+    c4 = [linkCount leaf ?: -1, linkCount third ?: -1]
+    rm2 = (removeFile third ?: -1) == 0
+    c5 = linkCount leaf ?: -1
+    gone = linkCountMissing twin
+    cleaned = (removeTree root ?: -1) == 0
+    checkAll "hard links raise and lower linkCount" [
+        made, c1 == 1, l1, structuralEquals (c2, [2, 2]), kTwin == "file", l2,
+        structuralEquals (c3, [3, 3]), rm1, structuralEquals (c4, [2, 2]), rm2, c5 == 1, gone, cleaned
+    ]
+test "hard links raise and lower linkCount" hardLinkCountCase

@@ -155,7 +155,8 @@ fn process_profile_uses_the_real_symbolizer_without_failing() {
     opts.binary_path.clone_from(&exe);
     // Point the image at the test binary so the real tool has a valid object;
     // the tiny addresses resolve to nothing and must fall back to hex names.
-    let raw = fixture_json().replace("/bin/app", &exe.to_string_lossy());
+    let exe_json = serde_json::to_string(&exe.to_string_lossy()).unwrap();
+    let raw = fixture_json().replace("\"/bin/app\"", &exe_json);
     std::fs::write(&opts.raw_path, raw).unwrap();
     let outcome = process_profile(&opts).unwrap();
     assert!(outcome.report.contains("samples @ 1000Hz"));

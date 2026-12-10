@@ -1,10 +1,9 @@
 {
   "name": "osprey",
   "displayName": "Osprey",
-  "description": "Osprey: a safe, elegant, fast functional language with algebraic effects, inferred types and three syntax flavors. Language server, debugger, tests, profiler and bug hunting.",
+  "description": "Osprey: a safe, elegant, fast functional language with algebraic effects, inferred types and a syntax flavor for the language you know. Language server, debugger, tests, profiler and bug hunting.",
   "version": "0.0.0-dev",
   "publisher": "nimblesite",
-  "preview": true,
   "icon": "icon.png",
   "galleryBanner": {
     "color": "#1b3a5b",
@@ -173,6 +172,11 @@
         "title": "Manage Packages",
         "category": "Osprey",
         "icon": "$(package)"
+      },
+      {
+        "command": "osprey.workbench.open",
+        "title": "Open Workbench",
+        "category": "Osprey"
       },
       {
         "command": "osprey.compile",
@@ -373,6 +377,11 @@
           "when": "resourceLangId == osprey || resourceLangId == osprey-ml",
           "command": "osprey.hunt",
           "group": "navigation@6"
+        },
+        {
+          "when": "resourceFilename =~ /\\.(lean|ndjson|jsonl|proof\\.json)$/",
+          "command": "osprey.workbench.open",
+          "group": "navigation@7"
         }
       ],
       "commandPalette": [
@@ -551,6 +560,11 @@
           "command": "osprey.packages.open",
           "when": "resourceFilename == osprey.toml",
           "group": "osprey@1"
+        },
+        {
+          "command": "osprey.workbench.open",
+          "when": "resourceFilename =~ /\\.(lean|ndjson|jsonl|proof\\.json)$/",
+          "group": "osprey@2"
         },
         {
           "command": "osprey.packages.startLocalRegistry",

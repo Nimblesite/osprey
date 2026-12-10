@@ -292,6 +292,7 @@ impl Parser<'_> {
                 MlExpr::Str { raw, pos }
             }
             TokKind::KwMatch => self.match_expr(),
+            TokKind::KwIf => self.if_expr(),
             TokKind::KwSpawn => self.spawn_expr(),
             TokKind::KwPerform => self.perform_expr(),
             TokKind::KwHandler => self.handler_value_expr(),

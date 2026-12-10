@@ -22,3 +22,10 @@ fn storeHeld(box) = {
 
 let empty = Box { items: [], note: "" }
 print("${shown(empty)}\n${shown(store(empty))}\n${shown(storeHeld(empty))}\n${shown(Box { items: [Item { name: "ctor", size: 5 }], note: "" })}")
+
+/// [TYPE-RECORD-UPDATE] A fold may consume its accumulator while the original record and list stay live (#508).
+fn appendItem(box, size) = box { items: listAppend(box.items, Item { name: box.note, size: size }) }
+let seed = Box { items: [Item { name: "seed", size: 1 }], note: "added" }
+let saved = seed.items
+let grown = foldList([2, 3], seed, appendItem)
+print("${seed.items}|${saved}|${grown.items}")

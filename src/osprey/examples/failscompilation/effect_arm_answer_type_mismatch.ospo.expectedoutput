@@ -1,3 +1,3 @@
-handler arm `Mixed.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `int` and that result is `string`. Make the arm's value agree with the handled expression's type
-handler arm `Texts.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `string` and that result is `int`. Make the arm's value agree with the handled expression's type
-handler arm `Texts.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `string` and that result is `Result<int, string>`. Make the arm's value agree with the handled expression's type
+35:4: handler arm `Mixed.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `int` and that result is `string`. Make the arm's value agree with the handled expression's type
+47:4: handler arm `Texts.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `string` and that result is `int`. Make the arm's value agree with the handled expression's type
+59:4: handler arm `Texts.b` is a control arm, so its value becomes the whole `handle` expression's result — but it is `string` and that result is `Result<int, string>`. Make the arm's value agree with the handled expression's type

@@ -14,6 +14,8 @@ pub(crate) struct ImportScope {
     aliases: BTreeMap<String, SymbolKey>,
     members: BTreeMap<String, SymbolKey>,
     ambiguous: BTreeSet<String>,
+    /// Names two wildcard imports both bind: an error only where used.
+    wildcard_ambiguous: BTreeSet<String>,
 }
 
 impl ImportScope {
@@ -30,7 +32,7 @@ impl ImportScope {
     }
 
     pub(crate) fn is_ambiguous(&self, name: &str) -> bool {
-        self.ambiguous.contains(name)
+        self.ambiguous.contains(name) || self.wildcard_ambiguous.contains(name)
     }
 
     pub(crate) fn aliases_for(&self, target: &SymbolKey) -> Vec<String> {
@@ -183,7 +185,9 @@ impl Builder<'_> {
         target: &SymbolKey,
         scope: &mut ImportScope,
     ) {
-        if !self.config.allow_wildcard_imports {
+        // The policy governs imports a user wrote; a compiler-injected one (the Dart flavor's
+        // `dart_core::Core::*`) has no source position and is always allowed (#514).
+        if !self.config.allow_wildcard_imports && import.position.is_some() {
             self.error(
                 contribution.source,
                 import.position,
@@ -214,7 +218,7 @@ impl Builder<'_> {
             let Some(name) = key.path.last().cloned() else {
                 continue;
             };
-            insert_binding(&mut scope.members, &mut scope.ambiguous, name, key);
+            insert_binding(&mut scope.members, &mut scope.wildcard_ambiguous, name, key);
         }
     }
 

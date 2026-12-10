@@ -1,0 +1,12 @@
+[project]
+name = "flutter-test-tests"
+source_roots = [".", "../src", "../../flutter/src"]
+dart_sources = ["../../flutter/src/foundation.dart","../../flutter/src/gestures.dart","../../flutter/src/painting.dart","../../flutter/src/widgets.dart","../../flutter/src/rendering.dart","../../flutter/src/material.dart","../src/finders.dart","../src/matchers.dart","../src/test_harness.dart","../src/flutter_test.dart","material/app_bar_test.dart","material/app_test.dart","material/card_test.dart","material/checkbox_test.dart","material/chip_test.dart","material/divider_test.dart","material/elevated_button_test.dart","material/floating_action_button_test.dart","material/icon_button_test.dart","material/list_tile_test.dart","material/outlined_button_test.dart","material/progress_indicator_test.dart","material/scaffold_test.dart","material/switch_test.dart","material/text_button_test.dart","widgets/center_test.dart","widgets/container_test.dart","widgets/flex_test.dart","widgets/icon_test.dart","widgets/sized_box_test.dart","widgets/text_test.dart","widgets/feedback_tester.dart","widgets/semantics_tester.dart","material/app_bar_utils.dart","material/semantics_tester.dart","material/dialog_test.dart","material/editable_text_utils.dart","material/live_text_utils.dart","material/process_text_utils.dart","material/text_field_test.dart","widgets/clipboard_utils.dart","widgets/editable_text_utils.dart","widgets/text_selection_toolbar_utils.dart","material/bottom_navigation_bar_test.dart","material/navigation_rail_test.dart","material/drawer_test.dart","main.dart"]
+default_namespace = "flutter_test_tests"
+entry = "main.dart"
+
+[modules]
+allow_wildcard_imports = true
+
+[analysis]
+diagnostics = false

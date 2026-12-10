@@ -8,7 +8,6 @@ use crate::builder::{Codegen, FnSig};
 use crate::conv::as_i1;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
-use crate::pattern::gen_match;
 use crate::runtime::{gen_print, to_string_value};
 use osprey_ast::{Expr, InterpolatedPart, NamedArgument, Parameter, Position, Stmt};
 
@@ -17,11 +16,12 @@ use operators::{checked_intrinsic, gen_binary, gen_checked_arith, gen_unary};
 pub(crate) use operators::{emit_overflow_arith, gen_comparison};
 mod calls;
 pub(crate) use calls::{callee_name, unapplied, with_application};
-use calls::{gen_call, gen_method_call};
+use calls::{gen_call_tail, gen_method_call};
 mod lambdas;
 use lambdas::{apply_bound_lambda, apply_lambda, with_lambda_captures};
 pub(crate) use lambdas::{
     apply_lambda_values, concrete_lambda_type, fit_lambda_return, inline_sig, reduce_lambda,
+    LambdaArg,
 };
 mod arguments;
 pub(crate) use arguments::{call_with_values, has_value_form};
@@ -29,7 +29,6 @@ use arguments::{eval_arg, gen_user_call, is_binary_integer_builtin};
 
 mod block;
 mod identifier;
-use block::gen_block;
 pub(crate) use block::{gen_block_with, gen_body};
 
 /// The Osprey type an expression has before it is generated, where the
@@ -74,14 +73,29 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
         cg.expression_type = enclosing;
         let mut value = value?;
-        if let Some(ty) = inferred.filter(|ty| !osprey_types::has_type_var(ty)) {
-            value.inferred_type = Some(ty);
+        match inferred {
+            Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
+            // A half-known type matters only where the value becomes an `any`
+            // ([TYPE-ANY-REIFIED]).
+            Some(ty) if value.reified.is_none() => value.reified = Some(ty),
+            _ => {}
         }
         Ok(value)
     })
 }
 
+/// A spawned fiber, typed for a conversion to `any` by what it runs
+/// ([TYPE-ANY-REIFIED]).
+fn spawned(cg: &mut Codegen, body: &Expr) -> Result<Value> {
+    let element = static_type(cg, body);
+    let mut fiber = crate::fiber::gen_spawn(cg, body)?;
+    fiber.reified =
+        element.map(|element| osprey_types::Type::con(osprey_types::names::FIBER, vec![element]));
+    Ok(fiber)
+}
+
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     match expr {
         Expr::Integer(n) => Ok(Value::new(n.to_string(), LType::I64)),
         Expr::Float(f) => Ok(Value::new(fmt_double(*f), LType::F64)),
@@ -93,7 +107,10 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             function, position, ..
         } => match crate::builtin_values::intrinsic_value(cg, function, *position) {
             Some(value) => value,
-            None => with_application(cg, function, *position, |cg| gen_expr(cg, function)),
+            None => with_application(cg, function, *position, |cg| {
+                cg.tail.position = is_tail;
+                gen_expr(cg, function)
+            }),
         },
         Expr::Binary {
             op, left, right, ..
@@ -103,19 +120,26 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             function,
             arguments,
             named_arguments,
-        } => gen_call(cg, function, arguments, named_arguments),
+        } => {
+            if is_tail
+                && crate::tco::try_emit_self_tail_jump(cg, function, arguments, named_arguments)?
+            {
+                return Ok(Value::unit());
+            }
+            gen_call_tail(cg, function, arguments, named_arguments, is_tail)
+        }
         Expr::MethodCall {
             target,
             method,
             arguments,
             named_arguments,
         } => gen_method_call(cg, target, method, arguments, named_arguments),
-        Expr::Match { value, arms } => gen_match(cg, value, arms),
+        Expr::Match { value, arms } => crate::pattern::gen_match_tail(cg, value, arms, is_tail),
         Expr::Block {
             statements,
             value,
             position,
-        } => gen_block(cg, statements, value.as_deref(), *position),
+        } => block::gen_block_tail(cg, statements, value.as_deref(), *position, is_tail),
         Expr::TypeConstructor { name, fields, .. } => {
             crate::aggregate::gen_constructor(cg, name, fields)
         }
@@ -127,7 +151,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::List(elements, position) => crate::listlit::gen_list(cg, elements, *position),
         Expr::Map(entries) => crate::collections::gen_map_literal(cg, entries),
         Expr::Index { target, index } => crate::listlit::gen_index(cg, target, index),
-        Expr::Spawn(e) => crate::fiber::gen_spawn(cg, e),
+        Expr::Spawn(e) => spawned(cg, e),
         Expr::Await(e) => crate::fiber::gen_await(cg, e),
         Expr::Yield(e) => crate::fiber::gen_yield(cg, e.as_deref()),
         Expr::Send { channel, value } => crate::fiber::gen_send(cg, channel, value),
@@ -230,27 +254,41 @@ fn fmt_double(f: f64) -> String {
     }
 }
 
+/// Collect the string operands in evaluation order. Adjacent literal fragments
+/// form one constant, even when the parser splits an escape into its own part.
 fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Value> {
-    let mut fmt = String::new();
-    let mut args: Vec<String> = Vec::new();
-    for part in parts {
-        match part {
-            InterpolatedPart::Text(t) => fmt.push_str(&t.replace('%', "%%")),
-            InterpolatedPart::Expr(e) => {
-                // Preserve Result's complete Success/Error rendering. Logging
-                // or formatting must never erase a failure discriminant.
-                let v = gen_expr(cg, e)?;
-                let s = to_string_value(cg, v)?;
-                fmt.push_str("%s");
-                args.push(format!("i8* {}", s.operand));
+    let mut parts = parts
+        .iter()
+        .filter(|part| !matches!(part, InterpolatedPart::Text(t) if t.is_empty()))
+        .peekable();
+    let mut operands = Vec::new();
+    while let Some(part) = parts.next() {
+        let mut rendered = matches!(part, InterpolatedPart::Text(_));
+        let value = match part {
+            InterpolatedPart::Text(text) => {
+                let mut joined = text.clone();
+                while let Some(InterpolatedPart::Text(next)) =
+                    parts.next_if(|part| matches!(part, InterpolatedPart::Text(_)))
+                {
+                    joined.push_str(next);
+                }
+                cg.string_constant(&joined)
             }
+            InterpolatedPart::Expr(expr) => {
+                let value = gen_expr(cg, expr)?;
+                rendered = !cg.ownership.on && value.ty != LType::Str;
+                to_string_value(cg, value)?
+            }
+        };
+        // A string segment may be borrowed (an extern's buffer, a field), and
+        // under ownership a rendered bool or Result may borrow its string too:
+        // concatenation gives a single such segment its own storage.
+        if operands.is_empty() && parts.peek().is_none() && rendered {
+            return Ok(value);
         }
+        operands.push(value.operand);
     }
-    // Measure, then format into an exactly-sized buffer. The single pass this
-    // replaced `sprintf`d into a fixed 4 KiB block — ~4 KiB wasted on EVERY
-    // interpolation (the dominant heap cost of any string-building program) and
-    // a silent overflow past it. [STRING-INTERPOLATION]
-    Ok(crate::runtime::format_sized(cg, &fmt, &args))
+    Ok(crate::runtime::concat_strings(cg, &operands))
 }
 
 pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -> Option<&'a Expr> {

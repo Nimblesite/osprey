@@ -52,7 +52,7 @@ struct Opts {
 use crate::test_coverage::{
     collect_suite_coverage, coverage_dump_path, report_total, write_coverage_json,
 };
-use crate::test_discovery::discover;
+use crate::test_discovery::{discover, needs_serial_run};
 use crate::test_skips::{declared_test_names, skip_diagnostics, SKIP_ERROR};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
@@ -193,31 +193,50 @@ fn run_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> ExitCode {
 }
 
 fn execute_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> Vec<SuiteOutput> {
-    // [TESTING-PARALLEL] bounded workers capture independently, then sort.
-    let next = AtomicUsize::new(0);
-    let completed = Mutex::new(Vec::with_capacity(files.len()));
-    std::thread::scope(|scope| {
-        for _ in 0..jobs {
-            drop(scope.spawn(|| suite_worker(files, opts, &next, &completed)));
-        }
-    });
-    let mut outputs = match completed.into_inner() {
-        Ok(outputs) => outputs,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    // [TESTING-PARALLEL] bounded workers capture independently, then sort;
+    // socket-binding and process-spawning suites run serially after the rest.
+    let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
+    let (serialized, concurrent): (Vec<_>, Vec<_>) = indexed
+        .into_iter()
+        .partition(|(_, file)| needs_serial_run(file));
+    let mut outputs = run_batch(&concurrent, opts, jobs);
+    outputs.extend(run_batch(&serialized, opts, 1));
     outputs.sort_by_key(|output| output.index);
     outputs
 }
 
+fn run_batch(batch: &[(usize, &PathBuf)], opts: &Opts, jobs: usize) -> Vec<SuiteOutput> {
+    if batch.is_empty() {
+        return Vec::new();
+    }
+    if jobs <= 1 || batch.len() == 1 {
+        return batch
+            .iter()
+            .map(|(index, file)| execute_suite(file, opts, *index))
+            .collect();
+    }
+    let next = AtomicUsize::new(0);
+    let completed = Mutex::new(Vec::with_capacity(batch.len()));
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.min(batch.len()) {
+            drop(scope.spawn(|| suite_worker(batch, opts, &next, &completed)));
+        }
+    });
+    match completed.into_inner() {
+        Ok(outputs) => outputs,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
 fn suite_worker(
-    files: &[PathBuf],
+    batch: &[(usize, &PathBuf)],
     opts: &Opts,
     next: &AtomicUsize,
     completed: &Mutex<Vec<SuiteOutput>>,
 ) {
     loop {
-        let index = next.fetch_add(1, Ordering::Relaxed);
-        let Some(file) = files.get(index) else {
+        let slot = next.fetch_add(1, Ordering::Relaxed);
+        let Some(&(index, file)) = batch.get(slot) else {
             return;
         };
         let output = execute_suite(file, opts, index);

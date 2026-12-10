@@ -143,19 +143,28 @@ theorem compiledArcRelabelLedger (n : Int) (r : St) (v : Val)
   run_follows_ledger EmittedArcCodegenMod.module 12 EmittedArcCodegenMod.«relabel(ptr,ptr)» _
     (relabelSeed n) r v (relabelSeed_good n) done
 
-/-- Structural ARC safety check on `foeName`: the emitted IR MUST call `osp_retain`
-    on the projected field BEFORE calling `osp_release` on the parent record, and
-    call each exactly once. Zero axioms! -/
+/-- Retain and release calls in program order. -/
+private def ownershipCalls (block : Block) : List (Bool × Nat) :=
+  block.body.filterMap fun
+    | .call none (.ext .osp_retain) [arg] => some (true, arg)
+    | .call none (.ext .osp_release) [arg] => some (false, arg)
+    | _ => none
+
+/-- The returned field is retained before the parent is released. The exit
+    guard releases exactly once on the non-null edge and skips only null. -/
 def arcRetainBeforeRelease (f : Func) : Bool :=
   match f.blocks with
-  | [blk] =>
-    let calls := blk.body.filterMap fun
-      | .call none (.ext .osp_retain) [arg] => some (true, arg)
-      | .call none (.ext .osp_release) [arg] => some (false, arg)
-      | _ => none
-    match calls, blk.term with
-    | [(true, retained), (false, _)], .ret (some returned) => retained == returned
-    | _, _ => false
+  | [entry, drop, done] =>
+    match ownershipCalls entry, ownershipCalls drop, ownershipCalls done,
+          entry.body.getLast?, entry.term, drop.term, done.term with
+    | [(true, field)], [(false, parent)], [],
+      some (.icmp predicate .ne .ptr tested nullReg),
+      .condBr condition 1 [] 2 [], .br 2 [], .ret (some returned) =>
+        predicate == condition && tested == parent && field == returned &&
+          entry.body.any fun
+            | .const id 0 => id == nullReg
+            | _ => false
+    | _, _, _, _, _, _, _ => false
   | _ => false
 
 theorem compiledArcFoeNameOrder :

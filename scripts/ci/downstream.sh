@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Brings the split repositories' main branches into target/downstream/<name> [REPO-SPLIT-CANARY].
 # osprey-packages builds there with its own Makefile (BIN=<this compiler>), so it only gets its
-# released toolchain's packages. A repository with a `paths` file (osprey-native, perception) is also laid over this
-# checkout, each file at the path it had before the split; those paths are gitignored here. Only CI
-# tests read them: the canaries, the compiler-side tests that build their programs and the checks
-# that the package manager still builds on each platform.
+# released toolchain's packages; Perception builds in its own checkout, which gets its locked registry
+# packages. A repository with a `paths` file (osprey-native) is also laid over this checkout, each file
+# at the path it had before the split; those paths are gitignored here. Only CI tests read them: the
+# canaries, the compiler-side tests that build their programs and the checks that the package manager
+# still builds on each platform.
 # Usage: scripts/ci/downstream.sh [name...]; no name lays every repository. A repository already
 # checked out under target/downstream/<name> (CI checks out its main) is used as it is; otherwise
 # main is cloned, or fetched and reset when the clone exists.
@@ -23,7 +24,12 @@ for name in "$@"; do
         # Its released toolchain's @osprey packages, which the package workspace builds on. The
         # Windows release ships none and osprey-toolchain.sh cannot lay it there
         # (Nimblesite/osprey-packages#3); the Windows canary runs only the package frontend.
-        case "$(uname -s)" in MINGW* | MSYS*) ;; *) bash "$dir/scripts/osprey-toolchain.sh" ;; esac
+        # Perception builds from its own checkout: it lays only its locked registry packages there.
+        if [ -f "$dir/scripts/osprey-packages.sh" ]; then
+            bash "$dir/scripts/osprey-packages.sh"
+        else
+            case "$(uname -s)" in MINGW* | MSYS*) ;; *) bash "$dir/scripts/osprey-toolchain.sh" ;; esac
+        fi
         # Perception's projects read the package manager core at its pre-split path.
         if [ -d "$dir/src/manager" ]; then
             rm -rf "$root/src/osprey/packages/manager"

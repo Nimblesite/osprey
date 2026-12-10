@@ -1,1 +1,1 @@
-unknown constructor `NonExistingConstructor`
+7:0: unknown constructor `NonExistingConstructor`

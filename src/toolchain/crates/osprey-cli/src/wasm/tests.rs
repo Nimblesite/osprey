@@ -245,7 +245,7 @@ fn link_invokes_the_linker_and_maps_its_exit_code() {
 #[test]
 fn run_host_uses_the_configured_runner_and_handles_a_missing_one() {
     let _g = lock_env();
-    let wasm = std::env::temp_dir().join("osprey_run_host_unit.wasm");
+    let wasm = unique_dir("run_host").join("input.wasm");
     drop(std::fs::write(&wasm, b"\0asm"));
     // A present runner that ignores args and exits 0 → success-code path.
     let env = Var::set("OSPREY_WASM_RUN", "true");
@@ -274,7 +274,7 @@ fn build_fails_cleanly_when_the_sysroot_override_is_bogus() {
     let _g = lock_env();
     let _env = Var::set("OSPREY_WASI_SYSROOT", "/no/such/wasi/sysroot/xyz");
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
-    let out = std::env::temp_dir().join("osprey_build_err_unit.wasm");
+    let out = unique_dir("build_err").join("output.wasm");
     let res = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
     assert!(res.is_err(), "a bogus sysroot override must fail the build");
 }
@@ -305,7 +305,7 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
         ["OSPREY_WASM_CC", "OSPREY_WASM_LD", "OSPREY_WASM_RUN"].map(|name| Var::set(name, "true"));
 
     let program = osprey_syntax::parse_program("let n = 1\nprint(\"${n}\")\n").program;
-    let out = std::env::temp_dir().join("osprey_full_driver_unit.wasm");
+    let out = unique_dir("full_driver").join("output.wasm");
     let built = build(crate::target::row("wasm32"), "unit.osp", &program, &out);
     let _ran = run(
         crate::target::row("wasm32"),

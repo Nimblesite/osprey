@@ -1,0 +1,19 @@
+// #510: String interpolation lowers directly to osp_string_concat /
+// osp_string_concat_parts without vsnprintf across 0, 1, 2, 3+, and 17+ parts.
+
+fn formatLine(a: string, b: int, c: bool, d: string) =
+    "a=${a}|b=${toString(b)}|c=${toString(c)}|d=${d}"
+
+fn manyParts(x: string) =
+    "${x}0${x}1${x}2${x}3${x}4${x}5${x}6${x}7${x}8${x}9${x}"
+
+let empty = ""
+let single = "${"solo"}"
+let pair = "${"hi"}:${"there"}"
+let line = formatLine("αβ", 42, true, "end")
+let many = manyParts("k")
+let truth = "${true}"
+let comparison = "${1 < 2}"
+let success = "${Success { value: 7 }}"
+let failure = "${Error { message: "bad" }}"
+print("${truth}|${comparison}|${success}|${failure}\n${empty}${single}|${pair}|${line}|${many}")

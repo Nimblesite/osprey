@@ -64,11 +64,21 @@ fn check(scratch: &Scratch, flavor: &str, source: &str) -> (i32, String) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let prefix = format!("{}/", scratch.0.display());
     (
         output.status.code().unwrap_or(-1),
-        text.replace(&prefix, ""),
+        strip_scratch(&text, &scratch.0),
     )
+}
+
+fn strip_scratch(text: &str, root: &std::path::Path) -> String {
+    let canonical = osprey_project::paths::canonical_or_given(root);
+    let mut cleaned = text.replace("\r\n", "\n");
+    for base in [root, canonical.as_path()] {
+        for sep in [std::path::MAIN_SEPARATOR, '/'] {
+            cleaned = cleaned.replace(&format!("{}{sep}", base.display()), "");
+        }
+    }
+    cleaned
 }
 
 fn ml(source: &str) -> String {

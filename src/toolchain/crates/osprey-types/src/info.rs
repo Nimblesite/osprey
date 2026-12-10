@@ -106,6 +106,8 @@ pub struct ProgramTypes {
     pub(crate) lambdas: SiteTable,
     /// `let` binding source position → its resolved runtime representation.
     pub(crate) lets: SiteTable,
+    /// File-scope `let` binding name → its resolved runtime representation (#509).
+    pub(crate) top_level_lets: Arc<HashMap<String, Type>>,
     /// Original binding types, shared unchanged by backend specialization and layout conversion.
     pub(crate) source_lets: Arc<SiteTable>,
     /// Pattern binder and lambda parameter types. Implements [LSP-HOVER-BINDERS].
@@ -114,6 +116,10 @@ pub struct ProgramTypes {
     /// The backend reads it when the literal itself cannot supply an element
     /// representation — i.e. when it is empty.
     pub(crate) lists: SiteTable,
+    /// A type arm that names a type parameter → the type it tests, keyed by
+    /// its annotation. Specializing a generic call makes it complete
+    /// ([TYPE-ANY-REIFIED]).
+    pub(crate) arms: SiteTable,
     /// `perform` site position `(line, column)` → the operation signature and
     /// effect type arguments instantiated at that site, so the backend can
     /// box/unbox erased generic operation slots against the site's concrete
@@ -152,6 +158,8 @@ pub struct PerformSite {
 /// One `handle` site's resolved instantiation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandlerSite {
+    /// Checked value of the handled body before any return clause, absent for a mask.
+    pub body: Option<Type>,
     /// The effect's resolved type arguments at this site.
     pub effect_args: Vec<Type>,
     /// Operation name → its instantiated signature.
@@ -174,6 +182,27 @@ impl ProgramTypes {
             .iter()
             .map(|(field, _)| Some((field.clone(), self.field_type(ty, field)?)))
             .collect()
+    }
+
+    /// The type a written annotation names, in the one canonical form a
+    /// runtime type tag is keyed by ([TYPE-ANY-REIFIED]).
+    #[must_use]
+    pub fn annotation_type(&self, annotation: &osprey_ast::TypeExpr) -> Type {
+        self.canonical_type(Self::written_type(annotation))
+    }
+
+    /// The type an annotation names, exactly as it is written: a generic
+    /// type keeps the arguments it was given, even none ([TYPE-ANY-FAMILY]).
+    #[must_use]
+    pub fn written_type(annotation: &osprey_ast::TypeExpr) -> Type {
+        crate::convert::type_expr_to_type(annotation, &HashMap::new())
+    }
+
+    /// `ty` in the canonical form a runtime type tag is keyed by: every
+    /// declared record spelled by its fields, at every depth.
+    #[must_use]
+    pub fn canonical_type(&self, ty: Type) -> Type {
+        self.source_binding_type(ty)
     }
 
     pub(crate) fn source_binding_type(&self, ty: Type) -> Type {
@@ -260,6 +289,7 @@ impl ProgramTypes {
         for table in [&mut result.lambdas, &mut result.lets, &mut result.lists] {
             table.specialize(function, &substitute);
         }
+        result.arms.specialize(function, &substitute);
         shared::specialize_sites(&mut result.performs, bindings);
         shared::specialize_sites(&mut result.handler_ops, bindings);
         result.applications = self.applications.specialized(bindings);
@@ -298,6 +328,24 @@ impl ProgramTypes {
         function: Option<&str>,
         position: Option<osprey_ast::Position>,
     ) -> Option<&Type> {
+        self.lets.get(function, position)
+    }
+
+    /// Like [`Self::let_type`], preferring the binding's unique linkage name at
+    /// file scope (`function.is_none()`) so hoisted module constants from
+    /// different files sharing a `(line, column)` never collide (#509).
+    #[must_use]
+    pub fn let_type_named(
+        &self,
+        function: Option<&str>,
+        name: &str,
+        position: Option<osprey_ast::Position>,
+    ) -> Option<&Type> {
+        if function.is_none()
+            && let Some(ty) = self.top_level_lets.get(name)
+        {
+            return Some(ty);
+        }
         self.lets.get(function, position)
     }
 

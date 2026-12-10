@@ -33,7 +33,7 @@ pub(super) fn insert_layout(content: Vec<Token>) -> (Vec<Token>, Vec<SyntaxError
             }
             _ => {}
         }
-        after_arrow = matches!(tok.kind, TokKind::FatArrow);
+        after_arrow = matches!(tok.kind, TokKind::FatArrow | TokKind::KwIf);
         prev_line = tok.pos.line;
         out.push(tok);
         started = true;
@@ -54,7 +54,7 @@ pub(super) fn insert_layout(content: Vec<Token>) -> (Vec<Token>, Vec<SyntaxError
 /// lines — but that also denied a lambda argument the indented body its
 /// Default twin has, so `gpuMap (\x => …)` could not bind a local and no ML
 /// twin of a block-bodied kernel was spellable ([GPU-KERNEL-FORM]). A `=>`
-/// that ends its line re-opens layout for exactly that body, and the region
+/// (or a multi-way `if`) that ends its line re-opens layout for exactly that body, and the region
 /// closes at its dedent or at the bracket that encloses it — whichever comes
 /// first. A single-expression body still lowers to that expression
 /// ([`super::lower`] collapses a statement-free block), so the older spelling

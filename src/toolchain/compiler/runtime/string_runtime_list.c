@@ -161,7 +161,12 @@ __attribute__((constructor)) static void osp_save_argv(int argc, char **argv, ch
 }
 #endif
 
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
+#include "process_win.h"
+#endif
+
 // Every argument after the program name, as a fresh owned list.
+#if !defined(_WIN32) || defined(OSP_SYMBOLIC)
 static osp_string_list *osp_args_from(int argc, char *const *argv) {
     int64_t count = argc > 1 && argv ? (int64_t)argc - 1 : 0;
     osp_string_list *list = osp_list_new(count);
@@ -171,6 +176,7 @@ static osp_string_list *osp_args_from(int argc, char *const *argv) {
     }
     return list;
 }
+#endif
 
 #if defined(__wasm__)
 // WASI hands argv over through args_sizes_get/args_get, not a global.
@@ -199,7 +205,7 @@ osp_string_list *osp_process_args(void) {
 #elif defined(OSP_SYMBOLIC)
     return osp_args_from(0, NULL);
 #elif defined(_WIN32)
-    return osp_args_from(__argc, __argv);
+    return osp_win_args_from_cmdline(GetCommandLineW());
 #elif defined(__wasm__)
     return osp_args_wasi();
 #else
@@ -209,5 +215,9 @@ osp_string_list *osp_process_args(void) {
 
 // [BUILTIN-PROCESS-ENV] A fresh copy of the variable, or NULL when it is unset.
 char *osp_process_env(const char *name) {
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
+    return osp_win_process_env(name);
+#else
     return name ? osp_host_string_copy(getenv(name)) : NULL;
+#endif
 }

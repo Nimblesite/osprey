@@ -40,12 +40,12 @@ packages: _runtime
 	OSPREY_E2E_COMPILER="$(abspath $(BIN))" OSPREY_E2E_MEMORY=gc bash scripts/ci/app-smoke.sh $(BIN) target/downstream/osprey-packages \
 	  src/manager/cli/tests gc "dispatch: doctor on a healthy host" "fetch: installed bytes are verified"
 
-## perception: Two smoke journeys of Perception Studio (Nimblesite/perception, laid by `make downstream`):
+## perception: Two smoke journeys of Perception Studio, run in its own checkout (`make downstream`):
 ##             every example song opens, and the note cache's SHA-256 address. Its full suite runs in
 ##             its own CI. [REPO-SPLIT-CANARY]
 perception: _runtime
 	$(COMPILER_BUILD)
-	bash scripts/ci/app-smoke.sh $(BIN) . src/studio/test default \
+	bash scripts/ci/app-smoke.sh $(BIN) target/downstream/perception src/studio/test default \
 	  "every example song opens with playable tracks" "the note cache's content address is the FIPS 180-4 SHA-256 of the key"
 
 ## python-app-ports: Verify the classifier, vector search and text evaluation ports.

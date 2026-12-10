@@ -126,6 +126,21 @@ by design. The setting is for the editor only: `osprey <file> --check`
 on an excluded file still prints every error and fails, and the book's
 `.expectederror` goldens and osprey-cli's `examples_compile` check those errors.
 
+### Project switch `[LSP-DIAGNOSTICS-MANIFEST]`
+
+A project or package turns its own editor diagnostics off in `osprey.toml`:
+
+```toml
+[analysis]
+diagnostics = false
+```
+
+The language server then reports nothing for any file under that manifest,
+open or not; the nearest enclosing `osprey.toml` decides. The default is
+`true`, and a manifest that fails to load keeps diagnostics on so its own
+errors show. Like the exclude globs this is for the editor only: the CLI still
+checks and fails. The unfinished Flutter port's packages and examples set it.
+
 Scope settings apply live without a restart. Startup, workspace-folder changes,
 and watched source/manifest changes refresh findings; shrinking the scope,
 closing an excluded buffer, deleting a file, or disabling diagnostics clears
@@ -163,6 +178,19 @@ A source or manifest change invalidates the analysis on the next request, even w
 
 A file's own diagnostics are then selected from that shared result by position:
 an error or warning is reported in the file its position lands in.
+
+### Located type errors `[TYPE-ERROR-LOCATED]`
+
+A type error names the line that wrote it. The checker anchors an error raised
+without a position of its own at the innermost enclosing expression that
+carries one, then at the statement or declaration being checked. A field
+relation waiting on its receiver is settled by the statement that fixes it, and
+the project resolver gives an opaque-type error its statement's position. So a
+constructor, record-update, pattern, exhaustiveness, redeclaration,
+initialization-order or opaque-type error prints as `file:line:col: message` and the editor shows it in the file and on
+the line of its statement, not on line 1 of the project's entry file. Tests:
+`osprey-types/src/located_error_tests.rs`. Per-expression spans for every
+expression form are tracked in [#455](https://github.com/Nimblesite/osprey/issues/455).
 
 ## Module advice `[LSP-MODULE-ADVICE]`
 

@@ -1,0 +1,28 @@
+(** [BUILTIN-OS-NAME] [BUILTIN-CLOCK] [BUILTIN-TEMP-DIR] [BUILTIN-RANDOM-BYTES]
+    Portable host-fact builtins across native POSIX, Windows, and wasm32 (#519). *)
+
+host = osName ()
+knownHost = host == "macos" || host == "linux" || host == "windows" || host == "wasi" || host == "unix"
+print "osName known: ${toString knownHost}"
+
+epoch = nowUnixMillis ()
+print "nowUnixMillis plausible: ${toString (epoch > 1700000000000)}"
+
+t0 = monotonicMillis ()
+t1 = monotonicMillis ()
+print "monotonic non-decreasing: ${toString (t0 >= 0 && t1 >= t0)}"
+
+scratch = tempDir ()
+print "tempDir non-empty: ${toString (length scratch > 0)}"
+
+checkBytes n = match secureRandomBytes n
+    Success value =>
+        allInRange = foldList (value, true, \(ok, b) => ok && b >= 0 && b <= 255)
+        print "bytes(${toString n}): ok len=${toString (length value)} range=${toString allInRange}"
+    Error message => print "bytes(${toString n}): err=${toString (contains (message, "secureRandomBytes"))}"
+
+checkBytes 0
+checkBytes 16
+checkBytes 300
+checkBytes (0 - 1)
+checkBytes 65537

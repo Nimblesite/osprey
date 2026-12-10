@@ -25,7 +25,7 @@ module.exports = grammar(base, {
   extras: $ => [/[ \t\r]/, $.line_comment, $.doc_comment, $.block_comment, $._soft_newline],
   externals: ($, previous) => previous.concat([$._newline, $._indent, $._dedent,
     $._open_paren, $._close_paren, $._open_list, $._close_list,
-    $._open_record, $._close_record, $._arrow, $._soft_newline, $.block_comment, $._negative_gap]),
+    $._open_record, $._close_record, $._arrow, $._soft_newline, $.block_comment, $._negative_gap, $._if_keyword]),
   conflicts: ($, previous) => previous.concat([
     [$.function_declaration, $.primary_expression], [$.parameter, $.primary_expression],
     [$.ml_parameters, $.primary_expression], [$.type_constructor, $.call_expression],
@@ -100,12 +100,21 @@ module.exports = grammar(base, {
     export_declaration: $ => seq('export', choice($.function_declaration, $.extern_declaration,
       $.type_declaration, $.effect_declaration, $.module_declaration, $.ml_signature, $.opaque_declaration)),
     opaque_declaration: $ => seq('opaque', $.type_declaration),
-    expression: $ => choice($.match_expression, $.handler_expression,
+    expression: $ => choice($.match_expression, $.if_expression, $.handler_expression,
       $.handler_value_expression, $.kernel_expression, $.select_expression,
       $.binary_expression, $.unary_expression, $.lambda_expression,
       $.pipe_expression, $.call_expression, $.field_access, $.index_expression, $.primary_expression),
     match_expression: $ => prec.right(seq('match', field('value', $.expression), $._indent,
       repeat1(choice(seq($.match_arm, $._statement_break), $._newline)), $._dedent)),
+    // Implements [FLAVOR-ML-IF]: `if c => a else b`, `else if` chains, and the multi-way layout block.
+    if_expression: $ => prec.right(seq(alias($._if_keyword, 'if'), choice(
+      seq(field('condition', $.expression), '=>', field('consequence', body($)), $._else_branch),
+      seq($._indent, repeat1(choice(seq(choice($.if_case, $.else_case), $._statement_break), $._newline)), $._dedent)))),
+    _else_branch: $ => choice(
+      seq(optional($._newline), 'else', field('alternative', body($))),
+      seq($._indent, 'else', field('alternative', body($)), $._dedent)),
+    if_case: $ => seq(field('condition', $.expression), '=>', field('body', body($))),
+    else_case: $ => seq('else', '=>', field('body', body($))),
     match_arm: $ => seq(optional('|'), field('pattern', $.pattern), '=>', field('body', body($))),
     lambda_expression: $ => prec.right(seq('\\', optional($.ml_parameters), '=>', field('body', body($)))),
     handler_expression: $ => seq('handle', optional($.static_stage),

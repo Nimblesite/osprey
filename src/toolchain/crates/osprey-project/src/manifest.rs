@@ -21,6 +21,8 @@ pub struct ProjectConfig {
     /// Literal TypeScript-flavor files selected without claiming a project's
     /// other TypeScript. Implements [FLAVOR-TS-SELECT].
     pub typescript_sources: Vec<PathBuf>,
+    /// Opt-in Dart-flavor sources relative to the manifest ([FLAVOR-DART-SELECT]).
+    pub dart_sources: Vec<PathBuf>,
     /// Optional default namespace for files without an explicit declaration.
     pub default_namespace: Option<String>,
     /// Optional entry source, relative to the manifest directory.
@@ -48,6 +50,10 @@ pub struct ProjectConfig {
     /// `[lints]` levels over the defaults; a `[package]` manifest is a package
     /// ([LINT-LEVELS]).
     pub lints: osprey_types::LintLevels,
+    /// `[analysis] diagnostics = false` turns the editor's diagnostics off for
+    /// every file under the project; the CLI still reports every error
+    /// ([LSP-DIAGNOSTICS-MANIFEST]).
+    pub diagnostics: bool,
 }
 
 /// Validate a package or command-line memory strategy [MEM-LINT-SELECTION].
@@ -99,6 +105,17 @@ impl ProjectConfig {
             .map_or_default(|config| config.lints)
     }
 
+    /// Whether the project nearest `path` wants editor diagnostics; a manifest
+    /// that fails to load keeps them on so its errors show
+    /// ([LSP-DIAGNOSTICS-MANIFEST]).
+    #[must_use]
+    pub fn diagnostics_enabled(path: &Path) -> bool {
+        Self::nearest(path)
+            .ok()
+            .flatten()
+            .is_none_or(|config| config.diagnostics)
+    }
+
     /// Load the nearest enclosing project or package manifest.
     ///
     /// # Errors
@@ -140,6 +157,7 @@ impl ProjectConfig {
             source_roots: vec![PathBuf::from(source)],
             python_sources: Vec::new(),
             typescript_sources: Vec::new(),
+            dart_sources: Vec::new(),
             entry: None,
             memory: None,
             flavor: None,
@@ -148,6 +166,7 @@ impl ProjectConfig {
             dependencies: Vec::new(),
             discipline: None,
             lints: osprey_types::LintLevels::default(),
+            diagnostics: true,
         }
     }
 
@@ -187,6 +206,9 @@ fn parse_line(
         section.clear();
         section.push_str(name.trim());
         config.lints.package |= section == "package";
+        if let Some(Err(message)) = open_dependency_table(section, config) {
+            errors.push(ProjectError::manifest(line, message));
+        }
         return;
     }
     let Some((key, value)) = codec::split_assignment(content) else {
@@ -215,6 +237,9 @@ fn apply_key(
         ("project", "typescript_sources") => codec::parse_list(value).map(|paths| {
             config.typescript_sources = paths.into_iter().map(PathBuf::from).collect();
         }),
+        ("project", "dart_sources") => codec::parse_list(value).map(|paths| {
+            config.dart_sources = paths.into_iter().map(PathBuf::from).collect();
+        }),
         ("project", "default_namespace") => {
             codec::parse_string(value).map(|v| config.default_namespace = Some(v))
         }
@@ -226,9 +251,13 @@ fn apply_key(
         ("modules", "allow_wildcard_imports") => {
             parse_bool(value).map(|v| config.allow_wildcard_imports = v)
         }
+        ("analysis", "diagnostics") => parse_bool(value).map(|v| config.diagnostics = v),
         ("project", "types") => codec::parse_string(value).map(|v| config.types = Some(v)),
         ("dependencies", name) => {
             parse_dependency(name, value).map(|d| config.dependencies.push(d))
+        }
+        (table, key) if table.starts_with(DEPENDENCY_TABLE) => {
+            table_dependency_key(key, value, config)
         }
         ("discipline", key) => apply_discipline_key(key, value, config),
         ("lints", rule) => codec::parse_string(value)
@@ -239,6 +268,26 @@ fn apply_key(
     if let Err(message) = result {
         errors.push(ProjectError::manifest(line, message));
     }
+}
+
+/// The header prefix of a `[dependencies."@org/name"]` table, the package client's other form.
+const DEPENDENCY_TABLE: &str = "dependencies.";
+
+/// Declares the dependency a `[dependencies."@org/name"]` header names; its keys follow.
+fn open_dependency_table(section: &str, config: &mut ProjectConfig) -> Option<Result<(), String>> {
+    let name = section.strip_prefix(DEPENDENCY_TABLE)?;
+    Some(codec::parse_string(name.trim()).map(|name| {
+        config.dependencies.push(Dependency { name, path: None });
+    }))
+}
+
+/// One key of a dependency table: only `path` concerns the compiler.
+fn table_dependency_key(key: &str, value: &str, config: &mut ProjectConfig) -> Result<(), String> {
+    let Some(dependency) = config.dependencies.last_mut() else {
+        return Ok(());
+    };
+    dependency.path = declared_path(dependency.path.take(), &format!("{key} = {value}"))?;
+    Ok(())
 }
 
 /// `"@org/name" = { epoch = 1, min_release = 1 }` or `{ path = "../pkg" }`.

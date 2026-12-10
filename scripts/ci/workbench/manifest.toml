@@ -1,0 +1,17 @@
+# The VSIX's proof workbench [WORKBENCH-VSIX-PICKUP]: Osprey Native's registry package, @osprey/workbench,
+# built with the native host entry that Osprey Native's launcher writes (osprey-native new --host none).
+# Named manifest.toml (copied to osprey.toml at build time) so check-programs.py does not scan an
+# unscaffolded project. osprey.lock pins every package by digest.
+[project]
+name = "workbench-vsix"
+source_roots = ["host"]
+default_namespace = "workbench"
+entry = "host/entry.ospml"
+
+[dependencies]
+"@osprey/workbench" = { epoch = 1, min_release = 1, capabilities = ["io/files"] }
+"@osprey/native" = { epoch = 1, min_release = 11 }
+"@osprey/vscode" = { epoch = 1, min_release = 2, capabilities = ["io/terminal"] }
+
+[modules]
+allow_wildcard_imports = false

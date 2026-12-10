@@ -289,6 +289,14 @@ fn lists(e: &mut TypeEnv) {
         vec![Type::list(t())],
         Type::list(t()),
     );
+    // [BUILTIN-LIST-DROP] The list after its first `n` elements (#511).
+    poly(
+        e,
+        "listDrop",
+        vec![0],
+        vec![Type::list(t()), i()],
+        Type::list(t()),
+    );
     poly(e, "listLength", vec![0], vec![Type::list(t())], i());
     poly(
         e,
@@ -400,6 +408,21 @@ fn tensors(e: &mut TypeEnv) {
     mono(e, "kindOf", vec![s()], res(s()));
     // [BUILTIN-FILE-MAKEDIR] One directory, idempotent.
     mono(e, "makeDir", vec![s()], res(i()));
+    // [BUILTIN-FILE-PATHKIND] lstat's kind, with "missing" for an absent path.
+    mono(e, "pathKind", vec![s()], res(s()));
+    // [BUILTIN-FILE-MODE] [BUILTIN-FILE-LINKS] Permission bits; hard links.
+    mono(e, "fileMode", vec![s()], res(i()));
+    mono(e, "linkCount", vec![s()], res(i()));
+    // [BUILTIN-FILE-REMOVE] [BUILTIN-FILE-REMOVE-TREE] Idempotent removal.
+    mono(e, "removeFile", vec![s()], res(i()));
+    mono(e, "removeTree", vec![s()], res(i()));
+    // [BUILTIN-FILE-RENAME] Atomic replace where the OS allows.
+    mono(e, "renamePath", vec![s(), s()], res(i()));
+    // [BUILTIN-FILE-MAKEDIR-EXCLUSIVE] Owner-only, fails if anything exists.
+    mono(e, "makeDirExclusive", vec![s()], res(i()));
+    // [BUILTIN-TEMP-DIR] [BUILTIN-FIND-ON-PATH] Host locations.
+    mono(e, "tempDir", vec![], s());
+    mono(e, "findOnPath", vec![s()], res(s()));
 }
 
 fn json(e: &mut TypeEnv) {

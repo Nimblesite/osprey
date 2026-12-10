@@ -11,6 +11,7 @@ one implementation: edit the gate and this runs the edited gate. If the step's
 shape changes so the body can no longer be found, that is a failure too — a test
 that silently stops testing is worse than no test.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -19,6 +20,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import shutil
+
+# The bash on PATH: Windows process creation searches System32 first, whose bash.exe is WSL's, not MSYS2's.
+BASH = shutil.which("bash") or "bash"
 
 WORKFLOW = pathlib.Path(".github/workflows/release.yml")
 STEP = "Assert the release actually happened"
@@ -138,7 +143,7 @@ def package_result(text, platform, archives, empty_archive="", hunt=HUNT_RUNTIME
     with tempfile.TemporaryDirectory(prefix="osprey-release-") as directory:
         root = pathlib.Path(directory)
         lay_package_fixture(root, archives, empty_archive, hunt)
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True)
         tarball = root/f"dist/osprey-0.0.0-test-{platform}.tar.gz"
         members = tarfile.open(tarball).getnames() if tarball.exists() else []
         return result, [name.split("/", 1)[-1] for name in members]
@@ -174,13 +179,19 @@ def package_failures(text):
     # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT].
     if re.search(r"cp [^\n]*(osprey-pkg|osprey-registry|package-workspace)|packages/manager|actions/downstream|package-workspace-wasm", text):
         failures.append("the release builds or ships the package manager, which osprey-packages ships")
-    # The proof workbench and @osprey/native are Nimblesite/osprey-native's to ship [REPO-SPLIT-NATIVE-APPS].
-    if re.search(r"native-source|src/osprey/workbench|workbench\.wasm|workbench-proof-assets", text):
-        failures.append("the release builds or ships the proof workbench, which osprey-native ships")
+    # The proof workbench and @osprey/native are Nimblesite/osprey-native's [REPO-SPLIT-NATIVE-APPS]: the release
+    # builds the workbench only from its locked registry package, once, and every VSIX leg bundles that build
+    # [WORKBENCH-VSIX-PICKUP].
+    if re.search(r"native-source|src/osprey/workbench|workbench-proof-assets", text):
+        failures.append("the release builds the proof workbench from osprey-native's sources, not its registry package")
+    if text.count("bash scripts/ci/workbench-bundle.sh target/release/osprey target/apps") != 1 or text.count("name: osprey-apps") != 2:
+        failures.append("the release does not build the proof workbench once and bundle it into every VSIX")
     return failures
 
 
 STAGE_STEP = "Stage bundled compiler + manifest"
+BUILD_APPS_STEP = "Build the proof workbench from its registry package (Linux)"
+WORKBENCH_ABI = "ab" * 32
 
 
 def stage_fixture(root, target, version):
@@ -194,17 +205,54 @@ def stage_fixture(root, target, version):
     (root/".github/shipwright.json").write_text('{"product": {"version": "0.0.0"}, "components": []}')
 
 
+def write_exe(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body)
+    path.chmod(0o755)
+    return path
+
+
+def package_build_failures(text):
+    """Run the real Linux app-build step against stand-in osprey-native, osprey-pkg and osprey binaries."""
+    script = step_script(text, BUILD_APPS_STEP)
+    hex_digest = "cd" * 32
+    with tempfile.TemporaryDirectory(prefix="osprey-build-apps-") as directory:
+        root = pathlib.Path(directory)
+        (root/"scripts/ci/workbench").mkdir(parents=True)
+        (root/"scripts/ci/workbench-bundle.sh").write_text(pathlib.Path("scripts/ci/workbench-bundle.sh").read_text())
+        (root/"scripts/ci/workbench-release").write_text("client=v0.0.0\nclient_sums=00\nlauncher=v0.0.0\nlauncher_sums=00\n")
+        (root/"scripts/ci/workbench/manifest.toml").write_text('[project]\nname = "workbench-vsix"\n')
+        lock = {"packages": [{"release": {"package": {"scope": "osprey", "name": "workbench"}, "epoch": 1, "ordinal": 1, "digest": f"sha256:{hex_digest}"}}]}
+        (root/"scripts/ci/workbench/osprey.lock").write_text(json.dumps(lock))
+        (root/"src/toolchain/compiler/runtime").mkdir(parents=True)
+        (root/"src/toolchain/compiler/runtime/native_abi.h").write_text(f'#define TD_SHARED_FINGERPRINT_32 "{WORKBENCH_ABI}"\n')
+        write_exe(root/"target/release/osprey", '#!/bin/sh\n[ "$1" = --version ] && { echo "osprey 0.0.0-test"; exit 0; }\nwhile [ "$1" != -o ]; do shift; done\nprintf module > "$2"\n')
+        native = write_exe(root/"bin/osprey-native", '#!/bin/sh\n[ "$1" = new ] && [ "$3" = --host ] && [ "$4" = none ] || exit 2\nmkdir -p "$2/host" "$2/src"\necho entry > "$2/host/entry.ospml"\necho slices > "$2/host/slices.ospml"\n')
+        pkg = write_exe(root/"bin/osprey-pkg", f'#!/bin/sh\nif [ "$1" = fetch ]; then\n  d="$3/.osprey/packages/@osprey/workbench/{hex_digest}"\n  mkdir -p "$d/assets" "$d/lessons" "$d/LICENSES"\n  echo "{{}}" > "$d/lessons/catalogue.json"\n  echo "body{{}}" > "$d/assets/workbench.css"\n  echo "MIT" > "$d/LICENSES/NOTICE"\n  echo \'{{"key":"workbench"}}\' > "$d/vscode-host.json"\n  exit 0\nfi\n[ "$1" = build ] && [ "$2" = --release ] || exit 3\ncomp="$4"; shift 7; exec "$comp" dummy "$@"\n')
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OSPREY_NATIVE": str(native), "OSPREY_PKG": str(pkg)}
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True, env=env)
+        if result.returncode != 0:
+            return [f"release app build failed\n{result.stdout}{result.stderr}"]
+        staged = root/"target/apps/workbench"
+        info = json.loads((staged/"bundle.json").read_text())
+        if info.get("name") != "workbench" or info.get("version") != "e1.r1" or info.get("abi") != WORKBENCH_ABI or info.get("osprey") != "0.0.0-test":
+            return [f"release app build wrote unexpected bundle.json: {info}"]
+        expected = hashlib.sha256(b"module").hexdigest()
+        if info.get("files", {}).get("workbench.wasm") != expected or not (staged/"workbench/LICENSES/NOTICE").is_file():
+            return ["release app build omitted compiled wasm digest or staged package assets"]
+        return []
+
+
 def staging_failures(text, target="linux-x64", version="0.0.0-test"):
-    """Run the real staging shell: it bundles the compiler and the stamped manifest, and nothing of the workbench."""
+    """Run the real staging shell: it bundles the compiler and the stamped manifest."""
     script = step_script(text, STAGE_STEP)
     for key, value in {"needs.version.outputs.version": version, "matrix.target": target}.items():
         script = script.replace("${{ " + key + " }}", value)
     with tempfile.TemporaryDirectory(prefix="osprey-stage-") as directory:
         root = pathlib.Path(directory)
         stage_fixture(root, target, version)
-        result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
-                                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version},
-                                capture_output=True, text=True)
+        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True,
+                                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "VERSION": version})
         bundle = root/"src"/"toolchain"/"vscode-extension"/"bin"/target
         if result.returncode != 0:
             return [f"release packaging does not stage the bundle\n{result.stdout}{result.stderr}"]
@@ -213,20 +261,20 @@ def staging_failures(text, target="linux-x64", version="0.0.0-test"):
             failures.append("release packaging does not stage the compiler")
         if '"version": "0.0.0-test"' not in (root/"src"/"toolchain"/"vscode-extension"/"shipwright.json").read_text():
             failures.append("release packaging does not stamp shipwright.json with the release version")
-        if any(path.name.startswith("workbench") for path in bundle.iterdir()):
-            failures.append("release packaging stages a proof workbench, which osprey-native ships")
         return failures
 
 
 def run(script, results, scope, summary):
     env = {
-        "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+        # jq's own directory first: on Windows it lives in MSYS2's /ucrt64/bin, outside this list.
+        "PATH": os.pathsep.join([os.path.dirname(shutil.which("jq") or "/usr/bin"),
+                                 "/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin"]),
         "GITHUB_STEP_SUMMARY": summary,
         "RESULTS": json.dumps(results),
         "WANT_FULL": scope[0], "WANT_BUILD": scope[1], "WANT_VSIX": scope[2],
         "WANT_SITE": scope[3], "IS_PRERELEASE": scope[4],
     }
-    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    done = subprocess.run([BASH, "-c", script], env=env, capture_output=True, text=True)
     return done.returncode == 0, done.stdout + done.stderr
 
 
@@ -285,7 +333,7 @@ def windows_compiler_failures():
 
 def main():
     text = WORKFLOW.read_text()
-    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text)
+    failures = package_failures(text) + windows_compiler_failures() + package_build_failures(text) + staging_failures(text)
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:
         failures.extend(decision_failures(gate_script(text), summary.name))
     if failures:
@@ -296,7 +344,7 @@ def main():
     print("Windows compiler selection: OK (CI)")
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
-    print("release VSIX staging: OK (compiler, stamped manifest, no workbench)")
+    print("release VSIX staging: OK (compiler, stamped manifest, pinned workbench release)")
     return 0
 
 

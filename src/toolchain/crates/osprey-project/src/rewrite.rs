@@ -2,7 +2,6 @@
 
 use crate::collect_support::Diagnostics;
 use crate::model::SymbolKey;
-use crate::purity::{is_function_reference, is_pure};
 use crate::resolve::{symbol_key, Context, Locals, Resolver};
 use osprey_ast::{Expr, Stmt, TypeParam};
 
@@ -17,60 +16,6 @@ fn locals_with_type_parameters(type_params: &[TypeParam]) -> Locals {
 }
 
 impl Resolver<'_> {
-    /// Resolves a constant initializer and rejects active-path recursion.
-    /// Implements the constant half of [MODULES-CYCLES].
-    pub(crate) fn constant_value(&mut self, key: &SymbolKey) -> Option<Expr> {
-        if let Some(value) = self.constant_cache.get(key) {
-            return Some(value.clone());
-        }
-        if self.invalid_constants.contains(key) {
-            return None;
-        }
-        if !self.constant_active.insert(key.clone()) {
-            let source = self
-                .graph
-                .constants
-                .get(key)
-                .map_or(0, |constant| constant.source);
-            let position = self
-                .graph
-                .constants
-                .get(key)
-                .and_then(|constant| constant.position);
-            self.error(
-                source,
-                position,
-                format!(
-                    "constant initializer cycle involving `{}`",
-                    key.source_name()
-                ),
-            );
-            let _ = self.invalid_constants.insert(key.clone());
-            return None;
-        }
-        let Some(constant) = self.graph.constants.get(key).cloned() else {
-            let _ = self.constant_active.remove(key);
-            return None;
-        };
-        let context = Context {
-            contribution: constant.contribution,
-            source: constant.source,
-            namespace: key.namespace.clone(),
-            module: constant.module,
-        };
-        let mut value = constant.value;
-        self.rewrite_expr(&mut value, &context, &mut Locals::default());
-        let _ = self.constant_active.remove(key);
-        if (is_pure(&value) || is_function_reference(&value, self.graph))
-            && !self.invalid_constants.contains(key)
-        {
-            drop(self.constant_cache.insert(key.clone(), value.clone()));
-            Some(value)
-        } else {
-            None
-        }
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "declaration rewriting is an exhaustive canonical AST match"
@@ -90,6 +35,7 @@ impl Resolver<'_> {
         if let Some(annotation) = &annotation {
             self.apply_annotation(statement, annotation, context);
         }
+        let site = self.error_site(statement);
         match statement {
             Stmt::Function {
                 name,
@@ -172,6 +118,9 @@ impl Resolver<'_> {
                         if let Some(constraint) = &mut field.constraint {
                             self.rewrite_expr(constraint, context, &mut locals);
                         }
+                        if let Some(effects) = &mut field.effects {
+                            self.rewrite_effect_refs(effects, context, &mut locals);
+                        }
                     }
                     locals.values = saved;
                 }
@@ -202,6 +151,7 @@ impl Resolver<'_> {
             }
             _ => {}
         }
+        self.locate_since(site, context.source);
     }
 
     pub(crate) fn rewrite_local_statement(
@@ -210,6 +160,7 @@ impl Resolver<'_> {
         context: &Context,
         locals: &mut Locals,
     ) {
+        let site = self.error_site(statement);
         match statement {
             Stmt::Let {
                 name, ty, value, ..
@@ -242,6 +193,7 @@ impl Resolver<'_> {
             Stmt::Expr { value, .. } => self.rewrite_expr(value, context, locals),
             _ => {}
         }
+        self.locate_since(site, context.source);
     }
 
     /// Whether `key` is a file-scope cell of the entry source, assigned from

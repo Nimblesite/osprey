@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, cpSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -18,6 +19,8 @@ function restoreStagedBundle(root, restoreJob) {
 }
 
 export const nativeArchives = ['fiber_runtime', 'http_runtime'].flatMap(name => ['_ownership', '_gc', '_arc'].map(mode => `lib${name}${mode}.a`))
+// Executables carry the host's suffix, as the bundler stages them (osprey.exe on Windows).
+export const exe = process.platform === 'win32' ? '.exe' : ''
 // [NATIVE-SHM-WASM] A valid module with exported memory and one empty function exported under every
 // name a live shared-boundary module exports; packaging checks the names and never executes it.
 const boundaryExports = ['_start', 'osprey_app_argument', 'osprey_app_open', 'osprey_app_event', 'osp_native_open',
@@ -32,8 +35,8 @@ const wasiCommand = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0,
   ...section(7, [boundaryExports.length + 1, ...exportEntries]), ...section(10, [1, 2, 0, 11])])
 
 function writeExecutablePayloads(root, platform) {
-  const payloads = [['target/release/osprey', 'osprey'], ['target/osprey-pkg', 'osprey-pkg'],
-    ['target/osprey-registry', 'osprey-registry'],
+  const payloads = [['target/release/osprey', `osprey${exe}`], ['target/osprey-pkg', `osprey-pkg${exe}`],
+    ['target/osprey-registry', `osprey-registry${exe}`],
     ['target/package-workspace.wasm', 'package-workspace.wasm'],
     ...nativeArchives.map(name => [`src/toolchain/compiler/bin/${name}`, name])]
   for (const dir of ['target/release', 'src/toolchain/compiler/bin', platform, 'src/toolchain/vscode-extension/scripts', 'src/toolchain/vscode-extension/out/client/src/osprey-ui']) mkdirSync(join(root, dir), { recursive: true })
@@ -45,8 +48,25 @@ function writeExecutablePayloads(root, platform) {
   }
 }
 
+// [EDITOR-VSIX-WORKBENCH] A stand-in for Osprey Native's deployed workbench release: a boundary module,
+// one asset, the host manifest and the release's own digest list, on the ABI the extension source names.
+const ABI = 'ab'.repeat(32)
+function writeApplicationRelease(root, platform) {
+  const extension = join(root, 'src/toolchain/vscode-extension'), app = join(root, platform, 'apps/workbench')
+  mkdirSync(join(app, 'workbench'), { recursive: true })
+  mkdirSync(join(extension, 'client/src/osprey-ui/generated'), { recursive: true })
+  writeFileSync(join(extension, 'client/src/osprey-ui/generated/native-abi.ts'), `export const SHARED_FINGERPRINT = "${ABI}";\n`)
+  writeFileSync(join(extension, 'package.json'), JSON.stringify({ contributes: { commands: [{ command: 'osprey.workbench.open' }] } }))
+  const files = { 'workbench.wasm': wasiCommand, 'workbench/workbench.css': 'body{}',
+    'vscode-host.json': JSON.stringify({ key: 'workbench', command: 'osprey.workbench.open', artifact: 'workbench.wasm', assets: 'workbench' }) }
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(app, name), bytes)
+  const digests = Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]))
+  writeFileSync(join(app, 'bundle.json'), JSON.stringify({ abi: ABI, files: digests }))
+}
+
 function writeBundlePayloads(root, platform) {
   writeExecutablePayloads(root, platform)
+  writeApplicationRelease(root, platform)
 }
 
 export function withTempDir(slug, body) {
@@ -62,7 +82,7 @@ export function runStagedBundleFixture(restoreJob, change = () => {}) {
     restoreStagedBundle(root, restoreJob)
     change(root, platform)
     return spawnSync('make', ['-f', resolve('scripts/make/extension.mk'), '_vsix_verify',
-      'BIN=target/release/osprey', 'EXT_DIR=src/toolchain/vscode-extension', `EXT_PLATFORM=${host}`, 'RTB=src/toolchain/compiler/bin',
+      'BIN=target/release/osprey', `EXE=${exe}`, 'EXT_DIR=src/toolchain/vscode-extension', `EXT_PLATFORM=${host}`, 'RTB=src/toolchain/compiler/bin',
       `NATIVE_RUNTIME_ARCHIVES=${nativeArchives.map(name => `src/toolchain/compiler/bin/${name}`).join(' ')}`], { cwd: root, encoding: 'utf8' })
   })
 }

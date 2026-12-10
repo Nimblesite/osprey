@@ -208,7 +208,7 @@ impl Scope {
     /// matches it. The CLI never reads this setting: `osprey <file> --check`
     /// still reports every error.
     pub(super) fn covers(&self, uri: &str) -> bool {
-        self.enabled() && !self.excludes(uri)
+        self.enabled() && !self.excludes(uri) && manifest_allows(uri)
     }
 
     /// Exclude globs match the absolute path or the path under a workspace
@@ -379,4 +379,10 @@ fn siblings(engine: &OspreyEngine, changed: &DocumentUri) -> Vec<DocumentUri> {
                 .affected(doc.as_str(), changed.as_str())
     });
     docs
+}
+
+/// A project can switch its own diagnostics off with `[analysis]
+/// diagnostics = false` in its `osprey.toml` ([LSP-DIAGNOSTICS-MANIFEST]).
+fn manifest_allows(uri: &str) -> bool {
+    file_path(uri).is_none_or(|path| osprey_project::ProjectConfig::diagnostics_enabled(&path))
 }

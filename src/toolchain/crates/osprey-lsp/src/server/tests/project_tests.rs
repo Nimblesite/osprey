@@ -217,6 +217,101 @@ async fn sibling_syntax_errors_preserve_existing_type_errors() {
     std::fs::remove_dir_all(root).expect("remove fixture");
 }
 
+/// #441: a registry project names its packages under `[dependencies."@org/name"]` and the
+/// package client installs them under `.osprey/packages`; the editor reads them as its build does,
+/// so their symbols resolve, and an absent one is still reported.
+#[tokio::test]
+async fn a_registry_project_resolves_its_installed_packages() {
+    let main = "print(\"${native::width(2)} ${helper(1)}\")\n";
+    let helper = "helper x = native::widest(x)\n";
+    let (root, uri, _sibling) = sibling_project("registry project", "registry", main, helper);
+    let release = root.join(".osprey/packages/@o/native/digest");
+    std::fs::create_dir_all(release.join("src")).expect("release");
+    std::fs::write(
+        release.join("osprey.toml"),
+        "[project]\nname = \"native\"\nsource_roots = [\"src\"]\n[package]\nname = \"@o/native\"\n",
+    )
+    .expect("release manifest");
+    std::fs::write(
+        release.join("src/lib.ospml"),
+        "namespace native\nwidth x = x\nwidest x = width(x)\n",
+    )
+    .expect("release source");
+    let manifest = root.join("osprey.toml");
+    let text = std::fs::read_to_string(&manifest).expect("manifest");
+    std::fs::write(
+        &manifest,
+        format!("{text}\n[dependencies.\"@o/native\"]\nepoch = 1\nmin_release = 1\n"),
+    )
+    .expect("manifest");
+    let mut h = Harness::start();
+    let report = h.open_at(&uri, main).await.params.expect("diagnostics");
+    assert_eq!(report.get("diagnostics"), Some(&json!([])), "{report}");
+    let missing = "print(\"${native::narrow(2)} ${helper(1)}\")\n";
+    h.notify(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":missing}]}),
+    )
+    .await;
+    let changed = h.read_message().await.params.expect("changed diagnostics");
+    assert_eq!(
+        lines_reporting(&changed, "native::narrow"),
+        [0],
+        "{changed}"
+    );
+    h.shutdown_and_exit().await;
+    std::fs::remove_dir_all(root).expect("remove fixture");
+}
+
+/// The `message`-matching diagnostics of a report, as their zero-based lines.
+fn lines_reporting(report: &Value, fragment: &str) -> Vec<u64> {
+    let diagnostics = report.get("diagnostics").and_then(Value::as_array);
+    diagnostics
+        .into_iter()
+        .flatten()
+        .filter(|d| {
+            let message = d.get("message").and_then(Value::as_str);
+            message.is_some_and(|m| m.contains(fragment))
+        })
+        .filter_map(|d| d.pointer("/range/start/line").and_then(Value::as_u64))
+        .collect()
+}
+
+/// [TYPE-ERROR-LOCATED] A fault in a module that is not the entry is shown in
+/// that module, on its own line; the entry file's first line stays clean
+/// (#455). The fault moves with its statement when lines are added above it.
+#[tokio::test]
+async fn a_sibling_fault_is_reported_in_the_sibling_on_its_own_line() {
+    let main = "print \"ready\"\n";
+    let fragment = "This match has no arms";
+    for padding in [0_u64, 2, 9] {
+        let blank = usize::try_from(padding).expect("small padding");
+        let helper = format!("{}pick x = match x\n", "\n".repeat(blank));
+        let (root, uri, sibling, mut h, initial) =
+            sibling_server("located fault", "located", main, &helper).await;
+        assert_at(&initial, "/uri", uri.as_str());
+        assert_eq!(
+            lines_reporting(&initial, fragment),
+            Vec::<u64>::new(),
+            "{initial}"
+        );
+        let opened = h
+            .open_at(&sibling, &helper)
+            .await
+            .params
+            .expect("sibling diagnostics");
+        assert_at(&opened, "/uri", sibling.as_str());
+        assert_eq!(
+            lines_reporting(&opened, fragment),
+            vec![padding],
+            "{opened}"
+        );
+        assert_at(&opened, "/diagnostics/0/code", "type-error");
+        h.shutdown_and_exit().await;
+        std::fs::remove_dir_all(root).expect("remove fixture");
+    }
+}
+
 #[tokio::test]
 async fn sibling_open_change_and_close_refresh_signature_warnings() {
     let main = "decorate : string -> string\ndecorate text = suffix text\nprint (decorate \"x\")\n";

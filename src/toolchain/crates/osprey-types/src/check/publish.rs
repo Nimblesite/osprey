@@ -77,6 +77,18 @@ fn published_capabilities(checker: &Checker) -> HashMap<(u32, u32), String> {
         .collect()
 }
 
+/// Runtime layouts for file-level bindings shared across functions.
+fn published_top_level_lets(checker: &Checker) -> HashMap<String, Type> {
+    checker
+        .top_level_let_tys
+        .iter()
+        .map(|(name, ty)| {
+            let resolved = checker.ctx.apply(ty);
+            (name.clone(), runtime_site_type(&checker.ctx, &resolved))
+        })
+        .collect()
+}
+
 pub(super) fn publish_program(
     program: &Program,
     mut checker: Checker,
@@ -99,7 +111,7 @@ pub(super) fn publish_program(
     let handler_sites: HashSet<_> = checker
         .handler_tys
         .iter()
-        .map(|(position, _, _)| (position.line, position.column))
+        .map(|(position, _)| (position.line, position.column))
         .collect();
     let lambda_candidates = open_lambda_vars(&lambdas, &handler_sites, &mut checker.ctx);
     resolve_aliases(
@@ -121,14 +133,11 @@ pub(super) fn publish_program(
         };
         ((pos.line, pos.column), site)
     }));
-    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, args, ops)| {
-        let site = crate::info::HandlerSite {
-            effect_args: args.iter().map(|t| checker.ctx.apply(t)).collect(),
-            ops: ops
-                .iter()
-                .map(|(n, op)| (n.clone(), resolve_op(&mut checker.ctx, op)))
-                .collect(),
-        };
+    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
+        let mut site = raw.clone();
+        for ty in crate::info::Typed::types_mut(&mut site) {
+            *ty = checker.ctx.apply(ty);
+        }
         ((pos.line, pos.column), site)
     }));
     ProgramTypes {
@@ -147,9 +156,11 @@ pub(super) fn publish_program(
         effects: effects.into(),
         lambdas,
         lets,
+        top_level_lets: published_top_level_lets(&checker).into(),
         source_lets,
         binders: Arc::new(checker.binder_tys.resolved(|ty| checker.ctx.apply(ty))),
         lists,
+        arms: resolve_positioned(&mut checker.ctx, &checker.arm_tys),
         performs: performs.into(),
         handler_ops: handler_ops.into(),
         capabilities: published_capabilities(&checker).into(),

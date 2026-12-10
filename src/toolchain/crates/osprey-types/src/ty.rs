@@ -28,6 +28,9 @@ pub mod names {
     pub const BOOL: &str = "bool";
     /// The erased compatibility type that unifies with every value [TYPE-ANY].
     pub const ANY: &str = "any";
+    /// The name an arm over `any` tests for a function of any signature
+    /// ([TYPE-ANY-FAMILY]). A declared type of the same name takes it.
+    pub const FUNCTION: &str = "Function";
     /// The unit type, returned by expressions with no meaningful value.
     pub const UNIT: &str = "Unit";
     /// The `Result<ok, err>` sum type.
@@ -243,7 +246,7 @@ pub fn has_type_var(ty: &Type) -> bool {
 }
 
 /// Whether `ty` mentions a type variable that `found` accepts.
-pub(crate) fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
+pub fn any_type_var(ty: &Type, found: &impl Fn(VarId) -> bool) -> bool {
     let any = |types: &[Type]| types.iter().any(|ty| any_type_var(ty, found));
     match ty {
         Type::Var(var) => found(*var),

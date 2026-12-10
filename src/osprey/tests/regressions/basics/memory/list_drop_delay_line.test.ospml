@@ -1,0 +1,21 @@
+// [BUILTIN-LIST-DROP] (#511) listDrop (xs, n) is the list after its first n elements: an O(1)
+// view sharing the source's storage. Edge counts, persistence of the source, managed (string)
+// elements, chained drops, and Perception's delay line: shift 160 samples off a 24,000-sample
+// line and append 160 new ones, 300 times, keeping exact FIFO order.
+
+show xs = join (toList (map (range (0, listLength xs), \i => toString (listGet xs i ?: -1)))) ","
+
+shift (line, block, n) = if n == 0 => line
+    else
+        start = satMul n 1000
+        fresh = toList (map (range (0, block), \i => toFloat (satAdd start i)))
+        shift (listConcat (listDrop (line, block)) fresh, block, satSub n 1)
+
+xs = [1, 2, 3, 4, 5]
+words = ["a", "b", "c"]
+print "${show (listDrop (xs, 0))} | ${show (listDrop (xs, 2))} | ${show (listDrop (xs, 5))} | ${show (listDrop (xs, 9))} | ${show (listDrop (xs, -3))}\n${show xs} | ${show (listDrop (listDrop (xs, 1), 2))} | ${listLength (listDrop ([], 4))}"
+rest = listDrop (words, 1)
+print "${join rest "+"} ${join words "+"} ${listGet rest 0 ?: "?"}"
+line = toList (map (range (0, 24000), \i => toFloat i))
+shifted = shift (line, 160, 300)
+print "${listLength shifted} ${listGet shifted 0 ?: -1.0} ${listGet shifted 23999 ?: -1.0}"

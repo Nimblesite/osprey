@@ -1,0 +1,89 @@
+// Shared E2E tap-and-snapshot test driver for the 4 Dart-flavor Flutter
+// example apps ([FLAVOR-DART-FLUTTER], [FLAVOR-DART-STATE]).
+// Inspects the painted `List<DrawOp>` returned by `Material::frameOps ()` to
+// verify visible text and extract exact screen tap coordinates for buttons and
+// FloatingActionButtons — exercising the exact same `RootBinding` + snapshot
+// loop as the iOS host.
+namespace flutter_tap_tests
+
+import flutter::Painting
+import flutter::Material
+import flutter::Rendering
+
+type Hit = NoHit | At float float
+
+type Probe =
+    probeKind : int
+    probeText : string
+    probeX : float
+    probeY : float
+
+rectProbe (x, y, w, h) = match w == 56.0 && h == 56.0
+    true => Probe(probeKind = 2, probeText = "", probeX = x + w / 2.0, probeY = y + h / 2.0)
+    false => Probe(probeKind = 0, probeText = "", probeX = x, probeY = y)
+
+extract ops = Rendering::mapDrawOps (
+    ops,
+    \(x, y, w, h, _, _) => rectProbe (x, y, w, h),
+    \(cx, cy, _, _, _) => Probe(probeKind = 0, probeText = "", probeX = cx, probeY = cy),
+    \(t, x, y, _, _, _) => Probe(probeKind = 1, probeText = t, probeX = x + 2.0, probeY = y + 2.0)
+)
+
+countStep (acc, p, label) = match p.probeKind == 1 && p.probeText == label
+    true => satAdd (acc, 1)
+    false => acc
+
+countText (ops, label) = foldList (extract ops, 0, \(acc, p) => countStep (acc, p, label))
+
+findStep (acc, p, label) = match p.probeKind == 1 && p.probeText == label
+    true => At p.probeX p.probeY
+    false => acc
+
+findText (ops, label) = foldList (extract ops, NoHit, \(acc, p) => findStep (acc, p, label))
+
+fabStep (acc, p) = match p.probeKind == 2
+    true => At p.probeX p.probeY
+    false => acc
+
+findFab ops = foldList (extract ops, NoHit, \(acc, p) => fabStep (acc, p))
+
+check (ops, label, expected, step) =
+    actual = countText (ops, label)
+    match actual == expected
+        true => 0
+        false =>
+            _ = print "FAIL [${step}]: painted text '${label}' expected ${expected}, got ${actual}"
+            1
+
+miss step =
+    _ = print "FAIL [${step}]: target not found in painted frameOps"
+    1
+
+captureFrame (entry, down, x, y) =
+    handle Arith
+        overflow _ _ _ wrapped => wrapped
+        divideByZero _ dividend => dividend
+        remainderByZero _ => 0
+    Material::RootBinding_scope (\() =>
+        _ = Material::setSurface (Painting::Size(width = 393.0, height = 852.0))
+        _ = Material::setPointer (down, x, y)
+        _ = entry ()
+        Material::frameOps ())
+
+tapHit (runFrame, hit, step) = match hit
+    NoHit => miss step
+    At x y =>
+        _ = runFrame (true, x, y)
+        0
+
+tapLabel (runFrame, label, step) = tapHit (runFrame, findText (runFrame (false, 0.0, 0.0), label), step)
+
+tapFab (runFrame, step) = tapHit (runFrame, findFab (runFrame (false, 0.0, 0.0)), step)
+
+expectText (runFrame, label, expected, step) = check (runFrame (false, 0.0, 0.0), label, expected, step)
+
+report (appName, fails) =
+    _ = match fails == 0
+        true => print "PASS: ${appName} E2E tap+snapshot journey"
+        false => print "FAIL: ${appName} E2E had ${fails} failures"
+    fails

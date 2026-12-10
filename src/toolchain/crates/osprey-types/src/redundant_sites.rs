@@ -89,25 +89,49 @@ impl Slot {
 /// reference so a driver can clear it in place.
 type Visit<'a> = &'a mut dyn FnMut(Slot, Option<Position>, &mut Option<TypeExpr>);
 
-/// Every written annotation the rule judges, in walk order.
+/// Every written annotation the rule judges, in walk order. An `any`
+/// annotation, and every fragment of a written signature that has one, is
+/// never judged ([`erases`]).
 ///
-/// The index of a [`Site`] in this list is its address: [`erase`] clears the
-/// annotation the same walk reaches at the same index.
+/// A [`Site`]'s members are its walk addresses: [`erase`] clears the
+/// annotation the same walk reaches at the same index, counting the unjudged.
 pub(crate) fn sites(program: &Program) -> Vec<Site> {
-    let mut found = Vec::new();
+    let mut all = Vec::new();
     let mut scratch = program.clone();
     walk(&mut scratch, &mut |slot, position, annotation| {
-        if let Some(written) = annotation.as_ref().map(render) {
-            found.push(Site {
-                members: vec![found.len()],
-                source: annotation.as_ref().and_then(|ty| ty.position),
+        if let Some(ty) = annotation.as_ref() {
+            let (source, written) = (ty.position, render(ty));
+            let site = Site {
+                members: vec![all.len()],
+                source,
                 slot,
                 written,
                 position,
-            });
+            };
+            all.push((site, erases(ty)));
         }
     });
-    group_signatures(found)
+    let erased: Vec<_> = all
+        .iter()
+        .filter(|(_, any)| *any)
+        .map(|(site, _)| site.source)
+        .collect();
+    let judged = all
+        .into_iter()
+        .filter(|(site, any)| !any && (site.source.is_none() || !erased.contains(&site.source)))
+        .map(|(site, _)| site)
+        .collect();
+    group_signatures(judged)
+}
+
+/// Whether an annotation names `any` anywhere: it asks for an erased value,
+/// which codegen lowers as a box, so it is never inferable away.
+fn erases(ty: &TypeExpr) -> bool {
+    ty.name == "any"
+        || ty.generic_params.iter().any(erases)
+        || ty.parameter_types.iter().any(erases)
+        || ty.array_element.as_deref().is_some_and(erases)
+        || ty.return_type.as_deref().is_some_and(erases)
 }
 
 /// Group only fragments with the same recorded source identity. Matching

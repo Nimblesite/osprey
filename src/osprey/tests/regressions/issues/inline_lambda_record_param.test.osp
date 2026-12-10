@@ -1,0 +1,35 @@
+// #512: The Default twin of inline_lambda_record_param.test.ospml. A lambda inlined into a generic
+// helper (`step(value)` in `carried`) keeps its parameter's inferred record type, so a field that
+// several records declare (`span`) reads its own record's slot instead of being refused as an
+// untracked receiver. Shaped like Perception's `MixAnalysis::roleRange`.
+
+type Note = { span: int, pitch: int }
+
+type Clip = { span: int, gain: int }
+
+fn carried(outcome, step) = match outcome {
+    Error { message } => Error { message: message }
+    Success { value } => step(value)
+}
+
+fn pickItem(same, found, item) = match same(item) {
+    true => Success { value: item }
+    false => found
+}
+
+fn lookup(items, same) = foldList(items, Error { message: "missing" }, fn(found, item) => pickItem(same, found, item))
+
+fn roleEntry(name, lowHz) = { name: name, span: { lowHz: lowHz, highHz: lowHz * 2.0 } }
+
+fn roleTable() = [roleEntry("sub", 25.0), roleEntry("bass", 40.0)]
+
+fn roleRange(role) = carried(lookup(roleTable(), fn(r) => r.name == role), fn(r) => Success { value: r.span })
+
+fn noteSpan(note) = note.span
+
+fn clipSpan(clip) = clip.span
+
+let low = carried(roleRange("bass"), fn(s) => Success { value: s.lowHz })
+let high = carried(roleRange("sub"), fn(s) => Success { value: s.highHz })
+let missing = carried(roleRange("kazoo"), fn(s) => Success { value: s.lowHz })
+print("${low} ${high} ${missing} ${toString(noteSpan(Note { span: 1, pitch: 2 }))} ${toString(clipSpan(Clip { span: 3, gain: 4 }))}")

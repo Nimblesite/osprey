@@ -1,2 +1,2 @@
-unknown variant in match expression: variant `Bleu` is not defined in type `Color`
-This match on `Color` has no arm for Green, Blue. Add the missing arms, or a `_` arm.
+6:3: unknown variant in match expression: variant `Bleu` is not defined in type `Color`
+6:3: This match on `Color` has no arm for Green, Blue. Add the missing arms, or a `_` arm.

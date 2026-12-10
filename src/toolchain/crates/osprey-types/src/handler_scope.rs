@@ -191,7 +191,7 @@ names an effect or a value created by `instance`"
             match target.instance.or_else(|| self.scoped_instance(effect)) {
                 Some((args, ops)) => {
                     if let Some(at) = position {
-                        self.handler_tys.push((at, args, ops));
+                        self.handler_tys.push((at, crate::info::HandlerSite { body: None, effect_args: args, ops }));
                     }
                 }
                 None => self

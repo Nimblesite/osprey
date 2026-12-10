@@ -93,12 +93,20 @@ typedef void (*OspFinalizer)(void *body);
 void osp_mem_set_finalizer(int64_t meta, OspFinalizer finalize);
 
 // dup / drop (ARC: registry-probed reference counting; others: no-ops).
+// Value-container units compiled for --memory=gc (OSP_GC_SHIM_H) inline the
+// no-ops so dead retain/release loops over trie/HAMT slots optimize away (#516).
+#ifdef OSP_GC_SHIM_H
+static inline void osp_retain(void *o) { (void)o; }
+static inline void osp_release(void *o) { (void)o; }
+static inline void osp_retain_body(void *o) { (void)o; }
+#else
 void osp_retain(void *o);
 void osp_release(void *o);
 // dup of a block the CALLER allocated through this backend and still holds
 // (or NULL): the header is read directly, with no registry probe. Never pass a
 // value that may be rodata, foreign or already released.
 void osp_retain_body(void *o);
+#endif
 // Whether `body`, a live block the caller allocated through this backend with
 // layout word `meta`, has the caller as its only owner, so it may be rewritten
 // in place [GC-ARC-PERCEUS]. Always false where no owner count exists.

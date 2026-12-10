@@ -87,7 +87,7 @@ jobs:
 
       - name: Install benchmark harness shell
         if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: bash scripts/ci/apt-update.sh && sudo apt-get install -y zsh
 
       - name: Benchmark publication contracts
         if: steps.filter.outputs.benchmarks == 'true' || steps.filter.outputs.code == 'true'
@@ -509,9 +509,8 @@ jobs:
           name: perception
       - name: App smoke canaries
         run: make _canaries
-      # Every laid project built on Osprey Native's @osprey/signal_flow, Perception Studio and its test
-      # project included, compiles with this compiler, so a change that breaks Perception fails here.
-      # Studio's sources also take this repository's json. [PKG-CONSUMERS-BUILD]
+      # Every laid project built on Osprey Native's @osprey/signal_flow compiles with this compiler;
+      # Perception builds in its own checkout and the canaries run it. [PKG-CONSUMERS-BUILD]
       - name: Laid projects compile with this compiler
         run: |
           node --test scripts/make/package-consumers.test.mjs
@@ -661,8 +660,21 @@ jobs:
           name: osprey-build
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # valgrind pins libc6-dbg to the runner's exact libc, so a fresh install pulls ~35 MB; a slow
+      # Ubuntu mirror (50 kB/s on 2026-12-09) then outlasted the job's timeout. Keep the packages.
+      - name: Cache valgrind packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/osprey-apt-valgrind
+          key: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-${{ hashFiles('scripts/ci/apt-update.sh') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-apt-valgrind-
       - name: Install cachegrind
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends valgrind
+        run: |
+          mkdir -p ~/.cache/osprey-apt-valgrind/partial
+          bash scripts/ci/apt-update.sh
+          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt-valgrind" -o APT::Keep-Downloaded-Packages=true \
+            -o Acquire::Retries=3 install --yes --no-install-recommends valgrind
+          sudo chown -R "$(id -u):$(id -g)" ~/.cache/osprey-apt-valgrind
       - name: Osprey against checked Rust
         run: python3 src/toolchain/benchmarks/instruction_gate.py
 
@@ -767,11 +779,13 @@ jobs:
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
     # lean4checker from source before any test runs. The emitted-IR gates
-    # take as long as the rest together, so they run beside it in seven parts
+    # take as long as the rest together, so they run beside it in parts
     # weighed by measured replay time (ARC runtime alone is half the theorems;
     # growWhen and safeGet replay for minutes on each backend, so bounds
-    # runs one row per kernel backend).
-    timeout-minutes: 25
+    # runs one row per kernel backend). The bounds and tco-inline rows replay
+    # for 22 to 45 minutes on a hosted runner (EmittedTcoAndInline.tailGrowList_two
+    # alone is about 30); a hang still stops at the cap [IR-LEAN-KERNEL-RFL].
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -779,8 +793,8 @@ jobs:
           - part: Lean speed gate
           - part: emitted IR (ARC runtime)
             gates: _test_gate_arc-ir-lean
-          - part: emitted IR (ownership runtime, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_safety-ir-lean
+          - part: emitted IR (ownership runtime, host rules, safety)
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean
           - part: emitted IR (ownership, ARC codegen)
             gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
           - part: emitted IR (bounds, gc)
@@ -794,6 +808,15 @@ jobs:
             backends: wasm
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean
+          - part: emitted IR (tail calls and inline lambdas, gc)
+            gates: _test_gate_tco-inline-ir-lean
+            backends: gc
+          - part: emitted IR (tail calls and inline lambdas, arc)
+            gates: _test_gate_tco-inline-ir-lean
+            backends: arc
+          - part: emitted IR (tail calls and inline lambdas, wasm)
+            gates: _test_gate_tco-inline-ir-lean
+            backends: wasm
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -1075,7 +1098,8 @@ jobs:
           test "${#bundles[@]}" -eq 1
           bundle_dir=$(mktemp -d)
           trap 'rm -rf "$bundle_dir"' EXIT
-          unzip -q "${bundles[0]}" 'extension/bin/*' -d "$bundle_dir"
+          # -W with `**`: the whole tree on every host, MSYS2 included, whose unzip stops `*` at `/`.
+          unzip -q -W "${bundles[0]}" 'extension/bin/**' -d "$bundle_dir"
           mkdir -p src/toolchain/vscode-extension/bin
           cp -R "$bundle_dir/extension/bin/." src/toolchain/vscode-extension/bin/
       - name: Restore artifact permissions
@@ -1142,7 +1166,7 @@ jobs:
         name: Install the WebAssembly toolchain
         run: |
           set -euo pipefail
-          sudo apt-get update
+          bash scripts/ci/apt-update.sh
           sudo apt-get install -y clang llvm lld wabt zsh
           curl -fsSL --retry 3 --retry-max-time 60 -o /tmp/wasi-sysroot.tar.gz \
             "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
@@ -1306,7 +1330,7 @@ jobs:
       - name: Install native and wasm toolchains
         run: |
           set -euo pipefail
-          sudo apt-get update
+          bash scripts/ci/apt-update.sh
           packages=(clang llvm lld wabt zsh libssl-dev pkg-config pandoc jq)
           bash scripts/ci/apt-prefetch.sh "${packages[@]}"
           sudo apt-get install -y "${packages[@]}"
@@ -1341,6 +1365,8 @@ jobs:
         working-directory: ./src/toolchain/website
         env:
           WEBSITE_PREBUILT_COMPILER: ${{ needs.build.result == 'success' && '1' || '' }}
+          # The releases page reads the GitHub API; unauthenticated runners hit its rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Book structure and executable examples
         if: steps.filter.outputs.book == 'true' || steps.filter.outputs.code == 'true'

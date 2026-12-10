@@ -20,6 +20,7 @@ osprey-types = { workspace = true }
 # language server's; nothing else in this crate serializes.
 serde = { workspace = true }
 serde_json = { workspace = true }
+url = { workspace = true }
 
 [lints]
 workspace = true

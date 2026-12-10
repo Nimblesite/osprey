@@ -58,11 +58,13 @@ RUST_WORKSPACE_MEMBERS = sed -n '/^members = \[/,/^\]/p' src/toolchain/Cargo.tom
 # imports, which cannot execute outside Zed; its launch policy (command.rs) is
 # unit-tested and its real stdio coverage belongs to the osprey-lsp suite.
 RUST_COV_EXEMPT ?= zed-extension
+# Portable to Windows: `jq -j` keeps a native jq's CRLF out of the values, and an
+# `SF:` path may carry a drive colon and backslashes, so it is normalized, not split on `:`.
 _coverage_check_rust:
 	@if [ ! -f "$(COVERAGE_THRESHOLDS_FILE)" ]; then echo "FAIL: $(COVERAGE_THRESHOLDS_FILE) not found"; exit 1; fi; \
 	if [ ! -f $(RUST_LCOV) ]; then echo "[rust] FAIL: $(RUST_LCOV) not produced"; exit 1; fi; \
 	fail=0; members=$$($(RUST_WORKSPACE_MEMBERS)); \
-	for crate in $$(jq -er '.projects.rust | keys[]' "$(COVERAGE_THRESHOLDS_FILE)"); do \
+	for crate in $$(jq -ej '.projects.rust | keys | join(" ")' "$(COVERAGE_THRESHOLDS_FILE)"); do \
 	  printf '%s\n' $$members | grep -q "\(^\|/\)$$crate$$" || { \
 	    echo "[rust] $$crate FAIL: gated in $(COVERAGE_THRESHOLDS_FILE) but not a workspace member"; fail=1; }; \
 	done; \
@@ -71,9 +73,9 @@ _coverage_check_rust:
 	  if printf '%s\n' $(RUST_COV_EXEMPT) | grep -qx "$$crate"; then echo "[rust] $$crate EXEMPT (RUST_COV_EXEMPT)"; continue; fi; \
 	  jq -e --arg c "$$crate" '.projects.rust | has($$c)' "$(COVERAGE_THRESHOLDS_FILE)" >/dev/null || { \
 	    echo "[rust] $$crate FAIL: workspace member $$member is neither gated in $(COVERAGE_THRESHOLDS_FILE) nor in RUST_COV_EXEMPT -- an ungated crate cannot regress visibly"; fail=1; continue; }; \
-	  threshold=$$(jq -er --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -F: -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{in_c=index($$2,c)>0} in_c&&/^LH:/{h+=$$2} in_c&&/^LF:/{f+=$$2} END{printf "%d %d",h+0,f+0}' $(RUST_LCOV)); \
-	  lh=$$1; lf=$$2; \
+	  threshold=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
+	  set -- $$(awk -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{p=substr($$0,4); gsub(/\\/,"/",p); in_c=index(p,c)>0; next} in_c{split($$0,kv,":"); t[kv[1]]+=kv[2]} END{printf "%d %d %d %d",t["LH"],t["LF"],t["FNH"],t["FNF"]}' $(RUST_LCOV)); \
+	  lh=$$1; lf=$$2; fh=$$3; ff=$$4; \
 	  if [ "$$lf" -eq 0 ]; then echo "[rust] $$crate FAIL: no lines found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  pct=$$(awk "BEGIN{printf \"%.1f\", $$lh/$$lf*100}"); \
 	  pct_int=$$(awk "BEGIN{printf \"%d\", $$lh/$$lf*100}"); \
@@ -82,9 +84,7 @@ _coverage_check_rust:
 	  else \
 	    echo "[rust] $$crate OK: $${pct}% >= $${threshold}% ($$lh/$$lf lines)"; \
 	  fi; \
-	  functions=$$(jq -er --arg c "$$crate" '.projects.rust[$$c].functions | if type == "number" and . >= 0 and . <= 100 and floor == . then . else error("Rust function threshold must be an integer in 0..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -F: -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{in_c=index($$2,c)>0} in_c&&/^FNH:/{h+=$$2} in_c&&/^FNF:/{f+=$$2} END{printf "%d %d",h+0,f+0}' $(RUST_LCOV)); \
-	  fh=$$1; ff=$$2; \
+	  functions=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].functions | if type == "number" and . >= 0 and . <= 100 and floor == . then . else error("Rust function threshold must be an integer in 0..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
 	  if [ "$$ff" -eq 0 ]; then echo "[rust] $$crate FAIL: no functions found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  fpct=$$(awk "BEGIN{printf \"%.1f\", $$fh/$$ff*100}"); \
 	  fpct_int=$$(awk "BEGIN{printf \"%d\", $$fh/$$ff*100}"); \
@@ -112,7 +112,7 @@ _coverage_check_rust:
 C_TEST_MEMORY_SRC = runtime/memory_gc.c
 # file_runtime.c builds listDir's List<string> results, so every suite linking it
 # links the string and list runtimes too; C_SUITE_BUILD dedupes overlaps.
-FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
+FILE_RUNTIME_SRC = runtime/file_runtime.c runtime/random_runtime.c runtime/string_runtime.c runtime/string_runtime_list.c runtime/list_runtime.c runtime/list_rebuild.c runtime/float_spelling.c
 C_TEST_MEMORY_LIBS = -pthread
 OSSL_CFLAGS = $(OSSL) `pkg-config --cflags openssl 2>/dev/null || echo ""`
 OSSL_LIBS   = `pkg-config --libs openssl 2>/dev/null || echo "-lssl -lcrypto"`
@@ -211,6 +211,7 @@ C_SRC_builtins_runtime_tests = runtime/builtins_runtime_tests.c runtime/builtins
 C_SRC_test_system_runtime = runtime/test_system_runtime.c runtime/test_system_failures.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_system_runtime = -pthread
 C_SRC_test_file_runtime = runtime/test_file_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
+C_LIBS_test_file_runtime = -pthread
 C_SRC_tensor_list_tests = runtime/tensor_list_tests.c runtime/tensor_list.c $(TENSOR_READER_SRC) runtime/list_runtime.c runtime/list_rebuild.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_FLAGS_test_http_length_validation = $(OSSL_CFLAGS)
 C_SRC_test_http_length_validation = runtime/test_http_length_validation.c
@@ -250,6 +251,11 @@ FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.
 C_FLAGS_file_server_tests = $(if $(MSYSTEM),$(OSSL_CFLAGS))
 C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_tests.c runtime/file_server_test_files.c runtime/file_server_runtime.c $(FILE_SERVER_WINSOCK)
 C_LIBS_file_server_tests = -pthread $(if $(MSYSTEM),$(OSSL_LIBS) -lbcrypt -lws2_32)
+# Windows-only runtime suite (#519 shell-free path/host/runArgv builtins and
+# #492 Windows system ROOT certificate store), executed in ci-windows.yml.
+C_FLAGS_windows_runtime_tests = $(OSSL_CFLAGS) -DOSP_WIN_SPAWN_SEAMS=1
+C_SRC_windows_runtime_tests = runtime/windows_runtime_tests.c runtime/http_client_transport.c runtime/http_shared.c runtime/http_fields.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
+C_LIBS_windows_runtime_tests = -pthread $(OSSL_LIBS) $(if $(MSYSTEM),-lcrypt32 -lbcrypt -lws2_32)
 # Owns media_render_runtime.c: real posix_spawnp calls against fake tools.
 C_SRC_media_render_runtime_tests = runtime/media_render_runtime_tests.c runtime/media_render_runtime.c
 C_PROFILE_profiler_runtime_tests = $(PROF_T)
@@ -273,14 +279,20 @@ C_SUITE_CMD = echo "--- $(1)" && $(call C_SUITE_BUILD,$(1),,bin/$(1)) && ./bin/$
 
 # [FFI-FILE-SERVER-FOLDER] The file server's suite alone, built and run in place: how
 # Windows CI proves hostile names and links answer 404 there.
-.PHONY: _test_file_server
+.PHONY: _test_file_server _test_windows_runtime
 _test_file_server:
 	@echo "==> [c-runtime] file server suite..."
 	@cd src/toolchain/compiler && $(call C_SUITE_CMD,file_server_tests)
 
+_test_windows_runtime:
+	@echo "==> [c-runtime] Windows builtins, runArgv and TLS ROOT store..."
+	@cd src/toolchain/compiler && $(call C_SUITE_CMD,windows_runtime_tests)
+
 _test_gc_stack_root:
 	@echo "==> [c-runtime] GC caller-stack root regression..."
-	@cd src/toolchain/compiler && $(call C_SUITE_CMD,memory_gc_stack_root_tests)
+	@cd src/toolchain/compiler && if [ "$$OS" = "Windows_NT" ]; then \
+		mkdir -p bin && $(CC) $(T) -shared -DOSP_GC_DLL_FIXTURE runtime/memory_gc_stack_root_tests.c runtime/memory_gc.c $(C_TEST_MEMORY_LIBS) -lm -o bin/memory_gc_dll_roots.dll; \
+	fi && $(call C_SUITE_CMD,memory_gc_stack_root_tests)
 
 C_COV_DIR ?= src/toolchain/compiler/bin/cov
 C_BUILD_TARGETS = $(addprefix _build_c_suite_,$(C_TEST_SUITES))
@@ -462,7 +474,7 @@ _test_profiler:
 # exactly the kind of failure a developer cannot reproduce from a green CI run.
 # Restaging keeps `make test` honest about which compiler it just tested.
 # CI consumes the exact stage-1 bundle; public `make test` builds it first.
-_test_vscode_extension: _vsix_package_design _vsix_verify $(EXT_NODE_DEPS)
+_test_vscode_extension: _vsix_package_design _vsix_abi _vsix_verify $(EXT_NODE_DEPS)
 	@echo "==> [vscode-extension] staging osprey as 'osprey' for LSP integration..."
 	$(MKDIR) target/path-bin
 	cp $(BIN) target/path-bin/osprey$(EXE)

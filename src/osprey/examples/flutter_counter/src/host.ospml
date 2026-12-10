@@ -1,0 +1,66 @@
+// Shared iOS/Native GPU canvas host for Dart-flavor Flutter example apps
+// ([FLAVOR-DART-FLUTTER]). Each app's verbatim `void main() { runApp(...); }`
+// draws on `Material::RootBinding`; Flutter owns layout, hit-testing and
+// painting, and this host turns the painted frame into canvas shapes.
+namespace flutter_examples
+
+import ui::Views
+import ui::Scenes
+import ui::Hosting
+import flutter::Painting
+import flutter::Rendering
+import flutter::Material
+
+type SurfaceAct = CanvasEvent
+
+type Live =
+    width : float
+    height : float
+
+effect Keep
+    keep : Live => Unit
+
+argbToRgba argb =
+    r = (intDiv argb 65536) % 256
+    g = (intDiv argb 256) % 256
+    b = argb % 256
+    a = (intDiv argb 16777216) % 256
+    Scenes::rgba (r, g, b, a)
+
+toPrimitives ops = Rendering::mapDrawOps (
+    ops,
+    \(x, y, w, h, c, d) => Scenes::rect (x + w / 2.0, y + h / 2.0, w, h, 0.0, argbToRgba c, d),
+    \(cx, cy, r, c, d) => Scenes::disc (cx, cy, r, argbToRgba c, d),
+    \(t, x, y, sz, c, d) => Scenes::lettering (t, x, y, sz, argbToRgba c, 0, 400.0, d)
+)
+
+canvasLook = ui::Look(ink = 0, fill = 0, points = 0.0, inset = 0.0, gap = 0.0, corner = 0.0, heft = 400)
+
+empty () = Live(width = 393.0, height = 852.0)
+
+// One frame: the surface and the event's pointer go in, the app's `main` runs
+// (`runApp` lays out, delivers the tap and paints), and the frame comes out.
+frame (entry, w, h, tapped, x, y) =
+    Material::RootBinding_scope (\() =>
+        _ = Material::setSurface (Painting::Size(width = w, height = h))
+        _ = Material::setPointer (tapped, x, y)
+        _ = entry ()
+        sketch = ui::Sketch(
+            sketchWidth = w,
+            sketchHeight = h,
+            sketchZoom = 1.0,
+            sketchAtlas = [],
+            sketchShapes = toPrimitives (Material::frameOps ()),
+            sketchAccess = []
+        )
+        _ = Views::render (ui::Drawing(drawingLook = canvasLook, drawingSketch = sketch, drawingAction = CanvasEvent))
+        perform Keep.keep (Live(width = w, height = h))
+        0)
+
+runAttached (entry, w, h) = frame (entry, w, h, false, 0.0, 0.0)
+
+// A tap lands when the pointer lifts, as Flutter's `onTap` does: the host
+// reports `down` again on every move of a held pointer.
+touchAttached (entry, held, kind, x, y, down) = match kind == Hosting::viewed && x > 0.0 && y > 0.0
+    true => frame (entry, x, y, false, 0.0, 0.0)
+    false => frame (entry, held.width, held.height, kind == Hosting::pointer && down == false, x, y)

@@ -12,7 +12,7 @@
 	_language-test _deslop _gpu-demo _graphics-shader \
 	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _bank_test _test_bench_tools _canaries \
 	_runtime_klee _test_hunt_mock \
-	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_bundle_packages _vsix_package_design _vsix_package _vsix_install _graphics _graphics-smoke
+	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_bundle_workbench _vsix_bundle_packages _vsix_package_design _vsix_package _vsix_install _graphics _graphics-smoke
 
 # ---------------------------------------------------------------------------
 # OS Detection
@@ -55,6 +55,9 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 # (osprey searches src/toolchain/compiler/bin at --run time).
 CC  ?= cc
 AR  ?= ar
+# The C runtime recipes name $(CC)/$(AR) themselves; exporting them would hand `make build CC=gcc`
+# to cargo's build scripts, which on the Windows MSVC toolchain then fail to compile with gcc.
+unexport CC AR
 BIN ?= target/release/osprey
 AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
@@ -299,3 +302,9 @@ KLEE_PROVIDED := ^(klee_|__ubsan_handle_|__assert_fail$$|abort$$|atexit$$|exit$$
 # `make -C src/toolchain/website wasm-serve` static-host dir + port for the in-browser example.
 WASM_SERVE_DIR  ?= src/osprey/examples/wasm
 WASM_SERVE_PORT ?= 8080
+
+# The checkout root as Windows names it (empty off Windows). .gitattributes keeps
+# expectedoutput fixtures LF on every host while Windows executables print CRLF to
+# stdout, so DIFF_TEXT strips trailing CR on Windows and stays byte-exact on POSIX.
+CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
+DIFF_TEXT = diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr)

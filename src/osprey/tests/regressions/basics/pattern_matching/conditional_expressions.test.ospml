@@ -1,0 +1,51 @@
+// [FLAVOR-ML-IF] Every conditional form, spelled with the `=>` every ML branch uses: two-way, an
+// `else if` chain, the multi-way layout block (top level and inside brackets), branches on their
+// own indented lines, a block-bodied case, nesting, precedence, and a branch never evaluated
+// when not chosen.
+
+sign x = if x < 0 => -1 else 1
+
+describe n =
+    if n < 0 => "negative"
+    else if n == 0 => "zero"
+    else "positive"
+
+tier score = if
+    score >= 2000 => "Epic"
+    score >= 500 => "Solid"
+    else => "Starter"
+
+grade n = (if
+    n >= 90 => "A"
+    n >= 80 => "B"
+    else => "C")
+
+clamp x =
+    if x > 10 =>
+        10
+    else
+        x
+
+size n = if n >= 100 => "big"
+    else "small"
+
+label n = if
+    n < 0 =>
+        shown = toString n
+        "negative ${shown}"
+    else => "plain"
+
+isBig x = "big" == if x > 5 => "big" else "small"
+
+inner (a, b) = if a => if b => "both" else "first" else "neither"
+
+loud label =
+    print "evaluated ${label}"
+    label
+
+pick flag = if flag => loud "chosen" else loud "skipped"
+
+chosen = pick true
+skipped = pick false
+picks = [if true => 1 else 2, if false => 3 else 4]
+print "${toString (sign (-5))} ${toString (sign 0)} ${toString (sign 5)}\n${describe (-1)} ${describe 0} ${describe 7}\n${tier 2500} ${tier 2000} ${tier 600} ${tier 500} ${tier 1}\n${grade 95} ${grade 85} ${grade 10}\n${toString (clamp 42)} ${toString (clamp 10)} ${toString (clamp 3)}\n${size 400} ${size 7}\n${label (-3)} ${label 3}\n${toString (isBig 9)} ${toString (isBig 2)}\n${inner (true, true)} ${inner (true, false)} ${inner (false, true)}\n${toString (listLength picks)} ${toString (listGet (picks, 0) ?: 0)} ${toString (listGet (picks, 1) ?: 0)}\n${chosen} ${skipped}"

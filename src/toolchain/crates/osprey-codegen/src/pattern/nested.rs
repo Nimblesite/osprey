@@ -74,7 +74,7 @@ pub(super) fn refutable_slot(
     finish_checked_arm(cg, arm, phi_in, &next, false, |cg| bind(cg, captured))
 }
 
-fn guard(cg: &mut Codegen, condition: &str, failed: &str) {
+pub(super) fn guard(cg: &mut Codegen, condition: &str, failed: &str) {
     let passed = cg.fresh_label();
     cg.emit(format!(
         "br i1 {condition}, label %{passed}, label %{failed}"
@@ -102,6 +102,11 @@ pub(super) fn capture(
     pattern: &Pattern,
     failed: &str,
 ) -> Result<Vec<Capture>> {
+    if value.ty == LType::Any
+        && let Some(captured) = super::erased::capture_checked(cg, &value, pattern, failed)?
+    {
+        return Ok(captured);
+    }
     match pattern {
         Pattern::Binding(name) if super::result::is_result_arm(pattern) => {
             result_payload(cg, value, name, &[], &[], failed)

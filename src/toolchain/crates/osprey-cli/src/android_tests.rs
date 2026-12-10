@@ -54,7 +54,13 @@ fn unsupported_android_options_are_errors_without_ndk() -> Result<(), String> {
                 format!("--target={target}"),
                 option.to_string(),
             ];
-            assert!(validate(&crate::parse_args(&args)?).is_err());
+            let rejected = match crate::parse_args(&args) {
+                Ok(cli) => validate(&cli).is_err(),
+                Err(message) => {
+                    cfg!(windows) && option == "--profile" && message.contains("--profile")
+                }
+            };
+            assert!(rejected, "{option} {target}");
         }
     }
     Ok(())

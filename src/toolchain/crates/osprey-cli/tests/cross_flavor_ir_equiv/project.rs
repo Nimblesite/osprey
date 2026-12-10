@@ -158,6 +158,7 @@ fn spelled_graph_ir(choice: [usize; 2]) -> Result<String, String> {
             let extension = match flavor {
                 Flavor::Ml => "ospml",
                 Flavor::TypeScript => "ts",
+                Flavor::Dart => "dart",
                 _ => "osp",
             };
             parsed_source(source, flavor, &format!("{stem}.{extension}"))

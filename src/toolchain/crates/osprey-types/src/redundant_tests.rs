@@ -367,3 +367,17 @@ fn an_ml_signature_never_shifts_a_later_annotation_onto_the_wrong_declaration() 
         "narrow : float32 -> float32\nnarrow x = x + 0.0\nreturnsFloat32 : Unit -> float32\nreturnsFloat32 () = 0.5\nquarter : Unit -> float16\nquarter () = 0.25\n",
     );
 }
+
+/// An `any` annotation asks for an erased value, which codegen lowers as a
+/// box: it is never reported, even where inference would also reach `any`
+/// (a lambda over an `any` argument, a parameter an `any` return pins).
+#[test]
+fn any_annotations_request_erasure_and_are_never_redundant() {
+    silent(
+        Flavor::Default,
+        "fn isInside<T>(v: any, _like: T) = (|u: any| => match u {\n    _x: T => \"the type\"\n    _ => \"another\"\n})(v)\n\
+         fn eraseInner(x: any) -> Result<any, string> = Success { value: x }\n\
+         fn keepAll(xs: List<any>) -> List<any> = xs\n\
+         print(\"${isInside(1, 2)} ${eraseInner(3)} ${keepAll([])}\")\n",
+    );
+}

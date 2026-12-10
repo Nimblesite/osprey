@@ -148,6 +148,7 @@ impl Harness {
     }
 }
 
+mod manifest_quiet;
 mod project_features;
 mod project_tests;
 

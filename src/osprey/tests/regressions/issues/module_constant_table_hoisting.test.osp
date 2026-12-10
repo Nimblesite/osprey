@@ -1,0 +1,25 @@
+// #509: The Default twin of module_constant_table_hoisting.test.ospml. Pure monomorphic
+// heap-allocating module constants hoist to module globals once while polymorphic empty
+// collections and Result constructors stay usable at multiple concrete types.
+
+type Note = Note { name: string, midi: int }
+
+let table = ["C", "D", "E", "F", "G", "A", "B"]
+let derived = listAppend(table, "C2")
+let middleC = Note { name: "C4", midi: 60 }
+let emptyList = []
+let defaultErr = Error { message: "none" }
+
+fn lookup(i) = listGet(derived, i) ?: "?"
+
+let ints = listAppend(emptyList, 42)
+let strs = listAppend(emptyList, "ok")
+let n = match defaultErr {
+    Success { value } => satAdd(value, 1)
+    Error { _ } => 0
+}
+let s = match defaultErr {
+    Success { value } => "${value}!"
+    Error { message } => message
+}
+print("${lookup(0)}-${lookup(7)}|${middleC.name}:${toString(middleC.midi)}|${toString(listGet(ints, 0) ?: 0)}:${listGet(strs, 0) ?: ""}|${toString(n)}:${s}")

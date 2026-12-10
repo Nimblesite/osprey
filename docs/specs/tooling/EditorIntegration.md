@@ -25,6 +25,16 @@ The VS Code integration is a thin client over `[LSP-TRANSPORT]`.
   publication uses the same VSIX artifacts and an independent optional-token
   job, so either registry can succeed alone.
 
+#### Workbench in the VSIX `[EDITOR-VSIX-WORKBENCH]`
+
+The proof workbench is an [Osprey Native](https://github.com/Nimblesite/osprey-native) application. Native owns all of it: its Osprey source, lessons, assets, tests, VS Code host manifest and releases. **This repository holds no workbench code.** The extension only bundles it ([plan](../../plans/workbench-vsix-bundle.md)).
+
+- **Deployed, then picked up.** Native deploys `@osprey/workbench` to the package registry; the VSIX picks up one locked release pinned by digest in `scripts/ci/workbench/osprey.lock`, using the `osprey-pkg` and `osprey-native` releases pinned by `SHA256SUMS` in `scripts/ci/workbench-release`, via `scripts/ci/workbench-bundle.sh` ([plan](../../plans/workbench-vsix-bundle.md#deploy-workbench-vsix-deploy)). `osprey-native new <name> --host none` writes the generic native host entry at build time, and the compiler the VSIX ships compiles `workbench.wasm` once on the Linux release leg for every platform VSIX.
+- **One native ABI.** `workbench.wasm` and the extension's renderer share the native ABI generated here by construction because the VSIX compiles the locked package with the compiler it ships; `bundle.json` still records the ABI fingerprint and packaging refuses any mismatch.
+- **Shipped whole.** Each platform VSIX carries the built bundle at `bin/<platform>/apps/workbench/`: `workbench.wasm`, `workbench/` (lessons, assets, staged proof exports and their licences), `vscode-host.json` and `bundle.json`. Packaging refuses a file that is missing, added, empty, an LFS pointer or not the digest `bundle.json` lists, and a `workbench.wasm` that lacks the native-boundary exports.
+- **Opened generically.** The extension opens every application under `bin/<platform>/apps/` in its shared native-app panel host, from the `vscode-host.json` the bundle carries, granting only the [UI-EFFECTS] capabilities that manifest lists: its own assets, its own store and the one document it was launched to open. The only workbench-specific lines here are the `osprey.workbench.open` command and its file menu entries (`.lean`, `.ndjson`, `.jsonl`, `.proof.json`) in `package.json`; packaging refuses a bundled command or declared file pattern `package.json` does not offer.
+- **Tested where it lives.** The workbench's own tests, including its VS Code journeys, run in Native's required CI. This repository tests only that the exact bundle ships and opens.
+
 #### Colour theme `[EDITOR-VSCODE-THEME]`
 
 The extension contributes **Osprey Midnight**, a dark colour theme built from the

@@ -31,5 +31,6 @@ ok 2 - process handles only increase and released handles await to -1
 [EXIT] Process 9 exited with code: 0
 [EXIT] Process 1510 exited with code: 0
 ok 3 - released process slots are reused for later spawns
-1..3
-# tests=3 passed=3 failed=0 skipped=0
+ok 4 - hard links raise and lower linkCount
+1..4
+# tests=4 passed=4 failed=0 skipped=0

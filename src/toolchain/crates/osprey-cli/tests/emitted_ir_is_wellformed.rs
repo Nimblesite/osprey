@@ -23,6 +23,9 @@ use common::{bound_symbols, repo_root, sources, symbol_at, undefined_symbols};
 use std::fs;
 use std::path::Path;
 
+#[path = "cases/project_debug_paths.rs"]
+mod project_debug_paths;
+
 /// Lower `source`, or `None` if it never got as far as IR.
 fn ir_for(path: &Path, source: &str) -> Option<String> {
     let parsed = osprey_syntax::parse_program_for_path(&path.to_string_lossy(), source);
@@ -465,8 +468,9 @@ fn debugger_keeps_project_module_files_and_local_lines() -> DebugTestResult {
         "pitch belongs to voice.ospml line 4"
     );
     assert_eq!(
-        std::process::Command::new(&binary).output()?.stdout,
-        b"10\n"
+        String::from_utf8_lossy(&std::process::Command::new(&binary).output()?.stdout)
+            .replace("\r\n", "\n"),
+        "10\n"
     );
     fs::remove_dir_all(dir)?;
     Ok(())
@@ -498,7 +502,10 @@ fn assert_debug_artifacts(extension: &str, source: &str, info: &str) -> DebugTes
     assert_eq!(ir.contains("!DILocation"), info == "dwarf");
     let run = std::process::Command::new(&output).output()?;
     assert_debug_success(&run);
-    assert_eq!(run.stdout, b"42\n");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+        "42\n"
+    );
     assert_debug_driver_failure(&input, &output)?;
     if let Some(dir) = input.parent() {
         fs::remove_dir_all(dir)?;
@@ -515,7 +522,10 @@ fn debug_run_retains_requested_artifacts_in_both_flavors() -> DebugTestResult {
             .args(["--run", "--debug-preserve-ir", "--debug-preserve-symbols"])
             .output()?;
         assert_debug_success(&run);
-        assert_eq!(run.stdout, b"42\n");
+        assert_eq!(
+            String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
+            "42\n"
+        );
         assert!(output.is_file());
         assert!(output.with_extension("exe.ll").is_file());
         if cfg!(target_os = "macos") {

@@ -109,6 +109,51 @@ void t_threads_collect_together(void) {
   check_marked(mine);
 }
 
+static _Atomic uintptr_t g_tlab_shared[THREAD_COUNT];
+
+static void *tlab_stress_worker(void *arg) {
+  int id = (int)(intptr_t)arg;
+  osp_mem_baton_thread_enter();
+  void *volatile kept = marked_object();
+  char *pin = osp_alloc_tagged(24, OSP_MEM_STRING);
+  CHECK(pin != NULL);
+  memcpy(pin, "tlab-pin-ok", 12);
+  osp_mem_immortal(pin);
+  static const size_t sizes[] = {16, 32, 48, 64, 128, 256, 512, 1024};
+  for (int i = 0; i < 40000; i++) {
+    size_t sz = sizes[i & 7];
+    char *s = osp_alloc_tagged((int64_t)sz, OSP_MEM_STRING);
+    CHECK(s != NULL);
+    s[0] = (char)('A' + id); s[sz - 1] = '\0';
+    atomic_store_explicit(&g_tlab_shared[id], (uintptr_t)s, memory_order_release);
+    if ((i & 31) == 0) {
+      uintptr_t peer = atomic_load_explicit(&g_tlab_shared[(id + 1) % THREAD_COUNT], memory_order_acquire);
+      if (peer) CHECK(osp_mem_string_length((const char *)peer) >= 15);
+      CHECK(osp_gc_alloc_layout(64, OSP_MEM_RAW, 0) && osp_gc_alloc_layout(64, OSP_MEM_PTR_ARRAY, 1));
+    }
+    if ((i & 4095) == 0) CHECK(osp_alloc(2048) != NULL && osp_gc_live_objects() > 0);
+  }
+  atomic_store_explicit(&g_tlab_shared[id], 0, memory_order_release);
+  check_marked(kept);
+  CHECK(osp_mem_string_length(pin) == 23 && strcmp(pin, "tlab-pin-ok") == 0);
+  osp_mem_baton_thread_exit();
+  return NULL;
+}
+
+void t_concurrent_tlab_stress(void) {
+  osp_collect();
+  size_t pages_before = osp_gc_pages(), slow_before = osp_gc_slow_allocs();
+  pthread_t threads[THREAD_COUNT];
+  for (int i = 0; i < THREAD_COUNT; i++) {
+    atomic_store_explicit(&g_tlab_shared[i], 0, memory_order_relaxed);
+    CHECK(pthread_create(&threads[i], NULL, tlab_stress_worker, (void *)(intptr_t)i) == 0);
+  }
+  parked_join(threads, THREAD_COUNT);
+  CHECK(osp_gc_slow_allocs() - slow_before < 4000);
+  scrub_stack(); osp_collect(); osp_collect();
+  CHECK(osp_gc_pages() <= pages_before + 16);
+}
+
 static pthread_mutex_t g_park_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_park_cond = PTHREAD_COND_INITIALIZER;
 static int g_park_ready = 0;
@@ -260,6 +305,13 @@ void ceiling_child(const char *mode) {
     CHECK(osp_gc_calloc(too_big, 1) == NULL && osp_gc_calloc(SIZE_MAX, 1) == NULL);
     CHECK(small != NULL && osp_gc_realloc(small, too_big) == NULL);
   }
+  if (strcmp(mode, "small") == 0) {
+    for (size_t i = 0; i < 2 * CEILING_BYTES / 64; i++) {
+      void *b = osp_alloc(64); CHECK(b != NULL); put(b, 0, g_kept); g_kept = b;
+    }
+    printf("survived\n");
+    return;
+  }
   ceiling_fill(strcmp(mode, "retained") == 0);
   printf("survived\n");
 }
@@ -292,16 +344,18 @@ static void check_ceiling_case(const char *self, const CeilingCase *c) {
   CHECK(WIFEXITED(status) && WEXITSTATUS(status) == (c->dies ? HEAP_EXHAUSTED_STATUS : 0));
   CHECK(filling == 1 && survived == !c->dies && records == c->dies);
   if (c->dies) {
-    CHECK(limit == CEILING_BYTES && request == CEILING_BLOCK);
-    CHECK(peak <= limit && peak > limit - CEILING_BLOCK);
+    size_t blk = strcmp(c->mode, "small") == 0 ? 64 : CEILING_BLOCK;
+    CHECK(limit == CEILING_BYTES && request == blk);
+    CHECK(peak <= limit && peak > limit - blk);
   }
 }
 
 void t_heap_ceiling(const char *self) {
   const CeilingCase cases[] = {
-      {"8", "retained", 1}, {"8", "off", 1},       {"8", "churn", 0},        {"8", "oversized", 0},
-      {"", "retained", 0},  {"0", "retained", 0},  {"-8", "retained", 0},    {"junk", "retained", 0},
-      {"99999999999999999999", "retained", 0},     {"1024", "retained", 0},  {"1024", "off", 0},
+      {"8", "retained", 1}, {"8", "small", 1},    {"8", "off", 1},          {"8", "churn", 0},
+      {"8", "oversized", 0}, {"", "retained", 0}, {"0", "retained", 0},     {"-8", "retained", 0},
+      {"junk", "retained", 0}, {"99999999999999999999", "retained", 0},
+      {"1024", "retained", 0}, {"1024", "off", 0},
   };
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
     check_ceiling_case(self, &cases[i]);

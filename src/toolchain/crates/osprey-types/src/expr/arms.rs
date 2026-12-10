@@ -183,7 +183,14 @@ impl Checker {
         let body_ty = self.infer_expr(body, env);
         drop(self.handler_scopes.pop());
         if let Some(pos) = position {
-            self.handler_tys.push((pos, eff_args, inst_ops));
+            self.handler_tys.push((
+                pos,
+                crate::info::HandlerSite {
+                    body: Some(body_ty.clone()),
+                    effect_args: eff_args,
+                    ops: inst_ops,
+                },
+            ));
         }
         if let Some(clause) = return_clause {
             let outer_resume = std::mem::take(&mut self.resume_ctx);

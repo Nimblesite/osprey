@@ -120,6 +120,8 @@ fn leaf_metadata(value: &Value) -> Value {
         field_owner: value.field_owner.clone(),
         empty_case: value.empty_case,
         unknown_structure: value.unknown_structure,
+        // A leaf stands for every value below it, and none of those is proved.
+        never_callable: false,
         performed: value.performed.clone(),
         field_names: value.field_names.clone(),
         fields: BTreeMap::new(),
@@ -188,6 +190,11 @@ pub(super) fn project_callable(
         // Implements [EFFECTS-PROVENANCE].
         Some(Callable::Unknown) if next.is_structural() => return,
         Some(Callable::Unknown) => Callable::Unknown,
+        // A plain `T` coerces to `Success` wherever `T?` is expected, so a
+        // function stored in a nullable slot is still itself when the slot's
+        // `Success` payload is read back: the payload is that function, with
+        // its effects. Implements [EFFECTS-PROVENANCE].
+        Some(known @ Callable::Known(_)) if matches!(next, Projection::SuccessValue) => known,
         Some(Callable::Known(_)) | None => return,
     };
     merge_optional_value(projected, Value::from_callable(callable));

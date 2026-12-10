@@ -176,7 +176,10 @@ pub(crate) fn apply_lambda_values(
         cg,
         parameters,
         body,
-        values,
+        values
+            .into_iter()
+            .map(|v| LambdaArg::Value(Box::new(v)))
+            .collect(),
         sig,
         &mut crate::curry::Groups::default(),
         position,
@@ -187,11 +190,18 @@ pub(crate) fn apply_lambda_values(
 /// this lambda does not itself consume ([`crate::curry`]). While groups remain
 /// the value produced is the spine's result rather than this lambda's return,
 /// so this lambda's return adaptation is skipped until the last group.
+/// One argument a reduced lambda binds: a lowered value, or a lambda literal
+/// beta-reduced at each call of its parameter (#512).
+pub(crate) enum LambdaArg {
+    Value(Box<Value>),
+    Inline(Box<crate::genfn::InlineLambda>),
+}
+
 pub(crate) fn reduce_lambda(
     cg: &mut Codegen,
     parameters: &[Parameter],
     body: &Expr,
-    values: Vec<Value>,
+    values: Vec<LambdaArg>,
     sig: Option<&FnSig>,
     rest: &mut crate::curry::Groups<'_>,
     position: Option<Position>,
@@ -202,11 +212,15 @@ pub(crate) fn reduce_lambda(
     // hand — exactly as an inlined call does ([`crate::genfn`]).
     let saved_fn_ptrs = cg.fn_ptr_locals.clone();
     let saved_fn_types = cg.fn_value_types.clone();
+    let saved_inline = cg.inline_lambdas.clone();
+    let is_tail = std::mem::replace(&mut cg.tail.position, false);
     let lowered = (|| {
         bind_lambda_params(cg, parameters, values, sig, position)?;
         let final_group = rest.is_empty();
+        cg.tail.position = is_tail;
         let value = crate::curry::apply_groups(cg, body, rest)?;
-        if final_group {
+        cg.tail.position = false;
+        if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, sig)
         } else {
             Ok(value)
@@ -214,6 +228,7 @@ pub(crate) fn reduce_lambda(
     })();
     cg.fn_ptr_locals = saved_fn_ptrs;
     cg.fn_value_types = saved_fn_types;
+    cg.inline_lambdas = saved_inline;
     cg.pop_scope();
     lowered
 }
@@ -223,7 +238,7 @@ pub(crate) fn reduce_lambda(
 fn bind_lambda_params(
     cg: &mut Codegen,
     parameters: &[Parameter],
-    values: Vec<Value>,
+    values: Vec<LambdaArg>,
     sig: Option<&FnSig>,
     position: Option<Position>,
 ) -> Result<()> {
@@ -231,15 +246,38 @@ fn bind_lambda_params(
         .prog
         .lambda_type(cg.source_function.as_deref(), position)
         .cloned();
-    for (index, (p, v)) in parameters.iter().zip(values).enumerate() {
+    for (index, (p, arg)) in parameters.iter().zip(values).enumerate() {
+        let v = match arg {
+            LambdaArg::Value(v) => *v,
+            LambdaArg::Inline(inline) => {
+                drop(cg.inline_lambdas.insert(p.name.clone(), *inline));
+                continue;
+            }
+        };
         bind_lambda_fn_param(cg, &p.name, declared.as_ref(), index);
         let v = match sig.and_then(|s| s.0.get(index)) {
             Some(want) => crate::cast::coerce_semantic_param(cg, v, want)?,
             None => v,
         };
-        cg.bind(p.name.clone(), v);
+        cg.bind(p.name.clone(), typed_param(v, declared.as_ref(), index));
     }
     Ok(())
+}
+
+/// An argument that reaches a lambda through a generic caller (an inlined
+/// `step value` in `carried (outcome, step)`) carries no record type, so the
+/// lambda's own inferred parameter type names it; otherwise a field two
+/// records declare is quarantined on the untracked receiver (#512).
+fn typed_param(mut v: Value, declared: Option<&osprey_types::Type>, index: usize) -> Value {
+    if v.inferred_type.is_none()
+        && let Some(osprey_types::Type::Fun { params, .. }) = declared
+    {
+        v.inferred_type = params
+            .get(index)
+            .filter(|ty| !osprey_types::has_type_var(ty))
+            .cloned();
+    }
+    v
 }
 
 /// Register a function-typed lambda parameter so a call through it lowers to an

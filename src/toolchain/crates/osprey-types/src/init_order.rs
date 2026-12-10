@@ -45,15 +45,18 @@ fn rebound_and_read(
         .statements
         .iter()
         .filter_map(|statement| match statement {
-            Stmt::Let { name, .. } if !seen.insert(name.clone()) => Some(name),
+            Stmt::Let { name, position, .. } if !seen.insert(name.clone()) => {
+                Some((name, *position))
+            }
             _ => None,
         })
-        .filter(|name| read_anywhere.contains(name))
-        .map(|name| {
+        .filter(|(name, _)| read_anywhere.contains(name))
+        .map(|(name, position)| {
             TypeError::new(format!(
                 "file-scope `{name}` is rebound and also read from a function body; both \
                  bindings would share one module slot, so rename one of them"
             ))
+            .with_pos(position)
         })
         .collect()
 }
@@ -149,21 +152,28 @@ fn early_reads(
     bindings: &BTreeMap<String, usize>,
     reads: &BTreeMap<String, BTreeSet<String>>,
 ) -> Vec<TypeError> {
-    let mut reported = BTreeSet::new();
+    // Each message once, at the first statement that reaches the binding early.
+    let mut reported = BTreeMap::new();
     for (index, statement) in program.statements.iter().enumerate() {
         let Some(value) = executable_value(statement) else {
             continue;
         };
+        let position = osprey_ast::stmt_meta::statement_position(statement);
         for callee in idents_of(value) {
             let reachable = reads.get(&callee).into_iter().flatten();
-            reported.extend(
-                reachable
-                    .filter(|binding| bindings.get(*binding).is_some_and(|at| *at > index))
-                    .map(|binding| early_read_message(binding, &callee)),
-            );
+            for binding in
+                reachable.filter(|binding| bindings.get(*binding).is_some_and(|at| *at > index))
+            {
+                let _ = reported
+                    .entry(early_read_message(binding, &callee))
+                    .or_insert(position);
+            }
         }
     }
-    reported.into_iter().map(TypeError::new).collect()
+    reported
+        .into_iter()
+        .map(|(message, position)| TypeError::new(message).with_pos(position))
+        .collect()
 }
 
 fn early_read_message(binding: &str, callee: &str) -> String {
@@ -195,15 +205,16 @@ fn entry_conflicts(program: &Program) -> Vec<TypeError> {
     if !has_main {
         return Vec::new();
     }
-    let executable = program
+    program
         .statements
         .iter()
-        .any(|statement| matches!(statement, Stmt::Assignment { .. } | Stmt::Expr { .. }));
-    if executable {
-        vec![TypeError::new(osprey_ast::ENTRY_CONFLICT)]
-    } else {
-        Vec::new()
-    }
+        .find(|statement| matches!(statement, Stmt::Assignment { .. } | Stmt::Expr { .. }))
+        .map(|statement| {
+            TypeError::new(osprey_ast::ENTRY_CONFLICT)
+                .with_pos(osprey_ast::stmt_meta::statement_position(statement))
+        })
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]

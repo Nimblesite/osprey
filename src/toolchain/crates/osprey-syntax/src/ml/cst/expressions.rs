@@ -115,6 +115,19 @@ pub(crate) enum MlExpr {
         /// Source position.
         pos: Position,
     },
+    /// `if condition => result else otherwise`, its `else if` chain, or the
+    /// multi-way layout form, held as one two-way step; the chain nests in
+    /// `otherwise` ([FLAVOR-ML-IF]).
+    If {
+        /// The `bool` condition.
+        condition: Box<MlExpr>,
+        /// The result when the condition holds.
+        then: Box<MlExpr>,
+        /// The result otherwise.
+        otherwise: Box<MlExpr>,
+        /// Source position of the condition.
+        pos: Position,
+    },
     /// `match scrutinee` + indented arms.
     Match {
         /// The scrutinee.

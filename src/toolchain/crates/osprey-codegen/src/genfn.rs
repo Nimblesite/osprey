@@ -2,6 +2,9 @@
 //! calls then reuse emitted instantiations instead of duplicating nested bodies.
 //! Higher-order calls retain inline aliases and indirect closure dispatch.
 
+mod inline_lambda;
+pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
+
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::expr::gen_expr;
@@ -18,6 +21,7 @@ pub(crate) fn try_inline(
     args: &[Expr],
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
+    is_tail: bool,
 ) -> Result<Option<Value>> {
     if cg.is_local_binding(name) {
         return Ok(None);
@@ -31,9 +35,15 @@ pub(crate) fn try_inline(
     let value = match (crate::monofn::calls_itself(name, &body), rest.is_empty()) {
         (true, true) => specialize_at(cg, name, &params, &body, args, named),
         (true, false) => Ok(None),
-        (false, _) => expand_call(cg, name, &params, &body, args, named, rest),
+        (false, _) => expand_call(cg, name, &params, &body, args, named, rest, is_tail),
     }?;
-    Ok(value.map(|value| checked_return(cg, name, rest, value)))
+    Ok(value.map(|value| {
+        if cg.tail.jumped {
+            value
+        } else {
+            checked_return(cg, name, rest, value)
+        }
+    }))
 }
 
 /// A whole call's value carries the return type the checker resolved for
@@ -82,6 +92,10 @@ fn recursive_inline(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "expansion threads call args and tail flag"
+)]
 fn expand_call(
     cg: &mut Codegen,
     name: &str,
@@ -90,6 +104,7 @@ fn expand_call(
     args: &[Expr],
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
+    is_tail: bool,
 ) -> Result<Option<Value>> {
     let share =
         rest.is_empty() && (share_instantiation(cg, name) || owning_instantiation(cg, name));
@@ -98,10 +113,21 @@ fn expand_call(
         cg.cov_hit_inline_fn(name);
     }
     // Caller arguments precede both the lexical barrier and recursion guard.
-    let lowered = lower_inline_args(cg, name, params, args, named)?;
-    finish_expansion(cg, name, params, body, lowered, rest, share)
+    let lowered = lower_inline_args(
+        cg,
+        name,
+        params,
+        applied_body(body, rest.len()),
+        args,
+        named,
+    )?;
+    finish_expansion(cg, name, params, body, lowered, rest, share, is_tail)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "expansion threads lowered args and tail flag"
+)]
 fn finish_expansion(
     cg: &mut Codegen,
     name: &str,
@@ -110,6 +136,7 @@ fn finish_expansion(
     lowered: Vec<InlineArg>,
     rest: &[crate::curry::ArgGroup<'_>],
     share: bool,
+    is_tail: bool,
 ) -> Result<Option<Value>> {
     if share {
         if let Some(values) = shareable_values(&lowered) {
@@ -117,7 +144,7 @@ fn finish_expansion(
         }
         cg.cov_hit_inline_fn(name);
     }
-    inline_body(cg, name, params, body, lowered, rest).map(Some)
+    inline_body(cg, name, params, body, lowered, rest, is_tail).map(Some)
 }
 
 /// Under compile-time ownership a generic function that owns a parameter is
@@ -167,7 +194,7 @@ fn shareable_values(arguments: &[InlineArg]) -> Option<Vec<Value>> {
         .iter()
         .map(|argument| match argument {
             InlineArg::Value(value, None) => Some(value.as_ref().clone()),
-            InlineArg::Alias(_) | InlineArg::Value(_, Some(_)) => None,
+            InlineArg::Alias(_) | InlineArg::Lambda(_) | InlineArg::Value(_, Some(_)) => None,
         })
         .collect()
 }
@@ -204,6 +231,7 @@ fn inline_body(
     body: &Expr,
     lowered: Vec<InlineArg>,
     rest: &[crate::curry::ArgGroup<'_>],
+    is_tail: bool,
 ) -> Result<Value> {
     let mut groups = crate::curry::Groups::file_scoped(cg, rest);
     cg.cell_vars = crate::effects::captured_mut_vars(body);
@@ -213,11 +241,20 @@ fn inline_body(
             for (parameter, argument) in params.iter().zip(lowered) {
                 bind_inline_arg(cg, parameter, argument);
             }
-            crate::curry::apply_groups(cg, body, &mut groups)
+            cg.tail.position = is_tail;
+            let out = crate::curry::apply_groups(cg, body, &mut groups);
+            cg.tail.position = false;
+            out
         })
     });
     groups.restore(cg);
-    result.and_then(|value| inline_result(cg, name, value, rest.is_empty()))
+    result.and_then(|value| {
+        if cg.tail.jumped {
+            Ok(value)
+        } else {
+            inline_result(cg, name, value, rest.is_empty())
+        }
+    })
 }
 
 fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {
@@ -262,7 +299,21 @@ fn relaid_placeholder(
 /// paired with the function type to register for it.
 pub(crate) enum InlineArg {
     Alias(String),
+    Lambda(Box<InlineLambda>),
     Value(Box<Value>, Option<osprey_types::Type>),
+}
+
+/// The body a curried spine's later `groups` reach: each consumes one leading
+/// lambda by beta-reduction, so a parameter called only inside those lambdas
+/// is still only called ([FLAVOR-ML-CURRY]).
+fn applied_body(mut body: &Expr, groups: usize) -> &Expr {
+    for _ in 0..groups {
+        match body {
+            Expr::Lambda { body: inner, .. } => body = inner,
+            _ => break,
+        }
+    }
+    body
 }
 
 /// Lower every argument of an inlined call in the CALLER's scope, in call
@@ -271,6 +322,7 @@ fn lower_inline_args(
     cg: &mut Codegen,
     name: &str,
     params: &[Parameter],
+    callee_body: &Expr,
     args: &[Expr],
     named: &[NamedArgument],
 ) -> Result<Vec<InlineArg>> {
@@ -279,22 +331,32 @@ fn lower_inline_args(
         pair_args(params, args, named)
             .into_iter()
             .enumerate()
-            .map(|(i, (p, a))| lower_inline_arg(cg, p, a, declared.as_ref().and_then(|d| d.get(i))))
+            .map(|(i, (p, a))| {
+                lower_inline_arg(
+                    cg,
+                    callee_body,
+                    p,
+                    a,
+                    declared.as_ref().and_then(|d| d.get(i)),
+                )
+            })
             .collect()
     })
 }
 
 /// Lower one inlined-call argument: a bare callee name becomes a call alias;
-/// anything else lowers to a value. A function-valued argument (a lambda, a
-/// function-typed local, a call returning a function) also carries the
-/// parameter's signature, so the inlined body's `f(x)` dispatches through the
-/// closure cell instead of emitting a call to a symbol that does not exist.
+/// a lambda literal passed to a call-only parameter beta-reduces inline (#512);
+/// anything else lowers to a value.
 fn lower_inline_arg(
     cg: &mut Codegen,
+    callee_body: &Expr,
     p: &Parameter,
     a: &Expr,
     declared: Option<&osprey_types::Type>,
 ) -> Result<InlineArg> {
+    if let Some(inline) = inline_argument(cg, callee_body, &p.name, a) {
+        return Ok(InlineArg::Lambda(Box::new(inline)));
+    }
     if let Some(value) = crate::closure::adapted_argument(cg, a, declared)? {
         return Ok(value);
     }
@@ -314,6 +376,7 @@ fn lower_inline_arg(
         relaid_placeholder(cg, v, declared)?
     };
     let v = string_word(cg, v, declared)?;
+    let mut v = crate::anybox::erased_argument(cg, v, p)?;
     // The value an inlined body pattern-matches must know its own INSTANCE of
     // a generic union: the literal alone carries only the erased layout, so a
     // `Tree<string>` destructured inside `all@string` bound its payload as the
@@ -321,7 +384,6 @@ fn lower_inline_arg(
     // parameter type — resolved per call site by the checker's application —
     // is that instance; an emitted function's parameters get the same through
     // [`crate::monofn`]'s `ParamSig`.
-    let mut v = v;
     v.inferred_type = v.inferred_type.or_else(|| declared.cloned());
     let function_type = v
         .inferred_type
@@ -351,6 +413,9 @@ fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg) {
     match arg {
         InlineArg::Alias(callee) => {
             drop(cg.call_aliases.insert(p.name.clone(), callee));
+        }
+        InlineArg::Lambda(inline) => {
+            drop(cg.inline_lambdas.insert(p.name.clone(), *inline));
         }
         InlineArg::Value(v, fn_ty) => {
             if let Some(ty) = fn_ty {

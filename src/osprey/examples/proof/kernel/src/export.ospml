@@ -1,6 +1,5 @@
 namespace proof
 
-
 (** The reader's state: the tables so far, the items in file order, and the
     number of the line being read, `1` being the meta header. *)
 type Reading =
@@ -96,10 +95,9 @@ module Export
 
     routedExpr (reading, json) = whenField (json, "ie", \item => exprLine (reading, item), \item => declLine (reading, item))
 
-    // `then` on `json` when it carries `field`, `otherwise` when it does not.
-    whenField (json, field, then, otherwise) = match ExportJson::hasField (json, field)
-        true => then (json)
-        false => otherwise (json)
+    // `present` on `json` when it carries `field`, `otherwise` when it does not.
+    whenField (json, field, present, otherwise) =
+        if ExportJson::hasField (json, field) => present (json) else otherwise (json)
 
     (** The line's kind: the one member besides its index member. *)
     kindOf (json, skip) = match json

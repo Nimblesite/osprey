@@ -382,7 +382,19 @@ fn continuation_limit(target: &Target) -> &'static str {
 
 /// Directory builtins have no implementation in this WASI profile
 /// [BUILTIN-FILE-LISTDIR].
-const DIRECTORY_FNS: &[&str] = &["listDir", "kindOf", "makeDir"];
+const DIRECTORY_FNS: &[&str] = &[
+    "listDir",
+    "kindOf",
+    "makeDir",
+    "pathKind",
+    "fileMode",
+    "linkCount",
+    "removeFile",
+    "removeTree",
+    "renamePath",
+    "makeDirExclusive",
+    "findOnPath",
+];
 
 impl AstVisitor for Capabilities<'_> {
     fn statement(&mut self, statement: &Stmt) {

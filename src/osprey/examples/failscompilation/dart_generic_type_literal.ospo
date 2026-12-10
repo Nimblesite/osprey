@@ -1,0 +1,12 @@
+// osprey: flavor=dart
+// [FLAVOR-DART-INSTANTIATION]: `same<int>` instantiates a generic function, but `Box<int>` names a type, and a generic type literal has no lowering yet.
+class Box<T> {
+  final T value;
+  Box(this.value);
+}
+T same<T>(T value) => value;
+void main() {
+  final pick = same<int>;
+  final kind = Box<int>;
+  print('${pick(3)} $kind');
+}

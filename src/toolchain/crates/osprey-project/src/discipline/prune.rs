@@ -8,6 +8,8 @@
 //! when the two ran at once. Such a build is removed only once it has gone
 //! unused for [`UNUSED_LIMIT`]; every run marks the build it uses.
 
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -46,10 +48,26 @@ fn compiler_of(path: &Path, name: &str) -> Option<String> {
     (digest(inputs) && digest(compiler)).then(|| compiler.to_owned())
 }
 
+/// Open `path` with the minimum right `set_modified` requires on this host:
+/// read on Unix, `FILE_WRITE_ATTRIBUTES` on Windows (where `File::open` only
+/// requests read access and `SetFileTime` fails with `ERROR_ACCESS_DENIED`).
+#[cfg(windows)]
+fn open_for_touch(path: &Path) -> std::io::Result<std::fs::File> {
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    std::fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_for_touch(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
+}
+
 /// Record now as the last time `path` was used. Where the system refuses (a
 /// handle that may not change times) the build keeps the time it was made.
 fn mark_used(path: &Path) {
-    if let Ok(file) = std::fs::File::open(path) {
+    if let Ok(file) = open_for_touch(path) {
         drop(file.set_modified(SystemTime::now()));
     }
 }

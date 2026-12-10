@@ -473,6 +473,38 @@ emit the same IR — the tupled head is what keeps the twins equivalent, where
 curried application lowers to closures ([FLAVOR-IR-EQUIV],
 [FLAVOR-ML-CURRY](#functions-and-currying)).
 
+## Conditionals
+
+`[FLAVOR-ML-IF]` `if` is an expression, and its condition ends at `=>`, the arrow every ML branch
+uses. The `else` is mandatory, so every conditional yields a value.
+
+```osprey-ml
+sign x = if x < 0 => -1 else 1
+
+describe n =
+    if n < 0 => "negative"
+    else if n == 0 => "zero"
+    else "positive"
+```
+
+When `if` ends its line, the indented lines below it are cases, each `condition => result`, and the
+last is `else => result`. This multi-way form follows GHC's `MultiWayIf` and the layout of Cheng &
+Parreaux's *The Ultimate Conditional Syntax* (OOPSLA 2024):
+
+```osprey-ml
+tier score = if
+    score >= 2000 => "Epic"
+    score >= 500 => "Solid"
+    else => "Starter"
+```
+
+A case's result may be an indented block, as a `match` arm's may. An `if` ending its line opens
+layout inside brackets too, so `(if` followed by indented cases works within a call or a list. The
+condition must be `bool`; only the chosen branch runs. Every form lowers to the Boolean match that
+Default's `if` lowers to ([GRAMMAR-IF-ELSE](0007-PatternMatching.md#if--else-syntactic-sugar-grammar-if-else)),
+so the twins emit identical IR ([FLAVOR-IR-EQUIV]). A missing `else` or `=>`, a case after the
+`else`, and an `if` with only an `else` are syntax errors.
+
 ## Records
 
 `[FLAVOR-ML-RECORD]` Named records and variants may use layout or an inline
@@ -584,6 +616,7 @@ total (a, b) =
 | `extern f (x : T) -> U` | `Stmt::Extern` |
 | `type`, inline unions | `Stmt::Type` and `TypeVariant` |
 | `match` and equational clauses | `Expr::Match` |
+| `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |
 | uppercase record head / lowercase update head | `Expr::TypeConstructor` / `Expr::Update` |
 | `effect`, `perform`, `handler`, `handle`, `resume` | shared effect semantics and lowering |
 | `spawn`, `await`, `yield`, `send`, `recv` | shared concurrency AST nodes |

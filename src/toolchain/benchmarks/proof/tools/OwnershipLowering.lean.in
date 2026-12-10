@@ -323,7 +323,7 @@ def emittedResultTake (present : Bool) : List ResultEvent :=
 /-- For every nonzero error tag the taken message is detached before wrapper destruction.
     A null message selects the native static fallback. The returned pointer is never freed. -/
 theorem compiledResultTake (present : Bool) :
-    emittedResultTake present = [.acquire, .read 1, .read 0, .read 2, .write .nil, .free .nil,
+    emittedResultTake present = [.acquire, .read 1, .read 0, .read 2, .write .nil,
       .free .parent, .ret (if present then .child else .fallback)] := by cases present <;> rfl
 
 def emittedResultBorrow (success present : Bool) : List ResultEvent :=

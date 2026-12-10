@@ -23,6 +23,7 @@ impl Codegen {
             || self.fn_ptr_locals.contains_key(name)
             || self.lambda_def(name).is_some()
             || self.call_aliases.contains_key(name)
+            || self.inline_lambdas.contains_key(name)
     }
 
     /// The function type of the value a call to `f` returns, when `f` is a

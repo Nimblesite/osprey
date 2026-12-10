@@ -18,31 +18,6 @@
         "{app}\\signal_flow.machine.json"
       ]
     },
-    "synth": {
-      "source": "src/studio",
-      "name": "Perception Studio",
-      "description": "Edit patches and play songs on the Perception Studio timeline.",
-      "capabilities": [],
-      "files": [
-        "self-test.json",
-        "../osprey/packages/signal_flow/signal_flow.machine.json",
-        "../osprey/packages/signal_flow/skins"
-      ],
-      "helpers": [
-        {
-          "source": "windows/play-wav.c",
-          "libraries": [
-            "winmm"
-          ]
-        }
-      ],
-      "arguments": [
-        "--machine",
-        "{app}\\signal_flow.machine.json",
-        "--audio-worker",
-        "{app}\\play-wav.exe"
-      ]
-    },
     "probe": {
       "source": "src/toolchain/hosts/gpui/probe",
       "name": "Probe",

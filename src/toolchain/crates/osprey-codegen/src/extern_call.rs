@@ -113,13 +113,55 @@ fn lookup(name: &str) -> Option<Sig> {
         ),
         // [BUILTIN-FILE-MAKEDIR] (file_runtime.c): one directory, idempotent.
         "makeDir" => sig("osprey_make_dir", &[Str], Ret::ResultInt),
+        // --- shell-free path and host builtins (file_paths_*.h, host_info.h) [#519] ---
+        "pathKind" => sig(
+            "osprey_path_kind",
+            &[Str],
+            Ret::ResultStr(Some("pathKind: could not state the path")),
+        ),
+        "fileMode" => sig("osprey_file_mode", &[Str], Ret::ResultInt),
+        "linkCount" => sig("osprey_link_count", &[Str], Ret::ResultInt),
+        "removeFile" => sig("osprey_remove_file", &[Str], Ret::ResultInt),
+        "removeTree" => sig("osprey_remove_tree", &[Str], Ret::ResultInt),
+        "renamePath" => sig("osprey_rename_path", &[Str, Str], Ret::ResultInt),
+        "makeDirExclusive" => sig("osprey_make_dir_exclusive", &[Str], Ret::ResultInt),
+        "tempDir" => sig("osprey_temp_dir", &[], Ret::Str),
+        "findOnPath" => sig(
+            "osprey_find_on_path",
+            &[Str],
+            Ret::ResultStr(Some("findOnPath: not found on PATH")),
+        ),
+        "osName" => sig("osprey_os_name", &[], Ret::Str),
+        "nowUnixMillis" => sig("osprey_now_unix_millis", &[], Ret::Int),
+        "monotonicMillis" => sig("osprey_monotonic_millis", &[], Ret::Int),
+        "secureRandomBytes" => sig(
+            "osprey_secure_random_bytes",
+            &[I64],
+            Ret::ResultInts(Some("secureRandomBytes: no bytes drawn")),
+        ),
         // --- processes [BUILTIN-PROCESS] (system_runtime.c); arg 2 is callback ---
         "spawnProcess" => sig("spawn_process_with_handler", &[Str, Ptr], Ret::ResultInt),
         "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),
         "cleanupProcess" => sig("fiber_cleanup_process", &[I64], Ret::Unit),
+        // [BUILTIN-PROCESS-ARGV] (process_capture.h): argv, no shell, captured.
+        "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt),
+        "runStatus" => sig("osprey_run_status", &[I64], Ret::Int),
+        "runStdout" => sig("osprey_run_stdout", &[I64], Ret::Str),
+        "runStderr" => sig("osprey_run_stderr", &[I64], Ret::Str),
+        "runFree" => sig("osprey_run_free", &[I64], Ret::ResultInt),
         // `sleep(ms)` is milliseconds via the fiber runtime. Its native status
         // is discarded by the Unit language surface [CONCURRENCY-SLEEP].
         "sleep" => sig("fiber_sleep", &[I64], Ret::StatusUnit),
+        _ => return http_and_ws_lookup(name),
+    })
+}
+
+/// HTTP server/client (`http_*_runtime.c`) and WebSocket (`websocket_*_runtime.c`).
+fn http_and_ws_lookup(name: &str) -> Option<Sig> {
+    use LType::{Ptr, Str};
+    const I64: LType = LType::I64;
+    let sig = |cname, params, ret| Sig { cname, params, ret };
+    Some(match name {
         // --- HTTP server/client (http_*_runtime.c); httpListen arg1 is the handler ---
         "httpCreateServer" => sig("http_create_server", &[I64, Str], Ret::ResultInt),
         "httpListen" => sig("http_listen", &[I64, Ptr], Ret::ResultInt),

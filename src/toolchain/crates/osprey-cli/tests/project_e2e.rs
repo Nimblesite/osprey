@@ -19,6 +19,11 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 /// A rewritten fixture copy: its directory, the original text and the new text.
 type Rewritten = (PathBuf, String, String);
 
+/// Perception's checkout, laid by `make downstream`: its songs name their samples from its root [REPO-SPLIT-CANARY].
+fn perception() -> PathBuf {
+    repo_root().join("target/downstream/perception")
+}
+
 fn fixture() -> PathBuf {
     repo_root().join("src/osprey/examples/talon/backend")
 }
@@ -43,8 +48,8 @@ fn finish(command: &mut Command) -> Output {
     let result = command.output().expect("run osprey");
     Output {
         code: result.status.code(),
-        stdout: String::from_utf8_lossy(&result.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&result.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+        stderr: String::from_utf8_lossy(&result.stderr).replace("\r\n", "\n"),
     }
 }
 
@@ -242,13 +247,16 @@ fn bank_project_runs_and_builds_byte_exact_against_expectedoutput() {
     assert_eq!(output.stdout, expected_output());
 
     let project = copy_fixture("build");
-    let artifact = project.join("talon-bank");
+    let artifact = project.join(format!("talon-bank{}", std::env::consts::EXE_SUFFIX));
     drop(checked(run_in(&project, &["build", "--quiet"])));
     assert!(artifact.is_file(), "missing {}", artifact.display());
 
     let executed = Command::new(&artifact).output().expect("run built project");
     assert!(executed.status.success());
-    assert_eq!(String::from_utf8_lossy(&executed.stdout), expected_output());
+    assert_eq!(
+        String::from_utf8_lossy(&executed.stdout).replace("\r\n", "\n"),
+        expected_output()
+    );
     drop(std::fs::remove_dir_all(project));
 }
 
@@ -389,7 +397,7 @@ fn a_project_imports_between_all_four_flavors() {
 /// Runs the built daw renderer with `args`, from the repository root.
 fn daw(binary: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(binary);
-    let _ = command.current_dir(repo_root()).args(args);
+    let _ = command.current_dir(perception()).args(args);
     finish(&mut command)
 }
 
@@ -419,7 +427,7 @@ fn the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes() -> Test
     let binary = root.join("daw");
     let built = run(&[
         "build".into(),
-        "src/studio/render".into(),
+        arg(&perception().join("src/studio/render")),
         "--memory=arc".into(),
         "--no-warnings".into(),
         "-o".into(),
@@ -502,7 +510,7 @@ fn assert_device_drain(binary: &Path, song: &Path, folder: &Path) -> TestResult 
     let controls = folder.join("controls");
     std::fs::write(&controls, "0")?;
     let mut child = Command::new(binary)
-        .current_dir(repo_root())
+        .current_dir(perception())
         .args([
             &arg(song),
             &arg(folder),
@@ -535,6 +543,7 @@ fn assert_device_drain(binary: &Path, song: &Path, folder: &Path) -> TestResult 
 const CODEX_SCORE: &str = "src/studio/tracks/codex-version.json";
 
 /// Hold the actual 160-frame producer at each device receipt so cache publication is deterministic.
+/// `makers` after the clock lets live play read kept notes (perception#18); without it every note is made live.
 fn opening_packets(
     binary: &Path,
     folder: &Path,
@@ -545,8 +554,16 @@ fn opening_packets(
     let clock = folder.join("controls");
     std::fs::write(&clock, "0")?;
     let mut child = Command::new(binary)
-        .current_dir(repo_root())
-        .args([CODEX_SCORE, &arg(folder), "0", "2", "live", &arg(&clock)])
+        .current_dir(perception())
+        .args([
+            CODEX_SCORE,
+            &arg(folder),
+            "0",
+            "2",
+            "live",
+            &arg(&clock),
+            "makers",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;

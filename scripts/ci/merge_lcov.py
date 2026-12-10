@@ -42,6 +42,7 @@ def merged(paths):
 
 
 def main():
+    sys.stdout.reconfigure(newline="\n")  # LCOV is LF on every host, Windows included
     lines, functions, calls = merged(sys.argv[1:])
     for source in sorted(set(lines) | set(functions)):
         print(f"SF:{source}")

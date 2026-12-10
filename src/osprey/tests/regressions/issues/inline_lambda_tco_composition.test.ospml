@@ -1,0 +1,50 @@
+(** #512: Lambda literals passed to call-only parameters of inlined generic
+    helpers beta-reduce without allocating a closure cell and compose with
+    self-tail-call loop lowering (#507). *)
+
+carried (outcome, step) = match outcome
+    Error why => Error(message = why)
+    Success value => step value
+
+checked value = match value == value && abs value <= 1000000.0
+    false => Error(message = "bad")
+    true => Success(value = value)
+
+viaClosure (xs, i, n) = match i >= n
+    true => Success(value = n)
+    false => carried (checked (listGet xs i ?: 0.0), \_ => viaClosure (xs, satAdd i 1, n))
+
+keep f = f
+
+shadowCheck v =
+    carried (Success(value = 5), \value => Success(value = satAdd v value))
+
+curried x step = step x
+
+loopShadow (acc, n) = match n
+    0 => acc
+    1 => loopShadow (acc, 0)
+    _ => curried 10 (\v =>
+        acc = satAdd acc v
+        loopShadow (acc, satSub n 1))
+
+shadowSelf n = match n
+    0 => 1
+    1 =>
+        shadowSelf = \k => satAdd k 100
+        shadowSelf n
+    _ => shadowSelf (satSub n 1)
+
+count outcome = match outcome
+    Success n => n
+    Error _ => 0
+
+xs = mapList (toList (range (0, 16384)), \i => toFloat i * 0.001)
+okCount = count (viaClosure (xs, 0, 16384))
+badCount = count (viaClosure ([1.0, 2000000.0, 3.0], 0, 3))
+offset = 7
+escaped = keep (\x => satAdd x offset)
+shadowed = count (shadowCheck 100)
+curriedShadow = loopShadow (0, 20000)
+selfShadow = shadowSelf 3
+print "${toString okCount}|${toString badCount}|${toString (escaped 35)}|${toString shadowed}|${toString curriedShadow}|${toString selfShadow}"
