@@ -90,7 +90,7 @@ mutate() {
     in_grow && !done_mut && fault == "leak-grow-append" && /@osprey_list_append_take\(/ {
       changed += sub(/_take\(/, "_of("); done_mut = 1
     }
-    in_sum && !done_mut && fault == "drop-loop-store" && /store i64 %r15, i64\* %r0/ {
+    in_sum && !done_mut && fault == "drop-loop-store" && /store i64 %r16, i64\* %r0/ {
       changed++; done_mut = 1; next
     }
     {print}

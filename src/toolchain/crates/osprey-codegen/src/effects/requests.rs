@@ -67,33 +67,57 @@ pub(super) struct Request<'a> {
     instance: &'a str,
 }
 
+fn arith_op_tag(op: &str) -> &str {
+    match op {
+        "+" => "add",
+        "-" => "sub",
+        "*" => "mul",
+        "/" => "div",
+        "%" => "rem",
+        other => other,
+    }
+}
+
 /// Implicit arithmetic requests use the same value-operation ABI as `perform`.
 /// Implements [ARITH-EFFECT-OPS] on native, wasm and inherited fiber handlers.
-pub(crate) fn gen_arithmetic_request(
+/// Baking constant operator spellings into `preserve_mostcc` `notail` cold
+/// thunks keeps string pointers off the hot path and preserves shrink-wrapping
+/// and caller registers across checked arithmetic.
+pub(crate) fn gen_arithmetic_request_op(
     cg: &mut Codegen,
     operation: &str,
+    op_spelling: Option<&str>,
     args: &[Value],
 ) -> Result<Value> {
-    let name = ensure_arithmetic_fault(cg, operation, args)?;
+    let name = ensure_arithmetic_fault(cg, operation, op_spelling, args)?;
     let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
     let typed = args.iter().map(Value::typed).collect::<Vec<_>>();
     let r = cg.emit_reg(format!(
-        "call {} @{name}({})",
+        "notail call preserve_mostcc {} @{name}({})",
         sig.ret_ty(),
         typed.join(", ")
     ));
     Ok(Value::new(r, sig.ret))
 }
 
-/// A checked operation's slow path lives in one `cold` function per operation and
-/// operand shape, so the hot function stays small enough to inline and unroll.
-fn ensure_arithmetic_fault(cg: &mut Codegen, operation: &str, args: &[Value]) -> Result<String> {
+/// A checked operation's slow path lives in one `cold` `preserve_mostcc`
+/// function per operation, operator spelling, and operand shape, so the hot
+/// function stays small enough to inline, unroll, and shrink-wrap.
+fn ensure_arithmetic_fault(
+    cg: &mut Codegen,
+    operation: &str,
+    op_spelling: Option<&str>,
+    args: &[Value],
+) -> Result<String> {
     let shape = args
         .iter()
         .map(|arg| arg.ty.as_str().replace('*', "p"))
         .collect::<Vec<_>>()
         .join(".");
-    let name = format!("osp.arith.fault.{operation}.{shape}");
+    let name = match op_spelling {
+        Some(op) => format!("osp.arith.fault.{operation}.{}.{shape}", arith_op_tag(op)),
+        None => format!("osp.arith.fault.{operation}.{shape}"),
+    };
     if !cg.arithmetic_faults.insert(name.clone()) {
         return Ok(name);
     }
@@ -117,10 +141,11 @@ fn ensure_arithmetic_fault(cg: &mut Codegen, operation: &str, args: &[Value]) ->
         .map(|(index, arg)| (arg.ty, format!("a{index}")))
         .collect::<Vec<_>>();
     let saved = cg.enter_nested_fn();
-    let typed = params
-        .iter()
-        .map(|(ty, param)| format!("{ty} %{param}"))
-        .collect();
+    let mut typed = Vec::with_capacity(params.len() + usize::from(op_spelling.is_some()));
+    if let Some(op) = op_spelling {
+        typed.push(cg.string_constant(op).typed());
+    }
+    typed.extend(params.iter().map(|(ty, param)| format!("{ty} %{param}")));
     let out = dispatch_request(cg, &request, &sig, &ret, typed)?;
     cg.emit(format!("ret {} {}", sig.ret_ty(), out.operand));
     cg.exit_nested_fn(saved, &sig.ret_ty(), &name, &params);

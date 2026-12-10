@@ -64,7 +64,8 @@ pub(super) fn scan_self_tail(
         .map(|p| BTreeSet::from([p.clone()]))
         .collect();
     scan.visit(body, &BTreeSet::new(), &views);
-    scan.found_tail_call.then_some((scan.varying, scan.view_only))
+    scan.found_tail_call
+        .then_some((scan.varying, scan.view_only))
 }
 
 struct TailScan<'a> {
@@ -153,8 +154,12 @@ impl<'a> TailScan<'a> {
                     let _ = set.remove(b);
                 }
             }
-            if let (Some(s), osprey_ast::Pattern::List { rest: Some(tail), .. }) =
-                (scrut, &arm.pattern)
+            if let (
+                Some(s),
+                osprey_ast::Pattern::List {
+                    rest: Some(tail), ..
+                },
+            ) = (scrut, &arm.pattern)
                 && tail != "_"
             {
                 for ((param, orig), next) in self

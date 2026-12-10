@@ -76,7 +76,9 @@ fn inline_list_length(cg: &mut Codegen, list_ptr: &str) -> String {
     let n = cg.emit_reg(format!("load i64, i64* {p}"));
     cg.emit(format!("br label %{done_bb}"));
     cg.start_block(&done_bb);
-    cg.emit_reg(format!("phi i64 [ 0, %{null_bb} ], [ {n}, %{non_null_bb} ]"))
+    cg.emit_reg(format!(
+        "phi i64 [ 0, %{null_bb} ], [ {n}, %{non_null_bb} ]"
+    ))
 }
 
 fn body_references(body: &Expr, name: &str) -> bool {

@@ -315,8 +315,8 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                             .insert(name.clone(), (parameters.clone(), body.clone(), *position)),
                     );
                     cg.cov_note_inline_fn(name, *position);
-                } else if crate::tco::is_add_wrapper(cg, name, parameters, body) {
-                    let _ = cg.add_wrappers.insert(name.clone());
+                } else {
+                    crate::tco::record_arith_summary(cg, name, parameters, body);
                 }
             }
             // A union an extern claims to return loses its MASK_DIRECT proof

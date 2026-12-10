@@ -336,6 +336,20 @@ def getAt (source : Nat) (idx : Int) : M Val := do
     else pure (.int 0)
   | .raw => fault .badPointer
 
+def tryGetAt (source : Nat) (idx : Int) (out : Val) : M Val := do
+  let blk ← liveBlk .useAfterFree source
+  match blk.obj with
+  | .list elems _ _ => do
+    touch source blk.cells blk.obj
+    if intLe 0 idx && intLt idx elems.length then
+      match elems[idx.toNat]? with
+      | some v => do
+        storeAt (.int 64) v out
+        pure (.int 1)
+      | none => pure (.int 0)
+    else pure (.int 0)
+  | .raw => fault .badPointer
+
 /-- The runtime entry points, each at the level the emitted code can observe. -/
 def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osp_alloc, [.int size] => allocated size 0 []
@@ -370,6 +384,8 @@ def callExt (fuel : Nat) : Ext → List Val → M Val
   | .osprey_list_length, [.ptr source 0] => lengthOf source
   | .osprey_list_in_bounds, [.ptr source 0, .int idx] => inBoundsOf source idx
   | .osprey_list_get, [.ptr source 0, .int idx] => getAt source idx
+  | .osprey_list_try_get, [.ptr source 0, .int idx, out] => tryGetAt source idx out
+  | .osprey_list_try_get, [.int 0, _, _] => pure (.int 0)
   | _, _ => fault .badArguments
 
 abbrev CallFn := Nat → List Val → M Val

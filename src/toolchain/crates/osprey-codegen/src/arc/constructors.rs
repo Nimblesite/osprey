@@ -27,10 +27,7 @@ fn take_current_frame_owner(cg: &mut Codegen, operand: &str) -> bool {
     let Some(frame) = cg.arc.frames.last_mut() else {
         return false;
     };
-    let Some(at) = frame
-        .iter()
-        .rposition(|e| e.operand == operand && !e.lent)
-    else {
+    let Some(at) = frame.iter().rposition(|e| e.operand == operand && !e.lent) else {
         return false;
     };
     let slot = frame.remove(at).slot;

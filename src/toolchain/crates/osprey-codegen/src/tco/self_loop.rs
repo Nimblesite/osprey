@@ -202,9 +202,11 @@ fn allocate_varying_slots(
         .zip(is_varying.iter().zip(borrowed_views))
         .enumerate()
         .filter(|(_, (_, (varies, _)))| **varies)
-        .map(|(i, (((p, (pty, owner)), (_, reg)), (_, &borrowed_view)))| {
-            make_varying_slot(cg, i, p, pty, owner.as_ref(), reg, borrowed_view)
-        })
+        .map(
+            |(i, (((p, (pty, owner)), (_, reg)), (_, &borrowed_view)))| {
+                make_varying_slot(cg, i, p, pty, owner.as_ref(), reg, borrowed_view)
+            },
+        )
         .collect()
 }
 
