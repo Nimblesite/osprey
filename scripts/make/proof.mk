@@ -136,12 +136,8 @@ DISCIPLINE_WASM ?= 1
 
 # The compiler names a file by its native path: C:\...\x.ospml on Windows. The
 # goldens hold it relative and with `/`, so the checkout root goes in either form
-# and the separators before the line's first `:` become `/`. .gitattributes keeps
-# expectedoutput fixtures LF on every host while Windows executables print CRLF
-# to stdout, so DIFF_TEXT strips trailing CR on Windows and stays byte-exact on POSIX.
-CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
+# (CHECKOUT_NATIVE, config.mk) and the separators before the line's first `:` become `/`.
 CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
-DIFF_TEXT = diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr)
 
 # discipline_roundtrip: one reference discipline proved through the whole seam
 # (checker build, protocol, erasure, signature ascription), not just its
