@@ -1,3 +1,6 @@
+#if defined(__wasi__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE // clock_gettime under -std=c11
+#endif
 // Portable file I/O for `readFile` / `writeFile`, and the thread-local failure
 // channel every runtime entry point reports through (io_error.h).
 //

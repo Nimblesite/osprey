@@ -29,9 +29,9 @@ int64_t osprey_now_unix_millis(void) {
 
 int64_t osprey_monotonic_millis(void) { return (int64_t)GetTickCount64(); }
 #else
-static int64_t clock_millis(clockid_t clock) {
+static int64_t clock_millis(clockid_t clock_id) {
   struct timespec now;
-  return clock_gettime(clock, &now) == 0 ? (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 : -1;
+  return clock_gettime(clock_id, &now) == 0 ? (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 : -1;
 }
 
 int64_t osprey_now_unix_millis(void) { return clock_millis(CLOCK_REALTIME); }
@@ -71,7 +71,13 @@ char *osprey_temp_dir(void) {
   }
   char trimmed[OSP_PATH_MAX];
   (void)snprintf(trimmed, sizeof trimmed, "%s", dir != NULL ? dir : fallback);
-  for (size_t n = strlen(trimmed); n > 1 && (trimmed[n - 1] == '/' || trimmed[n - 1] == '\\'); n--) {
+  size_t floor = 1;
+#ifdef _WIN32
+  if (trimmed[0] != '\0' && trimmed[1] == ':') {
+    floor = 3;
+  }
+#endif
+  for (size_t n = strlen(trimmed); n > floor && (trimmed[n - 1] == '/' || trimmed[n - 1] == '\\'); n--) {
     trimmed[n - 1] = '\0';
   }
   return osp_host_string_copy(trimmed);
@@ -108,11 +114,34 @@ static int path_runnable(const char *candidate) {
 }
 #endif
 
+// Normalises one PATH entry slice (quotes and trailing separators on Windows;
+// empty segment means "." on POSIX and is skipped on Windows). Returns 0 to skip.
+static int path_trim_dir(const char **dir, size_t *n) {
+#ifdef _WIN32
+  if (*n >= 2 && (*dir)[0] == '"' && (*dir)[*n - 1] == '"') {
+    (*dir)++;
+    *n -= 2;
+  }
+  if (*n == 0) return 0;
+  while (*n > 0 && ((*dir)[*n - 1] == '/' || (*dir)[*n - 1] == '\\')) (*n)--;
+#else
+  if (*n == 0) {
+    *dir = ".";
+    *n = 1;
+  }
+  while (*n > 0 && (*dir)[*n - 1] == '/') (*n)--;
+#endif
+  return 1;
+}
+
 // `name` in the directory `dir` (length `n`) with one suffix that runs, or NULL.
 static char *path_probe(const char *dir, size_t n, const char *name) {
+  if (!path_trim_dir(&dir, &n)) {
+    return NULL;
+  }
   char candidate[OSP_PATH_MAX];
   for (size_t i = 0; i < sizeof PATH_SUFFIXES / sizeof PATH_SUFFIXES[0]; i++) {
-    int length = snprintf(candidate, sizeof candidate, "%.*s%c%s%s", n == 0 ? 1 : (int)n, n == 0 ? "." : dir,
+    int length = snprintf(candidate, sizeof candidate, "%.*s%c%s%s", (int)n, dir,
                           OSP_PATH_SEP, name, PATH_SUFFIXES[i]);
     if (length > 0 && (size_t)length < sizeof candidate && path_suffix_fits(name, PATH_SUFFIXES[i]) &&
         path_runnable(candidate)) {

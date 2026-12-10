@@ -92,7 +92,7 @@ static int win_remove_children(const char *path) {
   return failure != 0 ? failure : last == ERROR_NO_MORE_FILES ? 0 : win_errno(last);
 }
 
-static int win_remove_entry(const char *path) {
+static int win_remove_one(const char *path, int recursive) {
   int failure = 0;
   DWORD attributes = win_attributes(path, &failure);
   if (failure != 0) {
@@ -104,19 +104,22 @@ static int win_remove_entry(const char *path) {
   if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
     return DeleteFileA(path) ? 0 : win_errno(GetLastError());
   }
-  failure = win_walkable_dir(attributes) ? win_remove_children(path) : 0;
+  if (win_walkable_dir(attributes)) {
+    failure = recursive ? win_remove_children(path) : EISDIR;
+  }
   return failure != 0 ? failure : RemoveDirectoryA(path) ? 0 : win_errno(GetLastError());
 }
 
+static int win_remove_entry(const char *path) { return win_remove_one(path, 1); }
+
 int64_t osprey_remove_file(const char *path) {
   osp_io_error_clear();
-  int failure = path == NULL ? EINVAL : DeleteFileA(path) ? 0 : win_errno(GetLastError());
-  return path_done(OP_REMOVE_FILE, path, path_absent(failure) ? 0 : failure);
+  return path_done(OP_REMOVE_FILE, path, path == NULL ? EINVAL : win_remove_one(path, 0));
 }
 
 int64_t osprey_remove_tree(const char *path) {
   osp_io_error_clear();
-  return path_done(OP_REMOVE_TREE, path, path == NULL ? EINVAL : win_remove_entry(path));
+  return path_done(OP_REMOVE_TREE, path, path == NULL ? EINVAL : win_remove_one(path, 1));
 }
 
 // MOVEFILE_REPLACE_EXISTING gives rename(2)'s replace-the-target contract.

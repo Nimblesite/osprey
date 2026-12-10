@@ -221,6 +221,22 @@ static void t_link_count(void) {
   CHECK(osprey_remove_tree(pt_root) == 0);
 }
 
+#ifdef _WIN32
+// Windows removeFile clears read-only bits and unlinks directory symlinks.
+static void pt_remove_file_win(const char *sub) {
+  char ro[384], dir_sym[384];
+  pt_write(pt_join(ro, sizeof ro, "ro.txt"), "locked");
+  CHECK(SetFileAttributesA(ro, FILE_ATTRIBUTE_READONLY) != 0);
+  CHECK(osprey_remove_file(ro) == 0 && osp_io_error() == NULL);
+  pt_kind_is(ro, "missing");
+  if (pt_make_symlink(sub, pt_join(dir_sym, sizeof dir_sym, "dir_sym"), 1)) {
+    CHECK(osprey_remove_file(dir_sym) == 0 && osp_io_error() == NULL);
+    pt_kind_is(dir_sym, "missing");
+    pt_kind_is(sub, "dir");
+  }
+}
+#endif
+
 // [BUILTIN-FILE-REMOVE] Idempotent file/symlink delete; refuses directories.
 static void t_remove_file(void) {
   pt_fresh_root();
@@ -236,6 +252,9 @@ static void t_remove_file(void) {
   CHECK(osprey_remove_file(leaf) == 0 && osp_io_error() == NULL);
   pt_kind_is(leaf, "missing");
   CHECK(osprey_remove_file(leaf) == 0 && osp_io_error() == NULL);
+#ifdef _WIN32
+  pt_remove_file_win(sub);
+#endif
   CHECK(osprey_remove_file(sub) == -1 && (pt_reason_has("removeFile"), 1));
   pt_kind_is(sub, "dir");
   CHECK(osprey_remove_file(NULL) == -1 && (pt_reason_has("removeFile"), 1));
@@ -333,6 +352,12 @@ static void pt_check_temp_env(const char *env_var) {
   char *fallback = osprey_temp_dir();
   CHECK(fallback != NULL && fallback[0] != '\0');
   osp_release(fallback);
+#ifdef _WIN32
+  pt_env_set(env_var, "C:\\\\");
+  char *drive = osprey_temp_dir();
+  CHECK(drive != NULL && strcmp(drive, "C:\\") == 0);
+  osp_release(drive);
+#endif
   pt_env_restore(env_var, saved);
 }
 
@@ -397,13 +422,14 @@ static void t_find_on_path(void) {
   CHECK(osprey_make_dir_exclusive(pt_join(empty_dir, sizeof empty_dir, "empty")) == 0);
   pt_seed_bin(bin_dir, sizeof bin_dir);
 #ifdef _WIN32
-  snprintf(search, sizeof search, "%s;%s", empty_dir, bin_dir);
+  snprintf(search, sizeof search, ";\"%s\\\";;%s", empty_dir, bin_dir);
   pt_env_set("PATH", search);
   pt_expect_on_path("osprey_probe.cmd", "osprey_probe.cmd");
+  snprintf(search, sizeof search, "\"%s\\\"", bin_dir);
 #else
   snprintf(search, sizeof search, "%s:%s", empty_dir, bin_dir);
-  pt_env_set("PATH", search);
 #endif
+  pt_env_set("PATH", search);
   pt_expect_on_path("osprey_probe", "osprey_probe");
   t_find_on_path_refusals();
   pt_env_restore("PATH", saved);
