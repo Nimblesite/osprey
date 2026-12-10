@@ -3,6 +3,8 @@
 //! `/tmp`) must not be resolved, because LLDB matches breakpoint paths
 //! literally. Implements [DEBUGGER-SOURCE-MAP].
 
+#![cfg(unix)]
+
 use super::{compile_debug_artifact, DebugTestResult};
 use std::fs;
 

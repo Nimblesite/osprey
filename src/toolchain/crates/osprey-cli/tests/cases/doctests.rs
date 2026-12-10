@@ -478,6 +478,7 @@ fn directoryMissing() = match listDir("/no-such-osprey-doctest-directory") {
 }
 
 /// The `--doctests` run of `DOCUMENTED` built for `target`.
+#[cfg(unix)]
 fn doc_tests_on(target: &str) -> super::Out {
     run_source(
         &format!("documentation_{target}"),
