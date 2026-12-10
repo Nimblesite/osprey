@@ -8,13 +8,13 @@ import unittest
 from pathlib import Path
 from package_coverage_evidence import seal_evidence, source_inputs
 from package_coverage_projects import APPS_DIR, PACKAGES_DIR, report_name
+from python_tool import python_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKER = ROOT / "scripts/packages/package_coverage.py"
 FOOTER = "# coverage total: 90.0% (9/10 lines)\n# suites: 1 passed, 0 failed\n"
 GOLDEN = "ok demo\n1 passed, 0 failed\n"
-FAKE_COMPILER = '''#!/usr/bin/env python3
-import json, os, sys, time
+FAKE_COMPILER = '''import json, os, sys, time
 from pathlib import Path
 sys.stdout.reconfigure(newline="\\n")  # LF like the real compiler, on Windows too
 args = sys.argv[1:]
@@ -313,14 +313,6 @@ def make_fixture(base, packages, thresholds=None, apps=None):
     for kind, group in ((PACKAGES_DIR, packages), (APPS_DIR, apps or {})):
         for name, spec in group.items():
             add_project_files(root, kind, name, spec)
-    compiler = root / "fake-compiler.py"
-    compiler.write_text(FAKE_COMPILER)
-    compiler.chmod(0o755)
-    if os.name == "nt":
-        # Windows runs no shebang script, so the collector launches it through this interpreter.
-        launcher = root / "fake-compiler.cmd"
-        launcher.write_text(f'@"{sys.executable}" "%~dp0fake-compiler.py" %*\r\n')
-        compiler = launcher
-    return Fixture(root, compiler)
+    return Fixture(root, python_tool(root / "fake-compiler.py", FAKE_COMPILER))
 
 

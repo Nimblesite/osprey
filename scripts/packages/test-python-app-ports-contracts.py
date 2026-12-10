@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from python_tool import python_tool
+
 RUNNER = runpy.run_path(str(Path(__file__).with_name("test-python-app-ports.py")))
 PASS = "report\n1..1\nok 1 - app\n# tests=1 passed=1 failed=0 skipped=0\n"
 EMPTY = "report\n1..0\n# tests=0 passed=0 failed=0 skipped=0\n"
@@ -45,9 +47,7 @@ class AppRunnerContracts(unittest.TestCase):
                 self.assertTrue(self.check(PASS, stderr=stderr, memory="arc"))
 
     def test_subprocess_keeps_crlf_bytes_for_exact_comparison(self):
-        compiler = self.root / "compiler"
-        compiler.write_text("#!/usr/bin/env python3\nimport os\nos.write(1, b'report\\r\\n')\n")
-        compiler.chmod(0o755)
+        compiler = python_tool(self.root / "compiler", "import os\nos.write(1, b'report\\r\\n')\n")
         result = RUNNER["run_app"](compiler, self.app, "default")
         self.assertEqual(result.stdout, "report\r\n")
 
