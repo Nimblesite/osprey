@@ -158,4 +158,53 @@ Ordered by expected benchmark impact and zero overlap with active GC runtime wor
 
 ## 5. After-Fix Measurements
 
-*(To be filled in after implementing, testing, and re-running `make -C src/toolchain/benchmarks bench-osprey`.)*
+Measured on an idle Apple M4 Max host (`BENCH_PARTIAL=1`, `warmup=3`, `min-runs=10`, `mem-runs=3`; non-Osprey columns preserved byte-for-byte in `src/toolchain/benchmarks/results/results.json`). All 24 benchmarks passed oracle verification across all four Osprey backends (`osprey-arc`, `osprey-gc`, `osprey-ownership`, `osprey-wasm` — 96/96 passes, zero leaks and zero shared blocks under ARC/Ownership).
+
+Notes on items adjusted from Section 4 after measurement:
+- **Reverted experiment:** Tail-chaining and inline leaf recycling inside `memory_arc_drop.h::arc_drop_masked_direct` regressed `binarytrees` ARC (`140.8 ms -> 149.1 ms`) due to 50/50 branch mispredictions on Apple M4 and was reverted.
+- **Cold calling convention:** LLVM AArch64 rejects `coldcc`; `preserve_mostcc` + `notail` compiled cleanly across all five target triples (`aarch64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `wasm32-unknown-unknown`) and unlocked LLVM `ShrinkWrap` on recursive base cases.
+- **Scope isolation:** `memory_hooks.h` (`osp_release_body`) was intentionally left untouched to avoid colliding with `#516`.
+
+### 5.1 Full 24-Benchmark Comparison (`results.json`, mean ms)
+
+| Case | C (ms) | ARC old -> new | GC old -> new | Ownership old -> new | WASM old -> new | ARC / C | ARC Speedup |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `ackermann` | 130.56 | 135.83 -> **130.74** | 135.15 -> **127.22** | 132.97 -> **128.87** | 157.29 -> **154.67** | **1.00x** | 1.04x |
+| `binarytrees` | 891.51 | 141.21 -> **133.66** | 244.76 -> **213.53** | 145.52 -> **135.01** | 224.77 -> **219.86** | **0.15x** | 1.06x |
+| `coins` | 79.81 | 85.06 -> **81.42** | 91.87 -> **81.03** | 85.21 -> **80.51** | 118.01 -> 118.53 | **1.02x** | 1.04x |
+| `collatz` | 10.80 | 13.94 -> **12.66** | 13.95 -> **12.76** | 13.85 -> **13.31** | 30.73 -> **29.39** | 1.17x | **1.10x** |
+| `coprime` | 65.02 | 76.79 -> 80.29 | 76.38 -> 80.38 | 77.20 -> 80.41 | 87.98 -> 93.23 | 1.23x | 0.96x |
+| `digitsum` | 6.07 | 11.72 -> **6.03** | 11.68 -> **5.91** | 11.68 -> **5.93** | 32.14 -> **17.19** | **0.99x** | **1.94x** |
+| `exprtree` | 6.14 | 6.20 -> **5.41** | 7.06 -> **5.57** | 6.19 -> **5.39** | 14.89 -> **13.43** | **0.88x** | **1.15x** |
+| `factorial` | 35.27 | 34.10 -> 35.20 | 33.58 -> 35.21 | 33.39 -> 35.46 | 42.00 -> 44.19 | **1.00x** | 0.97x |
+| `fib` | 28.13 | 22.90 -> **22.32** | 22.90 -> **22.33** | 22.88 -> **22.31** | 45.92 -> 55.67 | **0.79x** | 1.03x |
+| `gcdsum` | 86.45 | 85.71 -> **78.18** | 86.00 -> **78.36** | 85.26 -> **78.21** | 98.44 -> **91.79** | **0.90x** | **1.10x** |
+| `hanoi` | 38.46 | 55.43 -> 56.46 | 55.80 -> 57.23 | 54.96 -> 57.20 | 79.75 -> 83.92 | 1.47x | 0.98x |
+| `isqrt` | 10.59 | 14.16 -> 15.22 | 14.08 -> 15.14 | 14.01 -> 15.20 | 30.56 -> 32.23 | 1.44x | 0.93x |
+| `josephus` | 33.39 | 31.71 -> 33.33 | 31.27 -> 33.46 | 31.27 -> 33.37 | 37.43 -> 39.78 | **1.00x** | 0.95x |
+| `listops` | 1.29 | 3.50 -> **2.69** | 5.21 -> **3.88** | 3.37 -> **2.63** | 10.03 -> **9.06** | 2.08x | **1.30x** |
+| `mergesort` | 2.50 | 16.70 -> **7.97** | 31.08 -> **18.24** | 16.84 -> **8.20** | 26.93 -> **16.63** | 3.18x | **2.09x** |
+| `mutual` | 12.88 | 18.84 -> 19.79 | 18.67 -> 19.80 | 18.78 -> 20.11 | 25.00 -> 26.79 | 1.54x | 0.95x |
+| `nestedloop` | 46.05 | 43.64 -> 46.40 | 43.80 -> 46.50 | 43.32 -> 46.38 | 56.87 -> **56.79** | **1.01x** | 0.94x |
+| `pascal` | 28.16 | 41.22 -> **35.73** | 41.29 -> **35.83** | 41.45 -> **36.01** | 72.39 -> **71.22** | 1.27x | **1.15x** |
+| `powmod` | 27.46 | 30.82 -> 32.11 | 31.18 -> 31.97 | 30.86 -> 32.08 | 45.33 -> 46.61 | 1.17x | 0.96x |
+| `primes` | 7.11 | 7.10 -> **7.02** | 7.12 -> **7.02** | 7.07 -> **6.99** | 24.60 -> **23.99** | **0.99x** | 1.01x |
+| `quicksort` | 2.52 | 12.66 -> **6.15** | 21.70 -> **11.97** | 12.79 -> **6.13** | 21.74 -> **13.68** | 2.44x | **2.06x** |
+| `tak` | 37.34 | 33.82 -> **33.49** | 33.99 -> **33.26** | 34.11 -> **33.30** | 85.55 -> **85.11** | **0.90x** | 1.01x |
+| `textstats` | 2.18 | 5.58 -> **3.45** | 4.86 -> **3.24** | 5.96 -> **3.33** | 13.87 -> **10.48** | 1.59x | **1.62x** |
+| `wordfreq` | 1.86 | 5.75 (18.5* regressed) -> **5.42** | 15.07 -> **13.57** | 5.85 (*failed*) -> **5.40** | 14.04 -> **13.43** | 2.91x | **1.06x** (**3.4x** vs regressed) |
+| **Geomean (24 cases)** | — | **1.14x faster** | **1.14x faster** | **1.14x faster** | **1.07x faster** | **1.17x vs C** | **1.14x** |
+
+*\*`wordfreq` had regressed to 18.5 ms ARC and failed to compile under `--memory=ownership` at the `origin/workbench` (`569fb28cc`) baseline; Batch 1 restored and beat the prior 5.75 ms / 5.85 ms baseline.*
+
+### 5.2 Headline Gains
+
+- **`mergesort`**: **2.09x** faster ARC (`16.70 -> 7.97 ms`), **2.05x** faster Ownership (`16.84 -> 8.20 ms`), **1.70x** faster GC (`31.08 -> 18.24 ms`), **1.62x** faster WASM (`26.93 -> 16.63 ms`).
+- **`quicksort`**: **2.06x** faster ARC (`12.66 -> 6.15 ms`), **2.09x** faster Ownership (`12.79 -> 6.13 ms`), **1.81x** faster GC (`21.70 -> 11.97 ms`), **1.59x** faster WASM (`21.74 -> 13.68 ms`).
+- **`digitsum`**: **1.94x** faster ARC (`11.72 -> 6.03 ms`, now **0.99x of C**), **1.98x** faster GC (`5.91 ms`), **1.97x** faster Ownership (`5.93 ms`), **1.87x** faster WASM (`32.14 -> 17.19 ms`).
+- **`textstats`**: **1.62x** faster ARC (`5.58 -> 3.45 ms`), **1.79x** faster Ownership (`5.96 -> 3.33 ms`), **1.50x** faster GC (`4.86 -> 3.24 ms`), **1.32x** faster WASM (`13.87 -> 10.48 ms`).
+- **`wordfreq`**: Fixed `origin/workbench` regression (**3.4x** faster ARC `18.5 -> 5.42 ms`, restored `--memory=ownership` `5.40 ms`) and sped up GC by **1.11x** (`15.07 -> 13.57 ms`).
+- **`listops`**: **1.30x** faster ARC (`3.50 -> 2.69 ms`), **1.34x** faster GC (`5.21 -> 3.88 ms`), **1.28x** faster Ownership (`3.37 -> 2.63 ms`), fixing Issue #520 with single-call `osprey_list_try_get`.
+- **`pascal`**: **1.15x** faster across ARC/GC/Ownership (`41.22 -> 35.73 ms`, **1.27x of C**) via `notail` + `preserve_mostcc` unlocking LLVM shrink-wrapping.
+- **`binarytrees`**: **1.15x** faster GC (`244.76 -> 213.53 ms`), **1.06x** faster ARC (`141.21 -> 133.66 ms`), **1.08x** faster Ownership (`145.52 -> 135.01 ms`).
+- **Suite geomean**: **1.14x faster** across ARC, GC, and Ownership (and **1.07x faster** on WASM), bringing Osprey ARC to **1.17x geomean of unchecked C** across all 24 benchmarks.
