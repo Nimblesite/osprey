@@ -9,6 +9,7 @@
 use super::common::{field, fixture, function, functions, json, run, MEASURE};
 use serde_json::Value;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -217,6 +218,7 @@ fn executable(repo: &Path, relative: &str, text: &str) {
     let path = repo.join(relative);
     fs::create_dir_all(path.parent().expect("tool has a parent")).expect("create tool directory");
     fs::write(&path, text).expect("write tool stub");
+    #[cfg(unix)]
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make tool executable");
 }
 
