@@ -302,5 +302,5 @@ In Chapter 9, the Flight Log begins asking for work beyond a pure calculation. E
 
 - Osprey [Testing Framework](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0027-TestingFramework.md): `[TESTING-BUILTIN-TEST]`, `[TESTING-BUILTIN-EXPECT]`, `[TESTING-BUILTIN-CHECK]`, `[TESTING-EQUALITY]`, `[TESTING-TAP]`, and `[TESTING-EXIT]`.
 - Osprey [Test runner and editor integration](https://github.com/Nimblesite/osprey/blob/main/docs/specs/tooling/TestRunner.md): `[TESTING-CLI-RUN]` for file discovery, suite execution, and aggregate results.
-- Osprey [Pattern Matching](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0007-PatternMatching.md) and [Error Handling](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0013-ErrorHandling.md): exhaustive cases, `Result`, and preservation of error payloads.
+- Osprey [Pattern Matching](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0007-PatternMatching.md) and [Type System](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0004-TypeSystem.md) for exhaustive cases and Result payloads.
 - Executable sources, exact output, and the rejection fixture in `examples/chapter-08/`. The chapter's deliberately false expectation and temporary behavior changes were also run and confirmed to fail; edition verification is recorded in `evidence.json`.

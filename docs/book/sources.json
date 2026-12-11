@@ -38,10 +38,10 @@
       "use": "range pipelines, map, filter, fold, forEach, and stream fusion"
     },
     {
-      "id": "spec-errors",
+      "id": "spec-arithmetic",
       "kind": "repository-specification",
-      "path": "../specs/language/0013-ErrorHandling.md",
-      "use": "Result handling, checked arithmetic, propagation, and explicit fallback"
+      "path": "../specs/language/0037-ArithmeticEffects.md",
+      "use": "checked arithmetic, fault propagation, and explicit recovery"
     },
     {
       "id": "spec-effects",
