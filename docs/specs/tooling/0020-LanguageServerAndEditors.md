@@ -233,7 +233,7 @@ permitted operation actually occurs. Inferred requirements are presented separat
 
 ### Inferred effect requirements `[LSP-EFFECT-REQUIREMENTS]`
 
-Function hover, signature-help documentation, completion documentation, symbol JSON and generated API pages share the checker's final closed-program operation summary. The summary describes full application, including curried parameters. It follows transitive calls, callback provenance and arithmetic; a handler removes only the operations and generic instances it covers. Operations performed by a recovery arm remain requirements of the enclosing policy. A written row remains a separate upper bound and is never copied into the inferred requirements.
+Function hover, signature-help documentation, completion documentation, symbol JSON and generated API pages share the checker's final closed-program operation summary. The summary describes full application, including curried parameters. It follows transitive calls, callback provenance, `Arith`, and `div`; `try` (or `attempt`) removes `Arith`, and a handler removes only the operations and generic instances it covers. A written row remains a separate upper bound and is never copied into the inferred requirements.
 
 `effectRequirements` in symbol JSON contains sorted `operations`, sorted `runtimeBuiltins`, `unresolvedCallbacks` and their shared Markdown `description`. Generic operation names retain concrete arguments (`Read<int>.get`); unresolved argument types use `_`, never private inference IDs. Host runtime builtins are listed separately. An unresolved callback or dynamic callable must produce an explicit uncertainty statement, even when the known operation list is empty. Absence of a report, including on externs, is not a purity guarantee. These summaries do not implement independently quantified rows in function types.
 
@@ -358,7 +358,7 @@ rather than rendered: a wholly-unknown parameter stays bare, and a wholly
 unknown return type drops the arrow entirely. The arrow used to fall back to
 `-> Unit`, which is a positive claim rather than an absent one — and one the
 checker refutes, since annotating
-`fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: "e" } }`
+`fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: BadInput } }`
 with `-> Unit` fails as *cannot unify Unit with `Result<t5, t6>`*. That
 function now reports `-> Result<int, _>`.
 
@@ -396,7 +396,7 @@ declarations:
 ### Keywords `[LSP-HOVER-KEYWORD]`
 
 Every reserved keyword hovers to a one-line meaning — `match`, `handle`, `in`,
-`fn`, `let`, `effect`, `perform`, `resume`, `spawn`, and the rest. A keyword is
+`fn`, `let`, `effect`, `perform`, `resume`, `try`, `never`, `error`, `spawn`, and the rest. A keyword is
 reserved, so it can never be a declared symbol, a built-in, a parameter or a
 written type; it reaches hover as an ordinary word that no declaration-driven
 path can answer, and previously returned nothing — even though the highlighter

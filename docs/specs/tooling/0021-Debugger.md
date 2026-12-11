@@ -79,7 +79,11 @@ does not contain
 For a continuation resumed at most once the trace is a straight line and adds
 context to the physical stack. For a multi-shot continuation it is the only
 stack that corresponds to the source, because the physical stack after a second
-resume describes a control path no source line expresses.
+resume describes a control path no source line expresses. Debug builds (and
+release builds with `--arith-trace`) also record the last `ArithFault` raise
+site out-of-band beside the value so the debugger inspects the live stack and
+site without altering `ArithFault`'s single-field type
+([ARITH-EFFECT-OPS](../language/0037-ArithmeticEffects.md#arithfault--arith-effect-ops)).
 
 ## Value rendering `[DEBUGGER-VALUE-RENDER]`
 
@@ -88,7 +92,7 @@ Required value renderers:
 - `int`, `float`, `bool`, `string`, `Unit`.
 - Records and anonymous objects with field names and nested values.
 - Union variants with tag and payload fields.
-- `Result<T, E>` as `Success(value)` or `Failure(message/value)`.
+- `Result<T, E>` as `Success(value)` or `Failure(error)`.
 - Lists with length and paged children.
 - Maps with length and paged key/value entries.
 - Strings with UTF-8 validation and byte/codepoint display policy matching the

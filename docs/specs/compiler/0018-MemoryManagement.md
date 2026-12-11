@@ -701,13 +701,12 @@ refused"; the rest are the contract the remaining phases build.
   owns them; a value `perform` lends that an arm keeps in a cell is copied
   first, as in `fault = "${op}"`.
   `perform` lends its arguments to the handler until it resumes, and the
-  resumed value moves to the performer. A continuation that owns managed
-  values is resumed at most once. If the handler discards it, the discard
-  path drops those owners exactly once. A continuation is eligible for
-  repeated resumption only if the compiler can prove that doing so neither
-  duplicates an owner nor outlives a borrow. Tang, Hillerström, Lindley and
-  Morris formalize the resource obligations for discarding and duplicating
-  continuations. [Soundly Handling Linearity (POPL 2024)](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf)
+  resumed value moves to the performer. `control abort -> never` and
+  `control once` run every pending `finally` and release owned allocations
+  exactly once on abort or discard. `control many` is permanently rejected under
+  `ownership` because resuming twice would duplicate owned values
+  ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
+  van Rooij & Krebbers, POPL 2025).
 - **Host libraries [MEM-OWNERSHIP-STATIC-HOSTS].** A managed result returned
   over the C ABI belongs to the host, which hands it back through the
   exported release function exactly once. Arguments a host passes are lent
@@ -732,7 +731,7 @@ No single published system gives a functional language static memory safety with
 | Precise reference counting [Reinking 2021; Ullrich 2019; Lorenzen 2022] | Ownership can be inferred from last uses, and a program can be garbage free: it retains only live values. Parameter modes can be inferred. Borrowing can raise peak memory without bound. | The ledger is the Perceus analysis with `dup` made an error. Owned parameters are inferred ([MEM-OWNERSHIP-STATIC-PARAMETERS]). | Run-time counts. The space bound is not yet met, see below. |
 | Second-class values and modes [Osvald 2016; Lorenzen 2024b] | A value that can't be stored or returned can't escape, with no lifetime written. | Lent closures, lent list literals, `...rest` views and collection reads ([MEM-OWNERSHIP-STATIC-CLOSURES]). | Mode annotations on types and bindings. |
 | Isolation between threads [Clebsch 2015; Fähndrich 2006] | A value that moves between threads of control, leaving no alias behind, needs no lock and no shared count. | `spawn`, `await`, `send` and `recv` move ([MEM-OWNERSHIP-STATIC-FIBERS]). | Capability annotations and a separate exchange heap. |
-| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume exactly once. | A continuation that owns values is resumed at most once, and frees them when dropped ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `control` and `many` already say it. |
+| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume at most once. | `control abort` and `control once` release owned values on exit; `control many` is rejected under `ownership` ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `abort`, `once` and `many` already say it. |
 | Mutable value semantics [Racordon 2022] | Single-owner collections with no references in the language, copying when a value is used twice. | Values with no observable sharing. | The implicit copy. Osprey refuses the second use so that cost stays visible. |
 | Fully inferred reclamation [Proust 2017] | Frees can be inferred with no annotation, scanning at run time where the analysis is imprecise. | No annotations, ever. | The run-time scan. Osprey refuses the program, which still runs under `gc` or `arc`. |
 
@@ -755,7 +754,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **No aliasing model to obey. Built.** Rust needs Stacked Borrows or Tree Borrows to say which unsafe programs are defined [Jung 2020; Villani 2025]. Osprey values are immutable, so read-only borrows never conflict, and a `mut` binding, the only thing that changes, can't be borrowed.
 - **Freed at the last use. Built for owners.** Rust runs a destructor at the end of the binding's scope. Osprey releases an owner after its last read, the garbage-free property of [Reinking 2021]. A borrowed argument still lives for the whole call, see below.
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
-- **Effects and continuations under one rule. Built as refusal.** Rust has no effect handlers. Osprey applies [Tang 2024]: today every handler of a `control` or `many` operation is refused; the target is to accept one that resumes at most once.
+- **Effects and continuations under one rule. Built as refusal.** Rust has no effect handlers. Osprey applies [Tang 2024]: `control many` stays permanently refused under `ownership`; the target accepts `control abort` and `control once` with exact-once cleanup on abort and discard.
 - **In-place update of persistent collections. Decided, not built.** A derived version whose source is at its last use may overwrite it [Lorenzen 2023]. Rust has no persistent collections in its language to do this for.
 - **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.

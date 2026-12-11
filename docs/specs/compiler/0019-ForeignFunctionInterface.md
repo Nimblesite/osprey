@@ -93,9 +93,9 @@ extern osprey_ffi_free (cell : Ptr) -> int    // release the cell
 extern osprey_ffi_null -> Ptr             // a NULL argument
 ```
 
-## Callbacks [FFI-CALLBACKS]
+## Callbacks and Effects [FFI-CALLBACKS]
 
-A named top-level function passed where an `extern fn` expects a function parameter lowers to a raw C code pointer. A capture-free lambda is accepted the same way; a **capturing** lambda is a compile-time error (captures cannot cross the C boundary; use a named function).
+A named top-level function or capture-free lambda passed to `extern fn` lowers to a raw C code pointer; a capturing lambda is a compile error. No abort, `once`, `many`, or `div` may leave a C callback ([ERR-FIBER](../language/0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)): the callback must handle every effect it performs. Callbacks invoked on foreign C threads enter through the C-entry thunk, initializing a fresh context before any Osprey code runs. An `extern fn` not explicitly declared total carries `div` in its row ([ERR-DEADLINE](../language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)), so handler arms and `finally` clauses reject it, and opaque blocking C calls cannot be preempted by a fiber deadline.
 
 ## Raw TLS Sessions [FFI-TLS-CLIENT]
 
