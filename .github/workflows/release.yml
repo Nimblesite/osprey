@@ -581,14 +581,17 @@ jobs:
         run: |
           set -euo pipefail
           exe=""; [ "${{ runner.os }}" = "Windows" ] && exe=".exe"
-          unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/osprey${exe}"
+          # The Windows runner image ships no unzip; every runner has Python's zipfile.
+          py=$(command -v python3 || command -v python)
+          "$py" -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' ./*.vsix > "$RUNNER_TEMP/vsix-files.txt"
+          grep -F "extension/bin/${{ matrix.target }}/osprey${exe}" "$RUNNER_TEMP/vsix-files.txt"
           # The proof workbench is Nimblesite/osprey-native's; its pinned release rides in every VSIX [EDITOR-VSIX-WORKBENCH].
           for part in workbench.wasm vscode-host.json bundle.json workbench/lessons/catalogue.json; do
-            unzip -l ./*.vsix | grep -F "extension/bin/${{ matrix.target }}/apps/workbench/$part"
+            grep -F "extension/bin/${{ matrix.target }}/apps/workbench/$part" "$RUNNER_TEMP/vsix-files.txt"
           done
           # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT]: no client,
           # registry server or package workspace rides in the VSIX.
-          if unzip -l ./*.vsix | grep -E "extension/bin/${{ matrix.target }}/(osprey-pkg|osprey-registry|package-workspace\.wasm|registry/)"; then
+          if grep -E "extension/bin/${{ matrix.target }}/(osprey-pkg|osprey-registry|package-workspace\.wasm|registry/)" "$RUNNER_TEMP/vsix-files.txt"; then
             echo "::error::the VSIX bundles the package manager"; exit 1
           fi
       # Packaging is per-platform (each VSIX bundles the matching native binary);
