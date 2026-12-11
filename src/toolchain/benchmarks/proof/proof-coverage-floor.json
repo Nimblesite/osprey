@@ -1,6 +1,6 @@
 {
-  "all": 0.43,
-  "ir": 2.36,
+  "all": 0.50,
+  "ir": 2.82,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
@@ -8,6 +8,7 @@
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeMul",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeSquare",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeSub",
+    "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: tryMulAdd",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: checkPos",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailCarried",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailGrowList",

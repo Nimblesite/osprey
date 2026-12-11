@@ -9,7 +9,8 @@
 #   safety-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-out="${OSPREY_SAFETY_PROOF_OUT:-$root/target/proof/safety-ir-lean}"
+out="$root/target/proof/safety-ir-lean"
+out="${OSPREY_SAFETY_PROOF_OUT:-$out}"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/checked_arith.osp"
 source "$root/scripts/proof/replay.sh"
@@ -24,14 +25,14 @@ lean_path=$(lake env printenv LEAN_PATH)
 
 translate() {
   local ir=$1 dir=$2
-  local names=(safeAdd safeSub safeMul safeSquare tryMulAdd) extract_args=() name
   mkdir -p "$dir"
-  for name in "${names[@]}"; do extract_args+=("--func=$name"); done
-  "$mlir_bin/llvm-extract" "${extract_args[@]}" -S "$ir" -o "$dir/checked.ll"
+  # Keep every definition visible to the optimizer. The literal translator
+  # arguments below declare the proved functions to the coverage reader.
+  "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
   "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
   "$mlir_bin/mlir-translate" --import-llvm "$dir/optimized.ll" 2> /dev/null |
     "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod "${names[@]}" > "$dir/EmittedSafetyMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryMulAdd > "$dir/EmittedSafetyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
     return 1
