@@ -1,0 +1,12 @@
+// [ERR-MODEL-SEVEN-EXAMPLES] Checked composition with a stage-specific error.
+type Price = Exact { value: int } | ProductOverflow | TotalOverflow
+
+fn price(a, b, c) = match checkedMul(a, b) {
+    Success { value: product } => match checkedAdd(product, c) {
+        Success { value } => Exact { value: value }
+        Error { message: _ } => TotalOverflow
+    }
+    Error { message: _ } => ProductOverflow
+}
+
+fn main() = print("${price(5, 4, -2)}\n${price(4294967296, 2147483648, -1)}\n${price(1, 9223372036854775807, 1)}\n${price(-9223372036854775808, 1, -1)}")

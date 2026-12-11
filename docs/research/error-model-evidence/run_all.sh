@@ -159,6 +159,19 @@ for tsprobe in kill_rule7_new_case_missing.ts kill_rule7_new_case_default.ts; do
   echo "  [ts --check] rc=$rc :: $out"
 done
 
+echo "--- Checked multiply/add preserves the failing stage ---"
+expected=$'Exact { value: 18 }\nProductOverflow\nTotalOverflow\nTotalOverflow'
+for mode in gc arc ownership; do
+  actual=$(osprey "$here/probes/multiply_add.osp" --run --memory="$mode")
+  [[ $actual == "$expected" ]]
+  printf '  [memory=%s] PASS\n' "$mode"
+done
+if command -v wasmtime >/dev/null 2>&1; then
+  actual=$(osprey "$here/probes/multiply_add.osp" --run --target=wasm32)
+  [[ $actual == "$expected" ]]
+  echo '  [wasm32] PASS'
+fi
+
 echo "--- Cross-module exhaustiveness on the release compiler ---"
 bash "$here/probes/cross_module_exhaustiveness.sh"
 
